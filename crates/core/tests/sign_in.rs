@@ -426,7 +426,9 @@ on_every_system! {
         let use_code = async |password: &str, code: &str| {
             match check(&test, "anna", password).await {
                 PasswordCheck::Right(_) => panic!("the code was not needed"),
-                PasswordCheck::Wrong | PasswordCheck::Inactive => false,
+                PasswordCheck::Wrong
+                | PasswordCheck::Inactive
+                | PasswordCheck::Unconfirmed(_) => false,
                 PasswordCheck::NeedsCode(user) => {
                     test.archive.check_code(user, code).await.unwrap().is_some()
                 }

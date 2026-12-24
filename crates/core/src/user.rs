@@ -37,7 +37,7 @@ pub struct User {
     pub inherited_permissions: Vec<String>,
     /// Only for a new password. No query reads it.
     #[sqlx(skip)]
-    new_password: Option<password::Hash>,
+    pub(crate) new_password: Option<password::Hash>,
 }
 
 #[derive(Clone, Default)]

@@ -19,7 +19,8 @@ signed-out = Sie sind abgemeldet.
 share-link-missing = Diesen Freigabelink gibt es nicht.
 share-link-expired = Dieser Freigabelink ist abgelaufen. Bitten Sie den Absender um einen neuen.
 sign-in-over = Diese Anmeldung ist beendet. Geben Sie Ihr Passwort noch einmal ein.
-no-account-yet = Dieses Archiv hat noch kein Konto. Legen Sie das erste auf dem Server mit dem Befehl „depaper createsuperuser“ an.
+no-account-yet = Dieses Archiv hat noch kein Konto. Das erste darf alles. Legen Sie es an, bevor es jemand anderes tut.
+address-confirmed = Ihre E-Mail-Adresse ist bestätigt.
 passwords-off = Auf diesem Server ist die Anmeldung mit einem Passwort ausgeschaltet. Fragen Sie Ihren Administrator, wie Sie sich anmelden.
 
 ## The code after the password
@@ -51,12 +52,74 @@ inactive-reason = Sie können sich nicht anmelden. Bitten Sie Ihren Administrato
 ## Signing up
 
 sign-up = Registrieren
+sign-up-lead = Wählen Sie einen Namen und ein Passwort für Ihr Konto.
+first-account = Erstes Konto anlegen
+first-account-lead = Dieses Konto darf alles: Es verwaltet das Archiv und alle anderen Konten.
+create-account = Konto anlegen
+mail-address = E-Mail-Adresse
+mail-address-hint = Das Feld kann leer bleiben. Mit einer Adresse können Sie sich selbst ein neues Passwort holen.
+mail-address-missing = Geben Sie Ihre E-Mail-Adresse ein.
+password-hint = Mindestens 8 Zeichen und nicht nur Ziffern. Vermeiden Sie häufige Wörter und Ihren Namen.
+new-password-missing = Geben Sie das Passwort in beide Felder ein.
+repeat-password = Passwort wiederholen
+passwords-differ = Die beiden Passwörter sind nicht gleich. Geben Sie sie noch einmal ein.
+too-many-forms =
+    { $minutes ->
+        [one] Es gab zu viele Anfragen. Versuchen Sie es in { $minutes } Minute erneut.
+       *[other] Es gab zu viele Anfragen. Versuchen Sie es in { $minutes } Minuten erneut.
+    }
 sign-up-closed = Auf diesem Server kann sich niemand selbst registrieren. Bitten Sie Ihren Administrator um ein Konto.
+
+## Confirming a mail address
+
+confirm-address = E-Mail-Adresse bestätigen
+confirm-address-first = Sie bekommen eine E-Mail mit einem Link. Öffnen Sie ihn, bevor Sie sich anmelden. Wenn nichts ankommt, sehen Sie im Spam-Ordner nach oder fragen Sie Ihren Administrator.
+confirm-address-lead = Gehört die Adresse { $email } Ihnen und zum Konto { $name }?
+confirm = Bestätigen
+confirm-address-over = Dieser Link funktioniert nicht oder nicht mehr. Vielleicht ist die Adresse schon bestätigt. Versuchen Sie, sich anzumelden.
 
 ## A forgotten password
 
 new-password = Neues Passwort bekommen
+new-password-lead = Geben Sie die E-Mail-Adresse Ihres Kontos ein. Sie bekommen eine E-Mail mit einem Link.
+send-link = Link senden
+link-sent = Sehen Sie in Ihr Postfach
+link-sent-lead = Wenn ein Konto diese Adresse hat, ist eine E-Mail mit einem Link unterwegs. Der Link gilt eine Stunde. Wenn nichts ankommt, sehen Sie im Spam-Ordner nach oder fragen Sie Ihren Administrator.
+choose-password = Neues Passwort wählen
+choose-password-lead = Das ist das neue Passwort für das Konto { $name }.
+save-password = Passwort speichern
+password-saved = Ihr neues Passwort ist gespeichert
+password-saved-lead = Alle Geräte sind abgemeldet. Melden Sie sich mit dem neuen Passwort an.
+link-over = Dieser Link funktioniert nicht mehr
+link-over-lead = Jeder Link funktioniert einmal und eine Stunde lang. Fordern Sie einen neuen an.
+ask-for-link = Neuen Link anfordern
 new-password-closed = Dieser Server kann keine E-Mails senden, deshalb gibt es keinen Link für ein neues Passwort. Bitten Sie Ihren Administrator, eines für Sie festzulegen.
+
+## Mails about accounts
+
+mail-new-password-subject = Neues Passwort wählen
+mail-new-password =
+    Jemand hat in { $title } ein neues Passwort für das Konto { $name } angefordert.
+
+    Wenn Sie das waren, öffnen Sie diesen Link und wählen Sie eines:
+
+    { $link }
+
+    Der Link funktioniert einmal und eine Stunde lang. Wenn Sie es nicht waren, können Sie diese E-Mail ignorieren. Ihr Passwort bleibt gleich.
+mail-no-account-subject = Kein Konto mit dieser Adresse
+mail-no-account =
+    Jemand hat in { $title } diese E-Mail-Adresse eingegeben, um ein neues Passwort zu bekommen. Kein aktives Konto dort hat diese Adresse.
+
+    Wenn Sie das waren, versuchen Sie eine andere Adresse oder fragen Sie Ihren Administrator. Wenn nicht, können Sie diese E-Mail ignorieren.
+mail-confirm-subject = E-Mail-Adresse bestätigen
+mail-confirm =
+    Jemand hat sich in { $title } mit dieser E-Mail-Adresse registriert.
+
+    Wenn Sie das waren, öffnen Sie diesen Link, um die Adresse zu bestätigen:
+
+    { $link }
+
+    Der Link gilt drei Tage. Wenn Sie es nicht waren, können Sie diese E-Mail ignorieren.
 
 ## Signing in with the account of another service, for example of the company
 
@@ -197,6 +260,7 @@ too-many-levels = Schlagwörter können höchstens { $levels } Ebenen haben.
 ## The API: accounts and groups
 
 user-name-taken = Ein anderer Benutzer hat diesen Namen.
+mail-address-taken = Ein anderer Benutzer hat diese E-Mail-Adresse.
 group-name-taken = Eine andere Gruppe hat diesen Namen.
 wrong-user-name = Ein Name hat höchstens 150 Zeichen: Buchstaben, Ziffern und @ . + - _
 last-superuser = Das ist der einzige aktive Superuser. Machen Sie zuerst ein anderes Konto zum Superuser.

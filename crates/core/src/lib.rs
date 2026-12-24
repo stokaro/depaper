@@ -6,6 +6,7 @@
 //! `docs/api-resources.md` explains how to add a kind of objects.
 
 mod access;
+mod account;
 mod actor;
 mod administrator;
 mod archive;
@@ -40,6 +41,10 @@ mod user;
 mod workflow;
 
 pub use access::Access;
+pub use account::{
+    CONFIRMATION_LINK, Confirmation, NEW_PASSWORD_LINK, NewAccount, NewPasswordLink, Renewed,
+    SignUp, SignUpRules, SignedUp,
+};
 pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;

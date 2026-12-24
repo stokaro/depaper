@@ -83,7 +83,7 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
         (PasswordCheck::NeedsCode(_), None) => {
             return Err(needs_code(MISSING_CODE));
         }
-        (PasswordCheck::Wrong | PasswordCheck::Inactive, _) => {
+        (PasswordCheck::Wrong | PasswordCheck::Inactive | PasswordCheck::Unconfirmed(_), _) => {
             return Err(Failure::invalid("non_field_errors", Text::WrongPassword));
         }
     };

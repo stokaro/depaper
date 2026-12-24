@@ -10,7 +10,7 @@ use tokio::time::{Instant, timeout_at};
 use crate::password::{self, Check, OLD_FORM, Stored};
 use crate::random::random_text;
 use crate::user::LONGEST_NAME;
-use crate::{Actor, Archive, Error, now, reasons, second_factor};
+use crate::{Actor, Archive, Confirmation, Error, now, reasons, second_factor};
 
 /// How long a sign-in waits until the new form of its password is stored. The
 /// old form is good enough until the next time.
@@ -25,6 +25,9 @@ pub enum PasswordCheck {
     /// The password is right, but the user may not sign in. An app gets the same
     /// answer as for a wrong password.
     Inactive,
+    /// The password is right, but the user must confirm the mail address first.
+    /// An app gets the same answer as for a wrong password.
+    Unconfirmed(Confirmation),
     /// There is no such account, or the password is wrong. A client must not
     /// learn which one it is.
     Wrong,
@@ -138,6 +141,11 @@ impl Archive {
         let current = actor.account().map(|(_, hash)| hash);
         if current != Some(account.password_hash.as_str()) {
             return Ok(None);
+        }
+        if self.needs_confirmation()
+            && let Some(waiting) = self.unconfirmed(&mut connection, account.id).await?
+        {
+            return Ok(Some(PasswordCheck::Unconfirmed(waiting)));
         }
         let needs_code = second_factor::is_required(&mut connection, account.id).await?;
         Ok(Some(match needs_code {

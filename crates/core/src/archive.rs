@@ -29,6 +29,7 @@ pub struct Archive {
     renewals: Arc<Mutex<()>>,
     secret_key: hmac::Key,
     keeps_history: bool,
+    needs_confirmation: bool,
     search: Option<SearchIndex>,
     live: Live,
 }
@@ -44,6 +45,7 @@ impl Archive {
             renewals: Arc::default(),
             secret_key: hmac::Key::new(hmac::HMAC_SHA256, &[]),
             keeps_history: true,
+            needs_confirmation: false,
             search: None,
             live: Live::default(),
         }
@@ -65,6 +67,20 @@ impl Archive {
     pub fn with_secret_key(mut self, key: &str) -> Self {
         self.secret_key = hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes());
         self
+    }
+
+    /// Decides whether somebody who has signed up must confirm the mail address
+    /// before the first sign-in with a password.
+    #[must_use]
+    pub fn with_confirmation(self, needs_confirmation: bool) -> Self {
+        Self {
+            needs_confirmation,
+            ..self
+        }
+    }
+
+    pub(crate) fn needs_confirmation(&self) -> bool {
+        self.needs_confirmation
     }
 
     /// Without this, every search is an error.
