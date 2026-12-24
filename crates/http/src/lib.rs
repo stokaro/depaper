@@ -29,7 +29,7 @@ use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
-use depaper_config::{Problems, Proxy, SecretKey, SignIn, TimeZone};
+use depaper_config::{Accounts, MailSettings, Problems, Proxy, SecretKey, SignIn, TimeZone};
 use depaper_core::{Archive, Imports, TaskKind};
 use depaper_storage::MediaStore;
 use serde_json::json;
@@ -68,6 +68,9 @@ pub struct Settings {
     pub audit_log: bool,
     /// The names of the variables that are set.
     pub variables: Vec<String>,
+    pub accounts: Accounts,
+    /// The server for outgoing mail.
+    pub mail: MailSettings,
     /// The kinds of tasks that the queue of this server can do as regular jobs.
     pub jobs: Vec<TaskKind>,
 }
@@ -88,6 +91,8 @@ impl Settings {
             trash_delay: settings.trash_delay,
             audit_log: settings.audit_log,
             variables: settings.variables.clone(),
+            accounts: settings.accounts.clone(),
+            mail: settings.mail.clone(),
             jobs: Vec::new(),
         })
     }

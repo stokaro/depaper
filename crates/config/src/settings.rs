@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_database::{DatabaseSettings, Password};
+use depaper_mail::{Encryption, MailSettings};
 use depaper_search::Language;
 use jiff::tz::TimeZone;
 use url::Url;
@@ -38,6 +39,7 @@ pub struct Settings {
     pub directories: Directories,
     pub proxy: Proxy,
     pub sign_in: SignIn,
+    pub accounts: Accounts,
     pub administrator: Administrator,
     pub app_title: Option<String>,
     pub app_logo: Option<String>,
@@ -65,11 +67,11 @@ pub struct Settings {
     /// How many pages of one document are read at the same time. Without it,
     /// the number depends on the processor.
     pub threads_per_worker: Option<u32>,
-    /// Additional certificates for connections to mail servers.
-    pub email_certificates: Option<PathBuf>,
     /// The names of all variables `PAPERLESS_…` in the environment and in the
     /// configuration file, in their order.
     pub variables: Vec<String>,
+    /// The server for outgoing mail.
+    pub mail: MailSettings,
 }
 
 /// Where the server accepts connections.
@@ -157,6 +159,32 @@ pub struct SignIn {
     pub redirect_to_provider: bool,
 }
 
+/// Who can make an account, and which mails about accounts leave the server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Accounts {
+    /// Everybody can make an account. Without it, only the first visitor of an
+    /// empty archive can.
+    pub allow_sign_up: bool,
+    /// The names of the groups that a new account joins.
+    pub default_groups: Vec<String>,
+    /// Whether links in mails begin with `https` while `Proxy::url` is not set.
+    pub https_links: bool,
+    pub confirmation: Confirmation,
+    /// Whether an address without an account gets a mail that says so, when
+    /// somebody asks for a new password for it.
+    pub answers_unknown_addresses: bool,
+}
+
+/// Whether the owner of a new account must show that the mail address is right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Confirmation {
+    /// No mail asks for it.
+    Off,
+    Optional,
+    /// Nobody signs in to the account before that.
+    Required,
+}
+
 /// The first administrator of a new installation.
 #[derive(Clone, Debug)]
 pub struct Administrator {
@@ -231,6 +259,7 @@ impl Settings {
             directories,
             proxy: Proxy::read(values),
             sign_in: SignIn::read(values),
+            accounts: Accounts::read(values),
             administrator: Administrator::read(values),
             app_title: values.get_filled("PAPERLESS_APP_TITLE"),
             app_logo: values.get_filled("PAPERLESS_APP_LOGO"),
@@ -249,10 +278,8 @@ impl Settings {
             thumbnail_font: values.get_filled("PAPERLESS_THUMBNAIL_FONT_NAME"),
             max_image_pixels: values.get("PAPERLESS_MAX_IMAGE_PIXELS"),
             threads_per_worker: values.get("PAPERLESS_THREADS_PER_WORKER"),
-            email_certificates: values
-                .get("PAPERLESS_EMAIL_CERTIFICATE_LOCATION")
-                .map(|ExistingFile(path)| path),
             variables: values.variables(),
+            mail: mail(values),
         }
     }
 
@@ -432,6 +459,86 @@ impl SignIn {
                 .unwrap_or(false),
         }
     }
+}
+
+impl Accounts {
+    fn read(values: &mut Values) -> Self {
+        Self {
+            allow_sign_up: values
+                .get("PAPERLESS_ACCOUNT_ALLOW_SIGNUPS")
+                .unwrap_or(false),
+            default_groups: values
+                .get("PAPERLESS_ACCOUNT_DEFAULT_GROUPS")
+                .unwrap_or_default(),
+            https_links: choice(
+                values,
+                "PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL",
+                &[("https", true), ("http", false)],
+            ),
+            confirmation: choice(
+                values,
+                "PAPERLESS_ACCOUNT_EMAIL_VERIFICATION",
+                &[
+                    ("optional", Confirmation::Optional),
+                    ("mandatory", Confirmation::Required),
+                    ("none", Confirmation::Off),
+                ],
+            ),
+            answers_unknown_addresses: values
+                .get("PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS")
+                .unwrap_or(true),
+        }
+    }
+}
+
+/// The meaning of a word. The first one is the default.
+fn choice<T: Copy>(values: &mut Values, name: &'static str, words: &[(&str, T)]) -> T {
+    let default = words[0].1;
+    if !values.is_filled(name) {
+        return default;
+    }
+    let names: Vec<_> = words.iter().map(|(word, _)| *word).collect();
+    let meaning = |text: String| {
+        let text = text.trim().to_lowercase();
+        let word = words.iter().find(|(word, _)| *word == text);
+        word.map(|(_, meaning)| *meaning)
+    };
+    let expected = format!("one of {}", names.join(", "));
+    let meaning = values.get_usable(name, &expected, meaning);
+    meaning.unwrap_or(default)
+}
+
+fn mail(values: &mut Values) -> MailSettings {
+    let defaults = MailSettings::default();
+    let password: Option<String> = values.get_filled("PAPERLESS_EMAIL_HOST_PASSWORD");
+    let starts_later = values.get("PAPERLESS_EMAIL_USE_TLS").unwrap_or(false);
+    let from_start = values.get("PAPERLESS_EMAIL_USE_SSL").unwrap_or(false);
+    let settings = MailSettings {
+        host: values
+            .get_filled("PAPERLESS_EMAIL_HOST")
+            .unwrap_or(defaults.host),
+        port: values
+            .get("PAPERLESS_EMAIL_PORT")
+            .map_or(defaults.port, |Port(port)| port),
+        user: values
+            .get_filled("PAPERLESS_EMAIL_HOST_USER")
+            .unwrap_or_default(),
+        password: password
+            .map(depaper_mail::Password::new)
+            .unwrap_or_default(),
+        sender: values.get_filled("PAPERLESS_EMAIL_FROM"),
+        encryption: match (starts_later, from_start) {
+            (false, false) => Encryption::Off,
+            (true, false) => Encryption::StartTls,
+            (false, true) => Encryption::Tls,
+            (true, true) => Encryption::Both,
+        },
+        certificates: values
+            .get("PAPERLESS_EMAIL_CERTIFICATE_LOCATION")
+            .map(|ExistingFile(path)| path),
+    };
+    values.warnings.extend(settings.warnings());
+    settings
 }
 
 impl Administrator {

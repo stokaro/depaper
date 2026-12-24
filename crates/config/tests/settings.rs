@@ -12,10 +12,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_config::{
-    ArchiveFileGeneration, Cleaning, ColorConversion, Environment, Files as SettingsFiles,
-    HttpsHeader, Language, Loaded, OcrMode, OutputType, Password, Rate, Settings, load,
+    Accounts, ArchiveFileGeneration, Cleaning, ColorConversion, Confirmation, Environment,
+    Files as SettingsFiles, HttpsHeader, Language, Loaded, MailSettings, OcrMode, OutputType,
+    Password, Rate, Settings, load,
 };
 use depaper_database::{DatabaseSettings, ServerSettings};
+use depaper_mail::Encryption;
 use password::random_password;
 use tempfile::TempDir;
 
@@ -304,6 +306,7 @@ fn a_secret_file_that_cannot_be_read_does_not_become_the_default() {
         "PAPERLESS_DBHOST",
         "PAPERLESS_ALLOWED_HOSTS",
         "PAPERLESS_APP_TITLE",
+        "PAPERLESS_EMAIL_HOST_PASSWORD",
     ] {
         let variable = format!("{name}_FILE");
         for path in ["/nonexistent", directory] {
@@ -332,7 +335,7 @@ fn a_secret_file_that_cannot_be_read_does_not_become_the_default() {
 fn some_secret_files_can_be_missing() {
     for name in [
         "PAPERLESS_ADMIN_PASSWORD_FILE",
-        "PAPERLESS_EMAIL_HOST_PASSWORD_FILE",
+        "PAPERLESS_REMOTE_OCR_API_KEY_FILE",
     ] {
         let loaded = load_text(&[(name, "/nonexistent")]);
         assert!(loaded.settings.is_ok());
@@ -1017,4 +1020,110 @@ fn mariadb_has_its_own_default_port_and_needs_a_host() {
     let settings = settings(&[engine, ("PAPERLESS_DBHOST", "db")]);
     assert!(matches!(settings.database, DatabaseSettings::MariaDb(server) if server.port == 3306));
     assert!(problem(&[engine]).starts_with("PAPERLESS_DBHOST is not set"));
+}
+
+#[test]
+fn nobody_signs_up_and_no_mail_leaves_by_default() {
+    let settings = settings(&[]);
+    let expected = Accounts {
+        allow_sign_up: false,
+        default_groups: Vec::new(),
+        https_links: true,
+        confirmation: Confirmation::Optional,
+        answers_unknown_addresses: true,
+    };
+    assert_eq!(settings.accounts, expected);
+    assert_eq!(settings.mail, MailSettings::default());
+    assert!(!settings.mail.is_configured());
+}
+
+#[test]
+fn the_settings_for_accounts_have_their_meaning() {
+    let settings = settings(&[
+        ("PAPERLESS_ACCOUNT_ALLOW_SIGNUPS", "true"),
+        ("PAPERLESS_ACCOUNT_DEFAULT_GROUPS", " new, missing,"),
+        ("PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL", "http"),
+        ("PAPERLESS_ACCOUNT_EMAIL_VERIFICATION", "mandatory"),
+        ("PAPERLESS_ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS", "no"),
+    ]);
+    let expected = Accounts {
+        allow_sign_up: true,
+        default_groups: vec!["new".into(), "missing".into()],
+        https_links: false,
+        confirmation: Confirmation::Required,
+        answers_unknown_addresses: false,
+    };
+    assert_eq!(settings.accounts, expected);
+}
+
+#[test]
+fn an_unknown_word_for_accounts_is_a_warning() {
+    for (name, words) in [
+        ("PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL", "https, http"),
+        (
+            "PAPERLESS_ACCOUNT_EMAIL_VERIFICATION",
+            "optional, mandatory, none",
+        ),
+    ] {
+        let wrong = load_text(&[(name, "other")]);
+        let warning = format!("{name} has no effect, because it must be one of {words}");
+        assert_eq!(wrong.warnings, [warning]);
+        let empty = load_text(&[(name, "")]);
+        assert!(empty.warnings.is_empty(), "{:?}", empty.warnings);
+        for loaded in [wrong, empty] {
+            assert_eq!(loaded.settings.unwrap().accounts, settings(&[]).accounts);
+        }
+    }
+}
+
+#[test]
+fn the_settings_for_mail_have_their_meaning() {
+    let files = Files::new();
+    let password = random_password();
+    let secret = files.write("mail", &password);
+    let authority = files.write("authority.pem", "");
+    let loaded = load_text(&[
+        ("PAPERLESS_EMAIL_HOST", "mail.example.org"),
+        ("PAPERLESS_EMAIL_PORT", "587"),
+        ("PAPERLESS_EMAIL_HOST_USER", "archive"),
+        ("PAPERLESS_EMAIL_HOST_PASSWORD_FILE", &secret),
+        ("PAPERLESS_EMAIL_FROM", "Archive <archive@example.org>"),
+        ("PAPERLESS_EMAIL_USE_TLS", "true"),
+        ("PAPERLESS_EMAIL_CERTIFICATE_LOCATION", &authority),
+    ]);
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+    let mail = loaded.settings.unwrap().mail;
+    let expected = MailSettings {
+        host: "mail.example.org".into(),
+        port: 587,
+        user: "archive".into(),
+        password: depaper_mail::Password::new(password),
+        sender: Some("Archive <archive@example.org>".into()),
+        encryption: Encryption::StartTls,
+        certificates: Some(Path::new(&authority).canonicalize().unwrap()),
+    };
+    assert_eq!(mail, expected);
+}
+
+#[test]
+fn the_start_warns_about_mail_that_cannot_leave() {
+    let loaded = load_text(&[
+        ("PAPERLESS_EMAIL_HOST", "mail.example.org"),
+        ("PAPERLESS_EMAIL_FROM", "archive@example.org"),
+        ("PAPERLESS_EMAIL_USE_TLS", "true"),
+        ("PAPERLESS_EMAIL_USE_SSL", "true"),
+    ]);
+    let [warning] = &loaded.warnings[..] else {
+        panic!("{:?}", loaded.warnings);
+    };
+    assert!(warning.contains("are both on"), "{warning}");
+    // Compose files have empty texts for variables without a value.
+    let empty = settings(&[
+        ("PAPERLESS_EMAIL_HOST", ""),
+        ("PAPERLESS_EMAIL_PORT", ""),
+        ("PAPERLESS_EMAIL_HOST_USER", ""),
+        ("PAPERLESS_EMAIL_HOST_PASSWORD", ""),
+        ("PAPERLESS_EMAIL_FROM", ""),
+    ]);
+    assert_eq!(empty.mail, MailSettings::default());
 }
