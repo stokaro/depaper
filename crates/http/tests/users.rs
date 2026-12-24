@@ -263,23 +263,24 @@ async fn a_deleted_user_is_nobodys_default_owner() {
     let gone = server.user("gone", &[]).await;
     let group = json!({ "name": "gone", "permissions": [] });
     let group = admin.create(GROUPS, group).await["id"].clone();
-    let settings = |owner: Value, users: Value, groups: Value| {
+    let lists = |users: Value, groups: Value| {
         json!({
-            "default_owner": owner,
             "default_view_users": users,
             "default_edit_users": users,
             "default_view_groups": groups,
             "default_edit_groups": groups,
         })
     };
-    let before = settings(json!(gone.id), json!([admin.id, gone.id]), json!([group]));
+    let mut before = lists(json!([admin.id, gone.id]), json!([group]));
+    before["default_owner"] = json!(gone.id);
     let before = json!({ "settings": { "permissions": before } });
     admin.send("POST", "/api/ui_settings/", before).await.ok();
     for path in [format!("{USERS}{}/", gone.id), format!("{GROUPS}{group}/")] {
         assert_eq!(admin.delete(&path).await.status, 204);
     }
+    // Not null: that means "no owner", and everybody could see the next objects.
     let after = admin.get("/api/ui_settings/").await;
-    let expected = settings(json!(null), json!([admin.id]), json!([]));
+    let expected = lists(json!([admin.id]), json!([]));
     assert_eq!(after.ok()["settings"]["permissions"], expected);
 }
 

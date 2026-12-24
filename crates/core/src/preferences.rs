@@ -85,7 +85,7 @@ fn object(text: &str) -> Map<String, Value> {
     serde_json::from_str(text).unwrap_or_default()
 }
 
-/// Whoever a user can choose for new documents.
+/// Whoever a user can choose for new objects.
 #[derive(Clone, Copy)]
 pub(crate) enum Holder {
     User,
@@ -93,7 +93,7 @@ pub(crate) enum Holder {
 }
 
 /// Removes a deleted user or group from the permissions that all users have
-/// chosen for new documents. Otherwise every new document would get an error.
+/// chosen for new objects. Otherwise every new object would get an error.
 pub(crate) async fn forget(
     connection: &mut Connection,
     holder: Holder,
@@ -137,10 +137,10 @@ fn remove(permissions: &mut Map<String, Value>, holder: Holder, id: i64) -> bool
     let mut has_changed = false;
     let lists = match holder {
         Holder::User => {
-            if let Some(owner) = permissions.get_mut("default_owner")
-                && is_deleted(owner)
-            {
-                *owner = Value::Null;
+            // Without the key, new objects belong to their author. Null would
+            // mean that they have no owner, and everybody could see them.
+            if permissions.get("default_owner").is_some_and(is_deleted) {
+                permissions.remove("default_owner");
                 has_changed = true;
             }
             ["default_view_users", "default_edit_users"]

@@ -99,7 +99,7 @@ export function CreateLabel({
   );
 }
 
-/** The owner comes from the settings. The user can have forgotten that, or an administrator has deleted the account. */
+/** The owner comes from the settings, and the user can have forgotten that. */
 function OwnerNote() {
   const { text } = useLanguage();
   const { preferences } = useApp();

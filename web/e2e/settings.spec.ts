@@ -570,7 +570,6 @@ test.describe('new objects', () => {
     // Another device takes the access away from one of the two.
     stored.settings = { permissions: { default_view_users: [3] } };
     expect(await sent()).toMatchObject({ set_permissions: { view: { users: [3] } } });
-    // This is also what is left when an administrator deletes the account of the chosen owner.
     stored.settings = { permissions: { default_owner: null } };
     expect(await create().then(sent)).toEqual({ owner: null });
     await expect(await create()).toContainText('it gets no owner. Everybody');
@@ -578,6 +577,10 @@ test.describe('new objects', () => {
     stored.settings = { permissions: { default_owner: 2 } };
     expect(await create().then(sent)).toEqual({ owner: 2 });
     await expect(await create()).toContainText('it belongs to somebody else');
+    // An administrator deletes the account of this owner. The server then removes the choice.
+    stored.settings = { permissions: {} };
+    expect(await sent()).toEqual({});
+    await expect((await create()).getByRole('status')).toHaveCount(0);
   });
 
   test('need a name that exists', async ({ page }) => {
