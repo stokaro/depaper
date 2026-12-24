@@ -3,6 +3,7 @@
 
 #[cfg(target_os = "linux")]
 mod as_root;
+mod differences;
 #[cfg(target_os = "linux")]
 pub mod start;
 

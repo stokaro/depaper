@@ -15,7 +15,7 @@ use anyhow::{Context, bail};
 use depaper_config::Environment;
 use rustix::process::{Pid, Signal, geteuid, kill_process};
 
-use super::{Owner, START_SCRIPTS, as_root};
+use super::{Owner, START_SCRIPTS, as_root, differences};
 use crate::commands::StopSignal;
 use crate::{log, stop_signal};
 
@@ -31,6 +31,10 @@ const LONG: Duration = Duration::from_secs(60);
 /// The bash of Oils then writes the command that ends a script with `set -e`. The one
 /// of GNU, which the image on Debian has, does not know the option.
 const NAME_THE_END: [&str; 2] = ["-O", "verbose_errexit"];
+
+/// Where a script that may not work with the bash of Oils finds the usual one.
+const WAY_OUT: &str =
+    "https://github.com/stokaro/depaper/blob/main/docs/image.md#the-image-on-debian";
 
 /// What a process returns that ended with the signal to stop.
 const STOPPED: u8 = 143;
@@ -222,20 +226,43 @@ impl Steps {
         let mut test = tokio::process::Command::new("bash");
         test.args(NAME_THE_END).args(["-c", ":"]);
         let test = test.stderr(Stdio::null()).status().await;
-        let is_known = test.is_ok_and(|status| status.success());
-        let options = if is_known { &NAME_THE_END[..] } else { &[] };
-        for script in scripts {
+        let is_oils = test.is_ok_and(|status| status.success());
+        let options = if is_oils { &NAME_THE_END[..] } else { &[] };
+        // All of them before the first one runs, because it may never end.
+        let warnings: Vec<_> = scripts
+            .iter()
+            .map(|script| {
+                if is_oils {
+                    warnings(script)
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
+        for warning in warnings.iter().flatten() {
+            tracing::warn!("{warning}");
+        }
+        for (script, warnings) in scripts.iter().zip(warnings) {
             tracing::info!("running the script {script:?}");
             let mut command = tokio::process::Command::new("bash");
-            command.args(options).arg(&script);
+            command.args(options).arg(script);
             command.envs(secrets.iter().cloned());
             let end = with_note(self.wait(&mut command), LONG, || {
-                tracing::warn!(
+                let start = format!(
                     "the script {script:?} has been running for a minute, and the server starts \
-                     only after its end; \
-                     https://github.com/stokaro/depaper/blob/main/docs/image.md#the-shell says \
-                     what can make a script wait for ever"
+                     only after its end"
                 );
+                if !is_oils {
+                    tracing::warn!("{start}");
+                    return;
+                }
+                tracing::warn!(
+                    "{start}; if it never ends, the bash of this image can be the reason; \
+                     the way out is an image on Debian, which you can build: {WAY_OUT}"
+                );
+                for warning in warnings {
+                    tracing::warn!("{warning}");
+                }
             });
             match end.await? {
                 End::Good => {}
@@ -247,6 +274,21 @@ impl Steps {
         }
         Ok(None)
     }
+}
+
+/// What may not work in the script. If nobody can read it, its run says so.
+fn warnings(script: &Path) -> Vec<String> {
+    let text = fs::read(script).unwrap_or_default();
+    let found = differences::find(&String::from_utf8_lossy(&text)).into_iter();
+    let warning = |(what, lines): (&str, Vec<usize>)| {
+        let lines: Vec<_> = lines.iter().map(usize::to_string).collect();
+        format!(
+            "the script {script:?} may not work in this image, because of line {}: {what}; \
+             the way out is an image on Debian, which you can build: {WAY_OUT}",
+            lines.join(", ")
+        )
+    };
+    found.map(warning).collect()
 }
 
 /// Waits for the work, and calls `note` once if that takes long.
@@ -398,6 +440,23 @@ mod tests {
         for other in ["depaper serve --help", "bash", "python3 manage.py migrate"] {
             assert_eq!(purpose(other), Purpose::Other, "{other}");
         }
+    }
+
+    #[test]
+    fn a_warning_names_the_line_and_not_its_content() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let password = uuid::Uuid::new_v4().to_string();
+        let script = format!("\ncurl --user a:{password} http://b | exec > >(tee {password})\n");
+        fs::write(&file, script).unwrap();
+        let [warning] = &warnings(file.path())[..] else {
+            panic!("there is one warning");
+        };
+        let name = file.path().to_str().unwrap();
+        for part in [name, "line 2: `exec`", WAY_OUT] {
+            assert!(warning.contains(part), "{warning}");
+        }
+        assert!(!warning.contains(&password), "{warning}");
+        assert!(warnings(Path::new("/not/there")).is_empty());
     }
 
     #[test]

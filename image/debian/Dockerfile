@@ -3,17 +3,18 @@
 # programs under the GPL, and whoever passes the image on has to offer their
 # sources.
 #
-#   docker build --file image/debian/Dockerfile --tag depaper-debian image/debian
-#
-# DEPAPER is the image of Depaper that this one takes the program from. A package
-# that you always need is faster in the list below than in a start script.
+# docs/image.md has the lines for a compose file. DEPAPER is the image of Depaper
+# that this one takes the program from. PACKAGES has the packages of Debian that
+# you always need, with spaces between them. A start script would get them again
+# for each new container.
 ARG DEPAPER=depaper
 FROM ${DEPAPER} AS depaper
 
 FROM debian:trixie-slim
+ARG PACKAGES=
 RUN set -eu; \
     apt-get update; \
-    apt-get install --yes --no-install-recommends ca-certificates curl tzdata; \
+    apt-get install --yes --no-install-recommends ca-certificates curl tzdata $PACKAGES; \
     rm -r /var/lib/apt/lists/*; \
     groupadd --gid 1000 paperless; \
     useradd --uid 1000 --gid 1000 --no-create-home --home-dir /usr/src/paperless \
