@@ -18,7 +18,7 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     // One proxy is enough to see that other browsers read the cookies in the same way. How they
     // report a lost connection differs.
-    { name: 'firefox', grep: /caddy|connection/, use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', grep: /caddy|connection/, use: { ...devices['Desktop Safari'] } },
+    { name: 'firefox', grep: /caddy|connection|accounts/, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', grep: /caddy|connection|accounts/, use: { ...devices['Desktop Safari'] } },
   ],
 });

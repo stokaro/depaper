@@ -74,6 +74,51 @@ services:
       DEPAPER_MAX_UPLOAD_SIZE: "40"
     ports: ["127.0.0.1:9482:8000"]
 
+  # Nobody has an account here yet, and the server can send mail. A test starts
+  # it anew, and then it is empty again.
+  depaper-new:
+    <<: *depaper
+    environment:
+      <<: *settings
+      PAPERLESS_ADMIN_USER: ""
+      PAPERLESS_ADMIN_PASSWORD: ""
+      PAPERLESS_URL: http://localhost:9483
+      PAPERLESS_EMAIL_HOST: mail
+      PAPERLESS_EMAIL_PORT: "1025"
+      PAPERLESS_EMAIL_HOST_USER: archive
+      PAPERLESS_EMAIL_HOST_PASSWORD: ${DEPAPER_TEST_PASSWORD}
+      PAPERLESS_EMAIL_FROM: archive@example.org
+      PAPERLESS_EMAIL_USE_TLS: "true"
+      PAPERLESS_EMAIL_CERTIFICATE_LOCATION: /certificates/authority.crt
+    volumes: ["certificates:/certificates:ro"]
+    depends_on:
+      mail: { condition: service_healthy }
+    ports: ["127.0.0.1:9483:8000"]
+
+  # Mailpit catches all mail and delivers none. It refuses a client that does
+  # not encrypt or has another password.
+  mail:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM nginx:1.30 AS certificates
+        WORKDIR /certificates
+        RUN openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
+          -subj "/CN=An authority for tests" -keyout authority.key -out authority.crt
+        RUN openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
+          -CA authority.crt -CAkey authority.key -subj /CN=mail -addext subjectAltName=DNS:mail \
+          -addext basicConstraints=critical,CA:FALSE -keyout mail.key -out mail.crt
+        FROM axllent/mailpit:v1.35.1
+        COPY --from=certificates /certificates /certificates
+    environment:
+      MP_SMTP_TLS_CERT: /certificates/mail.crt
+      MP_SMTP_TLS_KEY: /certificates/mail.key
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+      MP_SMTP_AUTH: archive:${DEPAPER_TEST_PASSWORD}
+      MP_DISABLE_VERSION_CHECK: "true"
+    volumes: ["certificates:/certificates"]
+    ports: ["127.0.0.1:9484:8025"]
+
   nginx:
     build:
       context: .
@@ -110,3 +155,6 @@ services:
         COPY Caddyfile /etc/caddy/Caddyfile
     depends_on: *depaper-first
     ports: ["127.0.0.1:9463:8443", "127.0.0.1:9464:8444", "127.0.0.1:9465:8445"]
+
+volumes:
+  certificates:
