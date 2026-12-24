@@ -392,6 +392,66 @@
   depaper: "'{option.open}'"
   issue: 100
   reason: The document has the field for links already, because another document links to it since its upload. A field keeps its place.
+- case: documents-change/custom field values that only paperless-ngx takes
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 100
+  reason: Depaper takes only plain decimal numbers, dates with hyphens, and links without control characters. Another form is more likely a mistake.
+- case: documents-change/custom field values that only paperless-ngx takes
+  field: body.custom_fields
+  reference: [{"field": "{custom_field.amount}", "value": "1e2"}]
+  depaper: {"0": {"non_field_errors": ["<text>"]}}
+  issue: 100
+  reason: Depaper takes only plain decimal numbers, dates with hyphens, and links without control characters. Another form is more likely a mistake.
+- case: documents-change/custom field values that only paperless-ngx takes
+  field: body.custom_fields
+  reference: [{"field": "{custom_field.due}", "value": "2024-02-29"}]
+  depaper: {"0": {"non_field_errors": ["<text>"]}}
+  issue: 100
+  reason: Depaper takes only plain decimal numbers, dates with hyphens, and links without control characters. Another form is more likely a mistake.
+- case: documents-change/custom field values that only paperless-ngx takes
+  field: body.custom_fields
+  reference: [{"field": "{custom_field.website}", "value": "https://example.org/\ta"}]
+  depaper: {"0": {"non_field_errors": ["<text>"]}}
+  issue: 100
+  reason: Depaper takes only plain decimal numbers, dates with hyphens, and links without control characters. Another form is more likely a mistake.
+- case: documents-change/custom field values that only Depaper takes
+  field: status
+  reference: 400
+  depaper: 200
+  issue: 100
+  reason: Depaper takes some more forms of a whole number and of a link.
+- case: documents-change/custom field values that only Depaper takes
+  field: body.custom_fields
+  reference: {"0": {"non_field_errors": ["<text>"]}}
+  depaper: [{"field": "{custom_field.pages}", "value": 3}]
+  issue: 100
+  reason: The number is whole, only its form is another one. Depaper stores 3 and 7.
+- case: documents-change/custom field values that only Depaper takes
+  field: body.custom_fields
+  reference: {"0": {"non_field_errors": ["<text>"]}}
+  depaper: [{"field": "{custom_field.pages}", "value": 7}]
+  issue: 100
+  reason: The number is whole, only its form is another one. Depaper stores 3 and 7.
+- case: documents-change/custom field values that only Depaper takes
+  field: body.custom_fields
+  reference: {"0": {"non_field_errors": ["<text>"]}}
+  depaper: [{"field": "{custom_field.website}", "value": "http:?x"}]
+  issue: 100
+  reason: Depaper only checks that a link has a scheme and something behind it, and no control characters.
+- case: documents-change/custom field that the user cannot see
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 100
+  reason: A user without the right to see custom fields can keep and change the fields of a document, but cannot add another one. It is answered like an unknown field.
+- case: documents-change/custom field that the user cannot see
+  field: body.custom_fields
+  reference: [{"field": "{custom_field.pages}", "value": 1}]
+  depaper: {"0": {"field": ["<text>"]}}
+  issue: 100
+  reason: A user without the right to see custom fields can keep and change the fields of a document, but cannot add another one. It is answered like an unknown field.
 - case: "*"
   field: "body.**.custom_fields[0].value[0]"
   reference: "3"

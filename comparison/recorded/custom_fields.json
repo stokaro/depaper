@@ -806,6 +806,42 @@
       }
     ]
   },
+  "custom_fields/filter and order: GET /api/custom_fields/?ordering=-id": {
+    "checksum": "5e7ce3b6311f9dcf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 10,
+              "results[].name": [
+                "Remark",
+                "State",
+                "Related documents",
+                "Amount",
+                "Hours",
+                "Pages",
+                "Checked",
+                "Due date",
+                "Website",
+                "Reference"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "custom_fields/filter and order: GET /api/custom_fields/?ordering=-name": {
     "checksum": "5f4dd18c2b154ca5",
     "results": [

@@ -20,6 +20,7 @@
     - GET /api/custom_fields/?id__in={custom_field.state},{custom_field.due}
     - GET /api/custom_fields/?ordering=-name
     - GET /api/custom_fields/?ordering=data_type
+    - GET /api/custom_fields/?ordering=-id
     # Fields with different counts. The one of a link is different on purpose.
     - GET /api/custom_fields/?ordering=-document_count&id__in={custom_field.due},{custom_field.reference},{custom_field.state}
     - GET /api/custom_fields/?id__in={custom_field.due},{custom_field.reference},{custom_field.state}
