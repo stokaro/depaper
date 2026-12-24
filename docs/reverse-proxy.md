@@ -24,7 +24,7 @@ PAPERLESS_COOKIE_PREFIX=paperless_
 
 | Setting | Meaning |
 | --- | --- |
-| `PAPERLESS_URL` | The public address, with the protocol and without a path. It is an allowed host, and its pages may use the API with a session. |
+| `PAPERLESS_URL` | The public address, with the protocol and without a path. It is an allowed host, and its pages may use the API with a session. The links in mails start with it. |
 | `PAPERLESS_ALLOWED_HOSTS` | More host names, with commas between them, without a protocol and a port. `.example.com` stands for the domain and all its subdomains, and `*` for every name. |
 | `PAPERLESS_TRUSTED_PROXIES` | All IP addresses of your proxies, or networks such as `172.20.0.0/16`. Host names have no effect. |
 | `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT` | How many proxies add an address to `X-Forwarded-For`. Without it, the list above decides, see [below](#which-headers-count). |

@@ -153,6 +153,21 @@ async fn a_certificate_needs_an_authority_that_is_known() {
     assert!(error.contains("missing.pem"), "{error}");
 }
 
+/// `openssl req -x509` makes such a certificate without other options.
+#[tokio::test]
+async fn a_server_that_is_its_own_authority_is_explained() {
+    let server = Server::start(Behavior {
+        speaks_tls: true,
+        signs_itself: true,
+        ..Behavior::default()
+    })
+    .await;
+    let mailer = server.mailer(|settings| settings.encryption = Encryption::Tls);
+    let error = mailer.send(&hello()).await.unwrap_err().to_string();
+    assert!(error.contains("CA:FALSE"), "{error}");
+    assert!(server.heard().commands.is_empty());
+}
+
 #[tokio::test]
 async fn two_kinds_of_encryption_send_nothing() {
     let server = Server::start(Behavior::default()).await;

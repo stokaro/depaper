@@ -299,6 +299,15 @@ fn own_name() -> ClientId {
 /// The text of the server or of the system, without the words of the library.
 fn reason(error: &lettre::transport::smtp::Error) -> String {
     let source = error.source().map(ToString::to_string);
+    // The only name that the library has for this mistake.
+    if source
+        .as_ref()
+        .is_some_and(|text| text.contains("CaUsedAsEndEntity"))
+    {
+        return "the certificate of the server is one for an authority; make a new one for the \
+                server, with basicConstraints=CA:FALSE"
+            .into();
+    }
     match (error.status(), source) {
         (Some(code), Some(text)) => format!("{code} {text}"),
         (Some(code), None) => code.to_string(),

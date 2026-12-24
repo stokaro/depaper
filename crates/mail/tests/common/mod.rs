@@ -24,6 +24,8 @@ pub struct Behavior {
     pub offers_starttls: bool,
     /// The name in its certificate.
     pub certificate_for: &'static str,
+    /// Its certificate is its own authority, as `openssl req -x509` makes it.
+    pub signs_itself: bool,
     pub offers_login: bool,
     pub knows_8bit: bool,
     /// It takes the connection and says nothing after this many answers.
@@ -39,6 +41,7 @@ impl Default for Behavior {
             speaks_tls: false,
             offers_starttls: false,
             certificate_for: "localhost",
+            signs_itself: false,
             offers_login: false,
             knows_8bit: true,
             silent_after: None,
@@ -74,7 +77,7 @@ pub struct Server {
 impl Server {
     pub async fn start(behavior: Behavior) -> Self {
         let folder = tempfile::tempdir().unwrap();
-        let (authority, tls) = certificates(behavior.certificate_for);
+        let (authority, tls) = certificates(behavior.certificate_for, behavior.signs_itself);
         let file = folder.path().join("authority.pem");
         std::fs::write(&file, authority).unwrap();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
@@ -133,8 +136,8 @@ impl Server {
 }
 
 /// An authority, and a server with a certificate for the name.
-fn certificates(name: &str) -> (String, TlsAcceptor) {
-    let mut params = CertificateParams::default();
+fn certificates(name: &str, signs_itself: bool) -> (String, TlsAcceptor) {
+    let mut params = CertificateParams::new([name.to_owned()]).unwrap();
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
     let common_name = "The authority of a test";
@@ -142,12 +145,16 @@ fn certificates(name: &str) -> (String, TlsAcceptor) {
         .distinguished_name
         .push(DnType::CommonName, common_name);
     let key = KeyPair::generate().unwrap();
-    let authority = params.self_signed(&key).unwrap().pem();
-    let issuer = Issuer::new(params, key);
-
-    let key = KeyPair::generate().unwrap();
-    let params = CertificateParams::new([name.to_owned()]).unwrap();
-    let certificate = params.signed_by(&key, &issuer).unwrap();
+    let authority = params.self_signed(&key).unwrap();
+    let pem = authority.pem();
+    let (certificate, key) = if signs_itself {
+        (authority, key)
+    } else {
+        let issuer = Issuer::new(params, key);
+        let key = KeyPair::generate().unwrap();
+        let params = CertificateParams::new([name.to_owned()]).unwrap();
+        (params.signed_by(&key, &issuer).unwrap(), key)
+    };
     let key = PrivateKeyDer::try_from(key.serialize_der()).unwrap();
     #[expect(deprecated, reason = "the client uses it too")]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
@@ -157,7 +164,7 @@ fn certificates(name: &str) -> (String, TlsAcceptor) {
         .with_no_client_auth()
         .with_single_cert(vec![certificate.der().clone()], key)
         .unwrap();
-    (authority, TlsAcceptor::from(Arc::new(config)))
+    (pem, TlsAcceptor::from(Arc::new(config)))
 }
 
 trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
