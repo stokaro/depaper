@@ -39,15 +39,21 @@ jobs:
       - run: rustup toolchain install
       # GitHub keeps 10 GB of caches for all branches. So all jobs that compile
       # tests or the server use one cache, and only `check (q-z)` on main writes it.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # It has no folder `git`: the repository of ArcForge has 900 MB of pictures,
+      # and Cargo keeps them twice. A new clone compiles nothing again.
+      - &cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cache
         with:
-          shared-key: tests
-          save-if: ${{ env.WRITES_CACHE }}
-      # After a change of Cargo.lock, the action takes the older cache and would
-      # write the old dependencies into the new one too.
+          path: &cached |
+            ~/.cargo/registry
+            target/debug
+          key: tests-${{ hashFiles('.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml') }}
+          restore-keys: tests-
+      # After a change of a file in the key, this is an older cache. The new one
+      # would get its dependencies too.
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
-        run: rm -rf target
+        run: rm -rf ~/.cargo/registry target/debug
       - run: tools/test-disks.sh mount
       - run: cargo xtask check --part rules ${{ matrix.tests }}
       # Without the tests, the dependencies have other features. The jobs that need
@@ -56,6 +62,12 @@ jobs:
         run: |
           cargo build --locked --package depaper
           cargo build --locked --package depaper-comparison
+          cargo clean --workspace
+      - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   server:
     name: ${{ matrix.database.server }} ${{ matrix.database.version }} (${{ matrix.tests }})
@@ -80,10 +92,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: tests
-          save-if: false
+      - *cache
       # Docker Hub sometimes answers with an error for a moment.
       - run: |
           for try in 1 2 3 4 5; do
@@ -110,10 +119,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: tests
-          save-if: false
+      - *cache
       # The cases import scans and PDF files.
       - run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
       # Two pull requests can each pass, and make one more case pass together.
@@ -257,10 +263,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: tests
-          save-if: false
+      - *cache
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
