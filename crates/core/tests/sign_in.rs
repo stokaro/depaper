@@ -365,7 +365,7 @@ on_every_system! {
             ..Default::default()
         };
         let user = test.archive.open::<User>(&test.system, anna).await.unwrap();
-        let refused = user.save(input, SharingInput::default(), false).await;
+        let refused = user.save(input, SharingInput::default(), Default::default()).await;
         let refused = refused.map(|_| ()).unwrap_err().to_string();
         assert!(refused.contains("The character 0"), "{refused}");
         let administrator = NewAdministrator {

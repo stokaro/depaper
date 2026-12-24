@@ -9,8 +9,9 @@ use common::{
     NewDocument, NewFile, Test, TestDatabase, all_of, everything, holders, named, owned_by,
 };
 use depaper_core::{
-    Actor, Correspondent, CustomValue, Date, Document, DocumentDetails, DocumentInput,
-    DocumentType, Error, FieldValue, Found, GrantsInput, Month, SharingInput, Tag, TagInput, Text,
+    Actor, Correspondent, CustomField, CustomFieldInput, CustomValue, DataType, Date, Document,
+    DocumentDetails, DocumentInput, DocumentType, Error, FieldValue, Found, GrantsInput, Month,
+    SharingDetails, SharingInput, Tag, TagInput, Text,
 };
 use serde_json::json;
 
@@ -70,7 +71,7 @@ async fn change_with(
         version,
         ..DocumentDetails::all()
     };
-    let found = opened.change(&input, &sharing, details).await?;
+    let found = opened.change(&input, &sharing, (details, false)).await?;
     Ok(found.shown().expect("the actor may see documents"))
 }
 
@@ -78,7 +79,7 @@ async fn all_of_it(test: &Test, document: i64) -> Document {
     let details = DocumentDetails::all();
     let found = test
         .archive
-        .get_details(&test.system, document, true, details);
+        .get_details(&test.system, document, SharingDetails::GRANTS, details);
     found.await.unwrap().object
 }
 
@@ -133,7 +134,7 @@ on_every_system! {
         let file = NewFile { text: text.clone(), page_count: Some(3), ..Default::default() };
         let document = NewDocument { file, ..Default::default() }.insert(&test.database).await;
         let get = async |details| {
-            let found = test.archive.get_details::<Document>(&test.system, document, false, details);
+            let found = test.archive.get_details::<Document>(&test.system, document, SharingDetails::default(), details);
             found.await.map(|found| found.object)
         };
         let beginning = DocumentDetails { text: Text::Beginning(550), ..Default::default() };
@@ -240,7 +241,7 @@ on_every_system! {
         ] {
             let actor = test.actor(user).await;
             let details = DocumentDetails::all();
-            let found = test.archive.get_details::<Document>(&actor, one, false, details);
+            let found = test.archive.get_details::<Document>(&actor, one, SharingDetails::default(), details);
             let duplicates = found.await.unwrap().object.duplicates;
             let ids: Vec<_> = duplicates.iter().map(|copy| copy.id).collect();
             assert_eq!(ids, expected);
@@ -510,6 +511,68 @@ on_every_system! {
         assert_eq!(left.object.tags, [inbox, child, other]);
     }
 
+    async fn a_hidden_tag_goes_away_only_by_its_id(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, _) = test.user("anna", &EDITOR).await;
+        let (bert, _) = test.user("bert", &EDITOR).await;
+        let root = test.tag("root", None).await;
+        let hidden = TagInput { label: named("hidden"), parent_id: Some(Some(root)), ..Default::default() };
+        let hidden = test.archive.create::<Tag>(&test.system, hidden, owned_by(Some(anna))).await;
+        let hidden = hidden.unwrap().shown().unwrap().object.label.id;
+        let below = test.tag("below", Some(hidden)).await;
+        let open = test.tag("open", None).await;
+        let elsewhere = TagInput { label: named("elsewhere"), ..Default::default() };
+        let elsewhere = test.archive.create::<Tag>(&test.system, elsewhere, owned_by(Some(anna))).await;
+        let elsewhere = elsewhere.unwrap().shown().unwrap().object.label.id;
+        let document = NewDocument { tags: vec![root, hidden, below, open], ..Default::default() };
+        let document = document.insert(&test.database).await;
+        let as_bert = test.actor(bert).await;
+        let without = |tags: Option<&[i64]>, removed: &[i64]| DocumentInput {
+            tags: tags.map(Into::into),
+            remove_tags: removed.into(),
+            ..Default::default()
+        };
+        // A tag that is not on the document means nothing, hidden or missing.
+        let same = change(&test, &as_bert, document, without(None, &[elsewhere, 999])).await.unwrap();
+        assert_eq!(same.object.tags, [root, hidden, below, open]);
+        let left = change(&test, &as_bert, document, without(Some(&[open]), &[hidden])).await.unwrap();
+        assert_eq!(left.object.tags, [open]);
+    }
+
+    async fn a_change_can_ask_for_the_state_that_the_client_knows(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let document = NewDocument::default().insert(&test.database).await;
+        let field = test.create::<CustomField>(CustomFieldInput {
+            name: Some("Note".into()),
+            data_type: Some(DataType::String),
+            ..Default::default()
+        });
+        let field = field.await.object.id;
+        for round in 0..10 {
+            let known = all_of_it(&test, document).await.modified_at;
+            let input = |text: String| DocumentInput {
+                title: Some(text.clone()),
+                custom_fields: Some(vec![(field, json!(text))]),
+                unchanged_since: Some(known),
+                ..Default::default()
+            };
+            // Both read the same state, and both send the complete list.
+            let (one, other) = tokio::join!(
+                change(&test, &test.system, document, input(format!("one {round}"))),
+                change(&test, &test.system, document, input(format!("other {round}"))),
+            );
+            let (won, lost) = match one {
+                Ok(one) => (one, other),
+                Err(_) => (other.unwrap(), one),
+            };
+            assert!(matches!(lost, Err(Error::ChangedMeanwhile)), "{lost:?}");
+            let after = all_of_it(&test, document).await;
+            assert_eq!((&after.title, after.modified_at), (&won.object.title, won.object.modified_at));
+            assert_eq!(after.custom_fields, won.object.custom_fields);
+            assert!(after.modified_at > known);
+        }
+    }
+
     async fn a_text_belongs_to_one_version(test: TestDatabase) {
         let test = Test::new(test).await;
         let document = NewDocument::default().insert(&test.database).await;
@@ -567,7 +630,7 @@ on_every_system! {
         let as_carl = test.actor(carl).await;
         let opened = test.archive.open::<Document>(&as_carl, document).await.unwrap();
         let details = DocumentDetails::all();
-        let changed = opened.change(&titled("three"), &SharingInput::default(), details).await;
+        let changed = opened.change(&titled("three"), &SharingInput::default(), (details, false)).await;
         assert!(changed.unwrap().shown().is_none());
         assert_eq!(all_of_it(&test, document).await.title, "three");
     }
@@ -736,7 +799,7 @@ on_every_system! {
         let opened = archive.open::<Document>(&test.system, document).await.unwrap();
         let input = DocumentInput { title: Some("new".into()), ..tagged(&[tag]) };
         let sharing = SharingInput::default();
-        opened.change(&input, &sharing, DocumentDetails::default()).await.unwrap();
+        opened.change(&input, &sharing, Default::default()).await.unwrap();
         archive.delete::<Tag>(&test.system, tag).await.unwrap();
         assert!(test.history(document).await.is_empty());
         assert_eq!(all_of_it(&test, document).await.title, "new");

@@ -20,7 +20,8 @@ describe('the remembered display', () => {
   });
 
   it('keeps the form, the fields and the address', () => {
-    const stored = { form: 'table', fields: { added: true }, list: '?sort=title' };
+    const fields = { added: true, custom_field_12: true };
+    const stored = { form: 'table', fields, list: '?sort=title' };
     expect(readDisplay(JSON.stringify(stored))).toEqual(stored);
   });
 });

@@ -11,7 +11,7 @@ use depaper_core::Actor;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
-use super::fields::{Description, Fields};
+use super::fields::{Description, Fields, time};
 use super::file::{FileAnswer, StoredFile, Validators};
 use super::values::{SmallFile, Values};
 use super::{Failure, Version};
@@ -79,6 +79,17 @@ pub(crate) fn local_time(time: i64, zone: &TimeZone) -> String {
 }
 
 impl ApiRequest {
+    /// A point in time in a parameter, in microseconds since 1970.
+    pub fn time(&self, name: &str) -> Result<Option<i64>, Failure> {
+        let Some(text) = self.query.get(name).filter(|text| !text.is_empty()) else {
+            return Ok(None);
+        };
+        match time(text.trim(), &self.state.settings.time_zone) {
+            Some(time) => Ok(Some(time)),
+            None => Err(Failure::invalid(name, Text::NoTime)),
+        }
+    }
+
     /// The number in the place of `{id}`.
     pub fn id(&self) -> Result<i64, Failure> {
         self.number("id")

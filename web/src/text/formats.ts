@@ -1,5 +1,6 @@
 import type { Language } from './catalog.ts';
 import { type DateForm, dateFormOf, intlCodes, matchCode } from './languages.ts';
+import type { Amount } from './money.ts';
 
 type Length = 'short' | 'medium' | 'long';
 type Moment = string | number;
@@ -19,6 +20,8 @@ export interface Formats {
   /** The time since then in words, or nothing after a week. `When` shows it on a page. */
   ago: (time: Moment, now: number) => string | undefined;
   number: (value: number, options?: Intl.NumberFormatOptions) => string;
+  /** An amount with its currency, exactly as it is stored. */
+  money: (amount: Amount) => string;
   fileSize: (bytes: number) => string;
   /** The order and the signs of a typed date. */
   dateForm: DateForm;
@@ -78,6 +81,15 @@ export function createFormats(language: Language, dateLanguage: string, length: 
       return words.format(-days, 'day');
     },
     number: numberIn,
+    money: ({ currency, number }) => {
+      // Some currencies have no decimals. The stored ones must not disappear in the display.
+      const digits = number.endsWith('.00') ? {} : { minimumFractionDigits: 2 };
+      const options: Intl.NumberFormatOptions = currency
+        ? { style: 'currency', currency, ...digits, maximumFractionDigits: 2 }
+        : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+      // As a text, a long amount keeps all its digits.
+      return numbers(language.formats, options).format(number as Intl.StringNumericLiteral);
+    },
     fileSize: (bytes) => {
       let step = 0;
       let size = bytes;

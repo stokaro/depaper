@@ -74,3 +74,18 @@
 .hint:empty {
   display: none;
 }
+
+.error {
+  color: var(--alarm);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.button[data-readonly] .box {
+  border-color: var(--line);
+  background: var(--well);
+}
+
+.button[data-readonly] .box path {
+  stroke: var(--ink);
+}

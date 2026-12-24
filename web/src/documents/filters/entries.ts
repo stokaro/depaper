@@ -1,5 +1,7 @@
 /** The entries of a filter menu: their order and the search in them. */
 
+import { hasWords, simple } from '../../parts/match.ts';
+
 export interface Entry {
   id: number;
   name: string;
@@ -16,10 +18,6 @@ interface Source {
   color?: string;
   parent?: number | null;
 }
-
-/** Without accents and in small letters, so that "muller" finds "Müller". */
-export const plain = (text: string): string =>
-  text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss');
 
 /**
  * Sorts the entries: the chosen ones first, then those with documents, then
@@ -66,19 +64,13 @@ export function sortEntries(
 }
 
 /** The entries whose names have all typed words, in any order. */
-export function findEntries(entries: Entry[], typed: string): Entry[] {
-  const words = plain(typed).split(/\s+/).filter(Boolean);
-  if (!words.length) return entries;
-  return entries.filter(({ name }) => {
-    const text = plain(name);
-    return words.every((word) => text.includes(word));
-  });
-}
+export const findEntries = (entries: Entry[], typed: string): Entry[] =>
+  typed.trim() ? entries.filter(({ name }) => hasWords(name, typed)) : entries;
 
 /** The entry that Enter picks: the only one, or the one with exactly this name. */
 export function onlyEntry(found: Entry[], typed: string): Entry | undefined {
   if (!typed.trim()) return undefined;
   if (found.length === 1) return found[0];
-  const exact = found.filter(({ name }) => plain(name) === plain(typed.trim()));
+  const exact = found.filter(({ name }) => simple(name) === simple(typed.trim()));
   return exact.length === 1 ? exact[0] : undefined;
 }

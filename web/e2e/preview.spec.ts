@@ -5,7 +5,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { sample } from '../dev/files.ts';
 import { createPdf } from '../dev/pdf.ts';
 import type { components } from '../src/api/schema.ts';
-import { asUser, expect, ownDocument, test } from './test.ts';
+import { asUser, expect, ownDocument, requestsOf, test } from './test.ts';
 import { violations } from './violations.ts';
 
 type Document = components['schemas']['Document'];
@@ -208,7 +208,7 @@ test.describe('each kind of file', () => {
   });
 
   test('a mail with an archive file shows the archive file', async ({ page }) => {
-    await page.route(`**/api/documents/${sample('mail')}/`, async (route) => {
+    await page.route(requestsOf(sample('mail')), async (route) => {
       const document = await (await route.fetch()).json();
       await route.fulfill({ json: { ...document, archived_file_name: 'mail.pdf' } });
     });
@@ -765,7 +765,7 @@ test.describe('a preview that cannot start', () => {
     await page.goto(`documents/${id}/details`);
     await page.getByRole('textbox', { name: 'Title' }).fill('Typed before the failure');
     answer();
-    await expect(page.getByRole('alert')).toContainText('This file cannot be shown.');
+    await expect(page.getByRole('alert')).toContainText('This part of the page did not load.');
     await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Typed before the failure');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Typed before the failure');

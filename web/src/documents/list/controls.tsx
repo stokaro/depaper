@@ -17,8 +17,10 @@ import { useSaveOnTheSide } from '../../preferences/save.ts';
 import { usePreference } from '../../start/app.tsx';
 import type { MessageId } from '../../text/catalog.ts';
 import { useLanguage } from '../../text/language.tsx';
-import { type FieldId, type Form, fields, forms, useDisplay, useFields } from '../display.ts';
+import { type CustomKey, customKey } from '../custom-fields.ts';
+import { fields as builtIn, type FieldId, type Form, forms, useDisplay, useFields } from '../display.ts';
 import type { Order, OrderField } from '../list-address.ts';
+import { useCustomFields } from '../use-custom-fields.ts';
 import styles from './controls.module.css';
 
 const only = (selection: Selection) => (selection === 'all' ? undefined : [...selection][0]);
@@ -106,9 +108,9 @@ export function SortMenu({
   const { text } = useLanguage();
   const { offered } = useFields();
   const hidden = new Set(
-    (Object.keys(fields) as FieldId[])
+    (Object.keys(builtIn) as FieldId[])
       .filter((id) => !offered.includes(id))
-      .flatMap((id) => ('sort' in fields[id] ? [fields[id].sort as OrderField] : [])),
+      .flatMap((id) => ('sort' in builtIn[id] ? [builtIn[id].sort as OrderField] : [])),
   );
   const choices = (Object.keys(orders) as OrderField[]).filter(
     (field) => !hidden.has(field) && (field !== 'score' || hasRelevance),
@@ -238,12 +240,15 @@ const sizes = [10, 25, 50, 100] as const;
 export function DisplayMenu() {
   const { text } = useLanguage();
   const [, change] = useDisplay();
-  const { offered, visible } = useFields();
+  const { offered, visible, custom } = useFields();
+  const [isOpen, setOpen] = useState(false);
+  const fields = [...(useCustomFields(isOpen, undefined).fields?.values() ?? [])];
   const size = usePreference('documentListSize');
   const save = useSaveOnTheSide();
   return (
     <MenuOf
       aria-label={text('display')}
+      onOpenChange={setOpen}
       button={
         <ActionButton aria-label={text('display')}>
           <FieldsIcon />
@@ -264,10 +269,31 @@ export function DisplayMenu() {
       >
         {offered.map((id) => (
           <Action key={id} id={id}>
-            {text(fields[id].name)}
+            {text(builtIn[id].name)}
           </Action>
         ))}
       </MenuPart>
+      {fields.length > 0 && (
+        <MenuPart
+          title={text('title-custom-fields')}
+          selectionMode="multiple"
+          shouldCloseOnSelect={false}
+          selectedKeys={custom}
+          onSelectionChange={(keys) => {
+            const isVisible = (key: CustomKey) => keys === 'all' || keys.has(key);
+            const changed = fields
+              .map(({ id }) => customKey(id))
+              .filter((key) => isVisible(key) !== custom.includes(key));
+            change({ fields: Object.fromEntries(changed.map((key) => [key, isVisible(key)])) });
+          }}
+        >
+          {fields.map(({ id, name }) => (
+            <Action key={id} id={customKey(id)}>
+              {name}
+            </Action>
+          ))}
+        </MenuPart>
+      )}
       <MenuPart
         title={text('page-size')}
         selectionMode="single"

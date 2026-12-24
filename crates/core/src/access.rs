@@ -285,6 +285,12 @@ impl Actor {
         Ok(false)
     }
 
+    /// Whether the actor has the global permission for this, so that
+    /// `condition` decides.
+    pub(crate) fn may_ever(&self, access: Access, kind: Kind) -> bool {
+        self.may(Right::To(access.action(), kind))
+    }
+
     /// The objects of a kind that the actor can see. It is empty without the
     /// global permission. Use it for objects inside of other ones, in counts
     /// and in filters.

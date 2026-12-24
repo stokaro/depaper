@@ -17,7 +17,7 @@ use crate::object::{Change, existing, lock, new_owner, repeated, to_change, writ
 use crate::tree::Tree;
 use crate::{
     Access, Action, Actor, Archive, Date, Error, Found, Kind, Opened, Problems, Reading, Right,
-    SharingInput, Tag, Written, history, now, search, sharing, tag,
+    SharingDetails, SharingInput, Tag, Written, history, now, search, sharing, tag,
 };
 
 /// A change of a document. A field with `None` keeps its value.
@@ -35,24 +35,32 @@ pub struct DocumentInput {
     pub tags: Option<Vec<i64>>,
     /// Whether the document loses all inbox tags that this change does not add.
     pub remove_inbox_tags: bool,
+    /// Tags that the document loses, also ones that the actor cannot see. IDs
+    /// that are not on the document mean nothing.
+    pub remove_tags: Vec<i64>,
     /// The complete new list: the IDs of the fields, and their values in the
     /// form of the API.
     pub custom_fields: Option<Vec<(i64, Value)>>,
+    /// The `modified_at` that the caller knows. If the document has another
+    /// one, nothing changes, and the result is `Error::ChangedMeanwhile`.
+    pub unchanged_since: Option<i64>,
 }
 
 impl Opened<'_, Document> {
     /// Changes the document, and returns it as the details ask for it. They
-    /// also name the version whose text changes.
+    /// also name the version whose text changes. The result always has the
+    /// grants.
     pub async fn change(
         self,
         input: &DocumentInput,
         sharing: &SharingInput,
-        details: DocumentDetails,
+        (details, with_access): (DocumentDetails, bool),
     ) -> Result<Written<Document>, Error> {
         let id = self.current().object.id;
         let list = input.custom_fields.iter().flatten();
         let linked = Linked::in_values(list.map(|(field, value)| (*field, value)));
-        repeated(|| self.try_to_change(id, (input, &linked), sharing, &details)).await
+        let shown = (&details, with_access);
+        repeated(|| self.try_to_change(id, (input, &linked), sharing, shown)).await
     }
 
     async fn try_to_change(
@@ -60,7 +68,7 @@ impl Opened<'_, Document> {
         id: i64,
         input: (&DocumentInput, &Linked),
         sharing: &SharingInput,
-        details: &DocumentDetails,
+        (details, with_access): (&DocumentDetails, bool),
     ) -> Result<Written<Document>, Error> {
         let mut transaction = self.archive.database().begin().await?;
         let mut change = self.archive.change(&mut transaction, self.actor);
@@ -69,7 +77,10 @@ impl Opened<'_, Document> {
         let reading = Reading {
             actor: self.actor,
             order: &[],
-            with_grants: true,
+            sharing: SharingDetails {
+                grants: true,
+                access: with_access,
+            },
             details: details.clone(),
         };
         let written = written(&mut transaction, &reading, id).await?;
@@ -105,6 +116,13 @@ pub(super) async fn change_document(
         object: old,
         sharing: old_sharing,
     } = to_change::<Document>(change.connection, actor, id).await?;
+    // The lock is there already, so nobody can change the document after this.
+    if input
+        .unchanged_since
+        .is_some_and(|time| time != old.modified_at)
+    {
+        return Err(Error::ChangedMeanwhile);
+    }
     let old_sharing = old_sharing.unwrap_or_default();
     let file = version.unwrap_or(old.current_file_id);
     if version.is_some() && old.version(file).is_none() {
@@ -207,11 +225,12 @@ pub(super) async fn change_document(
             history::record(change, UPDATE, id, file, &changes.into()).await?;
         }
     }
-    if input.tags.is_some() || input.remove_inbox_tags {
-        let unwanted = match input.remove_inbox_tags {
-            true => inbox_tags(change.connection).await?,
-            false => Vec::new(),
-        };
+    if input.tags.is_some() || input.remove_inbox_tags || !input.remove_tags.is_empty() {
+        let mut unwanted = input.remove_tags.clone();
+        unwanted.retain(|tag| old.tags.contains(tag));
+        if input.remove_inbox_tags {
+            unwanted.extend(inbox_tags(change.connection).await?);
+        }
         let list = input.tags.as_deref();
         change_tags(change, &old, |tags| tags.after(list, &unwanted)).await?;
     }

@@ -11,8 +11,8 @@ use common::documents::insert;
 use common::{NewDocument, NewFile, Test, TestDatabase, grants, holders, input};
 use depaper_core::{
     Actor, BulkInput, CustomField, CustomFieldInput, CustomValue, DataType, Date, Document,
-    DocumentDetails, DocumentInput, Error, Month, Page, SharingInput, Tag, Text, Trash, TrashOrder,
-    TrashSelection,
+    DocumentDetails, DocumentInput, Error, Month, Page, SharingDetails, SharingInput, Tag, Text,
+    Trash, TrashOrder, TrashSelection,
 };
 use depaper_database::sea_query::{Expr, ExprTrait, Query};
 use files::Files;
@@ -31,7 +31,7 @@ fn whole(order: TrashOrder) -> TrashSelection {
         page: Page::Number(1),
         page_size: 25,
         with_all_ids: true,
-        with_grants: false,
+        sharing: SharingDetails::default(),
         details: DocumentDetails {
             text: Text::All,
             ..Default::default()
@@ -112,7 +112,9 @@ impl Archive {
     async fn get(&self, document: i64) -> Result<Document, Error> {
         let details = DocumentDetails::all();
         let (archive, system) = (&self.test.archive, &self.test.system);
-        let found = archive.get_details(system, document, true, details).await;
+        let found = archive
+            .get_details(system, document, SharingDetails::GRANTS, details)
+            .await;
         found.map(|found| found.object)
     }
 

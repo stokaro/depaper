@@ -4,8 +4,8 @@
 use axum::Json;
 use axum::http::StatusCode;
 use depaper_core::{
-    Action, DuplicateOfTask, Kind, Order, Page, Right, Selection, TaskDetails, TaskKind,
-    TaskRecord, TaskStatus, Trigger, words,
+    Action, DuplicateOfTask, Kind, Order, Page, Right, Selection, SharingDetails, TaskDetails,
+    TaskKind, TaskRecord, TaskStatus, Trigger, words,
 };
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
@@ -220,7 +220,8 @@ async fn retrieve(call: Call) -> Result<Json<One>, Failure> {
         TaskDetails::default()
     };
     let archive = &call.request.state.archive;
-    let found = archive.get_details::<TaskRecord>(&call.actor, id, false, details);
+    let found =
+        archive.get_details::<TaskRecord>(&call.actor, id, SharingDetails::default(), details);
     let found = found.await?;
     Ok(Json(match is_old {
         true => One::Old(Box::new(OldTaskJson::new(found.object, &call))),
@@ -237,7 +238,7 @@ async fn active(call: Call) -> Result<Json<Active>, Failure> {
         page: Page::Number(1),
         page_size: MOST_ACTIVE,
         with_all_ids: false,
-        with_grants: false,
+        sharing: SharingDetails::default(),
         details: TaskDetails::default(),
     };
     let archive = &call.request.state.archive;

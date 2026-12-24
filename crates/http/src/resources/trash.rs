@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::api::{
     Body, Call, Endpoint, Failure, Fields, Input, PageOf, Parameter, Permission, Resource, Target,
-    Version, common_parameters, page, page_size,
+    Version, common_parameters, page, page_size, sharing_details,
 };
 
 #[derive(Clone, Copy)]
@@ -64,7 +64,7 @@ async fn list(call: Call) -> Result<Json<PageOf<Document>>, Failure> {
         page: page(query)?,
         page_size: page_size(query),
         with_all_ids: call.request.version < Version::V10,
-        with_grants: query.is_on("full_perms"),
+        sharing: sharing_details(query),
         details: Document::details(query, Target::List)?,
     };
     let entries = call.request.state.trash.list(&call.actor, selection);

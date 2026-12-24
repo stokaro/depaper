@@ -1,14 +1,15 @@
 import { type ReactNode, useState } from 'react';
 import { GridList, GridListItem } from 'react-aria-components';
-import { RequestError } from '../api/client.ts';
+import { type CustomField, RequestError } from '../api/client.ts';
 import { TagLabel } from '../documents/tag-label.tsx';
 import { notify } from '../notices/store.ts';
 import { PreviewControl } from '../viewer/preview-control.tsx';
 import { PrintButton } from '../viewer/print.tsx';
 import { ActionButton, IconButton } from './button.tsx';
 import { CheckField } from './check-field.tsx';
-import { ChoiceField, TagsField, type Typed } from './choice-fields.tsx';
+import { ChoiceField, type Typed } from './choice-fields.tsx';
 import { CopyId } from './copy-id.tsx';
+import { type CustomEntry, CustomValueField } from './custom-value-field.tsx';
 import { DateField } from './date-field.tsx';
 import { Dialog } from './dialog.tsx';
 import { TextInputField, WholeNumberField } from './fields.tsx';
@@ -18,8 +19,13 @@ import { Loading } from './loading.tsx';
 import { Action, ActionLine, MenuOf } from './menu.tsx';
 import { EmptyState, Failure, Message } from './message.tsx';
 import { Page } from './page.tsx';
+import { usePeople } from './people.ts';
 import { type Option, SelectField } from './select-field.tsx';
+import { noSharing, type SharingTyped, writeSharing } from './sharing.ts';
+import { SharingDialog, type SharingWay } from './sharing-dialog.tsx';
 import { Table } from './table.tsx';
+import { TagsField } from './tags-field.tsx';
+import type { Unclear } from './unclear.ts';
 import { When } from './when.tsx';
 
 const tag = (id: number, name: string, color: string, text_color: string) => ({
@@ -28,6 +34,7 @@ const tag = (id: number, name: string, color: string, text_color: string) => ({
   color,
   text_color,
   parent: null,
+  is_inbox_tag: id === 1,
   document_count: id * 7,
 });
 const tags = [tag(1, 'Inbox', '#1f6f8b', '#ffffff'), tag(2, 'Tax', '#f2c66d', '#000000')];
@@ -68,6 +75,66 @@ function Sample({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+type Example = Pick<CustomField, 'name' | 'data_type' | 'extra_data'> & {
+  error?: string;
+  isReadOnly?: boolean;
+};
+
+const extra_data = { select_options: [{ id: 'a', label: 'Open' }], default_currency: 'EUR' };
+const customFields: Example[] = [
+  { name: 'Long text', data_type: 'longtext', extra_data },
+  { name: 'Link', data_type: 'url', extra_data },
+  { name: 'Optional date', data_type: 'date', extra_data },
+  { name: 'Yes, no or open', data_type: 'boolean', extra_data },
+  { name: 'Whole number', data_type: 'integer', extra_data },
+  { name: 'Number with an error', data_type: 'float', extra_data, error: 'This number is too large.' },
+  { name: 'Amount', data_type: 'monetary', extra_data },
+  { name: 'Amount that cannot be changed', data_type: 'monetary', extra_data, isReadOnly: true },
+  { name: 'Choice that is gone', data_type: 'select', extra_data },
+  { name: 'Documents', data_type: 'documentlink', extra_data },
+];
+
+const examples: Record<string, CustomEntry> = {
+  'Long text': 'One line\nand another one',
+  Link: 'https://example.test/',
+  'Optional date': '9999-12-31',
+  'Yes, no or open': true,
+  'Whole number': 2026,
+  'Number with an error': 1234.5,
+  Amount: 'EUR99.90',
+  'Amount that cannot be changed': 'USD12.00',
+  'Choice that is gone': 'b',
+  Documents: [1, 2, 999_999],
+};
+
+/** The dialog for the access of many objects. Its first page comes with the changes of many documents. */
+function ManyObjects({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const [value, setValue] = useState(noSharing);
+  const [typed, setTyped] = useState<SharingTyped>({});
+  const [way, onWay] = useState<SharingWay>('merge');
+  const people = usePeople(isOpen);
+  return (
+    <SharingDialog
+      target={{ count: 12, way, onWay }}
+      isOpen={isOpen}
+      onClose={onClose}
+      onSave={() => {
+        notify({ kind: 'good', text: JSON.stringify({ way, ...writeSharing(value) }) });
+        onClose();
+      }}
+      isSaving={false}
+      fields={{
+        value,
+        onChange: (field, next) => setValue((before) => ({ ...before, [field]: next })),
+        typed,
+        onTyped: (field, next) =>
+          setTyped(({ [field]: _, ...others }) => (next ? { ...others, [field]: next } : others)),
+        people,
+      }}
+    />
+  );
+}
+
 /**
  * All common parts on one page, at the address /parts. It is for contributors
  * and for the browser tests, and it is not in a release. Its texts are
@@ -76,14 +143,15 @@ function Sample({ title, children }: { title: string; children: ReactNode }) {
 export function GalleryPage() {
   const [title, setTitle] = useState('Water bill');
   const [serial, setSerial] = useState<number | null>(1042);
-  const [date, setDate] = useState('2026-03-02');
+  const [date, setDate] = useState<string | Unclear>('2026-03-02');
   const [choice, setChoice] = useState<number | null>(1);
-  const [chosen, setChosen] = useState([1, 2]);
-  const [typed, setTyped] = useState<{ one?: Typed | undefined; many?: Typed | undefined }>({});
+  const [chosen, setChosen] = useState([1, 2, 98, 99]);
+  const [typed, setTyped] = useState<Record<string, Typed | undefined>>({});
+  const [values, setValues] = useState(examples);
   const [length, setLength] = useState<(typeof lengths)[number]['id']>('short');
   const [isOn, setOn] = useState(true);
   const [added] = useState(() => Date.now() - 3 * 60 * 60 * 1000);
-  const [open, setOpen] = useState<'form' | 'question'>();
+  const [open, setOpen] = useState<'form' | 'question' | 'access'>();
   const close = () => setOpen(undefined);
   return (
     <Page title="Common parts" actions={<CopyId id={42} />}>
@@ -158,6 +226,22 @@ export function GalleryPage() {
           />
         </div>
       </Sample>
+      <Sample title="Values">
+        <div className={styles.fields}>
+          {customFields.map((field) => (
+            <CustomValueField
+              key={field.name}
+              field={field}
+              value={values[field.name] ?? null}
+              onChange={(value) => setValues((before) => ({ ...before, [field.name]: value }))}
+              typed={typed[field.name]}
+              onTyped={(next) => setTyped((before) => ({ ...before, [field.name]: next }))}
+              error={field.error}
+              isReadOnly={field.isReadOnly}
+            />
+          ))}
+        </div>
+      </Sample>
       <Sample title="Messages and notifications">
         <Message kind="good">{'The document is saved.'}</Message>
         <Message kind="info">{'This list shows only the documents that you may see.'}</Message>
@@ -186,7 +270,9 @@ export function GalleryPage() {
         <div className={styles.row}>
           <ActionButton onPress={() => setOpen('form')}>{'Open a form'}</ActionButton>
           <ActionButton onPress={() => setOpen('question')}>{'Ask a question'}</ActionButton>
+          <ActionButton onPress={() => setOpen('access')}>{'Share many objects'}</ActionButton>
         </div>
+        <ManyObjects isOpen={open === 'access'} onClose={close} />
         <Dialog
           title="New tag"
           isOpen={open === 'form'}

@@ -13,6 +13,8 @@
 }
 
 .navigation {
+  /* The hidden names scroll with their signs. */
+  position: relative;
   display: grid;
   gap: var(--space-4);
   align-content: start;

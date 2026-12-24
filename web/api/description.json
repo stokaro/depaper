@@ -724,6 +724,30 @@
           "slug": {
             "type": "string"
           },
+          "user_access": {
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
+            "properties": {
+              "change": {
+                "type": "boolean"
+              },
+              "delete": {
+                "type": "boolean"
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "view",
+              "change",
+              "delete",
+              "share"
+            ],
+            "type": "object"
+          },
           "user_can_change": {
             "description": "Missing with `full_perms`",
             "type": "boolean"
@@ -1136,6 +1160,30 @@
           "title": {
             "type": "string"
           },
+          "user_access": {
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
+            "properties": {
+              "change": {
+                "type": "boolean"
+              },
+              "delete": {
+                "type": "boolean"
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "view",
+              "change",
+              "delete",
+              "share"
+            ],
+            "type": "object"
+          },
           "user_can_change": {
             "description": "Missing with `full_perms`",
             "type": "boolean"
@@ -1345,6 +1393,13 @@
             "nullable": true,
             "type": "boolean"
           },
+          "remove_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "set_permissions": {
             "properties": {
               "change": {
@@ -1519,6 +1574,30 @@
           },
           "slug": {
             "type": "string"
+          },
+          "user_access": {
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
+            "properties": {
+              "change": {
+                "type": "boolean"
+              },
+              "delete": {
+                "type": "boolean"
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "view",
+              "change",
+              "delete",
+              "share"
+            ],
+            "type": "object"
           },
           "user_can_change": {
             "description": "Missing with `full_perms`",
@@ -2682,6 +2761,13 @@
             "nullable": true,
             "type": "boolean"
           },
+          "remove_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "nullable": true,
+            "type": "array"
+          },
           "set_permissions": {
             "properties": {
               "change": {
@@ -3244,6 +3330,30 @@
           "slug": {
             "type": "string"
           },
+          "user_access": {
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
+            "properties": {
+              "change": {
+                "type": "boolean"
+              },
+              "delete": {
+                "type": "boolean"
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "view",
+              "change",
+              "delete",
+              "share"
+            ],
+            "type": "object"
+          },
           "user_can_change": {
             "description": "Missing with `full_perms`",
             "type": "boolean"
@@ -3368,6 +3478,30 @@
           "text_color": {
             "description": "Black or white, whatever is readable on the color",
             "type": "string"
+          },
+          "user_access": {
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
+            "properties": {
+              "change": {
+                "type": "boolean"
+              },
+              "delete": {
+                "type": "boolean"
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "view",
+              "change",
+              "delete",
+              "share"
+            ],
+            "type": "object"
           },
           "user_can_change": {
             "description": "Missing with `full_perms`",
@@ -4508,6 +4642,14 @@
             }
           },
           {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Shows `last_correspondence` in the list",
             "in": "query",
             "name": "last_correspondence",
@@ -4766,6 +4908,14 @@
             "description": "Shows `permissions` in place of `user_can_change`",
             "in": "query",
             "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
             "schema": {
               "type": "boolean"
             }
@@ -5560,6 +5710,14 @@
             }
           },
           {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "One ID",
             "in": "query",
             "name": "id",
@@ -5810,6 +5968,14 @@
             "description": "Shows `permissions` in place of `user_can_change`",
             "in": "query",
             "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
             "schema": {
               "type": "boolean"
             }
@@ -6085,6 +6251,14 @@
             "description": "Shows `permissions` in place of `user_can_change`",
             "in": "query",
             "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
             "schema": {
               "type": "boolean"
             }
@@ -7333,6 +7507,14 @@
             }
           },
           {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Names of fields with commas. The answer has only these fields.",
             "in": "query",
             "name": "fields",
@@ -7424,6 +7606,14 @@
             }
           },
           {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Names of fields with commas. The answer has only these fields.",
             "in": "query",
             "name": "fields",
@@ -7445,6 +7635,15 @@
             "name": "version",
             "schema": {
               "type": "integer"
+            }
+          },
+          {
+            "description": "The `modified` that the client knows. If the document changed since, the answer is 409, and nothing changes. Only Depaper has it.",
+            "in": "query",
+            "name": "unchanged_since",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
             }
           }
         ],
@@ -7551,6 +7750,14 @@
             }
           },
           {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Names of fields with commas. The answer has only these fields.",
             "in": "query",
             "name": "fields",
@@ -7572,6 +7779,15 @@
             "name": "version",
             "schema": {
               "type": "integer"
+            }
+          },
+          {
+            "description": "The `modified` that the client knows. If the document changed since, the answer is 409, and nothing changes. Only Depaper has it.",
+            "in": "query",
+            "name": "unchanged_since",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
             }
           }
         ],
@@ -9015,6 +9231,14 @@
             }
           },
           {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "One ID",
             "in": "query",
             "name": "id",
@@ -9130,6 +9354,14 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -9212,6 +9444,14 @@
             "description": "Shows `permissions` in place of `user_can_change`",
             "in": "query",
             "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
             "schema": {
               "type": "boolean"
             }
@@ -9475,6 +9715,14 @@
             "description": "Shows `permissions` in place of `user_can_change`",
             "in": "query",
             "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
             "schema": {
               "type": "boolean"
             }
@@ -10579,6 +10827,14 @@
             "description": "Shows `permissions` in place of `user_can_change`",
             "in": "query",
             "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
             "schema": {
               "type": "boolean"
             }

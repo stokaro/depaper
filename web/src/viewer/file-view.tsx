@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { RequestError } from '../api/failure.ts';
+import { LaterPart } from '../parts/later-part.tsx';
 import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import {
@@ -18,7 +19,7 @@ import styles from './viewer.module.css';
 import { splitAtWords } from './words.ts';
 
 // PDF.js is large and only needed when pages are visible.
-const PdfViewer = lazy(() => import('./pdf-viewer.tsx'));
+const loadPdfViewer = async () => (await import('./pdf-viewer.tsx')).default;
 
 interface Props {
   file: FileOf;
@@ -71,13 +72,16 @@ const Arriving = ({ id }: { id: number }) => (
   </div>
 );
 
-function Pages({ file, ...props }: Props & { content?: Uint8Array<ArrayBuffer> }) {
-  return (
-    <Suspense fallback={<Arriving id={file.id} />}>
-      <PdfViewer key={file.id} id={file.id} {...props} />
-    </Suspense>
-  );
-}
+const Pages = ({ file: { id }, ...props }: Props & { content?: Uint8Array<ArrayBuffer> }) => (
+  <LaterPart
+    key={id}
+    load={loadPdfViewer}
+    id={id}
+    {...props}
+    waiting={<Arriving id={id} />}
+    failedClass={styles.message}
+  />
+);
 
 function TiffFile(props: Props) {
   const { id } = props.file;

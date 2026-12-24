@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
 import { pages as table } from '../src/pages/table.ts';
-import { asUser, expect, ownDocument, ownUser, showAs } from './test.ts';
+import { asUser, comeBack, expect, ownDocument, ownUser, requestsOf, showAs } from './test.ts';
 
 /**
  * Everything that the accessibility checks look at. A page of `src/pages/table.ts` comes here by itself. Add
@@ -31,6 +31,8 @@ export interface View {
   name: string;
   prepare: (page: Page) => Promise<void>;
   accepted?: string[];
+  /** Opens it again in a window of another size, if its button can be out of sight now. */
+  again?: (page: Page) => Promise<void>;
 }
 
 const all = table.flatMap(({ parts, ...page }) =>
@@ -156,6 +158,32 @@ const parts: View[] = [
   },
 ];
 
+/** One value for each kind of custom field of dev/archive.ts. */
+export const allValues = [
+  { field: 1, value: 'K-1' },
+  { field: 2, value: 'The first line\nand the second one' },
+  { field: 3, value: 'https://example.test/contract' },
+  { field: 4, value: '9999-12-31' },
+  { field: 5, value: true },
+  { field: 6, value: 48_211 },
+  { field: 7, value: 12.75 },
+  { field: 8, value: 'EUR99.90' },
+  { field: 9, value: [2, 3] },
+  { field: 10, value: 'payment-2' },
+];
+
+/** Documents of dev/archive.ts that have some custom fields, with links to documents of different titles. */
+const withFields = [17, 34, 51, 85];
+
+/** Shows the list in this form with all custom fields, as if the user had chosen them before. */
+export async function showCustom(page: Page, form: 'table' | 'smallCards' | 'largeCards'): Promise<void> {
+  const fields = Object.fromEntries(allValues.map(({ field }) => [`custom_field_${field}`, true]));
+  await page.addInitScript(
+    (display) => localStorage.setItem('depaper /paperless/ 1 documents', JSON.stringify(display)),
+    { form, fields: { ...fields, tag: false, storagepath: false, note: false, shared: false } },
+  );
+}
+
 const documentViews: View[] = [
   {
     name: 'the document list as a table',
@@ -221,6 +249,180 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'a document with all kinds of custom fields',
+    prepare: async (page) => {
+      const id = ownDocument(200);
+      await page.request.patch(`api/documents/${id}/`, { data: { custom_fields: allValues } });
+      await page.goto(`documents/${id}/details`);
+      await expect(page.getByRole('textbox', { name: 'Contract number' })).toHaveValue('K-1');
+      await expect(page.getByRole('row', { name: 'Pharmacy 2022' })).toBeVisible();
+    },
+  },
+  {
+    name: 'a document with entries that are not clear',
+    prepare: async (page) => {
+      const id = ownDocument(201);
+      await page.request.patch(`api/documents/${id}/`, { data: { custom_fields: allValues } });
+      await page.goto(`documents/${id}/details`);
+      for (const [name, typed] of [
+        ['Meter reading', 'many'],
+        ['Amount', '1.234,567'],
+        ['Valid until', '2026-02-31'],
+      ] as const) {
+        await page.getByRole('textbox', { name, exact: true }).fill(typed);
+        await page.keyboard.press('Tab');
+      }
+      await page.getByRole('combobox', { name: 'Payment' }).fill('Never');
+      await page.keyboard.press('Tab');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('alert').filter({ hasText: 'Payment' })).toBeVisible();
+    },
+  },
+  {
+    name: 'a document with the list of other custom fields',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await page.goto('documents/12/details');
+      await page.getByRole('button', { name: 'Add a field' }).click();
+      await expect(page.getByRole('option', { name: 'Amount' })).toBeVisible();
+    },
+    again: async (page) => {
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.locator(':focus').scrollIntoViewIfNeeded();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog')).toBeVisible();
+    },
+  },
+  {
+    name: 'a document with a tag that came below a removed one',
+    prepare: async (page) => {
+      const id = ownDocument(242);
+      await page.request.patch(`api/documents/${id}/`, { data: { tags: [8, 10] } });
+      await page.goto(`documents/${id}/details`);
+      await page
+        .getByRole('row', { name: 'Flat', exact: true })
+        .getByRole('button', { name: 'Remove' })
+        .click();
+      await page.request.patch(`api/documents/${id}/`, { data: { tags: [8, 10, 11] } });
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Keep all of them' })).toBeVisible();
+    },
+  },
+  {
+    name: 'a document after a save where the server has removed a tag',
+    prepare: async (page) => {
+      const id = ownDocument(243);
+      await asUser(page, { settings: { document_editing: { remove_inbox_tags: true } } });
+      await page.request.patch(`api/documents/${id}/`, { data: { tags: [1, 4] } });
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('textbox', { name: 'Title' }).fill(`Not new ${Math.random()}`);
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText(/^Removed, because your settings/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the access of an own document that goes to somebody else',
+    prepare: async (page) => {
+      const id = ownDocument(244);
+      await page.request.patch(`api/documents/${id}/`, { data: { owner: 1 } });
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('button', { name: 'Owner and access' }).click();
+      await page.getByRole('combobox', { name: 'Owner' }).fill('bert');
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(/you may lose your own access/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the question about entries that are not saved, when a document goes to somebody else',
+    prepare: async (page) => {
+      const id = ownDocument(266);
+      await page.request.patch(`api/documents/${id}/`, { data: { owner: 1 } });
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('textbox', { name: 'Title' }).fill('Typed before');
+      await page.request.patch(`api/documents/${id}/`, { data: { title: `Changed ${Math.random()}` } });
+      await page.getByRole('button', { name: 'Owner and access' }).click();
+      await page.getByRole('combobox', { name: 'Owner' }).fill('bert');
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('dialog', { name: /^Owner and access/ });
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Save the entries first' }).click();
+      await expect(dialog.getByText(/^The page cannot save all of them/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the question before a document with entries goes to the trash',
+    prepare: async (page) => {
+      await page.goto(`documents/${ownDocument(267)}/details`);
+      await page.getByRole('textbox', { name: 'Title' }).fill('Typed before');
+      await page.getByRole('button', { name: 'Delete this document' }).click();
+      await expect(page.getByText(/^The entries on this page/)).toBeVisible();
+    },
+  },
+  {
+    name: 'a document with a part that did not load',
+    prepare: async (page) => {
+      const id = ownDocument(256);
+      const custom_fields = [{ field: 9, value: [id] }];
+      await page.request.patch(`api/documents/${id}/`, { data: { custom_fields } });
+      // The answer for the files of an older version, after an update.
+      await page.route('**/document-links-field*.js', (route) => route.fulfill({ status: 404 }));
+      await page.goto(`documents/${id}/details`);
+      await expect(page.getByText(/^This part of the page did not load/)).toBeVisible();
+    },
+  },
+  {
+    name: 'a document after a save without an answer',
+    prepare: async (page) => {
+      const id = ownDocument(257);
+      await page.route(requestsOf(id), (route) =>
+        // A proxy says this when the server takes too long.
+        route.request().method() === 'PATCH' ? route.fulfill({ status: 504 }) : route.fallback(),
+      );
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('textbox', { name: 'Title' }).fill('On its way');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText(/nobody knows yet/)).toBeVisible();
+    },
+  },
+  {
+    name: 'a document with an entry in a deleted custom field, and with an amount that is not clear',
+    prepare: async (page) => {
+      const id = ownDocument(258);
+      const name = `Zz deleted ${Math.random()}`;
+      const created = await page.request.post('api/custom_fields/', { data: { name, data_type: 'string' } });
+      const { id: field } = await created.json();
+      const custom_fields = [
+        { field: 8, value: '1,234.567 EUR' },
+        { field, value: 'K-1' },
+      ];
+      await page.request.patch(`api/documents/${id}/`, { data: { custom_fields } });
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('textbox', { name }).fill('K-2');
+      await page.request.delete(`api/custom_fields/${field}/`);
+      await comeBack(page);
+      await expect(page.getByText(/You can still copy your entry/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the custom fields in the list',
+    accepted: [...rowHeaders, ...rowChecks],
+    prepare: async (page) => {
+      await showCustom(page, 'table');
+      await page.goto(`documents?id__in=${withFields.join()}`);
+      await expect(page.getByRole('columnheader', { name: 'Belongs to' })).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: '€' }).first()).toBeVisible();
+    },
+  },
+  {
+    name: 'the custom fields on small cards',
+    prepare: async (page) => {
+      await showCustom(page, 'smallCards');
+      await page.goto(`documents?id__in=${withFields.join()}`);
+      await expect(page.locator('[data-document]').filter({ hasText: 'Belongs to' }).first()).toBeVisible();
+    },
+  },
+  {
     name: 'a document with an open calendar',
     accepted: behindOpenChoices,
     prepare: async (page) => {
@@ -236,6 +438,7 @@ export const views: View[] = [...documentViews, ...parts];
 
 /** Files with a dialog of React Aria itself, for example in a popover, and the view that opens it. */
 export const popovers: Record<string, string> = {
+  'documents/add-field-menu.tsx': 'a document with the list of other custom fields',
   'documents/filters/choice-menu.tsx': 'the open filter by tags',
   'documents/list/parts.tsx': 'the dates of a card',
   'frame/bell.tsx': 'the list of notifications',
@@ -283,6 +486,44 @@ export const dialogs: Record<string, DialogView> = {
   'new-correspondent': newLabel('New correspondent'),
   'new-type': newLabel('New document type'),
   'new-tag': newLabel('New tag'),
+  'new-field': {
+    opener: async (page) => {
+      await document(page);
+      return page.getByRole('button', { name: 'Add a field' });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await page.getByRole('button', { name: 'New custom field' }).press('Enter');
+    },
+  },
+  'access-title': {
+    opener: async (page) => {
+      await document(page);
+      return page.getByRole('button', { name: 'Owner and access' });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByRole('group', { name: 'Who may see it' })).toBeVisible();
+    },
+  },
+  'access-title-many': {
+    opener: async (page) => {
+      await page.goto('parts');
+      return page.getByRole('button', { name: 'Share many objects' });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await page.getByRole('checkbox', { name: /^Keep the present access/ }).press('Space');
+      await expect(page.getByText('these objects become visible for all users')).toBeVisible();
+    },
+  },
+  'remove-hidden-title': {
+    opener: async (page) => {
+      await page.goto('parts');
+      return page.getByRole('row', { name: /private tags/ });
+    },
+    open: (_, opener) => opener.press('Delete'),
+  },
   'delete-title': {
     opener: async (page) => {
       await document(page);

@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use depaper_core::{
     Actor, Archive, Document, DocumentDetails, Error, Import, ImportFile, ImportSettings,
-    ImportTarget, Imports,
+    ImportTarget, Imports, SharingDetails,
 };
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
@@ -278,7 +278,7 @@ impl Importer {
         let found = self
             .test
             .archive
-            .get_details(actor, id, false, details)
+            .get_details(actor, id, SharingDetails::default(), details)
             .await;
         found.unwrap().object
     }

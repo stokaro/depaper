@@ -452,10 +452,9 @@ pub(super) async fn read_list<'a>(
         let current = current.and_then(|current| current.value.as_ref());
         let read = match current {
             // The API shows an infinite number of an old installation as null.
-            // A client that sends null wants no value.
-            Some(current) if !value.is_null() && is_same(&current.json(), value) => {
-                Ok(Some(current.clone()))
-            }
+            // A client that sends the list back does not know that there is a
+            // value, so null does not remove it.
+            Some(current) if is_same(&current.json(), value) => Ok(Some(current.clone())),
             _ => field.read(value),
         };
         let read = match read {

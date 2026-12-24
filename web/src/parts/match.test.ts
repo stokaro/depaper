@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { named } from './match.ts';
+import { hasWords, named } from './match.ts';
 
 const items = ['Bank', 'Banking', 'bank', 'Müller', 'Cobalt', 'Twice', 'Twice'].map((name, id) => ({
   id,
@@ -21,4 +21,11 @@ test('several entries with one name stay open, unless one is written in this way
   expect(ids('BANK')).toEqual([0, 2]);
   expect(ids('bank')).toEqual([2]);
   expect(ids('twice')).toEqual([5, 6]);
+});
+
+test('a search needs all words, in any order and without accents', () => {
+  expect(hasWords('House › Rent 2026', 'rent house')).toBe(true);
+  expect(hasWords('Straße nach Köln', 'koln strasse')).toBe(true);
+  expect(hasWords('House › Rent 2026', 'rent 2027')).toBe(false);
+  expect(hasWords('House', '  ')).toBe(true);
 });

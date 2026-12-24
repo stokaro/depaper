@@ -219,6 +219,8 @@ missing-page = This address does not exist, or you may not see what is there.
 title-failed = This page could not be loaded
 # A dialog comes from the server when somebody opens it for the first time.
 dialog-failed = This dialog could not be loaded. Check the connection and try again.
+# In the place of a field, a calendar or a preview whose script did not load. The rest of the page still works.
+part-failed = This part of the page did not load. If trying again does not help, Depaper may have been updated: save your changes, and open the page again.
 failed-page = The connection may be down, or Depaper was updated in the meantime.
 load-again = Load again
 
@@ -574,12 +576,22 @@ discard = Discard changes
 saved-title = Saved: { $title }
 saved-no-access = Saved. You cannot see this document anymore.
 entries-kept = Nothing was saved. Your entries are still here.
+# After a save. The connection broke before the answer came.
+save-unanswered = The server did not answer, so nobody knows yet whether it has your changes. Your entries are still here.
+# Above the form. $fields are the names of custom fields.
+fields-deleted =
+    { $count ->
+        [one] The custom field { $fields } was deleted. Your entry in it cannot be saved. Everything else can.
+       *[other] These custom fields were deleted: { $fields }. Your entries in them cannot be saved. Everything else can.
+    }
+# At a custom field that somebody has deleted.
+field-deleted = This custom field was deleted. You can still copy your entry.
 # $fields has the names of the fields that have the reason below them.
 reasons-at-fields = Nothing was saved. The reason is at the field: { $fields }
 # Somebody else has saved the same document. $fields has the names of the fields.
 conflict = Somebody else has changed the same field: { $fields }
 # After a try to save.
-conflict-stops = Nothing was saved. Choose one of the two values first: { $fields }
+conflict-stops = Nothing was saved. Decide first what to keep: { $fields }
 # After a try to save, when a date has no year or a name does not exist.
 open-stops = Nothing was saved. Complete these fields first: { $fields }
 # Leads from the message to the field.
@@ -588,6 +600,32 @@ show-field = Show the field
 conflict-value = Somebody else has saved: { $value }
 conflict-take = Use this
 conflict-keep = Keep my entry
+# In the place of the value, when somebody else has taken the custom field away.
+conflict-gone = Somebody else has removed this field from the document.
+# While the user was editing, tags came to the document that lie below tags that the user has removed. Both have names.
+tags-new-below = New in the meantime: { $tags }. This belongs to { $parents }, which you have removed.
+# At the tags, when the user has removed private tags and one of them lies above other tags.
+tags-left-below =
+    { $count ->
+        [one] { $tags } belongs to { $parents }, which you have removed.
+       *[other] { $tags } belong to { $parents }, which you have removed.
+    }
+tags-keep-all = Keep all of them
+tags-remove-all = Remove all of them
+# After a save, the document has other tags than the user wanted. $tags has their names, and $others has the names
+# of the tags that are the reason.
+tags-added = Added by the server: { $tags }
+tags-added-with = Added together with { $others }: { $tags }
+tags-removed = Removed by the server: { $tags }
+tags-removed-with = Removed together with { $others }: { $tags }
+tags-removed-inbox = Removed, because your settings take inbox tags away with each save: { $tags }
+tags-stay = Not removed by the server: { $tags }
+tags-stay-for = Still here because of { $others }: { $tags }
+tags-stay-hidden =
+    { $count ->
+        [one] { $tags } stays, because a tag that you cannot see belongs to it.
+       *[other] These tags stay, because a tag that you cannot see belongs to them: { $tags }
+    }
 document-gone = This document was deleted, or you may not see it anymore. Your entries are still on this page.
 document-missing = This document was deleted, or you may not see it anymore.
 read-only = You can read this document, but not change it.
@@ -605,8 +643,149 @@ download-named = With the file name of the storage path
 delete-document = Delete this document
 delete-title = Delete this document?
 delete-reason = { $title } goes to the trash.
+# In the same question, when the page has entries that are not saved.
+delete-entries = The entries on this page that are not saved get lost.
 delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
+
+## Fields for all kinds of values
+
+# Button in a field that takes the value away. $field is the name of the field.
+empty-field = Empty the field: { $field }
+# Question before something goes away that this user cannot see.
+remove-hidden-title = Remove what you cannot see?
+# $entry is for example "2 private tags".
+remove-hidden-reason = { $entry }: You cannot see what you remove, so you cannot add it again.
+remove-hidden-confirm = Remove
+# For screen readers, after the last entry of a field was removed with a key.
+removed = Removed: { $names }
+yes = Yes
+no = No
+# $example is a number with the signs of the language, for example 1,234.5.
+number-unclear = This number is not clear. Type it like this: { $example }
+number-whole = Type a whole number.
+# $first and $last are numbers.
+number-range = Type a number from { $first } to { $last }.
+# $count is the most digits that a number can have.
+number-digits = This number has too many digits. { $count } are possible.
+money-decimals = An amount has at most two decimals.
+money-currency = Type the currency with three letters, for example EUR.
+# At an amount that another program or an old version has stored in another form.
+money-unreadable = This stored amount has a form that Depaper does not know. It stays as it is until you change it.
+# The small field in front of an amount. $field is the name of the amount.
+money-currency-of = Currency: { $field }
+# $field is the name of a field with an address.
+open-link = Open in a new tab: { $field }
+# At a field with fixed choices, when somebody has deleted the chosen one.
+option-gone = The present choice does not exist anymore. It stays until you choose another one.
+option-unknown = Unknown choice
+no-links = No linked documents
+links-type = Type at least { $count } letters of a title.
+links-failed = The search has failed. Change the text to try again.
+# Below the results of a search. A link appears in both documents.
+links-left-out =
+    { $count ->
+        [one] { $count } document is not here, because you may not change it.
+       *[other] { $count } documents are not here, because you may not change them.
+    }
+links-more = There are more documents. Type more of the title.
+unavailable-documents =
+    { $count ->
+        [one] { $count } document that is not available
+       *[other] { $count } documents that are not available
+    }
+linked-documents =
+    { $count ->
+        [one] { $count } linked document
+       *[other] { $count } linked documents
+    }
+
+## Custom fields
+
+# Button that opens a list of the custom fields that a document does not have.
+add-field = Add a field
+# For screen readers. $name is the name of a custom field.
+field-added = Added: { $name }
+remove-field = Remove the field { $name }
+# In the place of a field that the user has removed, while somebody else has changed it.
+field-removed = You have removed the field { $name }.
+no-more-fields = There is no other field.
+# To a user who may not see the names of custom fields.
+custom-fields-hidden =
+    { $count ->
+        [one] This document has { $count } custom field that you may not see.
+       *[other] This document has { $count } custom fields that you may not see.
+    }
+new-field = New custom field
+field-kind = Type
+field-kind-hint = The type cannot change after a document has a value.
+field-options = Choices
+field-options-hint = One choice on each line.
+field-currency = Usual currency
+field-currency-hint = Three letters, for example EUR. Empty means the currency of the language.
+type-text = Text
+type-long-text = Long text
+type-link = Link
+type-date = Date
+type-yes-no = Yes or no
+type-whole-number = Whole number
+type-number = Number
+type-money = Amount of money
+type-documents = Links to documents
+type-choice = Choice
+
+## Shared access
+
+# Button on the page of a document.
+access = Owner and access
+# $name is the title or the name of an object.
+access-title = Owner and access: { $name }
+access-title-many =
+    { $count ->
+        [one] Owner and access of { $count } object
+       *[other] Owner and access of { $count } objects
+    }
+access-no-owner = Without an owner, everybody with the right for this kind of object can see and change it.
+# Below the owner, when users give their own object to somebody else.
+access-given-away = If you give this to somebody else, you may lose your own access.
+access-view = Who may see it
+access-change = Who may change it
+access-change-hint = Whoever may change it may also see it.
+access-users = Users
+access-groups = Groups
+no-users = No users
+no-groups = No groups
+unknown-users =
+    { $count ->
+        [one] { $count } unknown user
+       *[other] { $count } unknown users
+    }
+unknown-groups =
+    { $count ->
+        [one] { $count } unknown group
+       *[other] { $count } unknown groups
+    }
+# To a user who may not see the names of all accounts. $lists says which ones.
+access-unseen =
+    { $lists ->
+        [users] You may not see the list of users. The present users keep their access.
+        [groups] You may not see the list of groups. The present groups keep their access.
+       *[both] You may not see the lists of users and groups. The present ones keep their access.
+    }
+# A switch for several objects. The two hints say what it does in each state.
+access-merge = Keep the present access and add to it
+access-merge-hint = The users and groups are added, and nobody loses access. Only objects without an owner get the new one.
+access-replace-hint = All objects get exactly this owner and these lists. An empty field takes the present entries away.
+access-open-warning = Without an owner, these objects become visible for all users.
+access-saved = Access saved: { $title }
+access-incomplete = Nothing was saved. One of the names is not in its list.
+# The user gives a document away while the page behind the dialog has entries. Two answers follow.
+access-entries = The page has other entries that are not saved, and after this change you may not be able to save them.
+access-entries-stay = The page cannot save all of them at the moment. Cancel here to read the reason there.
+access-save-entries = Save the entries first
+access-lose-entries = Go on and lose the entries
+# $owner is a name.
+access-other-owner = Nothing was saved. Somebody else has set another owner: { $owner }
 
 ## Preview
 

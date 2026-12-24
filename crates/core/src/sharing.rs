@@ -16,6 +16,38 @@ pub struct Sharing {
     pub may_change: bool,
     /// Only when the reader asked for them.
     pub grants: Option<Grants>,
+    /// Only when the reader asked for it.
+    pub access: Option<Allowed>,
+}
+
+/// Which parts of `Sharing` a reader wants, besides the ones that are always
+/// there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SharingDetails {
+    pub grants: bool,
+    pub access: bool,
+}
+
+impl SharingDetails {
+    pub const GRANTS: Self = Self {
+        grants: true,
+        access: false,
+    };
+}
+
+/// What a reader may do with an object. Both the rights for the kind and the
+/// ones for this object count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Allowed {
+    /// False only for an actor who has just given the object away. The answer
+    /// to that change is the last one that shows it.
+    pub see: bool,
+    pub change: bool,
+    /// The deletion itself can still be refused because of an object that the
+    /// actor cannot see. This must not tell that there is one.
+    pub delete: bool,
+    /// Give the object another owner, or share it.
+    pub share: bool,
 }
 
 /// Who may see and change an object, besides its owner. The IDs are in order.

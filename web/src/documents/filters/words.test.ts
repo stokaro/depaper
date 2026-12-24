@@ -25,7 +25,15 @@ const words = (name: string, value: string, code = 'en') => {
 
 describe('the words for a filter without a menu', () => {
   it('are never the name of the parameter', () => {
-    const forms = ['page', 'page_size', 'ordering', 'full_perms', 'fields', 'truncate_content'];
+    const forms = [
+      'page',
+      'page_size',
+      'ordering',
+      'full_perms',
+      'fields',
+      'truncate_content',
+      'user_access',
+    ];
     const others = [...forms, 'include_selection_data', 'more_like_id'];
     for (const name of Object.keys(documentParameters)) {
       if (!others.includes(name)) expect(words(name, '1'), name).not.toMatch(/_| = /);

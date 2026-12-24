@@ -299,6 +299,13 @@ export default defineConfig(({ mode }) => ({
     // The step that shrinks CSS needs lightningcss, see pnpm-workspace.yaml.
     cssMinify: false,
     license: { fileName: 'licenses/packages.md' },
+    rolldownOptions: {
+      output: {
+        // Without it, the start is cut into a file for each set of pages that share something. Each file is
+        // compressed alone, so the start grows with every new page.
+        codeSplitting: { groups: [{ name: 'start', tags: ['$initial'] }] },
+      },
+    },
   },
   test: { include: ['src/**/*.test.ts', 'dev/**/*.test.ts', 'scripts/**/*.test.ts'] },
 }));

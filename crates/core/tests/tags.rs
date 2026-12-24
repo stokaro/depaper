@@ -5,7 +5,7 @@ mod common;
 use common::{NewDocument, Test, TestDatabase, everything, named, owned_by};
 use depaper_core::{
     Actor, Archive, BulkInput, Document, DocumentInput, Error, Found, Order, Page, Selection,
-    SharingInput, Tag, TagInput,
+    SharingDetails, SharingInput, Tag, TagInput,
 };
 use serde_json::json;
 
@@ -22,7 +22,10 @@ async fn move_tag(archive: &Archive, tag: i64, parent: Option<i64>) -> Result<()
     let system = Actor::system();
     let opened = archive.open::<Tag>(&system, tag).await?;
     let sharing = SharingInput::default();
-    opened.save(below(parent), sharing, false).await.map(drop)
+    opened
+        .save(below(parent), sharing, Default::default())
+        .await
+        .map(drop)
 }
 
 async fn tags_of(test: &Test, document: i64) -> Vec<i64> {
@@ -103,7 +106,7 @@ on_every_system! {
                 page: Page::Number(1),
                 page_size,
                 with_all_ids: true,
-                with_grants: true,
+                sharing: SharingDetails::GRANTS,
                 details: (),
             };
             test.archive.list(&test.system, selection).await.unwrap()
@@ -140,8 +143,43 @@ on_every_system! {
 
         let seen = test.archive.get::<Tag>(&bert, parent, false).await.unwrap();
         assert_eq!(ids(&seen), [parent]);
-        let refused = test.archive.delete::<Tag>(&bert, parent).await.unwrap_err();
-        assert!(refused.to_string().contains("other users"), "{refused}");
+        let own = create("own", None, bert.user_id()).await;
+        let middle = create("middle", Some(own), bert.user_id()).await;
+        let shared = create("shared", Some(middle), Some(anna)).await;
+        let above = create("above", None, bert.user_id()).await;
+        let hidden = create("hidden", Some(above), Some(anna)).await;
+        let below_hidden = create("below hidden", Some(hidden), Some(anna)).await;
+        let free = create("free", None, bert.user_id()).await;
+        create("free child", Some(free), bert.user_id()).await;
+        for tag in [shared, below_hidden] {
+            test.sql(&format!(
+                "INSERT INTO depaper_object_user_grants (object_kind, object_id, user_id, \
+                 can_view, can_change, can_delete) VALUES ('tag', {tag}, {}, true, false, false)",
+                bert.user_id().unwrap()
+            )).await;
+        }
+        let list = test.archive.list(&bert, everything::<Tag>()).await.unwrap();
+        let may_delete = |id| {
+            let mut tags = list.objects.iter();
+            let tag = tags.find(|tag| tag.object.label.id == id).unwrap();
+            tag.sharing.as_ref().unwrap().access.unwrap().delete
+        };
+        // A tag that Bert sees is in the way, on each level.
+        for tag in [own, middle, shared] {
+            assert!(!may_delete(tag), "{tag}");
+        }
+        // Nothing may tell Bert that there is a hidden tag, until a deletion is refused.
+        for tag in [parent, above, free] {
+            assert!(may_delete(tag), "{tag}");
+        }
+        for tag in [own, parent, above] {
+            let refused = test.archive.delete::<Tag>(&bert, tag).await.unwrap_err();
+            assert!(refused.to_string().contains("other users"), "{refused}");
+        }
+        test.archive.delete::<Tag>(&bert, free).await.unwrap();
+        for tag in [own, above] {
+            test.archive.delete::<Tag>(&test.system, tag).await.unwrap();
+        }
         assert_eq!(tags_of(&test, document).await, [parent, child]);
 
         test.sql(&format!(
@@ -196,7 +234,7 @@ on_every_system! {
         // a client sends back what it got.
         let save = async |tag, input| {
             let opened = test.archive.open::<Tag>(&as_bert, tag).await?;
-            opened.save(input, SharingInput::default(), false).await
+            opened.save(input, SharingInput::default(), Default::default()).await
         };
         let message = async |parent: i64| {
             let refused = save(below_child, below(Some(parent))).await.unwrap_err();

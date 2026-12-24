@@ -176,13 +176,12 @@ for (const [name, refusals] of [
   });
 }
 
-test('after a refusal, the controls follow the new rights', async ({ page }) => {
-  await page.goto(`documents/${ownDocument(43)}/details`);
+test('after a refusal, the controls follow the new rights', async ({ page, request }) => {
+  const id = ownDocument(43);
+  await request.patch(`api/documents/${id}/`, { data: { owner: 1 } });
+  await page.goto(`documents/${id}/details`);
   await title(page).fill('Not allowed any more');
   await asUser(page, { permissions: ['view_uisettings', 'view_document'] });
-  await page.route(/api\/documents\/\d+\//, (route) =>
-    route.request().method() === 'PATCH' ? route.fulfill({ status: 403, json: {} }) : route.fallback(),
-  );
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('You do not have the right to do this.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);

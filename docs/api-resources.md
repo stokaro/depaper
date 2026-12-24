@@ -140,6 +140,16 @@ Endpoint::new("statistics/", Permission::Always(Right::ViewGlobalStatistics)).ge
 
 A handler gets a `Call` with the actor. For `POST`, `PUT` and `PATCH` it also gets a `Body`, which is not read yet: check the rights for the object first, and then read it. The handler returns `Json`, `Created`, `Deleted`, or `Other` for a file. `Body::read_with_file` writes the file of a form to the disk while it arrives, so a large upload needs no memory. `upload.rs` shows it. The types of the content and of the answer are the description in the schema.
 
+## Additions of Depaper
+
+paperless-ngx does not have these. A client that does not know them gets the same answers as before. The web interface needs them.
+
+| Addition | Where | Meaning |
+| --- | --- | --- |
+| `user_access=true` | `GET`, `PUT` and `PATCH` of each kind with the rule `Owner` | Each object gets `user_access` with `view`, `change`, `delete` and `share`: what this user may do with it. The answer to a change says what holds after it. A user who gives the own object away gets the object in this answer for the last time, with `view: false`, and the next request is 404. The rights for the kind count too, and the conditions are the ones that the request itself meets later. For example, `delete` is `false` for a tag with a tag of somebody else below it. Only objects that the user can see count for this, so `DELETE` can still answer 403 because of a hidden one, and a client must show that answer. So a client does not have to know the rules about owners. |
+| `unchanged_since=<time>` | `PUT` and `PATCH` of a document | The `modified` that the client knows. If somebody saved the document since, the answer is 409 and nothing changes. The server compares it in the transaction of the change, behind the lock of the document. A client then reads the document, adds its own changes and sends them again. |
+| `remove_tags` | `PUT` and `PATCH` of a document | IDs of tags that go away with everything below them. A list in `tags` never removes a tag that the user cannot see, so this is the only way to do it. An ID that is not on the document means nothing, and the answer does not tell why. |
+
 ## A client that leaves
 
 A client can close its connection at any moment. `crates/http/src/requests.rs` gives each request its own task, and decides what happens then:

@@ -86,3 +86,74 @@ test('controls are large enough for a finger', async ({ page }) => {
     expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(43);
   }
 });
+
+test('a custom field is added, filled and taken away with taps', async ({ page, request }) => {
+  const id = ownDocument(236);
+  await page.goto(`documents/${id}/details`);
+  await page.getByRole('button', { name: 'Add a field' }).tap();
+  const list = page.getByRole('dialog', { name: 'Add a field' });
+  await expect(list).toBeInViewport({ ratio: 1 });
+  // The keyboard of the phone must not cover the list.
+  await expect(list.getByRole('searchbox')).not.toBeFocused();
+  await list.getByRole('option', { name: /^Contract number/ }).tap();
+  await list.getByRole('option', { name: /^Amount/ }).tap();
+  await expect(list.getByRole('option', { name: /^Amount/ })).toHaveCount(0);
+  await page.touchscreen.tap(5, 300);
+  await expect(list).toHaveCount(0);
+  const amount = page.getByRole('textbox', { name: 'Amount', exact: true });
+  await expect(amount).toBeInViewport();
+  await expect(amount).not.toBeFocused();
+  // The keyboard of an iPhone for numbers has no minus.
+  await expect(amount).toHaveAttribute('inputmode', 'text');
+  await amount.tap();
+  await amount.pressSequentially('12.5');
+  await page.getByRole('button', { name: /^Remove the field \W*Contract number/ }).tap();
+  await expect(page.getByRole('textbox', { name: 'Contract number' })).toHaveCount(0);
+  await staysInWidth(page);
+  await page.getByRole('button', { name: 'Save', exact: true }).tap();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  const { custom_fields } = await (await request.get(`api/documents/${id}/`)).json();
+  expect(custom_fields).toEqual([{ field: 8, value: 'EUR12.50' }]);
+});
+
+test('a document is shared with taps', async ({ page, request }) => {
+  const id = ownDocument(237);
+  await page.goto(`documents/${id}/details`);
+  await page.getByRole('button', { name: 'Owner and access' }).tap();
+  const dialog = page.getByRole('dialog', { name: /^Owner and access/ });
+  const users = dialog
+    .getByRole('group', { name: 'Who may see it' })
+    .getByRole('combobox', { name: 'Users' });
+  await users.tap();
+  await users.pressSequentially('ber');
+  await page.getByRole('option', { name: 'bert' }).tap();
+  // The list stays open for another user. A tap beside it closes it.
+  await page.touchscreen.tap(200, 90);
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(dialog.getByRole('row', { name: 'bert' })).toBeVisible();
+  await staysInWidth(page);
+  // The dialog is higher than the window, and scrolls to its buttons.
+  await dialog.getByRole('button', { name: 'Save' }).tap();
+  await expect(page.getByText(/^Access saved: /)).toBeVisible();
+  const { permissions } = await (await request.get(`api/documents/${id}/?full_perms=true`)).json();
+  expect(permissions.view.users).toEqual([2]);
+});
+
+test.describe('a field whose script did not load', () => {
+  test.use({ expectedMessages: [/404|Failed to load|Load failed|dynamically imported/] });
+
+  test('comes with a tap, and does not open the keyboard', async ({ page, request }) => {
+    const id = ownDocument(269);
+    const custom_fields = [{ field: 9, value: [] }];
+    expect((await request.patch(`api/documents/${id}/`, { data: { custom_fields } })).ok()).toBe(true);
+    await page.route('**/document-links-field*.js', (route) => route.fulfill({ status: 404 }));
+    await page.goto(`documents/${id}/details`);
+    const message = page.getByRole('alert').filter({ hasText: 'did not load' });
+    await expect(message).toBeVisible();
+    await page.unroute('**/document-links-field*.js');
+    await message.getByRole('button', { name: 'Try again' }).tap();
+    const links = page.getByRole('combobox', { name: 'Belongs to' });
+    await expect(links).toBeVisible();
+    await expect(links).not.toBeFocused();
+  });
+});

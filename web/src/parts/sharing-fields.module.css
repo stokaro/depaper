@@ -1,0 +1,25 @@
+.fields {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.holders {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.holders legend {
+  padding: 0;
+  margin-block-end: var(--space-2);
+  font-weight: var(--weight-strong);
+}
+
+.hint {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}

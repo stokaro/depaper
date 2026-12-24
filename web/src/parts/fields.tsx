@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { FieldError, Input, Label, Text, TextArea, TextField } from 'react-aria-components';
 import styles from './fields.module.css';
+import { LabelText } from './label-text.tsx';
 
 export interface FieldProps<Value> {
   label: string;
@@ -12,6 +13,14 @@ export interface FieldProps<Value> {
   /** The user may see the value, but not change it. It stays readable and can be copied. */
   isReadOnly?: boolean | undefined;
 }
+
+/** The user is done with a text and wants to save it: with Enter, or with the key for "Save". */
+export const isEnd = ({
+  key,
+  ctrlKey,
+  metaKey,
+}: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'>): boolean =>
+  key === 'Enter' || ((ctrlKey || metaKey) && key.toLowerCase() === 's');
 
 export function Notes({ hint, error }: { hint?: ReactNode; error?: ReactNode }) {
   return (
@@ -43,7 +52,9 @@ export function TextInputField({
       isReadOnly={isReadOnly}
       autoFocus={autoFocus}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <Input className={styles.input} autoComplete="off" {...(value && { dir: 'auto' })} />
       <Notes hint={hint} error={error} />
     </TextField>
@@ -72,7 +83,9 @@ export function WholeNumberField({
       isInvalid={!!error}
       isReadOnly={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <Input className={`${styles.input} ${styles.number}`} autoComplete="off" />
       <Notes hint={hint} error={error} />
     </TextField>
@@ -96,8 +109,39 @@ export function LongTextField({
       isInvalid={!!error}
       isReadOnly={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <TextArea className={styles.area} dir="auto" />
+      <Notes hint={hint} error={error} />
+    </TextField>
+  );
+}
+
+/** Several lines. The field grows with its text, so that a short one takes little room. */
+export function GrowingTextField({
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+  isReadOnly = false,
+}: FieldProps<string>) {
+  return (
+    <TextField
+      className={styles.field}
+      value={value}
+      onChange={onChange}
+      isInvalid={!!error}
+      isReadOnly={isReadOnly}
+    >
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
+      {/* The same text stands behind the field and makes room for it. */}
+      <span className={styles.growing} data-text={value}>
+        <TextArea className={styles.area} dir="auto" rows={2} />
+      </span>
       <Notes hint={hint} error={error} />
     </TextField>
   );

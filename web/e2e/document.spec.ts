@@ -7,6 +7,7 @@ import {
   expect,
   ownDocument,
   ownTag,
+  requestsOf,
   sentChanges,
   shownDocuments,
   test,
@@ -185,6 +186,8 @@ test.describe('a document', () => {
     await control.click();
     await expect(serial).toHaveValue(String(900_000 + id));
     expect(changes).toEqual([]);
+    // The line about the server goes away, and the button moves up.
+    await expect(page.getByText('Depaper tries again by itself.')).toHaveCount(0);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     await expect(serial).not.toHaveAccessibleDescription(/has this number already/);
@@ -195,11 +198,11 @@ test.describe('a document', () => {
     await page.goto(`documents/${id}/details`);
     const title = page.getByRole('textbox', { name: 'Title' });
     await title.fill('Filed without a network');
-    await page.route('**/api/documents/*/', (route) => route.abort());
+    await page.route(requestsOf(), (route) => route.abort());
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Your entries are still here.' })).toBeVisible();
     await expect(title).toHaveValue('Filed without a network');
-    await page.unroute('**/api/documents/*/');
+    await page.unroute(requestsOf());
     // The line about the server goes away, and the button moves up.
     await expect(page.getByText('Depaper tries again by itself.')).toHaveCount(0);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -264,7 +267,7 @@ test.describe('a document', () => {
     const title = page.getByRole('textbox', { name: 'Title' });
     await title.fill('Typed before the failure');
     await page.route('**/api/**', (route) => route.fulfill({ status: 400, json: {} }));
-    const answer = page.waitForResponse('**/api/documents/*/');
+    const answer = page.waitForResponse(requestsOf());
     await comeBack(page);
     await answer;
     await page.unroute('**/api/**');
@@ -433,7 +436,7 @@ test.describe('one document after the other', () => {
     const documents: [number, number, number] = [ownDocument(23), ownDocument(24), ownDocument(25)];
     const tag = await ownTag(request, documents);
     const ids = await openFirst(page, documents, tag);
-    await page.getByRole('button', { name: /^Remove Test/ }).click();
+    await page.getByRole('button', { name: /^Remove Zz/ }).click();
     await save(page).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Next document' }).click();
@@ -576,7 +579,7 @@ test.describe('a document of the list that is gone', () => {
   test('is also one that the user may not see anymore', async ({ page, request }) => {
     const ids = await openAt(page, request, [16, 17, 18].map(ownDocument), 1);
     const hidden = ids[1];
-    await page.route(`**/api/documents/${hidden}/`, (route) => route.fulfill({ status: 404, json: {} }));
+    await page.route(requestsOf(hidden), (route) => route.fulfill({ status: 404, json: {} }));
     // The server answers 403 here for a document that exists.
     await page.route(`**/api/documents/${hidden}/root/`, (route) => route.fulfill({ status: 403, json: {} }));
     await page.route(/api\/documents\/\?/, async (route) => {
@@ -618,7 +621,7 @@ test('a click on "next" counts when the page changes in the middle of it', async
   const waiting = new Promise<void>((resolve) => {
     answer = resolve;
   });
-  await page.route(`**/api/documents/${ids[1]}/`, async (route) => {
+  await page.route(requestsOf(ids[1]), async (route) => {
     await waiting;
     await route.continue();
   });
@@ -645,7 +648,7 @@ test.describe('a change of somebody else', () => {
     await content(page).fill('The own text');
     await section(page, 'Details').click();
     await request.patch(`api/documents/${id}/`, { data: { content: 'The text of somebody else' } });
-    const answer = page.waitForResponse(`**/api/documents/${id}/`);
+    const answer = page.waitForResponse(requestsOf(id));
     await comeBack(page);
     await answer;
   };
@@ -769,7 +772,7 @@ test.describe('an answer that comes when the user is already somewhere else', ()
   test('with the next document finds no text that was typed on the old page', async ({ page, request }) => {
     const [first, second] = await openList(page, request, [73, 74].map(ownDocument));
     await page.locator(`[data-document="${first}"]`).getByRole('link').first().click();
-    const release = await hold(page, `**/api/documents/${second}/`, 'GET');
+    const release = await hold(page, requestsOf(second), 'GET');
     await title(page).fill('Saved before the next one');
     await page.getByRole('button', { name: 'Save and open next' }).click();
     await expect(page.getByText(/^Saved: \W*Saved before the next one/)).toBeVisible();
@@ -818,7 +821,7 @@ test.describe('an answer that comes when the user is already somewhere else', ()
   test('to a deletion does not move the page', async ({ page, request }) => {
     const [first, , third] = await openList(page, request, [69, 70, 71].map(ownDocument));
     await page.locator(`[data-document="${first}"]`).getByRole('link').first().click();
-    const release = await hold(page, `**/api/documents/${first}/`, 'DELETE');
+    const release = await hold(page, requestsOf(first), 'DELETE');
     await page.getByRole('button', { name: 'Delete this document' }).click();
     await page.getByRole('button', { name: 'Move to the trash' }).click();
     // The question covers the page, but the back button of the browser works.
@@ -850,7 +853,7 @@ test.describe('an answer that comes when the user is already somewhere else', ()
 
   test('to a click in the list wins over the text that was typed before', async ({ page, request }) => {
     const ids = await openList(page, request, [73, 74].map(ownDocument));
-    const release = await hold(page, `**/api/documents/${ids[0]}/`, 'GET');
+    const release = await hold(page, requestsOf(ids[0]), 'GET');
     // The mouse is there already, so that the click comes before the field sends its text.
     await page.locator(`[data-document="${ids[0]}"]`).getByRole('link').first().hover();
     await page.getByRole('searchbox', { name: 'Title and content' }).fill('something');
@@ -878,11 +881,13 @@ test.describe('the rights of the user', () => {
     await expect(page.getByRole('textbox', { name: 'Content' })).toHaveAttribute('readonly');
   });
 
-  test('for one document: the server says that it may not be changed', async ({ page }) => {
-    await page.route(/api\/documents\/\d+\/$/, async (route) =>
-      route.fulfill({ json: { ...(await (await route.fetch()).json()), user_can_change: false } }),
-    );
-    await page.goto(`documents/${ownDocument(31)}/details`);
+  test('for one document: the server says that it may not be changed', async ({ page, request }) => {
+    const id = ownDocument(31);
+    const set_permissions = { view: { users: [1], groups: [] }, change: { users: [], groups: [] } };
+    await request.patch(`api/documents/${id}/`, { data: { owner: 2, set_permissions } });
+    const document = ['view', 'change', 'delete'].map((action) => `${action}_document`);
+    await asUser(page, { permissions: ['view_uisettings', ...document] });
+    await page.goto(`documents/${id}/details`);
     await expect(page.getByText('You can read this document, but not change it.')).toBeVisible();
     await expect(save(page)).toHaveCount(0);
   });
@@ -905,6 +910,8 @@ test.describe('the rights of the user', () => {
   test('that end with a save: the page closes and says so', async ({ page }) => {
     const id = ownDocument(33);
     await page.goto(`documents/${id}/details`);
+    // The user has lost the right to see documents since the page was loaded. The change is still allowed then,
+    // and the server answers it with the ID alone.
     await page.route(`**/api/documents/${id}/*`, (route) =>
       route.request().method() === 'PATCH' ? route.fulfill({ json: { id } }) : route.fallback(),
     );

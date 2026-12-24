@@ -15,8 +15,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use depaper_core::{
     Actor, Archive, DocumentType, Editable, Found, Grants, GrantsInput, GroupInput, Holders,
-    HoldersInput, LabelInput, NewPassword, Object, Page, PasswordCheck, Selection, SharingInput,
-    Tag, TagInput, User, UserInput,
+    HoldersInput, LabelInput, NewPassword, Object, Page, PasswordCheck, Selection, SharingDetails,
+    SharingInput, Tag, TagInput, User, UserInput,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use depaper_database::{Database, FromRow};
@@ -130,7 +130,9 @@ impl Test {
 
     pub async fn change<T: Editable>(&self, id: i64, input: T::Input) -> Found<T> {
         let object = self.archive.open::<T>(&self.system, id).await.unwrap();
-        let saved = object.save(input, SharingInput::default(), false).await;
+        let saved = object
+            .save(input, SharingInput::default(), SharingDetails::default())
+            .await;
         saved.unwrap().shown().unwrap()
     }
 
@@ -260,7 +262,10 @@ pub fn everything<T: Object>() -> Selection<T> {
         page: Page::Number(1),
         page_size: 1000,
         with_all_ids: true,
-        with_grants: true,
+        sharing: SharingDetails {
+            grants: true,
+            access: true,
+        },
         details: Default::default(),
     }
 }

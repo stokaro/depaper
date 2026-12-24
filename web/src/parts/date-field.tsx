@@ -1,68 +1,54 @@
-import { type CalendarDate, parseDate } from '@internationalized/date';
 import { useState } from 'react';
 import {
   Button,
-  Calendar,
-  CalendarCell,
-  CalendarGrid,
   Dialog,
   DialogTrigger,
   Group,
-  Heading,
-  I18nProvider,
   Input,
   Label,
   Popover,
   TextField,
 } from 'react-aria-components';
-import { directionOf } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import type { DateForm } from '../text/languages.ts';
-import { readTyped, writeDate, years } from '../text/typed-date.ts';
+import { readTyped, writeDate, type Years, years } from '../text/typed-date.ts';
 import { useFormats } from '../text/use-formats.ts';
 import styles from './fields.module.css';
-import { type FieldProps, Notes } from './fields.tsx';
-import { BackIcon, CalendarIcon, ForwardIcon } from './icons.tsx';
+import { type FieldProps, isEnd, Notes } from './fields.tsx';
+import { CalendarIcon } from './icons.tsx';
+import { LabelText } from './label-text.tsx';
+import { LaterPart } from './later-part.tsx';
+import { isUnclear, type Unclear } from './unclear.ts';
+
+// Most people type a date, so the calendar comes when somebody opens it.
+const loadCalendar = async () => (await import('./month-calendar.tsx')).MonthCalendar;
 
 const useDateLocale = (): string =>
   new Intl.DateTimeFormat(useFormats().dateLocales).resolvedOptions().locale;
 
-/** The names of the months and days are in the date language, which can be another one than the page has. */
-function MonthCalendar({ value, onChange }: { value: string; onChange: (date: CalendarDate) => void }) {
-  const { text } = useLanguage();
-  const locale = useDateLocale();
-  return (
-    <I18nProvider locale={locale}>
-      <Calendar
-        lang={locale}
-        dir={directionOf(locale)}
-        autoFocus
-        defaultValue={value ? parseDate(value) : null}
-        onChange={onChange}
-      >
-        <header>
-          <Button slot="previous" className={styles.inner} aria-label={text('previous-month')}>
-            <BackIcon />
-          </Button>
-          <Heading />
-          <Button slot="next" className={styles.inner} aria-label={text('next-month')}>
-            <ForwardIcon />
-          </Button>
-        </header>
-        <CalendarGrid>{(day) => <CalendarCell date={day} className={styles.day ?? ''} />}</CalendarGrid>
-      </Calendar>
-    </I18nProvider>
-  );
-}
+type DateProps = { limits?: Years } & (
+  | ({ isOptional?: false } & FieldProps<string | Unclear>)
+  /** An empty field means that there is no date. */
+  | ({ isOptional: true } & FieldProps<string | null | Unclear>)
+);
 
 /**
  * A date without a time zone, stored as YYYY-MM-DD. The user types it in the form of the date language, with
- * any sign or without one. An empty value means that the text in the field is no complete date.
+ * any sign or without one. A text that is no complete date comes back as `Unclear`.
  *
  * 03/04 is a different day in different countries. So the date also stands below the field in words, from the
  * moment when it is complete, and the user sees what is going to be saved.
  */
-export function DateField({ label, value, onChange, error, hint, isReadOnly = false }: FieldProps<string>) {
+export function DateField({
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+  isReadOnly = false,
+  isOptional = false,
+  limits = years,
+}: DateProps) {
   const { text } = useLanguage();
   const { dateForm: formNow, dayInWords } = useFormats();
   const dateLocale = useDateLocale();
@@ -83,23 +69,26 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
     setOwn(false);
   }
   const thisYear = new Date().getFullYear();
-  const shown = typed?.text ?? (value && writeDate(value, dateForm));
-  const { noDay, isStrangeYear } = readTyped(shown, dateForm, thisYear);
+  const date = isUnclear(value) ? null : value;
+  const shown = typed?.text ?? (isUnclear(value) ? value.typed : value ? writeDate(value, dateForm) : '');
+  const { noDay, isStrangeYear } = readTyped(shown, dateForm, thisYear, limits);
 
-  const report = (next: string) => {
+  const report = (next: string | null | Unclear) => {
     setLast(next);
-    if (next !== value) onChange(next);
+    // Without a date, an optional field has null, and all others an unclear text.
+    if (next !== value) (onChange as (value: string | null | Unclear) => void)(next);
   };
   const type = (next: string) => {
     setTyped({ text: next, form: dateForm });
     setOwn(true);
     setLeft(false);
-    report(readTyped(next, dateForm, thisYear).date ?? '');
+    const nothing = isOptional && !next.trim() ? null : { typed: next };
+    report(readTyped(next, dateForm, thisYear, limits).date ?? nothing);
   };
   /** The whole date takes the place of a short one. */
   const finish = () => {
     setLeft(true);
-    if (value) setTyped(undefined);
+    if (!isUnclear(value)) setTyped(undefined);
   };
 
   // The marks of Fluent around the signs would mix up the parts in a line from right to left.
@@ -108,9 +97,9 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
     sign: dateForm.slice(3),
   }).replace(/[\u2066-\u2069]/g, '');
   const problem = () => {
-    if (value) return undefined;
+    if (!isUnclear(value)) return undefined;
     if (noDay !== undefined) return text('date-no-day', { day: noDay });
-    if (isStrangeYear) return text('date-year', { first: String(years.first), last: String(years.last) });
+    if (isStrangeYear) return text('date-year', { first: String(limits.first), last: String(limits.last) });
     return isLeft ? text('date-incomplete', { form }) : undefined;
   };
   const reason = problem();
@@ -120,12 +109,14 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
       value={shown}
       onChange={type}
       onBlur={finish}
-      onKeyDown={({ key }) => key === 'Enter' && finish()}
+      onKeyDown={(event) => isEnd(event) && finish()}
       inputMode="numeric"
       isInvalid={!!(error || reason)}
       isReadOnly={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <Group className={styles.input}>
         {/* The parts of a date keep their order in a language from right to left. */}
         <Input className={styles.date} placeholder={form} autoComplete="off" dir="ltr" />
@@ -137,13 +128,15 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
             <Popover className={styles.popover} placement="bottom end">
               <Dialog className={styles.calendar} aria-label={label}>
                 {({ close }) => (
-                  <MonthCalendar
-                    value={value}
-                    onChange={(date) => {
+                  <LaterPart
+                    load={loadCalendar}
+                    locale={dateLocale}
+                    value={date}
+                    onChange={(day) => {
                       setTyped(undefined);
                       setOwn(false);
                       setLeft(true);
-                      report(date.toString());
+                      report(day.toString());
                       close();
                     }}
                   />
@@ -155,11 +148,11 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
       </Group>
       <Notes
         hint={
-          isOwn && value ? (
+          isOwn && date ? (
             <>
               {hint}{' '}
               <bdi role="status" lang={dateLocale}>
-                {dayInWords(value)}
+                {dayInWords(date)}
               </bdi>
             </>
           ) : (

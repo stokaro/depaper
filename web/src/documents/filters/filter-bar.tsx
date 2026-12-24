@@ -4,11 +4,12 @@ import { may } from '../../pages/table.ts';
 import { ActionButton } from '../../parts/button.tsx';
 import { DownIcon, UpIcon } from '../../parts/icons.tsx';
 import { useNarrow } from '../../parts/media.ts';
+import { tagsBelow } from '../../parts/tag-tree.ts';
 import { useMyself } from '../../start/app.tsx';
 import type { MessageId } from '../../text/catalog.ts';
 import { useLanguage } from '../../text/language.tsx';
 import type { Filters } from '../list-address.ts';
-import { type Names, tagsBelow } from '../names.ts';
+import type { Names } from '../names.ts';
 import { ChoiceMenu, ChoiceSwitch } from './choice-menu.tsx';
 import {
   noTags,

@@ -70,7 +70,8 @@ impl Archive {
         };
         let system = Actor::system();
         let user = self.open::<User>(&system, user).await?;
-        user.save(input, SharingInput::default(), false).await?;
+        user.save(input, SharingInput::default(), Default::default())
+            .await?;
         Ok(())
     }
 

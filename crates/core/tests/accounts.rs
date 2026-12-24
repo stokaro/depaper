@@ -28,7 +28,9 @@ async fn save<T: Editable>(
     input: T::Input,
 ) -> Result<Found<T>, Error> {
     let opened = test.archive.open::<T>(actor, id).await?;
-    let saved = opened.save(input, Default::default(), false).await?;
+    let saved = opened
+        .save(input, Default::default(), Default::default())
+        .await?;
     Ok(saved.shown().expect("the actor may see accounts"))
 }
 

@@ -4,6 +4,7 @@ import { useLanguage } from '../../text/language.tsx';
 import { splitAtWords } from '../../viewer/words.ts';
 import styles from './cards.module.css';
 import { useList } from './context.tsx';
+import { CustomFacts } from './custom.tsx';
 import { Attribute, CardActions, Facts, Tags, Thumbnail, TitleLink, useTitle } from './parts.tsx';
 import { hitOf, readPassage, relevance } from './passages.ts';
 import type { FormProps } from './types.ts';
@@ -37,7 +38,9 @@ function SmallCard({ document }: { document: Document }) {
       <div className={styles.body}>
         <Heading document={document} />
         {visible.includes('tag') && <Tags ids={document.tags} limit={limit} />}
-        <Facts document={document} />
+        <Facts document={document}>
+          <CustomFacts document={document} />
+        </Facts>
       </div>
       <CardActions document={document} />
     </>
@@ -98,7 +101,9 @@ function LargeCard({ document }: { document: Document }) {
         )}
         {visible.includes('tag') && <Tags ids={document.tags} limit={Number.POSITIVE_INFINITY} />}
         <div className={styles.end}>
-          <Facts document={document} />
+          <Facts document={document}>
+            <CustomFacts document={document} />
+          </Facts>
           {typeof hit?.score === 'number' && <Relevance score={hit.score} />}
           <CardActions document={document} />
         </div>

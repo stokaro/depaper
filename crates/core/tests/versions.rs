@@ -8,7 +8,9 @@ mod files;
 
 use common::live::{Browser, reader};
 use common::{NewDocument, NewFile, Test, TestDatabase, grants, holders, input};
-use depaper_core::{Actor, Document, DocumentDetails, Error, LiveMessage, SharingInput, Trash};
+use depaper_core::{
+    Actor, Document, DocumentDetails, Error, LiveMessage, SharingDetails, SharingInput, Trash,
+};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use files::Files;
 use serde_json::{Value, json};
@@ -50,7 +52,12 @@ impl Versions {
     async fn get(&self, document: i64) -> Document {
         let archive = &self.test.archive;
         let details = DocumentDetails::all();
-        let found = archive.get_details(&self.test.system, document, false, details);
+        let found = archive.get_details(
+            &self.test.system,
+            document,
+            SharingDetails::default(),
+            details,
+        );
         found.await.unwrap().object
     }
 
