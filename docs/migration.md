@@ -10,6 +10,8 @@
 2. Stop its containers.
 3. Copy the volumes with the data folder, the media folder and the database. This is the way back to exactly this moment.
 
+If you have start scripts in `/custom-cont-init.d`, try them with an empty archive before you change the image. The image of Depaper has another `bash`, and no `apt-get`. [Own scripts](image.md#own-scripts) has the command, and the list of differences. If a script does not work, or if you do not want to look for differences, take [the image on Debian](image.md#the-image-on-debian) for the switch.
+
 Never run paperless-ngx and Depaper at the same time on the same data. Each start and each command of Depaper stops if it notices that the old container runs. Only `depaper old-database report` and `ignore` work then too, because they do not touch its data. It looks for a lock on `celerybeat-schedule.db` in the data folder, which paperless-ngx v3.6.3 keeps open the whole time. So it does not notice the old container in these cases:
 
 - It runs on another computer, or the file system of the data folder has no locks, as some network shares.

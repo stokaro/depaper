@@ -36,13 +36,14 @@ compose() {
 cleanup() {
     rm -r "$folder"
     compose down --volumes 2>&1
+    docker compose --project-name "$run-moved" down --volumes 2>&1
     docker ps --all --quiet --filter "label=run=$run" | while read -r id; do
         docker rm --force --volumes "$id"
     done
     docker volume ls --quiet --filter "label=run=$run" | while read -r name; do
         docker volume rm "$name"
     done
-    docker image rm --force "$run-debian" 2>&1
+    docker image rm --force "$run-debian" "$run-moved" 2>&1
 } >/dev/null
 trap cleanup EXIT
 
@@ -879,7 +880,8 @@ test_runs_own_scripts() {
 curl --silent http://localhost:8000/ || echo "the server is not ready"
 exit 3
 END
-        echo "manage_superuser; apt-get install something; echo \"the end: \$?\"" >/files/20-second.sh
+        echo "manage_superuser
+KEY='"$secret"' apt-get install something; echo \"the end: \$?\"" >/files/20-second.sh
         printf "set -e\ngrep nothing /etc/hostname\necho never\n" >/files/30-third
         mkdir /files/sub
         echo "echo a file in a subfolder" >/files/sub/00-no.sh
@@ -891,12 +893,14 @@ END
     local part
     for part in "root in $home/src has the key" "the database is ready" "the server is not ready" \
         'the script "/custom-cont-init.d/10-first" failed, exit status: 3; the start goes on' \
-        "https://github.com/stokaro/depaper/blob/main/image/debian/Dockerfile" "the end: 1" \
+        '20-second.sh" may not work in this image, because of line 2: `apt-get`' \
+        "error: this image has no packages of Debian" "the end: 1" \
         "  grep nothing /etc/hostname" "/30-third:2: errexit" \
         'the script "/custom-cont-init.d/30-third" failed, exit status: 1; the start goes on'; do
         contains "$(log scripts)" "$part"
     done
     if log scripts | grep --quiet "a file in a subfolder"; then fail "a subfolder counts"; fi
+    if log scripts | grep --quiet "$secret"; then fail "the log has a part of a script"; fi
 
     shell scripts 'chmod 777 /files'
     start open-scripts --volume "$run-scripts:/custom-cont-init.d:ro"
@@ -905,8 +909,7 @@ END
     if log open-scripts | grep --quiet "running the script"; then fail "a script has run"; fi
 }
 
-# The usual commands of scripts give the same output as those of Debian, and a
-# script that needs a package works in the image that users build themselves.
+# The usual commands of scripts give the same output as those of Debian.
 test_runs_the_scripts_of_debian() {
     docker build --quiet --build-arg "DEPAPER=$image" --label "run=$run" --tag "$run-debian" \
         ../debian >/dev/null
@@ -935,17 +938,94 @@ test_runs_the_scripts_of_debian() {
     done
     docker cp --quiet "$folder/shells" "$run-shells:/"
     docker start --attach "$run-shells" || fail "the shells differ from Debian in another way"
+}
 
-    volume packages
-    shell packages '
-        echo "for try in 1 2 3; do apt-get update && apt-get install --yes hello && break; done
-hello" >/files/10-package.sh
+# The log names the line before the script runs, because the script never ends.
+test_names_the_line_where_a_script_waits() {
+    volume waiting
+    shell waiting '
+        printf "echo first\nexec > >(tee /tmp/log)\necho second\n" >/files/10-log.sh
         chmod -R go-w /files'
-    image=$run-debian start on-debian --volume "$run-packages:/custom-cont-init.d:ro"
-    healthy on-debian
-    contains "$(log on-debian)" "Hello, world!"
-    upload on-debian "$documents/scan-gray.pdf"
-    equal "the import" success "$(imported on-debian)"
+    start waiting --volume "$run-waiting:/custom-cont-init.d:ro"
+    local line='10-log.sh" may not work in this image, because of line 2: `exec`' found=
+    for _ in $(seq 100); do
+        found=$(log waiting)
+        [[ $found != *"$line"*"$line"* ]] || break
+        sleep 1
+    done
+    [[ $found == *"$line"*"running the script"*"running for a minute"*"$line"* ]] ||
+        fail "the line and the way out are not in the log twice: $found"
+}
+
+# The steps of docs/image.md: an installation with documents and with a script
+# that waits for ever in this image goes on with the image on Debian.
+test_moves_to_the_image_on_debian() {
+    local container=moved-webserver-1 part source=$PWD/../debian
+    local moved=(docker compose --progress quiet --project-name "$run-moved"
+        --file "$folder/compose.yaml")
+    volume own-scripts
+    cat >"$folder/compose.yaml" <<END
+services:
+  webserver:
+    image: $image
+    environment:
+      PAPERLESS_SECRET_KEY: $secret
+      PAPERLESS_ADMIN_USER: admin
+      PAPERLESS_ADMIN_PASSWORD: $password
+    volumes:
+      - data:$home/data
+      - media:$home/media
+      - consume:$home/consume
+      - export:$home/export
+      - scripts:/custom-cont-init.d:ro
+volumes:
+  data:
+  media:
+  consume:
+  export:
+  scripts:
+    name: $run-own-scripts
+    external: true
+END
+    "${moved[@]}" up --detach
+    healthy $container
+    upload $container "$documents/text.pdf"
+    equal "the import" success "$(imported $container)"
+    shell own-scripts '
+        cat >/files/10-package.sh <<"END"
+exec > >(tee /tmp/log)
+echo "bc says $(echo "6 * 7" | bc)"
+for try in 1 2 3; do apt-get update && apt-get install --yes hello && break; done
+hello
+END
+        chmod -R go-w /files'
+
+    part=$(awk '/^### /{ here = /^### The image on Debian$/ }
+        here && /^```$/ { exit }
+        here && is_yaml { print }
+        here && /^```yaml$/ { is_yaml = 1 }' ../../docs/image.md)
+    replace() { # text in the documentation, value for this test
+        contains "$part" "$1"
+        part=${part/"$1"/"$2"}
+    }
+    # In CI, GitHub has the commit that is tested here.
+    [ -z "${GITHUB_SHA:-}" ] ||
+        source="https://github.com/stokaro/depaper.git#$GITHUB_SHA:image/debian"
+    replace "https://github.com/stokaro/depaper.git#main:image/debian" "$source"
+    replace "image: depaper-debian" "image: $run-moved"
+    replace "DEPAPER: depaper" "DEPAPER: $image"
+    replace 'PACKAGES: ""' "PACKAGES: bc"
+    echo "$part" >"$folder/debian.yaml"
+    "${moved[@]}" --file "$folder/debian.yaml" up --detach --build
+    healthy $container
+    contains "$(log $container)" "bc says 42"
+    contains "$(log $container)" "Hello, world!"
+    if log $container | grep --quiet "may not work in this image"; then
+        fail "the image on Debian has a warning"
+    fi
+    upload $container "$documents/scan-gray.pdf"
+    equal "the imports" "success success" "$(imported $container)"
+    equal "the number of documents" 2 "$(number_of_documents $container)"
 }
 
 test_tells_what_is_wrong() {

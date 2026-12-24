@@ -37,7 +37,7 @@ On amd64, a download has 128 MB, and the image on Debian had 167 MB. `docker ima
 
 - New documents come only through the [upload endpoint](imports.md) of the API. Files in the consumption folder stay there ([#106](https://github.com/stokaro/depaper/issues/106)), and the log has a warning if the folder has files. Documents from a mailbox come with [#123](https://github.com/stokaro/depaper/issues/123).
 - Depaper refuses office files and mail files, because its own converter for them is not complete yet ([#116](https://github.com/stokaro/depaper/issues/116), [#117](https://github.com/stokaro/depaper/issues/117)).
-- The image has no `apt-get` and no Python, see [own scripts](#own-scripts).
+- The image has no `apt-get` and no Python. If your scripts need them, build [the image on Debian](#the-image-on-debian).
 - Many commands and settings have no effect yet, see [commands](commands.md) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
 - `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet.
 
@@ -81,6 +81,22 @@ The start runs each file in `/custom-cont-init.d` once, in the order of the name
 
 A script of root is dangerous if somebody else can change it. So no script runs if the folder or one of the entries does not belong to root, or if its group or others may write to it. The log says which one it is. `chown -R root:root` and `chmod -R go-w` on the host repair that. Kubernetes gives everybody the right to write in the folder of a `ConfigMap`. Mount the single files with `subPath` there.
 
+Try your scripts before you use them with your documents. This starts a new and empty archive with them, and Docker removes it when you press Ctrl+C:
+
+```sh
+docker run --rm --interactive --tty --env PAPERLESS_SECRET_KEY="$(openssl rand -hex 32)" \
+    --volume "$PWD/scripts:/custom-cont-init.d:ro" depaper
+```
+
+The start reads the scripts before it runs them, and the log has a warning for each of these:
+
+- `exec` with `>( )`
+- the variables that are always empty here
+- `sed` with `\U`, `\L`, `\u` or `\b`
+- `apt-get`, `apt` and `pip`
+
+A warning has the name of the script and the numbers of the lines, and never their content. The script runs all the same. The check looks at single lines, so it can be wrong. It does not see the other differences below, and not the files that a script starts. If you do not want to change a script, take [the image on Debian](#the-image-on-debian). It has the usual programs, and no warnings.
+
 No program in the image is under the GPL. So these are not the programs of Debian, although they have their names:
 
 | Names | Program |
@@ -104,7 +120,7 @@ These differences come **without a message**, so look for them first:
 
 | In a script for `bash` | What is different | What works |
 | --- | --- | --- |
-| `exec > >(tee file)` | The script never ends, and the server does not start. After a minute, the log names the script. | `{ ...; } 2>&1 \| tee file` around the commands, or `exec >file` |
+| `exec > >(tee file)` | The script never ends, and the server does not start. The log names the line before the script runs, and again after a minute. | `{ ...; } 2>&1 \| tee file` around the commands, or `exec >file` |
 | `exit`, `cd` or a new value in the last part of a pipe, as in `cat list \| while read -r x; do exit 1; done` | The last part does not run in a process of its own. So `exit` ends the whole script, and the new folder or value stays. | `while read -r x; do ...; done < <(cat list)` does this in both shells. For the opposite, put `( )` around the last part. |
 | `trap ... EXIT` inside of `( )` or `$( )` | It does not run. | Write the command at the end of the `( )`. |
 | `for name in ...` in a function | The variable `name` is gone after the function. | Copy it to another variable in the loop. |
@@ -146,16 +162,42 @@ Oils ends the script at most of these. At `let`, `coproc` and wrong options it g
 - `tesseract` reads only simple pictures such as PNM and BMP. Depaper gives it nothing else. For a script, convert the picture first.
 - `curl` has no HTTP/2, and no names of hosts with letters outside of ASCII.
 
-### Packages of Debian
+### The image on Debian
 
-`apt-get` and `apt` end with a message, and nothing is installed. For a script that needs packages, build the image of [`image/debian/Dockerfile`](../image/debian/Dockerfile) yourself. It has the same Depaper on top of Debian 13, with the `bash` and the tools of Debian:
+If a script needs the usual `bash`, or packages from `apt-get`, build an image with the same Depaper on top of Debian 13. Docker builds it on your computer, and you need no copy of the repository. Nobody publishes this image, because Debian has programs under the GPL.
 
-```sh
-docker build --file image/Dockerfile --tag depaper .
-docker build --file image/debian/Dockerfile --tag depaper-debian image/debian
+Change these lines of the service in your compose file. Volumes, ports and settings stay as they are:
+
+```yaml
+services:
+  webserver:
+    image: depaper-debian
+    pull_policy: never
+    build:
+      context: https://github.com/stokaro/depaper.git#main:image/debian
+      args:
+        DEPAPER: depaper
+        PACKAGES: ""
 ```
 
-`pip` is not there either, because the image has no Python.
+- `DEPAPER` is the image of Depaper that you have used until now.
+- `image` is the name of the new one. It must be another name, or the new image takes the place of the old one.
+- `pull_policy: never` is there because no registry has the new image. `docker compose pull` leaves it out then.
+- `PACKAGES` has the packages of Debian that your scripts need, for example `ghostscript python3-pip`. They are in the image then, and a script does not get them again for each new container. `apt-get` works in a script too. `pip` needs `python3-pip`, and its option `--break-system-packages`.
+
+This command builds the image and starts it. Use it again after a change of these lines, and after each update of Depaper:
+
+```sh
+docker compose up --detach --build
+```
+
+For the newest packages of Debian, run `docker pull debian:trixie-slim` and `docker compose build --no-cache` before it.
+
+**No image of Depaper is published yet** ([#63](https://github.com/stokaro/depaper/issues/63)). Until then, build it first, also without a copy of the repository:
+
+```sh
+docker build --file image/Dockerfile --tag depaper https://github.com/stokaro/depaper.git#main
+```
 
 ## User and folders
 
