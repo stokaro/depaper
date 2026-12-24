@@ -65,6 +65,13 @@ export class Archive {
     return id;
   }
 
+  /** The objects of this kind that the user can see, with this filter. */
+  async list(kind: string, query: string) {
+    const answer = await this.request.get(`${this.base}${kind}/?${query}`, { headers: this.headers });
+    expect(answer.status()).toBe(200);
+    return (await answer.json()).results;
+  }
+
   async read(id: number) {
     const address = `${this.base}documents/${id}/?full_perms=true`;
     return (await this.request.get(address, { headers: this.headers })).json();

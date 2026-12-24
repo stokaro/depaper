@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
+import { cutTexts, tooWide } from './rules.ts';
 import {
   allDocuments,
+  asUser,
   documentCount,
   documentsOfServer,
   expect,
@@ -76,6 +78,35 @@ test('the form keeps an entry while the preview is open', async ({ page }) => {
   await page.getByRole('button', { name: 'Save', exact: true }).tap();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Typed on a phone');
   await staysInWidth(page);
+});
+
+test('all parts of the settings fit into the window, and one save with a tap stores them', async ({
+  page,
+}) => {
+  const stored = await asUser(page, { settings: {} });
+  await page.goto('settings');
+  const part = (name: string) => page.getByRole('link', { name, exact: true });
+  const fits = async (name: string) => {
+    await expect(part(name)).toHaveAttribute('aria-current', 'page');
+    await staysInWidth(page);
+    expect([...(await tooWide(page)), ...(await cutTexts(page))]).toEqual([]);
+    expect((await page.getByRole('banner').boundingBox())?.width).toBeLessThanOrEqual(390);
+  };
+  await fits('General');
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await page.getByText('Show only the icons', { exact: true }).tap();
+  await expect(save).toBeInViewport();
+  await part('Documents').tap();
+  await page.getByRole('button', { name: 'Save later' }).tap();
+  await fits('Documents');
+  await part('Permissions').tap();
+  await fits('Permissions');
+  await part('Notifications').tap();
+  await fits('Notifications');
+  await page.getByText('Tell me when a file could not be added').tap();
+  await save.tap();
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  expect(stored.settings).toEqual({ slim_sidebar: true, notifications: { consumer_failed: false } });
 });
 
 test('controls are large enough for a finger', async ({ page }) => {

@@ -677,6 +677,95 @@ access-lose-entries = Fortfahren und die Eingaben verlieren
 # $owner is a name.
 access-other-owner = Es wurde nichts gespeichert. Jemand anderes hat einen anderen Eigentümer eingetragen: { $owner }
 
+## Settings page
+
+settings-parts = Bereiche der Einstellungen
+settings-general = Allgemein
+settings-documents = Dokumente
+settings-permissions = Rechte
+settings-notifications = Benachrichtigungen
+settings-read-only = Sie können Ihre Einstellungen sehen, aber nicht ändern. Bitten Sie einen Administrator um das Recht, Einstellungen der Oberfläche anzulegen ({ $right }).
+settings-planned = Diese Funktion hat Depaper noch nicht. Ihre Auswahl wird dafür aufgehoben.
+settings-saved = Ihre Einstellungen sind gespeichert.
+settings-language-saved = Frühere Meldungen bleiben in der alten Sprache, bis Sie die Seite neu laden.
+settings-switch-title = Änderungen zuerst speichern?
+settings-switch-reason = Ihre Änderungen sind noch nicht gespeichert. Wenn Sie später speichern, bleiben sie erhalten, und einmal Speichern genügt für alle Bereiche der Einstellungen.
+settings-switch-save = Speichern und weiter
+settings-switch-later = Später speichern
+
+settings-appearance = Aussehen
+theme-system = Hell oder dunkel wie Ihr System
+theme-dark = Dunkler Modus
+theme-invert = Bilder in der Liste im dunklen Modus umkehren
+theme-invert-hint = Weißes Papier ist dann dunkel. Ein geöffnetes Dokument ändert sich nicht.
+theme-color = Farbe für Knöpfe und Links
+theme-color-hint = Depaper macht sie heller oder dunkler, wo sie schlecht lesbar wäre.
+color-unclear = Schreiben Sie eine Farbe so: { $example }
+color-pick = Aus einer Palette wählen: { $field }
+color-random = Zufällige Farbe
+
+settings-navigation = Navigation
+settings-entries = Sichtbare Einträge
+settings-entries-hint = Eine ausgeblendete Seite öffnet sich weiterhin über ihre Adresse.
+settings-keys = Tastatur
+
+settings-search = Suche in der Leiste oben
+search-by-title = Dokumente nur nach ihrem Titel finden
+search-by-title-hint = Sonst sieht die Suche auch in ihrem Text nach.
+search-more = Liste aller Treffer
+search-more-hint = Die Enter-Taste öffnet sie mit dieser Art der Suche.
+
+views-warn = Fragen, bevor Änderungen einer Ansicht verloren gehen
+views-count = Anzahl der Dokumente bei jeder Ansicht in der Navigation zeigen
+
+settings-updates = Neue Versionen von Depaper
+updates-check = Nach neuen Versionen suchen
+updates-undecided = Nicht entschieden
+updates-server = Wie der Server: { $answer }
+updates-reason = Wenn Sie die Oberfläche öffnen, fragt Ihr Server dann die Seite der Veröffentlichungen von Depaper bei GitHub. GitHub sieht die Adresse Ihres Servers und nichts über Sie oder Ihre Dokumente.
+
+settings-list = Liste der Dokumente
+tags-with-path = Auch die Schlagwörter über einem Schlagwort zeigen
+tags-with-path-hint = Zum Beispiel „Wohnung › Küche“ statt „Küche“.
+
+settings-document = Seite eines Dokuments
+settings-fields = Sichtbare Felder
+settings-fields-hint = Ein ausgeblendetes Feld behält seinen Wert.
+save-without-inbox = Schlagwörter des Posteingangs bei jedem Speichern entfernen
+notes-on = Notizen benutzen
+notes-on-hint = Sonst sind Ihre Notizen ausgeblendet. Sie werden nicht gelöscht.
+
+settings-preview = Vorschau von Dateien
+viewer-native = PDF-Dateien mit dem Betrachter Ihres Browsers zeigen
+viewer-zoom = Zoom am Anfang
+viewer-zoom-hint = Nur im Betrachter von Depaper.
+viewer-thumbnail = Ein kleines Bild zeigen, bis die Datei geladen ist
+
+settings-suggestions = Vorschläge
+suggestions-auto = Nach Vorschlägen fragen, wenn Sie ein Dokument aus dem Posteingang öffnen
+suggestions-source = Quelle der Vorschläge
+suggestions-learned = Ihre abgelegten Dokumente
+suggestions-ai = Sprachmodell
+suggestions-both = Beide
+
+settings-bulk = Änderungen an vielen Dokumenten
+bulk-ask = Vor jeder Änderung fragen
+bulk-on-close = Eine Änderung beginnen, sobald sich ihr Menü schließt
+
+settings-editor = Bearbeiten von PDF-Dateien
+editor-result = Ergebnis einer Bearbeitung
+editor-new-document = Neues Dokument
+editor-new-version = Neue Version desselben Dokuments
+
+access-of-new = Neue Objekte, die Sie hier anlegen, bekommen diesen Eigentümer und diesen Zugriff, zum Beispiel Schlagwörter und Korrespondenten. Neue Dokumente bekommen sie nicht.
+access-of-new-open = Ein Objekt ohne Eigentümer ist für alle offen.
+
+settings-imports = Neue Dateien
+notify-done = Melden, wenn eine Datei im Archiv ist
+notify-done-hint = Die Meldung steht in der Liste hinter der Glocke. Auf der Seite erscheint nichts.
+notify-failed = Melden, wenn eine Datei nicht aufgenommen werden konnte
+notify-failed-hint = Eine Meldung erscheint sofort auf der Seite.
+
 ## Preview
 
 viewer = Seiten des Dokuments

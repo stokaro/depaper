@@ -3,7 +3,7 @@
 
 ## Language and dates
 
-# Title of a dialog, and of the entry in the user menu that opens it.
+# Title of a dialog, of the entry in the user menu that opens it, and of a group of settings.
 language-and-dates = Language and dates
 language = Language
 # The first choice. $language is for example "Deutsch (German)".
@@ -786,6 +786,110 @@ access-save-entries = Save the entries first
 access-lose-entries = Go on and lose the entries
 # $owner is a name.
 access-other-owner = Nothing was saved. Somebody else has set another owner: { $owner }
+
+## Settings page
+
+# Name of the list of its parts, for screen readers.
+settings-parts = Parts of the settings
+settings-general = General
+settings-documents = Documents
+# The part with the owner and the access of new objects.
+settings-permissions = Permissions
+settings-notifications = Notifications
+# $right is the name of a permission in the API and must not be translated.
+settings-read-only = You can see your settings, but not change them. Ask an administrator for the permission to add UI settings ({ $right }).
+# In a group of settings whose function does not exist yet. A link to the task follows.
+settings-planned = Depaper does not have this function yet. Your choice is kept for it.
+# To a user who has left the page before the answer of the server came.
+settings-saved = Your settings are saved.
+# After the language was changed and saved. A button to load the page again follows.
+settings-language-saved = Messages from before stay in the former language until you load the page again.
+# A question when the user opens another part of the settings with changes that are not saved.
+settings-switch-title = Save your changes first?
+settings-switch-reason = Your changes are not saved yet. If you save later, they stay, and one save is enough for all parts of the settings.
+settings-switch-save = Save and go on
+settings-switch-later = Save later
+
+settings-appearance = Appearance
+theme-system = Use the light or dark mode of your system
+theme-dark = Dark mode
+theme-invert = Invert the pictures in the list in dark mode
+theme-invert-hint = White paper is dark then. An open document does not change.
+theme-color = Color of buttons and links
+theme-color-hint = Depaper makes it lighter or darker where it would be hard to read.
+# $example is a color, for example #0b5468.
+color-unclear = Type a color like this: { $example }
+# Button with a palette of colors. $field is the name of the field.
+color-pick = Pick from a palette: { $field }
+color-random = Random color
+
+settings-navigation = Navigation
+# Title of a list of pages. The user can hide some of them in the navigation.
+settings-entries = Visible entries
+settings-entries-hint = A hidden page still opens with its address.
+settings-keys = Keyboard
+
+settings-search = Search in the bar at the top
+search-by-title = Find documents only by their title
+search-by-title-hint = Without this, the search also looks into their text.
+search-more = List of all results
+search-more-hint = The Enter key opens it with this kind of search.
+
+views-warn = Ask before changes of a view get lost
+views-count = Show the number of documents at each view in the navigation
+
+settings-updates = New versions of Depaper
+updates-check = Look for new versions
+updates-undecided = Not decided
+# The administrator has decided for everybody without an own choice. $answer is "Yes" or "No".
+updates-server = Like the server: { $answer }
+updates-reason = When you open the interface, your server then asks the release page of Depaper on GitHub. GitHub sees the address of your server, and nothing about you or your documents.
+
+settings-list = List of documents
+# A tag can lie below another one, for example "Kitchen" below "Flat".
+tags-with-path = Show the tags above a tag too
+tags-with-path-hint = For example “Flat › Kitchen” in place of “Kitchen”.
+
+settings-document = Page of a document
+# Title of a list of fields. The user can hide some of them on the page of a document.
+settings-fields = Visible fields
+settings-fields-hint = A hidden field keeps its value.
+save-without-inbox = Take inbox tags away with each save
+notes-on = Use notes
+notes-on-hint = Without this, your notes are hidden. They are not deleted.
+
+settings-preview = Preview of files
+viewer-native = Show PDF files with the viewer of your browser
+viewer-zoom = Zoom at the start
+viewer-zoom-hint = Only in the viewer of Depaper.
+viewer-thumbnail = Show a small picture until the file is loaded
+
+settings-suggestions = Suggestions
+suggestions-auto = Ask for suggestions when you open a document from the inbox
+suggestions-source = Source of the suggestions
+# Depaper compares a new document with those that are filed already.
+suggestions-learned = Your filed documents
+suggestions-ai = Language model
+suggestions-both = Both
+
+settings-bulk = Changes of many documents
+bulk-ask = Ask before each change
+bulk-on-close = Start a change as soon as its menu closes
+
+settings-editor = Editor for PDF files
+# What happens with a file that somebody has edited. The next two are the choices.
+editor-result = Result of an edit
+editor-new-document = New document
+editor-new-version = New version of the same document
+
+access-of-new = New objects that you create here get this owner and this access, for example tags and correspondents. New documents do not get them.
+access-of-new-open = An object without an owner is open to everybody.
+
+settings-imports = New files
+notify-done = Tell me when a file is in the archive
+notify-done-hint = It is in the list behind the bell. Nothing appears on the page.
+notify-failed = Tell me when a file could not be added
+notify-failed-hint = A message appears on the page at once.
 
 ## Preview
 

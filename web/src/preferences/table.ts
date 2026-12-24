@@ -7,6 +7,8 @@
 /** Turns a stored value into a value of the right type, or into the default. */
 interface Kind<Value> {
   read: (stored: unknown) => Value;
+  /** What is stored for a changed value, if the stored one has parts that Depaper does not know. */
+  write?: (value: Value, stored: unknown) => unknown;
 }
 
 export type Json = Record<string, unknown>;
@@ -32,9 +34,11 @@ const decision = kind<boolean | null>(null, toBoolean);
 
 const text = kind('', (stored) => (typeof stored === 'string' ? stored : undefined));
 
-const color = kind('', (stored) =>
-  typeof stored === 'string' && /^#[0-9a-f]{6}$/i.test(stored) ? stored : undefined,
-);
+/** Another client takes a color also without the sign in front, and stores it in this way. */
+const color = kind('', (stored) => {
+  const digits = typeof stored === 'string' && /^#?([0-9a-f]{6})$/i.exec(stored)?.[1];
+  return digits ? `#${digits.toLowerCase()}` : undefined;
+});
 
 function toNumber(stored: unknown): number | undefined {
   const number = typeof stored === 'string' && stored.trim() ? Number(stored) : stored;
@@ -47,10 +51,16 @@ const number = <const Choice extends number>(standard: Choice, choices: readonly
 const choice = <const Choice extends string>(standard: Choice, choices: readonly Choice[]) =>
   kind<Choice>(standard, (stored) => choices.find((one) => one === stored));
 
-const list = <const Choice extends string>(choices: readonly Choice[]) =>
-  kind<Choice[]>([], (stored) =>
+const list = <const Choice extends string>(choices: readonly Choice[]): Kind<Choice[]> => ({
+  ...kind<Choice[]>([], (stored) =>
     Array.isArray(stored) ? choices.filter((one) => stored.includes(one)) : undefined,
-  );
+  ),
+  // Another client can know more names.
+  write: (value, stored) => [
+    ...value,
+    ...(Array.isArray(stored) ? stored.filter((one) => !choices.includes(one)) : []),
+  ],
+});
 
 const ids = kind<number[]>([], (stored) =>
   Array.isArray(stored)
@@ -91,6 +101,7 @@ const listSizes: Kind<Record<ObjectList, 25 | 50 | 100>> = {
       objectLists.map((name) => [name, listSize.read(sizes[name] ?? sizes[name.replaceAll('_', ' ')])]),
     ) as Record<ObjectList, 25 | 50 | 100>;
   },
+  write: (sizes, stored) => ({ ...(isObject(stored) ? stored : {}), ...sizes }),
 };
 
 /** A dot in a name separates nested objects. */
@@ -156,6 +167,19 @@ export const table = {
 };
 
 export type Preference = keyof typeof table;
+
+/** What a user sees at once on the settings page, before it is saved. All others count after the save. */
+export const visibleAtOnce: readonly Preference[] = [
+  'language',
+  'date_display.date_locale',
+  'date_display.date_format',
+  'dark_mode.use_system',
+  'dark_mode.enabled',
+  'theme.color',
+  'slim_sidebar',
+  'sidebar.hidden_items',
+];
+
 export type PreferenceValue<Name extends Preference> = ReturnType<(typeof table)[Name]['read']>;
 /** The sizes of the lists have a key for each list, so a change names only the lists that it means. */
 export type PreferenceChanges = {
@@ -244,12 +268,8 @@ export function withChanges(stored: Json, changes: PreferenceChanges): Json {
   const next = copied(stored) as Json;
   for (const name of serverValues) setValue(next, name, undefined);
   for (const [name, value] of Object.entries(changes)) {
-    if (name === 'object_list_sizes' && isObject(value)) {
-      const sizes = valueAt(next, name);
-      setValue(next, name, { ...(isObject(sizes) ? sizes : {}), ...value });
-    } else {
-      setValue(next, name, value);
-    }
+    const { write } = table[name as Preference] as Kind<unknown>;
+    setValue(next, name, write ? write(value, valueAt(next, name)) : value);
   }
   return next;
 }

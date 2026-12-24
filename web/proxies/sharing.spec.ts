@@ -514,6 +514,47 @@ test('tags that the server keeps, and tags that come while the user edits, are n
   await ben.page.close();
 });
 
+test('a new tag has the access of the settings, and a new document does not', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const ben = await another(browser, request);
+  const own = mark();
+  const archive = await Archive.open(page, request, base, nameRights);
+  const id = await archive.import('first.txt', `First ${own}\n`, { title: 'First' });
+
+  await page.goto(`${base}/settings/permissions`);
+  const viewers = page.getByRole('group', { name: 'Who may see it' });
+  await viewers.getByRole('combobox', { name: 'Users' }).fill(ben.archive.user.username);
+  await page.keyboard.press('Enter');
+  await expect(viewers.getByRole('row')).toHaveCount(1);
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+
+  await page.goto(`${base}/documents/${id}/details`);
+  await button(page, 'New tag').click();
+  const creation = page.getByRole('dialog', { name: 'New tag' });
+  await creation.getByRole('textbox', { name: 'Name' }).fill(`Tag ${own}`);
+  await button(page, 'Create').click();
+  await expect(chosen(page, 'Tags')).toContainText(`Tag ${own}`);
+  const list = await ben.archive.list('tags', `name__iexact=Tag ${own}`);
+  expect(list).toMatchObject([{ owner: archive.user.id, user_can_change: false }]);
+
+  const file = { name: 'second.txt', mimeType: 'text/plain', buffer: Buffer.from(`Second ${own}\n`) };
+  await page.locator('input[type=file]').setInputFiles(file);
+  const link = page.getByRole('region', { name: 'Import status' }).getByRole('link');
+  await expect(link).toBeVisible({ timeout: 60_000 });
+  const second = Number(/\/documents\/(\d+)\//.exec((await link.getAttribute('href')) ?? '')?.[1]);
+  const nobody = { users: [], groups: [] };
+  expect(await archive.read(second)).toMatchObject({
+    owner: archive.user.id,
+    permissions: { view: nobody, change: nobody },
+  });
+  expect(await ben.archive.list('documents', `id__in=${second}`)).toEqual([]);
+  await ben.page.close();
+});
+
 test('an entry in a deleted field stays to copy, the rest is saved, and a lost answer is no failure', async ({
   page,
   request,

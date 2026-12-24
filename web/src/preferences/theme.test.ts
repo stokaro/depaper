@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { contrast, ownColor, tagColors } from './theme.ts';
+import { contrast, ownColor, productColor, tagColors } from './theme.ts';
 
 const pair = (value: string | undefined) =>
   value?.match(/^light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)$/)?.slice(1) ?? [];
@@ -22,6 +23,11 @@ it('an own color is readable in both themes', () => {
 it('a readable color stays as it is', () => {
   expect(pair(ownColor('#7722aa')['--press'])[0]).toBe('#7722aa');
   expect(ownColor('')).toEqual({});
+});
+
+it('the color of the product is the one of the style sheet', () => {
+  const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8');
+  expect(tokens).toContain(`--press: light-dark(${productColor}, `);
 });
 
 it('the text on a tag is readable on every color', () => {

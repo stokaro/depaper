@@ -63,7 +63,7 @@ Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belon
 | Upload by dropping files (#55) | file button of React Aria, and the drag events of the window, because a file can be dropped on every page | built, asks the task list while there is no live connection |
 | Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | built. Notes, history, permissions and the other sections are planned (#160), and so are fields of the user (#99). |
 | Preview, search, text selection, printing (#57) | PDF.js, or the viewer of the browser if the user prefers it | built. Older versions of a document (#216) and removing a protection (#217) are planned. |
-| Preferences (#58) | a store that saves single changes and keeps unknown keys | built, the page for the settings is planned (#163) |
+| Preferences (#58) | a store that saves single changes and keeps unknown keys | built, with the page for the settings (#163). It marks the settings whose function is planned. |
 | Sign-in pages (#59) | plain HTML from the server with the same tokens, and Fluent files of its own in `crates/texts/locales`, together with the errors of the API | built in English and German, with the forms for signing up and for a new password (#75). The buttons of identity providers are planned (#77). |
 | Page editor | pictures of the pages by PDF.js, order by drag and drop of React Aria | planned |
 | Live updates | WebSocket that marks data in TanStack Query as old | planned |

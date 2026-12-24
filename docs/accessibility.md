@@ -71,7 +71,7 @@ A program finds only a part of the problems. **Before each release, a person goe
 5. Add a custom field for an amount and one for a link to another document, and fill both. Take a tag away with Backspace. Is it read out what came and what went?
 6. Open "Owner and access", and give another user the right to see the document. Is it clear which list a name belongs to?
 7. Select two documents. Is the number of selected documents read out?
-8. Change the language and the theme color. Open and close the list of keys.
+8. Open the settings. Change the language and the theme color, and save. Is it read out that they are saved? Go to another part with a change that is not saved. Open and close the list of keys.
 9. Delete the document.
 
 | Date | Version | Person | Screen reader and browser | Result |

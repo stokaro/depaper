@@ -84,13 +84,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The parts of a date keep their order, and the text still begins where the line begins. */
-[dir="rtl"] .date {
+/* The parts of a date and of a color keep their order, and the text still begins where the line begins. */
+[dir="rtl"] :is(.date, .palette + input) {
   text-align: end;
 }
 
 .select {
+  gap: var(--space-2);
   justify-content: space-between;
+  padding-block: var(--space-1);
   color: inherit;
   font: inherit;
   text-align: start;
@@ -100,10 +102,14 @@
   background: var(--well);
 }
 
+/* A choice with a long name takes a second line in a small window. */
 .selected {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.select svg {
+  flex-shrink: 0;
 }
 
 .wide {
@@ -330,6 +336,58 @@
   height: 1px;
   overflow: hidden;
   white-space: nowrap;
+}
+
+/* The button stands at the height of the input, below the label. */
+.colorLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1);
+}
+
+.colorLine:not(:has(> button)) {
+  column-gap: 0;
+}
+
+.colorLine > button {
+  margin-block-start: calc(var(--text-small) * 1.4 + var(--space-1));
+}
+
+.input .palette {
+  flex: none;
+  width: calc(var(--control) - 0.5rem);
+  height: calc(var(--control) - 0.5rem);
+  margin-inline: calc(-1 * var(--space-1)) var(--space-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  appearance: none;
+}
+
+.palette::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.palette::-webkit-color-swatch {
+  border: 0;
+  border-radius: 2px;
+}
+
+.palette::-moz-color-swatch {
+  border: 0;
+  border-radius: 2px;
+}
+
+/* The field around it has a border for the focus of the text. This one is for the color alone. */
+.palette:focus-visible {
+  outline: var(--focus);
+  outline-offset: 1px;
+}
+
+/* The system replaces all colors, and this one is the content. */
+@media (forced-colors: active) {
+  .palette {
+    forced-color-adjust: none;
+  }
 }
 
 .money {

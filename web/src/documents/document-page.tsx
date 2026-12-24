@@ -38,6 +38,7 @@ import { Action, MenuOf } from '../parts/menu.tsx';
 import { Failure, Message } from '../parts/message.tsx';
 import { Page } from '../parts/page.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
+import { Tabs } from '../parts/tabs.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { PrintButton } from '../viewer/print.tsx';
@@ -330,11 +331,11 @@ function DocumentView({
       </In>
       {/* The form stays in the page while the preview is open, so that no entry is lost. */}
       <div className={styles.side}>
-        <nav className={styles.sections} aria-label={text('document-sections')}>
+        <Tabs label={text('document-sections')}>
           {tab('details')}
           {tab('content')}
           {isNarrow && tab('preview')}
-        </nav>
+        </Tabs>
         {/* Firefox stops with Tab at each area that scrolls. The fields take the keyboard here.
             While another page loads, nobody asks about a new entry any more. So the fields take none. */}
         <div className={styles.form} hidden={isNarrow && isPreview} tabIndex={-1} inert={isLeaving}>

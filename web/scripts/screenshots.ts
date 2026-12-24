@@ -19,6 +19,8 @@ const pages = [
   { name: 'table', address: 'documents', ready: '[data-document]' },
   { name: 'document', address: 'documents/12/details', ready: 'form' },
   { name: 'preview', address: 'documents/12/preview', ready: '.textLayer span' },
+  { name: 'settings', address: 'settings', ready: 'main form' },
+  { name: 'settings-permissions', address: 'settings/permissions', ready: 'main form' },
 ];
 const windows = [
   { name: 'desktop', width: 1440, height: 900, isMobile: false },

@@ -46,7 +46,7 @@ const others: Record<string, string | undefined> = {
   'documents/:id/:section?': 'documents/12/details',
   'asn/:number': undefined,
   'view/:id': 'view/1',
-  'settings/:section': 'settings/general',
+  'settings/:section?': 'settings/general',
   'documentproperties/:section': undefined,
   '404': '404',
   parts: 'parts',
@@ -68,12 +68,18 @@ export const addresses = [
   ...Object.values(others).filter((address) => address !== undefined),
   'documents/12/content',
   'documents/12/preview',
+  'settings/documents',
+  'settings/permissions',
+  'settings/notifications',
 ];
 
-/** All planned pages are the same page with another name. One of them stands for all in the slow checks. */
+/**
+ * All planned pages are the same page with another name. One of them stands for all in the slow checks. The
+ * settings begin with their first part.
+ */
 export const differentAddresses = addresses.filter(
   (address) =>
-    !planned.slice(1).some(({ path }) => path === address) && !/^(?:view|settings)\//.test(address),
+    !planned.slice(1).some(({ path }) => path === address) && !/^view\/|^settings\/general$/.test(address),
 );
 
 /**
@@ -433,8 +439,67 @@ const documentViews: View[] = [
   },
 ];
 
+const color = (page: Page) => page.getByRole('textbox', { name: 'Color of buttons and links', exact: true });
+
+const settingsViews: View[] = [
+  {
+    name: 'the settings with a color that is none',
+    prepare: async (page) => {
+      await asUser(page, { settings: { dark_mode: { use_system: false } } });
+      await page.goto('settings');
+      await color(page).fill('purple');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(color(page)).toBeFocused();
+    },
+  },
+  {
+    name: 'the settings after a refused save',
+    prepare: async (page) => {
+      await page.route('**/api/ui_settings/', (route) =>
+        route.request().method() === 'POST' ? route.fulfill({ status: 400, json: {} }) : route.fallback(),
+      );
+      await page.goto('settings/notifications');
+      await page.getByRole('checkbox', { name: 'Tell me when a file is in the archive' }).press('Space');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('alert')).toBeVisible();
+    },
+  },
+  {
+    name: 'the settings after the language has changed',
+    prepare: async (page) => {
+      await asUser(page, { settings: {} });
+      await page.goto('settings');
+      await page.getByRole('button', { name: /Language$/ }).click();
+      await page.getByRole('option', { name: /^English \(UK\)|^British English/ }).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Load again' })).toBeVisible();
+    },
+  },
+  {
+    name: 'the settings of a user who may not save them',
+    prepare: async (page) => {
+      const settings = { theme: { color: '#7722aa' } };
+      await asUser(page, { permissions: ['view_uisettings', 'view_mailaccount'], settings });
+      await page.goto('settings/general');
+      await expect(page.getByText(/You can see your settings/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the settings with a language model, and with another owner of new objects',
+    prepare: async (page) => {
+      const permissions = { default_owner: 2, default_view_users: [3], default_edit_groups: [1] };
+      await asUser(page, { settings: { ai_enabled: true, permissions } });
+      await page.goto('settings/documents');
+      await expect(page.getByRole('button', { name: /Source of the suggestions$/ })).toBeVisible();
+      await page.getByRole('link', { name: 'Permissions', exact: true }).click();
+      await expect(page.getByRole('row', { name: 'Accounting' })).toBeVisible();
+    },
+  },
+];
+
 /** States of the pages that need more than an address. */
-export const views: View[] = [...documentViews, ...parts];
+export const views: View[] = [...documentViews, ...settingsViews, ...parts];
 
 /** Files with a dialog of React Aria itself, for example in a popover, and the view that opens it. */
 export const popovers: Record<string, string> = {
@@ -523,6 +588,14 @@ export const dialogs: Record<string, DialogView> = {
       return page.getByRole('row', { name: /private tags/ });
     },
     open: (_, opener) => opener.press('Delete'),
+  },
+  'settings-switch-title': {
+    opener: async (page) => {
+      await page.goto('settings/notifications');
+      await page.getByRole('checkbox', { name: 'Tell me when a file is in the archive' }).press('Space');
+      return page.getByRole('link', { name: 'General', exact: true });
+    },
+    open: press,
   },
   'delete-title': {
     opener: async (page) => {

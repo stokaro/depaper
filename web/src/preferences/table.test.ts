@@ -25,6 +25,12 @@ describe('a stored preference', () => {
     expect(readPreference({ update_checking: { enabled: 'false' } }, 'update_checking.enabled')).toBe(false);
   });
 
+  it('has a color with and without the sign in front, and never a part of one', () => {
+    const color = (stored: unknown) => readPreference({ theme: { color: stored } }, 'theme.color');
+    expect([color('#7722AA'), color('7722aa')]).toEqual(['#7722aa', '#7722aa']);
+    for (const other of ['#72a', '#7722aaff', 'purple', '# 7722aa', 7_722_111]) expect(color(other)).toBe('');
+  });
+
   it('says for the owner of new objects whether there is none or no decision', () => {
     const owner = (permissions: Json) => readPreference({ permissions }, 'permissions.default_owner');
     expect([owner({}), owner({ default_owner: null }), owner({ default_owner: 3 })]).toEqual([
@@ -88,6 +94,17 @@ describe('the object to store', () => {
     const stored = { object_list_sizes: { 'document types': 100, tags: 50 } };
     expect(withChanges(stored, { object_list_sizes: { tags: 25 } })).toEqual({
       object_list_sizes: { 'document types': 100, tags: 25 },
+    });
+  });
+
+  it('keeps the names in a list that Depaper does not know', () => {
+    const stored = { sidebar: { hidden_items: ['later', 'mail', 'dashboard'] } };
+    expect(readPreference(stored, 'sidebar.hidden_items')).toEqual(['dashboard', 'mail']);
+    expect(withChanges(stored, { 'sidebar.hidden_items': ['mail'] })).toEqual({
+      sidebar: { hidden_items: ['mail', 'later'] },
+    });
+    expect(withChanges({}, { 'sidebar.hidden_items': ['mail'] })).toEqual({
+      sidebar: { hidden_items: ['mail'] },
     });
   });
 

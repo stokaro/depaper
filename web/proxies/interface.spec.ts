@@ -156,6 +156,60 @@ for (const { name, base } of places) {
       });
     });
 
+    test('one save on the settings page stores the changes of all its parts', async ({ page, request }) => {
+      const user = await newUser(request, base, [...mine, 'view_user', 'view_group']);
+      const own = headersOf(user);
+      const stored = async () => (await (await request.get(settings, { headers: own })).json()).settings;
+      const data = { settings: { x_other: { a: [1] }, sidebar: { hidden_items: ['later'] } } };
+      expect((await request.post(settings, { headers: own, data })).status()).toBe(200);
+      await page.goto(`${base}/settings`);
+      await signIn(page, user);
+      await expect(heading(page)).toHaveText('Settings');
+      const part = (name: string) =>
+        page.getByRole('navigation', { name: 'Parts of the settings' }).getByRole('link', { name });
+      const box = (name: string) => page.getByRole('checkbox', { name, exact: true });
+      const goTo = async (name: string) => {
+        await part(name).click();
+        await page.getByRole('button', { name: 'Save later' }).click();
+      };
+      const dashboard = page
+        .getByRole('navigation', { name: 'Main navigation' })
+        .getByRole('link', { name: 'Dashboard' });
+      await box('Dashboard').press('Space');
+      await expect(dashboard).toHaveCount(0);
+      await goTo('Documents');
+      await box('Show PDF files with the viewer of your browser').press('Space');
+      await goTo('Permissions');
+      const owner = page.getByRole('combobox', { name: 'Owner' });
+      // The list has namesakes, so the user name stands behind the name.
+      await expect(owner).toHaveValue(/^Anna/);
+      await owner.fill('admin');
+      await page.keyboard.press('Enter');
+      await goTo('Notifications');
+      await box('Tell me when a file could not be added').press('Space');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
+      expect(await stored()).toMatchObject({
+        x_other: { a: [1] },
+        sidebar: { hidden_items: ['dashboard', 'later'] },
+        document_details: { native_pdf_viewer: true },
+        permissions: { default_owner: expect.any(Number) },
+        notifications: { consumer_failed: false },
+        // The server adds this one, and nobody has decided about the check.
+        update_checking: { backend_setting: 'default' },
+      });
+
+      await page.reload();
+      await expect(box('Tell me when a file could not be added')).not.toBeChecked();
+      await expect(dashboard).toHaveCount(0);
+      await part('Permissions').click();
+      await expect(owner).toHaveValue('admin');
+      await part('Documents').click();
+      await expect(box('Show PDF files with the viewer of your browser')).toBeChecked();
+      // Depaper has no language model yet.
+      await expect(page.getByRole('button', { name: /Source of the suggestions$/ })).toHaveCount(0);
+    });
+
     test('a session that ends can begin again in another window', async ({ page, request }) => {
       const user = await newUser(request, base, mine);
       await page.goto(`${base}/dashboard`);

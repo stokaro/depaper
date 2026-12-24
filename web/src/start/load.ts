@@ -100,19 +100,21 @@ export async function loadApp(queries: QueryClient): Promise<Omit<App, 'uploads'
   window.addEventListener('beforeunload', (event) => preferences.hasUnsent() && event.preventDefault());
   // VITE_LANGUAGE is for the work on the interface, see README.md.
   const { VITE_LANGUAGE } = import.meta.env;
-  const stored = () => readPreference(preferences.current(), 'language');
-  const browser = navigator.languages;
-  const cookie = readCookie('django_language');
-  const first = await loadLanguage({ chosen: VITE_LANGUAGE ?? stored(), cookie, browser });
-  const language = new LanguageStore(first, loadLanguage);
-  let chosen = stored();
-  preferences.subscribe((changes) => {
+  const wishes = () => ({
+    chosen: readPreference(preferences.current(), 'language'),
     // Without a stored language, the page can have the one of the cookie, for example from another user. Who
     // chooses the language of the browser then stores nothing new, and still wants another language.
-    if (stored() === chosen && changes?.language === undefined) return;
-    chosen = stored();
-    // The cookie has the choice before this one.
-    void language.change({ chosen, cookie: undefined, browser });
+    cookie: preferences.hasChosen('language') ? undefined : readCookie('django_language'),
+    browser: navigator.languages,
+  });
+  let wished = wishes();
+  const first = await loadLanguage({ ...wished, chosen: VITE_LANGUAGE ?? wished.chosen });
+  const language = new LanguageStore(first, loadLanguage);
+  preferences.subscribe(() => {
+    const next = wishes();
+    if (next.chosen === wished.chosen && next.cookie === wished.cookie) return;
+    wished = next;
+    void language.change(next);
   });
   return { myself, failure, preferences, language, queries };
 }
