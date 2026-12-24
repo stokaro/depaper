@@ -164,6 +164,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Journal::read",
     "Keeper::step",
     "Listener::next",
+    "Match::step",
     "Note::write",
     "Passwords::check",
     "Passwords::hash",

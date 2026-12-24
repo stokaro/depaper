@@ -16,7 +16,7 @@ use depaper_database::{Connection, FromRow};
 
 pub use bulk::BulkInput;
 pub use change::DocumentInput;
-pub(crate) use change::{problem_of_number, touch};
+pub(crate) use change::{NumberProblem, problem_of_number, touch};
 pub use filter::{Offsets, Related, TimeOf};
 pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
 pub use selection::{DocumentCounts, DocumentSelection};

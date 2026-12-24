@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
-use depaper_database::escaped;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::{Connection, escaped};
 use depaper_processing::{Identified, Processed, Processor, Source, Stop, neutral_thumbnail};
 use depaper_storage::{Folder, MediaLock, MediaStore, default_name, extension, thumbnail_name};
 use depaper_tasks::{ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Work};
@@ -20,10 +20,10 @@ use super::duplicate::{self, Match};
 use super::notes::{self, Note, StoredFiles};
 use super::place::{Identity, Place};
 use super::values::{ImportValues, title};
-use super::{Imports, Inner, blocking};
+use super::{Imports, Inner, blocking, progress};
 use crate::document::creation::{ArchiveCopy, NewDocument, NewFile, create_document};
-use crate::document::problem_of_number;
-use crate::{Actor, Date, Error, Month};
+use crate::document::{NumberProblem, problem_of_number};
+use crate::{Actor, Date, Error, ImportStep, Month};
 
 /// How long an import waits after a failure of the database.
 const PAUSE: Duration = Duration::from_secs(2);
@@ -48,7 +48,8 @@ const MOST_SKIPPED: usize = 100_000;
 
 /// Why an import ended without a document.
 enum End {
-    Failed(Failure, Fate),
+    /// The step is the last message for the browsers.
+    Failed(Failure, Fate, ImportStep),
     /// The server stops, the time is over, or another server has the work now.
     /// The queue finds the words for the record.
     Stopped,
@@ -121,7 +122,17 @@ impl Work for Imports {
         self.with_place(task, failure(cause.error_type(), &name, message))
     }
 
+    async fn failed(
+        &self,
+        connection: &mut Connection,
+        task: &Task,
+    ) -> Result<(), depaper_database::Error> {
+        progress::end(connection, task, ImportStep::Failed, None).await
+    }
+
     fn clean_up(&self) {
+        // The queue has perhaps written the end of a task.
+        self.0.archive.ring();
         let imports = self.clone();
         tokio::spawn(async move { imports.tidy_up(&Stop::new()).await });
     }
@@ -154,12 +165,12 @@ impl Imports {
         self.tidy_up(stop).await;
         let mut traces = Traces::default();
         let end = match self.import(task, stop, &mut traces).await {
-            Err(End::Failed(failure, fate)) => {
+            Err(End::Failed(failure, fate, step)) => {
                 let failure = match fate {
                     Fate::Stays => self.with_place(task, failure),
                     Fate::Goes(_) | Fate::IsMissing => failure,
                 };
-                self.write_failure(task, failure, fate).await
+                self.write_failure(task, failure, fate, step).await
             }
             end => end,
         };
@@ -168,7 +179,7 @@ impl Imports {
                 self.tidy_up(stop).await;
                 Ok(outcome)
             }
-            Err(End::Failed(failure, _)) => {
+            Err(End::Failed(failure, ..)) => {
                 self.tidy_up(stop).await;
                 Err(failure)
             }
@@ -191,11 +202,14 @@ impl Imports {
     ) -> Result<Outcome, End> {
         let name = file_name(task);
         let values = ImportValues::of_task(task);
+        self.tell(task, ImportStep::NewFile).await;
         self.look_for_media(task, &name).await?;
         let file = Arc::new(self.open_source(task, &name, stop).await?);
         self.look_for_duplicates(task, &name, &file).await?;
         self.check_number(task, &name, &values).await?;
+        self.tell(task, ImportStep::ParsingDocument).await;
         let (media_type, source, processed) = self.read(&name, &file, stop).await?;
+        self.tell(task, ImportStep::GeneratingThumbnail).await;
         let thumbnail = self
             .thumbnail(&name, &file, source, &processed, stop)
             .await?;
@@ -215,10 +229,15 @@ impl Imports {
             archive,
             thumbnail,
         });
+        let created = match values.created {
+            Some(created) => created,
+            None => {
+                self.tell(task, ImportStep::ParseDate).await;
+                self.date_of(file.modified)
+            }
+        };
+        self.tell(task, ImportStep::SaveDocument).await;
         let stored = self.store(task, &name, &contents, stop, traces).await?;
-        let created = values
-            .created
-            .unwrap_or_else(|| self.date_of(file.modified));
         let new = NewDocument {
             id: stored.id,
             title: title(values.title.as_deref(), &name),
@@ -243,6 +262,25 @@ impl Imports {
         Ok(outcome(new.id))
     }
 
+    /// Tells the browsers which step begins. The import goes on without the
+    /// message when the database does not take it now.
+    async fn tell(&self, task: &Running, step: ImportStep) {
+        let archive = &self.0.archive;
+        let told = async {
+            let mut transaction = archive.database().begin().await?;
+            progress::begin(&mut transaction, task, step).await?;
+            transaction.commit().await
+        };
+        match told.await {
+            Ok(()) => archive.ring(),
+            Err(error) => tracing::warn!(
+                task = task.task_id,
+                "the browsers do not hear about a step of an import: {}",
+                escaped(error)
+            ),
+        }
+    }
+
     /// A volume can disappear while the server runs.
     async fn look_for_media(&self, task: &Running, name: &str) -> Result<(), End> {
         let Inner { archive, media, .. } = &*self.0;
@@ -251,10 +289,7 @@ impl Imports {
             Some(path) => {
                 let error = Error::MediaMissing { path };
                 tracing::error!("{error}");
-                Err(End::Failed(
-                    installation(name, &format!("{error}.")),
-                    Fate::Stays,
-                ))
+                Err(broken(name, &format!("{error}.")))
             }
             None => Ok(()),
         }
@@ -266,10 +301,7 @@ impl Imports {
         let place = task.private_input.as_deref().and_then(Place::read);
         let Some(place) = place else {
             let message = "The record of this import does not say where the file is.";
-            return Err(End::Failed(
-                failure("ConsumerError", name, message),
-                Fate::Stays,
-            ));
+            return Err(failed(name, ImportStep::FileNotFound, message));
         };
         let path = place.path(&self.0.area);
         let (area, stop) = (self.0.area.clone(), stop.clone());
@@ -312,7 +344,7 @@ impl Imports {
             Ok(opened) => Ok(opened),
             Err(error) if error.kind() == ErrorKind::Interrupted => Err(End::Stopped),
             Err(error) => {
-                let (reason, fate) = match error.kind() {
+                let (reason, fate, step) = match error.kind() {
                     ErrorKind::NotFound => {
                         tracing::error!(
                             task = task.task_id,
@@ -321,16 +353,17 @@ impl Imports {
                         );
                         let reason = "it is not there anymore. If several servers use this \
                                       database, they need the same data folder";
-                        (reason.into(), Fate::IsMissing)
+                        (reason.into(), Fate::IsMissing, ImportStep::FileNotFound)
                     }
                     ErrorKind::StorageFull => {
                         let reason = "there is no space left for a copy of it";
-                        (reason.into(), Fate::Stays)
+                        (reason.into(), Fate::Stays, ImportStep::Failed)
                     }
-                    _ => (error.to_string(), Fate::Stays),
+                    _ => (error.to_string(), Fate::Stays, ImportStep::Failed),
                 };
                 let message = format!("Depaper cannot read the file: {reason}.");
-                Err(End::Failed(failure("ConsumerError", name, message), fate))
+                let failure = failure("ConsumerError", name, message);
+                Err(End::Failed(failure, fate, step))
             }
         }
     }
@@ -344,13 +377,17 @@ impl Imports {
         let database = self.0.archive.database();
         let found = self.persist(task, name, || async {
             let mut connection = database.connection().await?;
-            duplicate::find(&mut connection, &file.checksum).await
+            let Some(found) = duplicate::find(&mut connection, &file.checksum).await? else {
+                return Ok(None);
+            };
+            let reader = Actor::for_messages(&mut connection, task.owner_id).await?;
+            Ok(Some((found, found.step(&mut connection, &reader).await?)))
         });
-        let Some(found) = found.await? else {
+        let Some((found, step)) = found.await? else {
             return Ok(());
         };
         if self.0.settings.deletes_duplicates {
-            return Err(refused(name, file, &found));
+            return Err(refused(name, file, &found, step));
         }
         tracing::warn!(
             file = %escaped(name),
@@ -377,7 +414,7 @@ impl Imports {
             problem_of_number(&mut connection, &reader, number).await
         });
         match problem.await? {
-            Some(problem) => Err(failed(name, number_problem(number, &problem))),
+            Some(problem) => Err(number_refused(name, number, problem)),
             None => Ok(()),
         }
     }
@@ -481,7 +518,7 @@ impl Imports {
         }
         let message = "The media folder has too many files without a document. Compare it with \
                        the database.";
-        Err(End::Failed(installation(name, message), Fate::Stays))
+        Err(broken(name, message))
     }
 
     /// The next number for a document or a version. Nobody gets it again.
@@ -553,7 +590,7 @@ impl Imports {
             _ => "the log of the server has the reason",
         };
         let message = format!("Depaper cannot store the files of the document: {reason}.");
-        End::Failed(installation(name, &message), Fate::Stays)
+        broken(name, &message)
     }
 
     /// Creates the document, writes the success of the task and lets the source
@@ -587,10 +624,8 @@ impl Imports {
                 traces.is_commit_unclear = false;
                 Err(End::Stopped)
             }
-            Err(Refused::Duplicate(found)) => Err(refused(name, file, &found)),
-            Err(Refused::Number(number, problem)) => {
-                Err(failed(name, number_problem(number, &problem)))
-            }
+            Err(Refused::Duplicate(found, step)) => Err(refused(name, file, &found, step)),
+            Err(Refused::Number(number, problem)) => Err(number_refused(name, number, problem)),
             Err(Refused::Database(_)) => unreachable!("it was repeated"),
         }
     }
@@ -618,28 +653,19 @@ impl Imports {
             }
             is_unclear.store(false, Ordering::Relaxed);
         }
+        let owner = progress::owner(&mut transaction, task).await?;
+        let reader = Actor::for_messages(&mut transaction, owner).await?;
         if self.0.settings.deletes_duplicates
             && let Some(found) = duplicate::find(&mut transaction, &new.file.checksum).await?
         {
-            return Err(Refused::Duplicate(found));
+            let step = found.step(&mut transaction, &reader).await?;
+            return Err(Refused::Duplicate(found, step));
         }
-        // Whoever deletes a user gives the tasks to somebody else.
-        let owner = Query::select()
-            .column(Alias::new("owner_id"))
-            .from(Alias::new("depaper_tasks"))
-            .and_where(Expr::col(Alias::new("id")).eq(task.id))
-            .take();
-        let owner: Option<(Option<i64>,)> = transaction.fetch_optional(&owner).await?;
-        let owner = owner.and_then(|(owner,)| owner);
-        let reader = Actor::for_messages(&mut transaction, owner).await?;
         let actor = Actor::system();
         let mut change = archive.change(&mut transaction, &actor);
-        match create_document(&mut change, new, owner, &reader).await {
-            Err(Error::Invalid(problems)) => {
-                let number = new.archive_serial_number.unwrap_or_default();
-                return Err(Refused::Number(number, problems.to_string()));
-            }
-            created => created?,
+        if let Err(problem) = create_document(&mut change, new, owner, &reader).await? {
+            let number = new.archive_serial_number.unwrap_or_default();
+            return Err(Refused::Number(number, problem));
         }
         let note = Note {
             delete_source: true,
@@ -647,8 +673,10 @@ impl Imports {
         };
         note.write(&mut transaction, task.id).await?;
         task.succeed(&mut transaction, &outcome(new.id)).await?;
+        progress::end(&mut transaction, task, ImportStep::Finished, Some(new.id)).await?;
         is_unclear.store(true, Ordering::Relaxed);
         transaction.commit().await?;
+        archive.ring();
         Ok(())
     }
 
@@ -659,6 +687,7 @@ impl Imports {
         task: &Running,
         failure: Failure,
         fate: Fate,
+        step: ImportStep,
     ) -> Result<Outcome, End> {
         let place = task.private_input.as_deref().and_then(Place::read);
         let source = match fate {
@@ -683,11 +712,13 @@ impl Imports {
                 Err(depaper_tasks::Error::Lost) => return Ok(false),
                 Err(depaper_tasks::Error::Database(error)) => return Err(error.into()),
             }
+            progress::end(&mut transaction, task, step, None).await?;
             transaction.commit().await?;
+            self.0.archive.ring();
             Ok(true)
         });
         match is_ours.await? {
-            true => Err(End::Failed(failure, Fate::Stays)),
+            true => Err(End::Failed(failure, Fate::Stays, step)),
             false => Err(End::Stopped),
         }
     }
@@ -730,7 +761,7 @@ impl Imports {
                         .into(),
                     _ => self.why_cut().await,
                 };
-                return Err(End::Failed(installation(name, &message), Fate::Stays));
+                return Err(broken(name, &message));
             }
             if !is_conflict && !std::mem::replace(&mut is_failing, true) {
                 tracing::warn!(
@@ -899,8 +930,8 @@ fn are_free(media: &MediaStore, files: &StoredFiles) -> Result<bool, depaper_sto
 enum Refused {
     /// Another server has the work, or its time is over.
     Lost,
-    Duplicate(Match),
-    Number(i64, String),
+    Duplicate(Match, ImportStep),
+    Number(i64, NumberProblem),
     Database(Error),
 }
 
@@ -929,7 +960,7 @@ fn outcome(document: i64) -> Outcome {
     Outcome::default().with("document_id", document)
 }
 
-fn file_name(task: &Task) -> String {
+pub(super) fn file_name(task: &Task) -> String {
     let name = task.input_value("filename");
     let name = name.as_ref().and_then(|name| name.as_str());
     name.unwrap_or("document").to_owned()
@@ -941,44 +972,56 @@ pub(super) fn failure(error_type: &str, name: &str, message: impl std::fmt::Disp
 }
 
 /// The file or its values are the reason.
-fn failed(name: &str, message: impl std::fmt::Display) -> End {
-    End::Failed(failure("ConsumerError", name, message), Fate::Stays)
+fn failed(name: &str, step: ImportStep, message: impl std::fmt::Display) -> End {
+    End::Failed(failure("ConsumerError", name, message), Fate::Stays, step)
 }
 
-fn number_problem(number: i64, problem: &str) -> String {
-    format!("The archive serial number {number} is not possible. {problem}")
+fn number_refused(name: &str, number: i64, problem: NumberProblem) -> End {
+    let step = match problem {
+        NumberProblem::OutOfRange => ImportStep::AsnValueOutOfRange,
+        NumberProblem::Taken => ImportStep::AsnAlreadyExists,
+        NumberProblem::TakenInTrash => ImportStep::AsnAlreadyExistsInTrash,
+    };
+    let message = format!("The archive serial number {number} is not possible. {problem}");
+    failed(name, step, message)
 }
 
 /// The record says which document it is. The API shows this only to users who
 /// can see that document, so the words must not repeat it.
-fn refused(name: &str, file: &Opened, found: &Match) -> End {
+fn refused(name: &str, file: &Opened, found: &Match, step: ImportStep) -> End {
     let failure = failure("ConsumerError", name, "The archive has this file already.")
         .with("duplicate_of", found.id)
         .with("duplicate_in_trash", found.is_in_trash);
-    End::Failed(failure, Fate::Goes(file.identity.clone()))
+    End::Failed(failure, Fate::Goes(file.identity.clone()), step)
 }
 
 fn end_of(name: &str, error: &depaper_processing::Error) -> End {
-    use depaper_processing::Error;
+    use depaper_processing::{Error, FileError};
     match error {
-        Error::File(error) => failed(name, format!("{error}.")),
+        Error::File(error) => {
+            let step = match error {
+                FileError::Unsupported { .. } => ImportStep::UnsupportedType,
+                _ => ImportStep::Failed,
+            };
+            failed(name, step, format!("{error}."))
+        }
         Error::Settings(error) => {
             let message = format!(
                 "{error}. The file is not the reason. An administrator has to correct the \
                  setting first."
             );
-            End::Failed(failure("SettingsError", name, message), Fate::Stays)
+            let failure = failure("SettingsError", name, message);
+            End::Failed(failure, Fate::Stays, ImportStep::Failed)
         }
-        Error::Installation(error) => {
-            End::Failed(installation(name, &format!("{error}.")), Fate::Stays)
-        }
+        Error::Installation(error) => broken(name, &format!("{error}.")),
         Error::Canceled => End::Stopped,
     }
 }
 
 /// The server is the reason. Nobody should think that the file is bad.
-fn installation(name: &str, message: &str) -> Failure {
+fn broken(name: &str, message: &str) -> End {
     let message =
         format!("{message} The file is not the reason. An administrator has to repair this first.");
-    failure("InstallationError", name, message)
+    let failure = failure("InstallationError", name, message);
+    End::Failed(failure, Fate::Stays, ImportStep::Failed)
 }

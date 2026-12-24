@@ -185,7 +185,8 @@ pub(super) async fn change_document(
         .take();
     match change.connection.execute(&update).await {
         Err(error) if error.is_unique_violation() => {
-            return Err(Problems::one("archive_serial_number", NUMBER_IS_TAKEN).into());
+            let problem = NumberProblem::Taken.to_string();
+            return Err(Problems::one("archive_serial_number", problem).into());
         }
         result => result?,
     };
@@ -243,7 +244,31 @@ impl Columns {
     }
 }
 
-const NUMBER_IS_TAKEN: &str = "Another document has this archive serial number.";
+/// Why no other document can get an archive serial number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NumberProblem {
+    OutOfRange,
+    Taken,
+    /// The document with the number is in the trash.
+    TakenInTrash,
+}
+
+impl std::fmt::Display for NumberProblem {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::OutOfRange => write!(
+                formatter,
+                "An archive serial number is a number from 0 to {}.",
+                Document::LARGEST_SERIAL_NUMBER
+            ),
+            Self::Taken => formatter.write_str("Another document has this archive serial number."),
+            Self::TakenInTrash => formatter.write_str(
+                "A document in the trash has this archive serial number. Restore that document \
+                 or remove it for good.",
+            ),
+        }
+    }
+}
 
 /// All problems of an input at once.
 async fn problems(
@@ -294,22 +319,20 @@ async fn problems(
     if let Some(number) = number.filter(|number| Some(*number) != old.archive_serial_number)
         && let Some(problem) = problem_of_number(connection, actor, number).await?
     {
-        problems.add("archive_serial_number", problem);
+        problems.add("archive_serial_number", problem.to_string());
     }
     Ok(problems)
 }
 
-/// Why no other document can get this archive serial number. It tells where the
+/// Looks for a reason against this archive serial number. It tells where the
 /// document with the number is only if the actor can see that one.
 pub(crate) async fn problem_of_number(
     connection: &mut Connection,
     actor: &Actor,
     number: i64,
-) -> Result<Option<String>, Error> {
-    let largest = Document::LARGEST_SERIAL_NUMBER;
-    if !(0..=largest).contains(&number) {
-        let message = format!("An archive serial number is a number from 0 to {largest}.");
-        return Ok(Some(message));
+) -> Result<Option<NumberProblem>, Error> {
+    if !(0..=Document::LARGEST_SERIAL_NUMBER).contains(&number) {
+        return Ok(Some(NumberProblem::OutOfRange));
     }
     let mut holder = Query::select()
         .column(Alias::new("deleted_at"))
@@ -327,10 +350,8 @@ pub(crate) async fn problem_of_number(
             .await?
             .is_some();
     Ok(Some(match deleted_at.is_some() && is_known {
-        false => NUMBER_IS_TAKEN.into(),
-        true => "A document in the trash has this archive serial number. Restore that document \
-                    or remove it for good."
-            .into(),
+        false => NumberProblem::Taken,
+        true => NumberProblem::TakenInTrash,
     }))
 }
 

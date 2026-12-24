@@ -6,12 +6,12 @@ use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
 
 use super::CustomValue;
-use super::change::{DocumentInput, change_document, problem_of_number, write_text};
+use super::change::{DocumentInput, NumberProblem, change_document, problem_of_number, write_text};
 use super::custom_field::{self, Definition, Linked, OtherEnds, Values, hold_fields};
 use crate::history::{CREATE, UPDATE};
 use crate::label::lock_these;
 use crate::object::{Change, existing};
-use crate::{Access, Actor, Date, Error, Kind, Problems, SharingInput, Tag, history, now, search};
+use crate::{Access, Actor, Date, Error, Kind, SharingInput, Tag, history, now, search};
 
 /// A document with its first file. The caller has stored the files already.
 #[derive(Clone, Debug)]
@@ -55,20 +55,18 @@ pub(crate) struct ArchiveCopy {
 /// The history gets several entries, as in an installation of the reference:
 /// one for the creation, and more for what the document got beyond its file.
 ///
-/// # Errors
-///
-/// The archive serial number is taken. Only this check needs `reader`, who gets
-/// to know the reason.
+/// Nothing happens if there is a problem with the archive serial number. Only
+/// this check needs `reader`, who gets to know the reason.
 pub(crate) async fn create_document(
     change: &mut Change<'_>,
     new: &NewDocument,
     owner: Option<i64>,
     reader: &Actor,
-) -> Result<(), Error> {
+) -> Result<Result<(), NumberProblem>, Error> {
     if let Some(number) = new.archive_serial_number
         && let Some(problem) = problem_of_number(change.connection, reader, number).await?
     {
-        return Err(Problems::one("archive_serial_number", problem).into());
+        return Ok(Err(problem));
     }
     let mut references = [
         ("correspondent", Kind::Correspondent, new.correspondent_id),
@@ -122,7 +120,8 @@ pub(crate) async fn create_document(
     add_tags(change, new.id, &inbox).await?;
 
     let this = Query::select().expr(Expr::val(new.id)).take();
-    search::update_later(change.connection, this).await
+    search::update_later(change.connection, this).await?;
+    Ok(Ok(()))
 }
 
 async fn insert_rows(

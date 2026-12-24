@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use common::TestDatabase;
 use depaper_core::{Actor, Archive, ImportValues, Imports};
+use depaper_database::sea_query::{Alias, Query};
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, System};
 use depaper_storage::MediaStore;
 use depaper_tasks::{Jobs, Limits, Patience};
@@ -234,6 +235,24 @@ async fn wait_for_rest(importer: &Importer) -> Vec<(String, Record)> {
     panic!("the server does not come to an end");
 }
 
+/// The last messages of all imports: the file, the step and the document.
+async fn ends(importer: &Importer) -> Vec<(String, String, Option<i64>)> {
+    let read = Query::select()
+        .column(Alias::new("event"))
+        .from(Alias::new("depaper_live_events"))
+        .take();
+    let mut connection = importer.test.database.connection().await.unwrap();
+    let events: Vec<(String,)> = connection.fetch_all(&read).await.unwrap();
+    let events = events.into_iter().map(|(event,)| {
+        let event: Value = serde_json::from_str(&event).unwrap();
+        let text = |field: &str| event[field].as_str().unwrap().to_owned();
+        let document = event["document_id"].as_i64();
+        (text("file_name"), text("step"), document)
+    });
+    let is_end = |(_, step, _): &(_, String, _)| ["finished", "failed"].contains(&&**step);
+    events.filter(is_end).collect()
+}
+
 on_every_system! {
     async fn a_file_is_a_document_or_still_there(database: TestDatabase) {
         let settings = database.settings.clone();
@@ -335,6 +354,16 @@ on_every_system! {
                 kept.push(place.strip_prefix(importer.path("data")).unwrap().to_str().unwrap().to_owned());
             }
         }
+        // The browsers hear of one end for each file, whatever happened before.
+        let mut ends = ends(&importer).await;
+        ends.sort();
+        let of_file = |given: &Given| match documents.get(&given.name) {
+            Some(id) => (given.name.clone(), "finished".to_owned(), Some(*id)),
+            None => (given.name.clone(), "failed".to_owned(), None),
+        };
+        let mut expected: Vec<_> = given.iter().map(of_file).collect();
+        expected.sort();
+        assert_eq!(ends, expected);
         println!(
             "{interrupted} of {round} rounds hit an import, {before_commit} between its files and \
              the commit, {after_commit} between the commit and the end of the source; {} documents \
