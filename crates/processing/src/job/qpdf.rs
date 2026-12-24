@@ -1,6 +1,7 @@
 //! qpdf, started as a separate program.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use super::context::Context;
 use crate::child::plain;
@@ -15,7 +16,44 @@ pub fn repair(context: &Context<'_>, input: &Path, output: &Path) -> Result<Vec<
         "--decode-level=generalized",
         "--recompress-flate",
     ];
-    run(context, &arguments, input, output)
+    run(context, &arguments, input, output, context.end)
+}
+
+/// The same without a new file, for a question that only explains something.
+pub fn look(context: &Context<'_>, input: &Path) -> Result<Vec<String>> {
+    let arguments = ["--decrypt", "--decode-level=generalized"];
+    let nowhere = Path::new("/dev/null");
+    run(
+        context,
+        &arguments,
+        input,
+        nowhere,
+        end_of_question(context),
+    )
+}
+
+/// How many pages the tree of the pages has. PDFium only reads the number that
+/// the file says.
+pub fn page_count(context: &Context<'_>, input: &Path) -> Result<usize> {
+    let input = context.as_pdf(input)?;
+    let arguments = vec!["--show-pages".into(), input.into()];
+    let program = &context.programs.qpdf;
+    let end = end_of_question(context);
+    let ended = context.run("qpdf", program, arguments, Vec::new(), end)?;
+    match ended.code {
+        0 | 3 => {
+            let lines = ended.output.split(|byte| *byte == b'\n');
+            Ok(lines.filter(|line| line.starts_with(b"page ")).count())
+        }
+        code => Err(Error::answer("qpdf", format!("exit code {code}"))),
+    }
+}
+
+/// The work goes on without the answer, so there must be time left for it.
+fn end_of_question(context: &Context<'_>) -> Instant {
+    const LONGEST: Duration = Duration::from_secs(30);
+    let now = Instant::now();
+    now + LONGEST.min(context.end.saturating_duration_since(now) / 2)
 }
 
 /// Draws into the pages what stands above them: values of form fields, stamps
@@ -27,7 +65,7 @@ pub fn flatten(context: &Context<'_>, input: &Path, output: &Path) -> Result<()>
         "--generate-appearances",
         "--flatten-annotations=screen",
     ];
-    run(context, &arguments, input, output).map(drop)
+    run(context, &arguments, input, output, context.end).map(drop)
 }
 
 /// Tells whether the file has a protection, also when PDFium cannot read it.
@@ -59,13 +97,14 @@ fn run(
     arguments: &[&str],
     input: &Path,
     output: &Path,
+    end: Instant,
 ) -> Result<Vec<String>> {
     let arguments = arguments.iter().map(Into::into);
     let input = &*context.as_pdf(input)?;
     let files = [input, output].map(Into::into);
     let program = &context.programs.qpdf;
     let arguments = arguments.chain(files).collect();
-    let ended = context.run("qpdf", program, arguments, Vec::new(), context.end)?;
+    let ended = context.run("qpdf", program, arguments, Vec::new(), end)?;
     let file = input.to_string_lossy();
     let messages = ended.messages.lines().map(|line| {
         let line = line

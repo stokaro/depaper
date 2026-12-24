@@ -4,6 +4,7 @@ use std::path::Path;
 #[cfg(target_os = "linux")]
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use depaper_processing::{Error, InstallationError, Source, Stop};
@@ -279,13 +280,21 @@ fn a_file_that_grows_too_large_ends_the_call() {
     assert!(matches!(error, Error::Installation(_)), "{error}");
 }
 
+/// A folder on the small disk, for one test at a time, because one of them
+/// fills the disk. The folder goes before the lock.
+fn on_the_small_disk() -> (MutexGuard<'static, ()>, tempfile::TempDir) {
+    static ALONE: Mutex<()> = Mutex::new(());
+    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let disk = std::env::var_os("DEPAPER_SMALL_DISK").expect("DEPAPER_SMALL_DISK is a folder");
+    (alone, tempfile::tempdir_in(disk).unwrap())
+}
+
 /// `DEPAPER_SMALL_DISK` is a folder on a disk with at most 200 MB, where the
 /// test writes until it is full.
 #[test]
 #[ignore = "needs a small disk, set DEPAPER_SMALL_DISK"]
 fn a_full_disk_is_the_reason_and_not_the_file() {
-    let disk = std::env::var_os("DEPAPER_SMALL_DISK").expect("DEPAPER_SMALL_DISK is a folder");
-    let place = tempfile::tempdir_in(disk).unwrap();
+    let (_alone, place) = on_the_small_disk();
     let filler = place.path().join("filler");
     let processing = processing(|_, limits| limits.folder = place.path().join("work"));
     let mut failed = 0;
@@ -312,6 +321,22 @@ fn a_full_disk_is_the_reason_and_not_the_file() {
         }
     }
     assert!(failed >= 5, "{failed}");
+}
+
+/// The question whether an empty page is a damage only explains something.
+#[test]
+#[ignore = "needs a small disk, set DEPAPER_SMALL_DISK"]
+fn an_empty_page_is_read_on_a_full_disk() {
+    let (_alone, place) = on_the_small_disk();
+    let file = folder("full-disk").join("empty.pdf");
+    let objects = crate::damage::pages(&[None]).into_iter();
+    let mut objects: Vec<_> = objects.map(String::into_bytes).collect();
+    // The file is on another disk, so qpdf needs a copy of it there.
+    objects.push([b"(".to_vec(), vec![b'a'; 40 << 20], b")".to_vec()].concat());
+    std::fs::write(&file, crate::archive::pdf_of(&objects)).unwrap();
+    let processing = processing(|_, limits| limits.folder = place.path().join("work"));
+    let facts = processing.facts(&file, &Stop::default()).unwrap();
+    assert_eq!((facts.pages, facts.damage), (vec![String::new()], vec![]));
 }
 
 /// The programs get no secrets of the server, and they see no other folder as

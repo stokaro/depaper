@@ -10,8 +10,9 @@ use super::loops;
 use super::named_fonts::{Explained, UNKNOWN, explain};
 use super::qpdf;
 use super::source;
+use super::tree;
 use super::viewer::{NotOpened, OpenFile, Undrawn, Viewer};
-use crate::error::{Error, FileError, InstallationError, Result};
+use crate::error::{Error, FileError, Result};
 use crate::pdf::{Object, PdfFile};
 use crate::processing::cannot_read;
 use crate::rules::{Facts, Protection};
@@ -28,7 +29,7 @@ pub struct Document<'a> {
     structure: Option<Structure>,
     /// What qpdf had to guess or to leave out.
     pub repairs: Vec<String>,
-    /// PDFium could not read the file as it came in.
+    /// PDFium could not read the file as it came in, or not all pages of it.
     was_damaged: bool,
     /// What the file says about itself, without the text of the pages.
     facts: Facts,
@@ -53,26 +54,29 @@ fn open_objects(path: &Path) -> Result<(PdfFile, Vec<u32>)> {
     Ok((file, pages))
 }
 
+/// What the caller does with a document.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Needs {
+    /// It shows one page.
+    OnePage,
+    /// It reads the text.
+    AllPages,
+    /// It also uses the objects of the file.
+    Structure,
+}
+
 /// How a document is opened.
 #[derive(Clone, Copy)]
 pub struct Way {
-    /// The caller needs the objects of the file.
-    pub needs_structure: bool,
+    pub needs: Needs,
     /// PDFium gets only the repaired file.
     pub is_repaired: bool,
 }
 
 /// Reads a document. PDFium can open some damaged files and then fails at a
 /// page. In this case, the work starts again with a repaired file.
-pub fn read<T>(
-    context: &Context<'_>,
-    needs_structure: bool,
-    work: impl Fn(Way) -> Result<T>,
-) -> Result<T> {
-    let way = |is_repaired| Way {
-        needs_structure,
-        is_repaired,
-    };
+pub fn read<T>(context: &Context<'_>, needs: Needs, work: impl Fn(Way) -> Result<T>) -> Result<T> {
+    let way = |is_repaired| Way { needs, is_repaired };
     if context.is_second_try {
         return work(way(true));
     }
@@ -82,15 +86,60 @@ pub fn read<T>(
     }
 }
 
+/// Writes a repaired file. Returns what was wrong with the one that came in.
+fn repair(
+    viewer: &Viewer,
+    context: &Context<'_>,
+    input: &Path,
+    repaired: &Path,
+) -> Result<Vec<String>> {
+    let mut repairs = match qpdf::repair(context, input, repaired) {
+        Err(Error::File(FileError::Damaged { reason })) => {
+            // PDFium can read more than qpdf.
+            let copy = context.file("pages.pdf");
+            let Some((found, said)) = viewer.rescue(input, &copy)? else {
+                return Err(Error::damaged(reason));
+            };
+            let mut repairs = vec![
+                format!("{found} of its {said} pages can be read, and nothing else"),
+                reason,
+            ];
+            repairs.extend(qpdf::repair(context, &copy, repaired)?);
+            repairs
+        }
+        other => other?,
+    };
+    if let Some(pages) = tree::correct(repaired)? {
+        repairs.insert(0, pages);
+    }
+    if context.is_second_try {
+        match loops::cut(repaired)? {
+            // Then the file needs so much memory for another reason.
+            0 => return Err(super::too_little_memory()),
+            count => repairs.push(format!(
+                "drawings that contain themselves or too many others were left out in {count} \
+                 places"
+            )),
+        }
+    }
+    Ok(repairs)
+}
+
 impl<'a> Document<'a> {
     /// # Errors
     ///
     /// The file needs a password, or neither PDFium nor qpdf can read it.
     pub fn open(viewer: &'a Viewer, context: &Context<'_>, input: &Path, way: Way) -> Result<Self> {
-        let needs_structure = way.needs_structure;
+        let needs_structure = way.needs == Needs::Structure;
         let repaired = context.file("repaired.pdf");
+        let open = |path: &Path| match viewer.open(path) {
+            Ok(file) => Ok(file),
+            Err(NotOpened::NeedsPassword) => Err(Error::from(FileError::NeedsPassword)),
+            Err(NotOpened::Damaged) => Err(Error::damaged("PDFium cannot read it")),
+        };
+        let mut warnings = Vec::new();
         let mut repairs = Vec::new();
-        let opened = match viewer.open(input) {
+        let mut opened = match viewer.open(input) {
             _ if way.is_repaired => None,
             Err(NotOpened::NeedsPassword) => return Err(FileError::NeedsPassword.into()),
             Ok(file) => Some(file),
@@ -100,27 +149,30 @@ impl<'a> Document<'a> {
                 None
             }
         };
-        let was_damaged = opened.is_none();
-        let is_repaired = needs_structure || was_damaged;
-        if is_repaired {
-            repairs = qpdf::repair(context, input, &repaired)?;
-        }
-        if context.is_second_try {
-            match loops::cut(&repaired)? {
-                // Then the file needs so much memory for another reason.
-                0 => return Err(super::too_little_memory()),
-                count => repairs.push(format!(
-                    "drawings that contain themselves or too many others were left out in \
-                     {count} places"
+        let mut was_damaged = opened.is_none();
+        if needs_structure || was_damaged {
+            repairs = repair(viewer, context, input, &repaired)?;
+        } else if way.needs == Needs::AllPages
+            && let Some(file) = &opened
+            && let Ok(count) = qpdf::page_count(context, input)
+            && count != file.page_count()
+        {
+            let better = repair(viewer, context, input, &repaired).and_then(|more| {
+                let file = open(&repaired)?;
+                Ok((more, file))
+            });
+            match better {
+                Ok((more, file)) if file.page_count() == count => {
+                    (repairs, opened, was_damaged) = (more, Some(file), true);
+                }
+                // The pages that PDFium shows are better than nothing.
+                _ => warnings.push(format!(
+                    "PDFium shows {} pages, and qpdf finds {count}",
+                    file.page_count()
                 )),
             }
         }
-        let open = |path: &Path| match viewer.open(path) {
-            Ok(file) => Ok(file),
-            Err(NotOpened::NeedsPassword) => Err(Error::from(FileError::NeedsPassword)),
-            Err(NotOpened::Damaged) => Err(Error::damaged("PDFium cannot read it")),
-        };
-        let mut warnings = Vec::new();
+        let is_repaired = needs_structure || was_damaged;
         let mut shown = match opened {
             Some(file) => file,
             None => open(&repaired)?,
@@ -363,27 +415,29 @@ fn damage(
             empty.push(page);
         }
     }
-    let asked;
-    let repairs = if document.repairs.is_empty() && !empty.is_empty() {
-        asked = match qpdf::repair(context, input, &context.file("asked.pdf")) {
+    let mut state = EMPTY;
+    let warning = if document.repairs.is_empty() && !empty.is_empty() {
+        // PDFium has read the file, so it does not need the answer.
+        match qpdf::look(context, input) {
+            Ok(repairs) => repair_warning(&repairs),
             // PDFium can read more than qpdf.
-            Err(Error::File(error)) => vec![error.to_string()],
-            // PDFium has read the file, so it is not lost with this answer.
-            Err(Error::Installation(
-                InstallationError::Stopped { .. } | InstallationError::OutOfMemory { .. },
-            )) => Vec::new(),
-            other => other?,
-        };
-        &asked
+            Err(Error::File(FileError::Damaged { reason })) => {
+                state = "it is empty";
+                Some(format!(
+                    "the file is damaged and was read as far as possible: {reason}"
+                ))
+            }
+            Err(_) => None,
+        }
     } else {
-        &document.repairs
+        repair_warning(&document.repairs)
     };
-    let Some(warning) = repair_warning(repairs) else {
+    let Some(warning) = warning else {
         return Ok(Vec::new());
     };
     let empty = empty
         .iter()
-        .map(|page| format!("page {}: {EMPTY}", page + 1));
+        .map(|page| format!("page {}: {state}", page + 1));
     Ok([warning].into_iter().chain(empty).collect())
 }
 
@@ -396,7 +450,7 @@ fn unexplained(reason: &str) -> String {
 
 /// The facts of a PDF. A file that needs a password has facts too.
 pub fn facts(viewer: &Viewer, context: &Context<'_>, input: &Path) -> Result<Facts> {
-    read(context, false, |way| {
+    read(context, Needs::AllPages, |way| {
         read_facts(viewer, context, input, way)
     })
 }

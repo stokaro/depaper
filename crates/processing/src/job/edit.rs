@@ -289,6 +289,30 @@ pub fn copy_objects(
     Ok(())
 }
 
+/// Puts a copy with some other objects in the place of a file. `write` writes
+/// the changed ones.
+pub fn replace_objects(
+    file: &Path,
+    source: &PdfFile,
+    is_changed: impl Fn(u32) -> bool,
+    write: impl FnOnce(&mut Writer) -> Result<()>,
+) -> Result<()> {
+    let output = file.with_extension("new");
+    let mut target = Writer::create(&output, "1.7")?;
+    keep_numbers(source, &mut target);
+    copy_objects(source, &mut target, is_changed)?;
+    write(&mut target)?;
+    let mut trailer = Dictionary::new();
+    for key in ["Root", "Info"] {
+        if let Some(value) = source.trailer().get(key) {
+            trailer.set(key, value.clone());
+        }
+    }
+    target.finish(trailer)?;
+    std::fs::rename(output, file)?;
+    Ok(())
+}
+
 /// Puts a frame around a content, so that the invisible text behind it does
 /// not depend on what the content left behind.
 fn balanced(content: Vec<u8>) -> Checked<Vec<u8>> {

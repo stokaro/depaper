@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::archive::{Archive, PageParts, Whole};
 use super::check::Pair;
 use super::context::{Context, Wishes, in_parallel};
-use super::document::{self, Document, EMPTY, repair_warning};
+use super::document::{self, Document, EMPTY, Needs, repair_warning};
 use super::edit;
 use super::encode::{Loss, Pictures, encode, from_jpeg};
 use super::geometry::Frame;
@@ -48,7 +48,12 @@ pub fn pdf(
     output: &Path,
     wishes: &Wishes<'_>,
 ) -> Result<Converted> {
-    document::read(context, wishes.archive, |way| {
+    let needs = if wishes.archive {
+        Needs::Structure
+    } else {
+        Needs::AllPages
+    };
+    document::read(context, needs, |way| {
         let document = Document::open(viewer, context, input, way)?;
         convert(viewer, context, input, &document, output, wishes)
     })
@@ -439,7 +444,7 @@ pub fn page_picture(
     page: usize,
     size: (u32, u32),
 ) -> Result<Picture> {
-    document::read(context, false, |way| {
+    document::read(context, Needs::OnePage, |way| {
         let document = Document::open(viewer, context, input, way)?;
         draw_page(&document, page, size)
     })

@@ -41,6 +41,7 @@ mod source;
 mod tesseract;
 mod text_picture;
 mod tiff_file;
+mod tree;
 mod viewer;
 
 use std::fs::File;

@@ -18,6 +18,7 @@ use super::order::{self, Letter};
 use super::picture::Picture;
 use super::pieces::Pieces;
 use super::public_lists::{self, Letters};
+use super::source::MOST_PAGES;
 use crate::child::OUT_OF_MEMORY;
 use crate::error::{Error, InstallationError, Result};
 use crate::rules::{Facts, Protection};
@@ -185,6 +186,30 @@ impl Viewer {
             )) => Err(NotOpened::NeedsPassword),
             _ => Err(NotOpened::Damaged),
         }
+    }
+
+    /// Writes a new file with the pages that PDFium can read, and nothing else
+    /// of a damaged one. Returns how many pages these are, and how many the
+    /// file says it has.
+    pub fn rescue(&self, damaged: &Path, output: &Path) -> Result<Option<(usize, usize)>> {
+        let Ok(file) = self.open(damaged) else {
+            return Ok(None);
+        };
+        let said = file.page_count();
+        let pages = (0..said.min(MOST_PAGES)).filter(|page| file.page(*page).is_ok());
+        let pages: Vec<_> = pages.map(|page| (page + 1).to_string()).collect();
+        if pages.is_empty() {
+            return Ok(None);
+        }
+        let copy = || {
+            let mut copy = self.library.create_new_pdf()?;
+            let list = pages.join(",");
+            copy.pages_mut()
+                .copy_pages_from_document(&file.document, &list, 0)?;
+            copy.save_to_file(output)
+        };
+        guarded(copy).map_err(page_error)?;
+        Ok(Some((pages.len(), said)))
     }
 }
 
