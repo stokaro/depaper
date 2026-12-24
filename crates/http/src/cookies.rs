@@ -19,11 +19,14 @@ const SECOND_STEP: &str = "depaper_second_step";
 /// removes the cookie. The only value is `signed-in`.
 const NOTICE: &str = "depaper_notice";
 
-/// 52 weeks.
-const CSRF_AGE: Duration = Duration::from_secs(52 * 7 * 24 * 60 * 60);
+/// 52 weeks, for the CSRF token and the language.
+const LONG_AGE: Duration = Duration::from_secs(52 * 7 * 24 * 60 * 60);
 
 /// The interface needs some seconds to start.
 const NOTICE_AGE: Duration = Duration::from_secs(60);
+
+/// No code of a language is longer.
+const LONGEST_LANGUAGE: usize = 35;
 
 /// Shorter values are not from the server.
 const SHORTEST_CSRF_TOKEN: usize = 32;
@@ -60,6 +63,20 @@ impl Cookies {
         read(headers, &format!("{}{LANGUAGE}", self.prefix))
     }
 
+    /// Keeps the language that a user has saved for the pages without a user.
+    /// Scripts of the interface read it, so it is not `HttpOnly`. An empty code
+    /// removes the cookie, and something else than a code changes nothing.
+    pub fn new_language(&self, code: &str) -> Option<HeaderValue> {
+        let is_code = code.len() <= LONGEST_LANGUAGE
+            && code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        let age = if code.is_empty() {
+            Duration::ZERO
+        } else {
+            LONG_AGE
+        };
+        is_code.then(|| self.write(LANGUAGE, &code.to_ascii_lowercase(), Some(age), false))
+    }
+
     /// The key of the sign-in that waits for a code.
     pub fn second_step<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
         read(headers, &format!("{}{SECOND_STEP}", self.prefix))
@@ -91,7 +108,7 @@ impl Cookies {
 
     /// Scripts of the interface read this one, so it is not `HttpOnly`.
     pub fn new_csrf_token(&self, token: &str) -> HeaderValue {
-        self.write(CSRF, token, Some(CSRF_AGE), false)
+        self.write(CSRF, token, Some(LONG_AGE), false)
     }
 
     fn write(

@@ -8,7 +8,9 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission, REFERENCE_VERSION};
+use crate::api::{
+    Body, Call, Endpoint, Failure, Fields, Input, Permission, REFERENCE_VERSION, WithCookie,
+};
 
 #[derive(Serialize, JsonSchema)]
 struct UiSettings {
@@ -58,13 +60,17 @@ pub(super) fn endpoint() -> Endpoint<Call> {
         .post("create", save)
 }
 
-async fn save(call: Call, body: Body<Preferences>) -> Result<Json<Saved>, Failure> {
+async fn save(call: Call, body: Body<Preferences>) -> Result<WithCookie<Json<Saved>>, Failure> {
+    let mut cookie = None;
     // A wrong content does not get here, so the stored object stays.
     if let Preferences(Some(preferences)) = body.read(&call.request).await? {
-        let archive = &call.request.state.archive;
+        let state = &call.request.state;
+        let language = preferences.get("language").and_then(Value::as_str);
+        cookie = language.and_then(|code| state.cookies.new_language(code));
+        let archive = &state.archive;
         archive.save_preferences(&call.actor, preferences).await?;
     }
-    Ok(Json(Saved { success: true }))
+    Ok(WithCookie(Json(Saved { success: true }), cookie))
 }
 
 async fn read(call: Call) -> Result<Json<UiSettings>, Failure> {

@@ -32,7 +32,7 @@ use serde_json::Value;
 
 pub(crate) use accept::{ANY, Version};
 pub(crate) use days::{offsets, times, year};
-pub(crate) use endpoint::{Answer, Caller, Deleted, Endpoint, Other, Permission};
+pub(crate) use endpoint::{Answer, Caller, Deleted, Endpoint, Other, Permission, WithCookie};
 pub(crate) use failure::Failure;
 pub(crate) use fields::Fields;
 pub(crate) use file::{FileAnswer, StoredFile, Use, Validators, blocking, disposition};

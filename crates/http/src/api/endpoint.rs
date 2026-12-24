@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::body::Body as Content;
-use axum::http::header::{ALLOW, VARY};
+use axum::http::header::{ALLOW, SET_COOKIE, VARY};
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use depaper_core::{Action, Kind, Right};
@@ -149,6 +149,27 @@ impl<T: Serialize + JsonSchema + Send> Answer for Created<T> {
 
     fn into_response(self) -> Response {
         (Self::STATUS, Json(self.0)).into_response()
+    }
+}
+
+/// An answer that sets a cookie too, if there is one.
+pub struct WithCookie<T>(pub T, pub Option<HeaderValue>);
+
+impl<T: Answer> Answer for WithCookie<T> {
+    const STATUS: StatusCode = T::STATUS;
+    const MEDIA_TYPE: &'static str = T::MEDIA_TYPE;
+
+    fn schema(schemas: &mut SchemaGenerator) -> Option<Value> {
+        T::schema(schemas)
+    }
+
+    fn into_response(self) -> Response {
+        let Self(answer, cookie) = self;
+        let mut response = answer.into_response();
+        if let Some(cookie) = cookie {
+            response.headers_mut().append(SET_COOKIE, cookie);
+        }
+        response
     }
 }
 

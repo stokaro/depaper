@@ -1,14 +1,17 @@
-//! The language of the errors of the API.
+//! The language of the errors of the API, and the cookie that keeps the language
+//! of a user for the pages without a user.
 
 mod common;
 
-use common::browser::LOGIN;
+use common::browser::{Browser, LOGIN};
 use common::{Answer, NewDocument, Server, TestDatabase, User};
 use depaper_core::Kind;
 use depaper_database::System;
 use serde_json::{Value, json};
 
 const TAGS: &str = "/api/tags/";
+const SETTINGS: &str = "/api/ui_settings/";
+const BOTH: [&str; 2] = ["view_uisettings", "add_uisettings"];
 
 /// A German browser that does not know English.
 const GERMAN: (&str, &str) = ("accept-language", "de-AT,de;q=0.9");
@@ -305,4 +308,124 @@ async fn a_problem_of_the_search_is_in_the_language_of_the_browser() {
         assert!(text.starts_with(expected), "{text}");
         is_in(&answer, language);
     }
+}
+
+async fn save(user: &User<'_>, settings: Value) -> Answer {
+    let json = json!({ "settings": settings });
+    user.send("POST", SETTINGS, json).await
+}
+
+#[tokio::test]
+async fn a_saved_language_is_in_a_cookie() {
+    let server = server_with(&[
+        ("PAPERLESS_COOKIE_PREFIX", "a_"),
+        ("PAPERLESS_FORCE_SCRIPT_NAME", "/paperless"),
+    ])
+    .await;
+    let user = server.user("anna", &BOTH).await;
+    for (stored, code) in [
+        ("de-de", "de-de"),
+        ("pt-BR", "pt-br"),
+        // Another version of the reference can know it.
+        ("xx-yy", "xx-yy"),
+    ] {
+        let answer = save(&user, json!({ "language": stored })).await;
+        assert_eq!(answer.ok(), &json!({ "success": true }));
+        let cookie = answer.cookie("a_django_language").unwrap();
+        let start = format!("a_django_language={code}; Expires=");
+        assert!(cookie.starts_with(&start), "{cookie}");
+        // The same path as the other cookies. Scripts read it.
+        let end = " GMT; Max-Age=31449600; Path=/; SameSite=Lax";
+        assert!(cookie.ends_with(end), "{cookie}");
+        let settings = user.get(SETTINGS).await;
+        assert_eq!(settings.ok()["settings"]["language"], stored);
+    }
+}
+
+#[tokio::test]
+async fn the_language_of_the_browser_needs_no_cookie() {
+    let server = server().await;
+    let user = server.user("anna", &BOTH).await;
+    let answer = save(&user, json!({ "language": "" })).await;
+    answer.ok();
+    let cookie = answer.cookie("django_language").unwrap();
+    assert!(cookie.starts_with("django_language=;"), "{cookie}");
+    assert!(cookie.contains("; Max-Age=0; Path=/;"), "{cookie}");
+}
+
+#[tokio::test]
+async fn only_a_language_code_gets_into_the_cookie() {
+    let server = server().await;
+    let user = server.user("anna", &BOTH).await;
+    for settings in [
+        json!({}),
+        json!({ "other": "de-de" }),
+        json!({ "language": null }),
+        json!({ "language": 5 }),
+        json!({ "language": "de-de; Domain=example.org" }),
+        json!({ "language": "de\r\nX-Other: 1" }),
+        json!({ "language": "dé" }),
+        json!({ "language": "x".repeat(36) }),
+    ] {
+        let answer = save(&user, settings.clone()).await;
+        answer.ok();
+        assert_eq!(answer.cookies(), [""; 0], "{settings}");
+        let stored = &user.get(SETTINGS).await.json["settings"];
+        assert_eq!(stored["language"], settings["language"]);
+    }
+    let longest = "x".repeat(35);
+    let answer = save(&user, json!({ "language": longest })).await;
+    assert!(answer.cookie("django_language").is_some());
+}
+
+#[tokio::test]
+async fn a_refused_request_sets_no_cookie() {
+    let server = server().await;
+    let reader = server.user("reader", &BOTH[..1]).await;
+    let answer = save(&reader, json!({ "language": "de-de" })).await;
+    answer.refused(403);
+    assert_eq!(answer.cookies(), [""; 0]);
+    let user = server.user("anna", &BOTH).await;
+    let json = json!({ "settings": [{ "language": "de-de" }] });
+    let answer = user.send("POST", SETTINGS, json).await;
+    answer.wrong(&["settings"]);
+    assert_eq!(answer.cookies(), [""; 0]);
+}
+
+/// The browser has no wish of its own here.
+#[tokio::test]
+async fn the_sign_in_page_keeps_the_language_after_the_sign_out() {
+    let server = server().await;
+    let user = server.user("anna", &BOTH).await;
+    let browser = Browser::new(&server);
+    browser.sign_in(LOGIN, "anna", &user.password).await;
+    let choose = async |language: &str| {
+        let token = browser.cookie("csrftoken").unwrap();
+        let call = browser.request("POST", SETTINGS);
+        let call = call.header("x-csrftoken", token);
+        let json = json!({ "settings": { "language": language } });
+        browser.send(call.json(&json)).await.ok();
+    };
+    choose("de-de").await;
+    let error = browser.get("/api/nothing/").await;
+    error.refused(404);
+    assert_eq!(error.header("content-language"), "de");
+    let sign_out = async || {
+        let answer = browser.get("/accounts/logout/").await;
+        browser.get(answer.leads_to()).await
+    };
+    let page = sign_out().await;
+    assert!(
+        page.text.contains("<html lang=\"de\""),
+        "{}",
+        page.content()
+    );
+    assert!(page.text.contains("Sie sind abgemeldet."));
+
+    browser.sign_in(LOGIN, "anna", &user.password).await;
+    choose("").await;
+    assert_eq!(browser.cookie("django_language"), None);
+    let page = sign_out().await;
+    assert_eq!(page.header("content-language"), "en");
+    assert!(page.text.contains("You are signed out."));
 }
