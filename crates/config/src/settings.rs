@@ -426,7 +426,7 @@ impl SignIn {
 
 impl Administrator {
     fn read(values: &mut Values) -> Self {
-        let mut password = |name| values.get_filled::<Password>(name);
+        let mut password = |name| values.get_filled::<String>(name).map(Password::new);
         Self {
             password: password("PAPERLESS_ADMIN_PASSWORD"),
             password_for_command: password("DJANGO_SUPERUSER_PASSWORD"),

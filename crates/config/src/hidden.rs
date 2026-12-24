@@ -5,6 +5,14 @@ use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::fmt::{self, Write};
 
+/// No message shows them. To hide them in other places could tell what they
+/// are: a password is often the same word as the user or the database.
+const PASSWORDS: [&str; 3] = [
+    "PAPERLESS_DBPASS",
+    "PAPERLESS_ADMIN_PASSWORD",
+    "DJANGO_SUPERUSER_PASSWORD",
+];
+
 /// The texts from secret files that a message could show.
 #[derive(Clone, Default)]
 pub struct Hidden(Vec<Text>);
@@ -19,6 +27,9 @@ struct Text {
 impl Hidden {
     /// Remembers a value of the setting `name`.
     pub(crate) fn add(&mut self, name: &str, text: &str) {
+        if PASSWORDS.contains(&name) {
+            return;
+        }
         let text = text.trim();
         // Many messages have a path in this form.
         let quoted = format!("{text:?}");
@@ -105,6 +116,27 @@ mod tests {
                 let shown = loaded.hidden.hide(&shown);
                 assert!(!shown.contains(&secret), "{}: {shown}", setting.name);
             }
+        }
+    }
+
+    /// The mark would tell the password: it is the name of the database.
+    #[test]
+    fn a_password_does_not_change_other_words() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("password");
+        let word = uuid::Uuid::new_v4().simple().to_string();
+        std::fs::write(&file, &word).unwrap();
+        for name in [
+            "PAPERLESS_DBPASS",
+            "PAPERLESS_ADMIN_PASSWORD",
+            "DJANGO_SUPERUSER_PASSWORD",
+        ] {
+            let loaded = crate::load([
+                ("PAPERLESS_DBHOST".into(), "db".into()),
+                (format!("{name}_FILE").into(), file.clone().into()),
+            ]);
+            assert!(!format!("{:?}", loaded.usable).contains(&word), "{name}");
+            assert_eq!(loaded.hidden.hide(&word), word, "{name}");
         }
     }
 

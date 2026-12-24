@@ -5,7 +5,6 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use depaper_database::Password;
 use depaper_search::Language;
 use jiff::tz::TimeZone;
 use serde_json::Value as Json;
@@ -602,16 +601,6 @@ impl Value for SecretKey {
             ),
             _ => Ok(Self(text.into())),
         }
-    }
-}
-
-impl Value for Password {
-    fn shown(_: &str) -> Vec<String> {
-        vec![]
-    }
-
-    fn parse(text: &str) -> Result<Self, Refusal> {
-        Ok(Self::new(text))
     }
 }
 

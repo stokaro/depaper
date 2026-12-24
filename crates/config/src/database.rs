@@ -108,8 +108,8 @@ fn server(options: &mut Options, default_port: u16, names: &Names) -> ServerSett
     let user = values
         .get_filled("PAPERLESS_DBUSER")
         .unwrap_or_else(|| "paperless".to_owned());
-    let password = values.get("PAPERLESS_DBPASS");
-    let password = password.unwrap_or_else(|| Password::new("paperless"));
+    let mut text = |name| values.get(name).unwrap_or_else(|| "paperless".to_owned());
+    let password = Password::new(text("PAPERLESS_DBPASS"));
     let port = values
         .get("PAPERLESS_DBPORT")
         .map_or(default_port, |Port(port)| port);
