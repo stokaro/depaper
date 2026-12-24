@@ -230,7 +230,9 @@ RUN pnpm build
 
 # Only what names the dependencies of the server, with empty programs. While this
 # stays the same, the stage `dependencies` does not run again. A test or an example
-# that a manifest names would need its file, so the copies do not name any.
+# that a manifest names would need its file, so the copies do not name any. Two
+# packages take the place of a foreign one, see `[patch]` in Cargo.toml. Other
+# dependencies need these two with their content, and one of them needs a font.
 FROM ${ALPINE} AS manifests
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
@@ -241,8 +243,9 @@ COPY apps apps
 COPY crates crates
 RUN set -eu; \
     for manifest in $(find */ -name Cargo.toml); do \
+        case "$manifest" in crates/last-font/* | crates/sheet-pdf/*) continue ;; esac; \
         cd "/build/${manifest%/*}"; \
-        find . -mindepth 1 -maxdepth 1 ! -name Cargo.toml -exec rm -rf {} +; \
+        find . -mindepth 1 -maxdepth 1 ! -name Cargo.toml ! -name fonts -exec rm -rf {} +; \
         awk '/^\[/ { named = /^\[\[(bin|bench|example|test)\]\]/ } !named' Cargo.toml >new; \
         mv new Cargo.toml; \
         mkdir src; \

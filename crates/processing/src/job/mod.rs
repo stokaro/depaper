@@ -47,6 +47,7 @@ mod text_picture;
 mod tiff_file;
 mod tree;
 mod viewer;
+mod words;
 
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -117,6 +118,10 @@ pub enum Task {
     },
     /// Only for a PDF.
     Properties,
+    /// Only for an office file.
+    OfficeProperties,
+    /// Looks at the parts of a file that is perhaps an office file.
+    Recognize,
     /// Reads an office file and draws it as a PDF.
     Office { kind: depaper_office::Kind },
     /// Checks a logo and writes it again.
@@ -133,6 +138,8 @@ pub enum Answer {
     /// The picture is in the folder. This is its size.
     Picture(u32, u32),
     Properties(Vec<Property>),
+    /// Nothing for another file.
+    Recognized(Option<depaper_office::Recognized>),
     /// The PDF is in the folder.
     Office(Contents),
     /// The logo is in the folder.
@@ -145,7 +152,11 @@ impl Task {
             Self::Facts => true,
             Self::Convert { source, .. } | Self::Picture { source, .. } => *source == Source::Pdf,
             // PDFium has no part in these.
-            Self::Properties | Self::Office { .. } | Self::Logo { .. } => false,
+            Self::Properties
+            | Self::OfficeProperties
+            | Self::Recognize
+            | Self::Office { .. }
+            | Self::Logo { .. } => false,
         }
     }
 
@@ -340,9 +351,11 @@ fn work() -> Result<Answer> {
             Ok(Answer::Picture(width, height))
         }
         Task::Properties => properties::read(&context, input).map(Answer::Properties),
+        Task::OfficeProperties => Ok(Answer::Properties(office::properties(input))),
+        Task::Recognize => Ok(Answer::Recognized(depaper_office::recognize(input))),
         Task::Office { kind } => {
-            let (contents, pdf) = office::convert(input, kind)?;
-            std::fs::write(OFFICE, pdf)?;
+            let output = context.file(OFFICE);
+            let contents = office::convert(&viewer()?, &context, input, &output, kind)?;
             Ok(Answer::Office(contents))
         }
         Task::Logo { pixels } => {

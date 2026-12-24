@@ -33,6 +33,8 @@ pub(crate) enum State {
     /// The same. The setting is about the message broker, which is a service of
     /// its own, so the log says more about it.
     OfBroker,
+    /// The same for the two services that converted office files.
+    OfConverter,
     /// The setting never has an effect, and this text tells what to do.
     Replaced(&'static str),
 }
@@ -97,6 +99,10 @@ const fn not_needed(name: &'static str) -> Setting {
 
 const fn of_broker(name: &'static str) -> Setting {
     Setting::new(name, State::OfBroker)
+}
+
+const fn of_converter(name: &'static str) -> Setting {
+    Setting::new(name, State::OfConverter)
 }
 
 const fn replaced(name: &'static str, advice: &'static str) -> Setting {
@@ -276,9 +282,9 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_REMOTE_OCR_ENDPOINT", 200),
     planned("PAPERLESS_REMOTE_OCR_MODE", 200).one_of(&["always", "workflow_only"]),
     planned("PAPERLESS_REMOTE_OCR_ALLOW_INTERNAL_ENDPOINTS", 200).checked::<bool>(),
-    planned("PAPERLESS_TIKA_ENABLED", 116).checked::<bool>(),
-    planned("PAPERLESS_TIKA_ENDPOINT", 116),
-    planned("PAPERLESS_TIKA_GOTENBERG_ENDPOINT", 116),
+    used("PAPERLESS_TIKA_ENABLED"),
+    of_converter("PAPERLESS_TIKA_ENDPOINT"),
+    of_converter("PAPERLESS_TIKA_GOTENBERG_ENDPOINT"),
     not_needed("PAPERLESS_GS_BINARY"),
     not_needed("PAPERLESS_CONVERT_BINARY"),
     not_needed("PAPERLESS_CONVERT_MEMORY_LIMIT"),

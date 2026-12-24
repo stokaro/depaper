@@ -35,6 +35,9 @@ pub struct Places {
     pub data_directory: PathBuf,
     /// The directory `documents` with all files is here.
     pub media_directory: PathBuf,
+    /// What will be different for the users, because the settings mean something
+    /// else here. The report of the takeover names it.
+    pub news: Vec<String>,
 }
 
 impl Places {
@@ -141,6 +144,9 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
     copy::copy(old, &mut writer).await?;
     way_back::note_files(places, &mut writer, &seen).await?;
     writer.finish().await?;
+    for news in &places.news {
+        tracing::warn!("new with Depaper: {news}");
+    }
     Ok(database)
 }
 

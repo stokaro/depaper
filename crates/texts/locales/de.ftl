@@ -365,6 +365,49 @@ other-file-size =
        *[other] Die Datei hat { $bytes } Bytes und nicht { $expected }.
     }
 impossible-file-type = Depaper kann keine Dateien vom Typ { $media_type } importieren.
+file-type-not-yet = Depaper kann Dateien vom Typ { $media_type } noch nicht importieren.
+office-needs-password = Die Datei kann nicht importiert werden: Die Office-Datei braucht ein Passwort. Speichern Sie sie ohne Passwort und senden Sie sie noch einmal.
+
+missing-letters =
+    { $count ->
+        [one] Keine Schrift des Servers hat das Zeichen { $names }. Die Seiten zeigen an seiner Stelle ein leeres Kästchen.
+       *[other] Keine Schrift des Servers hat diese { $count } Zeichen, deshalb zeigen die Seiten an ihrer Stelle leere Kästchen: { $names }
+    }
+missing-pictures =
+    { $count ->
+        [one] Ein Bild fehlt auf den Seiten: { $names }
+       *[other] { $count } Bilder fehlen auf den Seiten: { $names }
+    }
+missing-slides =
+    { $count ->
+        [one] Die Datei nennt eine Folie, die sie nicht enthält.
+       *[other] Die Datei nennt { $count } Folien, die sie nicht enthält.
+    }
+missing-deleted-text = Der Text, der in der Datei als gelöscht markiert ist, fehlt.
+missing-comments = Die Kommentare fehlen.
+missing-text-boxes = Textfelder, die mehr als viermal ineinander liegen, fehlen.
+missing-words =
+    { $count ->
+        [one] Ein Wort der Datei ist weder im Text noch auf einer Seite: { $names }
+       *[other] { $count } Wörter der Datei sind weder im Text noch auf einer Seite: { $names }
+    }
+missing-other = Etwas fehlt: { $reason }
+only-text-comments = Die Kommentare stehen nur im Text und nicht auf den Seiten.
+only-text-notes = Die Notizen stehen nur im Text und nicht auf den Seiten.
+only-text-hidden-slides = Die ausgeblendeten Folien stehen nur im Text und nicht auf den Seiten.
+only-text-hidden-sheets = Die ausgeblendeten Tabellenblätter stehen nur im Text und nicht auf den Seiten.
+only-text-tables = Tabellen, die mehr als neunmal ineinander liegen, stehen nur im Text und nicht auf den Seiten.
+only-text-words =
+    { $count ->
+        [one] Ein Wort des Textes ist auf den Seiten nicht zu finden: { $names }
+       *[other] { $count } Wörter des Textes sind auf den Seiten nicht zu finden: { $names }
+    }
+only-pages-words =
+    { $count ->
+        [one] Ein Wort steht nur auf den Seiten, und die Suche findet es nicht: { $names }
+       *[other] { $count } Wörter stehen nur auf den Seiten, und die Suche findet sie nicht: { $names }
+    }
+
 empty-file = Die Datei kann nicht importiert werden: Sie ist leer.
 unusable-file = Die Datei kann nicht importiert werden: { $reason }.
 path-not-unicode = Der Pfad der Datei ist kein Text in UTF-8.

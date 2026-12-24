@@ -4,12 +4,12 @@ use gridcraft_engine::cmd::print::{
     HfContext, MAX_PAGES, PrintOptions, expand_header_footer, layouts, render_pdf,
 };
 use gridcraft_engine::display::cell_text;
-use gridcraft_model::{Sheet, Workbook};
+use gridcraft_model::{Sheet, Visibility, Workbook};
 use gridcraft_pdf::letters_without_font;
 use gridcraft_xlsx::Format;
 
-use super::{no_font, unreadable};
-use crate::{Converted, Error, Kind, Metadata, Result};
+use super::unreadable;
+use crate::{Converted, Error, Kind, Missing, Names, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     match gridcraft_xlsx::sniff(content) {
@@ -23,8 +23,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         _ => "file.xlsx",
     };
     // It keeps the results that the formulas have in the file.
-    let (workbook, mut missing) =
-        gridcraft_engine::io::open_bytes(name, content).map_err(refused)?;
+    let (workbook, mut lost) = gridcraft_engine::io::open_bytes(name, content).map_err(refused)?;
     let options = PrintOptions {
         all_sheets: true,
         ..PrintOptions::default()
@@ -33,14 +32,33 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     let pdf = render_pdf(&workbook, &pages, "", "").map_err(unreadable)?;
     if pdf.pages >= MAX_PAGES {
         // GridCraft stops there without a word.
-        missing.push(format!("the pages after page {MAX_PAGES}"));
+        lost.push(format!("the pages after page {MAX_PAGES} are left out"));
     }
-    let text = text(&workbook);
-    let letters = letters_without_font(&text).into_iter();
-    missing.extend(letters.map(|(letter, count)| no_font(letter, count)));
+    let lost = lost.into_iter();
+    let mut missing: Vec<_> = lost.map(|reason| Missing::Other { reason }).collect();
+    let text = self::text(&workbook, false);
+    let letters = letters_without_font(&text);
+    if !letters.is_empty() {
+        missing.push(Missing::Letters(Names {
+            count: letters.len() as u64,
+            names: letters.keys().map(char::to_string).collect(),
+        }));
+    }
+    let sheets = &workbook.sheets;
+    if sheets.iter().any(|sheet| !sheet.comments.is_empty()) {
+        missing.push(Missing::CommentsOnlyInText);
+    }
+    let is_hidden = |sheet: &Sheet| sheet.visibility != Visibility::Visible;
+    if sheets
+        .iter()
+        .any(|it| is_hidden(it) && it.cells.iter().next().is_some())
+    {
+        missing.push(Missing::HiddenSheetsOnlyInText);
+    }
     Ok(Converted {
         text,
-        metadata: metadata(&workbook),
+        shown: self::text(&workbook, true),
+        source: None,
         pdf: pdf.bytes,
         missing,
     })
@@ -60,11 +78,17 @@ fn refused(error: impl std::fmt::Display) -> Error {
     unreadable(own.map_or(reason.as_str(), |(_, rest)| rest))
 }
 
-/// Row by row, with a tab between the cells. Hidden sheets are there too.
-fn text(workbook: &Workbook) -> String {
+/// Row by row, with a tab between the cells. `only_shown` leaves out what no page
+/// has: hidden sheets, comments and the names of the sheets.
+fn text(workbook: &Workbook, only_shown: bool) -> String {
     let mut text = String::new();
     for sheet in &workbook.sheets {
-        text += &sheet.name;
+        if only_shown && sheet.visibility != Visibility::Visible {
+            continue;
+        }
+        if !only_shown {
+            text += &sheet.name;
+        }
         for line in headers_and_footers(sheet) {
             text.push('\n');
             text += &line;
@@ -79,12 +103,16 @@ fn text(workbook: &Workbook) -> String {
             row = Some(place.row);
             text += &cell;
         }
-        for comment in sheet.comments.values() {
-            text.push('\n');
-            text += &comment.text;
-            for (_, reply) in &comment.replies {
-                text.push('\n');
-                text += reply;
+        for comment in sheet.comments.values().filter(|_| !only_shown) {
+            let threads = comment.other_threads.iter();
+            let threads = threads.map(|it| (&it.author, &it.text, &it.replies));
+            let first = (&comment.author, &comment.text, &comment.replies);
+            for (author, words, replies) in threads.chain([first]) {
+                let replies = replies.iter().map(|(author, words)| (author, words));
+                for (author, words) in [(author, words)].into_iter().chain(replies) {
+                    text.push('\n');
+                    text += &super::comment(author, words);
+                }
             }
         }
         text += "\n\n";
@@ -119,16 +147,4 @@ fn headers_and_footers(sheet: &Sheet) -> Vec<String> {
     let mut lines: Vec<_> = lines.filter(|line| !line.is_empty()).collect();
     lines.dedup();
     lines
-}
-
-fn metadata(workbook: &Workbook) -> Metadata {
-    let properties = workbook.props.clone();
-    Metadata {
-        title: properties.title,
-        subject: properties.subject,
-        author: properties.author,
-        keywords: properties.keywords,
-        description: properties.description,
-        ..Metadata::default()
-    }
 }

@@ -351,6 +351,7 @@ mod tests {
             deletes_duplicates: false,
             largest_upload: None,
             thumbnails: ThumbnailSettings::default(),
+            takes_office_files: true,
         };
         let processing = Processing::new(Programs::find(), depaper_processing::Limits::default());
         let media = MediaStore::open(&media).unwrap();

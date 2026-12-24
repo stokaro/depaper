@@ -37,7 +37,7 @@ fn a_text_that_only_has_the_name_of_an_option_is_a_file() {
     std::fs::write(&file, "a normal text\n").unwrap();
     assert_eq!(
         PROCESSING
-            .media_type(&file, "--files-from", &Stop::default())
+            .media_type(&file, "--files-from", false, &Stop::default())
             .unwrap(),
         "text/plain"
     );

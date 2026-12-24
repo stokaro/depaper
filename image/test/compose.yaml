@@ -12,7 +12,7 @@ x-settings: &settings
   PAPERLESS_OCR_LANGUAGE: deu
   USERMAP_UID: 1001
   USERMAP_GID: 1001
-  # Depaper needs no broker, and it does not use Tika yet. An installation has
+  # Depaper needs neither a broker nor Tika and Gotenberg. An installation has
   # these settings all the same, and the servers may be away.
   PAPERLESS_REDIS: redis://broker:6379
   PAPERLESS_TIKA_ENABLED: 1

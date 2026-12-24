@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, escaped};
 use depaper_processing::{
-    Error as ProcessingError, FileError, Identified, Processed, Processor, Source, Stop,
+    Error as ProcessingError, FileError, Identified, Missing, Processed, Processor, Source, Stop,
     neutral_thumbnail,
 };
 use depaper_storage::{
@@ -22,6 +22,7 @@ use depaper_texts::Text;
 use tokio::time::sleep;
 
 use super::area::{FOLDER, Incoming, checksum};
+use super::dates;
 use super::duplicate::{self, Match};
 use super::notes::{self, Note, OwnFile, StoredFiles};
 use super::place::Place;
@@ -32,7 +33,7 @@ use crate::configuration::Effect;
 use crate::document::creation::{ArchiveCopy, FileNotes, NewDocument, NewFile, create_document};
 use crate::document::version::{self, NewVersion, add_version};
 use crate::document::{NumberProblem, problem_of_number};
-use crate::{Actor, Date, Error, ImportStep, Month};
+use crate::{Actor, Error, ImportStep};
 
 /// How long an import waits after a failure of the database.
 const PAUSE: Duration = Duration::from_secs(2);
@@ -232,12 +233,12 @@ impl Imports {
         let file = Arc::new(self.open_source(task, &name, stop).await?);
         let lost = self.look_for_duplicates(task, &name, &file).await?;
         self.check_target(task, &name, &target).await?;
-        let (media_type, source) = self.identify(&name, &file, stop).await?;
+        let identified = self.identify(&name, &file, stop).await?;
         self.tell(task, ImportStep::ParsingDocument).await;
-        let processed = self.read(task, &name, &file, source, stop).await?;
+        let processed = self.read(task, &name, &file, &identified, stop).await?;
         self.tell(task, ImportStep::GeneratingThumbnail).await;
         let thumbnail = self
-            .thumbnail(&name, &file, source, &processed, stop)
+            .thumbnail(&name, &file, identified.processor, &processed, stop)
             .await?;
 
         let Processed {
@@ -245,6 +246,8 @@ impl Imports {
             page_count,
             archive,
             report,
+            missing,
+            created,
         } = processed;
         for line in report.lines() {
             let (file, text) = (escaped(&name), escaped(line.text));
@@ -254,6 +257,15 @@ impl Imports {
                 tracing::info!(%file, "{text}");
             }
         }
+        for part in &missing {
+            let (file, text) = (escaped(&name), escaped(part));
+            if part.is_loss() {
+                tracing::warn!(%file, "{text}");
+            } else {
+                tracing::info!(%file, "{text}");
+            }
+        }
+        let media_type = identified.media_type;
         let contents = Arc::new(Contents {
             file: Arc::clone(&file),
             extension: extension(&media_type, false),
@@ -261,8 +273,10 @@ impl Imports {
             thumbnail,
         });
         // The date of a document stays when it gets a new version.
+        let zone = &self.0.settings.time_zone;
+        let own_date = created.and_then(|created| dates::day_of_text(&created, zone));
         if let ImportTarget::Document(values) = &target
-            && values.created.is_none()
+            && values.created.or(own_date).is_none()
         {
             self.tell(task, ImportStep::ParseDate).await;
         }
@@ -284,7 +298,8 @@ impl Imports {
                 title: title(values.title.as_deref(), &name),
                 created: values
                     .created
-                    .unwrap_or_else(|| self.date_of(file.modified)),
+                    .or(own_date)
+                    .unwrap_or_else(|| dates::day_of(file.modified, zone)),
                 correspondent_id: values.correspondent_id,
                 document_type_id: values.document_type_id,
                 storage_path_id: values.storage_path_id,
@@ -300,7 +315,9 @@ impl Imports {
                 file: new_file,
             }),
         };
-        self.commit(task, &name, &new, &file, &lost, traces).await?;
+        let outcome = outcome(id, &missing);
+        self.commit(task, &new, &outcome, &file, &lost, traces)
+            .await?;
         let file = escaped(&name);
         match new {
             New::Document(_) => tracing::info!(document = id, %file, "imported a document"),
@@ -313,7 +330,7 @@ impl Imports {
                 );
             }
         }
-        Ok(outcome(id))
+        Ok(outcome)
     }
 
     /// Deletes the files that the import has stored before it began again. The
@@ -529,18 +546,22 @@ impl Imports {
         name: &str,
         file: &Arc<Opened>,
         stop: &Stop,
-    ) -> Result<(String, Source), End> {
+    ) -> Result<Identified, End> {
         let (imports, opened) = (self.clone(), Arc::clone(file));
         let (name_of_file, stop) = (name.to_owned(), stop.clone());
         let found = blocking(move || {
-            let processing = &imports.0.processing;
-            let Identified {
-                media_type,
-                processor,
-            } = processing.identify(&opened.path, &name_of_file, false, &stop)?;
-            match processor {
-                Processor::Depaper(source) => Ok((media_type, source)),
-                _ => Err(FileError::Unsupported { media_type }.into()),
+            let Inner {
+                processing,
+                settings,
+                ..
+            } = &*imports.0;
+            let office = settings.takes_office_files;
+            let found = processing.identify(&opened.path, &name_of_file, office, &stop)?;
+            let media_type = found.media_type.clone();
+            match found.processor {
+                Processor::Depaper(_) | Processor::Office => Ok(found),
+                Processor::OfficeLater => Err(FileError::NotYet { media_type }.into()),
+                Processor::Mail => Err(FileError::Unsupported { media_type }.into()),
             }
         });
         found.await.map_err(|error| end_of(name, &error))
@@ -551,7 +572,7 @@ impl Imports {
         task: &Running,
         name: &str,
         file: &Arc<Opened>,
-        source: Source,
+        identified: &Identified,
         stop: &Stop,
     ) -> Result<Processed, End> {
         let Effect {
@@ -560,9 +581,13 @@ impl Imports {
             ..
         } = self.effect(task, name).await?;
         let (imports, opened, stop) = (self.clone(), Arc::clone(file), stop.clone());
+        let identified = identified.clone();
         let read = blocking(move || {
-            let processing = &imports.0.processing;
-            processing.process(&opened.path, source, &settings, &stop)
+            let (processing, path) = (&imports.0.processing, &opened.path);
+            match identified.processor {
+                Processor::Depaper(source) => processing.process(path, source, &settings, &stop),
+                _ => processing.process_office(path, &identified.media_type, &settings, &stop),
+            }
         });
         read.await.map_err(|error| match (&error, pixels_from) {
             (ProcessingError::File(FileError::PictureTooLarge { .. }), Some(setting)) => {
@@ -601,13 +626,15 @@ impl Imports {
         &self,
         name: &str,
         file: &Arc<Opened>,
-        source: Source,
+        processor: Processor,
         processed: &Processed,
         stop: &Stop,
     ) -> Result<Vec<u8>, End> {
-        let (source, path) = match &processed.archive {
-            Some(archive) => (Source::Pdf, archive.to_path_buf()),
-            None => (source, file.path.clone()),
+        let (source, path) = match (&processed.archive, processor) {
+            (None, Processor::Depaper(source)) => (source, file.path.clone()),
+            (Some(archive), _) => (Source::Pdf, archive.to_path_buf()),
+            // An office file always has an archive file.
+            (None, _) => return Ok(neutral_thumbnail().webp),
         };
         let (imports, file, stop) = (self.clone(), Arc::clone(file), stop.clone());
         let picture = blocking(move || {
@@ -761,16 +788,17 @@ impl Imports {
     async fn commit(
         &self,
         task: &Running,
-        name: &str,
         new: &New,
+        outcome: &Outcome,
         file: &Opened,
         lost: &[i64],
         traces: &mut Traces,
     ) -> Result<(), End> {
+        let name = file_name(task);
         let is_unclear = AtomicBool::new(false);
-        let committed = self.persist(task, name, || async {
-            let answer = self.try_to_commit(task, new, file, lost, &is_unclear).await;
-            match answer {
+        let committed = self.persist(task, &name, || async {
+            let answer = self.try_to_commit(task, new, outcome, file, lost, &is_unclear);
+            match answer.await {
                 // This is an end, and not a failure of the database.
                 Err(Refused::Database(error)) => Err(error),
                 other => Ok(other),
@@ -788,9 +816,9 @@ impl Imports {
                 traces.is_commit_unclear = false;
                 Err(End::Stopped)
             }
-            Err(Refused::Duplicate(found, step)) => Err(refused(name, file, &found, step)),
-            Err(Refused::Number(number, problem)) => Err(number_refused(name, number, problem)),
-            Err(Refused::Version) => Err(no_version(name)),
+            Err(Refused::Duplicate(found, step)) => Err(refused(&name, file, &found, step)),
+            Err(Refused::Number(number, problem)) => Err(number_refused(&name, number, problem)),
+            Err(Refused::Version) => Err(no_version(&name)),
             Err(Refused::Database(_)) => unreachable!("it was repeated"),
         }
     }
@@ -799,6 +827,7 @@ impl Imports {
         &self,
         task: &Running,
         new: &New,
+        outcome: &Outcome,
         file: &Opened,
         lost: &[i64],
         is_unclear: &AtomicBool,
@@ -861,7 +890,7 @@ impl Imports {
             ..Note::new(file.place.clone(), file.identity.clone())
         };
         note.write(&mut transaction, task.id).await?;
-        task.succeed(&mut transaction, &outcome(id)).await?;
+        task.succeed(&mut transaction, outcome).await?;
         progress::end(&mut transaction, task, ImportStep::Finished, Some(id)).await?;
         is_unclear.store(true, Ordering::Relaxed);
         transaction.commit().await?;
@@ -1035,15 +1064,6 @@ impl Imports {
             }
         })
         .await;
-    }
-
-    /// The day of a point in time, in the time zone of the server.
-    fn date_of(&self, time: SystemTime) -> Date {
-        let time = jiff::Timestamp::try_from(time).unwrap_or_else(|_| jiff::Timestamp::now());
-        let day = self.0.settings.time_zone.to_datetime(time).date();
-        let month = Month::try_from(day.month().unsigned_abs()).unwrap_or(Month::January);
-        let date = Date::from_calendar_date(day.year().into(), month, day.day().unsigned_abs());
-        date.unwrap_or(Date::MIN)
     }
 }
 
@@ -1228,8 +1248,15 @@ impl From<depaper_tasks::Error> for Refused {
     }
 }
 
-fn outcome(document: i64) -> Outcome {
-    Outcome::default().with("document_id", document)
+/// `missing` is there only if the document does not have everything of its file.
+fn outcome(document: i64, missing: &[Missing]) -> Outcome {
+    let outcome = Outcome::default().with("document_id", document);
+    if missing.is_empty() {
+        return outcome;
+    }
+    // Texts and numbers always have a form in JSON.
+    let missing = serde_json::to_value(missing).unwrap_or_default();
+    outcome.with("missing", missing)
 }
 
 pub(super) fn file_name(task: &Task) -> String {
@@ -1281,7 +1308,9 @@ fn end_of(name: &str, error: &ProcessingError) -> End {
     match error {
         ProcessingError::File(error) => {
             let step = match error {
-                FileError::Unsupported { .. } => ImportStep::UnsupportedType,
+                FileError::Unsupported { .. } | FileError::NotYet { .. } => {
+                    ImportStep::UnsupportedType
+                }
                 _ => ImportStep::Failed,
             };
             failed(name, step, format!("{error}."))

@@ -31,15 +31,28 @@ Projects outside of ArtCraft that the issue named:
 | [DiaCraft](https://github.com/intergrado/diacraft) | do not use now | It drew an `odg` file without a lost word, with its own changed copy of craft-libs. [#300](https://github.com/stokaro/depaper/issues/300) has the details. |
 | [`litchi`](https://github.com/DevExzh/litchi) | do not use | It reads files and draws no pages. It was not built. |
 
-The import still refuses all office files. The conversion works behind the boundary, and #116 connects it to the import type by type.
+The import takes `docx`, `doc`, `odt`, `xlsx`, `pptx`, `ppsx` and `ppt`. It refuses the other types with the reason "not yet" until the issue of the type is closed, see [what is missing](#what-is-missing). [imports.md](../imports.md#office-files) describes what a person sees.
 
 ### The boundary
 
-The converter is the crate [`depaper-office`](../../crates/office). It gets the content of a file and its type, and returns the text, the metadata, the PDF and a list of what it left out. It knows nothing about the database, the settings or the server, and no other crate of Depaper names a library of ArtCraft. `depaper-processing` is the only user. It starts the converter in a child process with limits, like every engine, see [the record about engines](document-engines.md). `Processing::office` is the entrance.
+The converter is the crate [`depaper-office`](../../crates/office). It gets a file and its type, and returns the text, the PDF and a list of what it left out. Two smaller calls say what type a file has, and what the file says about itself, for example its title and its times. It knows nothing about the database, the settings or the server, and no other crate of Depaper names a library of ArtCraft. `depaper-processing` is the only user. It starts the converter in a child process with limits, like every engine, see [the record about engines](document-engines.md). `Processing::office` is the entrance.
 
-The libraries are behind the feature `office` of `depaper-processing`, which is off. The program does not grow, and the other checks do not build them. `cargo xtask check --office` turns it on, and one job of CI runs that. #116 turns it on for the program. The first build of the libraries takes 4 to 7 minutes in each job of CI that has no cache.
+The libraries are always a part of the program. Until #116 they were behind a feature, and a job of CI of its own built them.
+
+`depaper-office` also says what a file is, see [the type of a file](#the-type-of-a-file). The converter has a time limit of 5 minutes, or the limit of one import if that is shorter. The usual limit of 30 minutes is made for the text recognition of long scans, and a file that needs more than 5 minutes here was made for that.
 
 The PDF of the converter then goes through `Processing::process` like the PDF of a user. So the archive file, the checks of each page and the report are the same.
+
+### The type of a file
+
+`file` says what a file is, for every upload and every import. It looks only at the first parts of a file, so it has no clear answer for some good office files, and for all newer ones with a password. The four answers are `application/zip`, `application/x-ole-storage`, `application/encrypted` and `application/octet-stream`. Then `depaper-office` looks at the list of parts, in a child process with 30 seconds:
+
+- A package of Office 2007 names the type of its main part in `[Content_Types].xml`. A template and a file with macros count as the usual type, as `file` does it too. No macro runs, because the libraries have nothing that runs one.
+- An OpenDocument file has its type in the part `mimetype`.
+- A file in the format of Office 97 has a stream with a name of its program. A newer file with a password has the stream `EncryptedPackage`, and is refused with this reason.
+- A table of Excel 2 to 4 has no container and starts with a record of its own. The converter refuses it with the reason for old files.
+
+A ZIP file without one of these parts is no office file and is refused as before. With `PAPERLESS_TIKA_ENABLED=false`, Depaper does not look.
 
 ### Files that are not complete
 
@@ -47,10 +60,25 @@ A file whose text is lost without a report must not enter the archive as if it w
 
 - A type that is not good enough is refused with a reason.
 - `missing` has one line for each part that the converter left out: a picture that cannot be read, a letter without a font, pages after the limit. WordCraft names 256 letters and 256 pictures and gives the number of the others, and after 1,000 lines Depaper does the same.
-- The text of a file has a limit of 64 MB, and a file above it is refused. A value of the metadata is cut after 10,000 bytes, and `missing` says so.
-- The import of #116 also compares the words of the text with the words on the pages, and names those that no page has.
+- The text of a file has a limit of 64 MB, and a file above it is refused. A property of a file is cut after 10,000 bytes, and a file has at most 200 of them.
+- `depaper-processing` compares the words of the text with the words on the pages, in both directions. For `docx`, `odt`, `pptx`, `ppsx` and `ppt` it also reads the words of the file itself, without the libraries, and looks for them in the text and on the pages. In the files of Apache POI, this found four `ppt` files that lose words, one of them 27. `xlsx` files have no such comparison, see [what the tables lose](#tables). Words that are not there have a line with their number and the first 50 of them.
+- WordCraft reads text boxes that stand inside each other only to the fourth level, and draws tables inside each other only to the ninth. Both cases have a line.
+- An `odt` file can have a table of LibreOffice Calc inside of it, with its picture in a format that only LibreOffice reads. WordCraft draws an empty grid there. The file has a line with the name of the object, and one with its words.
+- Comments with their authors, notes, hidden slides and hidden sheets are in the text and not on the pages, and each kind has a line. Deleted text of tracked changes is in neither.
 
-One loss has no report yet: WordCraft reads text boxes that stand inside each other only to the fourth level, and draws tables inside each other only to the ninth. The words of the table are still in the text, so the comparison finds them. Those of the text box are not. [#295](https://github.com/stokaro/depaper/issues/295) has this case.
+A file with such lines is imported, because the original is stored too. The task has the lines in the language of the reader. The log has them without words of the document.
+
+These differences are no loss and have no line:
+
+- A number with at most three digits or a Roman number that only the pages have. These are the numbers of pages, lists and footnotes, which the program computes.
+- A word that is divided at the end of a line, or that stands together with the number of a footnote.
+
+A file is refused if nearly nothing of its text arrived. That is so if at least 100 different words are missing in the text, and
+
+- the text has less than a tenth of all words, or
+- more than half of all words are neither in the text nor on the pages.
+
+A file without any text of its own gets the text of its pages. No file of [the measurement](#real-files) reaches these numbers. The worst are `chartex.docx`, where the text misses 40 of 44 words because all of them stand in a chart, and `KEY02.pptx` with 55 of 69. Below 100 words, a letter with one large drawing looks the same as a loss, and the line in the report is enough.
 
 ## The twelve types
 
@@ -62,17 +90,17 @@ Measured with invented files that LibreOffice 26.8 wrote, about 700 to 1,100 wor
 | `doc` | WordCraft | 0.04 s, 44 MB | 3 (3) | 0 of 1,119 | the text misses comments |
 | `odt` | WordCraft | 0.03 s, 47 MB | 3 (4) | 0 of 1,119 | good enough |
 | `rtf` | WordCraft | 0.04 s, 45 MB | 4 (4) | 0 of 1,119 | pictures and metadata are missing |
-| `xlsx` | GridCraft | 0.04 s, 36 MB | 6 (5) | 2 of 708, at the edge of the page as in LibreOffice | dates are missing |
-| `xls` | GridCraft | 0.02 s, 35 MB | 6 (5) | 4 of 708 | header, footer, paper size, comments, charts and metadata are missing |
-| `ods` | GridCraft | 0.03 s, 34 MB | 7 (5) | 374 of 708 | formats, widths and metadata are missing |
+| `xlsx` | GridCraft | 0.04 s, 36 MB | 6 (5) | 2 of 708, at the edge of the page as in LibreOffice | good enough |
+| `xls` | GridCraft | 0.02 s, 35 MB | 6 (5) | 4 of 708 | header, footer, paper size, comments and charts are missing |
+| `ods` | GridCraft | 0.03 s, 34 MB | 7 (5) | 374 of 708 | formats and widths are missing |
 | `pptx`, `ppsx` | DeckCraft | 0.13 s, 98 MB | 3 (3) | 0 of 89 | notes in plain text boxes are missing |
-| `ppt` | DeckCraft | 0.14 s, 100 MB | 3 (3) | 0 of 89 | metadata, date fields and some line breaks are missing |
+| `ppt` | DeckCraft | 0.14 s, 100 MB | 3 (3) | 0 of 89 | date fields and some line breaks are missing |
 | `odp` | none | | | | refused |
 | `odg` | none | | | | refused |
 
 ### Real files
 
-The public test files of [Apache POI](https://github.com/apache/poi) (Apache-2.0, commit `1a32ee59`) are 1,309 files that people sent because a program had trouble with them. They were used for measuring and are not in this repository. Each file had 1 GB of memory and 60 seconds. The type came from the end of the name, so the table shows what the libraries can do.
+The public test files of [Apache POI](https://github.com/apache/poi) (Apache-2.0, commit `1a32ee59`) are 1,309 files that people sent because a program had trouble with them. They were used for measuring and are not in this repository. Each file had 1 GB of memory and 60 seconds. In the trial for #278 the type came from the end of the name, so the table shows what the libraries can do.
 
 | Type | PDF made | Refused with a reason | With a password | Stopped at a limit |
 | --- | --- | --- | --- | --- |
@@ -84,9 +112,9 @@ The public test files of [Apache POI](https://github.com/apache/poi) (Apache-2.0
 | `xls` | 394 | 21 | 4 | 0 |
 | `ods` | 1 | 0 | 0 | 0 |
 
-The file that stopped at the time limit is `poc-shared-strings.xlsx`. It did not finish in 120 seconds either. #116 gives office files a time limit of their own, because the usual one is 30 minutes.
+The file that stopped at the time limit is `poc-shared-strings.xlsx`. It did not finish in 120 seconds either.
 
-An import finds the type from the content, with the program `file`, before the converter starts. For 58 of these files it gives no office type: 28 times `application/x-ole-storage`, 11 times `application/encrypted`, 11 times `application/octet-stream` and 8 times `application/zip`. Some of them are good files, for example `table-indent.docx`, `InlineStrings.xlsx` and `46904.xls`, and all five DOCX and XLSX files with a password get `application/encrypted`. DOC, XLS and PPT files with a password mostly keep their type. As it is now, the import would refuse them as an unsupported type: 23 files that the converter reads, and 6 with a password. #116 has to recognize them better.
+With #116, all files went the way of an import: `file` and the look into the parts found the type, then the converter ran. `file` has no clear answer for 58 of them. 23 of these are good files, for example `table-indent.docx`, `InlineStrings.xlsx` and `46904.xls`, and six need a password. After the look, the same 1,198 files became a PDF as with the type from the name, and 12 files keep an unknown type, all of them damaged.
 
 So 1,198 of the 1,309 files became a PDF. These are the other 111, and what a person reads for them once the type is right:
 
@@ -104,6 +132,22 @@ No file crashed the converter. `strace` showed no start of another program, no c
 
 LibreOffice made PDFs of the same files. At least 99% of its words are in the PDF of Depaper for 93 of 99 `docx`, 114 of 131 `doc`, 47 of 65 `pptx` and 84 of 103 `ppt` files. Most of the others have charts and tables that DeckCraft draws as pictures, or deleted text of tracked changes that LibreOffice shows. The real losses are in [the issues](#what-is-missing).
 
+### Tables
+
+The words of the 334 converted `xlsx` files were read from their XML and looked for in the text and on the pages:
+
+| Part | Files with it | What is lost |
+| --- | --- | --- |
+| Cells | 238 | One file loses its words and has no line. It is from a beta version of Excel 2007, with a format that no later version has. |
+| Comments | 25 | nothing. The text has the words and the names of the authors. |
+| Text boxes | 11 | They are on the pages. The search does not find some of their words in all 11 files, which have a line. |
+| Charts | 9 | They are on the pages. The search does not find some of their words in 5 files, which have a line. |
+| Headers and footers | 31 | nothing |
+
+224 of the 334 files have no line at all. 320 have a date of creation.
+
+A number that is wider than its column is `####` on the page, as in Excel, and the text has the number. 25 files have 1,867 such cells. Nobody has looked at these files in Excel, so it is not known which of them are too narrow there too. Two differences remain ([#297](https://github.com/stokaro/depaper/issues/297)): a date with the name of a month in another language has the English name, and GridCraft makes a column a little narrower than LibreOffice.
+
 For tables, the PDF has at least 99% of the words of 197 of 247 `xlsx` and 189 of 305 `xls` files. The largest losses are pages after the limit of 2,000, which the report names, and header, footer, comments and charts of `xls` files. Many small ones are words that the edge of a cell cuts at another letter than in LibreOffice.
 
 ### What is missing
@@ -112,9 +156,8 @@ The issues are in the order of their use:
 
 | Issue | Types | Where the change belongs |
 | --- | --- | --- |
-| [#116](https://github.com/stokaro/depaper/issues/116) | connects the import: first `docx`, `doc`, `odt`, `pptx`, `ppsx` and `ppt`, then `rtf`, `xlsx`, `xls` and `ods` when their issues below are closed | Depaper |
-| [#295](https://github.com/stokaro/depaper/issues/295) comments, dates and notes | `doc`, `ppt`, notes of all slides | WordCraft, DeckCraft |
-| [#297](https://github.com/stokaro/depaper/issues/297) dates, headers, comments, charts | `xlsx`, `xls` | GridCraft |
+| [#295](https://github.com/stokaro/depaper/issues/295) comments, date fields and notes | `doc`, `ppt`, notes of all slides | WordCraft, DeckCraft |
+| [#297](https://github.com/stokaro/depaper/issues/297) headers, comments, charts; names of months, words of text boxes and charts | `xls`; `xlsx` | GridCraft |
 | [#296](https://github.com/stokaro/depaper/issues/296) pictures, lists, metadata | `rtf` | craft-libs, WordCraft |
 | [#298](https://github.com/stokaro/depaper/issues/298) formats and widths | `ods` | GridCraft |
 | [#299](https://github.com/stokaro/depaper/issues/299) a reader | `odp` | DeckCraft |
@@ -122,6 +165,25 @@ The issues are in the order of their use:
 | [#301](https://github.com/stokaro/depaper/issues/301) each shared crate once | all | Depaper, and a wish to ArtCraft |
 
 Nobody has asked the ArtCraft project yet. Each contribution needs a yes of the owner first.
+
+## Compared with paperless-ngx v3.6.3
+
+26 files of the twelve types went through both: invented ones that LibreOffice, `python-docx`, `openpyxl` and `python-pptx` wrote, and files of Word, PowerPoint and OpenOffice from the public tests of [Apache Tika](https://github.com/apache/tika) (Apache-2.0). v3.6.3 ran with Tika 3.3.1 and Gotenberg 8.38. 17 of the 21 files that Depaper imports have the same number of pages. These differences are visible:
+
+| Part | v3.6.3 | Depaper |
+| --- | --- | --- |
+| Date field | the day of the import | the day that the author saw |
+| Tracked changes | deleted words are on the pages and in the text, in color | the document as it is after all changes, with a line about the deleted text |
+| Content control in `docx` | its words are missing on the page | they are there |
+| Title of the file, names of pictures (`image1.png`), alternative texts, marks such as `footnoteref` | in the text | not in the text. The title is in the metadata. |
+| Notes of a presentation in a plain text box | in the text | missing, with a line ([#295](https://github.com/stokaro/depaper/issues/295)) |
+| Table or chart inside of a presentation or a letter | the text has the cells too | the chart is on the page, the cells are missing |
+| Table without a size of paper | A4 | Letter, as the format says. `ledger.xlsx` has 7 pages in place of 5. |
+| Date in a table with the name of a month in German | `2. Februar 2024` | `2. February 2024` on the page. The text has the English name in both. |
+| Table with a text that is longer than the page, `table.xlsx` | 5 pages, one of them with only the header and the footer | 6 pages, two of them with only the header and the footer |
+| Text box in `odt` | with color and frame | the text without them, and `letter.odt` has 3 pages in place of 4 |
+| Numbers of chapters in one old `odt` with 56 pages | begin with 1 | begin with 2, and 60 pages |
+| Chart in a presentation | sharp at any size, words can be found on the page | a picture. The text has the words. |
 
 ## The measure
 
@@ -272,20 +334,18 @@ WordCraft, GridCraft and DeckCraft each name another commit of craft-libs, so ab
 
 ## Size, build and image
 
-| | Before | With the feature `office` |
+| | Before | With office files |
 | --- | --- | --- |
 | `depaper-processing`, amd64, not stripped | 17.6 MB | 92.7 MB: 49 MB machine code, 11 MB fixed data with 7 MB of fonts, and symbols |
 | the same on Alpine Linux (musl), arm64 | not measured | 85.8 MB, in an earlier state of this change |
 | packages in `Cargo.lock` | 608 | 809 |
-
-The program without the feature became 1 MB smaller with the other decoder for HEIC pictures: 16.6 MB on amd64.
 
 Removing the symbols and optimizing across crates (`lto = "thin"`) makes the program on Alpine Linux 64.6 MB, and the build takes 27 minutes in place of 10. Depaper does not do that now. [#301](https://github.com/stokaro/depaper/issues/301) looks for a way that costs less.
 
 - The build on Alpine Linux needs no other C library and no fontconfig. The three invented files were converted there with an empty environment, with all words and all fonts.
 - The libraries look for fonts in `/usr/share/fonts`, `/usr/local/share/fonts` and the font folders of the user. The image has Liberation and Droid Sans Fallback in `/usr/local/share/fonts`, and nothing else is needed.
 - The first build takes 10 minutes longer on 3 processors.
-- A build with an empty cache downloads the four repositories of ArtCraft, 0.9 GB. That takes about 70 seconds longer, also without the feature `office`, because Cargo reads the description of each package in `Cargo.lock`.
+- A build with an empty cache downloads the four repositories of ArtCraft, 0.9 GB. That takes about 70 seconds longer, for each package of the workspace, because Cargo reads the description of each package in `Cargo.lock`.
 
 ## Licenses
 

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use depaper_office::{Kind, convert};
+use depaper_office::{Kind, convert, properties};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut arguments = std::env::args().skip(1);
@@ -25,10 +25,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         let name = path.file_name().ok_or("no name")?.to_string_lossy();
         let out = |end: &str| Path::new(&folder).join(format!("{name}.{end}"));
-        let converted = convert(&std::fs::read(path)?, kind)?;
+        let converted = convert(path, kind)?;
         std::fs::write(out("txt"), &converted.text)?;
         std::fs::write(out("pdf"), &converted.pdf)?;
-        let report = format!("{:#?}\n{:#?}\n", converted.metadata, converted.missing);
+        let report = format!("{:#?}\n{:#?}\n", properties(path), converted.missing);
         std::fs::write(out("report"), report)?;
     }
     Ok(())

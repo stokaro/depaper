@@ -1924,7 +1924,7 @@
             "type": "string"
           },
           "original_metadata": {
-            "description": "The properties inside a PDF. Null if the file is not at its place.",
+            "description": "The properties inside a PDF or an office file. Null without the file.",
             "items": {
               "$ref": "#/components/schemas/FileProperty"
             },
@@ -3674,7 +3674,7 @@
           },
           "result_data": {
             "additionalProperties": true,
-            "description": "What came out. Null for a task without a result",
+            "description": "What came out. Null for a task without a result. `missing` is there if\nthe new document does not have everything of its file. It is a list of\nsentences in the language of the request",
             "nullable": true,
             "type": "object"
           },
@@ -3781,7 +3781,7 @@
           },
           "result_data": {
             "additionalProperties": true,
-            "description": "What came out. Null for a task without a result",
+            "description": "What came out. Null for a task without a result. `missing` is there if\nthe new document does not have everything of its file. It is a list of\nsentences in the language of the request",
             "nullable": true,
             "type": "object"
           },

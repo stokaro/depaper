@@ -23,6 +23,8 @@ pub enum Error {
 pub enum FileError {
     #[error("Depaper cannot process files of the type {media_type}")]
     Unsupported { media_type: String },
+    #[error("Depaper cannot import files of the type {media_type} yet")]
+    NotYet { media_type: String },
     /// The file can be fine. Other programs may show it.
     #[error(
         "Depaper does not support this kind of picture: {reason}. Save it in another format, \
@@ -42,6 +44,16 @@ pub enum FileError {
          save it in a newer format, for example DOCX, XLSX or PPTX, and import it again"
     )]
     OfficeTooOld,
+    #[error(
+        "the conversion of this office file did not end within {seconds} seconds, which is the \
+         limit for office files"
+    )]
+    OfficeTooSlow { seconds: u64 },
+    #[error(
+        "Depaper finds nearly nothing of the text of this office file, so it does not import it; \
+         {words} words are missing"
+    )]
+    OfficeTextLost { words: u64 },
     /// The file is damaged, or it is of a version that Depaper does not know.
     #[error("Depaper cannot read this office file: {reason}")]
     OfficeNotReadable { reason: String },

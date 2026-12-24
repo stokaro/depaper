@@ -32,6 +32,30 @@ The recognition reads a tilted scan on a level copy. The page in the archive fil
 
 `PAPERLESS_OCR_CLEAN` removes small dots, dark borders and shadows at the edges of a scan before the recognition. A dark area stays if something light stands in it, because it can be a part of the page with words. With `clean-final`, the archive file shows the page without the dots and without the dark lid of the scanner: a border that is nearly black and runs along a whole side of the page. Shadows, photos and other dark parts of the page stay there. An empty black bar along a whole side looks like the lid, so it goes too, also if it is a redaction or the head of a letter. The option `--no-noisefilter` in `unpaper_args` of `PAPERLESS_OCR_USER_ARGS` keeps the dots, and `--no-blackfilter` keeps the borders and shadows.
 
+### Office files
+
+Depaper reads these office files itself. It needs no Tika, no Gotenberg and no LibreOffice, and `PAPERLESS_TIKA_ENABLED=false` refuses them.
+
+| Files | State |
+| --- | --- |
+| Word: `docx` and `doc`. OpenDocument text: `odt`. Excel: `xlsx`. PowerPoint: `pptx`, `ppsx` and `ppt` | imported |
+| `rtf` ([#296](https://github.com/stokaro/depaper/issues/296)), Excel before 2007: `xls` ([#297](https://github.com/stokaro/depaper/issues/297)), `ods` ([#298](https://github.com/stokaro/depaper/issues/298)), `odp` ([#299](https://github.com/stokaro/depaper/issues/299)), `odg` ([#300](https://github.com/stokaro/depaper/issues/300)) | refused, and the reason says "yet". The [measurements](decisions/office-files.md) show what is missing. |
+| a file with a password, and a file from before Office 97 | refused with this reason |
+
+- The text comes from the file. It has the notes, the comments with their authors, and the hidden slides and sheets too.
+- The pages show the sheets of a table with the size of paper and the area for printing that the file has. `####` stands for a number that is wider than its column, as in Excel. The text has the number.
+- The archive file is a PDF with the pages, also with `PAPERLESS_ARCHIVE_FILE_GENERATION=never`, because a browser cannot show the original. `PAPERLESS_OCR_OUTPUT_TYPE` decides its format.
+- The date of the document is the day of creation that the file has. A time without a time zone counts in the one of the server. A date before 1980 is no date.
+- Fields and tables of contents stay as the author saved them.
+- OCR never runs, so a text inside of a picture is not found.
+- The pages have the fonts of the server.
+- No macro runs, and nothing is loaded that the file names, neither from the network nor from the server.
+- The conversion of one file may take 5 minutes, or `PAPERLESS_WORKER_TIMEOUT` if that is shorter.
+
+**What is missing.** Depaper compares the words in the parts of the file, in the text and on the pages. A file whose content is lost in part is still imported, because the original is there and a part of the text is better than none. The result of the task then has `missing`, a list of sentences in the language of the reader. The upload list of the web interface shows them too. The list has at most 50 words, pictures or letters of one kind, and the number of all. Nobody sees it who may not see the document. The log says the same without any word of the document.
+
+A file fails if Depaper cannot read it, and if most of its text is lost.
+
 ### Texts
 
 A text can begin like the file of another program. A letter with the first line "C is the first letter" looks like Fortran, and one that begins with "MOVIE" like a film. So the name counts in this case: a file with the ending `.txt`, `.text`, `.asc` or `.log`, or without an ending, is a text if all of it is text. The source code `notes.py` is refused, and so is a picture with the name `letter.txt`.
@@ -43,7 +67,7 @@ A value from the source wins over a value that the import finds itself.
 | Value | Without one |
 | --- | --- |
 | Title | the name of the file without its extension. A title has at most 127 characters, and a longer one is cut. |
-| Date | the time of the last change of the file, in the time zone of the server. For an upload it is the time of the upload. The date in the text comes with [#109](https://github.com/stokaro/depaper/issues/109). |
+| Date | the day of creation in an [office file](#office-files). For other files the time of the last change of the file, in the time zone of the server. For an upload it is the time of the upload. The date in the text comes with [#109](https://github.com/stokaro/depaper/issues/109). |
 | Owner | nobody, and then everybody with the permission to view documents sees it. An upload belongs to the user who sent it. |
 | Tags | all inbox tags that the owner can see. They come in any case, together with the tags of the source and with the tags above them. |
 | Correspondent, type, storage path, number, custom fields | empty |
@@ -188,6 +212,7 @@ One user cannot fill the disk or the queue for all others, and a large file does
 | All values of an upload beside the file, with the names of the fields | 1 MiB | 413 |
 | Silence of the sender | 60 seconds | 408 |
 | Time of one import | 30 minutes. `PAPERLESS_WORKER_TIMEOUT` sets another number of seconds, and 0 is no limit | the task fails |
+| Time of the conversion of an office file | 5 minutes, or the time of one import if that is shorter | the task fails |
 | Imports at the same time | 1, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)) | |
 
 A change of a document, a tag or another object also gets the answer 507 when the disk of the database or of the documents is full. Nothing is changed then, and the log names the reason.
@@ -256,4 +281,4 @@ The rest is in [`Jobs`](../crates/tasks/src/jobs.rs): the time zone, missed runs
 | `served_imports.rs` | the way through the real server, and uploads while somebody kills it |
 | `killed_imports.rs` | a process with the import that is killed at random moments. `DEPAPER_TEST_HITS` sets how many kills must hit an import |
 | `live_imports.rs` | who hears of each step, and that there is one last message |
-| `engines.rs` | PDF files, pictures, broken engines and a full disk. `cargo xtask check --engines` runs it |
+| `engines.rs` | PDF files, pictures, office files, broken engines and a full disk. `cargo xtask check --engines` runs it |

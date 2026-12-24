@@ -53,7 +53,7 @@ pub use configuration::{CONFIGURATION, ConfigurationInput, Form, NewLogo};
 pub use correspondent::Correspondent;
 pub use custom_field::{CustomField, CustomFieldInput, DataType};
 pub use depaper_database::DatePart;
-pub use depaper_processing::{Error as ProcessingError, Property};
+pub use depaper_processing::{Error as ProcessingError, Property, has_properties};
 pub use depaper_search::{Language, SMALLEST_MEMORY, Within};
 pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{

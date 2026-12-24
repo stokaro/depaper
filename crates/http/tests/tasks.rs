@@ -380,6 +380,40 @@ on_every_system! {
         assert_eq!(old(&bert, "/api/tasks/2/").await.ok()["result"], sentence);
     }
 
+    async fn a_task_says_in_the_language_of_the_reader_what_is_missing(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &READER).await;
+        let bert = server.user("bert", &READER).await;
+        let own = document(&server, "Letter", Some(ada.id)).await;
+        let result = json!({
+            "document_id": own,
+            "missing": [
+                { "kind": "notes_only_in_text" },
+                { "kind": "words", "count": 60, "names": ["Secretword", "Other"] },
+                { "kind": "from_the_future" },
+            ],
+        });
+        let task = Row { owner: None, result: Some(result), ..Row::new_document(0, own) };
+        task.insert(&server, 1).await;
+        let missing = async |user: &User<'_>, language: &str| {
+            let call = user.request("GET", "/api/tasks/1/").header("accept-language", language);
+            call.send().await.ok()["result_data"]["missing"].clone()
+        };
+        assert_eq!(
+            missing(&ada, "en").await,
+            json!([
+                "The notes are only in the text, and not on the pages.",
+                "60 words of the file are neither in the text nor on a page: Secretword, Other, ...",
+            ])
+        );
+        let german = missing(&ada, "de").await;
+        assert_eq!(german[0], "Die Notizen stehen nur im Text und nicht auf den Seiten.");
+        // The words are those of the document.
+        assert_eq!(missing(&bert, "en").await, Value::Null);
+        assert_eq!(ids(&ada, "?result=secretword").await, [0; 0]);
+        old(&ada, "/api/tasks/1/").await.ok();
+    }
+
     /// Only somebody who sees the document can do something about it.
     async fn a_task_says_that_the_duplicate_is_in_the_trash(database: TestDatabase) {
         let server = Server::new(database).await;

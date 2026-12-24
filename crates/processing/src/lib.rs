@@ -24,11 +24,13 @@ mod thumbnail;
 mod user_arguments;
 
 pub use child::{CHILD_PROCESS, Stop, child_process};
-pub use depaper_office::Metadata as OfficeMetadata;
+pub use depaper_office::{Missing, Names};
 pub use error::{Error, FileError, InstallationError, Result, SettingsError};
 pub use folder::{ArchiveFile, remove_leftovers};
 pub use job::{LogoKind, Property};
-pub use media_type::{Identified, Processor, Source, extensions, is_accepted, processor};
+pub use media_type::{
+    Identified, Processor, Source, extensions, has_properties, is_accepted, processor,
+};
 pub use processing::{Limits, Logo, OfficeFile, PagePicture, Preview, Processed, Processing};
 pub use programs::Programs;
 pub use report::{Line, PageReport, Report};

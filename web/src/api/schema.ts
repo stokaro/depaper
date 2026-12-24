@@ -1228,7 +1228,7 @@ export interface components {
             original_checksum: string;
             /** @description The name of the file at the upload */
             original_filename: string | null;
-            /** @description The properties inside a PDF. Null if the file is not at its place. */
+            /** @description The properties inside a PDF or an office file. Null without the file. */
             original_metadata: components["schemas"]["FileProperty"][] | null;
             original_mime_type: string;
             /**
@@ -1765,7 +1765,11 @@ export interface components {
             owner: number | null;
             /** @description The new document, or the one that has the file already */
             related_document_ids: number[];
-            /** @description What came out. Null for a task without a result */
+            /**
+             * @description What came out. Null for a task without a result. `missing` is there if
+             *     the new document does not have everything of its file. It is a list of
+             *     sentences in the language of the request
+             */
             result_data: {
                 [key: string]: unknown;
             } | null;
@@ -1812,7 +1816,11 @@ export interface components {
             owner: number | null;
             /** @description The new document, or the one that has the file already */
             related_document_ids: number[];
-            /** @description What came out. Null for a task without a result */
+            /**
+             * @description What came out. Null for a task without a result. `missing` is there if
+             *     the new document does not have everything of its file. It is a list of
+             *     sentences in the language of the request
+             */
             result_data: {
                 [key: string]: unknown;
             } | null;

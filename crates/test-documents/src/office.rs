@@ -43,6 +43,74 @@ pub fn pack(parts: &Parts) -> Vec<u8> {
     std::fs::read(file).expect("the ZIP file")
 }
 
+/// The same with the list of the types at the end. Some programs write a file in
+/// this way. It is a good one, but `file` does not know it.
+///
+/// # Panics
+///
+/// As for [`pack`].
+#[must_use]
+pub fn pack_with_types_last(parts: &Parts) -> Vec<u8> {
+    const LIST: &str = "[Content_Types].xml";
+    // ArcForge sorts the parts by their names. This one has the same length, so
+    // nothing moves when the right one takes its place.
+    const LAST: &str = "~Content_Types].xml";
+    let mut parts = parts.clone();
+    for (name, _) in parts.iter_mut().filter(|(name, _)| name == LIST) {
+        LAST.clone_into(name);
+    }
+    let mut file = pack(&parts);
+    let find = |file: &[u8]| {
+        let mut places = file.windows(LAST.len());
+        places.position(|part| part == LAST.as_bytes())
+    };
+    while let Some(at) = find(&file) {
+        file[at..at + LIST.len()].copy_from_slice(LIST.as_bytes());
+    }
+    file
+}
+
+/// A file of the kind that Office wrote before 2007, with one stream. A new file
+/// with a password has this form too, with the stream `EncryptedPackage`.
+#[must_use]
+pub fn compound_file(stream: &str, start: &[u8]) -> Vec<u8> {
+    const SECTOR: usize = 512;
+    const NONE: u32 = 0xffff_ffff;
+    const LAST: u32 = 0xffff_fffe;
+    const TABLE: u32 = 0xffff_fffd;
+    let numbers =
+        |numbers: &[u32]| -> Vec<u8> { numbers.iter().flat_map(|it| it.to_le_bytes()).collect() };
+    let mut header = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec();
+    header.resize(24, 0);
+    // The versions, the order of the bytes, and the sizes of the sectors.
+    header.extend([0x3e, 0, 3, 0, 0xfe, 0xff, 9, 0, 6, 0]);
+    header.resize(44, 0);
+    header.extend(numbers(&[1, 1, 0, 4096, LAST, 0, LAST, 0, 0]));
+    header.resize(SECTOR, 0xff);
+    // The table is sector 0, the directory sector 1, and the stream has eight.
+    let mut table = numbers(&[TABLE, LAST, 3, 4, 5, 6, 7, 8, 9, LAST]);
+    table.resize(SECTOR, 0xff);
+    let entry = |name: &str, kind: u8, child: u32, start: u32, length: u32| {
+        let mut entry: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let size = if name.is_empty() { 0 } else { entry.len() + 2 };
+        entry.resize(64, 0);
+        entry.extend([size as u8, 0, kind, 1]);
+        entry.extend(numbers(&[NONE, NONE, child]));
+        entry.resize(116, 0);
+        entry.extend(numbers(&[start, length, 0]));
+        entry
+    };
+    let mut content = start.to_vec();
+    content.resize(8 * SECTOR, 0);
+    let directory = [
+        entry("Root Entry", 5, 1, LAST, 0),
+        entry(stream, 2, NONE, 2, 4096),
+        entry("", 0, NONE, 0, 0),
+        entry("", 0, NONE, 0, 0),
+    ];
+    [header, table, directory.concat(), content].concat()
+}
+
 const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
 const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const MAIN: &str = "application/vnd.openxmlformats-officedocument";
@@ -211,11 +279,11 @@ pub fn docx() -> OfficeDocument {
     OfficeDocument {
         parts,
         shown,
-        hidden: vec!["Commentword"],
+        hidden: vec!["Commentword", "Muster"],
     }
 }
 
-/// A table with two sheets that are shown and one that is not.
+/// A table with two sheets that are shown and one that is not, and a comment.
 #[must_use]
 pub fn xlsx() -> OfficeDocument {
     let sheet = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -248,6 +316,7 @@ pub fn xlsx() -> OfficeDocument {
         ("xl/worksheets/sheet2.xml", "spreadsheetml.worksheet"),
         ("xl/worksheets/sheet3.xml", "spreadsheetml.worksheet"),
         ("xl/styles.xml", "spreadsheetml.styles"),
+        ("xl/comments1.xml", "spreadsheetml.comments"),
     ];
     let mut parts = frame("xl/workbook.xml", &types, "Synthetic table");
     parts.extend([
@@ -260,6 +329,8 @@ pub fn xlsx() -> OfficeDocument {
         part("xl/workbook.xml", &format!(r#"<workbook xmlns="{sheet}" xmlns:r="{OFFICE}"><sheets><sheet name="First" sheetId="1" r:id="rId1"/><sheet name="Second" sheetId="2" r:id="rId2"/><sheet name="Third" sheetId="3" state="hidden" r:id="rId3"/></sheets></workbook>"#)),
         part("xl/styles.xml", &format!(r#"<styleSheet xmlns="{sheet}"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>"#)),
         part("xl/worksheets/sheet1.xml", &first),
+        links("xl/worksheets/_rels/sheet1.xml.rels", &[(1, "comments", "../comments1.xml")]),
+        part("xl/comments1.xml", &format!(r#"<comments xmlns="{sheet}"><authors><author>Max Muster</author></authors><commentList><comment ref="B1" authorId="0"><text><t>Commentword</t></text></comment></commentList></comments>"#)),
         part("xl/worksheets/sheet2.xml", &page(&format!("<row r=\"1\">{}</row>", text("A1", "Secondsheet")))),
         part("xl/worksheets/sheet3.xml", &page(&format!("<row r=\"1\">{}</row>", text("A1", "Hiddensheet")))),
     ]);
@@ -278,7 +349,7 @@ pub fn xlsx() -> OfficeDocument {
     OfficeDocument {
         parts,
         shown,
-        hidden: vec!["Hiddensheet"],
+        hidden: vec!["Hiddensheet", "Commentword", "Muster"],
     }
 }
 

@@ -52,7 +52,13 @@ async fn server_process() {
         .lock(Duration::from_secs(10))
         .unwrap()
         .remove_leftovers();
-    let imports = open(Archive::new(database), folder, &programs(), &settings());
+    let imports = open(
+        Archive::new(database),
+        folder,
+        &programs(),
+        &settings(),
+        Duration::from_secs(60),
+    );
     let queue = imports.queue(LIMITS, Jobs::default()).await.unwrap();
     queue.run(std::future::pending()).await;
 }

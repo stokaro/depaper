@@ -476,6 +476,54 @@ other-file-size =
     }
 # $media_type is a word such as video/mp4.
 impossible-file-type = Depaper cannot import files of the type { $media_type }.
+file-type-not-yet = Depaper cannot import files of the type { $media_type } yet.
+# A file of Word, Excel or PowerPoint.
+office-needs-password = The file cannot be imported: the office file needs a password. Save it without one, and send it again.
+
+# What a document does not have from its office file. The record of the import
+# shows these texts. $names is a list from the file, and it ends with three dots
+# if it is shorter than $count.
+missing-letters =
+    { $count ->
+        [one] No font of the server has the letter { $names }. The pages show an empty box in its place.
+       *[other] No font of the server has these { $count } letters, so the pages show empty boxes in their place: { $names }
+    }
+missing-pictures =
+    { $count ->
+        [one] A picture is not on the pages: { $names }
+       *[other] { $count } pictures are not on the pages: { $names }
+    }
+missing-slides =
+    { $count ->
+        [one] The file names a slide that it does not contain.
+       *[other] The file names { $count } slides that it does not contain.
+    }
+missing-deleted-text = The text that is marked as deleted in the file is left out.
+missing-comments = The comments are left out.
+missing-text-boxes = Text boxes that are more than four times inside each other are left out.
+missing-words =
+    { $count ->
+        [one] A word of the file is neither in the text nor on a page: { $names }
+       *[other] { $count } words of the file are neither in the text nor on a page: { $names }
+    }
+# $reason is a sentence in English from the converter.
+missing-other = Something is missing: { $reason }
+only-text-comments = The comments are only in the text, and not on the pages.
+only-text-notes = The notes are only in the text, and not on the pages.
+only-text-hidden-slides = The hidden slides are only in the text, and not on the pages.
+only-text-hidden-sheets = The hidden sheets are only in the text, and not on the pages.
+only-text-tables = Tables that are more than nine times inside each other are only in the text, and not on the pages.
+only-text-words =
+    { $count ->
+        [one] A word of the text cannot be found on the pages: { $names }
+       *[other] { $count } words of the text cannot be found on the pages: { $names }
+    }
+only-pages-words =
+    { $count ->
+        [one] A word is only on the pages, and the search does not find it: { $names }
+       *[other] { $count } words are only on the pages, and the search does not find them: { $names }
+    }
+
 empty-file = The file cannot be imported: the file is empty.
 # $reason is always English.
 unusable-file = The file cannot be imported: { $reason }.

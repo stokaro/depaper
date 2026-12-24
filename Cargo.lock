@@ -2539,15 +2539,20 @@ dependencies = [
 name = "depaper-office"
 version = "0.0.0"
 dependencies = [
+ "arcforge-sdk",
+ "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "deckcraft-fonts",
  "deckcraft-model",
  "deckcraft-pdf",
  "deckcraft-ppt",
  "deckcraft-pptx",
+ "encoding_rs",
  "gridcraft-engine",
  "gridcraft-model",
  "gridcraft-pdf",
  "gridcraft-xlsx",
+ "jiff",
+ "quick-xml 0.42.0",
  "serde",
  "thiserror 2.0.21",
  "wordcraft-doc",
@@ -2564,6 +2569,7 @@ name = "depaper-processing"
 version = "0.0.0"
 dependencies = [
  "ab_glyph",
+ "aho-corasick",
  "base64 0.22.1",
  "craft-heif",
  "depaper-office",

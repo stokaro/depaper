@@ -1,35 +1,60 @@
 //! Presentations.
 
-use deckcraft_model::{Presentation, Shape, ShapeKind};
+use deckcraft_model::{Comment, Presentation, Shape, ShapeKind};
 use deckcraft_pdf::PdfOptions;
 
 use super::unreadable;
-use crate::{Converted, Error, Kind, Metadata, Result};
+use crate::{Converted, Error, Kind, Missing, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
-    let (presentation, missing) = if kind == Kind::Ppt {
-        deckcraft_ppt::import_checked(content).map_err(|error| match error {
+    let (presentation, lost, warnings) = if kind == Kind::Ppt {
+        let imported = deckcraft_ppt::import_checked(content);
+        let (presentation, lost) = imported.map_err(|error| match error {
             deckcraft_ppt::PptError::Encrypted => Error::Password,
             deckcraft_ppt::PptError::TooOld => Error::TooOld,
             _ if is_old(content) => Error::TooOld,
             error => unreadable(error),
-        })?
+        })?;
+        (presentation, lost, Vec::new())
     } else {
         if deckcraft_pptx::is_encrypted(content) {
             return Err(Error::Password);
         }
-        let (presentation, lost, warnings) =
-            deckcraft_pptx::import_report(content).map_err(unreadable)?;
-        (presentation, lost.into_iter().chain(warnings).collect())
+        deckcraft_pptx::import_report(content).map_err(unreadable)?
     };
     let options = PdfOptions::default();
     let pdf = deckcraft_pdf::export(&presentation, &options).map_err(unreadable)?;
     Ok(Converted {
-        text: text(&presentation),
-        metadata: metadata(&presentation),
+        text: text(&presentation, false),
+        shown: text(&presentation, true),
+        source: None,
         pdf,
-        missing,
+        missing: missing(&presentation, &lost, warnings),
     })
+}
+
+fn missing(presentation: &Presentation, lost: &[String], warnings: Vec<String>) -> Vec<Missing> {
+    let mut missing = Vec::new();
+    if !lost.is_empty() {
+        let count = lost.len() as u64;
+        missing.push(Missing::Slides { count });
+    }
+    let slides = &presentation.slides;
+    if slides
+        .iter()
+        .any(|slide| !slide.notes_text().trim().is_empty())
+    {
+        missing.push(Missing::NotesOnlyInText);
+    }
+    if slides.iter().any(|slide| !slide.comments.is_empty()) {
+        missing.push(Missing::CommentsOnlyInText);
+    }
+    if slides.iter().any(|slide| slide.hidden) {
+        missing.push(Missing::HiddenSlidesOnlyInText);
+    }
+    let warnings = warnings.into_iter();
+    missing.extend(warnings.map(|reason| Missing::Other { reason }));
+    missing
 }
 
 /// PowerPoint 4 and 95 have parts with these names in their files, and later
@@ -42,21 +67,33 @@ fn is_old(content: &[u8]) -> bool {
 }
 
 /// Slide by slide, each with its notes and comments, and then what is the same
-/// on many slides, for example a footer. Hidden slides are there too.
-fn text(presentation: &Presentation) -> String {
-    let slides = presentation.slides.iter().map(|slide| {
+/// on many slides, for example a footer. `only_shown` leaves out what a page does
+/// not have: notes, comments and hidden slides.
+fn text(presentation: &Presentation, only_shown: bool) -> String {
+    let slides = presentation.slides.iter();
+    let slides = slides.filter(|slide| !(only_shown && slide.hidden));
+    let slides = slides.map(|slide| {
         let mut lines = Vec::new();
         for shape in &slide.shapes {
             add(shape, &mut lines);
         }
-        lines.push(slide.notes_text());
-        lines.extend(slide.comments.iter().map(|comment| comment.text.clone()));
+        if !only_shown {
+            lines.push(slide.notes_text());
+            add_comments(&slide.comments, &mut lines);
+        }
         lines.retain(|line| !line.trim().is_empty());
         lines.join("\n").replace('\u{b}', "\n")
     });
     let slides = slides.chain([masters(presentation)]);
     let slides: Vec<_> = slides.filter(|slide| !slide.is_empty()).collect();
     slides.join("\n\n")
+}
+
+fn add_comments(comments: &[Comment], lines: &mut Vec<String>) {
+    for comment in comments {
+        lines.push(super::comment(&comment.author, &comment.text));
+        add_comments(&comment.replies, lines);
+    }
 }
 
 /// The text of the masters and layouts that the slides show. The fields for the
@@ -108,20 +145,5 @@ fn add(shape: &Shape, lines: &mut Vec<String>) {
             lines.extend(chart.series.iter().map(|series| series.name.clone()));
         }
         _ => {}
-    }
-}
-
-fn metadata(presentation: &Presentation) -> Metadata {
-    let properties = presentation.props.clone();
-    Metadata {
-        title: properties.title,
-        subject: properties.subject,
-        author: properties.author,
-        keywords: properties.keywords,
-        description: properties.comments,
-        category: properties.category,
-        last_author: properties.last_modified_by,
-        created: properties.created,
-        modified: properties.modified,
     }
 }
