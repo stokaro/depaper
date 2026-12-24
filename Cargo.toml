@@ -42,3 +42,15 @@ tiff = { opt-level = 2 }
 tiny-skia = { opt-level = 2 }
 weezl = { opt-level = 2 }
 zune-jpeg = { opt-level = 2 }
+
+# The libraries for office files write PDF files with a changed krilla. A patch
+# works only in this file, so it stands here and not beside its users.
+[patch.crates-io]
+# DeckCraft takes a font from it whose license Depaper does not accept.
+epaint_default_fonts = { path = "crates/last-font" }
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+
+# GridCraft draws its pages with a crate that puts no font into the file. The one
+# of the workspace has the same name and the same functions.
+[patch."https://github.com/storytold/gridcraft"]
+gridcraft-pdf = { path = "crates/sheet-pdf" }

@@ -1,0 +1,91 @@
+//! Text documents.
+
+use wordcraft_doc::{Document, StoryRef};
+use wordcraft_layout::{LayoutCache, StrictOutput};
+use wordcraft_pdf::PdfOptions;
+
+use crate::{Converted, Error, Kind, Metadata, Result, no_font, unreadable};
+
+pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
+    let document = read(content, kind)?;
+    let options = PdfOptions::default();
+    let layout = wordcraft_layout::layout(
+        &document,
+        &mut LayoutCache::new(),
+        &options.layout_options(),
+    );
+    let pdf = wordcraft_pdf::export_layout(&document, &layout, &options).map_err(unreadable)?;
+    Ok(Converted {
+        text: text(&document),
+        metadata: metadata(&document),
+        missing: missing(&document, &layout, &options),
+        pdf,
+    })
+}
+
+/// The readers keep the result that a field has in the file. Only the engine
+/// of WordCraft, which is not used here, writes the date of today into it.
+fn read(content: &[u8], kind: Kind) -> Result<Document> {
+    match kind {
+        Kind::Docx if wordcraft_docx::is_encrypted(content) => Err(Error::Password),
+        Kind::Docx => wordcraft_docx::read(content).map_err(unreadable),
+        Kind::Doc if wordcraft_docbin::is_encrypted(content) => Err(Error::Password),
+        Kind::Doc => wordcraft_docbin::read(content).map_err(unreadable),
+        _ => {
+            let name = if kind == Kind::Odt { "odt" } else { "rtf" };
+            let document = wordcraft_formats::import(name, content);
+            document
+                .unwrap_or_else(|| Err("unknown format".into()))
+                .map_err(unreadable)
+        }
+    }
+}
+
+/// The text, then headers, footers, notes and text boxes, then the comments.
+fn text(document: &Document) -> String {
+    let stories = document.shown_stories().into_iter();
+    let comments = document.comments.values();
+    let comments = comments.map(|comment| StoryRef::Part(comment.part));
+    let parts = stories.chain(comments).map(|part| {
+        let text = document.shown_final_text(part);
+        // Signs for a break of a page or a column, and for an object.
+        text.replace(['\u{b}', '\u{c}', '\u{e}'], "\n")
+            .replace('\u{fffc}', "")
+    });
+    let parts: Vec<_> = parts.filter(|part| !part.trim().is_empty()).collect();
+    parts.join("\n\n")
+}
+
+fn metadata(document: &Document) -> Metadata {
+    let core = document.core.clone();
+    Metadata {
+        title: core.title,
+        subject: core.subject,
+        author: core.creator,
+        keywords: core.keywords,
+        description: core.description,
+        category: core.category,
+        last_author: core.last_modified_by,
+        created: core.created,
+        modified: core.modified,
+    }
+}
+
+fn missing(
+    document: &Document,
+    layout: &wordcraft_layout::DocLayout,
+    options: &PdfOptions,
+) -> Vec<String> {
+    let display = options.display_options();
+    let glyphs = layout.missing_glyphs(document, &display, None);
+    let glyphs = glyphs.chars.iter();
+    let glyphs = glyphs.map(|(letter, count)| no_font(*letter, *count));
+    let (pictures, ..) =
+        wordcraft_layout::undecodable_pictures(document, layout, None, &display, StrictOutput::Pdf);
+    let pictures = document.missing_pictures.list.iter().chain(&pictures);
+    let pictures = pictures.map(|picture| {
+        let reason = picture.reason.label();
+        format!("the picture {:?} is left out: {reason}", picture.part)
+    });
+    glyphs.chain(pictures).collect()
+}

@@ -11,6 +11,7 @@ mod files;
 mod fonts;
 mod hostile;
 mod limits;
+mod office;
 mod pictures;
 mod properties;
 mod scans;

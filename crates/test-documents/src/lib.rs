@@ -15,6 +15,7 @@
 //! folder, with the expected facts in `facts.json`.
 
 mod images;
+pub mod office;
 mod pdf;
 mod profile;
 mod raster;

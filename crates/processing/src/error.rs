@@ -35,6 +35,11 @@ pub enum FileError {
     Damaged { reason: String },
     #[error("the PDF needs a password")]
     NeedsPassword,
+    #[error("the office file needs a password")]
+    OfficeNeedsPassword,
+    /// The file is damaged, or it is of a version that Depaper does not know.
+    #[error("Depaper cannot read this office file: {reason}")]
+    OfficeNotReadable { reason: String },
     #[error(
         "PDF/A does not allow the size of page {page}, which is {width} x {height} points; \
          set PAPERLESS_OCR_OUTPUT_TYPE=pdf or PAPERLESS_ARCHIVE_FILE_GENERATION=never \

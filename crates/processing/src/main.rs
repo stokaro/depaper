@@ -16,7 +16,7 @@ const USAGE: &str = "\
 Usage: depaper-processing <folder> <settings> <file>...
 
 It writes text.txt, report.txt, result.json and archive.pdf, if there is one,
-into a folder for each file. The settings are a JSON object with the fields of
+into a folder for each file. For an office file, office.pdf has its pages. The settings are a JSON object with the fields of
 the type `Settings` that differ from the defaults, for example
 {\"mode\":\"Redo\",\"archive_files\":\"Always\"}.";
 
@@ -88,9 +88,20 @@ fn process(
 ) -> Result<Value> {
     let stop = Stop::default();
     let name = file.file_name().unwrap_or_default().to_string_lossy();
-    let identified = processing.identify(file, &name, false, &stop)?;
-    let Processor::Depaper(source) = identified.processor else {
-        return Err("another service processes this file".into());
+    let identified = processing.identify(file, &name, true, &stop)?;
+    let source = match identified.processor {
+        Processor::Depaper(source) => source,
+        Processor::Office => {
+            let office = processing.office(file, &identified.media_type, &stop)?;
+            std::fs::write(folder.join("text.txt"), &office.text)?;
+            std::fs::copy(&office.pdf, folder.join("office.pdf"))?;
+            return Ok(json!({
+                "media_type": identified.media_type,
+                "metadata": office.metadata,
+                "missing": office.missing,
+            }));
+        }
+        Processor::Mail => return Err("Depaper does not read mails yet".into()),
     };
     let processed = processing.process(file, source, settings, &stop)?;
     std::fs::write(folder.join("text.txt"), &processed.text)?;

@@ -1,0 +1,19 @@
+[package]
+# The name and the version of the crate that it takes the place of, see
+# `[patch]` in the file of the workspace.
+name = "gridcraft-pdf"
+version = "0.20.0"
+description = "Writes the pages of spreadsheets as PDF files with their fonts"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
+unicode-bidi = "0.3.18"
+wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+[package]
+# The name and the version of the crate that it takes the place of, see
+# `[patch]` in the file of the workspace.
+name = "epaint_default_fonts"
+version = "0.37.0"
+description = "The built-in font of Depaper for slides"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
