@@ -687,6 +687,13 @@ async fn a_full_disk_never_harms_the_old_data() {
     old.start_fails(&["free space"]).await;
     fs::remove_file(log).unwrap();
 
+    // What an earlier attempt left can also be only in the second file. The
+    // next attempt fills it again, so there is enough space.
+    let log = directory.path().join("depaper.sqlite3-wal");
+    fs::write(&log, vec![0; size as usize]).unwrap();
+    fill(directory.path(), 1_000_000);
+    old.start().await.unwrap().close().await;
+
     // Another program fills the disk at different moments after the check.
     let mut failed = 0;
     for step in 0..12 {

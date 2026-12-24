@@ -186,6 +186,11 @@ mod tests {
             if path.exists() {
                 assert_eq!(lines.len(), 1, "{lines:?}");
                 assert!(lines[0].contains(path.to_str().unwrap()), "{lines:?}");
+                // A program that another test starts has a copy of the lock for
+                // a moment. It can also copy this one, so do not only close it.
+                let lock = File::open(&path).unwrap();
+                lock.lock().unwrap();
+                lock.unlock().unwrap();
                 assert_eq!(remove_leftovers(place.path()).unwrap(), 1);
                 return;
             }
