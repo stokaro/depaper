@@ -59,7 +59,7 @@ on_every_system! {
         };
 
         // A code of another secret, and one that is long over.
-        for wrong in [App::with_secret(&other).code(0), app.code(-9), String::new()] {
+        for wrong in [App::with_secret(&other).code(0), app.code(-2), app.code(-9), String::new()] {
             assert!(on(&secret, &wrong).await.unwrap().is_none());
         }
         assert!(!needs_code(&test, "anna", &password).await);

@@ -123,7 +123,10 @@ async fn a_right_code_turns_the_protection_on() {
     let code = App::with_secret(other.as_str().unwrap()).code(0);
     let answer = send(json!({ "secret": other, "code": code })).await;
     answer.wrong(&["non_field_errors"]);
-    let login = json!({ "username": "anna", "password": anna.password, "code": app.code(1) });
+    // Many apps show the code with a space, and people type it.
+    let code = app.code(1);
+    let code = format!(" {} {}", &code[..3], &code[3..]);
+    let login = json!({ "username": "anna", "password": anna.password, "code": code });
     server.post(TOKEN, &login).send().await.ok();
 }
 

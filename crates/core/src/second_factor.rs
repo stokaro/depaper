@@ -61,9 +61,7 @@ impl Archive {
         let Some(key) = key else {
             return Err(Problems::one("secret", Text::WrongAppSecret).into());
         };
-        // Many apps show a space in the middle.
-        let code: String = code.split_whitespace().collect();
-        let Some(step) = step_of(&key, &code) else {
+        let Some(step) = step_of(&key, &without_spaces(code), current_step()) else {
             return Ok(None);
         };
         remove(&mut transaction, user).await?;
@@ -169,12 +167,13 @@ pub(crate) async fn use_recovery_code(
         return Ok(false);
     };
     let codes = recovery_codes(seed);
+    let code = without_spaces(code);
     // Every code is compared, so that the time tells nothing.
     let found = codes
         .iter()
         .enumerate()
         .fold(None, |found, (number, known)| {
-            match is_equal(known, code) && used & (1 << number) == 0 {
+            match is_equal(known, &code) && used & (1 << number) == 0 {
                 true => Some(number),
                 false => found,
             }
@@ -225,7 +224,7 @@ pub(crate) async fn use_code(
         tracing::error!("the authenticator app of user {user} has a secret that is not readable");
         return Ok(false);
     };
-    let Some(step) = step_of(&key, code) else {
+    let Some(step) = step_of(&key, &without_spaces(code), current_step()) else {
         return Ok(false);
     };
     let last = || Expr::col(Alias::new("last_used_step"));
@@ -241,9 +240,17 @@ pub(crate) async fn use_code(
     Ok(connection.execute(&update).await? == 1)
 }
 
-/// The moment around now that this code belongs to.
-fn step_of(key: &[u8], code: &str) -> Option<i64> {
-    let current = now() / 1_000_000 / STEP_SECONDS;
+/// Many apps show a space in the middle of a code, and people type it.
+fn without_spaces(code: &str) -> String {
+    code.split_whitespace().collect()
+}
+
+fn current_step() -> i64 {
+    now() / 1_000_000 / STEP_SECONDS
+}
+
+/// The step around the current one that this code belongs to.
+fn step_of(key: &[u8], code: &str, current: i64) -> Option<i64> {
     (current - TOLERANCE..=current + TOLERANCE)
         // Every step is compared, so that the time tells nothing.
         .fold(None, |found, step| {
@@ -324,6 +331,18 @@ mod tests {
             (20_000_000_000, "353130"),
         ] {
             assert_eq!(code_of(&key, seconds / STEP_SECONDS), code);
+        }
+    }
+
+    /// The longer a code is valid, the easier it is to guess.
+    #[test]
+    fn a_code_counts_only_one_step_before_and_after() {
+        let key = random_bytes::<20>().unwrap();
+        let current = 50_000_000;
+        for step in current - 9..=current + 9 {
+            let found = step_of(&key, &code_of(&key, step), current);
+            let is_near = (-1..=1).contains(&(step - current));
+            assert_eq!(found, is_near.then_some(step), "{}", step - current);
         }
     }
 

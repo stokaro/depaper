@@ -98,9 +98,8 @@ impl Archive {
         if transaction.execute(&delete).await? == 0 {
             return Ok(CodeCheck::Over);
         }
-        let code: String = code.split_whitespace().collect();
-        let is_right = second_factor::use_code(&mut transaction, user, &code).await?
-            || second_factor::use_recovery_code(&mut transaction, user, &code).await?;
+        let is_right = second_factor::use_code(&mut transaction, user, code).await?
+            || second_factor::use_recovery_code(&mut transaction, user, code).await?;
         if !is_right {
             // Without a commit, the row of this sign-in stays.
             return Ok(CodeCheck::Wrong);
