@@ -69,7 +69,7 @@ fn check_all(output: Output, change: fn(&mut Settings)) {
         for (page, facts) in seen.pages.iter().zip(&sample.facts.pages) {
             let mut size = (f64::from(facts.width), f64::from(facts.height));
             // Only the recognition finds out how a scan stands.
-            if name == &"scan-turned.pdf" && (page.width - size.0).abs() > 0.6 {
+            if name.starts_with("scan-turned") && (page.width - size.0).abs() > 0.6 {
                 assert_ne!(output, Output::PdfA2);
                 size = (size.1, size.0);
             }

@@ -17,6 +17,15 @@ pub struct Scan {
     pub recognized: Recognized,
 }
 
+/// The recognition of a picture that is perhaps not level.
+struct Attempt {
+    /// The clockwise tilt of the lines.
+    tilt: Option<f32>,
+    /// The size of the picture in points.
+    size: (f32, f32),
+    recognized: Recognized,
+}
+
 impl Scan {
     pub fn read(
         picture: &Picture,
@@ -60,53 +69,67 @@ impl Scan {
             Pixels::Gray(image) => image,
             Pixels::Rgb(image) => image::imageops::grayscale(&image),
         };
+        // The recognition loses words on a tilted page, so it reads a level copy.
+        let attempt = |image: GrayImage| {
+            let image = picture(image);
+            let size = image.size_in_points();
+            let image = gray_of(image);
+            if let Some(tilt) = picture::tilt(&image, dpi) {
+                let level = picture(image.clone()).leveled(tilt);
+                let recognized = recognize(&gray_of(level))?;
+                // Only lines of text prove a tilt. A slanted drawing stays as
+                // it is.
+                if recognized.has_paragraph() {
+                    return Ok(Attempt {
+                        tilt: Some(tilt),
+                        size,
+                        recognized,
+                    });
+                }
+            }
+            recognize(&image).map(|recognized| Attempt {
+                tilt: None,
+                size,
+                recognized,
+            })
+        };
 
-        let (mut turn, mut upright, mut known) = (0, gray, None);
+        let mut wanted = None;
         if settings.rotate {
-            let found = paper.orientation(&upright)?;
             let is_sure =
                 |(turn, sure): &(i64, f64)| *turn != 0 && *sure >= settings.rotate_threshold;
-            if let Some((wanted, _)) = found.filter(is_sure) {
+            wanted = paper.orientation(&gray)?.filter(is_sure);
+        }
+        let (turn, found) = match wanted {
+            Some((turn, _)) => {
                 // Only words prove a turn. A pattern can look like letters
                 // that stand on their head. Tesseract also reads lines that
                 // stand on their side, so the number of words can be equal.
-                let turned = gray_of(picture(upright.clone()).turned(wanted));
-                let after = recognize(&turned)?;
-                let before = recognize(&upright)?;
-                if after.sure > 0 && after.sure * 10 >= before.sure * 9 {
-                    (turn, upright, known) = (wanted, turned, Some(after));
+                let after = attempt(gray_of(picture(gray.clone()).turned(turn)))?;
+                let before = attempt(gray)?;
+                let words = |attempt: &Attempt| attempt.recognized.sure;
+                if words(&after) > 0 && words(&after) * 10 >= words(&before) * 9 {
+                    (turn, after)
                 } else {
-                    known = Some(before);
+                    (0, before)
                 }
             }
-        }
-        if let Some(tilt) = picture::tilt(&upright, dpi) {
-            let level = picture(upright.clone()).leveled(tilt);
-            let size = level.size_in_points();
-            let recognized = recognize(&gray_of(level))?;
-            // Only lines of text prove a tilt. A slanted drawing stays as it is.
-            if recognized.has_paragraph() {
-                // The other text of the page would not be level after that.
-                let is_leveled = settings.deskew && reading != Reading::Redo;
-                return Ok(Self {
-                    turn,
-                    tilt: is_leveled.then_some(tilt),
-                    recognized: if is_leveled {
-                        recognized
-                    } else {
-                        recognized.on_tilted_page(tilt, size)
-                    },
-                });
-            }
-        }
-        let recognized = match known {
-            Some(recognized) => recognized,
-            None => recognize(&upright)?,
+            None => (0, attempt(gray)?),
         };
+        // The other text of the page would not be level after that.
+        let is_leveled = settings.deskew && reading != Reading::Redo;
+        let Attempt {
+            tilt,
+            size,
+            recognized,
+        } = found;
         Ok(Self {
             turn,
-            tilt: None,
-            recognized,
+            tilt: tilt.filter(|_| is_leveled),
+            recognized: match tilt {
+                Some(tilt) if !is_leveled => recognized.on_tilted_page(tilt, size),
+                _ => recognized,
+            },
         })
     }
 

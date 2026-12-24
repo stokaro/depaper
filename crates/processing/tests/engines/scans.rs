@@ -120,7 +120,22 @@ fn a_tilted_page_that_stays_loses_no_words() {
             }
         }
     }
-    // Tesseract finds no word on this one before it is level.
+    // Tesseract finds no word on such a page before it is level, so its
+    // direction is known only after that.
+    let name = "scan-turned-tilted.pdf";
+    let facts = &sample(name).facts;
+    let wanted = without_signs(&words(facts).join(" "));
+    let turned = process(name, |settings| settings.mode = Mode::Redo);
+    let text = without_signs(&turned.text);
+    assert_eq!(found(wanted.split(' '), &text), 1.0, "{text}");
+    let seen = see(turned.archive.as_ref().unwrap());
+    for (index, turn) in [270, 180, 90].into_iter().enumerate() {
+        assert_eq!(turned.report.pages[index].turned, turn);
+        let words = &seen.pages[index].words;
+        let share = at_tilted_places(words, &facts.pages[index], 6.0);
+        assert!(share > 0.95, "{name}, page {}: {share}", index + 1);
+    }
+    // Here only a few lines prove the tilt.
     let slip = process("scan-tilted-slip.pdf", |settings| {
         settings.mode = Mode::Redo
     });
