@@ -86,6 +86,6 @@ Depaper reads [office files](imports.md#office-files) itself. The two services a
 - their lines in `depends_on` of the web server
 - the settings `PAPERLESS_TIKA_ENDPOINT` and `PAPERLESS_TIKA_GOTENBERG_ENDPOINT`
 
-`PAPERLESS_TIKA_ENABLED` still has a meaning: `false` refuses office files. If the setting is not there, paperless-ngx refuses them and Depaper imports them, also those that lie in the consumption folder already. The log of the takeover says so.
+`PAPERLESS_TIKA_ENABLED` still has a meaning: `false` refuses office files. If the setting is not there, paperless-ngx refuses them and Depaper imports them. The log of the takeover says so.
 
 Some types that paperless-ngx imports with the two services are not possible yet, for example `xls`. The table in [imports.md](imports.md#office-files) has all of them. The documents that you have keep their text and their archive files.
