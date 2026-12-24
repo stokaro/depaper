@@ -467,28 +467,34 @@ async fn nobody_floods_a_mailbox_with_links() {
     let browser = Browser::at(&server, NAME);
     let password = random_password();
     let mut pages = Vec::new();
-    for (name, email) in [
-        ("eve", "anna@example.org"),
-        ("eve1", "anna+1@example.org"),
-        ("eve2", "Anna+2@example.org"),
-        ("eve3", "anna+3@example.org"),
+    for (name, email, count) in [
+        ("eve1", "anna+1@example.org", 1),
+        ("eve2", "Anna+2@example.org", 2),
+        ("eve3", "anna+3@example.org", 3),
+        ("eve4", "anna+4@example.org", 3),
+        // The others take nothing from Anna herself.
+        ("anna", "anna@example.org", 4),
     ] {
         let answer = sign_up(&browser, name, email, &password).await;
         pages.push(confirm_first(&answer).to_owned());
+        letters(&catcher, count).await;
     }
-    let answer = browser.sign_in(LOGIN, "eve", &password).await;
-    pages.push(confirm_first(&answer).to_owned());
-    letters(&catcher, 3).await;
+    for count in [5, 6, 6] {
+        let answer = browser.sign_in(LOGIN, "anna", &password).await;
+        pages.push(confirm_first(&answer).to_owned());
+        let letters = letters(&catcher, count).await;
+        assert_eq!(letters.last().unwrap().to, "anna@example.org");
+    }
     // Nobody sees that a mail is missing.
     assert!(pages.iter().all(|page| *page == pages[0]));
 
-    // Anna herself still gets a link for a new password.
+    // Links for new passwords have a limit of their own.
     let ask = "/accounts/password/reset/";
     let page = browser.get(ask).await;
     let fields = [("email", "anna@example.org")];
     browser.fill_in(&page, &fields).await.leads_to();
-    let letters = letters(&catcher, 4).await;
-    assert_eq!(letters[3].subject, "[Depaper] Choose a new password");
+    let letters = letters(&catcher, 7).await;
+    assert_eq!(letters[6].subject, "[Depaper] Choose a new password");
 
     // Each sign-in that asks for a mail counts like a form. One account can have
     // five of them.

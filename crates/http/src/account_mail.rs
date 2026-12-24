@@ -25,7 +25,8 @@ use crate::{Settings, State};
 const MOST_WAITING: usize = 100;
 
 /// How often one address can get a mail of one kind. Somebody else can ask for
-/// it too.
+/// it too. All addresses with a plus sign that lead to one mailbox get as many
+/// together.
 const FOR_ONE_ADDRESS: Rate = Rate {
     count: 3,
     period: Duration::from_secs(15 * 60),
@@ -42,6 +43,7 @@ const FROM_ONE_CLIENT: Rate = Rate {
 struct Kind {
     waiting: Arc<Semaphore>,
     addresses: Limit<String>,
+    mailboxes: Limit<String>,
 }
 
 impl Kind {
@@ -49,26 +51,43 @@ impl Kind {
         Self {
             waiting: Arc::new(Semaphore::new(MOST_WAITING)),
             addresses: Limit::new(FOR_ONE_ADDRESS),
+            mailboxes: Limit::new(FOR_ONE_ADDRESS),
         }
     }
 
     /// Counts a mail to this address, whether it belongs to an account or not.
+    /// Other addresses take nothing from it, so nobody can use the limit up
+    /// without a mail to this address.
     fn count(&self, address: &str) -> Result<(), Text> {
-        self.addresses.count(mailbox(address)).map_err(too_many)
+        let count = self.addresses.count(address.to_lowercase());
+        count.map_err(too_many)
+    }
+
+    /// Counts a mail for the mailbox behind an address with a plus sign, and
+    /// says whether it can leave. The visitor does not learn the answer, because
+    /// somebody else can have used the limit up with other such addresses.
+    fn spares_mailbox(&self, address: &str) -> bool {
+        let Some(mailbox) = mailbox(address) else {
+            return true;
+        };
+        let has_place = self.mailboxes.count(mailbox).is_ok();
+        if !has_place {
+            tracing::warn!(
+                "a mail to an address with a plus sign was not sent, because there were too many \
+                 to such addresses of the same mailbox"
+            );
+        }
+        has_place
     }
 }
 
-/// Many servers put the mail for `anna+shop@example.org` into the mailbox of
-/// `anna@example.org`. So both have the same result.
-fn mailbox(address: &str) -> String {
-    let address = address.to_lowercase();
-    let Some((name, host)) = address.rsplit_once('@') else {
-        return address;
-    };
-    match name.split_once('+') {
-        Some((name, _)) if !name.is_empty() => format!("{name}@{host}"),
-        _ => address,
-    }
+/// The address without the part after a plus sign, or nothing if there is no
+/// such part. Many servers put the mail for `anna+shop@example.org` into the
+/// mailbox of `anna@example.org`.
+fn mailbox(address: &str) -> Option<String> {
+    let (name, host) = address.rsplit_once('@')?;
+    let (name, _) = name.split_once('+')?;
+    (!name.is_empty()).then(|| format!("{name}@{host}").to_lowercase())
 }
 
 pub(crate) struct AccountMail {
@@ -235,6 +254,9 @@ pub(crate) async fn send_new_password(
     // A request that sends nothing does not count. A stranger could stop the
     // mail for somebody else with it, and nobody would notice.
     kind.count(&address)?;
+    if !kind.spares_mailbox(&address) {
+        return Ok(());
+    }
     let archive = Arc::clone(state);
     let work = async move {
         let state = archive;
@@ -270,8 +292,9 @@ pub(crate) async fn send_new_password(
     Ok(())
 }
 
-/// Sends the link that confirms the address of a new account. The user does not
-/// see when the address had enough mails, because one of them is there already.
+/// Sends the link that confirms the address of a new account. The page is the
+/// same if no mail leaves, because the address had enough of them, or its mailbox
+/// had enough for addresses with a plus sign.
 pub(crate) async fn send_confirmation(
     state: &Arc<State>,
     visit: &Visit,
@@ -292,6 +315,9 @@ pub(crate) async fn send_confirmation(
             FOR_ONE_ADDRESS.count,
             FOR_ONE_ADDRESS.period.as_secs() / 60
         );
+        return;
+    }
+    if !kind.spares_mailbox(&waiting.email) {
         return;
     }
     // Without the name of the user, for the same reason as in the other mail.
@@ -332,16 +358,16 @@ mod tests {
     }
 
     #[test]
-    fn an_address_with_a_plus_counts_like_the_one_without() {
+    fn an_address_with_a_plus_has_the_mailbox_of_the_one_without() {
         for (address, expected) in [
-            ("Anna@Example.org", "anna@example.org"),
-            ("anna+1@example.org", "anna@example.org"),
-            ("anna+1+2@example.org", "anna@example.org"),
-            ("anna+@example.org", "anna@example.org"),
-            // Not all of these are the same mailbox.
-            ("+1@example.org", "+1@example.org"),
+            ("Anna+1@Example.org", Some("anna@example.org")),
+            ("anna+1+2@example.org", Some("anna@example.org")),
+            ("anna+@example.org", Some("anna@example.org")),
+            ("anna@example.org", None),
+            // There is no name before it.
+            ("+1@example.org", None),
         ] {
-            assert_eq!(mailbox(address), expected);
+            assert_eq!(mailbox(address).as_deref(), expected, "{address}");
         }
     }
 

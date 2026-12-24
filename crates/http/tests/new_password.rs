@@ -614,25 +614,11 @@ async fn an_address_gets_only_a_few_mails() {
     let server = server_with_mail(&catcher, &[URL]).await;
     user(&server, "anna", "anna@example.org").await;
     let browser = Browser::at(&server, NAME);
-    // Many servers put the mail for `anna+1` into the mailbox of `anna`.
-    for addresses in [
-        [
-            "anna@example.org",
-            "anna@EXAMPLE.org",
-            "Anna@example.org",
-            "ANNA@example.org",
-        ],
-        [
-            "bob@example.org",
-            "bob+1@example.org",
-            "Bob+2+3@example.org",
-            "bob+@example.org",
-        ],
-    ] {
-        for address in &addresses[..3] {
+    for address in ["anna@example.org", "nobody@example.org"] {
+        for _ in 0..3 {
             assert_eq!(ask(&browser, address).await.leads_to(), SENT);
         }
-        let answer = ask(&browser, addresses[3]).await;
+        let answer = ask(&browser, &address.to_uppercase()).await;
         assert!(
             answer.alarm().contains("too many requests"),
             "{}",
@@ -664,6 +650,37 @@ async fn an_address_gets_only_a_few_mails() {
         false
     };
     assert!(last().await, "one client has no limit");
+}
+
+/// Many servers put the mail for `anna+1` into the mailbox of `anna`. A stranger
+/// can neither fill it with such addresses, nor keep Anna from her link.
+#[tokio::test]
+async fn addresses_with_a_plus_take_nothing_from_the_one_without() {
+    let catcher = Catcher::start(Behavior::default()).await;
+    let server = server_with_mail(&catcher, &[URL]).await;
+    user(&server, "anna", "anna@example.org").await;
+    let browser = Browser::at(&server, NAME);
+    for number in 0..6 {
+        let address = format!("Anna+{number}@example.org");
+        assert_eq!(ask(&browser, &address).await.leads_to(), SENT);
+    }
+    // The page does not say that the last three mails are missing.
+    letters(&catcher, 3).await;
+    for count in 4..=6 {
+        assert_eq!(ask(&browser, "anna@example.org").await.leads_to(), SENT);
+        let letter = letters(&catcher, count).await.pop().unwrap();
+        assert_eq!(letter.to, "anna@example.org");
+        assert_eq!(letter.subject, "[Depaper] Choose a new password");
+    }
+    let answer = ask(&browser, "anna@example.org").await;
+    assert!(answer.alarm().contains("too many requests"));
+
+    // The plain address does not take anything from the others either.
+    for _ in 0..3 {
+        assert_eq!(ask(&browser, "bob@example.org").await.leads_to(), SENT);
+    }
+    assert_eq!(ask(&browser, "bob+1@example.org").await.leads_to(), SENT);
+    letters(&catcher, 10).await;
 }
 
 #[tokio::test]
