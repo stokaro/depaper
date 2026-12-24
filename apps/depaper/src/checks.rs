@@ -111,10 +111,11 @@ pub fn folders(settings: &Settings, responsible: Folders<'_>, findings: &mut Fin
             Folders::Ready => (false, &[][..]),
             Folders::PreparedLater { by_root } => (true, by_root),
         };
+        let is_by_root = of_container.is_some_and(|one| by_root.contains(one));
         let result = if is_missing && !(comes_later && is_later) {
             Err(ErrorKind::NotFound.into())
-        } else if of_container.is_some_and(|one| by_root.contains(one)) {
-            is_not_read_only(&folder)
+        } else if is_by_root {
+            can_be_prepared(&folder)
         } else if is_missing {
             can_be_created(&folder)
         } else {
@@ -122,7 +123,7 @@ pub fn folders(settings: &Settings, responsible: Folders<'_>, findings: &mut Fin
         };
         if let Err(error) = result {
             let mut text = explain(setting, &folder, &error);
-            if is_missing && comes_later && !by_root.is_empty() {
+            if is_missing && comes_later && !by_root.is_empty() && !is_by_root {
                 text += &format!(
                     ". The container creates only a folder that its environment names in \
                      {setting} itself"
@@ -155,11 +156,23 @@ fn is_writable(folder: &Path) -> io::Result<()> {
     tempfile::tempfile_in(folder).map(drop)
 }
 
-/// Asks the file system, because root cannot change this and the user of the
-/// server cannot either. If the folder is missing, its place counts.
-fn is_not_read_only(folder: &Path) -> io::Result<()> {
+/// Whether the server can use the folder after root has created it, or has given
+/// it to the user of the server. Root does not change the places above it, and it
+/// cannot change a file system.
+fn can_be_prepared(folder: &Path) -> io::Result<()> {
     let place = folder.ancestors().find(|place| place.exists());
-    let flags = statvfs(place.unwrap_or(folder))?.f_flag;
+    let place = place.unwrap_or(folder);
+    if !place.is_dir() {
+        return Err(ErrorKind::NotADirectory.into());
+    }
+    let is_closed = || accessat(CWD, place, Access::EXEC_OK, AtFlags::EACCESS);
+    if place != folder && is_closed() == Err(Errno::ACCESS) {
+        let user = Owner::of_this_process();
+        return Err(io::Error::other(format!(
+            "{place:?} is closed to the user {user}, who runs Depaper"
+        )));
+    }
+    let flags = statvfs(place)?.f_flag;
     match flags.contains(StatVfsMountFlags::RDONLY) {
         true => Err(ErrorKind::ReadOnlyFilesystem.into()),
         false => Ok(()),

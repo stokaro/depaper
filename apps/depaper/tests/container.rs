@@ -152,6 +152,56 @@ fn the_check_finds_a_folder_that_the_start_cannot_create() {
     }
 }
 
+/// Root gives the folder of its environment to the server, but it cannot repair
+/// what is above it.
+#[test]
+fn the_check_finds_a_folder_that_the_server_cannot_reach() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let is_root = fs::metadata(root).unwrap().uid() == 0;
+    let folders = [
+        (".", 0o755),
+        ("media", 0o777),
+        ("open", 0o777),
+        ("read", 0o555),
+        ("private", 0o700),
+        ("private/there", 0o777),
+    ];
+    for (name, mode) in folders {
+        let path = root.join(name);
+        fs::create_dir_all(&path).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+    fs::write(root.join("file"), "a").unwrap();
+    for (folder, is_right) in [
+        ("open/consume", true),
+        ("file", false),
+        ("file/consume", false),
+        ("read/consume", is_root),
+        ("private/consume", !is_root),
+        ("private/there", !is_root),
+    ] {
+        let mut check = Command::new(env!("CARGO_BIN_EXE_depaper"));
+        check
+            .arg("check-start")
+            .env_clear()
+            .env("DEPAPER_CONTAINER", "yes")
+            .env("PAPERLESS_DATA_DIR", root.join("open/data"))
+            .env("PAPERLESS_MEDIA_ROOT", root.join("media"))
+            .env("PAPERLESS_CONSUMPTION_DIR", root.join(folder));
+        let (code, _, log) = run(&mut check);
+        assert_eq!(code, Some(i32::from(!is_right)), "{folder}: {log}");
+        assert_eq!(
+            log.contains("PAPERLESS_CONSUMPTION_DIR"),
+            !is_right,
+            "{folder}: {log}"
+        );
+        // This one is in the environment.
+        assert!(!log.contains("only a folder that its environment"), "{log}");
+    }
+}
+
 /// The old installation ran with other numbers.
 #[test]
 fn a_database_that_nobody_can_read_has_a_way_out() {
