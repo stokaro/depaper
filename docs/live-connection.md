@@ -1,0 +1,106 @@
+# The live connection
+
+An open page of the web interface can hear about news from the server without asking. It opens a WebSocket connection at `/ws/status/`, below the path of `PAPERLESS_FORCE_SCRIPT_NAME`. The server sends messages in JSON, and ignores everything that the client says. This page describes the messages for clients first, and then what a developer needs for a new one.
+
+Nothing may need this connection. Some proxies do not let it through, and a message gets lost when the connection breaks. A client that wants to be sure asks the API after each new connection, and while it has none.
+
+## Who can open it
+
+- The request needs the cookie of a session. An API token does not count.
+- If the request has an `Origin`, it must be the server itself or an address in `PAPERLESS_CSRF_TRUSTED_ORIGINS`. Every browser sends this header, so the page of another server cannot listen with the session of a visitor. The log names a refused address.
+
+Other requests get the status 403.
+
+The connection ends when the session ends: after a sign-out, a new password, the end of its time, or when an administrator deactivates the account. No message about a later event goes out. These are the codes of the end:
+
+| Code | Reason |
+| --- | --- |
+| 1001 | The server stops. |
+| 1008 | The session is over. |
+| 1013 | The client is so slow that 200 messages wait for it. It can connect again. |
+
+## Messages
+
+Each message is an object with a `type` and, except for the first one here, with `data`.
+
+| Type | When | Who gets it |
+| --- | --- | --- |
+| `heartbeat` | at once, and then every 30 seconds | every connection |
+| `status_update` | at each step of an import | who can see the new document. Before it exists: the owner of the import, superusers, and for an import without an owner everybody with the permission to view documents |
+| `document_updated` | after a change of a document | who can see the document |
+| `documents_deleted` | after a move to the trash | who could see the document |
+| `bulk_operation_status` | at the end of an operation for many documents. No function of the server sends it yet ([#91](https://github.com/stokaro/depaper/issues/91)). | who started the operation |
+
+The server looks up the rights when it sends the message, and not when the connection opens. So somebody who gets access hears of the next change, and somebody who loses it hears nothing more.
+
+### `status_update`
+
+```json
+{
+  "type": "status_update",
+  "data": {
+    "filename": "scan.pdf",
+    "task_id": "7c1f6f6e-2f0b-4a4b-9a55-0d4f0c6f2b1e",
+    "current_progress": 20,
+    "max_progress": 100,
+    "status": "WORKING",
+    "message": "parsing_document",
+    "document_id": null,
+    "owner_id": 3,
+    "users_can_view": [],
+    "groups_can_view": []
+  }
+}
+```
+
+`task_id` is the answer of the upload. `owner_id`, `users_can_view` and `groups_can_view` are those of the document, or those that it will get.
+
+| `message` | `status` | `current_progress` |
+| --- | --- | --- |
+| `new_file` | `STARTED` | 0 |
+| `parsing_document` | `WORKING` | 20 |
+| `generating_thumbnail` | `WORKING` | 70 |
+| `parse_date`, only if no source gave a date | `WORKING` | 90 |
+| `save_document` | `WORKING` | 95 |
+| `finished`, with the `document_id` | `SUCCESS` | 100 |
+| `file_not_found`, `unsupported_type`, `document_already_exists`, `document_already_exists_in_trash`, `asn_already_exists`, `asn_already_exists_in_trash`, `asn_value_out_of_range`, or `failed` for every other reason | `FAILED` | 100 |
+
+- There is exactly one message with `SUCCESS` or `FAILED`. When it arrives, the API already shows the document and the result of the task. The task has the reason in words.
+- When the server stops during an import, another task does the work again ([imports.md](imports.md#a-stop-at-any-moment)). The first task then has no last message. The next one starts with `new_file`, and `next_task_id` of the first one leads to it.
+- Whether a document with the same content or number is in the trash is said only to an owner who can see that document.
+
+### `document_updated` and `documents_deleted`
+
+```json
+{"type": "document_updated", "data": {"document_id": 16, "modified": "2026-12-01T10:20:30.123456Z", "owner_id": 3, "users_can_view": [4], "groups_can_view": []}}
+{"type": "documents_deleted", "data": {"documents": [16]}}
+```
+
+`modified` has the form of the API.
+
+### `bulk_operation_status`
+
+```json
+{"type": "bulk_operation_status", "data": {"task_id": "0b1d6a1e-6f0c-4d6c-9f43-5a6d7c8e9f00", "status": "failure", "operation": "add_tag", "error": "A document is gone."}}
+```
+
+`status` is `success` or `failure`, and `error` is empty after a success.
+
+## How it works
+
+The code is in [`crates/core/src/live`](../crates/core/src/live/mod.rs), and [`crates/http/src/live.rs`](../crates/http/src/live.rs) has the connection itself.
+
+1. Whoever changes something writes an event into `depaper_live_events`, in the same transaction. The event has only what the message cannot look up later, for example the number of a document.
+2. After the commit, `Archive::ring` wakes the connections of this server. Other servers with the same database look for new events every 500 ms, as long as somebody is connected to them.
+3. One task in each server reads the new events for all its connections. For each group of events it looks up the sessions first, and then the rights. This order matters: a session that ended before an event cannot get it.
+4. Each connection has a queue for 200 messages. When it is full, the connection ends, and the client starts again.
+
+The events are deleted after five minutes. An ID of an event can become visible after a higher one, when two transactions run at the same time, so the reader waits up to a minute for a gap.
+
+To send something new:
+
+- Write the event in the transaction of the change, with `Event::write`, and call `ring` after the commit. An event of a transaction that fails does not exist.
+- Decide in `reader.rs` who gets it. Never put something into a message that its reader could not get from the API.
+- Add the form of the message to `crates/http/src/live.rs` and to this page, and a case to `comparison/cases/live.yaml`.
+
+Not built yet: a limit for the number of connections, and an end for clients that do not answer ([#254](https://github.com/stokaro/depaper/issues/254)). The place for both is in `crates/http/src/live.rs`.
