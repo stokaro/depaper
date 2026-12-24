@@ -987,3 +987,26 @@
   depaper: [<text>]
   issue: 258
   reason: A client can say how large the file is, with the field file_size. Depaper checks it first, and the reference ignores it. Both refuse this file.
+
+- case: live/*
+  field: headers.set-cookie
+  reference: messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax
+  depaper: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax | depaper_notice; Expires; Max-Age=60; Path=/; SameSite=Lax
+  issue: 59
+  reason: Depaper has no messages that wait in a cookie for the next page. A cookie of its own tells the interface to greet the user, and lasts one minute.
+- case: live/a page of another server
+  field: status
+  reference: 101
+  depaper: 403
+  issue: 83
+  reason: The page of another server cannot listen with the session of a visitor. The reference opens the connection for every page.
+- case: live/a change
+  field: body[0]
+  depaper: {type: document_updated, data: {document_id: "{document.live}", modified: <local time of this case>, owner_id: null, users_can_view: [], groups_can_view: []}}
+  issue: 83
+  reason: Everybody with the permission to view documents sees a document without an owner, and so they hear of its changes. The reference tells only superusers.
+- case: live/a deletion
+  field: body[0]
+  depaper: {type: documents_deleted, data: {documents: ["{document.live}"]}}
+  issue: 83
+  reason: A move to the trash sends a message also for a single document. The reference sends it only after an operation for many documents.

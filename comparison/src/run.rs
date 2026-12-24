@@ -351,12 +351,23 @@ impl Scene<'_> {
         operation: &Operation,
     ) -> Result<Answer> {
         if let Some(user) = &step.listen {
-            let live = self
-                .client
-                .listen(&self.names.fill(&format!("{{cookie.{user}}}"))?)?;
-            self.live.insert(user.clone(), live);
+            let mut headers = BTreeMap::new();
+            if user != "nobody" {
+                let cookie = self.names.fill(&format!("{{cookie.{user}}}"))?;
+                headers.insert("Cookie".to_owned(), cookie);
+            }
+            for (name, value) in &step.headers {
+                headers.insert(name.clone(), self.names.fill(value)?);
+            }
+            let status = match self.client.listen(&headers)? {
+                Ok(live) => {
+                    self.live.insert(user.clone(), live);
+                    101
+                }
+                Err(status) => status,
+            };
             return Ok(Answer {
-                status: 101,
+                status,
                 headers: BTreeMap::new(),
                 body: Value::Null,
             });

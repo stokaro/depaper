@@ -63,7 +63,8 @@ pub struct Step {
     /// Signs a user in on the web page. Later steps can use the names
     /// `{cookie.<user>}` and `{csrf.<user>}`.
     pub sign_in: Option<String>,
-    /// Opens the live connection of a user who signed in before.
+    /// Opens the live connection of a user who signed in before, or tries it as
+    /// `nobody`.
     pub listen: Option<String>,
     /// The messages that this user got since `listen`.
     pub heard: Option<String>,

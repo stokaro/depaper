@@ -14,3 +14,77 @@
     - heard: stranger
     - DELETE /api/documents/{document.live}/
     - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}, clean_up: true}
+
+- case: a connection without a session
+  version: 10
+  each:
+    - listen: nobody
+    - {listen: nobody, headers: {Authorization: "Token {token.admin}"}}
+
+- case: a page of another server
+  version: 10
+  steps:
+    - sign_in: admin
+    - {listen: admin, headers: {Origin: "http://evil.test"}}
+
+- case: a refused file
+  version: 10
+  steps:
+    - sign_in: admin
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", archive_serial_number: "4711"}, name: {task.first: $}}
+    - request: GET /api/tasks/?task_id={task.first}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.first: "results[0].related_document_ids[0]"}
+    - listen: admin
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: second.txt, pages: ["Another text"]}, archive_serial_number: "4711"}, name: {task.second: $}}
+    - heard: admin
+      until: {data.status: [SUCCESS, FAILED]}
+    - DELETE /api/documents/{document.first}/
+    - {request: POST /api/trash/, json: {documents: ["{document.first}"], action: empty}, clean_up: true}
+
+# Who hears of a change: at first only the owner, then also the users with a
+# grant, and in the end everybody.
+- case: a change
+  version: 10
+  steps:
+    - sign_in: admin
+    - sign_in: viewer
+    - sign_in: stranger
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", title: Heard}, name: {task.live: $}}
+    - request: GET /api/tasks/?task_id={task.live}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.live: "results[0].related_document_ids[0]"}
+    - listen: admin
+    - listen: viewer
+    - listen: stranger
+    - {request: "PATCH /api/documents/{document.live}/", json: {title: Private}, only: [title]}
+    - {heard: admin, until: {type: [document_updated]}}
+    - heard: viewer
+    - {request: "PATCH /api/documents/{document.live}/", json: {title: Shared, set_permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}, only: [title]}
+    - {heard: admin, until: {type: [document_updated]}}
+    - {heard: viewer, until: {type: [document_updated]}}
+    - {request: "PATCH /api/documents/{document.live}/", json: {title: Public, owner: null, set_permissions: {view: {users: [], groups: []}, change: {users: [], groups: []}}}, only: [title]}
+    - {heard: admin, until: {type: [document_updated]}}
+    - heard: viewer
+    - heard: stranger
+    - DELETE /api/documents/{document.live}/
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}, clean_up: true}
+
+- case: a deletion
+  version: 10
+  steps:
+    - sign_in: admin
+    - sign_in: viewer
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", title: Heard}, name: {task.live: $}}
+    - request: GET /api/tasks/?task_id={task.live}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.live: "results[0].related_document_ids[0]"}
+    - listen: admin
+    - listen: viewer
+    - DELETE /api/documents/{document.live}/
+    - {heard: admin, until: {type: [documents_deleted]}}
+    - heard: viewer
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}, clean_up: true}
