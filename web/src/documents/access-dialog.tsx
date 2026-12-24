@@ -160,6 +160,11 @@ export function AccessDialog({
   /** After this change, perhaps nobody can save the entries of the page. So the user decides first. */
   const isRisk =
     !!draft && entries.isChanged && isGivenAway(draft.stored.owner, shown(draft).owner, people.myself.id);
+  /** The change of a save to which no answer came. */
+  const lost = error instanceof Unanswered ? error.sent : undefined;
+  /** The user has already said yes to this owner, and only the answer of the server is missing. */
+  const hasAgreed =
+    !!draft && !!lost && !!save.variables?.losesEntries && shown(lost).owner === shown(draft).owner;
   const [asks, setAsks] = useState(false);
   const isStuck = !entries.isSaving && (entries.hasFailed || !entries.canSave);
   const asked = asks && isRisk && !isOpenEntry && !save.isPending && (isStuck ? 'stuck' : 'first');
@@ -169,9 +174,11 @@ export function AccessDialog({
     if (asked) question.current?.scrollIntoView({ block: 'nearest' });
   }, [asked]);
   const send = (losesEntries: boolean) => {
-    const lost = error instanceof Unanswered ? error.sent : undefined;
     const { current: draft } = current;
-    if (draft) save.mutate({ draft, lost, losesEntries });
+    if (!draft) return;
+    // The question has its answer. It does not come back by itself when the save fails.
+    setAsks(false);
+    save.mutate({ draft, lost, losesEntries });
   };
   return (
     <SharingDialog
@@ -180,15 +187,12 @@ export function AccessDialog({
       onClose={close}
       onSave={() => {
         setTried(isOpenEntry);
-        setAsks(isRisk);
-        if (!isOpenEntry && !isRisk) send(false);
+        const isQuestion = isRisk && !hasAgreed;
+        setAsks(isQuestion);
+        if (!isOpenEntry && !isQuestion) send(isRisk);
       }}
       isSaving={save.isPending || entries.isSaving}
-      error={
-        error instanceof Stop || error instanceof Unanswered
-          ? undefined
-          : (error ?? access.error ?? undefined)
-      }
+      error={error instanceof Stop || lost ? undefined : (error ?? access.error ?? undefined)}
       fields={
         draft && {
           value: shown(draft),
@@ -225,7 +229,7 @@ export function AccessDialog({
           </Message>
         </div>
       )}
-      {error instanceof Unanswered && <Message kind="alarm">{text('save-unanswered')}</Message>}
+      {lost && <Message kind="alarm">{text('save-unanswered')}</Message>}
       {draft && foreign !== undefined && (
         <Message
           kind="alarm"

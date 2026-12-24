@@ -141,6 +141,49 @@ test.describe('the owner and the access of a document', () => {
     await expect(owner(page)).toHaveValue('Clara Birch');
   });
 
+  test('are merged also when the answer is faster than the dialog', async ({ page, request }) => {
+    const id = ownDocument(272);
+    // The change goes with a request that holds the page, so nothing is drawn until the answer is there.
+    await page.addInitScript(() => {
+      const { fetch: send, Request: Original } = window;
+      const bodies = new WeakMap<Request, string>();
+      window.Request = class extends Original {
+        constructor(input: RequestInfo | URL, init?: RequestInit) {
+          super(input, init);
+          if (typeof init?.body === 'string') bodies.set(this, init.body);
+        }
+      };
+      window.fetch = (input, init) => {
+        if (!(input instanceof Original && input.method === 'PATCH')) return send(input, init);
+        const change = new XMLHttpRequest();
+        change.open('PATCH', input.url, false);
+        input.headers.forEach((value, name) => {
+          change.setRequestHeader(name, value);
+        });
+        change.send(bodies.get(input));
+        const { status, responseText: text } = change;
+        const headers = { 'Content-Type': change.getResponseHeader('Content-Type') ?? '' };
+        const parts = { text: async () => text, json: async () => JSON.parse(text) };
+        return Promise.resolve(Object.assign(new Response(text, { status, headers }), parts));
+      };
+    });
+    const groups = [1];
+    const nobody = { users: [], groups: [] };
+    const share = (users: number[]) =>
+      change(request, id, { set_permissions: { view: { users, groups }, change: nobody } });
+    await share([]);
+    await open(page, id);
+    await part(page, 'see').getByRole('combobox', { name: 'Users' }).fill('bert');
+    await page.keyboard.press('Enter');
+    await expect(chosen(page, 'see', 'Users')).toHaveText(['bert']);
+    await share([1]);
+    await save(page).click();
+    await isSaved(page);
+    await expect(dialog(page)).toHaveCount(0);
+    const { permissions } = await stored(request, id);
+    expect(permissions.view.users.sort()).toEqual([1, 2]);
+  });
+
   test('begin again when somebody else saves in the middle of it', async ({ page, request }) => {
     const id = ownDocument(254);
     await change(request, id, { owner: 1 });
@@ -341,6 +384,38 @@ test.describe('entries of the page', () => {
     await expect(isGone(page)).toBeVisible();
     await expect(page).toHaveURL(/\/documents$/);
     expect(changes).toEqual([{ owner: 2 }]);
+  });
+
+  test.describe('without an answer of the server', () => {
+    test.use({
+      expectedMessages: [/404|Failed to load|Failed to fetch|Load failed|NetworkError|access control/],
+    });
+
+    test('are asked about once for each owner', async ({ page, request }) => {
+      const id = ownDocument(271);
+      const changes = await begin(page, request, id);
+      await page.route(requestsOf(id), async (route) => {
+        if (route.request().method() === 'PATCH') await route.abort();
+        else await route.fallback();
+      });
+      await save(page).click();
+      await answer(page, 'Go on and lose the entries').click();
+      const unknown = dialog(page).getByRole('alert').filter({ hasText: 'nobody knows yet' });
+      await expect(unknown).toBeVisible();
+      await expect(question(page)).toHaveCount(0);
+      await expect(dialog(page)).not.toContainText('Nothing was saved');
+      // The yes was for another owner.
+      await choose(page, 'Clara');
+      await save(page).click();
+      await expect(question(page)).toBeVisible();
+      await expect(dialog(page)).not.toContainText('Nothing was saved');
+      await choose(page, 'bert');
+      await page.unroute(requestsOf(id));
+      await save(page).click();
+      await expect(isGone(page)).toBeVisible();
+      await expect(page).toHaveURL(/\/documents$/);
+      expect(changes).toEqual([{ owner: 2 }, { owner: 2 }]);
+    });
   });
 
   test('go away too when the user can only read the document after that', async ({ page, request }) => {

@@ -780,7 +780,7 @@ access-open-warning = Without an owner, these objects become visible for all use
 access-saved = Access saved: { $title }
 access-incomplete = Nothing was saved. One of the names is not in its list.
 # The user gives a document away while the page behind the dialog has entries. Two answers follow.
-access-entries = Nothing was saved. The page has other entries that are not saved, and after this change you may not be able to save them.
+access-entries = The page has other entries that are not saved, and after this change you may not be able to save them.
 access-entries-stay = The page cannot save all of them at the moment. Cancel here to read the reason there.
 access-save-entries = Save the entries first
 access-lose-entries = Go on and lose the entries
