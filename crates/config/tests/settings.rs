@@ -204,7 +204,7 @@ fn the_address_comes_with_the_files_that_cannot_be_read() {
 
 /// A container runtime creates a directory for a file that is not there.
 #[test]
-fn a_secret_file_that_cannot_be_read_has_no_effect() {
+fn a_secret_file_that_cannot_be_read_does_not_change_the_value() {
     let files = Files::new();
     let directory = files.0.path().to_str().unwrap();
     for path in ["/nonexistent", directory, ""] {
@@ -216,6 +216,51 @@ fn a_secret_file_that_cannot_be_read_has_no_effect() {
             "{warning}"
         );
         assert!(path.is_empty() || !warning.contains(path), "{warning}");
+    }
+}
+
+/// Depaper would use SQLite without the name of the server, and would show each
+/// host name without the list of the allowed ones.
+#[test]
+fn a_secret_file_that_cannot_be_read_does_not_become_the_default() {
+    let files = Files::new();
+    let directory = files.0.path().to_str().unwrap();
+    let conf = |text: &str| files.write("conf", text);
+    let configuration = "PAPERLESS_CONFIGURATION_PATH";
+    for name in ["PAPERLESS_DBHOST", "PAPERLESS_ALLOWED_HOSTS"] {
+        let variable = format!("{name}_FILE");
+        for path in ["/nonexistent", directory, ""] {
+            let text = problem(&[(&variable, path)]);
+            assert!(
+                text.starts_with(&format!("{variable} names no file ")),
+                "{text}"
+            );
+            assert!(path.is_empty() || !text.contains(path), "{text}");
+        }
+        let text = problem(&[(configuration, &conf(&format!("{variable}=/nonexistent\n")))]);
+        assert!(text.starts_with(&variable), "{text}");
+    }
+    // The configuration file has the value.
+    let loaded = load_text(&[
+        ("PAPERLESS_APP_TITLE_FILE", "/nonexistent"),
+        (configuration, &conf("PAPERLESS_APP_TITLE=a\n")),
+    ]);
+    assert_eq!(loaded.settings.unwrap().app_title.as_deref(), Some("a"));
+    assert!(loaded.warnings[0].starts_with("PAPERLESS_APP_TITLE_FILE has no effect"));
+}
+
+/// Without a password, nobody is created. People remove the file after the
+/// first start. The other setting does nothing yet.
+#[test]
+fn some_secret_files_can_be_missing() {
+    for name in [
+        "PAPERLESS_ADMIN_PASSWORD_FILE",
+        "PAPERLESS_EMAIL_HOST_PASSWORD_FILE",
+    ] {
+        let loaded = load_text(&[(name, "/nonexistent")]);
+        assert!(loaded.settings.is_ok());
+        let expected = format!("{name} has no effect, because the file cannot be read: ");
+        assert!(loaded.warnings[0].starts_with(&expected), "{name}");
     }
 }
 
@@ -408,15 +453,13 @@ fn what_root_refuses_is_read_without_root() {
     ]);
     environment.read_secret_files(|_| Err(std::io::Error::other("a link of somebody")));
     let loaded = environment.load(SettingsFiles::AllWithoutRoot);
-    assert_eq!(loaded.settings.unwrap().app_title.as_deref(), Some("a"));
-    let [warning] = &loaded.warnings[..] else {
-        panic!("{:?}", loaded.warnings)
-    };
+    assert_eq!(loaded.usable.app_title.as_deref(), Some("a"));
+    let problem = loaded.settings.unwrap_err().to_string();
     assert!(
-        warning.starts_with("PAPERLESS_APP_LOGO_FILE has no effect"),
-        "{warning}"
+        problem.starts_with("PAPERLESS_APP_LOGO_FILE names no file "),
+        "{problem}"
     );
-    assert!(warning.ends_with("a link of somebody"), "{warning}");
+    assert!(problem.contains("a link of somebody"), "{problem}");
 }
 
 #[test]
@@ -465,7 +508,11 @@ fn a_file_for_root_alone_in_the_configuration_file_stops_the_start() {
             .map_err(|problems| problems.to_string())
     };
     // Without a container, it is the same as a file that does not exist.
-    assert_eq!(problem(SettingsFiles::All), Ok(()));
+    let text = problem(SettingsFiles::All).unwrap_err();
+    assert!(
+        text.starts_with("PAPERLESS_APP_TITLE_FILE names no file "),
+        "{text}"
+    );
     let text = problem(SettingsFiles::AllWithoutRoot).unwrap_err();
     for part in [
         &secret,
@@ -681,6 +728,21 @@ fn an_empty_value_of_these_settings_counts_as_not_set() {
         settings.directories.scratch,
         std::env::temp_dir().join("paperless")
     );
+}
+
+/// The usual folder would get a new and empty archive.
+#[test]
+fn an_empty_folder_of_the_archive_stops_the_start() {
+    let files = Files::new();
+    let empty = files.write("empty", "\n");
+    for name in ["PAPERLESS_DATA_DIR", "PAPERLESS_MEDIA_ROOT"] {
+        for text in [
+            problem(&[(name, "")]),
+            problem(&[(&format!("{name}_FILE"), &empty)]),
+        ] {
+            assert!(text.starts_with(&format!("{name} is empty; ")), "{text}");
+        }
+    }
 }
 
 #[test]

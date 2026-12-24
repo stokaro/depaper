@@ -518,7 +518,9 @@ mod tests {
         let others: Vec<_> = others
             .filter(|name| !STOPS_THE_REFERENCE.contains(name))
             .collect();
-        assert!(others.is_empty(), "{others:?}");
+        // The reference uses another folder then. Depaper would begin a new and
+        // empty archive in the usual one.
+        assert_eq!(others, [&"PAPERLESS_DATA_DIR", &"PAPERLESS_MEDIA_ROOT"]);
         // Here the reference stops, and the value has a clear meaning.
         let starts = STOPS_THE_REFERENCE.iter();
         let starts: Vec<_> = starts.filter(|name| !stops.contains(name)).collect();

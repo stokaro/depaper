@@ -36,6 +36,7 @@ pub(crate) struct Values {
     values: Source,
     /// Why root did not read a secret file, by the variable that names it.
     refused: BTreeMap<String, String>,
+    pub unread: Vec<Unread>,
     pub problems: Vec<String>,
     pub warnings: Vec<String>,
     pub notes: Vec<String>,
@@ -81,20 +82,30 @@ impl Values {
             match std::fs::read(&self.values[&file.variable].value) {
                 Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
                 Err(error) => {
-                    let SecretFile { variable, .. } = file;
+                    let SecretFile { variable, name } = file;
                     self.values.remove(&variable);
                     let refusal = self.refused.remove(&variable);
-                    let reason = refusal.unwrap_or_else(|| error.to_string());
-                    // The path is not in the warning: it is the password itself
-                    // when the user has mistaken one variable for the other.
-                    self.warnings.push(format!(
-                        "{variable} has no effect, because the file cannot be read: {reason}"
-                    ));
+                    self.unread.push(Unread {
+                        reason: refusal.unwrap_or_else(|| error.to_string()),
+                        variable,
+                        name,
+                    });
                 }
             }
         }
         if let Some(path) = self.configuration_file(files) {
             self.read_file(&path, was_root);
+        }
+        for file in &self.unread {
+            if self.values.contains_key(file.name) || !file.is_needed() {
+                self.warnings.push(file.without_effect());
+            } else {
+                self.problems.push(format!(
+                    "{} names no file that Depaper can read: {}; correct it, or remove it to use \
+                     the default of {}",
+                    file.variable, file.reason, file.name
+                ));
+            }
         }
     }
 
@@ -166,9 +177,11 @@ impl Values {
                          and it cannot be read: {error}{FOR_ROOT_ALONE}"
                     ));
                 }
-                Err(error) => self.warnings.push(format!(
-                    "{variable} has no effect, because the file cannot be read: {error}"
-                )),
+                Err(error) => self.unread.push(Unread {
+                    variable: variable.clone(),
+                    name: file.name,
+                    reason: error.to_string(),
+                }),
             }
             source.remove(&file.variable);
         }
@@ -320,6 +333,18 @@ impl Values {
         let text = self.values.get(name);
         text.is_some_and(|text| !text.value.is_empty())
     }
+
+    /// Stops the start for an empty setting whose default would do harm.
+    pub fn refuse_empty(&mut self, name: &str, default: &str) {
+        if self.is_set(name) && !self.is_filled(name) {
+            self.problems.push(is_empty(name, default));
+        }
+    }
+}
+
+/// `default` is what counts without the setting.
+pub(crate) fn is_empty(name: &str, default: &str) -> String {
+    format!("{name} is empty; set it, or remove it to use {default}")
 }
 
 fn problem(name: &str, text: &Text, refusal: Refusal) -> String {
@@ -335,6 +360,32 @@ fn problem(name: &str, text: &Text, refusal: Refusal) -> String {
 struct SecretFile {
     variable: String,
     name: &'static str,
+}
+
+/// A secret file that cannot be read. The path is not here: it is the password
+/// itself when the user has mistaken one variable for the other.
+#[derive(Clone, Debug)]
+pub(crate) struct Unread {
+    pub variable: String,
+    name: &'static str,
+    reason: String,
+}
+
+impl Unread {
+    /// Whether the start must not go on with the default. That could be another
+    /// archive or less protection. Without the values of the first
+    /// administrator, nobody is created, and people remove such a file later.
+    fn is_needed(&self) -> bool {
+        let state = names::find(self.name).map(|setting| setting.state);
+        state == Some(State::Used) && !self.name.starts_with("PAPERLESS_ADMIN_")
+    }
+
+    pub fn without_effect(&self) -> String {
+        format!(
+            "{} has no effect, because the file cannot be read: {}",
+            self.variable, self.reason
+        )
+    }
 }
 
 /// Settings that end in `_FILE` themselves name no secret file. They are in the

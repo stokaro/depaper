@@ -31,7 +31,7 @@ pub use value::{
     Rate, SecretKey,
 };
 
-use sources::Values;
+use sources::{Unread, Values};
 
 /// The home of an installation in the container. The default folders are here.
 const INSTALLATION: &str = "/usr/src/paperless";
@@ -113,12 +113,10 @@ impl Environment {
     pub fn listen(self, files: Files) -> (Listen, Vec<String>) {
         let Self(mut values) = self;
         values.read_files(&FILES.map(PathBuf::from), files == Files::AllWithoutRoot);
-        let mut unread = std::mem::take(&mut values.warnings);
-        unread.retain(|warning| {
-            ["PAPERLESS_PORT_FILE", "PAPERLESS_BIND_ADDR_FILE"]
-                .iter()
-                .any(|name| warning.starts_with(&format!("{name} has no effect")))
-        });
+        let names = ["PAPERLESS_PORT_FILE", "PAPERLESS_BIND_ADDR_FILE"];
+        let unread = values.unread.iter();
+        let unread = unread.filter(|file| names.contains(&file.variable.as_str()));
+        let unread = unread.map(Unread::without_effect).collect();
         (Listen::read(&mut values), unread)
     }
 

@@ -288,6 +288,13 @@ impl Listen {
 impl Directories {
     fn read(values: &mut Values) -> Self {
         let home = Path::new(INSTALLATION);
+        // The usual folder would get a new and empty archive.
+        for (name, folder) in [
+            ("PAPERLESS_DATA_DIR", "data"),
+            ("PAPERLESS_MEDIA_ROOT", "media"),
+        ] {
+            values.refuse_empty(name, &home.join(folder).display().to_string());
+        }
         let data = values.get_filled("PAPERLESS_DATA_DIR");
         let data = data.unwrap_or_else(|| home.join("data"));
         let media = values.get_filled("PAPERLESS_MEDIA_ROOT");

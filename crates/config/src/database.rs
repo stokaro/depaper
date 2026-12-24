@@ -8,7 +8,7 @@ use depaper_database::{
     ClientCertificate, Connections, DatabaseSettings, Encryption, Password, ServerSettings,
 };
 
-use crate::sources::Values;
+use crate::sources::{Values, is_empty};
 use crate::value::{Engine, ExistingFile, Port, Refusal, Value, choice};
 
 const OPTIONS: &str = "PAPERLESS_DB_OPTIONS";
@@ -79,6 +79,7 @@ fn server(options: &mut Options, default_port: u16, names: &Names) -> ServerSett
         };
         values.problems.push(problem.into());
     }
+    values.refuse_empty("PAPERLESS_DBNAME", "paperless");
     let name = values
         .get_filled("PAPERLESS_DBNAME")
         .unwrap_or_else(|| "paperless".to_owned());
@@ -90,6 +91,7 @@ fn server(options: &mut Options, default_port: u16, names: &Names) -> ServerSett
     let port = values
         .get("PAPERLESS_DBPORT")
         .map_or(default_port, |Port(port)| port);
+    options.refuse_empty_mode(names);
     let (encryption, client_certificate) = encryption(options, names);
     let connect_timeout = options
         .take("connect_timeout", Some("PAPERLESS_DB_TIMEOUT"))
@@ -346,6 +348,20 @@ impl<'v> Options<'v> {
             .get(option)
             .is_some_and(|value| !value.is_empty())
             || old.is_some_and(|name| self.values.is_filled(name))
+    }
+
+    /// With the default mode, the connection could be without encryption,
+    /// although somebody wanted to set something.
+    fn refuse_empty_mode(&mut self, names: &Names) {
+        let default = "encryption only if the server has it";
+        match self.pairs.get(names.mode) {
+            Some(mode) if mode.is_empty() => {
+                let name = format!("{} in {OPTIONS}", names.mode);
+                self.values.problems.push(is_empty(&name, default));
+            }
+            Some(_) => {}
+            None => self.values.refuse_empty("PAPERLESS_DBSSLMODE", default),
+        }
     }
 
     /// The value of an option. Without one, the older variable counts. An

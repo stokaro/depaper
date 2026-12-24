@@ -394,10 +394,10 @@ PAPERLESS_APP_TITLE=from the file
         chmod 1777 secrets'
     start foreign-title --volume "$run-titles:/run/titles" \
         --env PAPERLESS_APP_TITLE_FILE=/run/titles/shadow
-    healthy foreign-title
-    contains "$(log foreign-title)" "PAPERLESS_APP_TITLE_FILE has no effect"
+    equal "the exit code" 1 "$(docker wait "$run-foreign-title")"
+    contains "$(log foreign-title)" "PAPERLESS_APP_TITLE_FILE names no file that Depaper can read"
     contains "$(log foreign-title)" '"/run/titles/shadow" is a link that somebody other than root'
-    if title foreign-title | grep --quiet root:; then fail "a setting shows /etc/shadow"; fi
+    if log foreign-title | grep --quiet root:; then fail "the log shows /etc/shadow"; fi
     # Secrets of Kubernetes look like this.
     start title --volume "$run-titles:/run/titles" \
         --env PAPERLESS_APP_TITLE_FILE=/run/titles/secrets/title

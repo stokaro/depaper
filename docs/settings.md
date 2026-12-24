@@ -59,9 +59,11 @@ A wrong value stops the start, also for a setting without an effect yet. The log
 An empty value is a wrong truth value, number, choice or JSON text. For addresses, ports, paths and texts it means that the setting is not set. There are some exceptions:
 
 - An empty `PAPERLESS_DBHOST` or `PAPERLESS_SECRET_KEY` stops the start. With an empty host, SQLite would be another archive, and an empty one.
+- An empty `PAPERLESS_DATA_DIR` or `PAPERLESS_MEDIA_ROOT` stops the start for the same reason: the usual folder would get a new archive.
+- With PostgreSQL or MariaDB, an empty `PAPERLESS_DBNAME` or `PAPERLESS_DBSSLMODE` stops the start, and so does an empty `sslmode` or `ssl_mode` in `PAPERLESS_DB_OPTIONS`. With the default mode, the connection could be without encryption.
 - An empty `PAPERLESS_DBPASS` is an empty password.
 - An empty `PAPERLESS_ALLOWED_HOSTS` is an empty list: the server answers only under the name of `PAPERLESS_URL` and under `localhost`, `127.0.0.1` and `[::1]`.
-- These numbers and choices can be empty, and then they are not set: `PAPERLESS_DB_TIMEOUT`, `PAPERLESS_DB_POOLSIZE`, `PAPERLESS_DBSSLMODE`, `PAPERLESS_TOKEN_THROTTLE_RATE`, `PAPERLESS_SEARCH_LANGUAGE`, `DEPAPER_MAX_UPLOAD_SIZE`, `PAPERLESS_WEBSERVER_WORKERS`, `GRANIAN_WORKERS`, `USERMAP_UID`, `USERMAP_GID`, and the JSON text of `PAPERLESS_OCR_USER_ARGS`.
+- These numbers and choices can be empty, and then they are not set: `PAPERLESS_DB_TIMEOUT`, `PAPERLESS_DB_POOLSIZE`, `PAPERLESS_TOKEN_THROTTLE_RATE`, `PAPERLESS_SEARCH_LANGUAGE`, `DEPAPER_MAX_UPLOAD_SIZE`, `PAPERLESS_WEBSERVER_WORKERS`, `GRANIAN_WORKERS`, `USERMAP_UID`, `USERMAP_GID`, and the JSON text of `PAPERLESS_OCR_USER_ARGS`.
 
 The log says at the start which database Depaper uses.
 
@@ -185,13 +187,13 @@ environment:
 
 - The file replaces a value that is set directly. If the two are different, the log has a warning.
 - Depaper removes one newline at the end of the file, because most editors add one. paperless-ngx keeps it.
-- If the file cannot be read, the log names the variable, and the start goes on without it.
+- If the file cannot be read, the start stops, because the default could mean another archive or less protection. An empty variable counts as such a file. The start goes on with a warning if the setting also has a value, if it has no effect in this version, or if it is about the [first administrator](#first-administrator). So you can remove the file with this password after the first start.
 - The log never shows the content.
 - `PAPERLESS_MODEL_FILE` and `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` are settings of their own and do not name a secret file.
 
 In the [container](image.md), a file that the environment names can belong to root and have the mode 0400. A file that `paperless.conf` names is read with the rights of the server, because the server may be able to change `paperless.conf`. If only root can read such a file, the start stops and says so. The way out is to name the file in the environment, or to give the server the right to read it.
 
-paperless-ngx has this rule only in its container and only for the environment. Depaper has it everywhere, so that a service of systemd can use it too, and so that the program does not have to find out whether it runs in a container. Installations that work with paperless-ngx keep working: a variable that it ignored matters only when its file exists.
+paperless-ngx has this rule only in its container and only for the environment. Depaper has it everywhere, so that a service of systemd can use it too, and so that the program does not have to find out whether it runs in a container. An installation can have such a variable in a place where paperless-ngx ignored it. Then Depaper uses the file, or stops and names the variable if there is none.
 
 ## Checks at the start
 

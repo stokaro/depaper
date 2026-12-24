@@ -85,7 +85,6 @@ fn a_certificate_raises_the_encryption_to_what_it_needs() {
     let ca = files.path("ca");
     for (engine, options, expected) in [
         ("postgresql", "", Encryption::Preferred),
-        ("postgresql", "sslmode=", Encryption::Preferred),
         ("postgresql", "sslmode=allow", Encryption::Preferred),
         ("postgresql", "sslmode=disable", Encryption::Off),
         ("postgresql", "sslmode=require", Encryption::Required),
@@ -242,10 +241,35 @@ fn the_older_variables_still_work_and_give_one_warning_each() {
     assert_eq!(warnings, expected);
 }
 
+/// The reference does not start either. With the default, the connection could be
+/// without encryption although somebody wanted to set something.
+#[test]
+fn an_empty_name_or_mode_stops_the_start_with_a_server() {
+    let of_server = |variables: &[(&str, &str)]| {
+        let mut all = vec![("PAPERLESS_DBHOST", "db")];
+        all.extend(variables);
+        load(all.iter().map(|(name, value)| (name.into(), value.into())))
+    };
+    for name in ["PAPERLESS_DBNAME", "PAPERLESS_DBSSLMODE"] {
+        let text = of_server(&[(name, "")]).settings.unwrap_err().to_string();
+        assert!(text.starts_with(&format!("{name} is empty; ")), "{text}");
+        let alone = load([(name.into(), "".into())]);
+        assert!(alone.settings.is_ok(), "SQLite does not need {name}");
+    }
+    let text = of_server(&[(OPTIONS, "sslmode=")]).settings.unwrap_err();
+    let text = text.to_string();
+    assert!(
+        text.starts_with("sslmode in PAPERLESS_DB_OPTIONS is empty; "),
+        "{text}"
+    );
+    // The options win.
+    let both = [("PAPERLESS_DBSSLMODE", ""), (OPTIONS, "sslmode=require")];
+    assert!(of_server(&both).settings.is_ok());
+}
+
 #[test]
 fn an_empty_older_variable_counts_as_not_set() {
     let names = [
-        "PAPERLESS_DBSSLMODE",
         "PAPERLESS_DBSSLROOTCERT",
         "PAPERLESS_DBSSLCERT",
         "PAPERLESS_DBSSLKEY",
