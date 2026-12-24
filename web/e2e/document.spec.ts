@@ -747,9 +747,9 @@ test.describe('an answer that comes when the user is already somewhere else', ()
     await leave(page);
     await typesIn(page, Number(third));
     await release();
-    await isUntouched(page, Number(third));
     // The user has discarded it, but the request was on its way.
     await expect(page.getByText(/^Saved: \W*Saved late/)).toBeVisible();
+    await isUntouched(page, Number(third));
   });
 
   test('with the next document finds no text that was typed on the old page', async ({ page, request }) => {
