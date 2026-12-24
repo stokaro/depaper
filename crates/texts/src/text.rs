@@ -234,6 +234,9 @@ texts! {
     // Tasks.
     "tasks-or-all" => TasksOrAll,
     "tasks-not-unique" => TasksNotUnique,
+    "job-needs-superuser" => JobNeedsSuperuser,
+    "job-not-by-hand" => JobNotByHand,
+    "job-planned" => JobPlanned,
 
     // The search.
     "two-searches" => TwoSearches,

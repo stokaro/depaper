@@ -152,8 +152,7 @@ impl Imports {
     /// belongs to nobody, like those of the schedule.
     pub async fn start_job(&self, actor: &Actor, kind: TaskKind) -> Result<String, Error> {
         if !actor.is_superuser() {
-            let message = "Only a superuser can start this work.";
-            return Err(Error::Forbidden(message.into()));
+            return Err(Error::Forbidden(Text::JobNeedsSuperuser));
         }
         let task = NewTask {
             kind,

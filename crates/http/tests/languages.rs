@@ -177,6 +177,45 @@ async fn the_errors_of_custom_fields_are_in_the_language_of_the_browser() {
     assert_eq!(problems, expected);
 }
 
+#[tokio::test]
+async fn the_errors_of_tasks_are_in_the_language_of_the_browser() {
+    let server = server().await;
+    let admin = server.superuser("anna").await;
+    let run = "/api/tasks/run/";
+    for (task_type, field, problem) in [
+        (
+            "mail_fetch",
+            "error",
+            json!("Diese Aufgabe kann niemand von Hand starten."),
+        ),
+        (
+            "train_classifier",
+            "error",
+            json!("Diese Version von Depaper kann diese Aufgabe noch nicht ausführen."),
+        ),
+        (
+            "nonsense",
+            "task_type",
+            json!(["Das ist keiner der möglichen Werte."]),
+        ),
+    ] {
+        let call = admin.request("POST", run).header(GERMAN.0, GERMAN.1);
+        let answer = call.json(&json!({ "task_type": task_type })).send().await;
+        answer.wrong(&[field]);
+        is_in(&answer, "de");
+        assert_eq!(answer.json[field], problem);
+    }
+    let answer = german(&admin, "GET", "/api/tasks/summary/?days=x").await;
+    answer.wrong(&["days"]);
+    assert_eq!(answer.json["days"], "Das muss eine ganze Zahl sein.");
+
+    let bert = server.user("bert", &["view_paperlesstask"]).await;
+    let answer = german(&bert, "POST", run).await;
+    answer.refused(403);
+    let problem = "Nur ein Superuser kann diese Aufgabe starten.";
+    assert_eq!(answer.json["detail"], problem);
+}
+
 /// The key `error` has one text and no list.
 #[tokio::test]
 async fn a_list_in_a_sentence_has_its_words_in_one_language() {

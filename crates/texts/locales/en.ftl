@@ -366,6 +366,10 @@ disk-full-for-change = The server has no space left for this change.
 # `tasks` and `all` are names of fields.
 tasks-or-all = Send either `tasks` with a list of numbers, or `all` with true.
 tasks-not-unique = A number in this list is there twice, or you see no task with it.
+# Work in the background that a person starts, for example the check of all files.
+job-needs-superuser = Only a superuser can start this work.
+job-not-by-hand = Nobody can start this work by hand.
+job-planned = This version of Depaper cannot do this work yet.
 
 ## The search
 

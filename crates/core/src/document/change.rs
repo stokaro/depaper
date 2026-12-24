@@ -309,7 +309,7 @@ async fn problems(
     if let Some(number) = number.filter(|number| Some(*number) != old.archive_serial_number)
         && let Some(problem) = problem_of_number(connection, actor, number).await?
     {
-        problems.add("archive_serial_number", problem);
+        problems.add("archive_serial_number", problem.into());
     }
     Ok(problems)
 }

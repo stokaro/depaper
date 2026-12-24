@@ -288,6 +288,9 @@ disk-full-for-change = Der Server hat keinen Platz mehr für diese Änderung.
 
 tasks-or-all = Senden Sie entweder `tasks` mit einer Liste von Zahlen oder `all` mit true.
 tasks-not-unique = Eine Zahl in dieser Liste kommt zweimal vor, oder Sie sehen keine Aufgabe mit ihr.
+job-needs-superuser = Nur ein Superuser kann diese Aufgabe starten.
+job-not-by-hand = Diese Aufgabe kann niemand von Hand starten.
+job-planned = Diese Version von Depaper kann diese Aufgabe noch nicht ausführen.
 
 ## The search
 
