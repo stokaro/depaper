@@ -137,7 +137,9 @@ jobs:
     # Builds and tests the image. No job publishes it, see #63.
     name: image (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # The limit is for a build without a cache, which can take 75 minutes on amd64.
+    # With one, the job needs much less.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
