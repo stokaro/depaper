@@ -13,7 +13,7 @@ Approval: the owner decided on 2026-12-24 that the ArtCraft libraries take the p
 | Word and OpenDocument texts, RTF | WordCraft | use now |
 | Excel and OpenDocument tables | GridCraft, with an own page output | use now |
 | PowerPoint | DeckCraft | use now |
-| OpenDocument presentations and drawings | nothing is good enough | refused until [the reader exists](#what-is-missing) |
+| OpenDocument presentations and drawings | nothing is good enough | refused until a reader exists ([#299](https://github.com/stokaro/depaper/issues/299), [#300](https://github.com/stokaro/depaper/issues/300)) |
 
 The import still refuses all office files. The conversion works behind the boundary, and #116 connects it to the import type by type.
 
@@ -64,7 +64,26 @@ The public test files of [Apache POI](https://github.com/apache/poi) (Apache-2.0
 
 No file crashed the converter. Most refused files are damaged on purpose, or older than Word 97 and Excel 97. `strace` showed no start of another program, no connection to a network and no file other than fonts and the file itself.
 
-LibreOffice made PDFs of the same files. At least 99% of its words are in the PDF of Depaper for 93 of 99 `docx`, 114 of 131 `doc`, 47 of 65 `pptx` and 84 of 103 `ppt` files. Most of the others have charts and tables that DeckCraft draws as pictures, or deleted text of tracked changes that LibreOffice shows. The real losses are in the issues below.
+LibreOffice made PDFs of the same files. At least 99% of its words are in the PDF of Depaper for 93 of 99 `docx`, 114 of 131 `doc`, 47 of 65 `pptx` and 84 of 103 `ppt` files. Most of the others have charts and tables that DeckCraft draws as pictures, or deleted text of tracked changes that LibreOffice shows. The real losses are in [the issues](#what-is-missing).
+
+For tables, the PDF has at least 99% of the words of 197 of 247 `xlsx` and 189 of 305 `xls` files. The largest losses are pages after the limit of 2,000, which the report names, and header, footer, comments and charts of `xls` files. Many small ones are words that the edge of a cell cuts at another letter than in LibreOffice.
+
+### What is missing
+
+The issues are in the order of their use:
+
+| Issue | Types | Where the change belongs |
+| --- | --- | --- |
+| [#116](https://github.com/stokaro/depaper/issues/116) | connects the import, first with `docx`, `odt`, `pptx` and `ppsx` | Depaper |
+| [#295](https://github.com/stokaro/depaper/issues/295) comments, dates and notes | `doc`, `ppt`, notes of all slides | WordCraft, DeckCraft |
+| [#297](https://github.com/stokaro/depaper/issues/297) dates, headers, comments, charts | `xlsx`, `xls` | GridCraft |
+| [#296](https://github.com/stokaro/depaper/issues/296) pictures, lists, metadata | `rtf` | craft-libs, WordCraft |
+| [#298](https://github.com/stokaro/depaper/issues/298) formats and widths | `ods` | GridCraft |
+| [#299](https://github.com/stokaro/depaper/issues/299) a reader | `odp` | DeckCraft |
+| [#300](https://github.com/stokaro/depaper/issues/300) a reader | `odg` | DeckCraft |
+| [#301](https://github.com/stokaro/depaper/issues/301) each shared crate once | all | Depaper, and a wish to ArtCraft |
+
+Nobody has asked the ArtCraft project yet. Each contribution needs a yes of the owner first.
 
 ## The measure
 
@@ -109,7 +128,37 @@ There are none. `[patch]` in [`Cargo.toml`](../../Cargo.toml) replaces three cra
 
 ## Following the source
 
-The crates of ArtCraft are not on crates.io and have no releases. `Cargo.toml` names one commit of each repository, and `deny.toml` allows these four sources and no other. An update is a pull request that changes the commits and repeats the measurements. If the project stops, the commits stay usable, and Depaper can keep a copy: the licenses allow it.
+The three programs have releases about every two weeks, but their crates are not on crates.io, and craft-libs has no releases. `Cargo.toml` names one commit of each repository, and `deny.toml` allows these four sources and no other. The commits are from the main branches of 2026-12-23 and 2026-12-24.
 
-WordCraft, GridCraft and DeckCraft each name another commit of craft-libs, so about 30 crates are in the program two or three times.
+- An update is a pull request that changes the commits and repeats the measurements. It takes the commit of a release if there is no reason for a newer one.
+- `cargo deny check` reports known security problems of the packages below them.
+- If the project stops, the commits stay usable, and Depaper can keep a copy: the licenses allow it. A copy of a repository needs a yes of the owner first.
+
+WordCraft, GridCraft and DeckCraft each name another commit of craft-libs, so about 30 crates are in the program two or three times ([#301](https://github.com/stokaro/depaper/issues/301)).
+
+## Size, build and image
+
+| | Before | With the converter |
+| --- | --- | --- |
+| `depaper-processing`, amd64, not stripped | 17.6 MB | 95.6 MB: 51 MB machine code, 11 MB fixed data, 7 MB fonts, and symbols |
+| the same on Alpine Linux (musl), arm64 | not measured | 85.8 MB |
+| packages in `Cargo.lock` | 571 | 725 |
+
+Removing the symbols and optimizing across crates (`lto = "thin"`) makes the program on Alpine Linux 64.6 MB, and the build takes 27 minutes in place of 10. Depaper does not do that now. [#301](https://github.com/stokaro/depaper/issues/301) looks for a way that costs less.
+
+- The build on Alpine Linux needs no other C library and no fontconfig. The three invented files were converted there with an empty environment, with all words and all fonts.
+- The libraries look for fonts in `/usr/share/fonts`, `/usr/local/share/fonts` and the font folders of the user. The image has Liberation and Droid Sans Fallback in `/usr/local/share/fonts`, and nothing else is needed.
+- The first build takes 10 minutes longer on 3 processors.
+
+## Licenses
+
+All crates are under "MIT or Apache-2.0" or another license that `deny.toml` had before. New:
+
+| Part | License | Duty |
+| --- | --- | --- |
+| `jpeg-encoder` | (MIT or Apache-2.0) and IJG | This software is based in part on the work of the Independent JPEG Group. This sentence must stay in the documentation. |
+| Source Sans 3, Inter, Source Serif 4, JetBrains Mono, built in by WordCraft | OFL-1.1 | The license text goes with the program. The fonts are not sold alone. |
+| Liberation Serif, built in by `crates/last-font` | OFL-1.1 | the same, and Depaper has the text already |
+
+There is no font under the Ubuntu license, and no code under a copyleft license. `cargo xtask licenses` collects the texts for the image. It now also reads the fonts of ArtCraft, and it has the texts of two projects that leave them out of their packages.
 

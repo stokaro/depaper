@@ -95,6 +95,9 @@ pub(crate) struct File {
     /// More entries of the catalog, and the object of each.
     entries: Vec<(&'static [u8], Ref)>,
     is_tagged: bool,
+    /// Some programs write the direction of the lines also into the table with
+    /// the letters of a font.
+    pub names_direction: bool,
     language: Option<&'static str>,
     pub information: Option<Information>,
 }
@@ -130,6 +133,7 @@ impl File {
             reserved: VecDeque::new(),
             entries: Vec::new(),
             is_tagged: false,
+            names_direction: false,
             language: None,
             information: None,
         }
@@ -656,10 +660,11 @@ impl File {
         for (code, (letter, _)) in (0_u16..).zip(&embedded.letters).skip(1) {
             map.pair(code, *letter);
         }
-        // Some programs name the direction of the lines also here.
-        self.pdf
-            .cmap(to_unicode, &map.finish())
-            .writing_mode(WMode::Horizontal);
+        let map = map.finish();
+        let mut map = self.pdf.cmap(to_unicode, &map);
+        if self.names_direction {
+            map.writing_mode(WMode::Horizontal);
+        }
     }
 }
 

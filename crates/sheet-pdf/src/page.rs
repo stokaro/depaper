@@ -55,6 +55,10 @@ pub(crate) struct Images {
 }
 
 impl Images {
+    #[expect(
+        clippy::mutable_key_type,
+        reason = "krilla compares pictures by a checksum that never changes"
+    )]
     pub fn new(room: u64) -> Arc<Mutex<Self>> {
         let known = HashSet::new();
         Arc::new(Mutex::new(Self { known, room }))

@@ -228,6 +228,7 @@ fn letter(language: Language) -> Sheet {
 fn text() -> (Vec<Page>, Vec<u8>) {
     let sheets = [letter(Eng), letter(Deu)];
     let mut file = File::new("Inspection report");
+    file.names_direction = true;
     file.linked_page(&sheets[0], "Inspection");
     file.text_page(&sheets[1], Style::Embedded);
     let pages = vec![
