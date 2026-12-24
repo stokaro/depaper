@@ -442,12 +442,15 @@ pub fn plain(text: &str) -> String {
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
+    use std::io::Write;
+
     use super::*;
 
     fn start(line: &str, leads_group: bool) -> Running {
         let mut command = Command::new("sh");
         command
             .args(["-c", line])
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         if leads_group {
@@ -507,34 +510,88 @@ mod tests {
         }
     }
 
-    /// In the second and the last line, the shell itself only waits.
+    /// Waits until the process has written an empty line.
+    fn wait_for_line(running: &mut Running) {
+        let output = running.child.stdout.as_mut().unwrap();
+        output.read_exact(&mut [0]).unwrap();
+    }
+
+    /// Lets the process go on to its next step, and waits until it is there.
+    fn next_step(running: &mut Running) {
+        let input = running.child.stdin.as_mut().unwrap();
+        input.write_all(b"\n").unwrap();
+        wait_for_line(running);
+    }
+
+    /// Says after a number of looks whether the process is idle. Each look
+    /// counts, because enough time is between them. So the result does not
+    /// depend on how much time a busy machine gives to the process.
+    fn is_idle_after(looks: u32, watch: &mut Watch, running: &Running) -> bool {
+        for _ in 0..looks {
+            std::thread::sleep(BETWEEN_LOOKS);
+            watch.look(running);
+        }
+        watch.result(running).unwrap().was_idle
+    }
+
+    /// A process on a busy machine can need a while until it waits. The limit
+    /// is only there so that a failure has an end.
+    fn becomes_idle(watch: &mut Watch, running: &Running) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(60) {
+            if is_idle_after(1, watch, running) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Each process writes a line as soon as it does what the test looks for.
     #[test]
     fn a_process_that_hangs_is_told_apart_from_a_busy_one() {
         for (line, leads_group, is_idle) in [
-            ("exec sleep 5", true, true),
-            ("sleep 5 & wait", true, true),
-            ("while :; do :; done", true, false),
-            ("(while :; do :; done) & wait", true, false),
+            ("echo; exec sleep 600", true, true),
+            // Here and in the fourth line, the shell itself only waits.
+            ("sleep 600 & echo; wait", true, true),
+            ("echo; while :; do :; done", true, false),
+            ("(while :; do :; done) & echo; wait", true, false),
             // A program in the group of the process that started it.
-            ("exec sleep 5", false, true),
-            ("while :; do :; done", false, false),
-            // It worked until a moment ago.
-            (
-                "timeout 1.4 sh -c 'while :; do :; done'; sleep 5",
-                true,
-                false,
-            ),
+            ("echo; exec sleep 600", false, true),
+            ("echo; while :; do :; done", false, false),
         ] {
-            let running = start(line, leads_group);
+            let start_time = Instant::now();
+            let mut running = start(line, leads_group);
+            wait_for_line(&mut running);
             let mut watch = Watch::default();
-            let end = Instant::now() + Duration::from_millis(1500);
-            while Instant::now() < end {
-                watch.look(&running);
-                std::thread::sleep(Duration::from_millis(20));
+            if is_idle {
+                assert!(becomes_idle(&mut watch, &running), "{line}, {leads_group}");
+            } else {
+                let was_idle = is_idle_after(IDLE_LOOKS * 2, &mut watch, &running);
+                assert!(!was_idle, "{line}, {leads_group}");
             }
-            let work = watch.result(&running).expect(line);
-            assert_eq!(work.was_idle, is_idle, "{line}, {leads_group}");
-            assert!(work.seconds <= 1, "{line}, {leads_group}");
+            let seconds = watch.result(&running).unwrap().seconds;
+            let most = if is_idle {
+                0
+            } else {
+                start_time.elapsed().as_secs() + 1
+            };
+            assert!(seconds <= most, "{line}, {leads_group}: {seconds} seconds");
         }
+    }
+
+    /// The program that a child process waits for can stop just before the time
+    /// is over. The input decides when the process works, and not a clock.
+    #[test]
+    fn a_process_that_has_just_stopped_working_is_not_idle() {
+        let line = "read -r _; (while :; do :; done) & echo; \
+                    read -r _; kill $!; wait $!; echo; read -r _";
+        let mut running = start(line, true);
+        let mut watch = Watch::default();
+        assert!(becomes_idle(&mut watch, &running), "before its work");
+        next_step(&mut running);
+        assert!(!is_idle_after(1, &mut watch, &running), "at its work");
+        next_step(&mut running);
+        assert!(!is_idle_after(3, &mut watch, &running), "after its work");
+        assert!(becomes_idle(&mut watch, &running), "long after its work");
     }
 }
