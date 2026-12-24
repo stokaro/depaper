@@ -62,7 +62,7 @@ impl Call {
     }
 }
 
-fn local_time(time: i64, zone: &TimeZone) -> String {
+pub(crate) fn local_time(time: i64, zone: &TimeZone) -> String {
     let time = Timestamp::from_microsecond(time).unwrap_or_default();
     let offset = zone.to_offset(time);
     // Clients read six digits, or none for a full second.
