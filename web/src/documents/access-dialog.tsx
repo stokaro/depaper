@@ -7,7 +7,7 @@ import { ActionButton } from '../parts/button.tsx';
 import type { Typed } from '../parts/choice-fields.tsx';
 import { Message } from '../parts/message.tsx';
 import { usePeople } from '../parts/people.ts';
-import { readSharing, type Sharing, type SharingTyped, writeSharing } from '../parts/sharing.ts';
+import { isGivenAway, readSharing, type Sharing, type SharingTyped, writeSharing } from '../parts/sharing.ts';
 import { SharingDialog } from '../parts/sharing-dialog.tsx';
 import { useLanguage } from '../text/language.tsx';
 import {
@@ -23,6 +23,7 @@ import {
   shown,
   Unanswered,
 } from './draft.ts';
+import type { DocumentFormState } from './use-document-form.ts';
 
 /** So often a save begins again because somebody else was faster. */
 const mostTries = 5;
@@ -35,8 +36,18 @@ export interface AccessDialogProps {
   title: string;
   isOpen: boolean;
   onClose: () => void;
-  /** The user has given the own access away. */
+  /** The entries of the page. Nobody can save them anymore when the own access goes away. */
+  entries: Pick<DocumentFormState, 'isChanged' | 'canSave' | 'isSaving' | 'hasFailed' | 'save' | 'discard'>;
+  /** The user has given the own access away. The page has no entries then, or the user gives them up. */
   onNoAccess: () => void;
+}
+
+interface Saving {
+  draft: Draft<Sharing>;
+  /** The changes of a save before, if the server did not answer to it. */
+  lost: Draft<Sharing> | undefined;
+  /** The user gives the entries of the page up. */
+  losesEntries: boolean;
 }
 
 /** Without `full_perms`, the server does not say who has access. */
@@ -44,7 +55,14 @@ const readAccess = async (id: number) =>
   body(await api.GET('/api/documents/{id}/', { params: { path: { id }, query: { full_perms: true } } }));
 
 /** The owner of a document and its shared access. */
-export function AccessDialog({ document: { id }, title, isOpen, onClose, onNoAccess }: AccessDialogProps) {
+export function AccessDialog({
+  document: { id },
+  title,
+  isOpen,
+  onClose,
+  entries,
+  onNoAccess,
+}: AccessDialogProps) {
   const { text } = useLanguage();
   const queries = useQueryClient();
   const people = usePeople(isOpen);
@@ -57,6 +75,7 @@ export function AccessDialog({ document: { id }, title, isOpen, onClose, onNoAcc
   const close = () => {
     setDraft(undefined);
     setTyped({});
+    setAsks(false);
     save.reset();
     onClose();
   };
@@ -71,8 +90,8 @@ export function AccessDialog({ document: { id }, title, isOpen, onClose, onNoAcc
   if (isOpen && !draft && access.data && !access.isFetching) setDraft(newDraft(readSharing(access.data)));
 
   const save = useMutation({
-    mutationFn: async ({ entries, lost }: { entries: Draft<Sharing>; lost: Draft<Sharing> | undefined }) => {
-      let latest = entries;
+    mutationFn: async ({ draft, lost }: Saving) => {
+      let latest = draft;
       for (let tries = 1; ; tries += 1) {
         const now = await readAccess(id);
         latest = refreshAfter(latest, readSharing(now), lost);
@@ -98,16 +117,20 @@ export function AccessDialog({ document: { id }, title, isOpen, onClose, onNoAcc
         }
       }
     },
-    onSuccess: async ({ answer, sharing, sent }) => {
+    onSuccess: async ({ answer, sharing, sent }, { losesEntries }) => {
       queries.invalidateQueries({ queryKey: ['documents'] });
       const { queryKey } = documentQuery(id);
       if (answer && !isStillSeen(answer)) {
-        // The way back asks the server again.
-        queries.invalidateQueries({ queryKey, refetchType: 'none' });
+        // The way back asks the server again. A page with entries that the user did not give up asks now, and
+        // stays.
+        const isEnd = losesEntries || !entries.isChanged;
+        queries.invalidateQueries({ queryKey, refetchType: isEnd ? 'none' : 'active' });
         notify({ kind: 'good', text: text('saved-no-access') });
         close();
-        return onNoAccess();
+        return isEnd ? onNoAccess() : undefined;
       }
+      // The entries stand on the page, but nobody could save them.
+      if (losesEntries && answer?.user_access?.change === false) entries.discard();
       if (answer) {
         await queries.cancelQueries({ queryKey });
         queries.setQueryData(queryKey, answer);
@@ -129,6 +152,22 @@ export function AccessDialog({ document: { id }, title, isOpen, onClose, onNoAcc
     return people.users?.get(foreign)?.name ?? text('private');
   };
   const reasons = error instanceof RequestError ? error.reasons : {};
+  /** After this change, perhaps nobody can save the entries of the page. So the user decides first. */
+  const isRisk =
+    !!draft && entries.isChanged && isGivenAway(draft.stored.owner, shown(draft).owner, people.myself.id);
+  const [asks, setAsks] = useState(false);
+  const isStuck = !entries.isSaving && (entries.hasFailed || !entries.canSave);
+  const asked = asks && isRisk && !isOpenEntry && !save.isPending && (isStuck ? 'stuck' : 'first');
+  // On a phone, the question is below the part of the dialog that the user sees.
+  const question = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asked) question.current?.scrollIntoView({ block: 'nearest' });
+  }, [asked]);
+  const send = (losesEntries: boolean) => {
+    const lost = error instanceof Unanswered ? error.sent : undefined;
+    const { current: draft } = current;
+    if (draft) save.mutate({ draft, lost, losesEntries });
+  };
   return (
     <SharingDialog
       target={{ name: title }}
@@ -136,10 +175,10 @@ export function AccessDialog({ document: { id }, title, isOpen, onClose, onNoAcc
       onClose={close}
       onSave={() => {
         setTried(isOpenEntry);
-        const lost = error instanceof Unanswered ? error.sent : undefined;
-        if (draft && !isOpenEntry) save.mutate({ entries: draft, lost });
+        setAsks(isRisk);
+        if (!isOpenEntry && !isRisk) send(false);
       }}
-      isSaving={save.isPending}
+      isSaving={save.isPending || entries.isSaving}
       error={
         error instanceof Stop || error instanceof Unanswered
           ? undefined
@@ -159,6 +198,28 @@ export function AccessDialog({ document: { id }, title, isOpen, onClose, onNoAcc
       }
     >
       {hasTried && isOpenEntry && <Message kind="alarm">{text('access-incomplete')}</Message>}
+      {asked && (
+        <div ref={question}>
+          <Message
+            kind="alarm"
+            actions={
+              <>
+                {entries.canSave && (
+                  <ActionButton isDisabled={entries.isSaving} onPress={() => entries.save(() => send(false))}>
+                    {text('access-save-entries')}
+                  </ActionButton>
+                )}
+                <ActionButton isDisabled={entries.isSaving} onPress={() => send(true)}>
+                  {text('access-lose-entries')}
+                </ActionButton>
+              </>
+            }
+          >
+            <p>{text('access-entries')}</p>
+            {asked === 'stuck' && <p>{text('access-entries-stay')}</p>}
+          </Message>
+        </div>
+      )}
       {error instanceof Unanswered && <Message kind="alarm">{text('save-unanswered')}</Message>}
       {draft && foreign !== undefined && (
         <Message

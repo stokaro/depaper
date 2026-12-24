@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noSharing, readSharing, writeSharing } from './sharing.ts';
+import { isGivenAway, noSharing, readSharing, writeSharing } from './sharing.ts';
 
 describe('the shared access', () => {
   it('has a field for each list', () => {
@@ -23,5 +23,18 @@ describe('the shared access', () => {
       owner: 2,
       set_permissions: { view: { groups: [1] }, change: { users: [3], groups: [4] } },
     });
+  });
+
+  it('can end for a user who gives an own object or a free one to somebody else', () => {
+    const [me, ben, eve] = [1, 2, 3];
+    expect(isGivenAway(me, ben, me)).toBe(true);
+    expect(isGivenAway(null, ben, me)).toBe(true);
+    // Without an owner, everybody has access.
+    expect(isGivenAway(me, null, me)).toBe(false);
+    expect(isGivenAway(null, me, me)).toBe(false);
+    expect(isGivenAway(me, me, me)).toBe(false);
+    // Many objects have no common owner. An administrator changes the owner of somebody else.
+    expect(isGivenAway(undefined, ben, me)).toBe(false);
+    expect(isGivenAway(ben, eve, me)).toBe(false);
   });
 });

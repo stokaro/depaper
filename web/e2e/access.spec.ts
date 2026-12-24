@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { asUser, expect, ownDocument, requestsOf, sentChanges, test } from './test.ts';
+import { asUser, comeBack, expect, ownDocument, requestsOf, sentChanges, test } from './test.ts';
 
 const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
 const button = (page: Page) => page.getByRole('button', { name: 'Owner and access' });
@@ -10,7 +10,7 @@ const part = (page: Page, name: 'see' | 'change') =>
 const chosen = (page: Page, way: 'see' | 'change', name: 'Users' | 'Groups') =>
   part(page, way).getByRole('grid', { name }).getByRole('row');
 const owner = (page: Page) => dialog(page).getByRole('combobox', { name: 'Owner' });
-const save = (page: Page) => dialog(page).getByRole('button', { name: 'Save' });
+const save = (page: Page) => dialog(page).getByRole('button', { name: 'Save', exact: true });
 const isSaved = (page: Page) => expect(page.getByText(/^Access saved: /)).toBeVisible();
 
 const change = async (request: APIRequestContext, id: number, data: object) =>
@@ -286,6 +286,133 @@ test.describe('the owner and the access of a document', () => {
     expect(old).toMatch(/^Delivery note/);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+  });
+});
+
+test.describe('entries of the page', () => {
+  const question = (page: Page) =>
+    dialog(page).getByRole('alert').filter({ hasText: 'other entries that are not saved' });
+  const answer = (page: Page, name: string) => question(page).getByRole('button', { name });
+  const isGone = (page: Page) => page.getByText('Saved. You cannot see this document anymore.');
+  test.use({ expectedMessages: [/404/] });
+  const choose = async (page: Page, name: string) => {
+    await owner(page).fill(name);
+    await page.keyboard.press('Enter');
+  };
+  /** An own document with a new title that is not saved, and the dialog over it. */
+  const begin = async (page: Page, request: APIRequestContext, id: number, sharing = {}) => {
+    await change(request, id, { owner: 1, ...sharing });
+    await asUser(page, { permissions: [...lists, ...everything] });
+    const changes = sentChanges(page);
+    await page.goto(`documents/${id}/details`);
+    await title(page).fill('Typed before');
+    await button(page).click();
+    await choose(page, 'bert');
+    return changes;
+  };
+
+  test('are saved first when the document goes to somebody else', async ({ page, request }) => {
+    const id = ownDocument(259);
+    const changes = await begin(page, request, id);
+    await expect(question(page)).toHaveCount(0);
+    await save(page).click();
+    await expect(question(page)).toBeVisible();
+    // The access stays with this owner, so there is nothing to ask.
+    await choose(page, 'Anna');
+    await expect(question(page)).toHaveCount(0);
+    await choose(page, 'bert');
+    await save(page).click();
+    expect(changes).toEqual([]);
+    await answer(page, 'Save the entries first').click();
+    await expect(isGone(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/documents$/);
+    expect(changes).toEqual([{ title: 'Typed before' }, { owner: 2 }]);
+    expect(await stored(request, id)).toMatchObject({ title: 'Typed before', owner: 2 });
+  });
+
+  test('go away only when the user says so', async ({ page, request }) => {
+    const id = ownDocument(260);
+    const changes = await begin(page, request, id);
+    // The field is at the top of the dialog, and the question at the end.
+    await page.setViewportSize({ width: 390, height: 600 });
+    await owner(page).press('Enter');
+    await expect(answer(page, 'Go on and lose the entries')).toBeInViewport({ ratio: 1 });
+    await answer(page, 'Go on and lose the entries').click();
+    await expect(isGone(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/documents$/);
+    expect(changes).toEqual([{ owner: 2 }]);
+  });
+
+  test('go away too when the user can only read the document after that', async ({ page, request }) => {
+    const id = ownDocument(261);
+    const view = { users: [1], groups: [] };
+    await begin(page, request, id, { title: 'Stored', set_permissions: { view } });
+    await save(page).click();
+    await answer(page, 'Go on and lose the entries').click();
+    await isSaved(page);
+    await expect(page.getByText('You can read this document, but not change it.')).toBeVisible();
+    await expect(title(page)).toHaveValue('Stored');
+    // Nothing is left to ask about.
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    await expect(page).toHaveURL(/\/documents$/);
+  });
+
+  test('that cannot be saved hold the document back', async ({ page, request }) => {
+    const id = ownDocument(262);
+    const changes = await begin(page, request, id);
+    await save(page).click();
+    await change(request, id, { title: 'Of somebody else' });
+    await answer(page, 'Save the entries first').press('Enter');
+    await expect(question(page)).toContainText('The page cannot save all of them at the moment.');
+    await expect(answer(page, 'Go on and lose the entries')).toBeInViewport({ ratio: 1 });
+    expect(changes).toEqual([]);
+    expect((await stored(request, id)).owner).toBe(1);
+    // The keyboard is still in the dialog.
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(
+      page.getByRole('alert').filter({ hasText: /Decide first what to keep: \W*Title/ }),
+    ).toBeVisible();
+    await expect(title(page)).toHaveValue('Typed before');
+  });
+
+  test('stay when somebody else takes the access away', async ({ page, request }) => {
+    const id = ownDocument(263);
+    await change(request, id, { owner: 1 });
+    await asUser(page, { permissions: [...lists, ...everything] });
+    await page.goto(`documents/${id}/details`);
+    await title(page).fill('Typed before');
+    await change(request, id, { owner: 2 });
+    await comeBack(page);
+    await expect(page.getByText(/Your entries are still on this page/)).toBeVisible();
+    await expect(title(page)).toHaveValue('Typed before');
+    await page.getByRole('link', { name: 'Content', exact: true }).click();
+    await page.getByRole('link', { name: 'Details', exact: true }).click();
+    await expect(title(page)).toHaveValue('Typed before');
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Leave without saving?' })).toBeVisible();
+  });
+
+  test('are named in the question before the document goes to the trash', async ({ page, request }) => {
+    const id = ownDocument(264);
+    await change(request, id, { title: 'Stored' });
+    await page.goto(`documents/${id}/details`);
+    const trash = page.getByRole('button', { name: 'Delete this document' });
+    const asked = page.getByRole('alertdialog', { name: 'Delete this document?' });
+    const words = asked.getByText('The entries on this page that are not saved get lost.');
+    await trash.click();
+    await expect(asked).toBeVisible();
+    await expect(words).toHaveCount(0);
+    await asked.getByRole('button', { name: 'Cancel' }).click();
+    await title(page).fill('Typed before');
+    await trash.click();
+    await expect(words).toBeVisible();
+    await asked.getByRole('button', { name: 'Cancel' }).click();
+    await expect(title(page)).toHaveValue('Typed before');
+    await trash.click();
+    await asked.getByRole('button', { name: 'Move to the trash' }).click();
+    await expect(page.getByText(/^In the trash: \W*Stored/)).toBeVisible();
+    await expect(page).toHaveURL(/\/documents$/);
   });
 });
 

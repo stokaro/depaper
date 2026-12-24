@@ -42,7 +42,7 @@ import {
   Unanswered,
 } from './draft.ts';
 import type { Names } from './names.ts';
-import { compareTags, differences, keepNew, newBelowRemoved, removeNew } from './tag-changes.ts';
+import { compareTags, differences, keepLeft, leftBelowRemoved, removeLeft } from './tag-changes.ts';
 import { tagWords } from './tag-words.ts';
 import type { CustomFields } from './use-custom-fields.ts';
 
@@ -135,14 +135,14 @@ function requestOf(now: Document, edits: Partial<Fields>, known: Names['tag']) {
   };
 }
 
-/** The new tags that the server would remove without a word, because they belong to one that the user has removed. */
-const newTagsOf = (draft: Draft<Fields>, tags: Names['tag']) =>
-  tags ? newBelowRemoved(draft.stored.tags, shown(draft).tags, tags) : undefined;
+/** The tags that the server would remove without a word, because they belong to one that the user has removed. */
+const leftTagsOf = (draft: Draft<Fields>, tags: Names['tag']) =>
+  tags ? leftBelowRemoved(draft.stored.tags, shown(draft).tags, tags) : undefined;
 
 /** The fields that wait for a decision of the user. */
 const undecided = (draft: Draft<Fields>, tags: Names['tag']): (keyof Fields)[] => [
   ...conflicts(draft),
-  ...(newTagsOf(draft, tags) ? (['tags'] as const) : []),
+  ...(leftTagsOf(draft, tags) ? (['tags'] as const) : []),
 ];
 
 /** The changed custom fields that do not exist anymore, so that nobody can save them. */
@@ -280,23 +280,28 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     },
     onSuccess: async ({ answer, sent, known, tagChanges }, { then }) => {
       queries.invalidateQueries({ queryKey: ['documents'] });
-      if (!isStillSeen(answer)) {
-        // The way back asks the server again.
-        queries.invalidateQueries({ queryKey, refetchType: 'none' });
+      setLost(undefined);
+      const { draft: entries, typed: names } = current.current;
+      const isSeen = isStillSeen(answer);
+      // The page gets the answer a moment later. Until then, the entries are newer than its document.
+      const next = refresh(entries, isSeen ? fieldsOf(answer) : { ...entries.stored, ...sent }, sent);
+      // What the user has typed in the meantime was not in this save.
+      const hasMore = isChanged(next) || Object.keys(names).length > 0;
+      setDraft(next);
+      if (!isSeen) {
         notify({ kind: 'good', text: text('saved-no-access') });
-        if (!isHere()) return;
+        const isEnd = isHere() && !hasMore;
+        // The way back asks the server again. A page with entries that were not in this save asks now, and stays.
+        queries.invalidateQueries({ queryKey, refetchType: isEnd ? 'none' : 'active' });
+        if (!isEnd) return;
         forget();
         return onNoAccess();
       }
-      setLost(undefined);
-      // The page gets the answer a moment later. Until then, the entries are newer than its document.
-      const next = refresh(current.current.draft, fieldsOf(answer), sent);
-      setDraft(next);
       // An answer that is still on its way can be older than this one.
       await queries.cancelQueries({ queryKey });
       queries.setQueryData(queryKey, answer);
       // What the user has typed in the meantime is still here, so the page stays.
-      const isEnd = !!then && !isChanged(next) && Object.keys(current.current.typed).length === 0;
+      const isEnd = !!then && !hasMore;
       // The page itself says it, but not to a user who has left it.
       if (isHere() && !isEnd) return;
       const title = answer.title || text('untitled', { id: String(id) });
@@ -322,7 +327,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     enter(() => setTyped(({ [name]: _before, ...others }) => (next ? { ...others, [name]: next } : others)));
   const open = openFields(draft, typed).filter((name) => !deleted.some((gone) => gone === name));
   const waiting = undecided(possible, tags);
-  const newTags = newTagsOf(draft, tags);
+  const leftTags = leftTagsOf(draft, tags);
   const changeTags = (next: (chosen: number[]) => number[]) =>
     setDraft((present) => edit(present, 'tags', next(shown(present).tags)));
   const stop = error instanceof Stop ? error.reason : undefined;
@@ -332,12 +337,12 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     values: shown(draft),
     stored: draft.stored,
     conflicts: waiting,
-    /** Tags that somebody else has added below a tag that the user has removed, and the two ways out. */
-    newTags: newTags &&
+    /** Tags that are left below a tag that the user has removed, and the two ways out. */
+    leftTags: leftTags &&
       tags && {
-        ...newTags,
-        keep: () => changeTags((chosen) => keepNew(chosen, newTags, tags)),
-        remove: () => changeTags((chosen) => removeNew(chosen, newTags, tags)),
+        ...leftTags,
+        keep: () => changeTags((chosen) => keepLeft(chosen, leftTags, tags)),
+        remove: () => changeTags((chosen) => removeLeft(chosen, leftTags, tags)),
       },
     /** What the server did to the tags with the last save, beyond what the user wanted. */
     tagChanges: save.data?.tagChanges ?? [],
@@ -353,6 +358,8 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     isSaved: (save.isSuccess || (isUnanswered && !lost)) && !canSave,
     /** The server did not answer to the last save, and it does not have the changes until now. */
     isUnanswered: isUnanswered && !!lost,
+    /** The last save has not sent everything, or nobody knows. The page says why. */
+    hasFailed: save.isError && hasChanges,
     /** The reasons of the server, by the names of the fields. */
     reasons: error instanceof RequestError ? error.reasons : {},
     error: stop || isUnanswered ? undefined : error,
@@ -374,7 +381,10 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     sought,
     seek,
     onFound: () => setSought(undefined),
-    /** For a page that leaves although there are entries, because the document is gone. */
+    /**
+     * For a page that leaves by itself. Without a save that had all entries, it needs a clear yes of the user
+     * first.
+     */
     forget,
     isHere,
     save: (then?: AfterSave) => {

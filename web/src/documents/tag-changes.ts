@@ -60,30 +60,42 @@ export function compareTags(
   return changes;
 }
 
-/** Tags that came to the document below a tag that the user has removed. The server would remove them too. */
-export interface NewBelow {
+/** Tags that are still chosen below a tag that the user has removed. The server would remove them too. */
+export interface LeftBelow {
   tags: number[];
   /** The removed ones above them. */
   parents: number[];
+  /** All removed tags that must come back with them. */
+  needed: number[];
+  /** Somebody else has added them. Otherwise it is not known. */
+  areNew: boolean;
 }
 
-/** Finds them in a form. The user alone cannot get there, because a tag goes away with all below it. */
-export function newBelowRemoved(
+/**
+ * Finds them in a form. A tag with a name goes away with all below it, so what is left there is new. Tags that
+ * the user may not see go away alone, because the page cannot know what lies below them.
+ */
+export function leftBelowRemoved(
   stored: readonly number[],
   shown: readonly number[],
   tags: Known<InTree>,
-): NewBelow | undefined {
+): LeftBelow | undefined {
   const removed = stored.filter((id) => !shown.includes(id));
   const below = (id: number) => removed.filter((parent) => isBelow(id, parent, tags));
   const found = stored.filter((id) => shown.includes(id) && below(id).length > 0);
   if (!found.length) return undefined;
-  return { tags: found, parents: removed.filter((parent) => found.some((id) => isBelow(id, parent, tags))) };
+  const parents = removed.filter((parent) => found.some((id) => isBelow(id, parent, tags)));
+  const isPrivate = (id: number) => !tags.has(id);
+  // What lies above a private tag is unknown. It can be any other private one.
+  const areNew = !parents.some(isPrivate);
+  const needed = areNew ? parents : removed.filter((id) => parents.includes(id) || isPrivate(id));
+  return { tags: found, parents, needed, areNew };
 }
 
-/** The user keeps the new tags, and with them the ones above. */
-export const keepNew = (shown: number[], { tags: found }: NewBelow, tags: Known<InTree>): number[] =>
-  found.reduce((chosen, id) => withTag(chosen, id, tags), shown);
+/** The user keeps these tags, and with them the ones above. */
+export const keepLeft = (shown: number[], { tags: left, needed }: LeftBelow, tags: Known<InTree>): number[] =>
+  left.reduce((chosen, id) => withTag(chosen, id, tags), [...new Set([...shown, ...needed])]);
 
-/** The new tags go away with the ones that the user has removed. */
-export const removeNew = (shown: number[], { parents }: NewBelow, tags: Known<InTree>): number[] =>
+/** These tags go away with the ones that the user has removed. */
+export const removeLeft = (shown: number[], { parents }: LeftBelow, tags: Known<InTree>): number[] =>
   shown.filter((id) => !parents.some((parent) => isBelow(id, parent, tags)));

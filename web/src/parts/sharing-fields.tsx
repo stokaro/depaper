@@ -5,7 +5,7 @@ import fieldStyles from './fields.module.css';
 import { ManyField } from './many-field.tsx';
 import { Failure, Message } from './message.tsx';
 import type { People } from './people.ts';
-import type { Sharing, SharingTyped } from './sharing.ts';
+import { isGivenAway, type Sharing, type SharingTyped } from './sharing.ts';
 import styles from './sharing-fields.module.css';
 
 const items = <Item,>(names: ReadonlyMap<number, Item> | null | undefined) =>
@@ -63,9 +63,6 @@ export function SharingFields({
   // Who may not see the users can still take an object or give it up.
   const owners = users === null ? [myself] : items(users);
   const isPrivate = value.owner !== null && !!owners && !owners.some(({ id }) => id === value.owner);
-  // Without an owner, the user has access as everybody else. This says only what can happen, and the server decides.
-  const isGivenAway =
-    (storedOwner === null || storedOwner === myself.id) && value.owner !== null && value.owner !== myself.id;
   const holders = (way: 'view' | 'change') => (
     <fieldset className={styles.holders}>
       <legend>{text(way === 'view' ? 'access-view' : 'access-change')}</legend>
@@ -107,7 +104,9 @@ export function SharingFields({
         items={owners}
         hint={isPrivate ? text('private-value') : value.owner === null ? text('access-no-owner') : undefined}
       />
-      {isGivenAway && <Message kind="info">{text('access-given-away')}</Message>}
+      {isGivenAway(storedOwner, value.owner, myself.id) && (
+        <Message kind="info">{text('access-given-away')}</Message>
+      )}
       {holders('view')}
       {holders('change')}
     </div>

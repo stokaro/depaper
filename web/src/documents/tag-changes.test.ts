@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Tag } from '../api/client.ts';
-import { compareTags, keepNew, newBelowRemoved, removeNew } from './tag-changes.ts';
+import { compareTags, keepLeft, leftBelowRemoved, removeLeft } from './tag-changes.ts';
 
 /** House > (Rent > 2026, Repairs), Car alone, and Inbox. The tag 99 is private. */
 const [house, rent, year, repairs, car, inbox, hidden] = [1, 2, 3, 4, 5, 6, 99];
@@ -78,23 +78,36 @@ describe('the tags after a save', () => {
 
 describe('a new tag below a removed one', () => {
   it('is found on each level', () => {
-    expect(newBelowRemoved([house, rent, year, car], [year, car], tags)).toEqual({
+    expect(leftBelowRemoved([house, rent, year, car], [year, car], tags)).toEqual({
       tags: [year],
       parents: [house, rent],
+      needed: [house, rent],
+      areNew: true,
     });
   });
 
+  it('was there before, when a private tag above it goes', () => {
+    const [secret, other] = [98, 97];
+    const known = new Map(tags).set(car, { ...(tags.get(car) as Tag), parent: secret });
+    const left = leftBelowRemoved([secret, other, house, car, rent], [house, car], known);
+    // Nobody can say whether the other private tag lies above the first one. The tag with a name does not.
+    expect(left).toEqual({ tags: [car], parents: [secret], needed: [secret, other], areNew: false });
+    if (!left) return;
+    expect(keepLeft([house, car], left, known)).toEqual([house, car, secret, other]);
+    expect(removeLeft([house, car], left, known)).toEqual([house]);
+  });
+
   it('is not there after the changes of one user', () => {
-    expect(newBelowRemoved([house, rent, car], [house, car], tags)).toBeUndefined();
-    expect(newBelowRemoved([car], [house, rent, car], tags)).toBeUndefined();
-    expect(newBelowRemoved([house, hidden], [hidden], tags)).toBeUndefined();
+    expect(leftBelowRemoved([house, rent, car], [house, car], tags)).toBeUndefined();
+    expect(leftBelowRemoved([car], [house, rent, car], tags)).toBeUndefined();
+    expect(leftBelowRemoved([house, hidden], [hidden], tags)).toBeUndefined();
   });
 
   it('stays with the ones above it, or goes with them', () => {
-    const found = { tags: [year], parents: [house, rent] };
-    expect(keepNew([year, car], found, tags)).toEqual([year, car, house, rent]);
-    expect(removeNew([year, car], found, tags)).toEqual([car]);
+    const found = { tags: [year], parents: [house, rent], needed: [house, rent], areNew: true };
+    expect(keepLeft([year, car], found, tags)).toEqual([year, car, house, rent]);
+    expect(removeLeft([year, car], found, tags)).toEqual([car]);
     // The user has kept the highest one.
-    expect(removeNew([house, year, car], { tags: [year], parents: [rent] }, tags)).toEqual([house, car]);
+    expect(removeLeft([house, year, car], { ...found, parents: [rent] }, tags)).toEqual([house, car]);
   });
 });

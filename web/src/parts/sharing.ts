@@ -18,6 +18,16 @@ export const noSharing: Sharing = {
   change_groups: [],
 };
 
+/**
+ * Whether this change gives an own object, or one without an owner, to somebody else. The user can then lose
+ * the own access. This says only what can happen, and the server decides.
+ */
+export const isGivenAway = (
+  stored: number | null | undefined,
+  next: number | null,
+  myself: number,
+): boolean => (stored === null || stored === myself) && next !== null && next !== myself;
+
 /** Names that are no choice yet, by their fields. Nothing can be saved as long as there is one. */
 export type SharingTyped = Partial<Record<keyof Sharing, Typed>>;
 

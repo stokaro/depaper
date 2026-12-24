@@ -77,7 +77,7 @@ export const test = base.extend<Checks>({
 export { expect };
 
 /** Fluent puts invisible marks around inserted values, so that writing directions do not mix. */
-export const allDocuments = /^\u2068(?:11,\d{3}|10,9\d\d)\u2069 documents$/;
+export const allDocuments = /^\u2068(?:12,\d{3}|11,9\d\d)\u2069 documents$/;
 
 /** The number of documents above the list. */
 export const documentCount = (page: Page) => page.locator('h1 + [role=status]');
@@ -126,9 +126,9 @@ export async function showAs(page: Page, form: 'table' | 'smallCards' | 'largeCa
 
 /**
  * An own document for each test and browser, because they share one server. A
- * repeated test gets another one. The numbers go from 0 to 111 and from 200 to 259, and some tests take
+ * repeated test gets another one. The numbers go from 0 to 111 and from 200 to 279, and some tests take
  * several with `[45, 46].map(ownDocument)`. Two tests with the same number spoil the work of each other now
- * and then. All numbers below 112 are taken. The documents from 200 to 259 are plain: they have no tags, no
+ * and then. All numbers below 112 are taken. The documents from 200 to 279 are plain: they have no tags, no
  * correspondent, no owner and no custom fields.
  */
 export function ownDocument(number: number): number {
@@ -138,7 +138,7 @@ export function ownDocument(number: number): number {
   const place = retry + repeatEachIndex * 2;
   if (number >= 200) {
     const own = [...browsers, 'accessibility'].indexOf(project.name);
-    return 10_001 + own * 300 + (number - 200) * 5 + place;
+    return 10_001 + own * 400 + (number - 200) * 5 + place;
   }
   if (number >= 100) return 1000 + index * 240 + (number - 100) * 20 + place;
   return 2000 + index * 2000 + number * 20 + place;

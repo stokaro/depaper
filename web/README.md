@@ -11,7 +11,7 @@ You need Node.js 24.12 or later and [pnpm](https://pnpm.io) in the version that 
 ```sh
 cd web
 pnpm install
-pnpm dev                       # http://localhost:5173 with 11,500 synthetic documents
+pnpm dev                       # http://localhost:5173 with 12,000 synthetic documents
 pnpm check                     # format, lint, types, generated files, translations, licenses, unit tests
 pnpm exec playwright install   # once, downloads the browsers
 pnpm e2e                       # browser and accessibility tests, on the port of DEPAPER_E2E_PORT or 4321
@@ -117,6 +117,7 @@ useKeys(text('title-documents'), [
 - **The page says what the server made of a save.** `tag-changes.ts` compares the tags of the answer with the ones that the page showed, and `SavedTags` names each difference with the reason. Before a save, it also finds tags that somebody else has added below a tag that the user has removed. They would go away with it, so the user decides.
 - **A request without an answer is neither saved nor lost.** The form then reads the object once more. `hasArrived()` in `draft.ts` compares it with what was sent: if everything is there, this was a save. If not, `save-unanswered` says that nobody knows yet. When a newer state shows the changes later, they are the own ones, and no conflict with somebody else.
 - **An entry in a custom field that somebody has deleted stays on the page**, to be read and copied. The form leaves it out of the request, so the rest can be saved.
+- **Entries go away only after a save that had them, or after a clear yes of the user.** `forget()` of a form and everything like it comes after one of these two. So the dialog for the access asks before the document goes to somebody else, and the question before a deletion names the entries. When the access or the document goes away in another way, the page stays with the entries.
 - **An answer with the object does not mean that the user still sees it.** Whoever gives the own document away gets it for the last time in this answer. `isStillSeen()` from `src/api/queries.ts` reads `user_access.view`, and the page closes if it is false.
 - **What is typed is an entry, also when it is no value yet.** A name that is not in the list and a date without a year stay in their field. They stop a save with a message, lead to the field, and count as unsaved. `DateField` gives an empty text while its date is not complete. `ChoiceField` and `TagsField` give the open text to the form through `onTyped`. A control of a library can throw such a text away or make a value of it: check what it does with half of an entry.
 - **An entry stays until the server has it.** A newer state of the object changes only the fields that the user has not touched. What is typed while a save is running stays too.
@@ -248,7 +249,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 `e2e/` runs against `dev/server.ts`, and all tests share this server and its documents.
 
 - **All tests share one server, also its names.** A tag or a custom field that a test creates gets a name that comes last, for example `Zz` and a random number. `ownTag()` does this for tags. Otherwise another test finds it at the first place of a list.
-- **A test that changes a document takes its own number**, `ownDocument(number)` from `e2e/test.ts`. No other test may use the same number. The comment there says which ones are free. Numbers from 200 to 259 are plain documents without tags or an owner, so a test writes into them what it needs.
+- **A test that changes a document takes its own number**, `ownDocument(number)` from `e2e/test.ts`. No other test may use the same number. The comment there says which ones are free. Numbers from 200 to 279 are plain documents without tags or an owner, so a test writes into them what it needs.
 - **A test waits for what a person sees**, for example the message "Saved.", and then asks the server. It does not wait for a time or for a request.
 - `asUser(page, { permissions })` signs in a user with only these rights. The server of the tests then follows these rights for documents, and answers 403 and 404 as the real one does.
 - **An answer that a test invents is one that the real server gives.** Look at the real answer first. A test about a rule of the server, for example who loses access with a change, belongs in `proxies/`, because an invented answer proves only itself.

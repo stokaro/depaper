@@ -604,6 +604,12 @@ conflict-keep = Keep my entry
 conflict-gone = Somebody else has removed this field from the document.
 # While the user was editing, tags came to the document that lie below tags that the user has removed. Both have names.
 tags-new-below = New in the meantime: { $tags }. This belongs to { $parents }, which you have removed.
+# At the tags, when the user has removed private tags and one of them lies above other tags.
+tags-left-below =
+    { $count ->
+        [one] { $tags } belongs to { $parents }, which you have removed.
+       *[other] { $tags } belong to { $parents }, which you have removed.
+    }
 tags-keep-all = Keep all of them
 tags-remove-all = Remove all of them
 # After a save, the document has other tags than the user wanted. $tags has their names, and $others has the names
@@ -637,6 +643,8 @@ download-named = With the file name of the storage path
 delete-document = Delete this document
 delete-title = Delete this document?
 delete-reason = { $title } goes to the trash.
+# In the same question, when the page has entries that are not saved.
+delete-entries = The entries on this page that are not saved get lost.
 delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
 
@@ -648,6 +656,7 @@ empty-field = Empty the field: { $field }
 remove-hidden-title = Remove what you cannot see?
 # $entry is for example "2 private tags".
 remove-hidden-reason = { $entry }: You cannot see what you remove, so you cannot add it again.
+remove-hidden-confirm = Remove
 # For screen readers, after the last entry of a field was removed with a key.
 removed = Removed: { $names }
 yes = Yes
@@ -770,6 +779,11 @@ access-replace-hint = All objects get exactly this owner and these lists. An emp
 access-open-warning = Without an owner, these objects become visible for all users.
 access-saved = Access saved: { $title }
 access-incomplete = Nothing was saved. One of the names is not in its list.
+# The user gives a document away while the page behind the dialog has entries. Two answers follow.
+access-entries = Nothing was saved. The page has other entries that are not saved, and after this change you may not be able to save them.
+access-entries-stay = The page cannot save all of them at the moment. Cancel here to read the reason there.
+access-save-entries = Save the entries first
+access-lose-entries = Go on and lose the entries
 # $owner is a name.
 access-other-owner = Nothing was saved. Somebody else has set another owner: { $owner }
 

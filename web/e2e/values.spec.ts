@@ -731,6 +731,48 @@ test.describe('tags', () => {
     await expect(page.getByText(/^Removed together/)).toHaveCount(0);
   });
 
+  test('below a private one are a question when the user removes it, and "keep" brings it back', async ({
+    page,
+    request,
+  }) => {
+    const id = ownDocument(265);
+    await change(request, id, { tags: [8, 10, 11] });
+    // The server gives the ID of a parent that the user may not see, but no name.
+    await page.route('**/api/tags/*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      const results = answer.results.filter((tag: { id: number }) => tag.id !== 10);
+      await route.fulfill({ json: { ...answer, count: results.length, results } });
+    });
+    const changes = await open(page, id);
+    const tags = chosen(page, 'Tags');
+    const hidden = tags.filter({ hasText: /1\W* private tag/ });
+    const remove = async () => {
+      await hidden.getByRole('button', { name: 'Remove' }).click();
+      await page
+        .getByRole('alertdialog', { name: 'Remove what you cannot see?' })
+        .getByRole('button', { name: 'Remove' })
+        .click();
+    };
+    const question = page.getByRole('group', {
+      name: /^\W*Kitchen\W* belongs to \W*1\W* private tag\W*, which you have removed/,
+    });
+    await remove();
+    await expect(question).toBeVisible();
+    await expect(page.getByText(/New in the meantime/)).toHaveCount(0);
+    await question.getByRole('button', { name: 'Keep all of them' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(hidden).toBeVisible();
+    await expect(tags).toHaveCount(3);
+    await expect(save(page)).toBeDisabled();
+
+    await remove();
+    await question.getByRole('button', { name: 'Remove all of them' }).click();
+    await expect(tags).toHaveText(['Warranty']);
+    await saves(page);
+    expect(changes).toEqual([{ tags: [8], remove_tags: [10] }]);
+    expect((await stored(request, id)).tags).toEqual([8]);
+  });
+
   test('that came below a removed one go away with it when the user says so', async ({ page, request }) => {
     const id = ownDocument(240);
     await change(request, id, { tags: [8, 10] });

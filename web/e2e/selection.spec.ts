@@ -145,7 +145,7 @@ test.describe('another filter', () => {
     await says(page, '2 of 2 selected');
     // The others do not come back with the filter.
     await page.getByRole('button', { name: 'Remove all filters' }).click();
-    await expect(documentCount(page)).toHaveText(/^\W*2\W* of \W*(11,\d{3}|10,9\d\d)\W* selected$/);
+    await expect(documentCount(page)).toHaveText(/^\W*2\W* of \W*(12,\d{3}|11,9\d\d)\W* selected$/);
   });
 
   test('of everything selects everything that matches', async ({ page, request }) => {

@@ -31,7 +31,7 @@ export function HiddenQuestion({
               onClose();
             }}
           >
-            {text('remove')}
+            {text('remove-hidden-confirm')}
           </ActionButton>
           <ActionButton onPress={onClose}>{text('cancel')}</ActionButton>
         </>

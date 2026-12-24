@@ -334,6 +334,32 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the question about entries that are not saved, when a document goes to somebody else',
+    prepare: async (page) => {
+      const id = ownDocument(266);
+      await page.request.patch(`api/documents/${id}/`, { data: { owner: 1 } });
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('textbox', { name: 'Title' }).fill('Typed before');
+      await page.request.patch(`api/documents/${id}/`, { data: { title: `Changed ${Math.random()}` } });
+      await page.getByRole('button', { name: 'Owner and access' }).click();
+      await page.getByRole('combobox', { name: 'Owner' }).fill('bert');
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('dialog', { name: /^Owner and access/ });
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Save the entries first' }).click();
+      await expect(dialog.getByText(/^The page cannot save all of them/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the question before a document with entries goes to the trash',
+    prepare: async (page) => {
+      await page.goto(`documents/${ownDocument(267)}/details`);
+      await page.getByRole('textbox', { name: 'Title' }).fill('Typed before');
+      await page.getByRole('button', { name: 'Delete this document' }).click();
+      await expect(page.getByText(/^The entries on this page/)).toBeVisible();
+    },
+  },
+  {
     name: 'a document with a part that did not load',
     prepare: async (page) => {
       const id = ownDocument(256);

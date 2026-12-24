@@ -344,6 +344,110 @@ test('who gives the own document away reads that first, and the page closes when
   await other.page.close();
 });
 
+test('entries that are not saved never go away with the document without a clear answer', async ({
+  page,
+  request,
+  browser,
+}) => {
+  test.slow();
+  const other = await another(browser, request);
+  const archive = await Archive.open(page, request, base, [...nameRights, 'delete_document']);
+  const own = mark();
+  const question = dialog(page).getByRole('alert').filter({ hasText: 'other entries that are not saved' });
+  const noAccess = page.getByText('Saved. You cannot see this document anymore.');
+  const begin = async (name: string) => {
+    const id = await archive.import(`${name}.txt`, `${name} ${own}\n`, { title: name });
+    await page.goto(`${base}/documents/${id}/details`);
+    await title(page).fill(`${name} and changed`);
+    return id;
+  };
+  const giveAway = async () => {
+    await access(page).click();
+    const owner = dialog(page).getByRole('combobox', { name: 'Owner' });
+    await owner.fill(other.archive.user.username);
+    await owner.press('Enter');
+    await dialog(page).getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(question).toBeVisible();
+  };
+  const state = async (id: number) => {
+    const { title, owner } = await other.archive.read(id);
+    return { title, owner };
+  };
+  const owner = other.archive.user.id;
+
+  const first = await begin('First');
+  await giveAway();
+  expect((await archive.read(first)).owner).toBe(archive.user.id);
+  await question.getByRole('button', { name: 'Save the entries first' }).click();
+  await expect(noAccess).toBeVisible();
+  await expect(page).toHaveURL(/\/documents$/);
+  expect(await state(first)).toEqual({ title: 'First and changed', owner });
+
+  const second = await begin('Second');
+  await giveAway();
+  await question.getByRole('button', { name: 'Go on and lose the entries' }).click();
+  await expect(noAccess).toBeVisible();
+  await expect(page).toHaveURL(/\/documents$/);
+  expect(await state(second)).toEqual({ title: 'Second', owner });
+
+  // An administrator takes the document away. Nobody has asked this user.
+  const third = await begin('Third');
+  const taken = await request.patch(`${base}/api/documents/${third}/`, { headers: ofAdmin, data: { owner } });
+  expect(taken.status()).toBe(200);
+  await button(page, 'Save').click();
+  await expect(page.getByRole('alert').first()).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+  await expect(page.getByText(/Your entries are still on this page/)).toBeVisible();
+  await expect(title(page)).toHaveValue('Third and changed');
+  expect(await state(third)).toEqual({ title: 'Third', owner });
+  await other.page.close();
+});
+
+test('a private tag above a visible one comes back with "keep", and the page does not call the other one new', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const owner = await another(browser, request);
+  const own = mark();
+  const top = await owner.archive.createTag(`Top ${own}`);
+  const secret = await owner.archive.create('tags', {
+    name: `Secret ${own}`,
+    owner: owner.archive.user.id,
+    parent: top,
+  });
+  const bird = await owner.archive.create('tags', { name: `Bird ${own}`, owner: null, parent: secret });
+  const id = await owner.archive.import('bird.txt', `Bird ${own}\n`, { title: `Bird ${own}` });
+  await owner.archive.change(id, { tags: [bird] });
+  const { user } = await Archive.open(page, request, base);
+  await owner.archive.change(id, share([], [user.id]));
+  const sorted = async () =>
+    (await owner.archive.read(id)).tags.sort((one: number, two: number) => one - two);
+  expect(await sorted()).toEqual([top, secret, bird]);
+
+  await page.goto(`${base}/documents/${id}/details`);
+  const hidden = chosen(page, 'Tags').filter({ hasText: /2\W* private tags/ });
+  const remove = async () => {
+    await hidden.getByRole('button', { name: 'Remove' }).click();
+    const asked = page.getByRole('alertdialog', { name: 'Remove what you cannot see?' });
+    await asked.getByRole('button', { name: 'Remove' }).click();
+  };
+  const question = page.getByRole('group', { name: new RegExp(`^\\W*Bird ${own}\\W* belongs to`) });
+  await remove();
+  await expect(question).toContainText(/1\W* private tag\W*, which you have removed/);
+  await question.getByRole('button', { name: 'Keep all of them' }).click();
+  await expect(hidden).toBeVisible();
+  await expect(button(page, 'Save')).toBeDisabled();
+
+  await remove();
+  await question.getByRole('button', { name: 'Remove all of them' }).click();
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  expect(await sorted()).toEqual([]);
+  expect(await page.content()).not.toContain(`Secret ${own}`);
+  await owner.page.close();
+});
+
 test('tags that the server keeps, and tags that come while the user edits, are never a silent surprise', async ({
   page,
   request,

@@ -503,12 +503,17 @@ conflict-keep = Meine Eingabe behalten
 # In the place of the value, when somebody else has taken the custom field away.
 conflict-gone = Jemand anderes hat dieses Feld vom Dokument entfernt.
 tags-new-below = Inzwischen neu: { $tags }. Das gehört zu { $parents }, und das haben Sie entfernt.
+tags-left-below =
+    { $count ->
+        [one] { $tags } gehört zu etwas, das Sie entfernt haben: { $parents }
+       *[other] { $tags } gehören zu etwas, das Sie entfernt haben: { $parents }
+    }
 tags-keep-all = Alle behalten
 tags-remove-all = Alle entfernen
 tags-added = Vom Server ergänzt: { $tags }
 tags-added-with = Zusammen mit { $others } ergänzt: { $tags }
 tags-removed = Vom Server entfernt: { $tags }
-tags-removed-with = Zusammen mit { $others } entfernt: { $tags }
+tags-removed-with = Entfernt: { $tags }, zusammen mit: { $others }
 tags-removed-inbox = Entfernt, weil Ihre Einstellungen Schlagwörter des Posteingangs bei jedem Speichern entfernen: { $tags }
 tags-stay = Vom Server nicht entfernt: { $tags }
 tags-stay-for = Wegen { $others } noch da: { $tags }
@@ -531,6 +536,7 @@ download-named = Mit dem Dateinamen des Speicherpfads
 delete-document = Dieses Dokument löschen
 delete-title = Dieses Dokument löschen?
 delete-reason = { $title } kommt in den Papierkorb.
+delete-entries = Die Eingaben auf dieser Seite, die nicht gespeichert sind, gehen verloren.
 delete-confirm = In den Papierkorb
 document-deleted = Im Papierkorb: { $title }
 
@@ -542,6 +548,7 @@ empty-field = Feld leeren: { $field }
 remove-hidden-title = Entfernen, was Sie nicht sehen?
 # $entry is for example "2 private tags".
 remove-hidden-reason = { $entry }: Sie sehen nicht, was Sie entfernen, und können es deshalb nicht wieder hinzufügen.
+remove-hidden-confirm = Entfernen
 # For screen readers, after the last entry of a field was removed with a key.
 removed = Entfernt: { $names }
 yes = Ja
@@ -663,6 +670,10 @@ access-replace-hint = Alle Objekte bekommen genau diesen Eigentümer und diese L
 access-open-warning = Ohne Eigentümer sind diese Objekte für alle Benutzer sichtbar.
 access-saved = Zugriff gespeichert: { $title }
 access-incomplete = Es wurde nichts gespeichert. Einer der Namen steht nicht in seiner Liste.
+access-entries = Es wurde nichts gespeichert. Auf der Seite stehen noch andere Eingaben, die nicht gespeichert sind. Nach dieser Änderung können Sie sie vielleicht nicht mehr speichern.
+access-entries-stay = Die Seite kann zurzeit nicht alle davon speichern. Brechen Sie hier ab, um dort den Grund zu lesen.
+access-save-entries = Zuerst die Eingaben speichern
+access-lose-entries = Fortfahren und die Eingaben verlieren
 # $owner is a name.
 access-other-owner = Es wurde nichts gespeichert. Jemand anderes hat einen anderen Eigentümer eingetragen: { $owner }
 

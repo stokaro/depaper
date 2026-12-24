@@ -405,6 +405,7 @@ export interface Messages {
   'conflict-keep': undefined;
   'conflict-gone': undefined;
   'tags-new-below': { tags: string | number; parents: string | number };
+  'tags-left-below': { count: number; tags: string | number; parents: string | number };
   'tags-keep-all': undefined;
   'tags-remove-all': undefined;
   'tags-added': { tags: string | number };
@@ -429,11 +430,13 @@ export interface Messages {
   'delete-document': undefined;
   'delete-title': undefined;
   'delete-reason': { title: string | number };
+  'delete-entries': undefined;
   'delete-confirm': undefined;
   'document-deleted': { title: string | number };
   'empty-field': { field: string | number };
   'remove-hidden-title': undefined;
   'remove-hidden-reason': { entry: string | number };
+  'remove-hidden-confirm': undefined;
   'removed': { names: string | number };
   'yes': undefined;
   'no': undefined;
@@ -499,6 +502,10 @@ export interface Messages {
   'access-open-warning': undefined;
   'access-saved': { title: string | number };
   'access-incomplete': undefined;
+  'access-entries': undefined;
+  'access-entries-stay': undefined;
+  'access-save-entries': undefined;
+  'access-lose-entries': undefined;
   'access-other-owner': { owner: string | number };
   'viewer': undefined;
   'viewer-tools': undefined;

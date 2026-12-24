@@ -270,6 +270,12 @@ function DocumentView({
       run: () => !isSearching && form.save(onNext),
     },
   ]);
+  /** The user has given the document away or deleted it, and has read before that the entries go too. */
+  const leave = () => {
+    if (!form.isHere()) return;
+    form.forget();
+    onClose();
+  };
   const buttons = mayChange && (
     <SaveButtons form={form} hasNext={hasNext} isReady={!isSearching} onNext={onNext} />
   );
@@ -288,22 +294,16 @@ function DocumentView({
           document={document}
           title={title}
           isAllowed={access?.share === true}
-          onNoAccess={() => {
-            if (!form.isHere()) return;
-            form.forget();
-            onClose();
-          }}
+          entries={form}
+          onNoAccess={leave}
         />
         {!isGone && (
           <DeleteButton
             document={document}
             title={title}
             isAllowed={access?.delete === true}
-            onDeleted={() => {
-              if (!form.isHere()) return;
-              form.forget();
-              onClose();
-            }}
+            hasEntries={form.isChanged}
+            onDeleted={leave}
           />
         )}
       </In>
@@ -450,12 +450,15 @@ function DeleteButton({
   document,
   title,
   isAllowed,
+  hasEntries,
   onDeleted,
 }: {
   document: Document;
   title: string;
   /** What the server says about this user and this document. */
   isAllowed: boolean;
+  /** The page has entries that are not saved. They get lost with the document. */
+  hasEntries: boolean;
   /** The user can have left the page before this comes. */
   onDeleted: () => void;
 }) {
@@ -495,6 +498,7 @@ function DeleteButton({
         }
       >
         <p>{text('delete-reason', { title })}</p>
+        {hasEntries && <p>{text('delete-entries')}</p>}
         {deletion.isError && <Failure error={deletion.error} />}
       </Dialog>
     </>

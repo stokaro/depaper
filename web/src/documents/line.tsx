@@ -39,7 +39,7 @@ export function Line({
   const { text } = useLanguage();
   const dates = useFormats();
   const { stored, values, conflicts, deleted, change, keepOwn, sought, onFound } = form;
-  const newTags = name === 'tags' ? form.newTags : undefined;
+  const leftTags = name === 'tags' ? form.leftTags : undefined;
   const line = useRef<HTMLDivElement>(null);
   const question = useRef<HTMLFieldSetElement>(null);
   const questionId = useId();
@@ -72,9 +72,13 @@ export function Line({
     return placeOfDifference(String(value), String(values[name] ?? ''));
   };
   const asked = () => {
-    if (newTags) {
-      const [tags, parents] = [newTags.tags, newTags.parents].map((ids) => tagNames(ids, names?.tag, text));
-      return text('tags-new-below', { tags: tags ?? '', parents: parents ?? '' });
+    if (leftTags) {
+      const [tags = '', parents = ''] = [leftTags.tags, leftTags.parents].map((ids) =>
+        tagNames(ids, names?.tag, text),
+      );
+      return leftTags.areNew
+        ? text('tags-new-below', { tags, parents })
+        : text('tags-left-below', { count: leftTags.tags.length, tags, parents });
     }
     return stored[name] === undefined ? text('conflict-gone') : text('conflict-value', { value: theirs() });
   };
@@ -95,11 +99,11 @@ export function Line({
           <p id={questionId} role="status">
             {asked()}
           </p>
-          <ActionButton onPress={decide(newTags?.keep ?? (() => change(name, stored[name])))}>
-            {text(newTags ? 'tags-keep-all' : 'conflict-take')}
+          <ActionButton onPress={decide(leftTags?.keep ?? (() => change(name, stored[name])))}>
+            {text(leftTags ? 'tags-keep-all' : 'conflict-take')}
           </ActionButton>
-          <ActionButton onPress={decide(newTags?.remove ?? (() => keepOwn(name, stored[name])))}>
-            {text(newTags ? 'tags-remove-all' : 'conflict-keep')}
+          <ActionButton onPress={decide(leftTags?.remove ?? (() => keepOwn(name, stored[name])))}>
+            {text(leftTags ? 'tags-remove-all' : 'conflict-keep')}
           </ActionButton>
         </fieldset>
       )}
