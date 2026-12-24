@@ -186,6 +186,8 @@ test.describe('a document', () => {
     await control.click();
     await expect(serial).toHaveValue(String(900_000 + id));
     expect(changes).toEqual([]);
+    // The line about the server goes away, and the button moves up.
+    await expect(page.getByText('Depaper tries again by itself.')).toHaveCount(0);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     await expect(serial).not.toHaveAccessibleDescription(/has this number already/);
@@ -434,7 +436,7 @@ test.describe('one document after the other', () => {
     const documents: [number, number, number] = [ownDocument(23), ownDocument(24), ownDocument(25)];
     const tag = await ownTag(request, documents);
     const ids = await openFirst(page, documents, tag);
-    await page.getByRole('button', { name: /^Remove Test/ }).click();
+    await page.getByRole('button', { name: /^Remove Zz/ }).click();
     await save(page).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Next document' }).click();

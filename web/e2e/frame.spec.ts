@@ -386,7 +386,7 @@ test('something is there before the scripts and the first answer', async ({ page
     await new Promise<void>((done) => held.push(done));
     await route.continue();
   });
-  await page.route('**/assets/index-*.js', async (route) => {
+  await page.route('**/assets/start-*.js', async (route) => {
     await new Promise<void>((done) => held.push(done));
     await route.continue();
   });

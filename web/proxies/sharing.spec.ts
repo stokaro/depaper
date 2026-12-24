@@ -143,7 +143,7 @@ test('a tag that the user may not see stays private, and stays on the document',
   const owner = await another(browser, request);
   const own = mark();
   const secret = await owner.archive.createTag(`Secret ${own}`);
-  const parent = await owner.archive.create('tags', { name: `Parent ${own}`, ...{ owner: null } });
+  const parent = await owner.archive.create('tags', { name: `Parent ${own}`, owner: null });
   const child = await owner.archive.create('tags', { name: `Child ${own}`, owner: null, parent });
   const id = await owner.archive.import('shared.txt', `Shared ${own}\n`, { title: `Shared ${own}` });
   await owner.archive.change(id, { tags: [secret] });
@@ -241,7 +241,7 @@ test('a document is shared to read, then to change, and the page offers only wha
     const users = dialog(page)
       .getByRole('group', { name: `Who may ${way} it` })
       .getByRole('combobox', { name: 'Users' });
-    // Everybody in this test has the first name Anna. The list has the name of the account too.
+    // All users of these tests have the first name Anna, so the list has their user names too.
     await users.fill(reader.archive.user.username);
     await users.press('Enter');
     await dialog(page).getByRole('button', { name: 'Save' }).click();
@@ -291,6 +291,8 @@ test('who may not see the users keeps the shared access of an own document', asy
     owner: null,
     permissions: before,
   });
+  // Everybody can see it now, and other tests begin with an empty list.
+  await archive.change(id, { owner: archive.user.id });
   await other.page.close();
 });
 

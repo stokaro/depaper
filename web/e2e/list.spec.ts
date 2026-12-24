@@ -272,7 +272,7 @@ test.describe('a card', () => {
     const [one = 0, other = 0] = [ownDocument(103), ownDocument(104)];
     const tag = await ownTag(request, [one, other]);
     await page.goto(`documents?tags__id__all=${tag}`);
-    const tags = card(page, one).getByRole('button', { name: /^Test / });
+    const tags = card(page, one).getByRole('button', { name: /^Zz / });
     await expect(tags).toHaveAttribute('aria-pressed', 'true');
     await tags.click();
     await expect(documentCount(page)).toHaveText(allDocuments);
@@ -434,6 +434,8 @@ test.describe('the answers of the server', () => {
     const tags = page.getByRole('region', { name: 'Filters' }).getByRole('button', { name: /^Tags/ });
     await tags.click();
     await page.getByRole('option', { name: 'Tax 2026' }).click();
+    // The list has only the entries in sight, and the tags of other tests can move this one out of it.
+    await page.getByRole('searchbox', { name: /^Search in: \W*Tags/ }).fill('House');
     await page.getByRole('option', { name: 'House' }).click();
     const { ids } = await documentsOfServer(request, 'tags__id__all=4,3');
     await expect.poll(() => answered).toBe(true);

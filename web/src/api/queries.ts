@@ -1,15 +1,12 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { api, body, type Name } from './client.ts';
 import { answerLimit } from './server-state.ts';
+import { namesOfUsers } from './user-names.ts';
 
 export type { Myself } from './client.ts';
 
 /** Largest page that the API allows. Lists of names are loaded at once. */
 const everything = 100_000;
-
-/** The full name, or the user name of somebody without one. */
-export const nameOfUser = (user: { username: string; first_name?: string; last_name?: string }): string =>
-  [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username;
 
 function byId<Item extends Name>(page: { results: Item[] }): Map<number, Item> {
   return new Map(page.results.map((item) => [item.id, item]));
@@ -221,7 +218,7 @@ export const ownersQuery = queryOptions({
   queryKey: ['users'],
   queryFn: async () => {
     const page = body(await api.GET('/api/users/', { params: { query: { page_size: everything } } }));
-    return new Map(page.results.map((user) => [user.id, { id: user.id, name: nameOfUser(user) }]));
+    return namesOfUsers(page.results);
   },
   ...names,
 });

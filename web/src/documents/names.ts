@@ -4,11 +4,11 @@ import type { Document, Name, Tag } from '../api/client.ts';
 import {
   correspondentsQuery,
   documentTypesQuery,
-  nameOfUser,
   ownersQuery,
   storagePathsQuery,
   tagsQuery,
 } from '../api/queries.ts';
+import { nameOfUser } from '../api/user-names.ts';
 import { may } from '../pages/table.ts';
 import { useMyself } from '../start/app.tsx';
 

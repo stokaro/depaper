@@ -119,6 +119,8 @@ test.describe('the menu of the tags', () => {
     await page.goto('documents');
     await open(page, 'Tags');
     await entry(page, 'Tax 2026').click();
+    // The list has only the entries in sight, and the tags of other tests can move this one out of it.
+    await page.getByRole('searchbox', { name: /^Search in: \W*Tags/ }).fill('House');
     await entry(page, 'House').click();
     await expect(page).toHaveURL(/\?tags__id__all=3(,|%2C)4$/);
     const all = await documentsOfServer(request, 'tags__id__all=3,4');

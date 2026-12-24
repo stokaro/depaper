@@ -106,7 +106,8 @@ export async function documentsOfServer(request: APIRequestContext, query: strin
  * the tags of these documents either: this reads the tags and then writes all of them, and one tag would be lost.
  */
 export async function ownTag(request: APIRequestContext, documents: number[]): Promise<number> {
-  const name = `Test ${test.info().testId} ${test.info().project.name} ${Math.random()}`;
+  // The name comes last in each list of tags, so the first ones are the same for every test.
+  const name = `Zz ${test.info().testId} ${test.info().project.name} ${Math.random()}`;
   const { id } = await (await request.post('api/tags/', { data: { name } })).json();
   for (const document of documents) {
     const { tags } = await (await request.get(`api/documents/${document}/`)).json();

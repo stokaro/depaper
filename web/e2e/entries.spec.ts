@@ -327,7 +327,7 @@ test.describe('a stack of thirty documents on pages of ten', () => {
       await expect(title(page)).toBeVisible();
       const id = Number(/documents\/(\d+)\//.exec(page.url())?.[1]);
       seen.push(id);
-      if (leaves(index)) await page.getByRole('button', { name: /^Remove Test/ }).click();
+      if (leaves(index)) await page.getByRole('button', { name: /^Remove Zz/ }).click();
       else await title(page).fill(`Filed ${index}`);
       await page
         .getByRole('button', { name: index < count - 1 ? 'Save and open next' : 'Save and go to list' })

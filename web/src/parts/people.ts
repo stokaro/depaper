@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Myself, Name } from '../api/client.ts';
-import { groupsQuery, nameOfUser, ownersQuery } from '../api/queries.ts';
+import { groupsQuery, ownersQuery } from '../api/queries.ts';
+import { nameOfUser } from '../api/user-names.ts';
 import { may } from '../pages/table.ts';
 import { useMyself } from '../start/app.tsx';
 
