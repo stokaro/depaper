@@ -37,7 +37,10 @@ const LAST_MIGRATIONS: [(&str, &str); 13] = [
 /// The last migration of `documents` in earlier versions, as their new
 /// databases have it.
 const EARLIER: [(&str, &str); 6] = [
-    ("1075_workflowaction_order", "paperless-ngx v2.20.15"),
+    (
+        "1075_workflowaction_order",
+        "paperless-ngx v2.20.15 or a version shortly before it",
+    ),
     ("0022_add_perf_indexes", "paperless-ngx v3.0"),
     (
         "0025_workflowaction_apply_ai_suggestions",

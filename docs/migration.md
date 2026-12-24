@@ -27,6 +27,8 @@ Depaper takes over databases of paperless-ngx **v3.6.0 to v3.6.3**. With another
 
 ### Older: version 2
 
+> ... is from paperless-ngx v2.20.15 or a version shortly before it: its last change is ...
+
 > ... is from a version of paperless-ngx before v2.20.15: its last change is ...
 
 Version 3 of paperless-ngx accepts only the database of v2.20.15.

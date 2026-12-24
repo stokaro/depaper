@@ -176,7 +176,7 @@ on_both_systems! {
             rows.join(", ")
         )).await;
         refused(&old, &[
-            "is from paperless-ngx v2.20.15",
+            "is from paperless-ngx v2.20.15 or a version shortly before it:",
             "1075_workflowaction_order",
             "v3.6.0 to v3.6.3",
             "then paperless-ngx v3.6.3 once",

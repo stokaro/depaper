@@ -26,10 +26,11 @@ With every other database, Depaper stops before its first change. The message na
 
 A database does not contain the version that wrote it. It has the table `django_migrations` with the names of the changes that built its tables. So Depaper compares this list with the one of v3.6.3, for paperless-ngx and for its libraries. The takeover then also looks for each column that it reads.
 
-Two versions with the same list look the same. This has two effects:
+Two versions with the same list look the same. This has three effects:
 
 - v3.6.0 to v3.6.3 have the same 251 changes and the same tables. They are one case for Depaper, so the oldest accepted version is v3.6.0 without any work.
 - A version after v3.6.3 that changes no table is accepted, also if its number begins with v3.7. Depaper cannot notice it. Option D wanted to accept only versions of the same minor series, and this is not possible. The risk is small: the data has the form that Depaper knows, but a new version can give an old column a new meaning.
+- Depaper cannot tell v2.20.15 from v2.20.13. Its message says so, and the first step for a user who is not sure is v2.20.15.
 
 An update adds the changes of a new part at the end of the list. If the list has a part after the last change of v3.6.3 that Depaper does not know, it stops too. Parts that come before are left from old versions.
 
@@ -39,7 +40,8 @@ We started the releases with a new SQLite database on 2026-12-24, waited until t
 
 | Versions | Changes | Last change of the part `documents` |
 | --- | --- | --- |
-| v2.20.14, v2.20.15 | 216 | `1075_workflowaction_order` |
+| v2.20.0 | 215 | `1074_workflowrun_deleted_at_workflowrun_restored_at_and_more` |
+| v2.20.13, v2.20.14, v2.20.15 | 216 | `1075_workflowaction_order` |
 | v3.0.0, v3.0.5 | 237 | `0022_add_perf_indexes` |
 | v3.1.0, v3.1.3 | 242 | `0025_workflowaction_apply_ai_suggestions` |
 | v3.2.0, v3.2.1 | 244 | `0026_alter_document_archive_checksum_and_more` |
