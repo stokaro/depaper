@@ -988,8 +988,19 @@ async fn a_silent_server_holds_up_little(system: System, is_version: bool) {
     let server = installation.start();
     let address = server.wait_for("listening on ");
     let start = Instant::now();
-    // The same user signs in again.
-    Client::sign_in(&address, "ada", &installation.password);
+    // The same user signs in again, and changes another document.
+    let ada = Client::sign_in(&address, "ada", &installation.password);
+    ada.create("/api/tags/", &json!({ "name": "new" }));
+    let tag = ada.json("/api/tags/", &[])["results"][0]["id"].clone();
+    let change = json!({ "title": "new", "tags": [tag] }).to_string();
+    let headers = [
+        ("Authorization", &*ada.token),
+        ("Content-Type", "application/json"),
+    ];
+    let line = format!("PATCH /api/documents/{second}/");
+    let (status, _) = exchange(&address, &line, &headers, change.as_bytes()).unwrap();
+    assert_eq!(status, 200);
+    ada.upload("more.txt", b"more").unwrap();
     let time = start.elapsed();
     // A request that waits for the locks needs about 50 seconds.
     assert!(time < Duration::from_secs(30), "{time:?}");

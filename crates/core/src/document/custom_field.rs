@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use depaper_database::{Connection, folded_value};
 use depaper_texts::Text;
 use serde_json::{Value, json};
@@ -14,7 +14,7 @@ use super::{CustomValue, Document, FieldValue, touch};
 use crate::custom_field::{DataType, choices};
 use crate::history::{CREATE, NOTHING, UPDATE};
 use crate::label::lock_these;
-use crate::object::Change;
+use crate::object::{Change, lock_rows};
 use crate::{
     Access, Action, Actor, Date, Error, Kind, Month, Problems, Right, access, history, now, search,
 };
@@ -63,17 +63,18 @@ async fn definitions(
     if ids.is_empty() {
         return Ok(BTreeMap::new());
     }
-    let id = || Expr::col(Alias::new("id"));
     let mut rows = Query::select()
         .columns(["id", "name", "data_type", "extra_data"].map(Alias::new))
         .from(Alias::new(Kind::CustomField.place().table))
-        .and_where(connection.system().id_in_set(id(), ids))
-        .order_by_expr(id(), Order::Asc)
         .take();
-    if is_change {
-        rows.lock(LockType::Update);
-    }
-    let rows: Vec<(i64, String, String, Option<String>)> = connection.fetch_all(&rows).await?;
+    let rows: Vec<(i64, String, String, Option<String>)> = match is_change {
+        true => lock_rows(connection, &rows, ids).await?,
+        false => {
+            let id = Expr::col(Alias::new("id"));
+            rows.and_where(connection.system().id_in_set(id, ids));
+            connection.fetch_all(&rows).await?
+        }
+    };
     let fields = rows.into_iter().map(|(id, name, data_type, extra)| {
         let field = Definition {
             id,

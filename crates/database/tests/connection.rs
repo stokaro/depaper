@@ -273,6 +273,8 @@ on_every_system! {
         for (condition, expected) in [
             (system.id_in_set(id(), &set), &ids[..2]),
             (system.id_in_set(id(), &set).not(), &ids[2..]),
+            (system.id_in_set(id(), &set[..2]), &ids[..2]),
+            (system.id_in_set(id(), &set[1..500]).not(), &[ids[0], ids[2]]),
             (system.id_in_set(id(), &[]), &[]),
             (system.id_in_set(id(), &[]).not(), &ids[..]),
         ] {

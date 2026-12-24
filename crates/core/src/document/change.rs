@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use depaper_database::sea_query::{
-    Alias, Expr, ExprTrait, Func, LockType, Order, Query, SelectStatement,
-};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Query, SelectStatement};
 use depaper_database::{Connection, System, folded, sort_key};
 use depaper_texts::Text as Message;
 use serde_json::{Map, Value};
@@ -13,7 +11,7 @@ use super::tags::Tags;
 use super::{Document, DocumentDetails, Text};
 use crate::history::UPDATE;
 use crate::live::Event;
-use crate::object::{Change, existing, lock, new_owner, repeated, to_change, written};
+use crate::object::{Change, existing, lock, lock_rows, new_owner, repeated, to_change, written};
 use crate::tree::Tree;
 use crate::{
     Access, Action, Actor, Archive, Date, Error, Found, Kind, Opened, Problems, Reading, Right,
@@ -427,13 +425,14 @@ pub(crate) async fn touch(
     documents: SelectStatement,
 ) -> Result<(), Error> {
     let ids: Vec<(i64,)> = connection.fetch_all(&documents).await?;
+    let ids: Vec<_> = ids.into_iter().map(|(id,)| id).collect();
+    let id = Expr::col(Alias::new("id"));
     let update = Query::update()
         .table(Alias::new(Kind::Document.place().table))
         .value(Alias::new("modified_at"), now())
-        .and_where(Expr::col(Alias::new("id")).in_subquery(documents))
+        .and_where(connection.system().id_in_set(id, &ids))
         .take();
     connection.execute(&update).await?;
-    let ids: Vec<_> = ids.into_iter().map(|(id,)| id).collect();
     Ok(Event::documents_changed(connection, &ids).await?)
 }
 
@@ -525,20 +524,11 @@ async fn hold_places(
     tree: &Tree,
     tags: &[i64],
 ) -> Result<bool, Error> {
-    if tags.is_empty() {
-        return Ok(true);
-    }
-    let these = connection
-        .system()
-        .id_in_set(Expr::col(Alias::new("id")), tags);
-    let lock = Query::select()
+    let rows = Query::select()
         .columns(["id", "parent_id"].map(Alias::new))
         .from(Alias::new("depaper_tags"))
-        .and_where(these)
-        .order_by(Alias::new("id"), Order::Asc)
-        .lock(LockType::Update)
         .take();
-    let held: Vec<(i64, Option<i64>)> = connection.fetch_all(&lock).await?;
+    let held: Vec<(i64, Option<i64>)> = lock_rows(connection, &rows, tags).await?;
     Ok(held
         .iter()
         .all(|(tag, parent)| tree.parent(*tag) == *parent))
