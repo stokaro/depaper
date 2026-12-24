@@ -46,10 +46,11 @@ The PDF of the converter then goes through `Processing::process` like the PDF of
 A file whose text is lost without a report must not enter the archive as if it were complete. So:
 
 - A type that is not good enough is refused with a reason.
-- `missing` has one line for each part that the converter left out: a picture that cannot be read, a letter without a font, pages after the limit.
+- `missing` has one line for each part that the converter left out: a picture that cannot be read, a letter without a font, pages after the limit. After 1,000 lines it only has the number of the others.
+- The text of a file has a limit of 64 MB, and a file above it is refused. A value of the metadata is cut after 10,000 bytes, and `missing` says so.
 - The import of #116 also compares the words of the text with the words on the pages, and names those that no page has.
 
-One loss has no report yet: WordCraft leaves out a text box inside five or more others, and a table inside ten or more others. The words of the table are still in the text, so the comparison finds them. Those of the text box are not. [#295](https://github.com/stokaro/depaper/issues/295) has this case.
+One loss has no report yet: WordCraft reads text boxes that stand inside each other only to the fourth level, and draws tables inside each other only to the ninth. The words of the table are still in the text, so the comparison finds them. Those of the text box are not. [#295](https://github.com/stokaro/depaper/issues/295) has this case.
 
 ## The twelve types
 
@@ -71,7 +72,7 @@ Measured with invented files that LibreOffice 26.8 wrote, about 700 to 1,100 wor
 
 ### Real files
 
-The public test files of [Apache POI](https://github.com/apache/poi) (Apache-2.0, commit `1a32ee59`) are 1,309 files that people sent because a program had trouble with them. They were used for measuring and are not in this repository. Each file had 1 GB of memory and 60 seconds.
+The public test files of [Apache POI](https://github.com/apache/poi) (Apache-2.0, commit `1a32ee59`) are 1,309 files that people sent because a program had trouble with them. They were used for measuring and are not in this repository. Each file had 1 GB of memory and 60 seconds. The type came from the end of the name, so the table shows what the libraries can do.
 
 | Type | PDF made | Refused with a reason | With a password | Stopped at a limit |
 | --- | --- | --- | --- | --- |
@@ -83,7 +84,11 @@ The public test files of [Apache POI](https://github.com/apache/poi) (Apache-2.0
 | `xls` | 394 | 21 | 4 | 0 |
 | `ods` | 1 | 0 | 0 | 0 |
 
-So 1,198 of the 1,309 files became a PDF. These are the other 111, and what a person reads for them:
+The file that stopped at the time limit is `poc-shared-strings.xlsx`. It did not finish in 120 seconds either. #116 gives office files a time limit of their own, because the usual one is 30 minutes.
+
+An import finds the type from the content, with the program `file`, before the converter starts. For 58 of these files it gives no office type: 28 times `application/x-ole-storage`, 11 times `application/encrypted`, 11 times `application/octet-stream` and 8 times `application/zip`. Some of them are good files, for example `table-indent.docx`, `InlineStrings.xlsx` and `46904.xls`, and all five DOCX and XLSX files with a password get `application/encrypted`. DOC, XLS and PPT files with a password mostly keep their type. As it is now, the import would refuse them as an unsupported type: 23 files that the converter reads, and 6 with a password. #116 has to recognize them better.
+
+So 1,198 of the 1,309 files became a PDF. These are the other 111, and what a person reads for them once the type is right:
 
 | Files | What they are | Text |
 | --- | --- | --- |
@@ -185,8 +190,12 @@ Compared with the pictures of libheif:
 | Same pixels, of 63 test files of Nokia | 41 | 38 |
 | Refused, and libheif reads it | 4 | 7 |
 | Time for all 63 files | 0.8 s | 1.2 s |
-| 12 megapixels in 48 tiles | 0.14 s, 112 MB | 0.15 s, 156 MB |
-| 48 megapixels in 192 tiles | 0.72 s, 437 MB | 0.73 s, 567 MB |
+| 12 megapixels in 48 tiles, several threads | 0.14 s, 112 MB | 0.15 s, 156 MB |
+| the same with one thread, in the child process | 0.55 s | 1.0 s |
+| 48 megapixels in 192 tiles, several threads | 0.72 s, 437 MB | 0.73 s, 567 MB |
+| the same with one thread, in the child process | 2.4 s | 4.5 s |
+
+A preview runs with one thread. `heif-oxide` used more threads than Depaper gave it, and `heic-rs` keeps to the number. The time of the processor is nearly the same.
 
 The three files less have several layers for 3D pictures. The reason names that and asks for another format. A picture of 48 megapixels goes through the whole import with the limit of 1 GB. Depaper now also uses the color profile in the file, which phones write for their wide colors.
 
@@ -265,17 +274,18 @@ WordCraft, GridCraft and DeckCraft each name another commit of craft-libs, so ab
 
 | | Before | With the feature `office` |
 | --- | --- | --- |
-| `depaper-processing`, amd64, not stripped | 17.6 MB | 95.6 MB: 51 MB machine code, 11 MB fixed data, 7 MB fonts, and symbols |
-| the same on Alpine Linux (musl), arm64 | not measured | 85.8 MB |
-| packages in `Cargo.lock` | 602 | 803 |
+| `depaper-processing`, amd64, not stripped | 17.6 MB | 92.7 MB: 49 MB machine code, 11 MB fixed data with 7 MB of fonts, and symbols |
+| the same on Alpine Linux (musl), arm64 | not measured | 85.8 MB, in an earlier state of this change |
+| packages in `Cargo.lock` | 608 | 809 |
 
-The program without the feature became 1 MB smaller with the other decoder for HEIC pictures, 16.7 MB.
+The program without the feature became 1 MB smaller with the other decoder for HEIC pictures: 16.6 MB on amd64.
 
 Removing the symbols and optimizing across crates (`lto = "thin"`) makes the program on Alpine Linux 64.6 MB, and the build takes 27 minutes in place of 10. Depaper does not do that now. [#301](https://github.com/stokaro/depaper/issues/301) looks for a way that costs less.
 
 - The build on Alpine Linux needs no other C library and no fontconfig. The three invented files were converted there with an empty environment, with all words and all fonts.
 - The libraries look for fonts in `/usr/share/fonts`, `/usr/local/share/fonts` and the font folders of the user. The image has Liberation and Droid Sans Fallback in `/usr/local/share/fonts`, and nothing else is needed.
 - The first build takes 10 minutes longer on 3 processors.
+- A build with an empty cache downloads the four repositories of ArtCraft, 0.9 GB. That takes about 70 seconds longer, also without the feature `office`, because Cargo reads the description of each package in `Cargo.lock`.
 
 ## Licenses
 
