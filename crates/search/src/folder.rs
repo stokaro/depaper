@@ -133,7 +133,7 @@ impl Folder {
                 old = self.path.join(format!("{file}{OLD}"));
                 fs::rename(entry.path(), &old)?;
             }
-            fs::remove_dir_all(old)?;
+            remove(&old)?;
         }
         Ok(())
     }
@@ -157,6 +157,18 @@ impl Folder {
         file.lock()?;
         Ok(file)
     }
+}
+
+/// A file that somebody began to create under the old name of the folder can
+/// still appear in it.
+fn remove(folder: &Path) -> io::Result<()> {
+    for _ in 0..10 {
+        match fs::remove_dir_all(folder) {
+            Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {}
+            result => return result,
+        }
+    }
+    fs::remove_dir_all(folder)
 }
 
 const PREFIX: &str = "index-";
