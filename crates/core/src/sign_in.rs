@@ -1,13 +1,20 @@
 //! From a password or a token to an actor.
 
 use std::net::IpAddr;
+use std::time::Duration;
 
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Query};
 use depaper_database::{Connection, FromRow, folded};
+use tokio::time::{Instant, timeout_at};
 
+use crate::password::{self, Check, OLD_FORM, Stored};
 use crate::random::random_text;
 use crate::user::LONGEST_NAME;
-use crate::{Actor, Archive, Error, now, second_factor};
+use crate::{Actor, Archive, Error, now, reasons, second_factor};
+
+/// How long a sign-in waits until the new form of its password is stored. The
+/// old form is good enough until the next time.
+const LONGEST_RENEWAL: Duration = Duration::from_secs(1);
 
 /// The result of a check of a name and a password.
 pub enum PasswordCheck {
@@ -49,37 +56,113 @@ impl Archive {
         password: &str,
         client: Option<IpAddr>,
     ) -> Result<PasswordCheck, Error> {
+        let check = async || self.check_stored(username, password, client).await;
+        // Another sign-in can store the new form of the same password during
+        // the first check. That happens once.
+        let result = match check().await? {
+            Some(result) => Some(result),
+            None => check().await?,
+        };
+        Ok(result.unwrap_or(PasswordCheck::Wrong))
+    }
+
+    /// The result is nothing if the stored password has changed during the
+    /// check.
+    async fn check_stored(
+        &self,
+        username: &str,
+        password: &str,
+        client: Option<IpAddr>,
+    ) -> Result<Option<PasswordCheck>, Error> {
         let mut connection = self.database().connection().await?;
-        let account = account(&mut connection, username).await?;
+        // The old form cannot tell a short password from the same one with this
+        // character at its end. The new form can, so it would lock the user out.
+        let account = match password.contains('\0') {
+            true => None,
+            false => account(&mut connection, username).await?,
+        };
+        let has_old_forms = has_old_forms(&mut connection).await?;
         // Other requests need the connection during the slow check.
         drop(connection);
-        let stored = account
-            .as_ref()
-            .map(|account| account.password_hash.clone());
-        let is_right = self
+        let stored = match &account {
+            Some(account) => Stored {
+                text: Some(account.password_hash.clone()),
+                is_active: account.is_active,
+                has_old_forms,
+            },
+            None => Stored {
+                has_old_forms,
+                ..Stored::default()
+            },
+        };
+        let check = self
             .passwords()
-            .matches(client, username, password.into(), stored)
+            .check(client, username, password.into(), stored)
             .await?;
-        let Some(account) = account.filter(|_| is_right) else {
-            return Ok(PasswordCheck::Wrong);
+        let Some(mut account) = account else {
+            return Ok(Some(PasswordCheck::Wrong));
+        };
+        let new = match check {
+            Check::Right => None,
+            Check::RightInOldForm(new) => Some(new),
+            Check::Wrong => return Ok(Some(PasswordCheck::Wrong)),
+            Check::Unreadable => {
+                tracing::warn!(
+                    "the stored password of user {} has a form that Depaper does not know, or \
+                     its check would need too much; an administrator has to set a new one",
+                    account.id
+                );
+                return Ok(Some(PasswordCheck::Wrong));
+            }
         };
         if !account.is_active {
-            return Ok(PasswordCheck::Inactive);
+            return Ok(Some(PasswordCheck::Inactive));
+        }
+        if let Some(new) = new {
+            match self.renew(&account, &new).await {
+                Ok(true) => account.password_hash = new.as_str().into(),
+                Ok(false) => {}
+                // For example on a full disk. The old form is good enough.
+                Err(error) => tracing::warn!(
+                    "cannot store the password of user {} in the new form: {}",
+                    account.id,
+                    reasons(&error)
+                ),
+            }
         }
         let mut connection = self.database().connection().await?;
         // The account can change during the slow check.
-        let actor = Actor::of_user(&mut connection, account.id).await?;
-        let is_same = |actor: &Actor| {
-            let current = actor.account().map(|(_, hash)| hash);
-            current == Some(account.password_hash.as_str())
+        let Some(actor) = Actor::of_user(&mut connection, account.id).await? else {
+            return Ok(Some(PasswordCheck::Wrong));
         };
-        let Some(actor) = actor.filter(is_same) else {
-            return Ok(PasswordCheck::Wrong);
-        };
-        match second_factor::is_required(&mut connection, account.id).await? {
-            true => Ok(PasswordCheck::NeedsCode(PasswordOnly(actor))),
-            false => Ok(PasswordCheck::Right(actor)),
+        let current = actor.account().map(|(_, hash)| hash);
+        if current != Some(account.password_hash.as_str()) {
+            return Ok(None);
         }
+        let needs_code = second_factor::is_required(&mut connection, account.id).await?;
+        Ok(Some(match needs_code {
+            true => PasswordCheck::NeedsCode(PasswordOnly(actor)),
+            false => PasswordCheck::Right(actor),
+        }))
+    }
+
+    /// Stores the new form of the same password. The sessions stay, because only a
+    /// new password ends them. The result is `false` if the account has another
+    /// password now, may not sign in anymore, or has to wait for its next time.
+    async fn renew(&self, account: &Account, new: &password::Hash) -> Result<bool, Error> {
+        let end = Instant::now() + LONGEST_RENEWAL;
+        let Ok(_turn) = timeout_at(end, self.renewals().lock()).await else {
+            return Ok(false);
+        };
+        let update = Query::update()
+            .table(Alias::new("depaper_users"))
+            .value(Alias::new("password_hash"), new.as_str())
+            .and_where(Expr::col(Alias::new("id")).eq(account.id))
+            .and_where(Expr::col(Alias::new("password_hash")).eq(account.password_hash.as_str()))
+            .and_where(Expr::col(Alias::new("is_active")).eq(true))
+            .take();
+        let left = end.saturating_duration_since(Instant::now());
+        Ok(self.database().execute_within(left, &update).await? == 1)
     }
 
     /// The second step after `NeedsCode` for the API, in the same request as the
@@ -133,6 +216,17 @@ impl Archive {
         let (token,) = connection.fetch_one(&token).await?;
         Ok(token)
     }
+}
+
+/// Whether an account still has a password in the form of an old installation.
+async fn has_old_forms(connection: &mut Connection) -> Result<bool, Error> {
+    let first = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new("depaper_users"))
+        .and_where(Expr::col(Alias::new("password_hash")).like(format!("{OLD_FORM}%")))
+        .limit(1)
+        .take();
+    Ok(connection.fetch_optional::<(i64,)>(&first).await?.is_some())
 }
 
 /// Whatever a user can type for the name of one account has the same result. Use

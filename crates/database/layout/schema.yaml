@@ -38,7 +38,8 @@ tables:
       # It can be up to three times as long as its source.
       username_fold: { type: VARCHAR(450), not_null: true }
       email: { type: VARCHAR(254), not_null: true }
-      # The form of the old installation, for example pbkdf2_sha256$...
+      # $argon2id$..., or pbkdf2_sha256$... of an old installation until the
+      # next sign-in, see docs/decisions/passwords.md
       password_hash: { type: VARCHAR(255), not_null: true }
       first_name: { type: VARCHAR(150), not_null: true }
       last_name: { type: VARCHAR(150), not_null: true }

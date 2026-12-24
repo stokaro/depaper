@@ -7,6 +7,11 @@ pub mod app;
 mod database;
 pub mod documents;
 
+use std::num::NonZeroU32;
+use std::time::{Duration, Instant};
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use depaper_core::{
     Actor, Archive, DocumentType, Editable, Found, Grants, GrantsInput, GroupInput, Holders,
     HoldersInput, LabelInput, NewPassword, Object, Page, PasswordCheck, Selection, SharingInput,
@@ -14,6 +19,8 @@ use depaper_core::{
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use depaper_database::{Database, FromRow};
+use ring::pbkdf2;
+use tokio::time::sleep;
 
 #[allow(
     unused_imports,
@@ -180,11 +187,55 @@ impl Test {
         connection.fetch_all(&read).await.unwrap()
     }
 
+    /// Waits until PostgreSQL shows so many rows, for example of locks.
+    pub async fn wait_for(&self, count: i64, rows: &str) {
+        let rows = Expr::cust(format!("(SELECT COUNT(*) FROM {rows})"));
+        let rows = Query::select().expr(rows).take();
+        let mut connection = self.database.connection().await.unwrap();
+        let start = Instant::now();
+        while connection.fetch_one::<(i64,)>(&rows).await.unwrap() != (count,) {
+            assert!(start.elapsed() < Duration::from_secs(30), "{rows:?}");
+            sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    /// The stored form of a password.
+    pub async fn password_hash(&self, user: i64) -> String {
+        let hash = Query::select()
+            .column(Alias::new("password_hash"))
+            .from(Alias::new("depaper_users"))
+            .and_where(Expr::col(Alias::new("id")).eq(user))
+            .take();
+        let mut connection = self.database.connection().await.unwrap();
+        let (hash,) = connection.fetch_one(&hash).await.unwrap();
+        hash
+    }
+
+    /// Stores a password as an old installation has it, and nothing else changes.
+    pub async fn make_old(&self, user: i64, password: &str) -> String {
+        let hash = old_hash(password);
+        let update = format!("UPDATE depaper_users SET password_hash = '{hash}' WHERE id = {user}");
+        self.sql(&update).await;
+        hash
+    }
+
     pub async fn password_is_right(&self, name: &str, password: &str) -> bool {
         let check = self.archive.check_password(name, password, None);
         let check = check.await.unwrap();
         matches!(check, PasswordCheck::Right(_))
     }
+}
+
+/// A password in the form of the reference. It has few rounds, so that the tests
+/// are fast.
+pub fn old_hash(password: &str) -> String {
+    let rounds = NonZeroU32::new(1000).unwrap();
+    let salt = &random_password()[..32];
+    let mut hash = [0; 32];
+    let algorithm = pbkdf2::PBKDF2_HMAC_SHA256;
+    let (salt_bytes, password) = (salt.as_bytes(), password.as_bytes());
+    pbkdf2::derive(algorithm, rounds, salt_bytes, password, &mut hash);
+    format!("pbkdf2_sha256${rounds}${salt}${}", STANDARD.encode(hash))
 }
 
 pub fn named(name: &str) -> LabelInput {

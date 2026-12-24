@@ -584,6 +584,43 @@ on_every_system! {
         assert!(changes.have_begun());
     }
 
+    /// Whoever needs a change only sometimes does not wait for a lock.
+    async fn a_change_with_a_limit_does_not_wait_for_a_lock(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut connection = database.connection().await.unwrap();
+        let id = connection.insert(&new_document("a")).await.unwrap();
+        drop(connection);
+        let rename = |title: &str| {
+            Query::update()
+                .table(ModelDocuments::Table)
+                .value(ModelDocuments::Title, title)
+                .and_where(Expr::col(ModelDocuments::Id).eq(id))
+                .take()
+        };
+        let mut other = database.begin().await.unwrap();
+        other.execute(&rename("other")).await.unwrap();
+        for limit in [0, 300] {
+            let start = Instant::now();
+            let limit = Duration::from_millis(limit);
+            let result = database.execute_within(limit, &rename("late")).await;
+            result.unwrap_err();
+            let time = start.elapsed();
+            assert!(time >= limit && time < Duration::from_secs(5), "{time:?}");
+        }
+        other.commit().await.unwrap();
+
+        let limit = Duration::from_secs(5);
+        assert_eq!(database.execute_within(limit, &rename("late")).await.unwrap(), 1);
+        let title = Query::select()
+            .column(ModelDocuments::Title)
+            .from(ModelDocuments::Table)
+            .and_where(Expr::col(ModelDocuments::Id).eq(id))
+            .take();
+        let mut connection = database.connection().await.unwrap();
+        let (title,): (String,) = connection.fetch_one(&title).await.unwrap();
+        assert_eq!(title, "late");
+    }
+
     /// A statement can be dropped at every moment of its way: when a request
     /// loses its client, or when a time limit is around it.
     async fn dropped_statements_cost_no_connection(test: TestDatabase) {

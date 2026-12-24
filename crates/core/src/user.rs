@@ -311,6 +311,11 @@ impl Editable for User {
             return Ok(());
         };
         let (text, has_rules) = (text.clone(), *has_rules);
+        // Nobody could sign in with it, see `Archive::check_password`.
+        if text.contains('\0') {
+            let message = "The character 0 is not possible.";
+            return Err(Problems::one("password", message).into());
+        }
         // The rules compare the password with the names after the change.
         let without_password = UserInput {
             password: None,

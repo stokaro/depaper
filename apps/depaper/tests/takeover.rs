@@ -40,6 +40,15 @@ fn program(old: &Installation, arguments: &[&str]) -> Command {
     program
 }
 
+fn serve(old: &Installation) -> Server {
+    Server::run(
+        program(old, &["serve"])
+            .env("PAPERLESS_SECRET_KEY", random_password())
+            .env("PAPERLESS_BIND_ADDR", "127.0.0.1")
+            .env("PAPERLESS_PORT", "0"),
+    )
+}
+
 fn log(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).unwrap()
 }
@@ -86,6 +95,29 @@ on_both_systems! {
         let output = program(&old, &["migrate"]).output().unwrap();
         assert!(output.status.success(), "{}", log(&output));
         assert!(old.content().await == complete, "the result is another one");
+        assert!(old.old_content().await == before, "the old tables have changed");
+    }
+
+    /// Whoever goes back to the reference signs in with the old password.
+    async fn a_sign_in_renews_the_password_in_depaper_only(old: Installation) {
+        let password = random_password();
+        let update = format!("UPDATE auth_user SET password = '{}' WHERE id = 3", old_hash(&password));
+        old.run_old(&update).await;
+        let before = old.old_content().await;
+        let server = serve(&old);
+        let address = server.wait_for("listening on ");
+        let sign_in = |password| answer(&address, "/api/document_types/", &basic("anna", password)).0;
+        let has_form = async |form: &str| {
+            let stored = old.rows("password_hash", "depaper_users WHERE id = 3").await;
+            assert!(stored[0].starts_with(form), "{stored:?}");
+        };
+        assert_eq!(sign_in(&password[1..]), 401);
+        has_form("pbkdf2_sha256$1000$").await;
+        for _ in 0..2 {
+            assert_eq!(sign_in(&password), 200);
+            has_form("$argon2id$").await;
+        }
+        assert_eq!(sign_in(&password[1..]), 401);
         assert!(old.old_content().await == before, "the old tables have changed");
     }
 }
@@ -314,12 +346,7 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         .await;
         credentials.push((name, basic(name, &password), format!("Token {token}")));
     }
-    let server = Server::run(
-        program(&old, &["serve"])
-            .env("PAPERLESS_SECRET_KEY", random_password())
-            .env("PAPERLESS_BIND_ADDR", "127.0.0.1")
-            .env("PAPERLESS_PORT", "0"),
-    );
+    let server = serve(&old);
     let address = server.wait_for("listening on ");
 
     let answers: BTreeMap<String, Value> = serde_json::from_str(ANSWERS).unwrap();

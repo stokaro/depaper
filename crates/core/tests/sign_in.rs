@@ -2,16 +2,22 @@
 //! system.
 
 mod common;
+#[path = "common/log.rs"]
+mod log;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::app::{App, RecoveryCodes};
-use common::{Test, TestDatabase, random_password};
+use common::{Test, TestDatabase, old_hash, random_password};
 use depaper_core::{
     Actor, Archive, CodeCheck, FirstAdministrator, NewAdministrator, NewPassword, PasswordCheck,
-    User, UserInput,
+    SharingInput, User, UserInput,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::{System, Transaction};
+use log::Log;
+use tokio::task::JoinSet;
+use tokio::time::sleep;
 
 async fn check(test: &Test, name: &str, password: &str) -> PasswordCheck {
     let check = test.archive.check_password(name, password, None);
@@ -21,6 +27,9 @@ async fn check(test: &Test, name: &str, password: &str) -> PasswordCheck {
 async fn is_right(test: &Test, name: &str, password: &str) -> bool {
     matches!(check(test, name, password).await, PasswordCheck::Right(_))
 }
+
+/// The start of a stored password, see docs/decisions/passwords.md.
+const NEW_FORM: &str = "$argon2id$v=19$m=65536,t=3,p=1$";
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 
@@ -206,6 +215,186 @@ on_every_system! {
         }
     }
 
+    async fn a_new_password_has_the_new_form(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, first) = test.user("anna", &[]).await;
+        let stored = test.password_hash(anna).await;
+        assert!(stored.starts_with(NEW_FORM), "{stored}");
+        assert!(is_right(&test, "anna", &first).await);
+        assert_eq!(test.password_hash(anna).await, stored);
+
+        let password = random_password();
+        let input = UserInput {
+            password: Some(NewPassword::new(password.clone())),
+            ..Default::default()
+        };
+        test.change::<User>(anna, input).await;
+        let changed = test.password_hash(anna).await;
+        assert!(changed.starts_with(NEW_FORM) && changed != stored, "{changed}");
+        assert!(is_right(&test, "anna", &password).await);
+        assert!(!is_right(&test, "anna", &first).await);
+
+        let administrator = |name: &str| NewAdministrator {
+            username: name.into(),
+            email: String::new(),
+            password: Some(password.clone()),
+        };
+        test.archive.create_first_administrator(administrator("root")).await.unwrap();
+        test.archive.create_administrator(administrator("second")).await.unwrap();
+        for name in ["root", "second"] {
+            let PasswordCheck::Right(actor) = check(&test, name, &password).await else {
+                panic!("the administrator cannot sign in");
+            };
+            let stored = test.password_hash(actor.user_id().unwrap()).await;
+            assert!(stored.starts_with(NEW_FORM), "{stored}");
+        }
+    }
+
+    async fn an_old_password_gets_the_new_form_at_the_sign_in(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let archive = &test.archive;
+        let (anna, password) = test.user("anna", &["view_tag"]).await;
+        let old = test.make_old(anna, &password).await;
+        let token = archive.token_of(anna).await.unwrap();
+        let session = start_session(&test, anna, 60).await;
+        assert!(!is_right(&test, "anna", &password[1..]).await);
+        assert_eq!(test.password_hash(anna).await, old);
+
+        let PasswordCheck::Right(actor) = check(&test, "anna", &password).await else {
+            panic!("the old password was refused");
+        };
+        let new = test.password_hash(anna).await;
+        assert!(new.starts_with(NEW_FORM), "{new}");
+        assert_eq!(actor.codes(), ["view_tag"]);
+        assert!(archive.start_session(&actor, HOUR).await.unwrap().is_some());
+        assert!(archive.by_session(&session).await.unwrap().is_some());
+        assert!(archive.by_token(&token).await.unwrap().is_some());
+
+        // The new form stays as it is.
+        assert!(is_right(&test, "anna", &password).await);
+        assert!(!is_right(&test, "anna", &password[1..]).await);
+        assert_eq!(test.password_hash(anna).await, new);
+    }
+
+    /// The password is there only in the first step, so its form changes there.
+    async fn the_new_form_changes_nothing_for_the_second_factor(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, password) = test.user("anna", &[]).await;
+        let app = App::turn_on(&test, anna).await;
+        let earlier = first_step(&test, "anna", &password).await;
+        test.make_old(anna, &password).await;
+        let key = first_step(&test, "anna", &password).await;
+        assert!(test.password_hash(anna).await.starts_with(NEW_FORM));
+        assert!(waits(&test, &earlier).await);
+        let answer = second_step(&test, &key, &app.code(1)).await;
+        assert!(matches!(answer, CodeCheck::Right(_)));
+    }
+
+    async fn an_inactive_user_keeps_the_old_form(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, password) = test.user("anna", &[]).await;
+        let old = test.make_old(anna, &password).await;
+        let active = |is_active| UserInput { is_active: Some(is_active), ..Default::default() };
+        test.change::<User>(anna, active(false)).await;
+        assert!(matches!(check(&test, "anna", &password).await, PasswordCheck::Inactive));
+        assert_eq!(test.password_hash(anna).await, old);
+        test.change::<User>(anna, active(true)).await;
+        assert!(is_right(&test, "anna", &password).await);
+    }
+
+    /// Each of them has read the old form, and only one can store the new one.
+    async fn sign_ins_at_the_same_moment_with_an_old_password_all_work(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, password) = test.user("anna", &[]).await;
+        test.make_old(anna, &password).await;
+        let sign_in = async || {
+            let PasswordCheck::Right(actor) = check(&test, "anna", &password).await else {
+                panic!("the password was refused");
+            };
+            let session = test.archive.start_session(&actor, HOUR).await.unwrap();
+            session.expect("the password has changed")
+        };
+        let (one, two, three) = tokio::join!(sign_in(), sign_in(), sign_in());
+        for session in [one, two, three] {
+            assert!(test.archive.by_session(&session).await.unwrap().is_some());
+        }
+        assert!(test.password_hash(anna).await.starts_with(NEW_FORM));
+    }
+
+    /// PBKDF2 cannot tell a short password from the same one with this character
+    /// at its end, and Argon2 can. Stored in the new form, it would lock the
+    /// user out.
+    async fn a_password_with_the_character_0_is_wrong(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let (anna, _) = test.user("anna", &[]).await;
+        let password = &random_password()[..20];
+        let with_0 = format!("{password}\0");
+        let old = test.make_old(anna, password).await;
+        assert!(!is_right(&test, "anna", &with_0).await);
+        assert_eq!(test.password_hash(anna).await, old);
+        assert!(is_right(&test, "anna", password).await);
+        assert!(!is_right(&test, "anna", &with_0).await);
+
+        // So nobody can choose one.
+        let input = UserInput {
+            password: Some(NewPassword::new(with_0.clone())),
+            ..Default::default()
+        };
+        let user = test.archive.open::<User>(&test.system, anna).await.unwrap();
+        let refused = user.save(input, SharingInput::default(), false).await;
+        let refused = refused.map(|_| ()).unwrap_err().to_string();
+        assert!(refused.contains("The character 0"), "{refused}");
+        let administrator = NewAdministrator {
+            username: "root".into(),
+            email: String::new(),
+            password: Some(with_0),
+        };
+        test.archive.create_administrator(administrator).await.unwrap_err();
+    }
+
+    /// Another program can lock the accounts for long, such as a backup.
+    async fn a_lock_on_the_accounts_holds_nobody_up(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let mut users = Vec::new();
+        for number in 0..12 {
+            let name = format!("user{number}");
+            let (id, password) = test.user(&name, &[]).await;
+            let old = test.make_old(id, &password).await;
+            users.push((id, name, password, old));
+        }
+        let (other, _) = test.user("other", &[]).await;
+        let token = test.archive.token_of(other).await.unwrap();
+        let lock = lock_accounts(&test).await;
+
+        let start = Instant::now();
+        let mut sign_ins = JoinSet::new();
+        for (_, name, password, _) in &users {
+            let (archive, name, password) = (test.archive.clone(), name.clone(), password.clone());
+            sign_ins.spawn(async move { archive.check_password(&name, &password, None).await });
+        }
+        let mut longest = Duration::ZERO;
+        while !sign_ins.is_empty() {
+            let request = Instant::now();
+            let actor = test.archive.by_token(&token).await.unwrap();
+            assert_eq!(actor.unwrap().user_id(), Some(other));
+            longest = longest.max(request.elapsed());
+            while let Some(result) = sign_ins.try_join_next() {
+                assert!(matches!(result.unwrap().unwrap(), PasswordCheck::Right(_)));
+            }
+            assert!(start.elapsed() < Duration::from_secs(20), "the sign-ins wait for the lock");
+            sleep(Duration::from_millis(20)).await;
+        }
+        assert!(longest < Duration::from_secs(2), "a request with a token took {longest:?}");
+
+        drop(lock);
+        for (id, _, _, old) in &users {
+            assert_eq!(test.password_hash(*id).await, *old);
+        }
+        let (id, name, password, _) = &users[0];
+        assert!(is_right(&test, name, password).await);
+        assert!(test.password_hash(*id).await.starts_with(NEW_FORM));
+    }
+
     async fn a_code_of_the_app_works_once(test: TestDatabase) {
         let test = Test::new(test).await;
         let (anna, password) = test.user("anna", &[]).await;
@@ -384,4 +573,120 @@ on_every_system! {
         assert!(root.is_superuser() && root.is_staff());
         assert_eq!(root.codes().len(), 178);
     }
+}
+
+/// Lets nobody change an account until the end of the transaction.
+async fn lock_accounts(test: &Test) -> Transaction {
+    let system = test.database.system();
+    if system == System::Postgres {
+        test.sql(
+            "CREATE FUNCTION lock_accounts() RETURNS BIGINT LANGUAGE plpgsql AS \
+             'BEGIN LOCK TABLE depaper_users IN SHARE MODE; RETURN 1; END'",
+        )
+        .await;
+    }
+    let mut transaction = test.database.begin().await.unwrap();
+    match system {
+        // The transaction has the lock from its beginning.
+        System::Sqlite => {}
+        System::Postgres => {
+            let lock = Query::select().expr(Expr::cust("lock_accounts()")).take();
+            transaction.fetch_one::<(i64,)>(&lock).await.unwrap();
+        }
+        System::MariaDb => {
+            let update = Query::update()
+                .table(Alias::new("depaper_users"))
+                .value(Alias::new("first_name"), "locked")
+                .take();
+            transaction.execute(&update).await.unwrap();
+        }
+    }
+    transaction
+}
+
+/// Changes the account of a user with an old password while the sign-in is
+/// between its check and the new form.
+async fn sign_in_during(change: (&str, Expr)) -> (Test, i64, String) {
+    let test = Test::new(TestDatabase::create(System::Postgres).await).await;
+    let (anna, password) = test.user("anna", &[]).await;
+    let old = test.make_old(anna, &password).await;
+    let mut transaction = test.database.begin().await.unwrap();
+    let (column, value) = change;
+    let update = Query::update()
+        .table(Alias::new("depaper_users"))
+        .value(Alias::new(column), value)
+        .and_where(Expr::col(Alias::new("id")).eq(anna))
+        .take();
+    transaction.execute(&update).await.unwrap();
+    let commit = async {
+        let waiting = "pg_stat_activity WHERE datname = current_database() \
+                       AND wait_event_type = 'Lock'";
+        test.wait_for(1, waiting).await;
+        transaction.commit().await.unwrap();
+    };
+    let (result, ()) = tokio::join!(check(&test, "anna", &password), commit);
+    assert!(matches!(result, PasswordCheck::Wrong));
+    (test, anna, old)
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_password_that_changes_during_the_sign_in_wins_on_postgres() {
+    let new = old_hash(&random_password());
+    let (test, anna, _) = sign_in_during(("password_hash", new.as_str().into())).await;
+    assert_eq!(test.password_hash(anna).await, new);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_user_who_is_deactivated_in_between_stays_out_on_postgres() {
+    let (test, anna, old) = sign_in_during(("is_active", false.into())).await;
+    assert_eq!(test.password_hash(anna).await, old);
+    let user = test.archive.get::<User>(&test.system, anna, false).await;
+    assert!(!user.unwrap().object.is_active);
+}
+
+/// Such as on a full disk. Reading documents works there.
+#[tokio::test]
+async fn a_database_that_cannot_store_the_new_form_refuses_nobody() {
+    let test = Test::new(TestDatabase::create(System::Sqlite).await).await;
+    let (anna, password) = test.user("anna", &[]).await;
+    let old = test.make_old(anna, &password).await;
+    test.sql(
+        "CREATE TRIGGER full BEFORE UPDATE ON depaper_users
+         BEGIN SELECT RAISE(FAIL, 'no space'); END",
+    )
+    .await;
+    let log = Log::start();
+    assert!(is_right(&test, "anna", &password).await);
+    assert_eq!(test.password_hash(anna).await, old);
+    let lines = log.lines("in the new form");
+    let [line] = &lines[..] else {
+        panic!("{lines:?}")
+    };
+    assert!(
+        line.contains("no space") && !line.contains("sha256"),
+        "{line}"
+    );
+}
+
+/// Such a text can come from a damaged database, or from somebody who wants to
+/// stop the server.
+#[tokio::test]
+async fn the_log_names_a_user_whose_password_cannot_be_checked() {
+    let test = Test::new(TestDatabase::create(System::Sqlite).await).await;
+    let (anna, password) = test.user("anna", &[]).await;
+    let log = Log::start();
+    let rounds = "pbkdf2_sha256$10000001$";
+    let absurd = old_hash(&password).replace("pbkdf2_sha256$1000$", rounds);
+    let twice = test.password_hash(anna).await.replace("$m=", "$m=8,m=");
+    for text in [absurd.as_str(), &twice, "md5$secret"] {
+        let update = format!("UPDATE depaper_users SET password_hash = '{text}' WHERE id = {anna}");
+        test.sql(&update).await;
+        assert!(!is_right(&test, "anna", &password).await, "{text}");
+        assert_eq!(test.password_hash(anna).await, text);
+    }
+    let lines = log.lines(&format!("the stored password of user {anna}"));
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(lines.iter().all(|line| !line.contains('$')), "{lines:?}");
 }

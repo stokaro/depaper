@@ -23,7 +23,6 @@ use base64::engine::general_purpose::STANDARD;
 use depaper_core::{
     Action, Archive, ImportSettings, Imports, Kind, Language, Right, SearchIndex, UserInput,
 };
-use depaper_database::sea_query::{Expr, Query};
 use depaper_http::Settings;
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
@@ -33,7 +32,6 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
-use tokio::time::sleep;
 use tower::ServiceExt;
 use url::form_urlencoded;
 
@@ -159,14 +157,7 @@ impl Server {
 
     /// Waits until PostgreSQL shows so many rows, for example of locks.
     pub async fn wait_for(&self, count: i64, rows: &str) {
-        let rows = Expr::cust(format!("(SELECT COUNT(*) FROM {rows})"));
-        let rows = Query::select().expr(rows).take();
-        let mut connection = self.test.database.connection().await.unwrap();
-        let start = Instant::now();
-        while connection.fetch_one::<(i64,)>(&rows).await.unwrap() != (count,) {
-            assert!(start.elapsed() < Duration::from_secs(30), "{rows:?}");
-            sleep(Duration::from_millis(20)).await;
-        }
+        self.test.wait_for(count, rows).await;
     }
 
     /// The same server with a limit for the size of an upload.

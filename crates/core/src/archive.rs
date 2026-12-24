@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use depaper_database::{Connection, Database};
 use ring::hmac;
-use tokio::sync::Semaphore;
+use tokio::sync::{Mutex, Semaphore};
 use tokio::time::timeout;
 
 use crate::object::Change;
@@ -25,6 +25,7 @@ pub struct Archive {
     database: Database,
     slow_reads: Arc<Semaphore>,
     passwords: Passwords,
+    renewals: Arc<Mutex<()>>,
     secret_key: hmac::Key,
     keeps_history: bool,
     search: Option<SearchIndex>,
@@ -38,6 +39,7 @@ impl Archive {
             database,
             slow_reads: Arc::new(Semaphore::new(slow_reads as usize)),
             passwords: Passwords::new(),
+            renewals: Arc::default(),
             secret_key: hmac::Key::new(hmac::HMAC_SHA256, &[]),
             keeps_history: true,
             search: None,
@@ -141,6 +143,12 @@ impl Archive {
 
     pub(crate) fn passwords(&self) -> &Passwords {
         &self.passwords
+    }
+
+    /// One sign-in at a time stores the new form of an old password. If a lock
+    /// stops it, the others leave the connections for other requests.
+    pub(crate) fn renewals(&self) -> &Mutex<()> {
+        &self.renewals
     }
 
     pub(crate) fn secret_key(&self) -> &hmac::Key {
