@@ -10,13 +10,12 @@ One setting is required: `PAPERLESS_SECRET_KEY`. The server signs data with it t
 
 The first source that has a value wins:
 
-1. a [secret file](#secret-files) that the environment names
-2. the environment of the process
-3. a secret file that the configuration file names
-4. the configuration file
-5. the default
-
-Later, the settings page of the web interface will come before all of them ([#80](https://github.com/stokaro/depaper/issues/80)).
+1. the [application configuration](#application-configuration), for the settings that it has
+2. a [secret file](#secret-files) that the environment names
+3. the environment of the process
+4. a secret file that the configuration file names
+5. the configuration file
+6. the default
 
 ## Configuration file
 
@@ -41,6 +40,32 @@ PAPERLESS_DATA_DIR=${HOME}/paperless/data
 - When a name appears twice, the last line counts.
 
 A line that Depaper cannot read has no effect. The log has its number.
+
+## Application configuration
+
+Administrators change some settings while the server runs. Depaper keeps them in its database, and a takeover brings the ones of paperless-ngx along. The API has them at `/api/config/`. The page of the web interface for them is planned.
+
+- A saved value wins over all variables. `false` is a value too. `null` removes the value, and then the variable counts again.
+- A change applies to the next document and the next page. No restart is needed.
+- `externally_configured_variables` lists the names of the variables `PAPERLESS_…` that are set in the environment or in the configuration file, never their values.
+- An API key can be written, but nobody can read it again. The answer has only asterisks in its place.
+- Reading, changing and resetting are three permissions: `view_applicationconfiguration`, `change_applicationconfiguration` and `delete_applicationconfiguration`.
+
+| Settings | State |
+| --- | --- |
+| `app_title`, `app_logo` | work |
+| `output_type`, `pages`, `language`, `mode`, `archive_file_generation`, `image_dpi`, `unpaper_clean`, `deskew`, `rotate_pages`, `rotate_pages_threshold`, `max_image_pixels`, `color_conversion_strategy`, `user_args` | work, for the text recognition and the archive file |
+| `barcode_…`, `barcodes_enabled` | are saved, and have no effect yet ([#193](https://github.com/stokaro/depaper/issues/193)) |
+| `remote_ocr_…` | are saved, and have no effect yet ([#200](https://github.com/stokaro/depaper/issues/200)) |
+| `ai_enabled`, `llm_…` | are saved, and have no effect yet ([#209](https://github.com/stokaro/depaper/issues/209)) |
+
+A language without data for Tesseract can be saved, because only an import finds out. The import of a scan then fails, and the reason names the language.
+
+### Logo
+
+The logo is a JPEG, PNG, GIF or SVG file. Depaper looks at the content and not at the name. It writes JPEG and PNG files again without their metadata. `PAPERLESS_MAX_IMAGE_PIXELS` is the limit for the size of the picture. An SVG file may contain only elements and attributes that draw something. A script, an event handler or a reference to another server is refused.
+
+The file is in the folder `logo` of the media folder. A new logo deletes the old one. Without a saved logo, `PAPERLESS_APP_LOGO` can name a file in this folder, such as `/logo/company.svg`. Depaper does not check this file, and it does not follow links. Everybody who can reach the server can load the logo at `/logo/`, because the sign-in page shows it.
 
 ## Values
 
