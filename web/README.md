@@ -82,7 +82,7 @@ useKeys(text('title-documents'), [
 ```
 
 - `Mod` is Ctrl, and Cmd on a Mac. `Forward` and `Back` are the arrows, in the direction of reading.
-- The common part decides when a key counts: not in a field, not behind a dialog or an open menu, and not while another page loads. Only a letter with `Mod` works in a field too. So a page never listens for keys itself. The arrows, Enter and Escape inside of a control belong to the control.
+- The common part decides when a key counts: not in a field, not behind a dialog or an open menu, and not while another page loads. A letter that comes quickly after a typed one is text too, because the field can go away while somebody types. Only a letter with `Mod` works in a field too. So a page never listens for keys itself. The arrows, Enter and Escape inside of a control belong to the control.
 - Leave out a key that the user has no right for. `run` checks whether there is something to do.
 - Something that is open and takes Escape for itself needs a role such as `dialog` or `menu`, or the attribute `data-takes-escape`.
 - A user can switch off all keys without `Mod`, except Escape. So each action needs another way too.

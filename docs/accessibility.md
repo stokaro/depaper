@@ -55,7 +55,7 @@ People who do not use a mouse, use a screen reader, enlarge the text or need a s
 | Theme colors `#ffff00` and `#000033` | contrast on the list, a document and all common parts |
 | The way of a document with the keyboard only | `web/proxies/editing.spec.ts`, with the real server |
 
-A finding that is accepted needs a reason in `views.ts`. There are two at the moment, and both are about how React Aria marks a table and an open list.
+A finding that is accepted needs a reason in `views.ts`. There are three at the moment. All of them come from the way in which React Aria marks a table, its boxes and an open list.
 
 ## Check by a person
 

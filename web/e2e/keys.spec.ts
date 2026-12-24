@@ -187,6 +187,7 @@ test('a document is saved from its field, and the next one opens', async ({ page
   await title.fill('The last step');
   await page.keyboard.press(`${mod}+Shift+s`);
   await expect(page).toHaveURL(new RegExp(`/documents/${second}/details$`));
+  await expect(title).toHaveValue(`Before ${second}`);
   await title.fill('Nothing comes next');
   await page.keyboard.press(`${mod}+Shift+s`);
   await expect(page).toHaveURL(/\/documents\?id__in=/);
