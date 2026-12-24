@@ -44,6 +44,7 @@ import {
   Unanswered,
 } from './draft.ts';
 import type { Names } from './names.ts';
+import { shownVersion } from './shown-version.ts';
 import { compareTags, differences, keepLeft, leftBelowRemoved, removeLeft } from './tag-changes.ts';
 import { tagWords } from './tag-words.ts';
 import type { CustomFields } from './use-custom-fields.ts';
@@ -94,10 +95,6 @@ class Stop extends Error {
 function stopAt(reason: Stop['reason'], [field]: (keyof Fields)[]): void {
   if (field) throw new Stop(field, reason);
 }
-
-/** The newest version is the one that the page shows. */
-const shownVersion = ({ id, versions }: Document): number =>
-  versions.reduce((newest, version) => Math.max(newest, version.id), id);
 
 /** What happens after a save: nothing, the next document, or the way back to the list. */
 export type AfterSave = () => void;
