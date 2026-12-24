@@ -166,9 +166,16 @@ async fn the_command_check_changes_nothing() {
     let (code, log) = output(check.env(LANGUAGE, "deu+xyz"));
     assert_eq!(code, Some(1), "{log}");
     contains(&log, &["not installed: xyz;"]);
+    // Nobody could repair this without the name.
+    let file = test.directory.path().join("languages");
+    fs::write(&file, "deu+xyz\n").unwrap();
+    let variable = format!("{LANGUAGE}_FILE");
+    let (code, log) = output(check.env_remove(LANGUAGE).env(&variable, file));
+    assert_eq!(code, Some(1), "{log}");
+    contains(&log, &[LANGUAGE, "not installed: xyz;"]);
     let (code, log) = output(
         check
-            .env_remove(LANGUAGE)
+            .env_remove(variable)
             .env_remove("PAPERLESS_SECRET_KEY"),
     );
     assert_eq!(code, Some(1), "{log}");

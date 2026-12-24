@@ -162,7 +162,7 @@ fn object(fields: &[Description], is_partial: bool) -> Value {
     object
 }
 
-fn kind(kind: &Kind) -> Value {
+pub(crate) fn kind(kind: &Kind) -> Value {
     match kind {
         Kind::Text { longest: None } => json!({ "type": "string" }),
         Kind::Text {
@@ -170,6 +170,7 @@ fn kind(kind: &Kind) -> Value {
         } => json!({ "type": "string", "maxLength": longest }),
         Kind::Email => json!({ "type": "string", "maxLength": 254 }),
         Kind::Number => json!({ "type": "integer" }),
+        Kind::Decimal => json!({ "type": "number" }),
         Kind::Boolean => json!({ "type": "boolean" }),
         Kind::Time => json!({ "type": "string", "format": "date-time" }),
         Kind::Date => json!({ "type": "string", "format": "date" }),

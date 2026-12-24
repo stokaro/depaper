@@ -36,6 +36,87 @@
     - DELETE /api/config/{config.only}/
     # The next request for the settings creates it again.
     - {request: GET /api/ui_settings/, only: [settings.app_title]}
+- case: methods of the configuration
+  version: 10
+  each:
+    - GET /api/config/1/
+    - GET /api/config/4711/
+    - GET /api/config/x/
+    - {request: PATCH /api/config/4711/, json: {app_title: x}}
+    - {request: POST /api/config/, json: {app_title: x}}
+    - {request: GET /api/config/1/, as: nobody}
+    - {request: GET /api/config/1/, as: viewer}
+- case: values of the configuration
+  version: 10
+  steps:
+    - {request: PATCH /api/config/1/, json: {output_type: pdfa-3, pages: 3, language: deu+eng, mode: force, archive_file_generation: never, image_dpi: 200, unpaper_clean: clean-final, deskew: false, rotate_pages: false, rotate_pages_threshold: 5.5, max_image_pixels: 1000000, color_conversion_strategy: Gray, user_args: '{"optimize": 1}'}}
+    - {request: PATCH /api/config/1/, json: {barcodes_enabled: true, barcode_enable_tiff_support: true, barcode_string: CUT, barcode_retain_split_pages: true, barcode_enable_asn: true, barcode_asn_prefix: DOC, barcode_upscale: 1.5, barcode_dpi: 200, barcode_max_pages: 2, barcode_enable_tag: true, barcode_tag_mapping: '{"TAG:(.*)": "\\g<1>"}', barcode_tag_split: true}}
+    - GET /api/config/
+    - {request: PATCH /api/config/1/, json: {output_type: null, pages: null, language: null, mode: null, archive_file_generation: null, image_dpi: null, unpaper_clean: null, deskew: null, rotate_pages: null, rotate_pages_threshold: null, max_image_pixels: null, color_conversion_strategy: null, user_args: null}}
+    - {request: PATCH /api/config/1/, json: {barcodes_enabled: null, barcode_enable_tiff_support: null, barcode_string: null, barcode_retain_split_pages: null, barcode_enable_asn: null, barcode_asn_prefix: null, barcode_upscale: null, barcode_dpi: null, barcode_max_pages: null, barcode_enable_tag: null, barcode_tag_mapping: null, barcode_tag_split: null}}
+- case: values of the configuration that are refused
+  version: 10
+  each:
+    - {request: PATCH /api/config/1/, json: {pages: -1}}
+    - {request: PATCH /api/config/1/, json: {pages: 1.5}}
+    - {request: PATCH /api/config/1/, json: {image_dpi: 0}}
+    - {request: PATCH /api/config/1/, json: {rotate_pages_threshold: -1}}
+    - {request: PATCH /api/config/1/, json: {max_image_pixels: -1}}
+    - {request: PATCH /api/config/1/, json: {barcode_upscale: 0.5}}
+    - {request: PATCH /api/config/1/, json: {barcode_dpi: 0}}
+    - {request: PATCH /api/config/1/, json: {mode: always}}
+    - {request: PATCH /api/config/1/, json: {archive_file_generation: sometimes}}
+    - {request: PATCH /api/config/1/, json: {deskew: perhaps}}
+    - {request: PATCH /api/config/1/, json: {app_title: "A title that is much longer than forty-eight characters"}}
+    - {request: PATCH /api/config/1/, json: {llm_endpoint: not an address}}
+- case: arguments of the text recognition
+  version: 10
+  steps:
+    - {request: PATCH /api/config/1/, json: {user_args: {optimize: 1}}, only: [user_args]}
+    - {request: PATCH /api/config/1/, json: {user_args: null}, only: [user_args]}
+    - {request: PATCH /api/config/1/, json: {user_args: '{"no_such_option": 1}'}, only: [user_args]}
+    - {request: PATCH /api/config/1/, json: {user_args: '{"output_file": "a"}'}, only: [user_args]}
+    - {request: PATCH /api/config/1/, json: {user_args: null}, only: [user_args]}
+- case: secrets of the configuration
+  version: 10
+  steps:
+    - {request: PATCH /api/config/1/, json: {llm_api_key: only a test}, only: [llm_api_key]}
+    - {request: GET /api/config/1/, only: [llm_api_key]}
+    # The page sends back what it got, and the secret stays.
+    - {request: PATCH /api/config/1/, json: {llm_api_key: "**********"}, only: [llm_api_key]}
+    - {request: PATCH /api/config/1/, json: {llm_api_key: ""}, only: [llm_api_key]}
+    - {request: GET /api/config/1/, only: [llm_api_key]}
+- case: logo
+  version: 10
+  steps:
+    - {request: GET /logo/, as: nobody}
+    - {request: PATCH /api/config/1/, multipart: {app_logo: {file: our logo.png, from: page.png}}, only: [app_logo]}
+    - {request: GET /api/config/1/, only: [app_logo]}
+    - {request: GET /api/ui_settings/, only: [settings.app_logo]}
+    - {request: GET /logo/, as: nobody}
+    - {request: GET /logo/our_logo.png, as: nobody}
+    - {request: GET /logo/another.png, as: nobody}
+    - {files: media/logo}
+    - {request: PATCH /api/config/1/, multipart: {app_logo: {file: drawing.svg, pages: ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z"/></svg>']}}, only: [app_logo]}
+    - {request: GET /logo/, as: nobody}
+    - {files: media/logo}
+    - {request: PATCH /api/config/1/, json: {app_logo: null}, only: [app_logo]}
+    - {request: GET /logo/, as: nobody}
+    - {files: media/logo}
+- case: logo that is refused
+  version: 10
+  steps:
+    - {request: PATCH /api/config/1/, multipart: {app_logo: {file: logo.svg, pages: ['<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>']}}}
+    - {request: PATCH /api/config/1/, multipart: {app_logo: {file: logo.svg, pages: ['<svg xmlns="http://www.w3.org/2000/svg" onload="1"/>']}}}
+    - {request: PATCH /api/config/1/, multipart: {app_logo: {file: logo.png, noise: 100}}}
+    - {request: PATCH /api/config/1/, multipart: {app_logo: {file: logo.pdf, pages: [Text]}}}
+    - {request: PATCH /api/config/1/, multipart: {app_logo: {file: logo.txt, pages: [Text]}}}
+    - {request: PATCH /api/config/1/, as: viewer, multipart: {app_logo: {file: logo.png, from: page.png}}}
+    - {request: GET /api/config/1/, only: [app_logo]}
+- case: icon of the page
+  version: 10
+  each:
+    - {request: HEAD /favicon.ico, as: nobody}
 # The good answers come from the internet and change with each release (#186).
 - case: release notes that are refused
   version: 10

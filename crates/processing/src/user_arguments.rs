@@ -6,7 +6,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::settings::{Clean, Colors, Languages, Mode, Output, Pages, Settings};
+use crate::settings::{Clean, Colors, Languages, MOST_DPI, Mode, Output, Pages, Settings};
 
 /// The options on the list, in the order in which they take effect.
 const OPTIONS: &[&str] = &[
@@ -181,7 +181,9 @@ fn set(settings: &mut Settings, option: &str, value: &Value) -> Option<()> {
         }
         "image_dpi" if is_null => settings.image_dpi = None,
         "image_dpi" if value.is_boolean() => return None,
-        "image_dpi" => settings.image_dpi = Some(positive(value)?),
+        "image_dpi" => {
+            settings.image_dpi = Some(positive(value).filter(|dpi| *dpi <= MOST_DPI)?);
+        }
         "max_image_mpixels" if is_null => settings.max_image_pixels = None,
         "max_image_mpixels" => settings.max_image_pixels = Some(from_zero(value)? * 1e6),
         "color_conversion_strategy" if is_null => settings.colors = defaults.colors,
@@ -467,6 +469,7 @@ mod tests {
             (r#"{"optimize": "high"}"#, "optimize"),
             (r#"{"image_dpi": 0}"#, "image_dpi"),
             (r#"{"image_dpi": 200.5}"#, "image_dpi"),
+            (r#"{"image_dpi": 9601}"#, "image_dpi"),
             (r#"{"jobs": 500}"#, "jobs"),
             (r#"{"jobs": ""}"#, "jobs"),
             (r#"{"language": "../x"}"#, "language"),

@@ -5,9 +5,10 @@
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use depaper_config::Settings;
+use depaper_config::{ContainerFolder, Settings};
 use depaper_http::WebFiles;
-use rustix::fs::{StatVfsMountFlags, statvfs};
+use rustix::fs::{Access, AtFlags, CWD, StatVfsMountFlags, accessat, statvfs};
+use rustix::io::Errno;
 
 use crate::container::{self, Owner, Step};
 use crate::imports::{self, Engines};
@@ -30,14 +31,13 @@ impl Findings {
 }
 
 /// Who is responsible for the folders.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Folders {
+#[derive(Clone, Copy)]
+pub enum Folders<'a> {
     /// They must be ready.
     Ready,
-    /// The container creates the missing ones later.
-    CreatedLater,
-    /// The container also corrects the owners later.
-    RepairedLater,
+    /// The container creates the missing ones later, as the user of the server.
+    /// Only these get their owner and their place from root.
+    PreparedLater { by_root: &'a [ContainerFolder] },
 }
 
 /// What the checks have opened for the server.
@@ -50,14 +50,14 @@ pub struct Parts {
 /// Checks everything but the database, and changes nothing. A command signs
 /// nothing and shows no pages, so it does not need everything that the server
 /// needs.
+///
+/// The folders come before it, see [`folders`].
 pub fn installation(
     settings: &Settings,
     is_container: bool,
-    folders: Folders,
     is_server: bool,
     findings: &mut Findings,
 ) -> Parts {
-    check_folders(settings, folders, findings);
     let engines = imports::check(settings, is_container, findings);
     let mut web = None;
     if is_server {
@@ -90,7 +90,9 @@ pub async fn history(settings: &Settings) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn check_folders(settings: &Settings, responsible: Folders, findings: &mut Findings) {
+/// Checks the folders with the rights of this process, so it must be the user of
+/// the server.
+pub fn folders(settings: &Settings, responsible: Folders<'_>, findings: &mut Findings) {
     let directories = &settings.directories;
     let mut needed = directories.needed.clone();
     // Docker makes a volume for the usual folder if nobody mounts one. Without
@@ -102,16 +104,49 @@ fn check_folders(settings: &Settings, responsible: Folders, findings: &mut Findi
     for (setting, folder) in needed {
         // The container does not create a folder for the trash.
         let mut of_container = settings.container_folders.iter();
-        let comes_later = of_container.any(|one| one.path == folder);
-        let result = match responsible {
-            _ if !comes_later && !folder.exists() => Err(ErrorKind::NotFound.into()),
-            Folders::Ready => is_writable(&folder),
-            Folders::CreatedLater if folder.exists() => is_writable(&folder),
-            Folders::CreatedLater | Folders::RepairedLater => is_not_read_only(&folder),
+        let of_container = of_container.find(|one| one.setting == Some(setting));
+        let comes_later = of_container.is_some_and(|one| one.path == folder);
+        let is_missing = !folder.exists();
+        let (is_later, by_root) = match responsible {
+            Folders::Ready => (false, &[][..]),
+            Folders::PreparedLater { by_root } => (true, by_root),
+        };
+        let is_by_root = of_container.is_some_and(|one| by_root.contains(one));
+        let result = if is_missing && !(comes_later && is_later) {
+            Err(ErrorKind::NotFound.into())
+        } else if is_by_root {
+            can_be_prepared(&folder)
+        } else if is_missing {
+            can_be_created(&folder)
+        } else {
+            is_writable(&folder)
         };
         if let Err(error) = result {
-            findings.errors.push(explain(setting, &folder, &error));
+            let mut text = explain(setting, &folder, &error);
+            if is_missing && comes_later && !by_root.is_empty() && !is_by_root {
+                text += &format!(
+                    ". The container creates only a folder that its environment names in \
+                     {setting} itself"
+                );
+            }
+            findings.errors.push(text);
         }
+    }
+}
+
+/// Whether this user can create the folder. This changes nothing.
+fn can_be_created(folder: &Path) -> io::Result<()> {
+    let mut places = folder.ancestors().skip(1);
+    let place = places.find(|place| place.exists()).unwrap_or(folder);
+    if !place.is_dir() {
+        return Err(ErrorKind::NotADirectory.into());
+    }
+    let needed = Access::WRITE_OK | Access::EXEC_OK;
+    // Not every system can answer. Then the start finds out.
+    match accessat(CWD, place, needed, AtFlags::EACCESS) {
+        Err(Errno::ACCESS) => Err(ErrorKind::NotFound.into()),
+        Err(Errno::ROFS) => Err(ErrorKind::ReadOnlyFilesystem.into()),
+        _ => Ok(()),
     }
 }
 
@@ -121,11 +156,23 @@ fn is_writable(folder: &Path) -> io::Result<()> {
     tempfile::tempfile_in(folder).map(drop)
 }
 
-/// Asks the file system, because root cannot change this and the user of the
-/// server cannot either. If the folder is missing, its place counts.
-fn is_not_read_only(folder: &Path) -> io::Result<()> {
+/// Whether the server can use the folder after root has created it, or has given
+/// it to the user of the server. Root does not change the places above it, and it
+/// cannot change a file system.
+fn can_be_prepared(folder: &Path) -> io::Result<()> {
     let place = folder.ancestors().find(|place| place.exists());
-    let flags = statvfs(place.unwrap_or(folder))?.f_flag;
+    let place = place.unwrap_or(folder);
+    if !place.is_dir() {
+        return Err(ErrorKind::NotADirectory.into());
+    }
+    let is_closed = || accessat(CWD, place, Access::EXEC_OK, AtFlags::EACCESS);
+    if place != folder && is_closed() == Err(Errno::ACCESS) {
+        let user = Owner::of_this_process();
+        return Err(io::Error::other(format!(
+            "{place:?} is closed to the user {user}, who runs Depaper"
+        )));
+    }
+    let flags = statvfs(place)?.f_flag;
     match flags.contains(StatVfsMountFlags::RDONLY) {
         true => Err(ErrorKind::ReadOnlyFilesystem.into()),
         false => Ok(()),
@@ -175,8 +222,6 @@ pub fn without_traces(settings: &mut Settings) {
 
 #[cfg(test)]
 mod tests {
-    use rustix::io::Errno;
-
     use super::*;
 
     /// Linux has one error for both.

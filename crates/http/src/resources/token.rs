@@ -1,9 +1,10 @@
 //! Gives an app the API token of a user.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use axum::Json;
-use depaper_core::PasswordCheck;
+use depaper_core::{PasswordCheck, same_account};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
@@ -52,11 +53,7 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
     // The limit comes first, because the check of a password needs much time.
     // It is for all requests of an address, with a right password too, so a
     // client that leaves does not take its request back.
-    if let Err(wait) = state.token_limit.count(client) {
-        return Err(Failure::TooMany {
-            wait: wait.as_secs() + 1,
-        });
-    }
+    state.token_limit.count(client).map_err(too_many)?;
     let input = body.read(&request).await?;
     let (Some(username), Some(password)) = (input.username, input.password) else {
         return Err(Failure::invalid(
@@ -69,10 +66,19 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
     let actor = match (check, input.code) {
         (PasswordCheck::Right(actor), _) => actor,
         (PasswordCheck::NeedsCode(user), Some(code)) => {
+            // Somebody who knows the password could try all codes from many
+            // addresses.
+            let account = same_account(&username);
+            let attempt = state.code_limit.start(account.clone()).map_err(too_many)?;
             let actor =
                 authentication::check_code(state, user, &username, &code, request.visit.client)
                     .await?;
-            actor.ok_or_else(|| needs_code(WRONG_CODE))?
+            let Some(actor) = actor else {
+                attempt.end();
+                return Err(needs_code(WRONG_CODE));
+            };
+            state.code_limit.forget(&account);
+            actor
         }
         (PasswordCheck::NeedsCode(_), None) => {
             return Err(needs_code(MISSING_CODE));
@@ -89,4 +95,10 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
 fn needs_code(text: &str) -> Failure {
     let problems = Texts::Fixed(json!([text]));
     Failure::Invalid(BTreeMap::from([("non_field_errors".into(), problems)]))
+}
+
+fn too_many(wait: Duration) -> Failure {
+    Failure::TooMany {
+        wait: wait.as_secs() + 1,
+    }
 }

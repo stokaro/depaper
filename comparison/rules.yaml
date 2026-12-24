@@ -11,6 +11,8 @@
 #           quotes: `'{option.open}'`
 #   keys    the names of the fields are such numbers, or files with a known value
 #           as their name: `{slug.open-bundle}.zip`
+#   each    all elements of the list have this shape, and it is written once,
+#           because their number has no meaning
 #   sorted  the order of the list has no meaning
 #
 # A shape with `offset` is a time. It must belong to this run. `<local time>`
@@ -105,6 +107,9 @@ shapes:
 
 # The first rule that fits a field is used. `on` is the begin of an operation
 # or of its path. `sorted` is for lists whose order has no meaning.
+  name of a setting:
+    like: 'PAPERLESS_[A-Z0-9_]+'
+    sample: PAPERLESS_TIME_ZONE
   secret of an authenticator app:
     like: '[A-Z2-7]{16,}'
     sample: ABCDEFGHABCDEFGH
@@ -328,6 +333,9 @@ fields:
   - {field: "**.root_id", id: document}
   - {field: "**.sample_document", id: document}
   - {field: "**.account", id: mail_account}
+
+  # Each server has its own variables.
+  - {field: "**.externally_configured_variables", each: name of a setting}
 
   # Lists without an order. Documents with equal scores come in any order, and
   # the search part compares the order of results.

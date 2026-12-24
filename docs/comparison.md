@@ -127,7 +127,7 @@ A file that only one case needs belongs into this case, and not into `data/docum
       only: ["results[].status"]
 ```
 
-The ending of `file` decides the type: `pdf`, `txt` or `csv`. A text file has one page. `{file: scan.pdf, from: scan-gray.pdf}` takes a document of `crates/test-documents`, for example a scan.
+The ending of `file` decides the type: `pdf`, `txt`, `csv` or `svg`. A text file has one page. `{file: scan.pdf, from: scan-gray.pdf}` takes a document of `crates/test-documents`, for example a scan.
 
 ### Two pull requests at the same time
 

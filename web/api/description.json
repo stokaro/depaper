@@ -29,6 +29,591 @@
         ],
         "type": "object"
       },
+      "ApplicationConfiguration": {
+        "properties": {
+          "ai_enabled": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "app_logo": {
+            "description": "The address of the logo that is saved here",
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "app_title": {
+            "maxLength": 48,
+            "nullable": true,
+            "type": "string"
+          },
+          "archive_file_generation": {
+            "enum": [
+              "auto",
+              "always",
+              "never"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_asn_prefix": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_dpi": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "barcode_enable_asn": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_enable_tag": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_enable_tiff_support": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_max_pages": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "barcode_retain_split_pages": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_store_values": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_string": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_tag_mapping": {
+            "description": "A text with a JSON object",
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_tag_split": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_upscale": {
+            "nullable": true,
+            "type": "number"
+          },
+          "barcodes_enabled": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "color_conversion_strategy": {
+            "enum": [
+              "LeaveColorUnchanged",
+              "RGB",
+              "UseDeviceIndependentColor",
+              "Gray",
+              "CMYK"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "deskew": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "externally_configured_variables": {
+            "description": "The names of the variables `PAPERLESS_…` that are set in the environment or in the configuration file",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "image_dpi": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "language": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_api_key": {
+            "description": "Only asterisks, if there is a secret",
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_backend": {
+            "enum": [
+              "openai-like",
+              "ollama"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_context_size": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "llm_embedding_api_key": {
+            "description": "Only asterisks, if there is a secret",
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_embedding_backend": {
+            "enum": [
+              "openai-like",
+              "huggingface",
+              "ollama"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_embedding_chunk_size": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "llm_embedding_endpoint": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_embedding_model": {
+            "maxLength": 128,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_endpoint": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_model": {
+            "maxLength": 128,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_output_language": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_request_timeout": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "max_image_pixels": {
+            "nullable": true,
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "auto",
+              "force",
+              "redo",
+              "off"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "output_type": {
+            "enum": [
+              "pdf",
+              "pdfa",
+              "pdfa-1",
+              "pdfa-2",
+              "pdfa-3"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "pages": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "remote_ocr_api_key": {
+            "description": "Only asterisks, if there is a secret",
+            "nullable": true,
+            "type": "string"
+          },
+          "remote_ocr_endpoint": {
+            "nullable": true,
+            "type": "string"
+          },
+          "remote_ocr_engine": {
+            "enum": [
+              "azureai"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "remote_ocr_mode": {
+            "enum": [
+              "always",
+              "workflow_only"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "rotate_pages": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "rotate_pages_threshold": {
+            "nullable": true,
+            "type": "number"
+          },
+          "unpaper_clean": {
+            "enum": [
+              "clean",
+              "clean-final",
+              "none"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "user_args": {
+            "description": "A text with a JSON object",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ai_enabled",
+          "app_logo",
+          "app_title",
+          "archive_file_generation",
+          "barcode_asn_prefix",
+          "barcode_dpi",
+          "barcode_enable_asn",
+          "barcode_enable_tag",
+          "barcode_enable_tiff_support",
+          "barcode_max_pages",
+          "barcode_retain_split_pages",
+          "barcode_store_values",
+          "barcode_string",
+          "barcode_tag_mapping",
+          "barcode_tag_split",
+          "barcode_upscale",
+          "barcodes_enabled",
+          "color_conversion_strategy",
+          "deskew",
+          "externally_configured_variables",
+          "id",
+          "image_dpi",
+          "language",
+          "llm_api_key",
+          "llm_backend",
+          "llm_context_size",
+          "llm_embedding_api_key",
+          "llm_embedding_backend",
+          "llm_embedding_chunk_size",
+          "llm_embedding_endpoint",
+          "llm_embedding_model",
+          "llm_endpoint",
+          "llm_model",
+          "llm_output_language",
+          "llm_request_timeout",
+          "max_image_pixels",
+          "mode",
+          "output_type",
+          "pages",
+          "remote_ocr_api_key",
+          "remote_ocr_endpoint",
+          "remote_ocr_engine",
+          "remote_ocr_mode",
+          "rotate_pages",
+          "rotate_pages_threshold",
+          "unpaper_clean",
+          "user_args"
+        ],
+        "type": "object"
+      },
+      "ApplicationConfigurationRequest": {
+        "properties": {
+          "ai_enabled": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "app_logo": {
+            "format": "binary",
+            "nullable": true,
+            "type": "string"
+          },
+          "app_title": {
+            "maxLength": 48,
+            "nullable": true,
+            "type": "string"
+          },
+          "archive_file_generation": {
+            "enum": [
+              "auto",
+              "always",
+              "never"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_asn_prefix": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_dpi": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "barcode_enable_asn": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_enable_tag": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_enable_tiff_support": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_max_pages": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "barcode_retain_split_pages": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_store_values": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_string": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_tag_mapping": {
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_tag_split": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_upscale": {
+            "nullable": true,
+            "type": "number"
+          },
+          "barcodes_enabled": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "color_conversion_strategy": {
+            "enum": [
+              "LeaveColorUnchanged",
+              "RGB",
+              "UseDeviceIndependentColor",
+              "Gray",
+              "CMYK"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "deskew": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "image_dpi": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "language": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_api_key": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_backend": {
+            "enum": [
+              "openai-like",
+              "ollama"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_context_size": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "llm_embedding_api_key": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_embedding_backend": {
+            "enum": [
+              "openai-like",
+              "huggingface",
+              "ollama"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_embedding_chunk_size": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "llm_embedding_endpoint": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_embedding_model": {
+            "maxLength": 128,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_endpoint": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_model": {
+            "maxLength": 128,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_output_language": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_request_timeout": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "max_image_pixels": {
+            "nullable": true,
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "auto",
+              "force",
+              "redo",
+              "off"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "output_type": {
+            "enum": [
+              "pdf",
+              "pdfa",
+              "pdfa-1",
+              "pdfa-2",
+              "pdfa-3"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "pages": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "remote_ocr_api_key": {
+            "nullable": true,
+            "type": "string"
+          },
+          "remote_ocr_endpoint": {
+            "nullable": true,
+            "type": "string"
+          },
+          "remote_ocr_engine": {
+            "enum": [
+              "azureai"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "remote_ocr_mode": {
+            "enum": [
+              "always",
+              "workflow_only"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "rotate_pages": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "rotate_pages_threshold": {
+            "nullable": true,
+            "type": "number"
+          },
+          "unpaper_clean": {
+            "enum": [
+              "clean",
+              "clean-final",
+              "none"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "user_args": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_args",
+          "barcode_tag_mapping"
+        ],
+        "type": "object"
+      },
+      "AuthenticatorAppRequest": {
+        "properties": {
+          "code": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "secret": {
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "code"
+        ],
+        "type": "object"
+      },
+      "AuthenticatorAppResult": {
+        "properties": {
+          "recovery_codes": {
+            "description": "Each code replaces the app once. No other answer has them.",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "success": {
+            "description": "Whether the code was right",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "recovery_codes"
+        ],
+        "type": "object"
+      },
       "Correspondent": {
         "properties": {
           "document_count": {
@@ -1159,6 +1744,33 @@
         ],
         "type": "object"
       },
+      "NewAuthenticatorApp": {
+        "description": "It has no `Debug`, because a secret must not get into a log.",
+        "properties": {
+          "qr_svg": {
+            "description": "The address as a QR code, a complete SVG document",
+            "type": "string"
+          },
+          "secret": {
+            "description": "The secret for an app without a camera, in base 32",
+            "type": "string"
+          },
+          "url": {
+            "description": "The secret as an address that an app understands",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "qr_svg",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "NothingRequest": {
+        "properties": {},
+        "type": "object"
+      },
       "PaginatedCorrespondentList": {
         "properties": {
           "all": {
@@ -1506,6 +2118,245 @@
           "previous",
           "results"
         ],
+        "type": "object"
+      },
+      "PatchedApplicationConfigurationRequest": {
+        "properties": {
+          "ai_enabled": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "app_logo": {
+            "format": "binary",
+            "nullable": true,
+            "type": "string"
+          },
+          "app_title": {
+            "maxLength": 48,
+            "nullable": true,
+            "type": "string"
+          },
+          "archive_file_generation": {
+            "enum": [
+              "auto",
+              "always",
+              "never"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_asn_prefix": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_dpi": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "barcode_enable_asn": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_enable_tag": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_enable_tiff_support": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_max_pages": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "barcode_retain_split_pages": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_store_values": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_string": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_tag_mapping": {
+            "nullable": true,
+            "type": "string"
+          },
+          "barcode_tag_split": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "barcode_upscale": {
+            "nullable": true,
+            "type": "number"
+          },
+          "barcodes_enabled": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "color_conversion_strategy": {
+            "enum": [
+              "LeaveColorUnchanged",
+              "RGB",
+              "UseDeviceIndependentColor",
+              "Gray",
+              "CMYK"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "deskew": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "image_dpi": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "language": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_api_key": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_backend": {
+            "enum": [
+              "openai-like",
+              "ollama"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_context_size": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "llm_embedding_api_key": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_embedding_backend": {
+            "enum": [
+              "openai-like",
+              "huggingface",
+              "ollama"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_embedding_chunk_size": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "llm_embedding_endpoint": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_embedding_model": {
+            "maxLength": 128,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_endpoint": {
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_model": {
+            "maxLength": 128,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_output_language": {
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          },
+          "llm_request_timeout": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "max_image_pixels": {
+            "nullable": true,
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "auto",
+              "force",
+              "redo",
+              "off"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "output_type": {
+            "enum": [
+              "pdf",
+              "pdfa",
+              "pdfa-1",
+              "pdfa-2",
+              "pdfa-3"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "pages": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "remote_ocr_api_key": {
+            "nullable": true,
+            "type": "string"
+          },
+          "remote_ocr_endpoint": {
+            "nullable": true,
+            "type": "string"
+          },
+          "remote_ocr_engine": {
+            "enum": [
+              "azureai"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "remote_ocr_mode": {
+            "enum": [
+              "always",
+              "workflow_only"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "rotate_pages": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "rotate_pages_threshold": {
+            "nullable": true,
+            "type": "number"
+          },
+          "unpaper_clean": {
+            "enum": [
+              "clean",
+              "clean-final",
+              "none"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "user_args": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "PatchedCorrespondentRequest": {
@@ -3059,6 +3910,346 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/config/": {
+      "get": {
+        "operationId": "config_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApplicationConfiguration"
+                  },
+                  "maxItems": 1,
+                  "minItems": 1,
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/api/config/{id}/": {
+      "delete": {
+        "operationId": "config_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "config"
+        ]
+      },
+      "get": {
+        "operationId": "config_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationConfiguration"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "config"
+        ]
+      },
+      "patch": {
+        "operationId": "config_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedApplicationConfigurationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ApplicationConfiguration"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "config"
+        ]
+      },
+      "put": {
+        "operationId": "config_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationConfigurationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ApplicationConfiguration"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "config"
+        ]
+      }
+    },
     "/api/correspondents/": {
       "get": {
         "operationId": "correspondents_list",
@@ -7037,6 +8228,177 @@
         ]
       }
     },
+    "/api/profile/totp/": {
+      "delete": {
+        "operationId": "profile_totp_destroy",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      },
+      "get": {
+        "operationId": "profile_totp_retrieve",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewAuthenticatorApp"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      },
+      "post": {
+        "operationId": "profile_totp_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorAppRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorAppRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticatorAppRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticatorAppResult"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "profile"
+        ]
+      }
+    },
     "/api/storage_paths/": {
       "get": {
         "operationId": "storage_paths_list",
@@ -9183,6 +10545,86 @@
                       "type": "object"
                     }
                   ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/{id}/deactivate_totp/": {
+      "post": {
+        "operationId": "users_deactivate_totp_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/NothingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
                 }
               }
             },

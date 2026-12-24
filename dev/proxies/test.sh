@@ -27,7 +27,7 @@ compose() {
     docker compose -f dev/proxies/compose.yaml "$@"
 }
 trap 'compose down --volumes --rmi local' EXIT
-compose up --build --wait --quiet-pull
+compose up --build --wait --quiet-pull || { compose logs --no-color; exit 1; }
 (cd web && pnpm exec playwright test --config proxies/playwright.config.ts "$@") || {
     compose logs --no-color > "$folder/log.txt"
     exit 1

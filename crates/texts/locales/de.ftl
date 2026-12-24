@@ -116,7 +116,7 @@ permission-not-own = Sie können das Recht { $permission } nicht geben, weil Sie
 superuser-protected = Nur ein Superuser kann einen Superuser ändern oder löschen.
 ranks-protected = Nur ein Superuser kann ändern, wer Superuser oder Mitarbeiter ist.
 group-has-more-rights = Eine Gruppe in der Liste hat Rechte für Objekte, die Sie nicht haben. Deshalb können Sie niemanden in diese Gruppe aufnehmen.
-user-has-more-rights = Dieser Benutzer hat Rechte, die Sie nicht haben, zum Beispiel für eigene Dokumente. Deshalb können Sie das Passwort und die E-Mail-Adresse nicht festlegen.
+user-has-more-rights = Dieser Benutzer hat Rechte, die Sie nicht haben, zum Beispiel für eigene Dokumente. Deshalb können Sie das Passwort, die E-Mail-Adresse und den Benutzernamen nicht festlegen und das Konto nicht einschalten.
 
 ## The API: the content of a request
 
@@ -199,6 +199,7 @@ too-many-levels = Schlagwörter können höchstens { $levels } Ebenen haben.
 user-name-taken = Ein anderer Benutzer hat diesen Namen.
 group-name-taken = Eine andere Gruppe hat diesen Namen.
 wrong-user-name = Ein Name hat höchstens 150 Zeichen: Buchstaben, Ziffern und @ . + - _
+last-superuser = Das ist der einzige aktive Superuser. Machen Sie zuerst ein anderes Konto zum Superuser.
 user-has-objects = Diesem Benutzer gehören Objekte: { $objects }. Auch Dokumente im Papierkorb zählen. Ohne Eigentümer könnten andere Benutzer sie sehen. Geben Sie sie zuerst jemand anderem, oder behalten Sie das Konto und schalten Sie es aus.
 owned-objects =
     { $kind ->
@@ -221,6 +222,10 @@ password-too-short = Ein Passwort braucht mindestens 8 Zeichen.
 password-only-digits = Ein Passwort braucht noch etwas anderes als Ziffern.
 password-common = Viele Menschen verwenden dieses Passwort. Wählen Sie ein anderes.
 password-similar = Dieses Passwort ist dem Namen oder der E-Mail-Adresse zu ähnlich.
+second-factor-is-on = Dieses Konto hat schon eine Authenticator-App. Schalten Sie sie zuerst aus.
+wrong-app-secret = Das ist kein Schlüssel für eine Authenticator-App. Fordern Sie einen neuen an.
+second-factor-protected = Nur ein Superuser kann den zweiten Faktor eines anderen Kontos ausschalten.
+name-too-long-for-picture = Ihr Benutzername ist zu lang für einen QR-Code.
 
 ## The API: custom fields
 
@@ -231,6 +236,19 @@ choices-missing = Dieser Typ braucht eine Liste von Auswahlmöglichkeiten in `{ 
 choice-without-label = Jede Auswahlmöglichkeit braucht einen Text in `label`.
 choice-id-no-text = Die `id` einer Auswahlmöglichkeit muss ein Text sein.
 choice-id-twice = Zwei Auswahlmöglichkeiten haben die ID { $id }.
+
+## The API: the application configuration
+
+number-too-small = Das muss eine Zahl sein, und mindestens { $first }.
+no-web-address = Das muss eine Adresse mit http oder https und einem Host sein, zum Beispiel https://ai.example.test/v1.
+no-object-with-texts = Das muss ein Objekt sein, und alle seine Werte müssen Texte sein.
+wrong-recognition-language = „{ $language }“ nennt keine Sprachen von Tesseract. Schreiben Sie zum Beispiel deu, oder deu+eng für zwei Sprachen.
+wrong-option = Die Option { $option } ist nicht möglich: { $reason }.
+logo-is-no-file = Senden Sie das Logo als Datei, in einem Formular mit mehreren Teilen.
+file-name-too-long = Der Name der Datei hat mehr als { $characters } Zeichen.
+no-logo = Ein Logo muss eine Datei vom Typ JPEG, PNG, GIF oder SVG sein.
+logo-too-large = Dieses Bild hat mehr als { $pixels } Pixel. Ein Administrator kann die Grenze in PAPERLESS_MAX_IMAGE_PIXELS festlegen.
+unusable-logo = Diese Datei kann nicht das Logo sein: { $reason }.
 
 ## The API: documents
 

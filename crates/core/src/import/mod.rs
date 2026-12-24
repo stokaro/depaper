@@ -54,7 +54,11 @@ const BLOCK: usize = 1 << 20;
 /// What decides how files are imported.
 #[derive(Clone, Debug)]
 pub struct ImportSettings {
+    /// A value that an administrator saved in the application configuration
+    /// wins over the one here.
     pub processing: depaper_processing::Settings,
+    /// More options for the text recognition, unless others are saved.
+    pub arguments: depaper_processing::UserArguments,
     /// For the date of a document that has no other one.
     pub time_zone: jiff::tz::TimeZone,
     /// Whether a file that the archive has already is refused and deleted.
@@ -135,6 +139,14 @@ impl Imports {
     /// The folder that gets the files of the documents.
     pub fn media(&self) -> &MediaStore {
         &self.0.media
+    }
+
+    pub(crate) fn processing(&self) -> &Processing {
+        &self.0.processing
+    }
+
+    pub(crate) fn settings(&self) -> &ImportSettings {
+        &self.0.settings
     }
 
     /// Opens the queue that does the imports and the regular jobs. It first
@@ -357,7 +369,10 @@ impl Imports {
     }
 
     /// Does work with files on another thread, when there is a place.
-    async fn with_files<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> T {
+    pub(crate) async fn with_files<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> T {
         // Nobody closes it.
         let _place = self.0.files.acquire().await;
         blocking(work).await

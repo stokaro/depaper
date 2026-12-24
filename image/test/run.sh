@@ -827,8 +827,24 @@ test_tells_what_is_wrong() {
         fail "the start has made a database"
     fi
 
+    # Root creates only folders that the environment names itself, and the user
+    # of the server cannot write to /srv. The check says it as the start does.
+    volume elsewhere
+    shell elsewhere 'cd /files; echo /srv/archive >place
+        echo PAPERLESS_DATA_DIR=/srv/archive >paperless.conf; chmod 644 *'
+    local output source command
+    for source in PAPERLESS_DATA_DIR_FILE=/settings/place \
+        PAPERLESS_CONFIGURATION_PATH=/settings/paperless.conf; do
+        for command in check serve; do
+            output=$(docker run --rm --label "run=$run" --env "PAPERLESS_SECRET_KEY=$secret" \
+                --volume "$run-elsewhere:/settings:ro" --env "$source" "$image" \
+                depaper "$command" 2>&1) && fail "$command accepts a folder that nobody creates"
+            contains "$output" "does not exist; create it, or mount it there, or correct PAPERLESS_DATA_DIR"
+            contains "$output" "only a folder that its environment names in PAPERLESS_DATA_DIR itself"
+        done
+    done
+
     # A command has the same checks.
-    local output
     output=$(docker run --rm --label "run=$run" --env PAPERLESS_OCR_LANGUAGE=xyz \
         "$image" document_index reindex 2>&1) && fail "a command works without the language"
     contains "$output" "not in this image: xyz"

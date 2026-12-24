@@ -185,6 +185,7 @@ texts! {
     "user-name-taken" => UserNameTaken,
     "group-name-taken" => GroupNameTaken,
     "wrong-user-name" => WrongUserName,
+    "last-superuser" => LastSuperuser,
     "user-has-objects" => UserHasObjects { objects: Vec<Text> },
     "owned-objects" => OwnedObjects { kind: &'static str, count: i64 },
     "password-not-saved" => PasswordNotSaved,
@@ -192,6 +193,10 @@ texts! {
     "password-only-digits" => PasswordOnlyDigits,
     "password-common" => PasswordCommon,
     "password-similar" => PasswordSimilar,
+    "second-factor-is-on" => SecondFactorIsOn,
+    "wrong-app-secret" => WrongAppSecret,
+    "second-factor-protected" => SecondFactorProtected,
+    "name-too-long-for-picture" => NameTooLongForPicture,
 
     // Custom fields.
     "field-name-taken" => FieldNameTaken,
@@ -201,6 +206,18 @@ texts! {
     "choice-without-label" => ChoiceWithoutLabel,
     "choice-id-no-text" => ChoiceIdNoText,
     "choice-id-twice" => ChoiceIdTwice { id: String },
+
+    // The application configuration.
+    "number-too-small" => NumberTooSmall { first: i64 },
+    "no-web-address" => NoWebAddress,
+    "no-object-with-texts" => NoObjectWithTexts,
+    "wrong-recognition-language" => WrongRecognitionLanguage { language: String },
+    "wrong-option" => WrongOption { option: String, reason: String },
+    "logo-is-no-file" => LogoIsNoFile,
+    "file-name-too-long" => FileNameTooLong { characters: usize },
+    "no-logo" => NoLogo,
+    "logo-too-large" => LogoTooLarge { pixels: u64 },
+    "unusable-logo" => UnusableLogo { reason: String },
 
     // Documents.
     "title-too-long" => TitleTooLong { characters: usize },

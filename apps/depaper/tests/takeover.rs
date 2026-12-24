@@ -1,5 +1,8 @@
 //! The program on an existing installation of paperless-ngx v3.6.3.
 
+#[allow(dead_code)]
+#[path = "../../../crates/core/tests/common/codes.rs"]
+mod codes;
 #[path = "../../../crates/takeover/tests/common/mod.rs"]
 mod common;
 #[allow(dead_code)]
@@ -14,12 +17,13 @@ use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use codes::{App, RecoveryCodes};
 use common::{Installation, ptah_program, random_password};
 use depaper_database::{DatabaseSettings, System};
 use depaper_storage::{Folder, MediaStore};
 use ring::pbkdf2;
 use serde_json::{Value, json};
-use started::{Server, basic, exchange, get_with};
+use started::{Server, basic, exchange, get, get_with, post, send};
 
 fn program(old: &Installation, arguments: &[&str]) -> Command {
     let places = &old.places;
@@ -307,6 +311,7 @@ fn sort_sets(value: &mut Value) {
 /// notes of a document, are resources of their own.
 fn is_known(path: &str) -> bool {
     let known = [
+        "config",
         "correspondents",
         "custom_fields",
         "document_types",
@@ -343,6 +348,17 @@ fn put_accents_in_order(path: &str, answer: &mut Value) {
     if path.starts_with("/api/correspondents/?") {
         let results = answer["results"].as_array_mut().unwrap();
         results.sort_by_key(|result| result["name"] != "Äcme & Söhne");
+    }
+}
+
+/// Another server has another address and other variables.
+fn compare_configurations(content: &mut Value, expected: &mut Value) {
+    for configuration in [&mut *content, expected] {
+        let fields = configuration[0].as_object_mut().unwrap();
+        assert!(fields.remove("externally_configured_variables").is_some());
+        let logo = fields["app_logo"].as_str().unwrap();
+        let (_, path) = logo.split_once("/logo/").unwrap();
+        fields["app_logo"] = path.into();
     }
 }
 
@@ -409,6 +425,13 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         let (password, token) = give_credentials(&old, id).await;
         credentials.push((name, basic(name, &password), token));
     }
+    // The test data has the same word for each secret, also for these two, which
+    // the reference did not have when it gave its answers.
+    old.run_old(
+        "UPDATE paperless_applicationconfiguration \
+         SET llm_embedding_api_key = NULL, remote_ocr_api_key = NULL",
+    )
+    .await;
     let server = serve(&old);
     let address = server.wait_for("listening on ");
 
@@ -432,6 +455,9 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
                 sort_sets(&mut expected);
                 put_accents_in_order(path, &mut expected);
                 correct_count(&mut expected);
+                if path.starts_with("/api/config/") {
+                    compare_configurations(&mut content, &mut expected);
+                }
                 assert_eq!(content, expected, "{request}");
             }
             compared += 1;
@@ -445,7 +471,7 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         let wrong = basic(name, &random_password());
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);
     }
-    assert!(compared >= 121, "{compared}");
+    assert!(compared >= 124, "{compared}");
 }
 
 /// The files of one document, as a client gets them. A refused one is its
@@ -606,6 +632,61 @@ on_both_systems! {
         assert!(server.wait_for_end().success());
     }
 
+    /// v3.6.3 keeps its logo in the same folder.
+    async fn a_new_logo_replaces_no_file_of_the_other_program(old: Installation) {
+        let (_, admin) = give_credentials(&old, 2).await;
+        let folder = old.places.media_directory.join("logo");
+        fs::create_dir_all(&folder).unwrap();
+        for name in ["logo.png", "first.png"] {
+            fs::write(folder.join(name), "old").unwrap();
+        }
+        let send = |address: &str, name: &str| {
+            let form = format!(
+                "--part\r\nContent-Disposition: form-data; name=\"app_logo\"; \
+                 filename=\"{name}\"\r\n\r\n<svg xmlns=\"http://www.w3.org/2000/svg\">\
+                 <path d=\"M0 0h9v9z\"/></svg>\r\n--part--\r\n"
+            );
+            let headers = [
+                ("Authorization", &*admin),
+                ("Content-Type", "multipart/form-data; boundary=part"),
+            ];
+            let line = "PATCH /api/config/1/";
+            let (status, content) = exchange(address, line, &headers, form.as_bytes()).unwrap();
+            assert_eq!(status, 200);
+            let saved: Value = serde_json::from_slice(&content).unwrap();
+            let logo = saved["app_logo"].as_str().unwrap();
+            folder.join(logo.rsplit('/').next().unwrap())
+        };
+        let assert_old = |name: &str| {
+            assert_eq!(fs::read(folder.join(name)).unwrap(), b"old", "{name}");
+        };
+
+        let mut server = serve(&old);
+        let address = server.wait_for("listening on ");
+        let first = send(&address, "first.svg");
+        assert!(first.exists());
+        assert_old("logo.png");
+        assert_old("first.png");
+        let second = send(&address, "second.svg");
+        assert!(second.exists() && !first.exists());
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        // The administrator deletes the logo of Depaper, and v3.6.3 gives its
+        // name to another one.
+        fs::remove_file(&second).unwrap();
+        fs::write(&second, "old").unwrap();
+        let mut server = serve(&old);
+        let address = server.wait_for("listening on ");
+        let third = send(&address, "third.svg");
+        assert!(third.exists());
+        for name in ["logo.png", "first.png", "second.png"] {
+            assert_old(name);
+        }
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+    }
+
     /// Somebody downloads the documents there that are missing here, and needs
     /// their numbers just then.
     async fn the_report_works_beside_the_old_program(old: Installation) {
@@ -646,5 +727,82 @@ on_both_systems! {
         for text in ["IDs 100", "ID 100", "ID 5"] {
             assert!(!log(&next).contains(text), "{}", log(&next));
         }
+    }
+}
+
+/// The text between two others.
+fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    let (_, rest) = text
+        .split_once(start)
+        .unwrap_or_else(|| panic!("no {start} in {text}"));
+    rest.split(end).next().unwrap()
+}
+
+/// Sends the form of a page of the sign-in with the cookies of the browser.
+fn submit(address: &str, path: &str, cookies: &str, fields: &str) -> String {
+    let content = format!(
+        "csrfmiddlewaretoken={}&{fields}",
+        between(cookies, "csrftoken=", ";")
+    );
+    let headers = format!(
+        "Cookie: {cookies}\r\nContent-Type: application/x-www-form-urlencoded\r\n\
+         Content-Length: {}\r\n",
+        content.len()
+    );
+    send(address, &format!("POST {path}"), &headers, &content)
+}
+
+/// Signs in on the page with a recovery code. The result is the last answer.
+fn sign_in_with(address: &str, name: &str, password: &str, code: &str) -> String {
+    let page = get(address, "/accounts/login/");
+    let mut cookies = format!("csrftoken={};", between(&page, "csrftoken=", ";"));
+    let fields = format!("login={name}&password={password}");
+    let answer = submit(address, "/accounts/login/", &cookies, &fields);
+    let waiting = between(&answer, "depaper_second_step=", ";");
+    cookies += &format!(" depaper_second_step={waiting}");
+    let path = "/accounts/2fa/authenticate/";
+    submit(address, path, &cookies, &format!("code={code}"))
+}
+
+#[tokio::test]
+async fn an_authenticator_app_and_its_recovery_codes_stay() {
+    let old = Installation::old(System::Sqlite).await;
+    let (app, recovery) = (App::random(), RecoveryCodes::random());
+    let password = random_name();
+    // tina has an app, and has used the second recovery code.
+    old.run_old(&format!(
+        "UPDATE auth_user SET password = '{}' WHERE username = 'tina';
+         UPDATE mfa_authenticator SET data = '{{\"secret\": \"{}\"}}'
+            WHERE user_id = 6 AND type = 'totp';
+         UPDATE mfa_authenticator SET data = '{}'
+            WHERE user_id = 6 AND type = 'recovery_codes';",
+        old_hash(&password),
+        app.secret(),
+        recovery.stored(1 << 1),
+    ))
+    .await;
+    let server = serve(&old);
+    let address = server.wait_for("listening on ");
+
+    let list = "/api/document_types/";
+    assert_eq!(answer(&address, list, &basic("tina", &password)).0, 401);
+    let mut login = json!({ "username": "tina", "password": password });
+    let refused = post(&address, "/api/token/", &login);
+    assert!(refused.starts_with("HTTP/1.1 400 "), "{refused}");
+    login["code"] = app.code(0).into();
+    let token = post(&address, "/api/token/", &login);
+    assert!(token.starts_with("HTTP/1.1 200 "), "{token}");
+    let token = between(&token, "\"token\":\"", "\"");
+    assert_eq!(answer(&address, list, &format!("Token {token}")).0, 200);
+    // Each code works once.
+    let refused = post(&address, "/api/token/", &login);
+    assert!(refused.starts_with("HTTP/1.1 400 "), "{refused}");
+
+    for (number, is_new) in [(1, false), (2, true), (2, false)] {
+        let answer = sign_in_with(&address, "tina", &password, &recovery.code(number));
+        let session = answer.contains("sessionid=");
+        assert_eq!(session, is_new, "{number}: {answer}");
+        let status = if is_new { "302" } else { "200" };
+        assert_eq!(answer.split(' ').nth(1), Some(status), "{number}");
     }
 }

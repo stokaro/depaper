@@ -66,6 +66,7 @@ pub const PATIENCE: Patience = Patience {
 pub fn settings() -> ImportSettings {
     ImportSettings {
         processing: depaper_processing::Settings::default(),
+        arguments: depaper_processing::UserArguments::default(),
         time_zone: depaper_config::TimeZone::UTC,
         deletes_duplicates: false,
         largest_upload: None,

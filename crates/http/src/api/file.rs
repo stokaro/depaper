@@ -337,8 +337,8 @@ pub(crate) fn disposition(usage: Use, name: &str) -> HeaderValue {
     ))
 }
 
-/// The encoding of forms with the differences that RFC 8187 needs.
-fn encoded(text: &str) -> String {
+/// The encoding of forms with the differences that addresses and RFC 8187 need.
+pub(crate) fn encoded(text: &str) -> String {
     let form: String = byte_serialize(text.as_bytes()).collect();
     form.replace('+', "%20")
         .replace('*', "%2A")

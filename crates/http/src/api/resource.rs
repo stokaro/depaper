@@ -487,16 +487,20 @@ impl<T: Resource> JsonSchema for Changed<T> {
     }
 
     fn json_schema(schemas: &mut SchemaGenerator) -> Schema {
-        let shown = schemas.subschema_for::<Shown<T>>().to_value();
-        let hidden = json!({
-            "type": "object",
-            "description": "For a user without the permission to view these objects",
-            "required": ["id"],
-            "properties": { "id": { "type": "integer" } },
-            "additionalProperties": false,
-        });
-        object_schema(json!({ "anyOf": [shown, hidden] }))
+        changed_schema(&schemas.subschema_for::<Shown<T>>())
     }
+}
+
+/// The schema of an answer to a change: the object, or only its ID.
+pub(crate) fn changed_schema(shown: &Schema) -> Schema {
+    let hidden = json!({
+        "type": "object",
+        "description": "For a user without the permission to view these objects",
+        "required": ["id"],
+        "properties": { "id": { "type": "integer" } },
+        "additionalProperties": false,
+    });
+    object_schema(json!({ "anyOf": [shown, hidden] }))
 }
 
 fn object_schema(schema: Value) -> Schema {

@@ -1,6 +1,6 @@
 //! Where the values come from, and which source wins.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStringExt;
@@ -38,7 +38,9 @@ struct Text {
 pub(crate) struct Values {
     values: Source,
     /// Why root did not read a secret file, by the variable that names it.
-    refused: BTreeMap<String, String>,
+    refused: BTreeMap<String, (String, ErrorKind)>,
+    /// The variables that name a secret file. They are not in `values` anymore.
+    files: BTreeSet<String>,
     pub unread: Vec<Unread>,
     pub hidden: Hidden,
     pub problems: Vec<String>,
@@ -70,10 +72,12 @@ impl Values {
     pub fn read_secret_files(&mut self, read: impl Fn(&Path) -> io::Result<Vec<u8>>) {
         drop_unnamed_files(&mut self.values, &mut self.warnings);
         for file in secret_files(&self.values) {
+            self.files.insert(file.variable.clone());
             match read(Path::new(&self.values[&file.variable].value)) {
                 Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
                 Err(error) => {
-                    self.refused.insert(file.variable, error.to_string());
+                    let reason = (error.to_string(), error.kind());
+                    self.refused.insert(file.variable, reason);
                 }
             }
         }
@@ -85,6 +89,7 @@ impl Values {
     pub fn read_files(&mut self, files: &[PathBuf], was_root: bool) {
         drop_unnamed_files(&mut self.values, &mut self.warnings);
         for file in secret_files(&self.values) {
+            self.files.insert(file.variable.clone());
             match std::fs::read(&self.values[&file.variable].value) {
                 Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
                 Err(error) => {
@@ -92,7 +97,7 @@ impl Values {
                     self.values.remove(&variable);
                     let mut unread = Unread::new(variable, name, &error);
                     if let Some(reason) = self.refused.remove(&unread.variable) {
-                        (unread.reason, unread.kind) = (reason, ErrorKind::Other);
+                        (unread.reason, unread.kind) = reason;
                     }
                     self.unread.push(unread);
                 }
@@ -206,6 +211,7 @@ impl Values {
         drop_unnamed_files(&mut source, &mut self.warnings);
         for file in secret_files(&source) {
             let SecretFile { variable, .. } = &file;
+            self.files.insert(variable.clone());
             let path = source[variable].value.clone();
             match std::fs::read(&path) {
                 Ok(content) => file.fill(&mut source, content, &mut self.warnings),
@@ -370,6 +376,17 @@ impl Values {
                 self.problems.push(problem(&name, &text, refusal));
             })
             .ok()
+    }
+
+    /// The names of all variables of paperless-ngx that are set, also those that
+    /// Depaper does not know.
+    pub fn variables(&self) -> Vec<String> {
+        let names: BTreeSet<_> = self.values.keys().chain(&self.files).collect();
+        let names = names.into_iter();
+        names
+            .filter(|name| name.starts_with("PAPERLESS_"))
+            .cloned()
+            .collect()
     }
 
     pub fn is_set(&self, name: &str) -> bool {

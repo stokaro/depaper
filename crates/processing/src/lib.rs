@@ -26,11 +26,14 @@ mod user_arguments;
 pub use child::{CHILD_PROCESS, Stop, child_process};
 pub use error::{Error, FileError, InstallationError, Result, SettingsError};
 pub use folder::{ArchiveFile, remove_leftovers};
+pub use job::LogoKind;
 pub use media_type::{Identified, Processor, Source, extensions, is_accepted, processor};
-pub use processing::{Limits, PagePicture, Preview, Processed, Processing};
+pub use processing::{Limits, Logo, PagePicture, Preview, Processed, Processing};
 pub use programs::Programs;
 pub use report::{Line, PageReport, Report};
 pub use rules::{Facts, Protection};
-pub use settings::{ArchiveFiles, Clean, Colors, Languages, Mode, Output, Pages, Settings};
+pub use settings::{
+    ArchiveFiles, Clean, Colors, Languages, MOST_DPI, Mode, Output, Pages, Settings,
+};
 pub use thumbnail::{ThumbnailSettings, neutral_thumbnail};
 pub use user_arguments::{Refusal, UserArguments};

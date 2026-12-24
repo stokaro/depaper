@@ -5,6 +5,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use base64::prelude::{BASE64_STANDARD, Engine};
 use depaper_processing::{Error, FileError, Output, Preview, Settings, Source, Stop};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
@@ -653,4 +654,175 @@ fn changed_documents_end_only_their_own_call() {
         files.push((name, content));
     }
     check("changed-documents", files, Source::Pdf);
+}
+
+/// Each part has ten references to the one before it, so nine levels are a
+/// thousand million drawings.
+fn levels(part: &str, copy: &str, sign: &str) -> String {
+    let level = |number: usize| {
+        let copy = copy.replace("ID", &format!("a{}{sign}", number - 1));
+        let entries = r#"width="9" height="9" markerWidth="9" markerHeight="9""#;
+        let copies = copy.repeat(10);
+        format!(r#"<{part} id="a{number}{sign}" {entries}>{copies}</{part}>"#)
+    };
+    let levels: String = (1..=9).map(level).collect();
+    let last = copy.replace("ID", &format!("a9{sign}"));
+    format!(r#"<g id="a0{sign}"><path d="M0 0h9v9z"/></g>{levels}{last}"#)
+}
+
+/// Contents of logos in the format SVG, each with one trap.
+fn drawings() -> Vec<(&'static str, String)> {
+    let rect = |entry: &str| format!(r#"<rect width="9" height="9" {entry}/>"#);
+    let mask = rect(r#"mask="url(#ID)""#);
+    let nested = |start: &str, count: usize| {
+        let part = start[1..].split(' ').next().unwrap();
+        start.repeat(count) + &rect("") + &format!("</{part}>").repeat(count)
+    };
+    let filter = |content: &str| {
+        let used = rect(r#"filter="url(#f)""#);
+        format!(r#"<filter id="f">{content}</filter>{used}"#)
+    };
+    let rows = compressed(&vec![0; 2_000 * (1 + 3 * 10_000)]);
+    let photo = BASE64_STANDARD.encode(png(10_000, 2_000, &rows));
+    let photo =
+        format!(r#"<image id="a" width="9" height="9" href="data:image/png;base64,{photo}"/>"#);
+    let huge = BASE64_STANDARD.encode(png(40_000, 40_000, &zeros(1)));
+    vec![
+        ("use", levels("g", r##"<use href="#ID"/>"##, "")),
+        // A browser keeps these spaces as a part of the name.
+        ("use-space", levels("g", r##"<use href="#ID"/>"##, "\u{a0}")),
+        ("mask", levels("mask", &mask, "")),
+        ("mask-space", levels("mask", &mask, "\u{2003}")),
+        (
+            "clip",
+            levels("clipPath", &rect(r#"clip-path="url(#ID)""#), ""),
+        ),
+        (
+            "pattern",
+            levels("pattern", &rect(r#"fill="url(#ID)""#), ""),
+        ),
+        (
+            "marker",
+            levels(
+                "marker",
+                r#"<path d="M0 0h5v5" marker-mid="url(#ID)"/>"#,
+                "",
+            ),
+        ),
+        (
+            "itself",
+            r##"<g id="a"><use href="#a"/><path d="M0 0h9v9z"/></g>"##.into(),
+        ),
+        (
+            "two-in-a-circle",
+            format!(
+                r##"<mask id="a"><use href="#b"/></mask><g id="b"><g mask="url(#a)"/></g>{}"##,
+                rect(r#"mask="url(#a)""#)
+            ),
+        ),
+        ("deep", nested("<g>", 100_000)),
+        ("deep-layers", nested(r#"<g opacity="0.9">"#, 190)),
+        (
+            "tiny-tiles",
+            format!(
+                r#"<pattern id="a" width="1e-6" height="1e-6" patternUnits="userSpaceOnUse">{}</pattern>{}"#,
+                rect(""),
+                rect(r#"fill="url(#a)""#)
+            ),
+        ),
+        (
+            "tiny-dashes",
+            r#"<path d="M0 0h9" stroke="red" stroke-dasharray="1e-7"/>"#.into(),
+        ),
+        (
+            "many-layers",
+            rect(r#"opacity="0.9" style="mix-blend-mode:multiply""#).repeat(20_000),
+        ),
+        (
+            "many-rules",
+            format!(
+                "<style>{}</style>{}",
+                "g *{x:1}".repeat(60_000),
+                "<g/>".repeat(100_000)
+            ),
+        ),
+        (
+            "blur",
+            filter(&r#"<feGaussianBlur stdDeviation="1e9"/>"#.repeat(1000)),
+        ),
+        (
+            "morphology",
+            filter(r#"<feMorphology operator="dilate" radius="1e6"/>"#),
+        ),
+        (
+            "noise",
+            filter(&r#"<feTurbulence numOctaves="1000000" baseFrequency="9"/>"#.repeat(100)),
+        ),
+        (
+            "photo",
+            format!("{photo}{}", r##"<use href="#a"/>"##.repeat(5_000)),
+        ),
+        (
+            "huge-photo",
+            format!(r#"<image width="9" height="9" href="data:image/png;base64,{huge}"/>"#),
+        ),
+        ("text", format!("<text>{}</text>", "Text ".repeat(400_000))),
+        (
+            "coordinates",
+            r#"<path d="M-1e38 -1e38L1e38 1e38L1e38 -1e38z" stroke="red" stroke-width="1e38"/>"#
+                .into(),
+        ),
+    ]
+}
+
+#[test]
+fn a_hostile_drawing_ends_only_its_own_call() {
+    let processing = processing(|_, limits| limits.short_at_once = 4);
+    let logo = |file: &str| processing.logo(file.as_bytes(), None, &Stop::default());
+    let file = |content: &str| {
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">{content}</svg>"#)
+    };
+    let mut files: Vec<_> = drawings()
+        .into_iter()
+        .map(|(name, content)| (name, file(&content)))
+        .collect();
+    // Each entity has ten of the one before it.
+    let entity = |number: usize| {
+        let ten = format!("&a{};", number - 1).repeat(10);
+        format!(r#"<!ENTITY a{number} "{ten}">"#)
+    };
+    let entities: String = (1..=9).map(entity).collect();
+    let text = file("<text>&a9;</text>");
+    files.push((
+        "entities",
+        format!(r#"<!DOCTYPE svg [<!ENTITY a0 "a">{entities}]>{text}"#),
+    ));
+    let check = |(name, file): &(&str, String)| {
+        let start = Instant::now();
+        let result = logo(file);
+        let needed = start.elapsed();
+        let is_right = matches!(
+            result,
+            Ok(_)
+                | Err(Error::File(
+                    FileError::SvgNotAllowed { .. } | FileError::Damaged { .. }
+                ))
+        );
+        let end = result.map_or_else(|error| error.to_string(), |_| "a picture".into());
+        assert!(is_right, "{name}: {end}");
+        assert!(
+            needed < Duration::from_secs(15),
+            "{name}: {needed:?}, {end}"
+        );
+    };
+    // Each file uses one processor and up to 1 GB of memory.
+    for four in files.chunks(4) {
+        std::thread::scope(|scope| {
+            for one in four {
+                scope.spawn(|| check(one));
+            }
+        });
+    }
+    let usual = logo(&file(r#"<path d="M0 0h9v9z"/>"#)).unwrap();
+    assert_eq!(usual.kind, depaper_processing::LogoKind::Png);
 }

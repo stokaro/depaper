@@ -12,10 +12,10 @@ use std::net::TcpStream;
 use std::process::Command;
 
 use common::{TestDatabase, ptah_program, random_password, reveals};
-use depaper_database::sea_query::Query;
+use depaper_database::sea_query::{Expr, ExprTrait, Query};
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, SetupLock, System};
-use program::{Server, basic, failure, get, get_with, post, program, send_headers};
-use serde_json::json;
+use program::{Server, basic, exchange, failure, get, get_with, post, program, send_headers};
+use serde_json::{Value, json};
 
 on_every_system! {
     async fn the_server_becomes_healthy_and_stops_cleanly(test: TestDatabase) {
@@ -238,6 +238,59 @@ async fn a_database_that_does_not_answer_is_named_without_its_password() {
         "{log}"
     );
     assert!(!reveals(&log, &password), "{log}");
+}
+
+/// The first program that uses such a secret comes later (#200, #209).
+#[tokio::test]
+async fn a_secret_of_the_configuration_stays_and_is_nowhere_to_see() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let password = random_password();
+    let mut serve = program("serve", &test.settings);
+    serve.env("PAPERLESS_DEBUG", "true");
+    serve.env("PAPERLESS_ADMIN_USER", "admin");
+    serve.env("PAPERLESS_ADMIN_PASSWORD", &password);
+    let mut server = Server::run(&mut serve);
+    let address = server.wait_for("listening on ");
+    let credential = basic("admin", &password);
+    let send = |object: &Value| {
+        let headers = [
+            ("Authorization", credential.as_str()),
+            ("Content-Type", "application/json"),
+        ];
+        let content = object.to_string();
+        let line = "PATCH /api/config/1/";
+        let (status, answer) = exchange(&address, line, &headers, content.as_bytes()).unwrap();
+        (status, String::from_utf8(answer).unwrap())
+    };
+    let secret = random_password();
+    let (status, answer) = send(&json!({ "llm_api_key": secret }));
+    assert!(status == 200 && !reveals(&answer, &secret), "{answer}");
+    let mut object: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(object["llm_api_key"], "**********");
+    object["pages"] = json!(2);
+    let (status, answer) = send(&object);
+    assert!(status == 200 && !reveals(&answer, &secret), "{answer}");
+    let long = secret.repeat(100);
+    let (status, answer) = send(&json!({ "remote_ocr_api_key": long }));
+    assert!(status == 400 && !reveals(&answer, &secret), "{answer}");
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+    let log = server.rest_of_log();
+    assert!(
+        log.contains("changed the configuration: llm_api_key"),
+        "{log}"
+    );
+    assert!(!reveals(&log, &secret), "{log}");
+
+    let database = Database::connect(&test.settings).await.unwrap();
+    let read = Query::select()
+        .column("value")
+        .from("depaper_configuration")
+        .and_where(Expr::col("name").eq("llm_api_key"))
+        .take();
+    let mut connection = database.connection().await.unwrap();
+    let stored: Vec<(String,)> = connection.fetch_all(&read).await.unwrap();
+    assert_eq!(stored, [(json!(secret).to_string(),)]);
 }
 
 #[tokio::test]

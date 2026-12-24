@@ -160,7 +160,7 @@ superuser-protected = Only a superuser can change or delete a superuser.
 # Staff is a mark of an account, like superuser.
 ranks-protected = Only a superuser can change who is a superuser or staff.
 group-has-more-rights = A group in the list has rights for objects that you lack, so you cannot add anybody to it.
-user-has-more-rights = This user has rights that you lack, for example for own documents, so you cannot set the password or the mail address.
+user-has-more-rights = This user has rights that you lack, for example for own documents, so you cannot set the password, the mail address or the user name, and you cannot turn the account on.
 
 ## The API: the content of a request
 
@@ -258,6 +258,8 @@ too-many-levels = Tags can have at most { $levels } levels.
 user-name-taken = Another user has this name.
 group-name-taken = Another group has this name.
 wrong-user-name = A name has at most 150 characters: letters, digits, and @ . + - _
+# Somebody wants to delete the account, turn it off or take its rights away.
+last-superuser = This is the only active superuser. Make another account a superuser first.
 # The answer to the deletion of a user. $objects is a list of the next text, for
 # example "document (3), tag (1)".
 user-has-objects = This user owns objects: { $objects }. Documents in the trash count too. Without an owner, other users could see them. Give them to somebody else first, or keep the account and set it inactive.
@@ -284,6 +286,13 @@ password-too-short = A password needs at least 8 characters.
 password-only-digits = A password needs something else than digits.
 password-common = Many people use this password. Choose another one.
 password-similar = This password is too similar to the name or the mail address.
+# An authenticator app is a program on a phone that shows codes for the sign-in.
+second-factor-is-on = This account has an authenticator app already. Turn it off first.
+# The server gives the secret to the app, usually as a picture (QR code).
+wrong-app-secret = This is no secret for an authenticator app. Ask for a new one.
+second-factor-protected = Only a superuser can turn off the second factor of another account.
+# The QR code for the app has the name in it.
+name-too-long-for-picture = Your user name is too long for a QR code.
 
 ## The API: custom fields
 
@@ -296,6 +305,28 @@ choices-missing = This type needs a list of choices in `{ $setting }`, with at l
 choice-without-label = Each choice needs a text in `label`.
 choice-id-no-text = The `id` of a choice must be a text.
 choice-id-twice = Two choices have the ID { $id }.
+
+## The API: the application configuration. An administrator changes it in the
+## settings of the interface.
+
+# Also a number with a fraction, such as 1.5.
+number-too-small = This must be a number, and at least { $first }.
+no-web-address = This must be an address with http or https and a host, for example https://ai.example.test/v1.
+# An object of JSON, for example with patterns and the names of tags.
+no-object-with-texts = This must be an object, and all its values must be texts.
+# Tesseract is the program that reads text in pictures. $language is what
+# somebody has typed.
+wrong-recognition-language = "{ $language }" does not name languages of Tesseract. Write for example deu, or deu+eng for two languages.
+# $option is the name of an option for the text recognition. $reason is always
+# English.
+wrong-option = The option { $option } is not possible: { $reason }.
+logo-is-no-file = Send the logo as a file, in a form with several parts.
+file-name-too-long = The name of the file has more than { $characters } characters.
+no-logo = A logo must be a file of the type JPEG, PNG, GIF or SVG.
+# PAPERLESS_MAX_IMAGE_PIXELS is the name of a setting.
+logo-too-large = This picture has more than { $pixels } pixels. An administrator can set the limit in PAPERLESS_MAX_IMAGE_PIXELS.
+# $reason is always English.
+unusable-logo = This file cannot be the logo: { $reason }.
 
 ## The API: documents
 

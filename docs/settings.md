@@ -10,13 +10,12 @@ One setting is required: `PAPERLESS_SECRET_KEY`. The server signs data with it t
 
 The first source that has a value wins:
 
-1. a [secret file](#secret-files) that the environment names
-2. the environment of the process
-3. a secret file that the configuration file names
-4. the configuration file
-5. the default
-
-Later, the settings page of the web interface will come before all of them ([#80](https://github.com/stokaro/depaper/issues/80)).
+1. the [application configuration](#application-configuration), for the settings that it has
+2. a [secret file](#secret-files) that the environment names
+3. the environment of the process
+4. a secret file that the configuration file names
+5. the configuration file
+6. the default
 
 ## Configuration file
 
@@ -41,6 +40,36 @@ PAPERLESS_DATA_DIR=${HOME}/paperless/data
 - When a name appears twice, the last line counts.
 
 A line that Depaper cannot read has no effect. The log has its number.
+
+## Application configuration
+
+Administrators change some settings while the server runs. Depaper keeps them in its database, and a takeover brings the ones of paperless-ngx along. The API has them at `/api/config/`. The page of the web interface for them is planned.
+
+- A saved value wins over all variables. `false` is a value too. `null` removes the value, and then the variable counts again.
+- A change applies to the next document and the next page. No restart is needed.
+- `externally_configured_variables` lists the names of the variables `PAPERLESS_…` that are set in the environment or in the configuration file, never their values.
+- An API key can be written, but nobody can read it again. The answer has only asterisks in its place.
+- Reading, changing and resetting are three permissions: `view_applicationconfiguration`, `change_applicationconfiguration` and `delete_applicationconfiguration`.
+
+| Settings | State |
+| --- | --- |
+| `app_title`, `app_logo` | work |
+| `output_type`, `pages`, `language`, `mode`, `archive_file_generation`, `image_dpi`, `unpaper_clean`, `deskew`, `rotate_pages`, `rotate_pages_threshold`, `max_image_pixels`, `color_conversion_strategy`, `user_args` | work, for the text recognition and the archive file |
+| `barcode_…`, `barcodes_enabled` | are saved, and have no effect yet ([#193](https://github.com/stokaro/depaper/issues/193)) |
+| `remote_ocr_…` | are saved, and have no effect yet ([#200](https://github.com/stokaro/depaper/issues/200)) |
+| `ai_enabled`, `llm_…` | are saved, and have no effect yet ([#209](https://github.com/stokaro/depaper/issues/209)) |
+
+`image_dpi` has the same limits as `PAPERLESS_OCR_IMAGE_DPI`, from 1 to 9600. If an old installation has saved another value, or a word that Depaper does not know, the variable counts, and the log of each import has a warning.
+
+A language without data for Tesseract can be saved, because only an import finds out. The import of a scan then fails, and the reason names the language.
+
+### Logo
+
+The logo is a JPEG, PNG, GIF or SVG file. Depaper looks at the content and not at the name. It writes JPEG and PNG files again without their metadata. `PAPERLESS_MAX_IMAGE_PIXELS` is the limit for the size of the picture.
+
+Depaper draws an SVG file itself, and stores a PNG file with 2,000 pixels on the longest side. So no browser ever loads the drawing, and the name of the logo ends with `.png`. A drawing with a script, an event handler, embedded HTML or a link to another file or server is refused, and so is one that needs more than 10 seconds or too much memory. If the server does not have the font of a text, the text gets another one. To keep its look, let the drawing program export the text as paths.
+
+The file is in the folder `logo` of the media folder. A new logo deletes the last one that Depaper stored. A logo from the takeover, and a file that another program has put there, stays. Without a saved logo, `PAPERLESS_APP_LOGO` can name a file in this folder, such as `/logo/company.svg`. Depaper does not check this file, and it does not follow links. Everybody who can reach the server can load the logo at `/logo/`, because the sign-in page shows it.
 
 ## Values
 
@@ -69,7 +98,7 @@ The log says at the start which database Depaper uses.
 
 Some wrong values for the text recognition give only a warning, because paperless-ngx starts with them too. Then the default counts:
 
-- `PAPERLESS_OCR_IMAGE_DPI`: a whole number below 1
+- `PAPERLESS_OCR_IMAGE_DPI`: a whole number below 1 or above 9600
 - `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD`: `nan`, `inf` or a number below 0
 - `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY`: an empty or unknown value
 - `PAPERLESS_OCR_USER_ARGS`: JSON that is not an object, an unknown option, or an option with a wrong value. The other options keep their effect.
@@ -166,9 +195,13 @@ Set `PAPERLESS_URL` to the public address, for example `https://docs.example.com
 | `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | With `true`, nobody can sign in with a password on the page. The API keeps passwords and tokens. |
 | `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | How many requests for a token one address may send |
 
-A user with an authenticator app enters its code after the password, on a second page. One of the recovery codes works there too, but not in the API. The app and the recovery codes come from the existing database, because Depaper cannot set them up yet ([#76](https://github.com/stokaro/depaper/issues/76)). The code must arrive within ten minutes.
+A user can protect the account with an authenticator app. The page for it is planned ([#176](https://github.com/stokaro/depaper/issues/176)). Until then, use the API: `GET /api/profile/totp/` answers with a new secret and a QR code, and `POST` to the same path with `secret` and the first `code` turns the protection on. The answer has ten recovery codes, and nobody can read them again later. `DELETE` turns the protection off. Apps and recovery codes of an existing installation of paperless-ngx keep working.
 
-After five wrong passwords or codes for one account within five minutes, both pages refuse more attempts for this account, also with the right password or code. The API is not affected.
+From then on, the sign-in asks for a code after the password, on a second page, within ten minutes. One of the recovery codes works there too, but not in the API. Each code works once. Basic authentication does not work for such an account. An app gets its token from `POST /api/token/` with the additional field `code`, and existing tokens keep working.
+
+A superuser helps somebody who has lost the phone and the recovery codes with `POST /api/users/<id>/deactivate_totp/`. The account then needs only the password.
+
+After five wrong passwords or codes for one account within five minutes, both pages refuse more attempts for this account, also with the right password or code. `POST /api/token/` has a limit of its own for wrong codes, with the same numbers. An app with a wrong clock does not close the pages.
 
 A check of a password needs 64 MiB of memory. At most four run at the same time, and fewer on a computer with less than seven processors. The others wait for a few seconds. An API token needs no such check, so use one for a program that sends many requests. [The decision about passwords](decisions/passwords.md) has the details.
 
@@ -219,7 +252,7 @@ environment:
 - If the file cannot be read, the start stops, because the default could mean another archive or less protection. The start goes on with a warning if the setting also has a value, if it has no effect in this version, or if it is about the [first administrator](#first-administrator). So you can remove the file with this password after the first start. The same is true for the user, the password, the port and the options of a database server if the archive is in SQLite. But if `PAPERLESS_DBHOST_FILE` or `PAPERLESS_DBENGINE_FILE` cannot be read, nobody knows which database is meant, and the start stops.
 - An empty variable, such as `PAPERLESS_DBPASS_FILE=`, counts as not set, and the log has a warning.
 - If `PAPERLESS_SECRET_KEY_FILE` cannot be read, the server does not start. The commands do not need the key, so they work.
-- The log does not show the content. If a message is about the value, it says `[content of PAPERLESS_DBNAME_FILE]` in its place. The exceptions are values that cannot be a password, such as a number, a port or a time zone that Depaper knows.
+- The log does not show the content. If a message is about the value, it says `[content of PAPERLESS_DBNAME_FILE]` in its place. The exceptions are values that cannot be a password, such as a number, a port, the code of a language or a time zone that Depaper knows.
 - `PAPERLESS_MODEL_FILE` and `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` are settings of their own and do not name a secret file.
 
 In the [container](image.md), a file that the environment names can belong to root and have the mode 0400. A file that `paperless.conf` names is read with the rights of the server, because the server may be able to change `paperless.conf`. If only root can read such a file, the start stops and says so. The way out is to name the file in the environment, or to give the server the right to read it.
@@ -234,7 +267,7 @@ The checks go on after a mistake, so the log has all errors of the settings, the
 
 - A setting has a wrong value, or `PAPERLESS_SECRET_KEY` is missing.
 - Depaper cannot write to the data, media, consumption or trash folder. The message names the folder and its setting. If no setting names the consumption folder, it counts only when a folder of the host or a volume with a name is mounted at the usual place.
-- One of these folders does not exist. In the container, this is no mistake for the data, media and consumption folders: the start creates them. So a wrong path, such as `PAPERLESS_DATA_DIR=/other` or one with a space too many, gives a new and empty archive inside the container. The log has a warning that the folder is not mounted. Look for it after each change of a path.
+- One of these folders does not exist. In the container, this is no mistake for the data, media and consumption folders: the start creates them. So a wrong path, such as `PAPERLESS_DATA_DIR=/other` or one with a space too many, gives a new and empty archive inside the container. The log has a warning that the folder is not mounted. Look for it after each change of a path. The start creates a folder as root only if the environment names it itself. If the path comes from a secret file or from `paperless.conf`, the user of the server creates the folder, and the start stops if this user has no right to do it.
 - Tesseract has no data for a language in `PAPERLESS_OCR_LANGUAGE`.
 - The built web interface is not where `DEPAPER_WEB_DIR` says.
 - The database cannot be reached, belongs to a newer version of Depaper, or has old data that Depaper [cannot take over](migration.md).

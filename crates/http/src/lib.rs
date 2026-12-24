@@ -20,11 +20,10 @@ mod web;
 
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::{Path, Request};
+use axum::extract::Request;
 use axum::http::header::{CONTENT_TYPE, LOCATION};
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -62,13 +61,13 @@ pub struct Settings {
     /// The built web interface. Without it, the server has only the API and the
     /// sign-in page.
     pub web: Option<WebFiles>,
-    /// The folder with the logo of the installation.
-    pub logos: PathBuf,
     pub app_title: Option<String>,
     pub app_logo: Option<String>,
     pub update_check: Option<bool>,
     pub trash_delay: i64,
     pub audit_log: bool,
+    /// The names of the variables that are set.
+    pub variables: Vec<String>,
     /// The kinds of tasks that the queue of this server can do as regular jobs.
     pub jobs: Vec<TaskKind>,
 }
@@ -83,12 +82,12 @@ impl Settings {
             sign_in: settings.sign_in.clone(),
             time_zone: settings.time_zone.clone(),
             web: None,
-            logos: settings.directories.media.join("logo"),
             app_title: settings.app_title.clone(),
             app_logo: settings.app_logo.clone(),
             update_check: settings.update_check,
             trash_delay: settings.trash_delay,
             audit_log: settings.audit_log,
+            variables: settings.variables.clone(),
             jobs: Vec::new(),
         })
     }
@@ -108,6 +107,10 @@ pub(crate) struct State {
     /// The failed attempts for each account on the sign-in page, with a wrong
     /// password or a wrong code.
     sign_in_limit: Limit<String>,
+    /// The wrong codes after a right password that an app has sent for each
+    /// account. The page has a limit of its own, so a broken app does not close
+    /// it.
+    code_limit: Limit<String>,
 }
 
 impl State {
@@ -200,6 +203,7 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
         web: Web::new(settings.web.take(), &settings),
         token_limit: Limit::new(settings.sign_in.token_rate),
         sign_in_limit: Limit::new(sign_in::ATTEMPTS),
+        code_limit: Limit::new(sign_in::ATTEMPTS),
         archive: archive.clone(),
         media: imports.media().clone(),
         requests: requests.clone(),
@@ -208,7 +212,12 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
     });
     let (for_logo, for_web) = (Arc::clone(&state), Arc::clone(&state));
     let (for_old, for_live) = (Arc::clone(&state), Arc::clone(&state));
-    let logo = move |Path(name): Path<String>| async move { web::logo(&for_logo, &name).await };
+    let logo = move |request: Request| {
+        let state = Arc::clone(&for_logo);
+        async move { web::logo(&state, request).await }
+    };
+    let address = format!("{}/logo/", state.base());
+    let to_logo = async move || redirect(&address);
     let others = move |request: Request| async move { web::answer(&for_web, request).await };
     let live = move |request: Request| live::answer(Arc::clone(&for_live), request);
     let old = async move |path, request| match from_old_address(for_old.base(), &path) {
@@ -217,7 +226,10 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
     };
     let server = Router::new()
         .route("/healthz", get(move || health(archive.clone())))
-        .route("/logo/{name}", get(logo))
+        .route("/logo/", get(logo.clone()))
+        .route("/logo/{*name}", get(logo))
+        .route("/logo", get(to_logo))
+        .route("/favicon.ico", get(web::icon))
         .route(live::PATH, any(live))
         .route("/fetch/{name}/{id}", get(old))
         .merge(sign_in::router(&state))
@@ -283,6 +295,7 @@ mod tests {
         std::fs::create_dir_all(&media).unwrap();
         let import_settings = ImportSettings {
             processing: depaper_processing::Settings::default(),
+            arguments: depaper_processing::UserArguments::default(),
             time_zone: TimeZone::UTC,
             deletes_duplicates: false,
             largest_upload: None,

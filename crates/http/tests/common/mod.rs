@@ -65,6 +65,7 @@ fn imports(archive: Archive, folder: &Path, largest_upload: Option<u64>) -> Impo
     fs::create_dir_all(&media).unwrap();
     let settings = ImportSettings {
         processing: depaper_processing::Settings::default(),
+        arguments: depaper_processing::UserArguments::default(),
         time_zone: depaper_config::TimeZone::UTC,
         deletes_duplicates: false,
         largest_upload,

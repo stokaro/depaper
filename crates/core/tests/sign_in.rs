@@ -94,8 +94,12 @@ on_every_system! {
     async fn an_inactive_user_has_no_way_in(test: TestDatabase) {
         let test = Test::new(test).await;
         let (anna, password) = test.user("anna", &["view_tag"]).await;
-        let superuser = UserInput { is_superuser: Some(true), ..Default::default() };
-        test.change::<User>(anna, superuser).await;
+        // The last superuser could not lose the account.
+        let (other, _) = test.user("other", &[]).await;
+        for user in [anna, other] {
+            let superuser = UserInput { is_superuser: Some(true), ..Default::default() };
+            test.change::<User>(user, superuser).await;
+        }
         let archive = &test.archive;
         let token = archive.token_of(anna).await.unwrap();
         let session = start_session(&test, anna, 60).await;

@@ -10,7 +10,10 @@ use std::time::{Duration, SystemTime};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, escaped};
-use depaper_processing::{Identified, Processed, Processor, Source, Stop, neutral_thumbnail};
+use depaper_processing::{
+    Error as ProcessingError, FileError, Identified, Processed, Processor, Source, Stop,
+    neutral_thumbnail,
+};
 use depaper_storage::{
     Folder, Identity, MediaLock, MediaStore, PreparedFile, default_name, extension, thumbnail_name,
 };
@@ -24,6 +27,7 @@ use super::notes::{self, Note, OwnFile, StoredFiles};
 use super::place::Place;
 use super::values::{ImportValues, title};
 use super::{Imports, Inner, blocking, progress};
+use crate::configuration::Effect;
 use crate::document::creation::{ArchiveCopy, FileNotes, NewDocument, NewFile, create_document};
 use crate::document::{NumberProblem, problem_of_number};
 use crate::{Actor, Date, Error, ImportStep, Month};
@@ -212,7 +216,7 @@ impl Imports {
         self.check_number(task, &name, &values).await?;
         let (media_type, source) = self.identify(&name, &file, stop).await?;
         self.tell(task, ImportStep::ParsingDocument).await;
-        let processed = self.read(&name, &file, source, stop).await?;
+        let processed = self.read(task, &name, &file, source, stop).await?;
         self.tell(task, ImportStep::GeneratingThumbnail).await;
         let thumbnail = self
             .thumbnail(&name, &file, source, &processed, stop)
@@ -463,7 +467,7 @@ impl Imports {
             } = processing.identify(&opened.path, &name_of_file, false, &stop)?;
             match processor {
                 Processor::Depaper(source) => Ok((media_type, source)),
-                _ => Err(depaper_processing::FileError::Unsupported { media_type }.into()),
+                _ => Err(FileError::Unsupported { media_type }.into()),
             }
         });
         found.await.map_err(|error| end_of(name, &error))
@@ -471,21 +475,52 @@ impl Imports {
 
     async fn read(
         &self,
+        task: &Running,
         name: &str,
         file: &Arc<Opened>,
         source: Source,
         stop: &Stop,
     ) -> Result<Processed, End> {
+        let Effect {
+            settings,
+            pixels_from,
+            ..
+        } = self.effect(task, name).await?;
         let (imports, opened, stop) = (self.clone(), Arc::clone(file), stop.clone());
         let read = blocking(move || {
-            let Inner {
-                processing,
-                settings,
-                ..
-            } = &*imports.0;
-            processing.process(&opened.path, source, &settings.processing, &stop)
+            let processing = &imports.0.processing;
+            processing.process(&opened.path, source, &settings, &stop)
         });
-        read.await.map_err(|error| end_of(name, &error))
+        read.await.map_err(|error| match (&error, pixels_from) {
+            (ProcessingError::File(FileError::PictureTooLarge { .. }), Some(setting)) => {
+                let message = format!(
+                    "{error}. This limit is the one of {setting} in the application \
+                     configuration, which wins over the variables."
+                );
+                failed(name, ImportStep::Failed, message)
+            }
+            _ => end_of(name, &error),
+        })
+    }
+
+    /// An administrator can change the settings while the server runs, so each
+    /// document looks at the saved ones.
+    async fn effect(&self, task: &Running, name: &str) -> Result<Effect, End> {
+        let archive = &self.0.archive;
+        let saved = self.persist(task, name, || archive.saved_configuration());
+        let super::ImportSettings {
+            processing,
+            arguments,
+            ..
+        } = &self.0.settings;
+        let effect = saved
+            .await?
+            .over(processing, arguments)
+            .map_err(|error| end_of(name, &error.into()))?;
+        for warning in &effect.warnings {
+            tracing::warn!("{}", escaped(warning));
+        }
+        Ok(effect)
     }
 
     /// A page that nobody can draw is no reason to refuse a document.
@@ -513,7 +548,7 @@ impl Imports {
         });
         match picture.await {
             Ok(picture) => Ok(picture.webp),
-            Err(depaper_processing::Error::Canceled) => Err(End::Stopped),
+            Err(ProcessingError::Canceled) => Err(End::Stopped),
             Err(error) => {
                 tracing::warn!(
                     file = %escaped(name),
@@ -1112,17 +1147,16 @@ fn refused(name: &str, file: &Opened, found: &Match, step: ImportStep) -> End {
     End::Failed(failure, Fate::Goes(file.identity.clone()), step)
 }
 
-fn end_of(name: &str, error: &depaper_processing::Error) -> End {
-    use depaper_processing::{Error, FileError};
+fn end_of(name: &str, error: &ProcessingError) -> End {
     match error {
-        Error::File(error) => {
+        ProcessingError::File(error) => {
             let step = match error {
                 FileError::Unsupported { .. } => ImportStep::UnsupportedType,
                 _ => ImportStep::Failed,
             };
             failed(name, step, format!("{error}."))
         }
-        Error::Settings(error) => {
+        ProcessingError::Settings(error) => {
             let message = format!(
                 "{error}. The file is not the reason. An administrator has to correct the \
                  setting first."
@@ -1130,8 +1164,8 @@ fn end_of(name: &str, error: &depaper_processing::Error) -> End {
             let failure = failure("SettingsError", name, message);
             End::Failed(failure, Fate::Stays, ImportStep::Failed)
         }
-        Error::Installation(error) => broken(name, &format!("{error}.")),
-        Error::Canceled => End::Stopped,
+        ProcessingError::Installation(error) => broken(name, &format!("{error}.")),
+        ProcessingError::Canceled => End::Stopped,
     }
 }
 

@@ -23,7 +23,7 @@ use crate::settings::USUAL_PIXELS;
 const PAGE_WIDTH: f32 = 595.276 / 72.0;
 /// A picture with more pixels does not fit into the memory of one process, also
 /// if the settings have no limit.
-const MOST_BYTES: u64 = 4 << 30;
+pub const MOST_BYTES: u64 = 4 << 30;
 const RARE_JPEG: &str = "it is a JPEG of a rare kind";
 
 pub struct PictureFile {
@@ -84,7 +84,7 @@ pub fn not_supported(reason: impl std::fmt::Display) -> Error {
 }
 
 /// The libraries tell a file with a mistake from one that they cannot read.
-fn image_error(error: ImageError) -> Error {
+pub fn image_error(error: ImageError) -> Error {
     match error {
         ImageError::Unsupported(error) => not_supported(error),
         error => unreadable(error),
@@ -355,7 +355,7 @@ pub fn preview(
 
 /// The decoder fills a part that is missing with one color. The marks for the
 /// start and the end of the pixels cannot stand between them.
-fn has_end(data: &[u8]) -> bool {
+pub fn has_end(data: &[u8]) -> bool {
     let last = |mark: [u8; 2]| data.windows(2).rposition(|pair| pair == mark);
     last([0xff, 0xda]) < last([0xff, 0xd9])
 }
@@ -423,6 +423,11 @@ fn frame(
     if dpi < 70.0 {
         notes.push(format!(
             "it has only {dpi:.0} dpi, so its page is large and its text can be hard to read"
+        ));
+    }
+    if dpi > 2400.0 {
+        notes.push(format!(
+            "it has {dpi:.0} dpi, so its page is small and its text can be missing"
         ));
     }
     let pixels = match image {
@@ -944,6 +949,9 @@ mod tests {
             };
             assert_eq!(page(own, &set).1, 150.0);
         }
+        let (_, dpi, notes) = page((4800.0, 4800.0), &rules);
+        assert_eq!(dpi, 4800.0);
+        assert!(notes[0].contains("text can be missing"), "{notes:?}");
         // Without a limit for the file.
         assert_eq!(page((204.0, 98.0), &RULES).0.dimensions(), (100, 125));
         let (pixels, _, notes) = page((1.0, 1e6), &RULES);

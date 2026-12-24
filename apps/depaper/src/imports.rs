@@ -35,12 +35,13 @@ pub fn check(
         findings.warnings.push(warning);
     }
     let has_recognition = programs.tesseract.is_file();
-    let (reading, warnings) = findings.keep(processing::settings(settings))?;
+    let (reading, arguments, warnings) = findings.keep(processing::settings(settings))?;
     findings.warnings.extend(warnings);
-    tracing::debug!(?reading, "the settings for reading documents");
+    tracing::debug!(?reading, ?arguments, "the settings for reading documents");
     let processing = Processing::new(programs, processing::limits(settings));
     if has_recognition {
-        match processing.missing_languages(&reading.languages, &Stop::default()) {
+        let languages = arguments.apply(&reading).languages;
+        match processing.missing_languages(&languages, &Stop::default()) {
             Ok(missing) if missing.is_empty() => {}
             Ok(missing) => {
                 let error = explain_missing(&missing, is_container);
@@ -56,6 +57,7 @@ pub fn check(
         processing,
         settings: ImportSettings {
             processing: reading,
+            arguments,
             time_zone: settings.time_zone.clone(),
             deletes_duplicates: settings.import.deletes_duplicates,
             largest_upload: settings.import.largest_upload,

@@ -34,6 +34,9 @@ pub use value::{
 
 use sources::{Unread, Values};
 
+/// The largest resolution for pictures. The text recognition has the same limit.
+pub const MOST_DPI: u32 = 9600;
+
 /// The home of an installation in the container. The default folders are here.
 const INSTALLATION: &str = "/usr/src/paperless";
 

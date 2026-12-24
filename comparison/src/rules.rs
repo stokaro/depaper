@@ -52,6 +52,8 @@ struct FieldText {
     #[serde(default)]
     keys: Option<String>,
     #[serde(default)]
+    each: Option<String>,
+    #[serde(default)]
     sorted: bool,
 }
 
@@ -86,6 +88,9 @@ enum Change {
     Known(String),
     /// The names of the fields are numbers of objects of this kind.
     Keys(String),
+    /// All elements of the array have this shape. It is written once, because
+    /// their number has no meaning.
+    Each(String),
     /// The order of the array has no meaning.
     Sort,
 }
@@ -184,16 +189,26 @@ impl Rules {
             );
         }
         let fields = text.fields.into_iter().map(|field| {
-            let change = match (field.is, field.id, field.known, field.keys, field.sorted) {
-                (Some(shape), None, None, None, false) if shapes.contains_key(&shape) => {
+            let change = match (
+                field.is,
+                field.id,
+                field.known,
+                field.keys,
+                field.each,
+                field.sorted,
+            ) {
+                (Some(shape), None, None, None, None, false) if shapes.contains_key(&shape) => {
                     Change::Shape(shape)
                 }
-                (None, Some(kind), None, None, false) => Change::Id(kind),
-                (None, None, Some(kind), None, false) => Change::Known(kind),
-                (None, None, None, Some(kind), false) => Change::Keys(kind),
-                (None, None, None, None, true) => Change::Sort,
+                (None, Some(kind), None, None, None, false) => Change::Id(kind),
+                (None, None, Some(kind), None, None, false) => Change::Known(kind),
+                (None, None, None, Some(kind), None, false) => Change::Keys(kind),
+                (None, None, None, None, Some(shape), false) if shapes.contains_key(&shape) => {
+                    Change::Each(shape)
+                }
+                (None, None, None, None, None, true) => Change::Sort,
                 _ => anyhow::bail!(
-                    "the rule for {} needs one of a known shape, id, known, keys and sorted",
+                    "the rule for {} needs one of a known shape, id, known, keys, each and sorted",
                     field.field
                 ),
             };
@@ -290,11 +305,28 @@ impl Rules {
                 return Value::Object(fields.iter().map(field).collect());
             }
             Value::Array(items) => {
+                let rules: Vec<_> = rules.map(|rule| &rule.change).collect();
+                let shape = rules.iter().find_map(|change| match change {
+                    Change::Each(shape) => Some(&self.shapes[shape]),
+                    _ => None,
+                });
+                let described = |shape: &Shape| {
+                    let mut texts = items
+                        .iter()
+                        .map(|item| shape.describe(item, &context.times));
+                    let first = texts.next()??;
+                    texts
+                        .all(|text| text.as_ref() == Some(&first))
+                        .then_some(first)
+                };
+                if let Some(text) = shape.and_then(described) {
+                    return json!([text]);
+                }
                 let mut items: Vec<_> = (0..)
                     .zip(items)
                     .map(|(index, item)| self.value(item, &path.index(index), status, context))
                     .collect();
-                if rules.any(|rule| matches!(rule.change, Change::Sort)) {
+                if rules.iter().any(|change| matches!(change, Change::Sort)) {
                     items.sort_by_cached_key(Value::to_string);
                 }
                 return Value::Array(items);
@@ -314,7 +346,7 @@ impl Rules {
                     };
                     (!name.contains(".?}")).then_some(name)
                 }
-                Change::Id(_) | Change::Keys(_) | Change::Sort => None,
+                Change::Id(_) | Change::Keys(_) | Change::Each(_) | Change::Sort => None,
             }),
         };
         match (changed, value) {
@@ -558,6 +590,7 @@ fields:
   - {field: "values[]", known: tag}
   - {field: counts, keys: tag}
   - {field: names, sorted: true}
+  - {field: times, each: time}
   - {on: /api/users/, field: "**.color", is: time}
 "#;
 
@@ -593,6 +626,7 @@ fields:
             "file": {"size": 1200},
             "counts": {"7": 3, "0000007.pdf": 4, "8": 5, "a/x1.zip": 6, "a/x2.zip": 7},
             "names": ["b", "a"],
+            "times": ["10:15", "10:16"],
             "url": "http://127.0.0.1:1/x",
             "title": "Scan of 2026-12-22",
         });
@@ -602,6 +636,7 @@ fields:
             "file": {"size": "<size>"},
             "counts": {"{tag.invoice}": 3, "{tag.invoice}.pdf": 4, "{tag.?}": 5, "a/{tag.word}.zip": 6, "a/x2.zip": 7},
             "names": ["a", "b"],
+            "times": ["<time>"],
             "url": "<server>/x",
             "title": "Scan of <today>",
         });
@@ -616,6 +651,8 @@ fields:
             json!({"time": 10}),
             json!({"time": null}),
             json!({"size": "1200"}),
+            json!({"times": ["10:15", "10:15:00"]}),
+            json!({"times": []}),
             // The rule is for another operation.
             json!({"color": "10:15"}),
         ] {

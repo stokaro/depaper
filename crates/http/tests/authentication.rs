@@ -324,6 +324,7 @@ async fn a_second_factor_closes_basic_authentication() {
 #[tokio::test]
 async fn an_inactive_user_has_no_access() {
     let server = server().await;
+    server.superuser("other").await;
     let user = server.superuser("anna").await;
     let session = session(&server, &user).await;
     let input = UserInput {

@@ -244,6 +244,22 @@ on_every_server! {
         assert!(!reveals(&log, &password), "{log}");
     }
 
+    async fn a_long_name_from_a_secret_file_is_in_no_message(test: TestDatabase) {
+        // Somebody has named the file of a key in the wrong variable, and the
+        // server cuts the name in its message.
+        let half = random_password();
+        let key = half[..32].repeat(2);
+        let file = test.directory.path().join("key");
+        std::fs::write(&file, &key).unwrap();
+        for name in ["PAPERLESS_DBNAME", "PAPERLESS_DBUSER"] {
+            let mut check = program("check", &test.settings);
+            check.env("PAPERLESS_DEBUG", "true");
+            let log = failure(check.env_remove(name).env(format!("{name}_FILE"), &file));
+            assert!(log.contains(&format!("[content of {name}_FILE]")), "{log}");
+            assert!(!log.contains(&key[..32]), "{name}: {log}");
+        }
+    }
+
     async fn the_options_can_demand_a_server_with_a_known_certificate(test: TestDatabase) {
         test.demand(Demand::Encryption).await;
         let files = test.certificates().await;

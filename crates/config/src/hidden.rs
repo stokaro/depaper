@@ -13,6 +13,11 @@ const PASSWORDS: [&str; 3] = [
     "DJANGO_SUPERUSER_PASSWORD",
 ];
 
+/// A database cuts a long name before it repeats it in a message. PostgreSQL
+/// keeps 63 bytes, and perhaps not the last character of them, and MariaDB keeps
+/// more.
+const SHORTEST_CUT: usize = 60;
+
 /// The texts from secret files that a message could show.
 #[derive(Clone, Default)]
 pub struct Hidden(Vec<Text>);
@@ -48,10 +53,10 @@ impl Hidden {
     pub fn hide<'m>(&self, message: &'m str) -> Cow<'m, str> {
         let mut shown = String::new();
         let mut done = 0;
-        while let Some((start, one)) = self.next(message, done) {
+        while let Some((start, length, one)) = self.next(message, done) {
             shown.push_str(&message[done..start]);
             let _ = write!(shown, "[content of {}_FILE]", one.name);
-            done = start + one.text.len();
+            done = start + length;
         }
         if done == 0 {
             return message.into();
@@ -60,27 +65,54 @@ impl Hidden {
         shown.into()
     }
 
-    fn next(&self, message: &str, from: usize) -> Option<(usize, &Text)> {
+    /// The next place with its length.
+    fn next(&self, message: &str, from: usize) -> Option<(usize, usize, &Text)> {
         let places = self.0.iter().filter_map(|one| {
-            let mut places = message[from..].match_indices(&one.text);
-            let (start, _) = places.find(|(start, _)| one.is_alone(message, from + start))?;
-            Some((from + start, one))
+            let mut places = message[from..].match_indices(one.start());
+            places.find_map(|(start, _)| {
+                let start = from + start;
+                let length = one.common_length(&message[start..])?;
+                one.is_alone(message, start, length)
+                    .then_some((start, length, one))
+            })
         });
-        places.min_by_key(|(start, one)| (*start, Reverse(one.text.len())))
+        places.min_by_key(|(start, length, _)| (*start, Reverse(*length)))
     }
 }
+
+/// No type of a file has a longer name.
+const LONGEST_ENDING: usize = 8;
 
 impl Text {
     /// The database can have the name `paperless`. That is no reason to hide a
     /// part of `paperless-ngx` or of `/usr/src/paperless/data`.
-    fn is_alone(&self, message: &str, start: usize) -> bool {
+    /// The same is true for the end of `schedule.db`, if the server is `db`.
+    fn is_alone(&self, message: &str, start: usize, length: usize) -> bool {
         let is_word = |one: Option<char>| {
             one.is_some_and(|one| one.is_alphanumeric() || ['-', '_'].contains(&one))
         };
         let before = &message[..start];
-        let after = message[start + self.text.len()..].chars().next();
+        let after = message[start + length..].chars().next();
         let is_folder = before.ends_with('/') && !before.ends_with("//") && after == Some('/');
-        !is_word(before.chars().next_back()) && !is_word(after) && !is_folder
+        let is_ending = self.text.len() <= LONGEST_ENDING
+            && self.text.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            && before
+                .strip_suffix('.')
+                .is_some_and(|name| is_word(name.chars().next_back()));
+        !is_word(before.chars().next_back()) && !is_word(after) && !is_folder && !is_ending
+    }
+
+    /// The part that is in a message also after a cut.
+    fn start(&self) -> &str {
+        &self.text[..self.text.floor_char_boundary(SHORTEST_CUT)]
+    }
+
+    /// How much of the text is at the start of the message, if it is enough.
+    fn common_length(&self, message: &str) -> Option<usize> {
+        let pairs = self.text.chars().zip(message.chars());
+        let common = pairs.take_while(|(one, other)| one == other);
+        let length: usize = common.map(|(one, _)| one.len_utf8()).sum();
+        (length >= self.start().len()).then_some(length)
     }
 }
 
@@ -137,6 +169,55 @@ mod tests {
             ]);
             assert!(!format!("{:?}", loaded.usable).contains(&word), "{name}");
             assert_eq!(loaded.hidden.hide(&word), word, "{name}");
+        }
+    }
+
+    /// PostgreSQL and MariaDB cut names at their own limits.
+    #[test]
+    fn a_long_content_is_hidden_also_without_its_end() {
+        let key: String = std::iter::repeat_with(|| uuid::Uuid::new_v4().simple().to_string())
+            .take(4)
+            .collect();
+        for (name, length) in [("PAPERLESS_DBNAME", 64), ("PAPERLESS_DBUSER", 128)] {
+            let mut hidden = Hidden::default();
+            hidden.add(name, &key[..length]);
+            for cut in [63, 64, 80, 100, 128]
+                .into_iter()
+                .filter(|cut| *cut <= length)
+            {
+                let message = format!("FATAL: \"{}\" does not exist", &key[..cut]);
+                let expected = format!("FATAL: \"[content of {name}_FILE]\" does not exist");
+                assert_eq!(hidden.hide(&message), expected, "{cut} of {length}");
+            }
+        }
+        // The cut never goes through a letter, so there can be fewer bytes.
+        let mut hidden = Hidden::default();
+        let long = "\u{1f512}".repeat(20);
+        hidden.add("PAPERLESS_DBNAME", &long);
+        let message = format!("'{}'", &long[..60]);
+        assert_eq!(
+            hidden.hide(&message),
+            "'[content of PAPERLESS_DBNAME_FILE]'"
+        );
+        // A short word is no reason to hide the start of another one.
+        hidden.add("PAPERLESS_DBNAME", "paperless");
+        assert_eq!(hidden.hide("paper less"), "paper less");
+    }
+
+    /// This is a file of paperless-ngx whose lock Depaper looks at.
+    #[test]
+    fn the_type_of_a_file_is_not_hidden() {
+        let mut hidden = Hidden::default();
+        hidden.add("PAPERLESS_DBHOST", "db");
+        let message = "it has locked /data/celerybeat-schedule.db";
+        assert_eq!(hidden.hide(message), message);
+        let shown = "[content of PAPERLESS_DBHOST_FILE]";
+        for (message, expected) in [
+            ("no answer from db.", format!("no answer from {shown}.")),
+            ("ends with .db", format!("ends with .{shown}")),
+            ("'db.table'", format!("'{shown}.table'")),
+        ] {
+            assert_eq!(hidden.hide(message), expected);
         }
     }
 

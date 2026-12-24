@@ -472,6 +472,7 @@ This is a technical summary and not legal advice.
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
 | `ab_glyph` | 0.2.33 | Apache-2.0 | linked, draws the thumbnails of texts |
+| `resvg`, `usvg`, `tiny-skia` | 0.51.0, 0.51.0, 0.12.0 | MIT or Apache-2.0, `tiny-skia` BSD-3-Clause | linked, draw a logo in the format SVG. They need `arrayref` under the BSD-2-Clause license. |
 | Droid Sans Fallback | 8.1.0r7 | Apache-2.0 | file from the Debian package `fonts-droid-fallback`, 7 MB, for PDFs without their fonts |
 | `file` | 5.46 | BSD-2-Clause style | program from Debian |
 | ZXing-C++ | not chosen yet | Apache-2.0 | later, with #193 |

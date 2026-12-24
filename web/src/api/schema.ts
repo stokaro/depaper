@@ -1,6 +1,38 @@
 // Written by `pnpm generate` from the files in api/. Do not edit.
 
 export interface paths {
+    "/api/config/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["config_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/config/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["config_retrieve"];
+        put: operations["config_update"];
+        post?: never;
+        delete: operations["config_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["config_partial_update"];
+        trace?: never;
+    };
     "/api/correspondents/": {
         parameters: {
             query?: never;
@@ -257,6 +289,22 @@ export interface paths {
         patch: operations["groups_partial_update"];
         trace?: never;
     };
+    "/api/profile/totp/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["profile_totp_retrieve"];
+        put?: never;
+        post: operations["profile_totp_create"];
+        delete: operations["profile_totp_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage_paths/": {
         parameters: {
             query?: never;
@@ -497,6 +545,22 @@ export interface paths {
         patch: operations["users_partial_update"];
         trace?: never;
     };
+    "/api/users/{id}/deactivate_totp/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["users_deactivate_totp_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -511,6 +575,141 @@ export interface components {
              * @description How many tasks it was
              */
             result: number;
+        };
+        ApplicationConfiguration: {
+            ai_enabled: boolean | null;
+            /**
+             * Format: uri
+             * @description The address of the logo that is saved here
+             */
+            app_logo: string | null;
+            app_title: string | null;
+            /** @enum {string|null} */
+            archive_file_generation: "auto" | "always" | "never" | null;
+            barcode_asn_prefix: string | null;
+            barcode_dpi: number | null;
+            barcode_enable_asn: boolean | null;
+            barcode_enable_tag: boolean | null;
+            barcode_enable_tiff_support: boolean | null;
+            barcode_max_pages: number | null;
+            barcode_retain_split_pages: boolean | null;
+            barcode_store_values: boolean | null;
+            barcode_string: string | null;
+            /** @description A text with a JSON object */
+            barcode_tag_mapping: string | null;
+            barcode_tag_split: boolean | null;
+            barcode_upscale: number | null;
+            barcodes_enabled: boolean | null;
+            /** @enum {string|null} */
+            color_conversion_strategy: "LeaveColorUnchanged" | "RGB" | "UseDeviceIndependentColor" | "Gray" | "CMYK" | null;
+            deskew: boolean | null;
+            /** @description The names of the variables `PAPERLESS_…` that are set in the environment or in the configuration file */
+            externally_configured_variables: string[];
+            id: number;
+            image_dpi: number | null;
+            language: string | null;
+            /** @description Only asterisks, if there is a secret */
+            llm_api_key: string | null;
+            /** @enum {string|null} */
+            llm_backend: "openai-like" | "ollama" | null;
+            llm_context_size: number | null;
+            /** @description Only asterisks, if there is a secret */
+            llm_embedding_api_key: string | null;
+            /** @enum {string|null} */
+            llm_embedding_backend: "openai-like" | "huggingface" | "ollama" | null;
+            llm_embedding_chunk_size: number | null;
+            llm_embedding_endpoint: string | null;
+            llm_embedding_model: string | null;
+            llm_endpoint: string | null;
+            llm_model: string | null;
+            llm_output_language: string | null;
+            llm_request_timeout: number | null;
+            max_image_pixels: number | null;
+            /** @enum {string|null} */
+            mode: "auto" | "force" | "redo" | "off" | null;
+            /** @enum {string|null} */
+            output_type: "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | null;
+            pages: number | null;
+            /** @description Only asterisks, if there is a secret */
+            remote_ocr_api_key: string | null;
+            remote_ocr_endpoint: string | null;
+            /** @enum {string|null} */
+            remote_ocr_engine: "azureai" | null;
+            /** @enum {string|null} */
+            remote_ocr_mode: "always" | "workflow_only" | null;
+            rotate_pages: boolean | null;
+            rotate_pages_threshold: number | null;
+            /** @enum {string|null} */
+            unpaper_clean: "clean" | "clean-final" | "none" | null;
+            /** @description A text with a JSON object */
+            user_args: string | null;
+        };
+        ApplicationConfigurationRequest: {
+            ai_enabled?: boolean | null;
+            /** Format: binary */
+            app_logo?: string | null;
+            app_title?: string | null;
+            /** @enum {string|null} */
+            archive_file_generation?: "auto" | "always" | "never" | null;
+            barcode_asn_prefix?: string | null;
+            barcode_dpi?: number | null;
+            barcode_enable_asn?: boolean | null;
+            barcode_enable_tag?: boolean | null;
+            barcode_enable_tiff_support?: boolean | null;
+            barcode_max_pages?: number | null;
+            barcode_retain_split_pages?: boolean | null;
+            barcode_store_values?: boolean | null;
+            barcode_string?: string | null;
+            barcode_tag_mapping: string | null;
+            barcode_tag_split?: boolean | null;
+            barcode_upscale?: number | null;
+            barcodes_enabled?: boolean | null;
+            /** @enum {string|null} */
+            color_conversion_strategy?: "LeaveColorUnchanged" | "RGB" | "UseDeviceIndependentColor" | "Gray" | "CMYK" | null;
+            deskew?: boolean | null;
+            image_dpi?: number | null;
+            language?: string | null;
+            llm_api_key?: string | null;
+            /** @enum {string|null} */
+            llm_backend?: "openai-like" | "ollama" | null;
+            llm_context_size?: number | null;
+            llm_embedding_api_key?: string | null;
+            /** @enum {string|null} */
+            llm_embedding_backend?: "openai-like" | "huggingface" | "ollama" | null;
+            llm_embedding_chunk_size?: number | null;
+            llm_embedding_endpoint?: string | null;
+            llm_embedding_model?: string | null;
+            llm_endpoint?: string | null;
+            llm_model?: string | null;
+            llm_output_language?: string | null;
+            llm_request_timeout?: number | null;
+            max_image_pixels?: number | null;
+            /** @enum {string|null} */
+            mode?: "auto" | "force" | "redo" | "off" | null;
+            /** @enum {string|null} */
+            output_type?: "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | null;
+            pages?: number | null;
+            remote_ocr_api_key?: string | null;
+            remote_ocr_endpoint?: string | null;
+            /** @enum {string|null} */
+            remote_ocr_engine?: "azureai" | null;
+            /** @enum {string|null} */
+            remote_ocr_mode?: "always" | "workflow_only" | null;
+            rotate_pages?: boolean | null;
+            rotate_pages_threshold?: number | null;
+            /** @enum {string|null} */
+            unpaper_clean?: "clean" | "clean-final" | "none" | null;
+            user_args: string | null;
+        };
+        AuthenticatorAppRequest: {
+            code: string;
+            secret: string;
+        };
+        AuthenticatorAppResult: {
+            /** @description Each code replaces the app once. No other answer has them. */
+            recovery_codes: string[] | null;
+            /** @description Whether the code was right */
+            success: boolean;
         };
         Correspondent: {
             /**
@@ -879,6 +1078,16 @@ export interface components {
             last_name?: string;
             username: string;
         };
+        /** @description It has no `Debug`, because a secret must not get into a log. */
+        NewAuthenticatorApp: {
+            /** @description The address as a QR code, a complete SVG document */
+            qr_svg: string;
+            /** @description The secret for an app without a camera, in base 32 */
+            secret: string;
+            /** @description The secret as an address that an app understands */
+            url: string;
+        };
+        NothingRequest: Record<string, never>;
         PaginatedCorrespondentList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
@@ -975,6 +1184,63 @@ export interface components {
             /** Format: uri */
             previous: string | null;
             results: components["schemas"]["User"][];
+        };
+        PatchedApplicationConfigurationRequest: {
+            ai_enabled?: boolean | null;
+            /** Format: binary */
+            app_logo?: string | null;
+            app_title?: string | null;
+            /** @enum {string|null} */
+            archive_file_generation?: "auto" | "always" | "never" | null;
+            barcode_asn_prefix?: string | null;
+            barcode_dpi?: number | null;
+            barcode_enable_asn?: boolean | null;
+            barcode_enable_tag?: boolean | null;
+            barcode_enable_tiff_support?: boolean | null;
+            barcode_max_pages?: number | null;
+            barcode_retain_split_pages?: boolean | null;
+            barcode_store_values?: boolean | null;
+            barcode_string?: string | null;
+            barcode_tag_mapping?: string | null;
+            barcode_tag_split?: boolean | null;
+            barcode_upscale?: number | null;
+            barcodes_enabled?: boolean | null;
+            /** @enum {string|null} */
+            color_conversion_strategy?: "LeaveColorUnchanged" | "RGB" | "UseDeviceIndependentColor" | "Gray" | "CMYK" | null;
+            deskew?: boolean | null;
+            image_dpi?: number | null;
+            language?: string | null;
+            llm_api_key?: string | null;
+            /** @enum {string|null} */
+            llm_backend?: "openai-like" | "ollama" | null;
+            llm_context_size?: number | null;
+            llm_embedding_api_key?: string | null;
+            /** @enum {string|null} */
+            llm_embedding_backend?: "openai-like" | "huggingface" | "ollama" | null;
+            llm_embedding_chunk_size?: number | null;
+            llm_embedding_endpoint?: string | null;
+            llm_embedding_model?: string | null;
+            llm_endpoint?: string | null;
+            llm_model?: string | null;
+            llm_output_language?: string | null;
+            llm_request_timeout?: number | null;
+            max_image_pixels?: number | null;
+            /** @enum {string|null} */
+            mode?: "auto" | "force" | "redo" | "off" | null;
+            /** @enum {string|null} */
+            output_type?: "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | null;
+            pages?: number | null;
+            remote_ocr_api_key?: string | null;
+            remote_ocr_endpoint?: string | null;
+            /** @enum {string|null} */
+            remote_ocr_engine?: "azureai" | null;
+            /** @enum {string|null} */
+            remote_ocr_mode?: "always" | "workflow_only" | null;
+            rotate_pages?: boolean | null;
+            rotate_pages_threshold?: number | null;
+            /** @enum {string|null} */
+            unpaper_clean?: "clean" | "clean-final" | "none" | null;
+            user_args?: string | null;
         };
         PatchedCorrespondentRequest: {
             is_insensitive?: boolean;
@@ -1516,6 +1782,214 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    config_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationConfiguration"][];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    config_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationConfiguration"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    config_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["ApplicationConfigurationRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationConfiguration"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    config_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    config_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["PatchedApplicationConfigurationRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationConfiguration"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     correspondents_list: {
         parameters: {
             query?: {
@@ -3420,6 +3894,126 @@ export interface operations {
             };
         };
     };
+    profile_totp_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewAuthenticatorApp"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    profile_totp_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AuthenticatorAppRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AuthenticatorAppRequest"];
+                "multipart/form-data": components["schemas"]["AuthenticatorAppRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthenticatorAppResult"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    profile_totp_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     storage_paths_list: {
         parameters: {
             query?: {
@@ -4522,6 +5116,52 @@ export interface operations {
                     "application/json": components["schemas"]["User"] | {
                         id: number;
                     };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    users_deactivate_totp_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NothingRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["NothingRequest"];
+                "multipart/form-data": components["schemas"]["NothingRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean;
                 };
             };
             /** @description The request has no success */

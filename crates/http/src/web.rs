@@ -7,13 +7,15 @@ use std::path::{Path, PathBuf};
 
 use axum::extract::Request;
 use axum::http::header::{
-    ACCEPT_ENCODING, ALLOW, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    ACCEPT_ENCODING, ALLOW, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_ENCODING, CONTENT_TYPE,
     SET_COOKIE, VARY,
 };
 use axum::http::uri::PathAndQuery;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use depaper_storage::Folder;
 
+use crate::api::{Answer, Content, StoredFile, Use, Validators, blocking, disposition};
 use crate::pages::{self, server_problem};
 use crate::random::random_text;
 use crate::texts::{self, Text};
@@ -297,29 +299,52 @@ fn image_type(ending: &str) -> Option<&'static str> {
     })
 }
 
-/// The logo is for everybody, because the sign-in page shows it.
-pub(crate) async fn logo(state: &State, name: &str) -> Response {
+/// The current logo under any name, because an old page can still have the name
+/// of the last one. It is for everybody: the sign-in page shows it.
+pub(crate) async fn logo(state: &State, request: Request) -> Response {
+    let (method, headers) = (request.method(), request.headers());
     let missing = || texts::plain(StatusCode::NOT_FOUND, Text::NoSuchFile);
+    let appearance = match state.archive.appearance().await {
+        Ok(appearance) => appearance,
+        Err(error) => return server_problem(state, headers, error.into()),
+    };
+    // An administrator can write any path into the setting.
+    let path = state.logo(appearance.logo.as_deref());
+    let path = path.as_deref().unwrap_or_default();
+    let Some(name) = path.trim_start_matches('/').strip_prefix("logo/") else {
+        return missing();
+    };
     let ending = name.rsplit_once('.').map(|(_, ending)| ending);
-    let Some(content_type) = ending.and_then(image_type) else {
+    let Some(media_type) = ending.and_then(image_type) else {
         return missing();
     };
-    // Only a file directly in the folder, and no hidden one.
-    if name.starts_with('.') || name.contains(['/', '\\', '\0']) {
-        return missing();
-    }
-    let Ok(content) = tokio::fs::read(state.settings.logos.join(name)).await else {
+    let (media, stored) = (state.media.clone(), name.to_owned());
+    let opened = blocking(move || {
+        let file = media.open_file(Folder::Logo, &stored).ok()?;
+        let metadata = file.metadata().ok()?;
+        Some((file, metadata))
+    });
+    let Some((file, metadata)) = opened.await else {
         return missing();
     };
+    let file = StoredFile {
+        validators: Some(Validators::new("logo", &metadata, 0)),
+        content: Content::Open(file),
+        metadata,
+        media_type: media_type.into(),
+        disposition: disposition(Use::Save, name),
+    };
+    file.answer(method, headers).into_response()
+}
+
+/// Browsers and other programs ask for this address without looking at a page.
+pub(crate) async fn icon() -> Response {
     let headers = [
-        (CONTENT_TYPE, content_type),
-        (CACHE_CONTROL, "no-cache"),
-        // A picture in the format SVG can have scripts.
-        (
-            CONTENT_SECURITY_POLICY,
-            "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-        ),
+        (CONTENT_TYPE, "image/x-icon"),
+        (CONTENT_DISPOSITION, "inline; filename=\"favicon.ico\""),
+        (CACHE_CONTROL, "public, max-age=3600"),
     ];
+    let content: &[u8] = include_bytes!("favicon.ico");
     (headers, content).into_response()
 }
 

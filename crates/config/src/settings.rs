@@ -11,12 +11,12 @@ use url::Url;
 use crate::database;
 use crate::sources::Values;
 use crate::value::{
-    AbsolutePath, AnyNumber, CookiePrefix, ExistingFile, Id, OptionalJson, OwnPort,
+    AbsolutePath, AnyNumber, CookiePrefix, ExistingFile, Id, LanguageCodes, OptionalJson, OwnPort,
 };
 use crate::value::{Port, Value};
 use crate::{
-    ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, INSTALLATION, OcrMode,
-    OutputType, Problems, Rate, Schedule, SecretKey,
+    ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, INSTALLATION,
+    MOST_DPI, OcrMode, OutputType, Problems, Rate, Schedule, SecretKey,
 };
 
 /// The settings from the environment and the files. Many of them have no
@@ -67,6 +67,9 @@ pub struct Settings {
     pub threads_per_worker: Option<u32>,
     /// Additional certificates for connections to mail servers.
     pub email_certificates: Option<PathBuf>,
+    /// The names of all variables `PAPERLESS_…` in the environment and in the
+    /// configuration file, in their order.
+    pub variables: Vec<String>,
 }
 
 /// Where the server accepts connections.
@@ -186,6 +189,7 @@ pub struct Ocr {
     pub archive_files: ArchiveFileGeneration,
     pub output_type: OutputType,
     pub colors: ColorConversion,
+    /// Up to [`MOST_DPI`].
     pub image_dpi: Option<NonZeroU32>,
     /// The most pixels of a picture for OCR. 0 is no limit.
     pub max_image_pixels: Option<f64>,
@@ -248,6 +252,7 @@ impl Settings {
             email_certificates: values
                 .get("PAPERLESS_EMAIL_CERTIFICATE_LOCATION")
                 .map(|ExistingFile(path)| path),
+            variables: values.variables(),
         }
     }
 
@@ -475,14 +480,11 @@ impl Ocr {
         };
         let warning = advice.map(|advice| format!("PAPERLESS_OCR_MODE={advice}"));
         values.warnings.extend(warning);
-        // Some messages name only the languages that are missing.
-        let languages: Option<String> = values.get("PAPERLESS_OCR_LANGUAGE");
-        for language in languages.iter().flat_map(|languages| languages.split('+')) {
-            values.hide("PAPERLESS_OCR_LANGUAGE", language);
-        }
         Self {
             mode: values.get("PAPERLESS_OCR_MODE").unwrap_or(OcrMode::Auto),
-            language: languages.unwrap_or_else(|| "eng".into()),
+            language: values
+                .get("PAPERLESS_OCR_LANGUAGE")
+                .map_or_else(|| "eng".into(), |LanguageCodes(codes)| codes),
             archive_files: values
                 .get("PAPERLESS_ARCHIVE_FILE_GENERATION")
                 .unwrap_or(ArchiveFileGeneration::Auto),
@@ -498,8 +500,11 @@ impl Ocr {
                 .unwrap_or(ColorConversion::Rgb),
             image_dpi: values.get_usable(
                 "PAPERLESS_OCR_IMAGE_DPI",
-                "a whole number from 1",
-                |number: i64| NonZeroU32::new(u32::try_from(number).ok()?),
+                &format!("a whole number from 1 to {MOST_DPI}"),
+                |number: i64| {
+                    let number = u32::try_from(number).ok()?;
+                    NonZeroU32::new(number).filter(|_| number <= MOST_DPI)
+                },
             ),
             max_image_pixels: values
                 .get("PAPERLESS_OCR_MAX_IMAGE_PIXELS")

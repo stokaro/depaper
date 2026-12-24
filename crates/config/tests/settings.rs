@@ -173,6 +173,40 @@ fn a_secret_file_replaces_the_variable() {
     assert!(loaded.warnings[0].contains(both), "{:?}", loaded.warnings);
 }
 
+/// The interface shows administrators which settings come from outside.
+#[test]
+fn the_names_of_all_variables_are_known() {
+    let files = Files::new();
+    let zone = files.write("zone", "Europe/Prague");
+    let text = format!(
+        "PAPERLESS_OCR_PAGES=1\nPAPERLESS_OCR_IMAGE_DPI_FILE={}\nOTHER=1\n",
+        files.write("density", "300")
+    );
+    let conf = files.write("conf", text);
+    let loaded = settings(&[
+        ("PAPERLESS_TIME_ZONE_FILE", &zone),
+        ("PAPERLESS_APP_TITLE", ""),
+        ("PAPERLESS_NO_SUCH_SETTING", "a"),
+        ("PAPERLESS_DBPASS_FILE", ""),
+        ("PAPERLESS_ADMIN_PASSWORD_FILE", "/nonexistent"),
+        ("PAPERLESS_CONFIGURATION_PATH", &conf),
+        ("DEPAPER_WEB_DIR", "/nonexistent"),
+        ("HOME", "/"),
+    ]);
+    let expected = [
+        "PAPERLESS_ADMIN_PASSWORD_FILE",
+        "PAPERLESS_APP_TITLE",
+        "PAPERLESS_CONFIGURATION_PATH",
+        "PAPERLESS_NO_SUCH_SETTING",
+        "PAPERLESS_OCR_IMAGE_DPI",
+        "PAPERLESS_OCR_IMAGE_DPI_FILE",
+        "PAPERLESS_OCR_PAGES",
+        "PAPERLESS_TIME_ZONE",
+        "PAPERLESS_TIME_ZONE_FILE",
+    ];
+    assert_eq!(loaded.variables, expected);
+}
+
 #[test]
 fn one_newline_at_the_end_of_a_secret_file_does_not_count() {
     let files = Files::new();
@@ -505,6 +539,40 @@ fn what_root_refuses_is_read_without_root() {
     assert!(problem.contains("a link of somebody"), "{problem}");
 }
 
+/// Root reads the files first, and its errors have the same way out.
+#[test]
+fn a_missing_secret_file_has_the_same_advice_in_the_container() {
+    let variables = [("PAPERLESS_APP_TITLE_FILE", "/nonexistent")];
+    let expected = problem(&variables);
+    assert!(
+        expected.ends_with("remove the variable to use the default of PAPERLESS_APP_TITLE"),
+        "{expected}"
+    );
+    let mut environment = environment(&variables);
+    environment.read_secret_files(|path| std::fs::read(path));
+    let loaded = environment.load(SettingsFiles::AllWithoutRoot);
+    assert_eq!(loaded.settings.unwrap_err().to_string(), expected);
+}
+
+#[test]
+fn a_language_from_a_secret_file_can_be_named() {
+    let files = Files::new();
+    let key = random_password();
+    for (content, message, is_shown) in [
+        ("eng+xyz", "xyz", true),
+        ("xyz\n", "xyz", true),
+        ("chi_sim_vert", "chi_sim_vert", true),
+        (&*key, &*key, false),
+        (&*format!("eng+{key}"), &*key, false),
+        ("eng+Secret", "Secret", false),
+    ] {
+        let path = files.write("language", content);
+        let loaded = load_text(&[("PAPERLESS_OCR_LANGUAGE_FILE", &path)]);
+        let shown = loaded.hidden.hide(message);
+        assert_eq!(shown == message, is_shown, "{shown}");
+    }
+}
+
 #[test]
 fn a_mistake_in_the_ids_opens_no_file() {
     let files = Files::new();
@@ -716,6 +784,7 @@ fn a_value_that_cannot_be_used_is_only_a_warning_if_the_reference_starts_with_it
         ("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY", "gray"),
         ("PAPERLESS_OCR_IMAGE_DPI", "0"),
         ("PAPERLESS_OCR_IMAGE_DPI", "-5"),
+        ("PAPERLESS_OCR_IMAGE_DPI", "9601"),
         ("PAPERLESS_OCR_IMAGE_DPI", "5000000000"),
         ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "-1"),
         ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "nan"),

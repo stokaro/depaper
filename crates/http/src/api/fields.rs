@@ -36,7 +36,7 @@ enum Source<'a> {
 
 /// One field of a request.
 #[derive(Clone, Debug)]
-pub(super) struct Description {
+pub(crate) struct Description {
     pub name: &'static str,
     pub is_required: bool,
     pub can_be_null: bool,
@@ -46,12 +46,13 @@ pub(super) struct Description {
 }
 
 #[derive(Clone, Debug)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     Text {
         longest: Option<usize>,
     },
     Email,
     Number,
+    Decimal,
     Boolean,
     Time,
     Date,
@@ -179,6 +180,18 @@ impl Field<'_, '_> {
                 Some(None)
             }
             _ => read(self).map(Some),
+        }
+    }
+
+    /// The value as the client sent it, also `null` and an empty text. The code
+    /// behind the endpoint checks it, and `kind` is only for the description.
+    pub fn unchecked(mut self, kind: Kind) -> Option<Value> {
+        self.can_be_null = true;
+        match &self.fields.source {
+            Source::Request { values, .. } if values.get(self.name).is_some() => {
+                values.get(self.name).cloned()
+            }
+            _ => self.read(kind, |value| Ok(value.clone())),
         }
     }
 

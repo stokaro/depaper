@@ -10,7 +10,9 @@ x-depaper: &depaper
   build:
     context: ../../target/proxies
     dockerfile_inline: |
-      FROM debian:trixie-slim
+      # The program comes from the computer that built it. CI builds on this
+      # system, and a program does not start with an older C library.
+      FROM ubuntu:26.04
       # The programs that an import runs.
       RUN apt-get update -q && apt-get install -yq --no-install-recommends file qpdf tesseract-ocr
       COPY . /opt/depaper/

@@ -27,6 +27,10 @@ use rustix::process::{getegid, geteuid};
 #[cfg(target_os = "linux")]
 use rustix::thread::{set_thread_groups, set_thread_res_gid, set_thread_res_uid};
 
+use crate::checks::Findings;
+#[cfg(target_os = "linux")]
+use crate::checks::{self, Folders};
+
 /// How long the container waits for the server of its database.
 const DATABASE_LIMIT: Duration = Duration::from_secs(60);
 
@@ -71,8 +75,27 @@ pub enum Step {
     Work,
 }
 
+/// The settings, and what the start has found out on the way to them.
+pub struct Start {
+    pub loaded: Loaded,
+    /// Whether the process was root. It is not anymore.
+    pub was_root: bool,
+    /// What is wrong with the folders. Without it, nobody has looked yet.
+    pub folders: Option<Findings>,
+}
+
+impl Start {
+    pub fn without_root(loaded: Loaded) -> Self {
+        Self {
+            loaded,
+            was_root: false,
+            folders: None,
+        }
+    }
+}
+
 /// Loads the settings, and does before what needs root. After it, the process is
-/// not root anymore. Says whether it was.
+/// not root anymore.
 ///
 /// This is the job of the program and not of a script, because some secret
 /// files belong to root. Root uses only what the environment says. Others may be
@@ -82,9 +105,9 @@ pub fn load(
     mut environment: Environment,
     container: &Container,
     step: Step,
-) -> anyhow::Result<(Loaded, bool)> {
+) -> anyhow::Result<Start> {
     if !container.is_container || !geteuid().is_root() {
-        return Ok((environment.load(Files::All), false));
+        return Ok(Start::without_root(environment.load(Files::All)));
     }
     environment.read_secret_files(as_root::read);
     let owner = Owner::from(container.user);
@@ -103,21 +126,40 @@ pub fn load(
         }
     }
     if step == Step::Check {
-        let loaded = with_rights_of(owner, || environment.load(Files::AllWithoutRoot))?;
+        // The start will have the rights of this user, and not of the one below.
+        let (loaded, folders) = with_rights_of(owner, || {
+            let loaded = environment.load(Files::AllWithoutRoot);
+            let mut findings = Findings::default();
+            let by_root = &container.folders;
+            checks::folders(
+                &loaded.usable,
+                Folders::PreparedLater { by_root },
+                &mut findings,
+            );
+            (loaded, findings)
+        })?;
         // The old data can belong to other numbers. Its owner can read it, and
         // gets no more from it than before.
         let settings = loaded.settings.as_ref();
-        let folders = settings.map_or(&container.folders, |settings| &settings.container_folders);
-        leave_root(as_root::owner_of_archive(folders).unwrap_or(owner))?;
-        return Ok((loaded, true));
+        let places = settings.map_or(&container.folders, |settings| &settings.container_folders);
+        leave_root(as_root::owner_of_archive(places).unwrap_or(owner))?;
+        return Ok(Start {
+            loaded,
+            was_root: true,
+            folders: Some(folders),
+        });
     }
     leave_root(owner)?;
-    Ok((environment.load(Files::AllWithoutRoot), true))
+    Ok(Start {
+        loaded: environment.load(Files::AllWithoutRoot),
+        was_root: true,
+        folders: None,
+    })
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn load(environment: Environment, _: &Container, _: Step) -> anyhow::Result<(Loaded, bool)> {
-    Ok((environment.load(Files::All), false))
+pub fn load(environment: Environment, _: &Container, _: Step) -> anyhow::Result<Start> {
+    Ok(Start::without_root(environment.load(Files::All)))
 }
 
 /// The address of the server, for the health check, and which files with a part

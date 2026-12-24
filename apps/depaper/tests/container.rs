@@ -9,6 +9,7 @@ mod program;
 
 use std::fs;
 use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::process::{Command, Output};
 
 use common::TestDatabase;
@@ -101,6 +102,104 @@ fn the_check_before_the_start_changes_nothing() {
     assert_eq!(code, Some(1));
     assert!(log.contains("PAPERLESS_PORT is \"web\""), "{log}");
     assert_eq!(entries(), ["media"]);
+}
+
+/// The container creates missing folders, but it cannot write everywhere. As
+/// root, it creates only what its environment names.
+#[test]
+fn the_check_finds_a_folder_that_the_start_cannot_create() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let allow = |path: &Path, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    allow(root, 0o755);
+    for (name, mode) in [("media", 0o777), ("open", 0o777), ("closed", 0o555)] {
+        fs::create_dir(root.join(name)).unwrap();
+        allow(&root.join(name), mode);
+    }
+    let write = |name: &str, content: String| {
+        let path = root.join(name);
+        fs::write(&path, content).unwrap();
+        allow(&path, 0o644);
+        path
+    };
+    for (place, code) in [("closed/deep/data", 1), ("open/deep/data", 0)] {
+        let data = root.join(place);
+        let secret = write("secret", data.display().to_string());
+        let conf = write("conf", format!("PAPERLESS_DATA_DIR={}\n", data.display()));
+        for (name, path) in [
+            ("PAPERLESS_DATA_DIR_FILE", secret),
+            ("PAPERLESS_CONFIGURATION_PATH", conf),
+        ] {
+            let mut check = Command::new(env!("CARGO_BIN_EXE_depaper"));
+            check
+                .arg("check-start")
+                .env_clear()
+                .env("DEPAPER_CONTAINER", "yes")
+                .env("PAPERLESS_MEDIA_ROOT", root.join("media"))
+                .env(name, path);
+            let (found, _, log) = run(&mut check);
+            assert_eq!(found, Some(code), "{name}: {log}");
+            if code == 1 {
+                for part in ["does not exist; create it", "PAPERLESS_DATA_DIR"] {
+                    assert!(log.contains(part), "{log}");
+                }
+            }
+            assert!(!root.join("open/deep").exists());
+        }
+    }
+}
+
+/// Root gives the folder of its environment to the server, but it cannot repair
+/// what is above it.
+#[test]
+fn the_check_finds_a_folder_that_the_server_cannot_reach() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let is_root = fs::metadata(root).unwrap().uid() == 0;
+    let folders = [
+        (".", 0o755),
+        ("media", 0o777),
+        ("open", 0o777),
+        ("read", 0o555),
+        ("private", 0o700),
+        ("private/there", 0o777),
+    ];
+    for (name, mode) in folders {
+        let path = root.join(name);
+        fs::create_dir_all(&path).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+    fs::write(root.join("file"), "a").unwrap();
+    for (folder, is_right) in [
+        ("open/consume", true),
+        ("file", false),
+        ("file/consume", false),
+        ("read/consume", is_root),
+        ("private/consume", !is_root),
+        ("private/there", !is_root),
+    ] {
+        let mut check = Command::new(env!("CARGO_BIN_EXE_depaper"));
+        check
+            .arg("check-start")
+            .env_clear()
+            .env("DEPAPER_CONTAINER", "yes")
+            .env("PAPERLESS_DATA_DIR", root.join("open/data"))
+            .env("PAPERLESS_MEDIA_ROOT", root.join("media"))
+            .env("PAPERLESS_CONSUMPTION_DIR", root.join(folder));
+        let (code, _, log) = run(&mut check);
+        assert_eq!(code, Some(i32::from(!is_right)), "{folder}: {log}");
+        assert_eq!(
+            log.contains("PAPERLESS_CONSUMPTION_DIR"),
+            !is_right,
+            "{folder}: {log}"
+        );
+        // This one is in the environment.
+        assert!(!log.contains("only a folder that its environment"), "{log}");
+    }
 }
 
 /// The old installation ran with other numbers.
