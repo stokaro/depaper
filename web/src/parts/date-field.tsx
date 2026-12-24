@@ -17,6 +17,7 @@ import {
 } from 'react-aria-components';
 import { directionOf } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
+import type { DateForm } from '../text/languages.ts';
 import { readTyped, writeDate, years } from '../text/typed-date.ts';
 import { useFormats } from '../text/use-formats.ts';
 import styles from './fields.module.css';
@@ -63,10 +64,14 @@ function MonthCalendar({ value, onChange }: { value: string; onChange: (date: Ca
  */
 export function DateField({ label, value, onChange, error, hint, isReadOnly = false }: FieldProps<string>) {
   const { text } = useLanguage();
-  const { dateForm, dayInWords } = useFormats();
+  const { dateForm: formNow, dayInWords } = useFormats();
   const dateLocale = useDateLocale();
-  /** What the user is typing, until it is a date and the user leaves the field. */
-  const [typed, setTyped] = useState<string>();
+  /**
+   * What the user is typing, until it is a date and the user leaves the field. Another tab can change the
+   * language meanwhile. The text keeps the form of its first sign, so that the next one gives it no new meaning.
+   */
+  const [typed, setTyped] = useState<{ text: string; form: DateForm }>();
+  const dateForm = typed?.text ? typed.form : formNow;
   const [isLeft, setLeft] = useState(true);
   /** The value that this field has seen or reported. Another one comes from outside. */
   const [last, setLast] = useState(value);
@@ -77,14 +82,8 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
     setTyped(undefined);
     setOwn(false);
   }
-  /** Another tab can change the language. The next key must not give the typed text another meaning. */
-  const [lastForm, setLastForm] = useState(dateForm);
-  if (dateForm !== lastForm) {
-    setLastForm(dateForm);
-    setTyped(undefined);
-  }
   const thisYear = new Date().getFullYear();
-  const shown = typed ?? (value && writeDate(value, dateForm));
+  const shown = typed?.text ?? (value && writeDate(value, dateForm));
   const { noDay, isStrangeYear } = readTyped(shown, dateForm, thisYear);
 
   const report = (next: string) => {
@@ -92,7 +91,7 @@ export function DateField({ label, value, onChange, error, hint, isReadOnly = fa
     if (next !== value) onChange(next);
   };
   const type = (next: string) => {
-    setTyped(next);
+    setTyped({ text: next, form: dateForm });
     setOwn(true);
     setLeft(false);
     report(readTyped(next, dateForm, thisYear).date ?? '');

@@ -64,13 +64,15 @@ function useLanguageGroups(stored: string) {
     },
     { title: text('languages-missing'), options: options.filter(({ percent }) => percent === 0) },
   ];
+  const isLeftBehind = !stored && language !== code;
+  const isMissing = !isLeftBehind && catalogFor(stored || code, catalogs) === undefined;
   return {
     groups: groups.filter((group) => group.options.length > 0),
     options,
     /** Another user of this browser can have left a language behind. It is no choice of this user. */
-    leftBehind: !stored && language !== code ? nameIn(language) : undefined,
+    leftBehind: isLeftBehind ? nameIn(language) : undefined,
     /** The language of the texts, if Depaper has none in the wanted language. */
-    instead: catalogFor(stored || code, catalogs) === undefined ? nameIn(spoken) : undefined,
+    instead: isMissing ? nameIn(spoken) : undefined,
   };
 }
 

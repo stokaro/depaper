@@ -66,7 +66,7 @@ const { day, time, number } = useFormats();
 | `month(3)`                           | the name of a month                                                                                                           | March                |
 | `number(12345.6)`, `fileSize(bytes)` | numbers                                                                                                                       | 12,345.6 and 1.5 MB  |
 
-The user types a date in `DateField`. It takes short forms such as `9.3.24`, and shows the form of the language in the empty field. 03/04 is a different day in different countries, so a typed date also stands below the field in words, before anything is saved. `LanguageFields` in `src/preferences/` has the choice of the language, for the dialog in the user menu and for the settings page (#163).
+The user types a date in `DateField`. It takes short forms such as `9.3.24`, and shows the form of the language in the empty field. 03/04 is a different day in different countries, so a typed date also stands below the field in words, before anything is saved. When another tab changes the language, the typed text keeps the form in which it began. `LanguageFields` in `src/preferences/` has the choice of the language, for the dialog in the user menu and for the settings page (#163).
 
 The language can change without a new load of the page. So read texts and formats while a component renders, and never keep them in a variable of a module. Code outside of React calls `useApp().language.current()` when it needs a text.
 

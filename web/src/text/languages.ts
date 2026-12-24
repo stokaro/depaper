@@ -8,10 +8,11 @@ export type DateForm = 'mdy/' | 'dmy/' | 'dmy.' | 'dmy-' | 'ymd-' | 'ymd/' | 'ym
 
 const forms: Record<DateForm, string> = {
   'mdy/': 'en-us',
-  'dmy/': 'ca-es el-gr en-gb es-es fr-fr it-it pt-br pt-pt vi-vn',
-  'dmy.': 'be-by bg-bg cs-cz da-dk de-de fi-fi hr-hr lb-lu no-no pl-pl ro-ro ru-ru sk-sk sl-si sr-cs uk-ua',
+  'dmy/': 'ar-ar ca-es el-gr en-gb es-es fr-fr it-it pt-br pt-pt vi-vn',
+  'dmy.':
+    'be-by bg-bg cs-cz da-dk de-de fi-fi hr-hr lb-lu no-no pl-pl ro-ro ru-ru sk-sk sl-si sr-cs tr-tr uk-ua',
   'dmy-': 'id-id nl-nl',
-  'ymd-': 'af-za ar-ar fa-ir ko-kr sv-se tr-tr zh-cn',
+  'ymd-': 'af-za fa-ir ko-kr sv-se zh-cn',
   'ymd/': 'ja-jp zh-tw',
   'ymd.': 'hu-hu',
 };
@@ -26,8 +27,27 @@ export const languageCodes: readonly string[] = [...formOf.keys()].sort();
 
 export const isKnown = (code: string): boolean => formOf.has(code);
 
-/** A language that is not in the list has the form that everybody reads in the same way. */
-export const dateFormOf = (code: string): DateForm => formOf.get(code) ?? 'ymd-';
+const isForm = (form: string | undefined): form is DateForm => form !== undefined && form in forms;
+
+/** How the browser writes a date: the order and the sign. Without an answer, it does not know the language. */
+function writtenForm(code: string): string | undefined {
+  try {
+    if (Intl.DateTimeFormat.supportedLocalesOf(code).length === 0) return undefined;
+  } catch {
+    return undefined;
+  }
+  const digits = { year: 'numeric', month: '2-digit', day: '2-digit' } as const;
+  const parts = new Intl.DateTimeFormat(code, { ...digits, calendar: 'gregory' }).formatToParts(0);
+  const order = parts.flatMap(({ type }) => (type in digits ? type.charAt(0) : [])).join('');
+  const signs = parts.map(({ type, value }) => (type === 'literal' ? value : '')).join('');
+  return order + (/[./-]/.exec(signs)?.[0] ?? '');
+}
+
+/** Without a known form, a date has the one that everybody reads in the same way. */
+export function dateFormOf(code: string): DateForm {
+  const form = formOf.get(code) ?? writtenForm(code);
+  return isForm(form) ? form : 'ymd-';
+}
 
 const languagePart = (code: string) => code.split('-', 1)[0] ?? code;
 
@@ -37,8 +57,6 @@ const regions: Record<string, readonly string[]> = {
   pt: ['pt-br', 'pt-pt'],
   zh: ['zh-cn', 'zh-tw'],
 };
-
-const monthIsFirst = (code: string) => new Intl.DateTimeFormat(code).formatToParts(0)[0]?.type === 'month';
 
 /** Finds the language for a code of a browser or of a user: with its region first, then without. */
 export function matchCode(wanted: string, catalogs: readonly string[]): string | undefined {
@@ -55,13 +73,28 @@ export function matchCode(wanted: string, catalogs: readonly string[]): string |
   const language = ['nb', 'nn'].includes(locale.language) ? 'no' : locale.language;
   // Few regions read 03/04 as the fourth of March. Some write the year first, and the day comes first there too
   // when somebody types a date with this sign.
-  if (language === 'en' && locale.region) return monthIsFirst(wanted) ? 'en-us' : 'en-gb';
+  if (language === 'en' && locale.region) return writtenForm(wanted)?.startsWith('m') ? 'en-us' : 'en-gb';
   if (language === 'zh') return locale.maximize().script === 'Hant' ? 'zh-tw' : 'zh-cn';
   return (
     regions[language]?.[0] ??
     languageCodes.find((code) => languagePart(code) === language) ??
     known.find((code) => code === language)
   );
+}
+
+/**
+ * The language for dates and numbers, also one that is not in the list. The order of a typed date counts here:
+ * Taiwan begins with the year, and Hong Kong with the day.
+ */
+function codeForDates(wanted: string, catalogs: readonly string[]): string | undefined {
+  const listed = matchCode(wanted, catalogs);
+  const form = writtenForm(wanted);
+  if (!form) return listed;
+  const order = form.slice(0, 3);
+  // Where a region begins with the year, 03/04 still has the order of the language.
+  if (listed && (order.startsWith('y') || dateFormOf(listed).startsWith(order))) return listed;
+  if (isForm(form)) return new Intl.Locale(wanted).baseName.toLowerCase();
+  return order.startsWith('m') ? 'en-us' : 'en-gb';
 }
 
 /** The catalog with the texts for a language. One for a region never serves another region. */
@@ -87,17 +120,19 @@ export interface LanguageChoice {
 
 /**
  * The language of the interface. The browser names several languages in the order of the user. The texts have
- * the first one that Depaper can speak, and dates never go on to it: 03/04 means another day there.
+ * the first one that Depaper can speak, and dates never go on to it: 03/04 means another day there. The first
+ * one that the browser itself knows decides about them.
  */
 export function chooseLanguage(
   { chosen, cookie, browser }: Wishes,
   catalogs: readonly string[],
 ): LanguageChoice {
   const own = [chosen, cookie].map((code) => code && matchCode(code, catalogs)).find((code) => !!code);
-  const wanted = own ? [own] : browser.flatMap((code) => matchCode(code, catalogs) ?? []);
+  const all = (find: typeof matchCode) =>
+    own ? [own] : browser.flatMap((code) => find(code, catalogs) ?? []);
   return {
-    code: wanted[0] ?? 'en-us',
-    spoken: wanted.find((code) => catalogFor(code, catalogs)) ?? 'en-us',
+    code: all(codeForDates)[0] ?? 'en-us',
+    spoken: all(matchCode).find((code) => catalogFor(code, catalogs)) ?? 'en-us',
   };
 }
 
@@ -112,7 +147,8 @@ export function standardCode(code: string): string {
  * takes its own, and the user sees dates in a third language. Documents always have the Gregorian calendar.
  */
 export function intlCodes(code: string): string[] {
-  const own = code === 'fa-ir' ? 'fa-IR-u-ca-gregory' : standardCode(code);
+  const hasOtherCalendar = code === 'fa-ir' || !isKnown(code);
+  const own = standardCode(code) + (hasOtherCalendar ? '-u-ca-gregory' : '');
   return [own, ...(code === 'lb-lu' ? ['de-LU'] : []), 'en-GB'];
 }
 

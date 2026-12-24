@@ -84,6 +84,69 @@ describe('the choice of the language', () => {
     }
   });
 
+  it.each([
+    // The browser knows these, and Depaper does not list them.
+    ['he-IL', 'he-il', 'dmy.'],
+    ['et', 'et', 'dmy.'],
+    ['lv-LV', 'lv-lv', 'dmy.'],
+    ['th-TH', 'th-th', 'dmy/'],
+    ['hi-IN', 'hi-in', 'dmy/'],
+    ['ur-PK', 'ur-pk', 'dmy/'],
+    ['ms-MY', 'ms-my', 'dmy/'],
+    ['mk-MK', 'mk-mk', 'dmy.'],
+    ['sq-AL', 'sq-al', 'dmy.'],
+    ['ka-GE', 'ka-ge', 'dmy.'],
+    ['hy-AM', 'hy-am', 'dmy.'],
+    ['kk-KZ', 'kk-kz', 'dmy.'],
+    ['is-IS', 'is-is', 'dmy.'],
+    ['gl-ES', 'gl-es', 'dmy/'],
+    ['cy-GB', 'cy-gb', 'dmy/'],
+    ['lt-LT', 'lt-lt', 'ymd-'],
+    ['mn-MN', 'mn-mn', 'ymd.'],
+    ['eu-ES', 'eu-es', 'ymd/'],
+    ['fil-PH', 'fil-ph', 'mdy/'],
+    // The year stands between the others in the first one, and the second one has only spaces.
+    ['ky-KG', 'en-gb', 'dmy/'],
+    ['yo-NG', 'en-gb', 'dmy/'],
+    // Another order than the language has in the list.
+    ['zh-HK', 'zh-hk', 'dmy/'],
+    ['zh-MO', 'zh-mo', 'dmy/'],
+    ['sv-FI', 'sv-fi', 'dmy.'],
+    ['es-PR', 'es-pr', 'mdy/'],
+    ['es-PA', 'es-pa', 'mdy/'],
+    // The same order, or the year comes first in this region.
+    ['de-CH', 'de-de', 'dmy.'],
+    ['nl-BE', 'nl-nl', 'dmy-'],
+    ['es-MX', 'es-es', 'dmy/'],
+    ['fr-CA', 'fr-fr', 'dmy/'],
+    ['en-CA', 'en-gb', 'dmy/'],
+    ['zh-SG', 'zh-cn', 'ymd-'],
+    ['ar-EG', 'ar-ar', 'dmy/'],
+    ['tr-TR', 'tr-tr', 'dmy.'],
+    ['sr-Latn-RS', 'sr-cs', 'dmy.'],
+    // Nobody knows these.
+    ['xx-YY', 'en-us', 'mdy/'],
+    ['not a language', 'en-us', 'mdy/'],
+  ])('takes the dates from %s', (first, code, form) => {
+    for (const browser of [[first], [first, 'en-US', 'en']]) {
+      expect(all('', undefined, browser)).toMatchObject({ code });
+      expect(dateFormOf(code)).toBe(form);
+    }
+  });
+
+  it('gives each language in the list the order that its region has', () => {
+    for (const listed of languageCodes) {
+      const format = new Intl.DateTimeFormat(intlCodes(listed), {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      });
+      const parts = format.formatToParts(0).map(({ type }) => type.charAt(0));
+      const order = parts.filter((part, index) => 'ymd'.includes(part) && parts.indexOf(part) === index);
+      expect(order.join(''), listed).toBe(dateFormOf(listed).slice(0, 3));
+    }
+  });
+
   it('goes over an unknown code', () => {
     expect(choose('xx-yy', undefined, ['en-US'])).toBe('en-us');
     expect(choose('xx-yy', '<b>', ['de'])).toBe('de-de');
@@ -128,5 +191,7 @@ describe('a known language', () => {
     // Chrome does not know these two.
     expect(intlCodes('lb-lu')).toEqual(['lb-LU', 'de-LU', 'en-GB']);
     expect(intlCodes('be-by')).toEqual(['be-BY', 'en-GB']);
+    // Thailand counts 543 years more.
+    expect(intlCodes('th-th')).toEqual(['th-TH-u-ca-gregory', 'en-GB']);
   });
 });

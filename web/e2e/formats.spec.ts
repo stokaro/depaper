@@ -38,11 +38,15 @@ test.describe('dates', () => {
     await expect(date(page)).toHaveValue('2024-03-09');
   });
 
-  for (const timezoneId of ['Pacific/Auckland', 'America/Los_Angeles']) {
+  // The tests run at the same time, so each one has its own document.
+  for (const [timezoneId, number] of [
+    ['Pacific/Auckland', 39],
+    ['America/Los_Angeles', 102],
+  ] as const) {
     test.describe(`in ${timezoneId}`, () => {
       test.use({ timezoneId });
       test('are the same day', async ({ page, request }) => {
-        const id = ownDocument(39);
+        const id = ownDocument(number);
         await request.patch(`api/documents/${id}/`, { data: { created: '2024-03-09' } });
         await page.goto(`documents?tags__id__all=${await ownTag(request, [id])}`);
         await expect(page.locator(`[data-document="${id}"]`)).toContainText('Mar 9, 2024');
@@ -104,6 +108,24 @@ test.describe('the language', () => {
     await expect.poll(() => stored.settings).toEqual({ x_other: 1, language: '' });
   });
 
+  test('that another user has left behind comes with no word about a missing translation', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'languages', { get: () => ['fr-FR', 'fr', 'en-US'] }),
+    );
+    await context.addCookies([{ name: 'django_language', value: 'de-de', url: baseURL ?? '' }]);
+    await page.goto('documents/12/details');
+    await openDialog(page);
+    await expect(page.getByRole('button', { name: /Sprache$/ })).toContainText('Deutsch');
+    await expect(page.getByText(/noch nicht in diese Sprache|Die Sprache der Texte/)).toHaveCount(0);
+    // With the own language, it is true.
+    await choose(page, 'Sprache', /^Sprache des Browsers/);
+    await expect(page.getByText('The texts are in \u2068American English\u2069')).toBeVisible();
+  });
+
   test('without a translation has English texts and its own dates, and stays stored', async ({ page }) => {
     const stored = await asUser(page, { settings: { language: 'vi-vn' } });
     await showAs(page, 'table');
@@ -132,14 +154,54 @@ test.describe('the language', () => {
     await openDialog(other);
     await choose(other, 'Dates', /^English|British/);
     await expect.poll(() => stored.settings).toHaveProperty('date_display');
-    await expect(date(page)).toHaveValue('04/03/2024');
     await expect(page.getByText('4 March 2024')).toBeVisible();
     // The next key reads the date again.
     await date(page).press('End');
     await date(page).press('Backspace');
+    await expect(date(page)).toHaveValue('03/04/202');
     await date(page).press('5');
     await expect(page.getByText('4 March 2025')).toBeVisible();
+    // From here on, the field has the new form.
+    await date(page).press('Tab');
+    await expect(date(page)).toHaveValue('04/03/2025');
+    await date(page).fill('');
+    await date(page).fill('03/04/2025');
+    await expect(page.getByText('3 April 2025')).toBeVisible();
   });
+
+  test('that another tab changes leaves a part of a date as it is', async ({ page, context }) => {
+    const stored = await asUser(context, { settings: { language: 'en-us' } });
+    await page.goto('documents/12/details');
+    await date(page).fill('03/04/2');
+    const other = await context.newPage();
+    await other.goto('dashboard');
+    await openDialog(other);
+    await choose(other, 'Dates', /^English|British/);
+    await expect.poll(() => stored.settings).toHaveProperty('date_display');
+    await expect(date(page)).toHaveAttribute('placeholder', 'MM/DD/YYYY');
+    await expect(date(page)).toHaveValue('03/04/2');
+    await date(page).press('End');
+    await date(page).press('4');
+    await expect(page.getByText('4 March 2024')).toBeVisible();
+  });
+
+  // Depaper has no texts for these, and the usual lists of browsers end with American English.
+  for (const { languages, typed, words } of [
+    { languages: ['he-IL', 'he', 'en-US', 'en'], typed: '9.3.2024', words: '9 במרץ 2024' },
+    { languages: ['th-TH'], typed: '9/3/2024', words: /^9 มีนาคม .*2024$/ },
+    { languages: ['zh-HK', 'zh', 'en-US'], typed: '09/03/24', words: '2024年3月9日' },
+    { languages: ['tr-TR', 'tr', 'en-US'], typed: '090324', words: '9 Mart 2024' },
+    { languages: ['xx-YY', 'en-US'], typed: '03/09/2024', words: 'March 9, 2024' },
+  ])
+    test(`of a browser with ${languages} gives the form of the dates`, async ({ page }) => {
+      await page.addInitScript((names) => {
+        Object.defineProperty(navigator, 'languages', { get: () => names });
+      }, languages);
+      await page.goto('documents/12/details');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
+      await date(page).fill(typed);
+      await expect(page.getByText(words, { exact: true })).toBeVisible();
+    });
 
   test.describe('of a browser that wants French and then English', () => {
     test.use({ locale: 'fr-FR' });
@@ -148,7 +210,7 @@ test.describe('the language', () => {
       await page.addInitScript(() =>
         Object.defineProperty(navigator, 'languages', { get: () => ['fr-FR', 'fr', 'en-US', 'en'] }),
       );
-      const id = ownDocument(94);
+      const id = ownDocument(101);
       const isStored = async () => (await (await request.get(`api/documents/${id}/`)).json()).created;
       await page.goto(`documents/${id}/details`);
       await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
