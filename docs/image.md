@@ -20,7 +20,7 @@ docker run --detach --name depaper --publish 8000:8000 \
 
 Keep the secret key: sessions and API tokens for other programs depend on it. The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind.
 
-On amd64, a download has 128 MB, and the image on Debian had 167 MB. `docker images` shows 476 MB, and 635 MB for the one on Debian, because Docker with its new storage counts the packed and the unpacked layers together. About 150 MB of the unpacked files are Ptah.
+On amd64, a download has 166 MB, and the image on Debian needs about 40 MB more. `docker images` shows 613 MB, because Docker with its new storage counts the packed and the unpacked layers together. About 160 MB of the unpacked files are Depaper itself, half of it for [office files](imports.md#office-files), and about 150 MB are Ptah. [#301](https://github.com/stokaro/depaper/issues/301) is about a smaller program.
 
 ## What stays the same
 
