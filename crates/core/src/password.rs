@@ -6,6 +6,7 @@
 //! `pbkdf2_sha256$<rounds>$<salt>$<hash>`, until its user signs in.
 //! `docs/decisions/passwords.md` has the reasons for the numbers.
 
+use std::collections::BTreeSet;
 use std::net::IpAddr;
 use std::num::NonZeroU32;
 
@@ -19,16 +20,19 @@ use crate::Error;
 use crate::queue::Queue;
 use crate::random::random_bytes;
 
-/// The memory for one check, in KiB. One check needs 0.1 to 0.2 seconds of
+/// The memory for one check, in KiB. One check needs 0.06 to 0.3 seconds of
 /// one processor.
 const MEMORY: u32 = 64 * 1024;
 const PASSES: u32 = 3;
 /// More lanes help only with a thread for each of them.
 const LANES: u32 = 1;
 
-/// A stored text that asks for more memory is not checked, because one sign-in
-/// could stop the server. It leaves room for larger numbers in later versions.
+/// A stored text can come from a damaged database, or from an export that a
+/// stranger made. One that asks for more is not checked, because a single
+/// sign-in could stop the server. The limits leave room for larger numbers in
+/// later versions.
 const MOST_MEMORY: u32 = 4 * MEMORY;
+const MOST_PASSES: u32 = 4 * PASSES;
 
 /// How many checks run at the same time. Half of the processors stay for
 /// everything else. Together the checks use at most 256 MiB, so that a computer
@@ -42,6 +46,13 @@ pub(crate) const OLD_FORM: &str = "pbkdf2_sha256$";
 
 /// The rounds of the reference in v3.6.3. An old password can have fewer.
 const OLD_ROUNDS: NonZeroU32 = NonZeroU32::new(1_000_000).unwrap();
+
+/// The same limit for the old form.
+const MOST_OLD_ROUNDS: u32 = 10 * OLD_ROUNDS.get();
+
+/// The bytes of SHA-256. A longer hash would need all rounds again for each 32
+/// bytes.
+const OLD_LENGTH: usize = 32;
 
 /// Passwords that attackers try first, one in each line, in lowercase and in
 /// order. They are the ones of the first 20,000 in the list
@@ -100,13 +111,9 @@ fn no_memory(error: password_hash::Error) -> Error {
 /// Whether the password matches a text of Argon2, or nothing if Depaper cannot
 /// check this text.
 fn matches(password: &str, stored: &str) -> Result<Option<bool>, Error> {
-    let Ok(stored) = PasswordHash::new(stored) else {
+    let Some(stored) = PasswordHash::new(stored).ok().filter(is_complete_and_small) else {
         return Ok(None);
     };
-    let memory = stored.params.get_decimal("m");
-    if memory.is_none_or(|memory| memory > MOST_MEMORY) {
-        return Ok(None);
-    }
     // The numbers come from the stored text.
     match Argon2::default().verify_password(password.as_bytes(), &stored) {
         Ok(()) => Ok(Some(true)),
@@ -114,6 +121,21 @@ fn matches(password: &str, stored: &str) -> Result<Option<bool>, Error> {
         Err(error @ password_hash::Error::OutOfMemory) => Err(no_memory(error)),
         Err(_) => Ok(None),
     }
+}
+
+/// Whether the text has all of its parts, and its check needs a sensible amount
+/// of memory and time.
+fn is_complete_and_small(stored: &PasswordHash) -> bool {
+    if stored.salt.is_none() || stored.hash.is_none() {
+        return false;
+    }
+    // This reads the numbers in the same way as the check.
+    let Ok(numbers) = Params::try_from(stored) else {
+        return false;
+    };
+    let mut names = BTreeSet::new();
+    let has_each_name_once = stored.params.iter().all(|(name, _)| names.insert(name));
+    has_each_name_once && numbers.m_cost() <= MOST_MEMORY && numbers.t_cost() <= MOST_PASSES
 }
 
 /// A password from an old installation.
@@ -124,15 +146,15 @@ struct OldHash<'a> {
 }
 
 impl<'a> OldHash<'a> {
+    /// Returns nothing for another form, and for a text that would need too much
+    /// time.
     fn read(stored: &'a str) -> Option<Self> {
         let mut parts = stored.strip_prefix(OLD_FORM)?.split('$');
-        let rounds = parts.next()?.parse().ok()?;
+        let rounds: NonZeroU32 = parts.next()?.parse().ok()?;
         let (salt, hash) = (parts.next()?, parts.next()?);
         let hash = STANDARD.decode(hash).ok()?;
-        parts
-            .next()
-            .is_none()
-            .then_some(Self { rounds, salt, hash })
+        let is_in_limits = rounds.get() <= MOST_OLD_ROUNDS && hash.len() == OLD_LENGTH;
+        (is_in_limits && parts.next().is_none()).then_some(Self { rounds, salt, hash })
     }
 
     /// Takes as long as the rounds of v3.6.3, also with fewer of them.
@@ -160,10 +182,23 @@ fn spend(rounds: NonZeroU32, password: &str) {
     pbkdf2::derive(algorithm, rounds, &[], password.as_bytes(), &mut [0; 32]);
 }
 
+/// What the database says about an account, or about a name without one.
+#[derive(Default)]
+pub(crate) struct Stored {
+    /// The column `password_hash`, or nothing if there is no such account.
+    pub text: Option<String>,
+    pub is_active: bool,
+    /// Whether any account has a password in the old form.
+    pub has_old_forms: bool,
+}
+
 /// The result of a check.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Check {
     Wrong,
+    /// Every password is wrong, because Depaper does not check this text. The
+    /// user needs a new password.
+    Unreadable,
     Right,
     /// The password is right, but its stored text has an old form or old
     /// numbers. This is the text to store instead.
@@ -173,13 +208,14 @@ pub(crate) enum Check {
 /// Compares a password with the stored text.
 ///
 /// The time is about the same for a wrong password, an account without a
-/// password, and no account at all (`None`), so that nobody can find out which
-/// names exist. A wrong password in the old form costs an old check and a new
-/// one. So if any account has this form (`has_old_forms`), all wrong ones cost
-/// the same.
-fn check(password: &str, stored: Option<&str>, has_old_forms: bool) -> Result<Check, Error> {
-    let stored = stored.filter(|stored| !stored.is_empty() && !stored.starts_with('!'));
-    if let Some(old) = stored.and_then(OldHash::read) {
+/// password, no account at all, and the right password of an inactive user, so
+/// that nobody can find out which names exist. A wrong password in the old form
+/// costs an old check and a new one. So if any account has this form, all of
+/// these cost the same.
+fn check(password: &str, stored: &Stored) -> Result<Check, Error> {
+    let text = stored.text.as_deref();
+    let text = text.filter(|text| !text.is_empty() && !text.starts_with('!'));
+    if let Some(old) = text.and_then(OldHash::read) {
         let is_right = old.matches(password);
         let new = Hash::of(password)?;
         return Ok(match is_right {
@@ -187,29 +223,28 @@ fn check(password: &str, stored: Option<&str>, has_old_forms: bool) -> Result<Ch
             false => Check::Wrong,
         });
     }
-    let result = match stored {
-        Some(stored) => matches(password, stored)?,
+    let result = match text {
+        Some(text) => matches(password, text)?,
         None => None,
     };
-    match (result, stored) {
-        (Some(true), Some(stored)) if Hash::is_new_form(stored) => return Ok(Check::Right),
-        (Some(true), _) => return Ok(Check::RightInOldForm(Hash::of(password)?)),
-        (Some(false), _) => {}
+    let check = match (result, text) {
+        (Some(true), Some(text)) if Hash::is_new_form(text) => Check::Right,
+        (Some(true), _) => Check::RightInOldForm(Hash::of(password)?),
+        (Some(false), _) => Check::Wrong,
         (None, _) => {
-            if stored.is_some() {
-                tracing::warn!(
-                    "an account has a password in a form that Depaper does not know; \
-                     an administrator has to set a new one"
-                );
-            }
             // This takes as long as the check, and nobody uses the hash.
             Hash::of(password)?;
+            match text {
+                Some(_) => Check::Unreadable,
+                None => Check::Wrong,
+            }
         }
-    }
-    if has_old_forms {
+    };
+    let gets_in = stored.is_active && matches!(check, Check::Right | Check::RightInOldForm(_));
+    if stored.has_old_forms && !gets_in {
         spend(OLD_ROUNDS, password);
     }
-    Ok(Check::Wrong)
+    Ok(check)
 }
 
 /// Checks passwords on threads of their own, so that they do not stop other
@@ -231,19 +266,17 @@ impl Passwords {
         self.run(None, "", move || Hash::of(&password)).await?
     }
 
-    /// `client` and `name` say who has to share the time of the processors.
-    /// `stored` is `None` if there is no such account. That must not change
-    /// anything else, because it would tell which names exist. `has_old_forms`
-    /// says whether any account has a password in the old form.
+    /// `client` and `name` say who has to share the time of the processors. An
+    /// account that does not exist must not change anything else, because it
+    /// would tell which names exist.
     pub async fn check(
         &self,
         client: Option<IpAddr>,
         name: &str,
         password: String,
-        stored: Option<String>,
-        has_old_forms: bool,
+        stored: Stored,
     ) -> Result<Check, Error> {
-        let work = move || check(&password, stored.as_deref(), has_old_forms);
+        let work = move || check(&password, &stored);
         self.run(client, name, work).await?
     }
 
@@ -330,11 +363,21 @@ mod tests {
         hash.unwrap().to_string()
     }
 
+    /// An active user with this stored text. Others have passwords in the old
+    /// form.
+    fn stored(text: &str) -> Stored {
+        Stored {
+            text: Some(text.into()),
+            is_active: true,
+            has_old_forms: true,
+        }
+    }
+
     #[test]
     fn a_password_matches_its_hash_only() {
         let password = random_text().unwrap();
         let hash = Hash::of(&password).unwrap();
-        let check = |password: &str| check(password, Some(hash.as_str()), false).unwrap();
+        let check = |password: &str| check(password, &stored(hash.as_str())).unwrap();
         assert_eq!(check(&password), Check::Right);
         assert_eq!(check(&password[1..]), Check::Wrong);
         let empty = String::new();
@@ -350,62 +393,123 @@ mod tests {
             old_form(&password),
             with_numbers(&password, 64, 1, 1),
             with_numbers(&password, MEMORY, 1, 4),
+            with_numbers(&password, 64, MOST_PASSES, 1),
         ] {
-            let result = check(&password, Some(&old), true).unwrap();
+            let result = check(&password, &stored(&old)).unwrap();
             let Check::RightInOldForm(new) = result else {
                 panic!("{old}: {result:?}");
             };
-            assert_eq!(
-                check(&password, Some(new.as_str()), true).unwrap(),
-                Check::Right
-            );
-            assert_eq!(
-                check(&password[1..], Some(&old), true).unwrap(),
-                Check::Wrong
-            );
+            let of_new = check(&password, &stored(new.as_str())).unwrap();
+            assert_eq!(of_new, Check::Right);
+            let of_wrong = check(&password[1..], &stored(&old)).unwrap();
+            assert_eq!(of_wrong, Check::Wrong);
         }
     }
 
     #[test]
     fn a_text_that_is_no_hash_matches_nothing() {
         let (empty, text) = (String::new(), random_text().unwrap());
-        let large = with_numbers(&text, 64, 1, 1).replace("m=64,", "m=262145,");
-        for (number, stored) in [
-            "",
-            "!",
-            &format!("!{text}"),
+        let no_passwords = ["", "!", &format!("!{text}")];
+        for (number, no_password) in no_passwords.into_iter().enumerate() {
+            for password in [&empty, &text] {
+                let result = check(password, &stored(no_password)).unwrap();
+                assert_eq!(result, Check::Wrong, "number {number}");
+            }
+        }
+        assert_eq!(check(&empty, &Stored::default()).unwrap(), Check::Wrong);
+
+        for (number, unknown) in [
             &text,
             &format!("pbkdf2_sha256$0${text}$aaaa"),
             &format!("md5$1${text}${text}"),
             &format!("$scrypt$ln=17,r=8,p=1${text}${text}"),
             "$argon2id$v=19$m=64,t=1,p=1",
-            // It would need more memory than a small computer has.
-            &large,
         ]
         .into_iter()
         .enumerate()
         {
             for password in [&empty, &text] {
-                let result = check(password, Some(stored), false).unwrap();
-                assert_eq!(result, Check::Wrong, "number {number}");
+                let result = check(password, &stored(unknown)).unwrap();
+                assert_eq!(result, Check::Unreadable, "number {number}");
             }
         }
-        assert_eq!(check(&empty, None, false).unwrap(), Check::Wrong);
+    }
+
+    /// The password is right in all of them, but the check would need more
+    /// memory or time than one sign-in may have.
+    #[test]
+    fn a_text_that_asks_for_too_much_is_not_checked() {
+        let password = random_text().unwrap();
+        let new = with_numbers(&password, 64, 1, 1);
+        let with = |numbers: &str| new.replace("m=64,t=1,p=1", numbers);
+        let too_many_passes = with_numbers(&password, 64, MOST_PASSES + 1, 1);
+        let old = old_form(&password);
+        let salt = random_text().unwrap();
+        let mut hash = [0; 2 * OLD_LENGTH];
+        let algorithm = pbkdf2::PBKDF2_HMAC_SHA256;
+        let two = NonZeroU32::new(2).unwrap();
+        pbkdf2::derive(
+            algorithm,
+            two,
+            salt.as_bytes(),
+            password.as_bytes(),
+            &mut hash,
+        );
+        let long_hash = format!("{OLD_FORM}2${salt}${}", STANDARD.encode(hash));
+        for (number, text) in [
+            &with(&format!("m={},t=1,p=1", MOST_MEMORY + 1)),
+            &with("m=64,t=4294967295,p=1"),
+            &too_many_passes,
+            // The check reads the last number of a name.
+            &with("m=64,m=4294967295,t=1,p=1"),
+            &with("m=64,t=1,t=4294967295,p=1"),
+            &with("m=64,m=64,t=1,p=1"),
+            &long_hash,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let start = Instant::now();
+            let result = check(&password, &stored(text)).unwrap();
+            assert_eq!(result, Check::Unreadable, "number {number}");
+            assert!(start.elapsed() < Duration::from_secs(5), "number {number}");
+        }
+        let rounds = |rounds: u32| old.replacen("$2$", &format!("${rounds}$"), 1);
+        assert!(OldHash::read(&rounds(MOST_OLD_ROUNDS)).is_some());
+        for too_many in [MOST_OLD_ROUNDS + 1, u32::MAX] {
+            assert!(OldHash::read(&rounds(too_many)).is_none(), "{too_many}");
+        }
     }
 
     /// Only the shortest time of some runs counts, because the computer can have
     /// other work.
     #[test]
-    fn a_wrong_password_always_takes_the_same_time() {
+    fn who_does_not_get_in_always_waits_for_the_same_time() {
         let password = random_text().unwrap();
-        let old = old_form(&password);
-        let new = Hash::of(&password).unwrap();
-        let cases = [None, Some("!"), Some(old.as_str()), Some(new.as_str())];
-        let mut times = [Duration::MAX; 4];
+        let wrong = &password[1..];
+        let (old, new) = (old_form(&password), Hash::of(&password).unwrap());
+        let nobody = Stored {
+            has_old_forms: true,
+            ..Stored::default()
+        };
+        let inactive = |text: &str| Stored {
+            is_active: false,
+            ..stored(text)
+        };
+        let cases = [
+            (wrong, nobody),
+            (wrong, stored("!")),
+            (wrong, stored("md5$")),
+            (wrong, stored(&old)),
+            (wrong, stored(new.as_str())),
+            (&password, inactive(&old)),
+            (&password, inactive(new.as_str())),
+        ];
+        let mut times = [Duration::MAX; 7];
         for _ in 0..5 {
-            for (stored, shortest) in cases.iter().zip(&mut times) {
+            for ((password, stored), shortest) in cases.iter().zip(&mut times) {
                 let start = Instant::now();
-                assert_eq!(check(&password[1..], *stored, true).unwrap(), Check::Wrong);
+                check(password, stored).unwrap();
                 *shortest = start.elapsed().min(*shortest);
             }
         }
@@ -456,10 +560,10 @@ mod tests {
         let passwords = Passwords::with_processors(2);
         let proxy = Some([192, 0, 2, 1].into());
         let password = random_text().unwrap();
-        let stored = Hash::of(&password).unwrap().as_str().to_owned();
+        let hash = Hash::of(&password).unwrap();
         let right = async |name| {
-            let stored = Some(stored.clone());
-            let check = passwords.check(proxy, name, password.clone(), stored, true);
+            let stored = stored(hash.as_str());
+            let check = passwords.check(proxy, name, password.clone(), stored);
             check.await.unwrap() == Check::Right
         };
         let wrong = random_text().unwrap();
@@ -467,7 +571,11 @@ mod tests {
             let (passwords, wrong) = (passwords.clone(), wrong.clone());
             tokio::spawn(async move {
                 loop {
-                    let wrong = passwords.check(proxy, name, wrong.clone(), None, true);
+                    let nobody = Stored {
+                        has_old_forms: true,
+                        ..Stored::default()
+                    };
+                    let wrong = passwords.check(proxy, name, wrong.clone(), nobody);
                     // Some are refused, and the program goes on at once.
                     assert!(matches!(wrong.await, Ok(Check::Wrong) | Err(Error::Busy)));
                     tokio::task::yield_now().await;

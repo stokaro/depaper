@@ -16,6 +16,8 @@ use sqlx::{
     PgPool, Postgres, Row as _, Sqlite, SqliteConnection, SqlitePool,
 };
 
+use tokio::time::timeout;
+
 use crate::changes::Changes;
 use crate::file_identity::FileIdentity;
 use crate::{ClientCertificate, Connections, DatabaseSettings, Encryption, Error, ServerSettings};
@@ -307,6 +309,48 @@ impl Database {
         }))
     }
 
+    /// Runs one change that nobody should wait for long. The database itself
+    /// gives up after about this time, for example if somebody else has a lock,
+    /// and nothing changes then. Returns what `Connection::execute` does.
+    pub async fn execute_within(
+        &self,
+        limit: Duration,
+        statement: &impl SqlxBinder,
+    ) -> Result<u64, Error> {
+        // A server takes 0 for "no limit".
+        let limit = limit.max(Duration::from_millis(1));
+        let late = |_| sqlx::Error::PoolTimedOut;
+        match &self.0 {
+            Pool::Sqlite(pool, _) => {
+                // The time to wait for a lock belongs to a connection. One from
+                // the pool would keep it if somebody drops this future.
+                let options = SqliteConnectOptions::clone(&pool.connect_options());
+                let options = options.busy_timeout(limit);
+                let mut connection = SqliteConnection::connect_with(&options).await?;
+                let (sql, values) = statement.build_sqlx(SqliteQueryBuilder);
+                Changes::begin();
+                let change = sqlx::query_with(AssertSqlSafe(sql), values);
+                Ok(change.execute(&mut connection).await?.rows_affected())
+            }
+            Pool::Postgres(pool) => {
+                let limit_in_server =
+                    format!("BEGIN; SET LOCAL statement_timeout = {}", limit.as_millis());
+                let begin = pool.begin_with(AssertSqlSafe(limit_in_server));
+                let transaction = timeout(limit, begin).await.map_err(late)??;
+                let transaction = Link::Postgres(Held::Transaction(transaction));
+                let mut transaction = Transaction(Connection(transaction));
+                let rows = transaction.execute(statement).await?;
+                transaction.commit().await?;
+                Ok(rows)
+            }
+            Pool::MariaDb(pool) => {
+                let connection = timeout(limit, pool.acquire()).await.map_err(late)??;
+                let connection = Link::MariaDb(Held::Limited(connection, limit));
+                Connection(connection).execute(statement).await
+            }
+        }
+    }
+
     /// The most connections at the same time.
     pub fn most_connections(&self) -> u32 {
         match &self.0 {
@@ -381,7 +425,7 @@ impl Database {
 /// that one.
 async fn is_in_order(connection: &mut MySqlConnection) -> bool {
     let check = sqlx::raw_sql("SELECT 1").fetch_one(connection);
-    let answer = match tokio::time::timeout(RETURN_TIMEOUT, check).await {
+    let answer = match timeout(RETURN_TIMEOUT, check).await {
         Ok(Ok(row)) => row.try_get::<i64, _>(0).ok(),
         _ => None,
     };
@@ -472,7 +516,7 @@ async fn first_connection<DB: sqlx::Database>(
     options: &<DB::Connection as sqlx::Connection>::Options,
 ) -> Result<DB::Connection, sqlx::Error> {
     let connect = DB::Connection::connect_with(options);
-    tokio::time::timeout(server.connect_timeout, connect)
+    timeout(server.connect_timeout, connect)
         .await
         .unwrap_or_else(|_| Err(sqlx::Error::Io(io::ErrorKind::TimedOut.into())))
 }

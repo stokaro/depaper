@@ -488,6 +488,34 @@ async fn a_new_form_of_the_password_ends_no_session() {
     assert_eq!(answer.leads_to(), "/dashboard");
 }
 
+/// PBKDF2 cannot tell a short password from the same one with the character 0 at
+/// its end.
+#[tokio::test]
+async fn a_password_with_the_character_0_is_wrong_everywhere() {
+    let server = server().await;
+    let user = server.user("anna", &["view_documenttype"]).await;
+    let password = &user.password[..20];
+    let with_0 = format!("{password}\0");
+    let old = server.test.make_old(user.id, password).await;
+    server
+        .get(TYPES)
+        .basic("anna", &with_0)
+        .send()
+        .await
+        .refused(401);
+    let browser = Browser::new(&server);
+    let answer = browser.sign_in(LOGIN, "anna", &with_0).await;
+    assert!(answer.content().contains(WRONG), "{}", answer.content());
+    browser.get(TYPES).await.refused(401);
+    let input = json!({ "username": "anna", "password": with_0 });
+    let token = server.request("POST", "/api/token/").json(&input).send();
+    assert_eq!(token.await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(server.test.password_hash(user.id).await, old);
+
+    let answer = browser.sign_in(LOGIN, "anna", password).await;
+    assert_eq!(answer.leads_to(), "/dashboard");
+}
+
 #[tokio::test]
 async fn a_session_can_end_with_the_browser() {
     let server = server_with(&[

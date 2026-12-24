@@ -113,6 +113,8 @@ A stop takes less than ten seconds, also during an import. The next start begins
 
 With a memory limit that is too low, Linux ends the process that reads a document. The server goes on, the task gets the status `failure`, and Depaper keeps the file. On a machine with 16 processors, a scan of twenty pages came through with a limit of 700 MB, and not with 350 MB. `PAPERLESS_THREADS_PER_WORKER` sets how many pages Depaper reads at once, which is one for each processor by default.
 
+The server itself needs memory for the sign-in: 64 MiB for each check of a password, and at most 256 MiB for all checks at the same time. See [passwords](decisions/passwords.md#rules-that-come-with-it).
+
 ## Commands
 
 The commands have their known names, and any user can call them:

@@ -118,7 +118,8 @@ impl Error {
     }
 
     /// Whether the database ended a statement because of the limit of
-    /// `Database::reader`.
+    /// `Database::reader`. For `Database::execute_within`, SQLite says instead
+    /// that the file is locked.
     pub fn is_out_of_time(&self) -> bool {
         let Self::Query(sqlx::Error::Database(error)) = self else {
             return false;

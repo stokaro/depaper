@@ -38,4 +38,4 @@ Both are without everything that was added or changed in Depaper. A user can alw
 ## What this makes harder
 
 - A user who wants to return after months of work with Depaper has to import the new documents into paperless-ngx again, and to set their tags and other values there.
-- The importer of v3.6.3 is no test for the completeness of our exports. The test is a full circle in Depaper: import an export of v3.6.3, export it, and compare the two. This is in #143.
+- The importer of v3.6.3 is no test for the completeness of our exports. The test is a full circle in Depaper: import an export of v3.6.3, export it, and compare the two. This is in #144.
