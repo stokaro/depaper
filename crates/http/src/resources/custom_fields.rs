@@ -49,6 +49,7 @@ impl Resource for CustomField {
     const PATHS: [&'static str; 2] = ["custom_fields/", "custom_fields/{id}/"];
     type Json = CustomFieldJson;
     const ORDERS: &'static [(&'static str, Order<Self>)] = &[
+        ("id", Self::BY_ID),
         ("name", Self::BY_NAME),
         ("data_type", Self::BY_DATA_TYPE),
         ("document_count", Self::BY_DOCUMENT_COUNT),
@@ -78,7 +79,7 @@ impl EditableResource for CustomField {
         let data_type = fields.field("data_type").required();
         let data_type = data_type.word(&DataType::NAMES);
         let extra_data = fields.field("extra_data");
-        let extra_data = extra_data.or_null(|field| field.any_object());
+        let extra_data = extra_data.or_null(|field| field.object_or_any());
         CustomFieldInput {
             name,
             data_type,
@@ -86,7 +87,8 @@ impl EditableResource for CustomField {
             extra_data: match data_type {
                 Some(DataType::Select) if !fields.is_partial() => Some(extra_data.flatten()),
                 _ => extra_data,
-            },
+            }
+            .map(Option::unwrap_or_default),
         }
     }
 }

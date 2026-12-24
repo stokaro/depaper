@@ -3,11 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::Connection;
-use depaper_database::sea_query::{Alias, Query};
 use serde_json::Value;
 
-use super::change::change_tags;
-use super::custom_field::{self, Definition, Values, hold};
+use super::change::{change_tags, these};
+use super::custom_field::{self, Definition, Linked, OtherEnds, Values, hold};
 use super::{CustomValue, Document, FieldValue, touch};
 use crate::label::lock_these;
 use crate::object::{Change, repeated, to_change};
@@ -36,10 +35,13 @@ impl Archive {
     ) -> Result<(), Error> {
         let documents: BTreeSet<_> = documents.iter().copied().collect();
         let documents: Vec<_> = documents.into_iter().collect();
+        let list = input.add_custom_fields.iter();
+        let list = list.filter_map(|(field, value)| Some((*field, value.as_ref()?)));
+        let linked = Linked::in_values(list);
         repeated(|| async {
             let mut transaction = self.database().begin().await?;
             let mut change = self.change(&mut transaction, actor);
-            change_all(&mut change, &documents, input).await?;
+            change_all(&mut change, &documents, input, &linked).await?;
             Ok(transaction.commit().await?)
         })
         .await
@@ -54,14 +56,14 @@ async fn change_all(
     change: &mut Change<'_>,
     documents: &[i64],
     input: &BulkInput,
+    linked: &Linked,
 ) -> Result<(), Error> {
     let actor = change.actor;
     let list = input.add_custom_fields.iter();
-    let list = list.map(|(field, value)| (*field, value.clone().unwrap_or_default()));
-    let list: Vec<_> = list.collect();
+    let list: Vec<_> = list.map(|(field, _)| *field).collect();
     let changes_fields = !list.is_empty() || !input.remove_custom_fields.is_empty();
     let fields = match changes_fields {
-        true => hold(change.connection, documents, &list).await?,
+        true => hold(change.connection, documents, &list, linked).await?,
         false => {
             lock_these(change.connection, documents).await?;
             BTreeMap::new()
@@ -71,6 +73,7 @@ async fn change_all(
         .require_all(change.connection, Access::Change, Kind::Document, documents)
         .await?;
     let added = check(change.connection, actor, input, &fields).await?;
+    let mut ends = OtherEnds::default();
     for id in documents {
         let old = to_change::<Document>(change.connection, actor, *id).await?;
         let old = old.object;
@@ -89,20 +92,14 @@ async fn change_all(
                 &fields,
             );
             custom_field::check_new_links(change.connection, actor, &old, &new).await?;
-            custom_field::write(change, *id, &old.custom_fields, &new, &fields).await?;
+            let old = &old.custom_fields;
+            custom_field::write(change, *id, old, &new, &fields, &mut ends).await?;
         }
     }
-    let these = change
-        .connection
-        .system()
-        .id_in_set(Kind::Document.column("id"), documents);
-    let these = Query::select()
-        .expr(Kind::Document.column("id"))
-        .from(Alias::new(Kind::Document.place().table))
-        .and_where(these)
-        .take();
-    touch(change.connection, these.clone()).await?;
-    search::update_later(change.connection, these).await
+    ends.finish(change).await?;
+    let documents = these(change.connection.system(), documents);
+    touch(change.connection, documents.clone()).await?;
+    search::update_later(change.connection, documents).await
 }
 
 /// Checks the input once for all documents.
@@ -171,10 +168,9 @@ fn new_values<'a>(
         if let Some(Some(CustomValue::Documents(linked))) = &mut value
             && linked.contains(&document.id)
         {
+            let known: BTreeSet<_> = linked.iter().copied().collect();
+            linked.extend(all.iter().filter(|other| !known.contains(other)));
             linked.retain(|other| *other != document.id);
-            let others = all.iter().filter(|other| **other != document.id);
-            let others: Vec<_> = others.filter(|other| !linked.contains(other)).collect();
-            linked.extend(others);
         }
         let current = values.iter_mut().find(|(known, _)| known.id == field.id);
         match (current, value) {

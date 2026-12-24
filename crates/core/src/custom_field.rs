@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
 use depaper_database::{Connection, FromRow, folded, sort_key};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::document::parts::VALUES;
 use crate::document::touch;
@@ -87,10 +87,11 @@ pub struct CustomFieldInput {
     pub name: Option<String>,
     pub data_type: Option<DataType>,
     /// All settings in the form of the API. A choice without an ID is new.
-    pub extra_data: Option<Option<Map<String, Value>>>,
+    pub extra_data: Option<Value>,
 }
 
 impl CustomField {
+    pub const BY_ID: Order<Self> = Order::by("id");
     pub const BY_NAME: Order<Self> = Order::by("name_sort");
     pub const BY_DATA_TYPE: Order<Self> = Order::by("data_type");
     pub const BY_DOCUMENT_COUNT: Order<Self> = Order::by("document_count");
@@ -111,6 +112,21 @@ impl CustomField {
 
     fn is_select(&self) -> bool {
         self.data_type == DataType::Select.name()
+    }
+
+    /// The position of the choice that has an empty ID already. An old
+    /// installation can have one, and documents with it. A client also sends an
+    /// empty ID with a new choice, so the one with the known name goes first.
+    fn choice_without_id(&self, new: &[Value]) -> Option<usize> {
+        let old = choices(self.extra_data.as_deref()).into_iter();
+        let (_, label) = old
+            .filter(|_| self.is_select())
+            .find(|(id, _)| id.is_empty())?;
+        let is_empty = |choice: &Value| choice["id"] == "";
+        let same = new
+            .iter()
+            .position(|choice| is_empty(choice) && choice["label"] == *label);
+        same.or_else(|| new.iter().position(is_empty))
     }
 }
 
@@ -170,13 +186,13 @@ impl Editable for CustomField {
             // must not get in the way of a new name.
             extra_data: match &input.extra_data {
                 Some(data) => {
-                    check_settings(&mut problems, data_type.as_deref(), data.as_ref());
-                    data.clone().map(|data| Value::from(data).to_string())
+                    check_settings(&mut problems, data_type.as_deref(), data);
+                    (!data.is_null()).then(|| data.to_string())
                 }
                 None => {
                     let data = old.map(Self::extra_data).unwrap_or_default();
                     if has_new_type {
-                        check_settings(&mut problems, data_type.as_deref(), data.as_object());
+                        check_settings(&mut problems, data_type.as_deref(), &data);
                     }
                     old.and_then(|old| old.extra_data.clone())
                 }
@@ -199,25 +215,34 @@ impl Editable for CustomField {
         ]
     }
 
-    /// Gives each new choice an ID.
+    /// Gives each new choice an ID. Settings that did not change are always
+    /// right, like values: an old installation can have ones that break the
+    /// rules, and clients send back what they received.
     async fn prepare(
         _: &Archive,
         old: Option<&Self>,
         input: &mut CustomFieldInput,
     ) -> Result<(), Error> {
+        if old.is_some_and(|old| input.extra_data == Some(old.extra_data())) {
+            input.extra_data = None;
+        }
         let is_select = match input.data_type {
             Some(data_type) => data_type == DataType::Select,
             None => old.is_some_and(Self::is_select),
         };
-        let data = input.extra_data.as_mut().and_then(Option::as_mut);
+        let data = input.extra_data.as_mut();
         let choices = data.and_then(|data| data.get_mut(CHOICES));
         let choices = choices.and_then(Value::as_array_mut);
-        for choice in choices.into_iter().flatten().filter(|_| is_select) {
+        let Some(choices) = choices.filter(|_| is_select) else {
+            return Ok(());
+        };
+        let kept = old.and_then(|old| old.choice_without_id(choices));
+        for (position, choice) in choices.iter_mut().enumerate() {
             let Some(choice) = choice.as_object_mut() else {
                 continue;
             };
-            let id = choice.get("id");
-            if id.is_none_or(|id| id.is_null() || id.as_str() == Some("")) {
+            let id = choice.get("id").unwrap_or(&Value::Null);
+            if (id.is_null() || id == "") && kept != Some(position) {
                 choice.insert("id".into(), random_word(LENGTH_OF_CHOICE_ID)?.into());
             }
         }
@@ -294,12 +319,12 @@ impl Editable for CustomField {
 }
 
 /// Finds what is wrong with the settings of a field.
-fn check_settings(
-    problems: &mut Problems,
-    data_type: Option<&str>,
-    data: Option<&Map<String, Value>>,
-) {
-    let setting = |key| data.and_then(|data| data.get(key)).unwrap_or(&Value::Null);
+fn check_settings(problems: &mut Problems, data_type: Option<&str>, data: &Value) {
+    if !data.is_null() && !data.is_object() {
+        problems.add("extra_data", "This must be an object.");
+        return;
+    }
+    let setting = |key| data.get(key).unwrap_or(&Value::Null);
     let problem = match data_type.and_then(DataType::of) {
         Some(DataType::Select) => problem_of_choices(setting(CHOICES)),
         Some(DataType::Monetary) => match setting(CURRENCY) {
@@ -374,6 +399,9 @@ async fn remove_choices(
     field: i64,
     choices: &BTreeSet<String>,
 ) -> Result<(), Error> {
+    // The lock of the field keeps documents from getting the choice, or another
+    // one. This one is for all other changes: everybody locks documents in the
+    // order of their IDs, and the updates below have no order.
     let documents = documents_with_choices(change.connection, field, choices).await?;
     lock_documents(change.connection, documents).await?;
     // Some of them can have another value since the first look.

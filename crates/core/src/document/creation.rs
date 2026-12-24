@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 
 use super::CustomValue;
 use super::change::{DocumentInput, change_document, problem_of_number, write_text};
-use super::custom_field::{self, Definition, Values, hold_fields};
+use super::custom_field::{self, Definition, Linked, OtherEnds, Values, hold_fields};
 use crate::history::{CREATE, UPDATE};
 use crate::label::lock_these;
 use crate::object::{Change, existing};
@@ -107,7 +107,9 @@ pub(crate) async fn create_document(
     let fields: Vec<_> = new.custom_fields.iter().map(|(id, _)| *id).collect();
     let fields = hold_fields(change.connection, &fields).await?;
     let fields = custom_fields(change.connection, new, &fields).await?;
-    custom_field::write(change, new.id, &[], &fields, &BTreeMap::new()).await?;
+    let (lost, mut ends) = (BTreeMap::new(), OtherEnds::default());
+    custom_field::write(change, new.id, &[], &fields, &lost, &mut ends).await?;
+    ends.finish(change).await?;
     let mut values = references.map(|(name, _, id)| (name, id)).to_vec();
     values.push(("archive_serial_number", new.archive_serial_number));
     values.push(("owner", owner));
@@ -283,7 +285,8 @@ async fn add_tags(change: &mut Change<'_>, document: i64, wanted: &[i64]) -> Res
             tags: Some(current.iter().copied().chain(wanted).collect()),
             ..Default::default()
         };
-        match change_document(change, document, None, &input, &SharingInput::default()).await {
+        let (input, sharing) = ((&input, &Linked::default()), SharingInput::default());
+        match change_document(change, document, None, input, &sharing).await {
             // A tag is gone since the last line. Nothing is written yet.
             Err(Error::Invalid(_)) => {}
             result => return result,
@@ -299,11 +302,8 @@ async fn custom_fields<'a>(
 ) -> Result<Values<'a>, Error> {
     // All other ends of the links, in the order of their IDs.
     let values = new.custom_fields.iter();
-    let values = values.filter_map(|(id, value)| Some((known.get(id)?, value)));
-    let linked: BTreeSet<_> = values
-        .flat_map(|(field, value)| field.linked(value))
-        .collect();
-    let linked: Vec<_> = linked.into_iter().collect();
+    let linked = Linked::in_values(values.map(|(field, value)| (*field, value)));
+    let linked: Vec<_> = linked.by(known).into_iter().collect();
     lock_these(connection, &linked).await?;
     let mut fields = Values::new();
     for (id, value) in &new.custom_fields {

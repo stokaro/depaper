@@ -93,7 +93,7 @@ A change that touches more than one document locks all of them first, in the ord
 
 A change of a label, for example a tag that moves or is deleted, locks the label first and then its documents, with `label::lock_documents`. A change of one document works in the other direction: it locks the document first and then the tags that it adds. So these two can wait for each other. PostgreSQL notices that after one second, and MariaDB at once.
 
-Custom fields have one order for all changes: `custom_field::hold` locks the fields first, and then the documents together with the ones at the other end of their links. So a choice cannot go away before a document has it, and both ends of a link change together.
+Custom fields come before documents: `custom_field::hold` locks the fields first, and then the documents together with the ones at the other end of their links, each in the order of their IDs. So a choice cannot go away before a document has it, and both ends of a link change together. A document can get another field or link while `hold` waits for it. Then `hold` locks the rest too, and a field comes after documents. Two such changes can wait for each other. The database stops one of them, and `repeated` runs it again, up to five times.
 
 ### Archive serial number
 
@@ -124,19 +124,22 @@ A bulk action names the tags to remove and the tags to add. It removes first, so
 - A client sends the complete list. A field that is missing goes away with its value. A field without a value (`null`) is not the same as a missing field.
 - The type of the field decides which values are right. An unchanged value is always right, because an old installation can have values that break the rules. A client that sends back what it got must not fail.
 - An error has the position in the list. `Problems::add_in_list` makes one.
+- An infinite number of an old installation is `null` in the API. `null` from a client removes it.
+- A link can have any length with every database. An amount without a currency can also have the forms `.5`, `5.` and `+5`, and spaces around it. The server keeps the text as it is.
 - A value that changes writes an entry in the history for each field. A field that goes away has the value `None` there, like a field without a value.
 
 A field of the type `documentlink` has links to other documents, and each link has two ends:
 
 - A new link needs the right to change the document at the other end. A hidden document is answered like an unknown one. A link that goes away needs no right for the other document.
 - The other document gets the field if it does not have it. If the link goes away, it keeps the field, perhaps with an empty list.
-- Both documents get a new `modified_at`, an entry in the history and a mark for the index.
+- Both documents get a new `modified_at`, an entry in the history and a mark for the index. `OtherEnds` collects them, so a document that gets links from many others in a bulk action has one entry with the complete list.
 - A document has no link to itself. An old installation can have one, and it stays until somebody removes it.
 - A bulk action can give several documents the same list, and the list can have some of these documents. Such a document gets links to all the others, because each of them links to it.
 
 A change of a field can change documents:
 
 - The type cannot change while a document has a value, also a document in the trash.
+- Settings that did not change are always right, like values. An old installation can have a choice with an empty ID, and it keeps this ID.
 - A choice has an ID, and the documents have only the ID. A new label is no change of the documents, but the index has the labels.
 - If a choice goes away, its documents keep the field without a value. If the field goes away, they lose it. Both write `modified_at`, the history and a mark for the index.
 - A saved view loses the column of a deleted field, and orders by `created` if it used the field for its order. Its filters stay as they are.

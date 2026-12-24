@@ -8,6 +8,7 @@ use depaper_core::{
     Actor, BulkInput, CustomField, CustomFieldInput, CustomValue, DataType, Document,
     DocumentInput, Error, SharingInput,
 };
+use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use serde_json::{Value, json};
 
@@ -15,13 +16,13 @@ fn new(name: &str, data_type: DataType, extra_data: Value) -> CustomFieldInput {
     CustomFieldInput {
         name: Some(name.into()),
         data_type: Some(data_type),
-        extra_data: Some(extra_data.as_object().cloned()),
+        extra_data: Some(extra_data),
     }
 }
 
 fn settings(extra_data: Value) -> CustomFieldInput {
     CustomFieldInput {
-        extra_data: Some(extra_data.as_object().cloned()),
+        extra_data: Some(extra_data),
         ..Default::default()
     }
 }
@@ -235,6 +236,38 @@ on_every_system! {
             // The check does not need the type in the same request.
             let wrong_currency = settings(json!({ "default_currency": "EURO" }));
             assert_eq!(wrong(save(&test, field.id, wrong_currency).await), ["extra_data"]);
+        }
+    }
+
+    /// An old installation can have settings that break the rules. A client sends
+    /// them back with a new name.
+    async fn settings_that_did_not_change_are_right(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let field = field(&test, "Old", DataType::String).await;
+        for (data_type, extra_data) in [
+            (DataType::Monetary, json!({ "default_currency": "EURO" })),
+            (DataType::Select, json!({ "select_options": [{ "id": 1, "label": "One" }] })),
+            (DataType::Select, json!({ "select_options": [
+                { "id": "a", "label": "One" }, { "id": "a", "label": "Two" }, { "label": "Three" },
+            ] })),
+            (DataType::Select, Value::Null),
+            (DataType::String, json!(["text"])),
+        ] {
+            let stored = match &extra_data {
+                Value::Null => "NULL".into(),
+                data => format!("'{data}'"),
+            };
+            let name = data_type.name();
+            test.sql(&format!(
+                "UPDATE depaper_custom_fields SET data_type = '{name}', extra_data = {stored} \
+                 WHERE id = {field}"
+            )).await;
+            let same = save(&test, field, new("New", data_type, extra_data.clone())).await;
+            assert_eq!(same.unwrap().extra_data(), extra_data);
+            // The rules hold for everything else.
+            let other = json!({ "default_currency": "DOLLAR", "select_options": [{ "id": 2 }] });
+            let other = if data_type == DataType::String { json!("text") } else { other };
+            assert_eq!(wrong(save(&test, field, settings(other)).await), ["extra_data"]);
         }
     }
 
@@ -464,6 +497,25 @@ on_every_system! {
         assert_eq!(message(hidden).await, message(999).await);
     }
 
+    /// The time grows with the length of a list and not with its square. The
+    /// limit is generous, because the square needs minutes.
+    async fn a_long_list_is_read_in_a_short_time(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let text = field(&test, "Text", DataType::String).await;
+        let links = field(&test, "Links", DataType::DocumentLink).await;
+        let document = document(&test).await;
+        let start = std::time::Instant::now();
+        let unknown: Vec<i64> = (1_000_000..1_300_000).collect();
+        let refused = put(&test, &test.system, document, &[(links, json!(unknown))]).await;
+        // An answer names only the first problems.
+        assert_eq!(places(refused).len(), 20);
+        let mut values: Vec<_> = (0..40_000).map(|number| (text, json!(number.to_string()))).collect();
+        values.extend((0..20_000).map(|_| (links, json!([]))));
+        let left = put(&test, &test.system, document, &values).await.unwrap();
+        assert_eq!(left, json!([[text, "39999"], [links, []]]));
+        assert!(start.elapsed().as_secs() < 60, "{:?}", start.elapsed());
+    }
+
     async fn a_link_has_two_ends(test: TestDatabase) {
         let test = Test::new(test).await;
         let system = &test.system;
@@ -555,6 +607,25 @@ on_every_system! {
         assert_eq!(places(put(&test, system, one, &[(links, json!([one]))]).await).len(), 1);
     }
 
+    /// The API shows such a number as null, so a client cannot see it.
+    async fn null_removes_an_infinite_number(test: TestDatabase) {
+        let test = Test::new(test).await;
+        let infinite = match test.database.system() {
+            System::Sqlite => "9e999",
+            System::Postgres => "'Infinity'",
+            // The database has no such number.
+            System::MariaDb => return,
+        };
+        let number = field(&test, "Number", DataType::Float).await;
+        let document = document(&test).await;
+        put(&test, &test.system, document, &[(number, json!(1))]).await.unwrap();
+        test.sql(&format!("UPDATE depaper_custom_field_values SET number_value = {infinite}")).await;
+        assert_eq!(values(&test, document).await, json!([[number, null]]));
+        assert_eq!(stored(&test, document, number).await, Some((false, None)));
+        put(&test, &test.system, document, &[(number, Value::Null)]).await.unwrap();
+        assert_eq!(stored(&test, document, number).await, Some((true, None)));
+    }
+
     async fn a_link_needs_the_right_for_its_other_end(test: TestDatabase) {
         let test = Test::new(test).await;
         let rights = ["view_document", "change_document", "view_customfield"];
@@ -612,12 +683,26 @@ on_every_system! {
         assert_eq!(of(three).await, json!([[links, [one, two]]]));
         assert_eq!(of(other).await, json!([[links, []]]));
         assert_eq!(test.search_updates().await, [one, two, three, other]);
+        // A document at the other end has one entry, with all its links.
+        let entries = history(&test, three, 0).await;
+        assert_eq!(entries, [entry("create", "Links", &format!("[{one},{two}]"))]);
+        assert_eq!(history(&test, other, 1).await, [entry("update", "Links", "[]")]);
+        let of_links = |entries: Vec<(String, String, String)>| {
+            entries.into_iter().filter(|(_, field, _)| field == "Links").collect::<Vec<_>>()
+        };
+        let expected = [entry("create", "Links", &format!("[{three},{two}]"))];
+        assert_eq!(of_links(history(&test, one, 2).await), expected);
+        let expected = [entry("update", "Links", &format!("[{one},{three}]"))];
+        assert_eq!(of_links(history(&test, two, 1).await), expected);
 
         let set = |value: Value| BulkInput {
             add_custom_fields: vec![(text, Some(value))],
             ..Default::default()
         };
+        let before = (modified_at(&test, one).await, modified_at(&test, two).await);
         test.archive.change_documents(system, &[one, two], &set("new".into())).await.unwrap();
+        assert!(modified_at(&test, one).await > before.0);
+        assert!(modified_at(&test, two).await > before.1);
         assert_eq!(of(one).await, json!([[text, "new"], [links, [three, two]]]));
 
         for (input, name) in [
@@ -644,6 +729,14 @@ on_every_system! {
         let refused = test.archive.change_documents(&bert, &[one, two], &set("no".into())).await;
         assert!(matches!(refused, Err(Error::Forbidden(_))), "{refused:?}");
         assert_eq!(of(one).await[0], json!([text, "new"]));
+        // The same is true for a new link.
+        let link = BulkInput {
+            add_custom_fields: vec![(links, Some(json!([two])))],
+            ..Default::default()
+        };
+        let refused = test.archive.change_documents(&bert, &[other], &link).await;
+        assert!(matches!(refused, Err(Error::Forbidden(_))), "{refused:?}");
+        assert_eq!(of(other).await, json!([[links, []]]));
     }
 
     async fn a_choice_goes_away_while_a_document_gets_it(test: TestDatabase) {

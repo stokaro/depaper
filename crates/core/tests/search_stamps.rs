@@ -359,7 +359,7 @@ fn choices(name: &str, labels: &[(&str, &str)]) -> CustomFieldInput {
     CustomFieldInput {
         name: Some(name.into()),
         data_type: Some(DataType::Select),
-        extra_data: Some(data.as_object().cloned()),
+        extra_data: Some(data),
     }
 }
 

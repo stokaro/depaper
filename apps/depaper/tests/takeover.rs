@@ -17,7 +17,7 @@ use base64::engine::general_purpose::STANDARD;
 use common::{Installation, ptah_program, random_password};
 use depaper_database::{DatabaseSettings, System};
 use ring::pbkdf2;
-use serde_json::Value;
+use serde_json::{Value, json};
 use started::{Server, basic, exchange, get_with};
 
 fn program(old: &Installation, arguments: &[&str]) -> Command {
@@ -96,6 +96,56 @@ on_both_systems! {
         assert!(output.status.success(), "{}", log(&output));
         assert!(old.content().await == complete, "the result is another one");
         assert!(old.old_content().await == before, "the old tables have changed");
+    }
+
+    /// The reference stores a choice with an empty ID, and settings that break
+    /// other rules. A client that sends them back must not change a document.
+    async fn a_change_of_a_field_keeps_old_values(old: Installation) {
+        let password = random_password();
+        old.run_old(&format!(
+            "UPDATE auth_user SET password = '{}' WHERE id = 2;
+             UPDATE documents_customfield SET extra_data = '{{\"default_currency\": \"EURO\"}}' WHERE id = 9;
+             UPDATE documents_customfield SET extra_data = '{{\"select_options\": [
+                 {{\"label\": \"Paid\", \"id\": \"a\"}}, {{\"label\": \"Open\", \"id\": \"\"}}]}}' WHERE id = 10;
+             UPDATE documents_customfieldinstance SET value_select = '' WHERE id = 14;",
+            old_hash(&password)
+        )).await;
+        let server = serve(&old);
+        let address = server.wait_for("listening on ");
+        let admin = basic("admin", &password);
+        let value = || {
+            let (_, document) = answer(&address, "/api/documents/1/", &admin);
+            let values = document["custom_fields"].as_array().unwrap();
+            values.iter().find(|value| value["field"] == 10).unwrap()["value"].clone()
+        };
+        assert_eq!(value(), "");
+        let change = |method: &str, id: i64, change: &Value| {
+            let headers = [("Authorization", &*admin), ("Content-Type", "application/json")];
+            let line = format!("{method} /api/custom_fields/{id}/");
+            let change = change.to_string();
+            let (status, content) = exchange(&address, &line, &headers, change.as_bytes()).unwrap();
+            let content: Value = serde_json::from_slice(&content).unwrap();
+            assert_eq!(status, 200, "{content}");
+            content
+        };
+        let options = json!([
+            { "label": "New", "id": "" },
+            { "label": "Open", "id": "" },
+            { "label": "Done", "id": "a" },
+        ]);
+        let changed = change("PATCH", 10, &json!({ "extra_data": { "select_options": options } }));
+        let options = &changed["extra_data"]["select_options"];
+        assert_eq!(options[0]["id"].as_str().unwrap().len(), 16);
+        assert_eq!((&options[1]["id"], &options[2]["id"]), (&json!(""), &json!("a")));
+        assert_eq!(value(), "");
+        // The old choice can have a new name.
+        let options = json!([{ "label": "Not paid", "id": "" }]);
+        change("PATCH", 10, &json!({ "extra_data": { "select_options": options } }));
+        assert_eq!(value(), "");
+
+        let (_, mut amount) = answer(&address, "/api/custom_fields/9/", &admin);
+        amount["name"] = "Sum".into();
+        assert_eq!(change("PUT", 9, &amount), amount);
     }
 
     /// Whoever goes back to the reference signs in with the old password.

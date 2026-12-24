@@ -395,7 +395,7 @@ on_every_system! {
         let field = |name: &str, data_type, extra_data: Value| CustomFieldInput {
             name: Some(name.into()),
             data_type: Some(data_type),
-            extra_data: Some(extra_data.as_object().cloned()),
+            extra_data: Some(extra_data),
         };
         let choices = |labels: &[(&str, &str)]| {
             let options = labels.iter().map(|(id, label)| json!({ "id": id, "label": label }));

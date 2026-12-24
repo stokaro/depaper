@@ -3,10 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, LockType, Order, Query, SelectStatement,
 };
-use depaper_database::{Connection, folded, sort_key};
+use depaper_database::{Connection, System, folded, sort_key};
 use serde_json::{Map, Value};
 
-use super::custom_field::{self, Values};
+use super::custom_field::{self, Linked, OtherEnds, Values};
 use super::parts::{self, TAGS};
 use super::tags::Tags;
 use super::{Document, DocumentDetails, Text};
@@ -48,13 +48,15 @@ impl Opened<'_, Document> {
         details: DocumentDetails,
     ) -> Result<Written<Document>, Error> {
         let id = self.current().object.id;
-        repeated(|| self.try_to_change(id, input, sharing, &details)).await
+        let list = input.custom_fields.iter().flatten();
+        let linked = Linked::in_values(list.map(|(field, value)| (*field, value)));
+        repeated(|| self.try_to_change(id, (input, &linked), sharing, &details)).await
     }
 
     async fn try_to_change(
         &self,
         id: i64,
-        input: &DocumentInput,
+        input: (&DocumentInput, &Linked),
         sharing: &SharingInput,
         details: &DocumentDetails,
     ) -> Result<Written<Document>, Error> {
@@ -75,18 +77,21 @@ impl Opened<'_, Document> {
 
 /// Changes a document in the transaction of the caller, with all rules. Whoever
 /// changes several documents in one transaction must lock all of them before,
-/// in the order of their IDs.
-pub(crate) async fn change_document(
+/// in the order of their IDs. The input comes with the links in its values.
+pub(super) async fn change_document(
     change: &mut Change<'_>,
     id: i64,
     version: Option<i64>,
-    input: &DocumentInput,
+    (input, linked): (&DocumentInput, &Linked),
     sharing: &SharingInput,
 ) -> Result<(), Error> {
     let actor = change.actor;
     let list = input.custom_fields.as_deref();
     let fields = match list {
-        Some(list) => custom_field::hold(change.connection, &[id], list).await?,
+        Some(list) => {
+            let new: Vec<_> = list.iter().map(|(field, _)| *field).collect();
+            custom_field::hold(change.connection, &[id], &new, linked).await?
+        }
         None => {
             lock::<Document>(change.connection, id).await?;
             BTreeMap::new()
@@ -105,6 +110,7 @@ pub(crate) async fn change_document(
     let mut custom_fields = Values::new();
     if let Some(list) = list {
         let connection = &mut *change.connection;
+        let list = (list, linked);
         let read = custom_field::read_list(connection, actor, &old, list, &fields, &mut problems);
         custom_fields = read.await?;
     }
@@ -206,7 +212,9 @@ pub(crate) async fn change_document(
         change_tags(change, &old, |tags| tags.after(list, &unwanted)).await?;
     }
     if list.is_some() {
-        custom_field::write(change, id, &old.custom_fields, &custom_fields, &fields).await?;
+        let (old, mut ends) = (&old.custom_fields, OtherEnds::default());
+        custom_field::write(change, id, old, &custom_fields, &fields, &mut ends).await?;
+        ends.finish(change).await?;
     }
     if let Some(grants) = &sharing.grants {
         sharing::write(change.connection, "document", id, grants).await?;
@@ -347,6 +355,15 @@ pub(super) async fn write_text(
         .take();
     connection.execute(&insert).await?;
     Ok(())
+}
+
+/// A query for documents, with their IDs in its only column.
+pub(super) fn these(system: System, documents: &[i64]) -> SelectStatement {
+    Query::select()
+        .expr(Kind::Document.column("id"))
+        .from(Alias::new(Kind::Document.place().table))
+        .and_where(system.id_in_set(Kind::Document.column("id"), documents))
+        .take()
 }
 
 /// Everybody can see that these documents changed now. The query has their IDs

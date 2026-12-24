@@ -75,7 +75,7 @@ async fn a_field_has_the_form_of_the_contract() {
         (json!({ "name": "x", "data_type": 1 }), &["data_type"]),
         (
             json!({ "name": "x", "data_type": "date", "extra_data": "a" }),
-            &["extra_data"],
+            &["error"],
         ),
     ] {
         let answer = anna.send("POST", FIELDS, json.clone()).await;
@@ -114,6 +114,8 @@ async fn a_list_has_filters_and_an_order() {
         ("", &[alpha, alphabet, beta][..]),
         ("ordering=-name", &[beta, alphabet, alpha]),
         ("ordering=data_type", &[alphabet, beta, alpha]),
+        ("ordering=id", &[beta, alpha, alphabet]),
+        ("ordering=-id", &[alphabet, alpha, beta]),
         (&one, &[beta]),
         (&two, &[alpha, beta]),
         ("name__iexact=ALPHA", &[alpha]),

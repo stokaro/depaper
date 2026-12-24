@@ -7,6 +7,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query
 use depaper_database::{Connection, folded_value};
 use serde_json::{Value, json};
 
+use super::change::these;
 use super::parts::VALUES;
 use super::{CustomValue, Document, FieldValue, touch};
 use crate::custom_field::{DataType, choices};
@@ -14,7 +15,7 @@ use crate::history::{CREATE, NOTHING, UPDATE};
 use crate::label::lock_these;
 use crate::object::Change;
 use crate::{
-    Access, Action, Actor, Date, Error, Kind, Month, Problems, Right, history, now, search,
+    Access, Action, Actor, Date, Error, Kind, Month, Problems, Right, access, history, now, search,
 };
 
 const LINKS: &str = "depaper_document_links";
@@ -126,12 +127,8 @@ impl Definition {
         })
     }
 
-    /// The new linked documents in a value that nobody has checked yet.
-    pub fn linked(&self, value: &Value) -> Vec<i64> {
-        match self.data_type {
-            Some(DataType::DocumentLink) => documents(value).unwrap_or_default(),
-            _ => Vec::new(),
-        }
+    fn has_links(&self) -> bool {
+        self.data_type == Some(DataType::DocumentLink)
     }
 
     fn choice(&self, id: &str) -> Option<&str> {
@@ -158,7 +155,7 @@ impl Definition {
 }
 
 impl CustomValue {
-    /// The value in the form of the API. [`CustomField::read`] reads it again.
+    /// The value in the form of the API. [`Definition::read`] reads it again.
     pub fn json(&self) -> Value {
         match self {
             Self::Text(text) => text.as_str().into(),
@@ -257,31 +254,37 @@ fn amount(value: &Value) -> Option<String> {
     Some(text)
 }
 
-/// The number of an amount. A plain one has at most ten digits before the
-/// point, and one with a currency has always one or two behind it.
+/// The number of an amount. One with a currency has digits before the point, and
+/// one or two behind it. A plain one is a decimal number with at most ten digits
+/// before the point and two behind it, and can have spaces around it.
 fn amount_in(text: &str) -> Option<f64> {
     let has_currency = text.len() > 3 && text.bytes().take(3).all(|sign| sign.is_ascii_uppercase());
-    let number = if has_currency { &text[3..] } else { text };
-    let digits = number.strip_prefix('-').unwrap_or(number);
-    let (whole, cents) = match digits.split_once('.') {
-        Some((whole, cents)) => (whole, Some(cents)),
-        None => (digits, None),
+    let number = if has_currency {
+        &text[3..]
+    } else {
+        text.trim()
     };
-    let is_number = |part: &str| !part.is_empty() && part.bytes().all(|sign| sign.is_ascii_digit());
-    let has_right_cents = match cents {
-        Some(cents) => is_number(cents) && cents.len() <= 2,
-        None => !has_currency,
+    let digits = match has_currency {
+        true => number.strip_prefix('-'),
+        false => number.strip_prefix(['-', '+']),
     };
-    let is_short = has_currency || whole.len() <= 10;
-    (is_number(whole) && has_right_cents && is_short).then(|| number.parse().ok())?
+    let digits = digits.unwrap_or(number);
+    let (whole, cents) = digits.split_once('.').unwrap_or((digits, ""));
+    let is_right = match has_currency {
+        true => !whole.is_empty() && !cents.is_empty(),
+        false => !(whole.is_empty() && cents.is_empty()) && whole.len() <= 10,
+    };
+    let is_number = |part: &str| part.bytes().all(|sign| sign.is_ascii_digit());
+    let is_right = is_right && cents.len() <= 2 && is_number(whole) && is_number(cents);
+    is_right.then(|| number.parse().ok())?
 }
 
 /// The IDs can be texts, because forms have them as texts.
 fn documents(value: &Value) -> Option<Vec<i64>> {
-    let mut ids = Vec::new();
+    let (mut ids, mut known) = (Vec::new(), BTreeSet::new());
     for id in value.as_array()? {
         let id = id.as_i64().or_else(|| id.as_str()?.parse().ok())?;
-        if ids.contains(&id) {
+        if !known.insert(id) {
             return None;
         }
         ids.push(id);
@@ -289,23 +292,53 @@ fn documents(value: &Value) -> Option<Vec<i64>> {
     Some(ids)
 }
 
+/// The documents in the lists of a request, with the field of each list. Nobody
+/// has checked yet whether the fields have links.
+#[derive(Default)]
+pub(super) struct Linked(Vec<(i64, Vec<i64>)>);
+
+impl Linked {
+    /// Reads the lists. A client can send a very long one, so do this before
+    /// the transaction.
+    pub fn in_values<'v>(values: impl Iterator<Item = (i64, &'v Value)>) -> Self {
+        let linked = values.filter_map(|(field, value)| Some((field, documents(value)?)));
+        Self(linked.collect())
+    }
+
+    /// The documents of the fields that have links.
+    pub fn by(&self, fields: &BTreeMap<i64, Definition>) -> BTreeSet<i64> {
+        let has_links = |field| fields.get(field).is_some_and(Definition::has_links);
+        let linked = self.0.iter().filter(|(field, _)| has_links(field));
+        linked.flat_map(|(_, ids)| ids).copied().collect()
+    }
+}
+
 /// The values of a document, with their fields.
 pub(super) type Values<'a> = Vec<(&'a Definition, Option<CustomValue>)>;
 
 /// Locks everything that a change of the values of these documents needs: first
 /// the custom fields, then the documents and the ones at the other end of a
-/// link, each in the order of their IDs. `list` has the values that the
-/// documents get. The result has the fields of the list and of the documents.
+/// link, each in the order of their IDs. `new_fields` and `linked` are about the
+/// values that the documents get. The result has these fields and the ones of
+/// the documents.
+///
+/// The lock of a field keeps two changes of its links apart. The locks of the
+/// documents at the other end are for all other changes: between the check of a
+/// link and its row, nobody can take away the right for such a document, move it
+/// to the trash or delete it for good.
 pub(super) async fn hold(
     connection: &mut Connection,
     documents: &[i64],
-    list: &[(i64, Value)],
+    new_fields: &[i64],
+    linked: &Linked,
 ) -> Result<BTreeMap<i64, Definition>, Error> {
     let mut fields = BTreeMap::new();
     let (mut known, mut held) = (BTreeSet::new(), BTreeSet::new());
-    // Until the documents are locked, they can get other fields and links.
+    // Until the documents are locked, they can get other fields and links. Then
+    // the next round locks a field after documents, and two changes can wait
+    // for each other. The database stops one of them, and it runs again.
     loop {
-        let mut needed: BTreeSet<_> = list.iter().map(|(field, _)| *field).collect();
+        let mut needed: BTreeSet<_> = new_fields.iter().copied().collect();
         needed.extend(ids_of(connection, (VALUES, "field_id"), documents).await?);
         let needed: Vec<_> = needed.difference(&known).copied().collect();
         fields.extend(hold_fields(connection, &needed).await?);
@@ -313,10 +346,7 @@ pub(super) async fn hold(
 
         let mut needed: BTreeSet<_> = documents.iter().copied().collect();
         needed.extend(ids_of(connection, (LINKS, "linked_document_id"), documents).await?);
-        for (field, value) in list {
-            let field = fields.get(field);
-            needed.extend(field.map(|field| field.linked(value)).unwrap_or_default());
-        }
+        needed.extend(linked.by(&fields));
         let needed: Vec<_> = needed.difference(&held).copied().collect();
         if needed.is_empty() {
             return Ok(fields);
@@ -350,11 +380,14 @@ pub(super) async fn read_list<'a>(
     connection: &mut Connection,
     actor: &Actor,
     old: &Document,
-    list: &[(i64, Value)],
+    (list, linked): (&[(i64, Value)], &Linked),
     fields: &'a BTreeMap<i64, Definition>,
     problems: &mut Problems,
 ) -> Result<Values<'a>, Error> {
     let sees_fields = actor.may(Right::To(Action::View, Kind::CustomField));
+    // One question for all links, also the ones that the document has already.
+    let unknown = actor.unknown(connection, Kind::Document, linked.by(fields));
+    let unknown = unknown.await?;
     let mut values = Values::new();
     for (position, (id, value)) in list.iter().enumerate() {
         let current = old.custom_fields.iter().find(|field| field.field_id == *id);
@@ -366,7 +399,11 @@ pub(super) async fn read_list<'a>(
         };
         let current = current.and_then(|current| current.value.as_ref());
         let read = match current {
-            Some(current) if is_same(&current.json(), value) => Ok(Some(current.clone())),
+            // The API shows an infinite number of an old installation as null.
+            // A client that sends null wants no value.
+            Some(current) if !value.is_null() && is_same(&current.json(), value) => {
+                Ok(Some(current.clone()))
+            }
             _ => field.read(value),
         };
         let read = match read {
@@ -376,14 +413,13 @@ pub(super) async fn read_list<'a>(
                 continue;
             }
         };
-        let (known, linked) = (links_in(current), links_in(read.as_ref()));
-        if linked.contains(&old.id) && !known.contains(&old.id) {
-            let problem = "A document cannot have a link to itself.";
+        for id in new_links(current, read.as_ref()) {
+            let problem = match id == old.id {
+                true => "A document cannot have a link to itself.".into(),
+                false if unknown.contains(&id) => access::unknown(Kind::Document, id),
+                false => continue,
+            };
             problems.add_in_list(LIST, position, Problems::WHOLE, problem);
-        }
-        let missing = actor.check_references(connection, LIST, Kind::Document, known, linked);
-        for problem in missing.await? {
-            problems.add_in_list(LIST, position, Problems::WHOLE, problem.message);
         }
         values.retain(|(other, _)| other.id != *id);
         values.push((field, read));
@@ -406,6 +442,13 @@ fn links_in(value: Option<&CustomValue>) -> &[i64] {
     }
 }
 
+/// The links that a value has and the current one does not.
+fn new_links(current: Option<&CustomValue>, new: Option<&CustomValue>) -> Vec<i64> {
+    let current: BTreeSet<_> = links_in(current).iter().collect();
+    let new = links_in(new).iter().filter(|id| !current.contains(id));
+    new.copied().collect()
+}
+
 /// A link appears in both documents. So the actor must have the right to change
 /// each document that gets a new one.
 pub(super) async fn check_new_links(
@@ -416,9 +459,8 @@ pub(super) async fn check_new_links(
 ) -> Result<(), Error> {
     let mut added = Vec::new();
     for (field, value) in new {
-        let known = value_of(&old.custom_fields, field.id).flatten();
-        let linked = links_in(value.as_ref()).iter();
-        added.extend(linked.filter(|id| !links_in(known).contains(id)));
+        let current = value_of(&old.custom_fields, field.id).flatten();
+        added.extend(new_links(current, value.as_ref()));
     }
     match added.is_empty() {
         true => Ok(()),
@@ -437,15 +479,56 @@ fn value_of(values: &[FieldValue], field: i64) -> Option<Option<&CustomValue>> {
     found.map(|value| value.value.as_ref())
 }
 
+/// The documents at the other end of links that changed, with the field of the
+/// links and the action for the history. Many changed documents can link to the
+/// same one, and it gets one entry with its complete list.
+#[derive(Default)]
+pub(super) struct OtherEnds<'a>(BTreeMap<(i64, i64), (&'a Definition, &'static str)>);
+
+impl<'a> OtherEnds<'a> {
+    fn add(&mut self, document: i64, field: &'a Definition, action: &'static str) {
+        // The first action says whether the document had the field before.
+        let end = self.0.entry((document, field.id));
+        end.or_insert((field, action));
+    }
+
+    /// The document gets an entry with its new value now. This one is about
+    /// everything that happened to the field until here.
+    fn replaced(&mut self, document: i64, field: i64, action: &'static str) -> &'static str {
+        let earlier = self.0.remove(&(document, field));
+        earlier.map_or(action, |(_, action)| action)
+    }
+
+    /// Everybody can see that these documents changed. Call this after the last
+    /// [`write`].
+    pub(super) async fn finish(self, change: &mut Change<'_>) -> Result<(), Error> {
+        if self.0.is_empty() {
+            return Ok(());
+        }
+        let documents: BTreeSet<_> = self.0.keys().map(|(document, _)| *document).collect();
+        let documents: Vec<_> = documents.into_iter().collect();
+        let documents = these(change.connection.system(), &documents);
+        touch(change.connection, documents.clone()).await?;
+        search::update_later(change.connection, documents).await?;
+        for ((document, _), (field, action)) in self.0 {
+            let list = links(change.connection, document, field.id).await?;
+            let list = CustomValue::Documents(list);
+            record(change, document, action, field, Some(&list)).await?;
+        }
+        Ok(())
+    }
+}
+
 /// Gives a document its new values in place of the old ones, with the other ends
 /// of all links. The caller has locked the documents, see [`hold`]. `fields` has
 /// at least the fields that the document loses.
-pub(super) async fn write(
+pub(super) async fn write<'a>(
     change: &mut Change<'_>,
     document: i64,
     old: &[FieldValue],
-    new: &Values<'_>,
-    fields: &BTreeMap<i64, Definition>,
+    new: &Values<'a>,
+    fields: &'a BTreeMap<i64, Definition>,
+    ends: &mut OtherEnds<'a>,
 ) -> Result<(), Error> {
     let lost = old
         .iter()
@@ -454,12 +537,22 @@ pub(super) async fn write(
         let Some(field) = fields.get(field_id) else {
             continue;
         };
-        write_links(change, field, document, links_in(value.as_ref()), &[]).await?;
+        let connection = &mut *change.connection;
+        write_links(
+            connection,
+            field,
+            document,
+            links_in(value.as_ref()),
+            &[],
+            ends,
+        )
+        .await?;
         let delete = Query::delete()
             .from_table(Alias::new(VALUES))
             .and_where(of_document(document, *field_id))
             .take();
-        change.connection.execute(&delete).await?;
+        connection.execute(&delete).await?;
+        ends.replaced(document, field.id, UPDATE);
         record(change, document, UPDATE, field, None).await?;
     }
     for (position, (field, value)) in new.iter().enumerate() {
@@ -483,8 +576,9 @@ pub(super) async fn write(
                 CREATE
             }
         };
-        let current = links_in(current.flatten());
-        write_links(change, field, document, current, links_in(value)).await?;
+        let (connection, current) = (&mut *change.connection, links_in(current.flatten()));
+        write_links(connection, field, document, current, links_in(value), ends).await?;
+        let action = ends.replaced(document, field.id, action);
         record(change, document, action, field, value).await?;
     }
     Ok(())
@@ -556,12 +650,13 @@ async fn add_row(
 /// Replaces the links of a document in one field, and changes the documents at
 /// the other end. An old installation can have a link of a document to itself,
 /// which is both ends at once.
-async fn write_links(
-    change: &mut Change<'_>,
-    field: &Definition,
+async fn write_links<'a>(
+    connection: &mut Connection,
+    field: &'a Definition,
     document: i64,
     old: &[i64],
     new: &[i64],
+    ends: &mut OtherEnds<'a>,
 ) -> Result<(), Error> {
     if old == new {
         return Ok(());
@@ -570,15 +665,20 @@ async fn write_links(
         .from_table(Alias::new(LINKS))
         .and_where(of_document(document, field.id))
         .take();
-    change.connection.execute(&delete).await?;
+    connection.execute(&delete).await?;
     for (position, other) in (0..).zip(new) {
-        add_link(change.connection, field.id, document, *other, position).await?;
+        add_link(connection, field.id, document, *other, position).await?;
     }
-    for other in old.iter().filter(|other| !new.contains(other)) {
-        remove_other_end(change, field, *other, document).await?;
+    let [before, after] = [old, new].map(|ids| ids.iter().copied().collect::<BTreeSet<_>>());
+    for other in before.difference(&after) {
+        if remove_other_end(connection, field.id, *other, document).await? {
+            ends.add(*other, field, UPDATE);
+        }
     }
-    for other in new.iter().filter(|other| !old.contains(other)) {
-        add_other_end(change, field, *other, document).await?;
+    for other in after.difference(&before) {
+        if let Some(action) = add_other_end(connection, field, *other, document).await? {
+            ends.add(*other, field, action);
+        }
     }
     Ok(())
 }
@@ -604,34 +704,46 @@ async fn add_link(
     Ok(())
 }
 
-/// The links of a document in one field, with their positions.
-async fn links(
-    connection: &mut Connection,
-    document: i64,
-    field: i64,
-) -> Result<Vec<(i64, i32)>, Error> {
+/// The links of a document in one field, in their order.
+async fn links(connection: &mut Connection, document: i64, field: i64) -> Result<Vec<i64>, Error> {
     let links = Query::select()
-        .columns(["linked_document_id", "position"].map(Alias::new))
+        .column(Alias::new("linked_document_id"))
         .from(Alias::new(LINKS))
         .and_where(of_document(document, field))
         .order_by(Alias::new("position"), Order::Asc)
         .take();
-    Ok(connection.fetch_all(&links).await?)
+    let links: Vec<(i64,)> = connection.fetch_all(&links).await?;
+    Ok(links.into_iter().map(|(id,)| id).collect())
 }
 
 /// The document gets the field if it does not have it, and its list keeps the
-/// links that it has.
+/// links that it has. Without a change, there is no action for the history. The
+/// list can be long, so this does not read it.
 async fn add_other_end(
-    change: &mut Change<'_>,
+    connection: &mut Connection,
     field: &Definition,
     document: i64,
     linked: i64,
-) -> Result<(), Error> {
-    let connection = &mut *change.connection;
-    let list = links(connection, document, field.id).await?;
-    if list.iter().any(|(other, _)| *other == linked) {
-        return Ok(());
+) -> Result<Option<&'static str>, Error> {
+    let position = || Alias::new("position");
+    let of_list = Query::select()
+        .column(position())
+        .from(Alias::new(LINKS))
+        .and_where(of_document(document, field.id))
+        .take();
+    let link = of_list
+        .clone()
+        .and_where(Expr::col(Alias::new("linked_document_id")).eq(linked))
+        .take();
+    if connection.fetch_optional::<(i32,)>(&link).await?.is_some() {
+        return Ok(None);
     }
+    let last = of_list
+        .clone()
+        .order_by(position(), Order::Desc)
+        .limit(1)
+        .take();
+    let last: Option<(i32,)> = connection.fetch_optional(&last).await?;
     let row = Query::select()
         .column(Alias::new("is_empty"))
         .from(Alias::new(VALUES))
@@ -653,42 +765,26 @@ async fn add_other_end(
             CREATE
         }
     };
-    let position = list.last().map_or(0, |(_, position)| position + 1);
+    let position = last.map_or(0, |(position,)| position + 1);
     add_link(connection, field.id, document, linked, position).await?;
-    other_end_changed(change, field, document, action).await
+    Ok(Some(action))
 }
 
-/// The document keeps the field, perhaps with an empty list.
+/// The document keeps the field, perhaps with an empty list. The result says
+/// whether the link was there: an old installation can have a link with one end
+/// only.
 async fn remove_other_end(
-    change: &mut Change<'_>,
-    field: &Definition,
+    connection: &mut Connection,
+    field: i64,
     document: i64,
     linked: i64,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let delete = Query::delete()
         .from_table(Alias::new(LINKS))
-        .and_where(of_document(document, field.id))
+        .and_where(of_document(document, field))
         .and_where(Expr::col(Alias::new("linked_document_id")).eq(linked))
         .take();
-    // An old installation can have a link with one end only.
-    match change.connection.execute(&delete).await? {
-        0 => Ok(()),
-        _ => other_end_changed(change, field, document, UPDATE).await,
-    }
-}
-
-async fn other_end_changed(
-    change: &mut Change<'_>,
-    field: &Definition,
-    document: i64,
-    action: &'static str,
-) -> Result<(), Error> {
-    let list = links(change.connection, document, field.id).await?;
-    let list = CustomValue::Documents(list.into_iter().map(|(id, _)| id).collect());
-    let this = Query::select().expr(Expr::val(document)).take();
-    touch(change.connection, this.clone()).await?;
-    search::update_later(change.connection, this).await?;
-    record(change, document, action, field, Some(&list)).await
+    Ok(connection.execute(&delete).await? > 0)
 }
 
 async fn record(
@@ -754,6 +850,10 @@ mod tests {
             ("monetary", json!(7), json!("7")),
             ("monetary", json!("EUR11.10"), json!("EUR11.10")),
             ("monetary", json!("USD-12.5"), json!("USD-12.5")),
+            ("monetary", json!(".5"), json!(".5")),
+            ("monetary", json!("5."), json!("5.")),
+            ("monetary", json!("+5"), json!("+5")),
+            ("monetary", json!(" -5.25 "), json!(" -5.25 ")),
             (
                 "monetary",
                 json!("EUR123456789012.10"),
@@ -772,6 +872,23 @@ mod tests {
             );
             assert_eq!(read(data_type, Value::Null), Ok(None));
         }
+    }
+
+    /// A search and an order use the number of an amount.
+    #[test]
+    fn an_amount_has_a_number() {
+        for (text, number) in [
+            ("EUR11.10", 11.1),
+            ("USD-12.5", -12.5),
+            (".5", 0.5),
+            ("5.", 5.0),
+            ("+5", 5.0),
+            (" -5.25 ", -5.25),
+        ] {
+            let found = amount_in(text).map(|found| found.total_cmp(&number));
+            assert_eq!(found, Some(std::cmp::Ordering::Equal), "{text}");
+        }
+        assert_eq!(amount_in(""), None);
     }
 
     #[test]
@@ -808,6 +925,16 @@ mod tests {
             ("monetary", json!("12345678901")),
             ("monetary", json!("11.105")),
             ("monetary", json!("EUR")),
+            ("monetary", json!("EUR.5")),
+            ("monetary", json!("EUR5.")),
+            ("monetary", json!("EUR+5.00")),
+            ("monetary", json!(" EUR5.00")),
+            ("monetary", json!(" ")),
+            ("monetary", json!(".")),
+            ("monetary", json!("+")),
+            ("monetary", json!("+-5")),
+            ("monetary", json!("1e2")),
+            ("monetary", json!("5 0")),
             ("monetary", json!(true)),
             ("select", json!("open")),
             ("select", json!("")),

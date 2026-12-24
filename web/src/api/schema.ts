@@ -1643,7 +1643,7 @@ export interface operations {
                 page?: string;
                 /** @description Objects on one page, 25 without it */
                 page_size?: number;
-                /** @description One or more of name, data_type, document_count, with commas. A minus in front reverses the order. */
+                /** @description One or more of id, name, data_type, document_count, with commas. A minus in front reverses the order. */
                 ordering?: string;
                 /** @description One ID */
                 id?: number;

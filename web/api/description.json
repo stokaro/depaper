@@ -3393,7 +3393,7 @@
             }
           },
           {
-            "description": "One or more of name, data_type, document_count, with commas. A minus in front reverses the order.",
+            "description": "One or more of id, name, data_type, document_count, with commas. A minus in front reverses the order.",
             "in": "query",
             "name": "ordering",
             "schema": {

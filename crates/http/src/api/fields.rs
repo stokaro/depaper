@@ -417,6 +417,17 @@ impl Field<'_, '_> {
         })
     }
 
+    /// Like [`Self::any_object`], but the caller refuses everything else. An old
+    /// installation can have another value, and a client may send it back.
+    pub fn object_or_any(self) -> Option<Value> {
+        let from_form = self.is_in_form();
+        self.read(Kind::AnyObject, |value| {
+            let text = value.as_str().filter(|_| from_form);
+            let from_text = text.and_then(|text| serde_json::from_str(text).ok());
+            Ok(from_text.unwrap_or_else(|| value.clone()))
+        })
+    }
+
     /// A list of objects with fields of their own.
     pub fn objects<T>(self, read: impl Fn(&mut Fields<'_>) -> T) -> Option<Vec<T>> {
         let (is_form, zone) = (self.is_in_form(), self.fields.zone);
