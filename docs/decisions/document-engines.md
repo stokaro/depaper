@@ -221,7 +221,7 @@ A fax can lose lines on the telephone network. A line that cannot be read looks 
 | Smaller black and white images | jbig2enc | **dropped** for now, replaced by CCITT group 4 from the crate `fax`. jbig2enc is under Apache-2.0 and can be added later. |
 | Image to PDF without OCR | img2pdf | **replaced** by own code |
 | PDF objects and metadata | pikepdf | **replaced** by own code |
-| HEIC pictures | pillow-heif with libheif | **replaced** by the crate `heif-oxide`, linked. It is written in Rust and contains no libheif. |
+| HEIC pictures | pillow-heif with libheif | **replaced** by the crate `craft-heif` of ArtCraft with the decoder `heic-rs`, linked. Both are written in Rust and contain no libheif. See [office-files.md](office-files.md#heic-pictures) for the reasons. |
 | Barcodes in a zone | ZXing-C++ | **started**, as its program `ZXingReader`. Not tried here, it belongs to #193. |
 | File type | libmagic | **started**, as the program `file` |
 | Font for text thumbnails | Liberation fonts | **built in** (#46): the letters of Liberation Serif, drawn by the crate `ab_glyph`. Chinese, Japanese and Korean signs come from the files of Droid Sans Fallback. The files of the font are also there for PDFs without their fonts. |
@@ -468,7 +468,8 @@ This is a technical summary and not legal advice.
 | `pdfium-render` | 0.9.8 | MIT or Apache-2.0 | linked. It needs `libloading` under the ISC license. |
 | `fax`, `tiff`, `ruzstd` | 0.3.0, 0.11.3, 0.9.1 | MIT | linked |
 | `lzma-rust2` | 0.27.0 | Apache-2.0 | linked |
-| `image`, `heif-oxide`, `read-fonts`, `weezl` | 0.25.10, 0.4.0, 0.47.0, 0.1.12 | MIT or Apache-2.0 | linked |
+| `image`, `read-fonts`, `weezl` | 0.25.10, 0.47.0, 0.1.12 | MIT or Apache-2.0 | linked |
+| `craft-heif`, `heic-rs` | commit c09cc994 of craft-libs, 0.1.4 | MIT or Apache-2.0 | linked, read HEIC pictures |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
 | `ab_glyph` | 0.2.33 | Apache-2.0 | linked, draws the thumbnails of texts |

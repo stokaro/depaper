@@ -48,6 +48,12 @@ sips -s format tiff -m "/System/Library/ColorSync/Profiles/sRGB Profile.icc" pag
 sips -s format heic -s formatOptions 50 page.tiff --out page.heic
 ```
 
+`files/photo-profile.heic` was made in the same way from `photo-profile.jpg`, with its color profile:
+
+```sh
+sips -s format heic -s formatOptions 50 photo-profile.jpg --out photo-profile.heic
+```
+
 `files/recognition/` has a page in Arabic, Hebrew, simplified Chinese and Japanese for text recognition, with 200 dpi. The `.words` files have the same form as those of the producers, with boxes around the ink. In Chinese and Japanese each line is one word, because these scripts have no spaces. All four were drawn with cairo 1.18.4, Pango 1.56.3 and Pillow 11.1.0 on Debian 13:
 
 ```sh

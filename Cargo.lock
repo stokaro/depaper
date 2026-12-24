@@ -1383,6 +1383,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-heif"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
+dependencies = [
+ "heic-rs",
+ "rayon",
+]
+
+[[package]]
 name = "craft-host"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
@@ -2552,12 +2561,12 @@ version = "0.0.0"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
+ "craft-heif",
  "depaper-office",
  "depaper-test-documents",
  "fax 0.3.0",
  "flate2",
  "fontdb",
- "heif-oxide",
  "image",
  "lzma-rust2",
  "pdfium-render",
@@ -3749,13 +3758,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
-name = "heif-oxide"
-version = "0.4.0"
+name = "heic-rs"
+version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4bd5f2f96e07f6e57be8775d10dd335c5edbd0691ab4f460c3d06c5294ef90e"
+checksum = "8883c3bfa6b4ff19a40e52a6dc051c5612cbe21bf408fc6d4875e8dfd777cb66"
 dependencies = [
- "rust_h265",
- "thiserror 2.0.21",
+ "rayon",
 ]
 
 [[package]]
@@ -5846,12 +5854,6 @@ dependencies = [
  "libc",
  "windows-sys 0.61.2",
 ]
-
-[[package]]
-name = "rust_h265"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "136c8cbd70fc2e95b3d40a089a06f8af6a5d913aae29954ef26faf78369773f6"
 
 [[package]]
 name = "rustc-hash"

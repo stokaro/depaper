@@ -115,11 +115,11 @@ fn compression(method: CompressionMethod) -> String {
 }
 
 #[cfg(feature = "heic")]
-fn heic_error(error: heif_oxide::HeifError) -> Error {
-    use heif_oxide::HeifError::{Unsupported, UnsupportedCodec};
+fn heic_error(error: craft_heif::Error) -> Error {
+    use craft_heif::Error::{Limit, Malformed, Unsupported};
     match error {
-        Unsupported(_) | UnsupportedCodec(_) => not_supported(error),
-        error => unreadable(error),
+        Unsupported(reason) => not_supported(reason),
+        Limit(reason) | Malformed(reason) => unreadable(reason),
     }
 }
 
@@ -250,29 +250,27 @@ impl PictureFile {
 
     #[cfg(feature = "heic")]
     fn heic(&self, rules: &Rules) -> Result<Frame> {
-        use heif_oxide::Pixels as Heic;
-        let head = heif_oxide::read_metadata(&self.data).map_err(heic_error)?;
+        let head = craft_heif::probe(&self.data).map_err(heic_error)?;
         let notes = rules.check(head.width, head.height)?;
-        // The size was checked with the limit of the settings.
-        let mut limits = heif_oxide::Limits::default();
-        limits.max_pixels = usize::MAX;
-        let image = heif_oxide::decode_bytes_with(&self.data, &limits).map_err(heic_error)?;
-        let (width, height) = (image.width, image.height);
-        let narrow = |values: Vec<u16>| values.iter().map(|value| (value >> 8) as u8).collect();
-        let image = match image.pixels {
-            Heic::Rgb8(pixels) => RgbImage::from_raw(width, height, pixels).map(Into::into),
-            Heic::Rgb16(pixels) => {
-                RgbImage::from_raw(width, height, narrow(pixels)).map(Into::into)
-            }
-            Heic::Rgba8(pixels) => {
-                image::RgbaImage::from_raw(width, height, pixels).map(Into::into)
-            }
-            Heic::Rgba16(pixels) => {
-                image::RgbaImage::from_raw(width, height, narrow(pixels)).map(Into::into)
-            }
+        let options = craft_heif::Options {
+            // The size was checked with the limit of the settings.
+            max_pixels: u64::MAX,
+            ..craft_heif::Options::default()
         };
-        let image = image.ok_or_else(|| unreadable("it is not complete"))?;
-        Ok(frame(image, None, rules, notes))
+        let image = craft_heif::decode(&self.data, &options).map_err(heic_error)?;
+        let (width, height) = (image.width, image.height);
+        // This takes the data, because a large picture is there only once then.
+        let pixels = image.data.into_iter();
+        let pixels = pixels.map(|value| (value >> 8) as u8).collect();
+        let picture = match image.has_alpha {
+            false => RgbImage::from_raw(width, height, pixels).map(Into::into),
+            true => image::RgbaImage::from_raw(width, height, pixels).map(Into::into),
+        };
+        let picture = picture.ok_or_else(|| unreadable("it is not complete"))?;
+        let mut frame = frame(picture, None, rules, notes);
+        let channels = head_channels(&frame);
+        frame.profile = profile::needed(image.icc, channels, &mut frame.notes);
+        Ok(frame)
     }
 
     #[cfg(not(feature = "heic"))]
