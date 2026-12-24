@@ -10,6 +10,7 @@ mod error;
 mod files;
 mod old;
 mod portion;
+mod versions;
 
 use std::path::PathBuf;
 

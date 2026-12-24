@@ -2,6 +2,10 @@ use std::path::PathBuf;
 
 use depaper_database::counted;
 
+use crate::versions::ACCEPTED;
+
+const STEPS: &str = "All steps: https://github.com/stokaro/depaper/blob/main/docs/migration.md";
+
 /// Why a start stops, or why a command does nothing. Each text says what the
 /// user can do. No text contains a value from the old database.
 #[derive(Debug, thiserror::Error)]
@@ -20,21 +24,34 @@ pub enum Error {
     },
 
     #[error(
-        "{place} is older than paperless-ngx v3.6.3: its last change is \
-         \"{found}\", from {version}. Depaper has changed nothing. Start paperless-ngx v3.6.3 \
-         once with this database, so that it brings the database up to date, and then start \
-         Depaper again"
+        "{place} is from {version}: its last change is \"{found}\". Depaper can take over \
+         databases of {ACCEPTED}, and it has changed nothing. Start paperless-ngx v2.20.15 once \
+         with this database if it is from an older version, then paperless-ngx v3.6.3 once, and \
+         then Depaper again. {STEPS}"
     )]
-    OldVersion {
+    Version2 {
         place: String,
         found: String,
         version: &'static str,
     },
 
     #[error(
-        "{place} is newer than paperless-ngx v3.6.3: Depaper does not know its \
-         change \"{found}\". Depaper has changed nothing. Use a version of Depaper that knows \
-         this database, or a backup from paperless-ngx v3.6.3"
+        "{place} is from {version}: its last change is \"{found}\". Depaper can take over \
+         databases of {ACCEPTED}, and it has changed nothing. Start paperless-ngx v3.6.3 once \
+         with this database, so that it brings the database up to date, and then start Depaper \
+         again. {STEPS}"
+    )]
+    EarlierVersion3 {
+        place: String,
+        found: String,
+        version: &'static str,
+    },
+
+    #[error(
+        "{place} is from a version of paperless-ngx that this version of Depaper does not know: \
+         it has the change \"{found}\". Depaper can take over databases of {ACCEPTED}, and it has \
+         changed nothing. Continue with your version of paperless-ngx until a new version of \
+         Depaper knows it, or restore the backup from before the update. {STEPS}"
     )]
     NewVersion { place: String, found: String },
 

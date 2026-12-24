@@ -175,17 +175,32 @@ on_both_systems! {
             "DELETE FROM django_migrations; INSERT INTO django_migrations VALUES {}",
             rows.join(", ")
         )).await;
-        refused(&old, &["version 2", "1075_workflowaction_order", "Start paperless-ngx v3.6.3"]).await;
+        refused(&old, &[
+            "is from paperless-ngx v2.20.15",
+            "1075_workflowaction_order",
+            "v3.6.0 to v3.6.3",
+            "then paperless-ngx v3.6.3 once",
+            "docs/migration.md",
+        ]).await;
+        old.run_old("DELETE FROM django_migrations WHERE name = '1075_workflowaction_order'").await;
+        refused(&old, &["before v2.20.15", "\"1074_", "Start paperless-ngx v2.20.15 once"]).await;
     }
 
     async fn an_earlier_version_3_is_refused(old: Installation) {
         old.run_old("DELETE FROM django_migrations WHERE app = 'documents' AND name LIKE '003%'").await;
-        refused(&old, &["0029_", "before v3.6.3", "Start paperless-ngx v3.6.3"]).await;
+        refused(&old, &["0029_", "between v3.0 and v3.6", "Start paperless-ngx v3.6.3 once"]).await;
+        old.run_old("DELETE FROM django_migrations WHERE app = 'documents' AND name > '0026' AND name < '1'").await;
+        refused(&old, &["is from paperless-ngx v3.1:", "0025_"]).await;
     }
 
     async fn a_later_version_is_refused(old: Installation) {
         old.run_old("INSERT INTO django_migrations VALUES (900, 'paperless_mail', '0005_new', '2027-01-01 00:00:00')").await;
-        refused(&old, &["newer", "paperless_mail.0005_new"]).await;
+        refused(&old, &["does not know", "paperless_mail.0005_new", "restore the backup"]).await;
+        old.run_old("UPDATE django_migrations SET app = 'new_part', name = '0001_initial' WHERE id = 900").await;
+        refused(&old, &["new_part.0001_initial"]).await;
+        // Old installations have parts that later versions do not use anymore.
+        old.run_old("UPDATE django_migrations SET app = 'django_celery_results', id = -1 WHERE id = 900").await;
+        old.start().await.unwrap().close().await;
     }
 
     async fn an_incomplete_database_is_refused(old: Installation) {
@@ -334,7 +349,11 @@ on_both_systems! {
 /// The start fails with these texts, and nothing has changed.
 async fn refused(old: &Installation, texts: &[&str]) {
     let before = old.old_content().await;
+    // On a server there is no such file.
+    let file = old.places.data_directory.join("db.sqlite3");
+    let bytes = fs::read(&file).ok();
     old.start_fails(texts).await;
+    assert!(fs::read(&file).ok() == bytes, "the old file has changed");
     assert!(old.old_content().await == before);
     assert_eq!(old.content().await, [""; 0]);
     let file = old.places.data_directory.join("depaper.sqlite3");
