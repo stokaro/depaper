@@ -48,7 +48,9 @@ export function compareTags(
       const way = before.includes(id) ? 'stayed' : 'added';
       // Only what the user wanted is a reason, and not another tag that the server has kept.
       const others = shown.filter((other) => after.includes(other) && isBelow(other, id, tags));
-      const isHidden = way === 'stayed' && !others.length && after.some((other) => !tags.has(other));
+      // A tag that became private itself can stay for this reason alone.
+      const isHidden =
+        way === 'stayed' && tags.has(id) && !others.length && after.some((other) => !tags.has(other));
       add({ way, reason: others.length ? 'below' : isHidden ? 'hidden' : undefined, tags: [id], others });
       continue;
     }

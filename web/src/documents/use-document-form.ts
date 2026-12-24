@@ -39,6 +39,7 @@ import {
   refresh,
   refreshAfter,
   shown,
+  stillUnanswered,
   Unanswered,
 } from './draft.ts';
 import type { Names } from './names.ts';
@@ -230,7 +231,9 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       let all = entries;
       for (let tries = 1; ; tries += 1) {
         // Somebody else may have saved a moment ago. If it is the same field, the user decides first.
-        const now = await newestState();
+        const now = await newestState().catch((error) => {
+          throw stillUnanswered(error, lost);
+        });
         all = refreshAfter(all, fieldsOf(now), lost);
         // The page goes the same step. It shows another value at its field, and its merged lists are the ones
         // that are sent now.
@@ -333,6 +336,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   const stop = error instanceof Stop ? error.reason : undefined;
   const isUnanswered = error instanceof Unanswered;
   const canSave = isChanged(possible) || open.length > 0;
+  const hasSentNothing = deleted.length > 0 && Object.keys(save.data?.sent ?? {}).length === 0;
   return {
     values: shown(draft),
     stored: draft.stored,
@@ -354,8 +358,11 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     deleted,
     canSave,
     isSaving: save.isPending,
-    /** After a save without an answer, the page can find out later that the server has everything. */
-    isSaved: (save.isSuccess || (isUnanswered && !lost)) && !canSave,
+    /**
+     * After a save without an answer, the page can find out later that the server has everything. If there are
+     * only entries that nobody can save, the save has sent nothing.
+     */
+    isSaved: ((save.isSuccess && !hasSentNothing) || (isUnanswered && !lost)) && !canSave,
     /** The server did not answer to the last save, and it does not have the changes until now. */
     isUnanswered: isUnanswered && !!lost,
     /** The last save has not sent everything, or nobody knows. The page says why. */
@@ -388,7 +395,8 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     forget,
     isHere,
     save: (then?: AfterSave) => {
-      if (!canSave || save.isPending) return;
+      // After a save without an answer, a try without entries finds out what the server has.
+      if (!(canSave || lost) || save.isPending) return;
       setSought(undefined);
       save.mutate({ entries: draft, open, lost, ...(then && { then }) });
     },

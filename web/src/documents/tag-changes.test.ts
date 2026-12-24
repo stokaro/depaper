@@ -69,6 +69,10 @@ describe('the tags after a save', () => {
       { way: 'added', reason: undefined, tags: [house], others: [] },
       { way: 'removed', reason: undefined, tags: [inbox, car], others: [] },
     ]);
+    // The user has removed a tag that became private in the meantime.
+    expect(compare([hidden, car], [car], [hidden, car])).toEqual([
+      { way: 'stayed', reason: undefined, tags: [hidden], others: [] },
+    ]);
     // A private tag explains only why something stays.
     expect(compare([hidden], [hidden], [hidden, house])).toEqual([
       { way: 'added', reason: undefined, tags: [house], others: [] },

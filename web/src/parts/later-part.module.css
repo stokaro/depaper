@@ -1,0 +1,4 @@
+/* The place right before a part. It takes no room, also in a grid. */
+.start {
+  position: absolute;
+}

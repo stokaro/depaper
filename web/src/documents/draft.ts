@@ -1,3 +1,5 @@
+import { RequestError } from '../api/failure.ts';
+
 /**
  * The state of a form over a stored object. It keeps only the fields that
  * differ from the stored object, so a request changes nothing else.
@@ -139,6 +141,10 @@ export class Unanswered<Fields extends object> extends Error {
     this.sent = sent;
   }
 }
+
+/** The error of the next try. If the server is still away, nobody knows more than before. */
+export const stillUnanswered = <Fields extends object>(error: unknown, lost: Draft<Fields> | undefined) =>
+  lost && error instanceof RequestError && error.kind === 'away' ? new Unanswered(lost) : error;
 
 /** Whether the server has all changes of a request to which no answer came. */
 export const hasArrived = <Fields extends object>(sent: Draft<Fields>, answer: Fields): boolean =>

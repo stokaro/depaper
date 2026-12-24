@@ -21,6 +21,7 @@ import {
   refresh,
   refreshAfter,
   shown,
+  stillUnanswered,
   Unanswered,
 } from './draft.ts';
 import type { DocumentFormState } from './use-document-form.ts';
@@ -93,7 +94,9 @@ export function AccessDialog({
     mutationFn: async ({ draft, lost }: Saving) => {
       let latest = draft;
       for (let tries = 1; ; tries += 1) {
-        const now = await readAccess(id);
+        const now = await readAccess(id).catch((error) => {
+          throw stillUnanswered(error, lost);
+        });
         latest = refreshAfter(latest, readSharing(now), lost);
         const { edits } = latest;
         // The dialog goes the same step, so that it shows what is sent now.

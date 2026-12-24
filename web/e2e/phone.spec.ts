@@ -138,3 +138,22 @@ test('a document is shared with taps', async ({ page, request }) => {
   const { permissions } = await (await request.get(`api/documents/${id}/?full_perms=true`)).json();
   expect(permissions.view.users).toEqual([2]);
 });
+
+test.describe('a field whose script did not load', () => {
+  test.use({ expectedMessages: [/404|Failed to load|Load failed|dynamically imported/] });
+
+  test('comes with a tap, and does not open the keyboard', async ({ page, request }) => {
+    const id = ownDocument(269);
+    const custom_fields = [{ field: 9, value: [] }];
+    expect((await request.patch(`api/documents/${id}/`, { data: { custom_fields } })).ok()).toBe(true);
+    await page.route('**/document-links-field*.js', (route) => route.fulfill({ status: 404 }));
+    await page.goto(`documents/${id}/details`);
+    const message = page.getByRole('alert').filter({ hasText: 'did not load' });
+    await expect(message).toBeVisible();
+    await page.unroute('**/document-links-field*.js');
+    await message.getByRole('button', { name: 'Try again' }).tap();
+    const links = page.getByRole('combobox', { name: 'Belongs to' });
+    await expect(links).toBeVisible();
+    await expect(links).not.toBeFocused();
+  });
+});

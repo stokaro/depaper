@@ -320,6 +320,11 @@ function SaveFailure({ form, fields, section }: MessageProps) {
   const { error, isUnanswered, conflicts, open, stop, reasons, save, seek } = form;
   const [first] = conflicts;
   const [firstOpen] = open;
+  // The message goes away with its button, so the focus goes to the button for the same thing that stays.
+  const again = () => {
+    document.querySelector<HTMLElement>(`button[type="submit"][form="${formId}"]`)?.focus();
+    save();
+  };
   if (stop === 'open' && firstOpen) {
     return (
       <Message
@@ -344,7 +349,7 @@ function SaveFailure({ form, fields, section }: MessageProps) {
   }
   if (isUnanswered) {
     return (
-      <Message kind="alarm" actions={<ActionButton onPress={() => save()}>{text('try-again')}</ActionButton>}>
+      <Message kind="alarm" actions={<ActionButton onPress={again}>{text('try-again')}</ActionButton>}>
         {text('save-unanswered')}
       </Message>
     );
@@ -356,7 +361,7 @@ function SaveFailure({ form, fields, section }: MessageProps) {
     return <Message kind="alarm">{text('reasons-at-fields', { fields: listed(names) })}</Message>;
   }
   return (
-    <Failure error={error} {...(!names.length && { onRetry: () => save() })}>
+    <Failure error={error} {...(!names.length && { onRetry: again })}>
       <p>{text('entries-kept')}</p>
     </Failure>
   );

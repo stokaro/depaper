@@ -267,8 +267,19 @@ test.describe('custom fields', () => {
     const mark = `${test.info().project.name} ${Math.random()}`;
     // All tests share the list of fields. These names come last in it, so the first ones are the same for everybody.
     const [before, added] = [await create(`Zz before ${mark}`), await create(`Zz added ${mark}`)];
+    const only = await create(`Zz only ${mark}`);
     await change(request, id, { custom_fields: [{ field: before.id, value: 'old' }] });
     const changes = await open(page, id);
+    // Without anything else, nothing is saved, and the page does not say so.
+    await add(page, only.name);
+    await field(page, only.name).fill('Nobody can save this');
+    expect((await request.delete(`api/custom_fields/${only.id}/`)).ok()).toBe(true);
+    await save(page).click();
+    await expect(page.getByText(/^The custom field .* was deleted/)).toBeVisible();
+    await expect(save(page)).toBeDisabled();
+    await expect(saved(page)).toHaveCount(0);
+    await removeField(page, only.name).click();
+
     await add(page, added.name);
     await field(page, added.name).fill('Do not lose this');
     await field(page, before.name).fill('Do not lose that');
@@ -572,9 +583,16 @@ test.describe('a script that does not load', () => {
     await expect(calendar.getByRole('grid')).toBeVisible();
     await page.keyboard.press('Escape');
 
+    // With the keyboard, the focus stays at the button until the part is there, and then goes into it.
+    const again = broken.getByRole('button', { name: 'Try again' });
+    const missing = page.waitForEvent('requestfailed', (one) => one.url().includes('document-links-field'));
+    await again.press('Enter');
+    await missing;
+    await expect(broken).toContainText('did not load');
+    await expect(again).toBeFocused();
     await page.unroute('**/document-links-field*.js');
-    await broken.getByRole('button', { name: 'Try again' }).click();
-    await expect(section(page).getByRole('combobox', { name: 'Belongs to' })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(section(page).getByRole('combobox', { name: 'Belongs to' })).toBeFocused();
     await expect(field(page, 'Contract number')).toHaveValue('K-1');
     await saves(page);
     expect(await valuesOf(request, id)).toEqual({ 1: 'K-1', 9: null });
@@ -587,8 +605,9 @@ test.describe('a script that does not load', () => {
     const preview = page.getByRole('region', { name: 'Preview' });
     await expect(preview.getByRole('alert')).toContainText('did not load');
     await page.unroute('**/pdf-viewer*.js');
-    await preview.getByRole('button', { name: 'Try again' }).click();
+    await preview.getByRole('button', { name: 'Try again' }).press('Enter');
     await expect(preview.getByRole('region', { name: /^Page/ }).first()).toBeVisible();
+    await expect.poll(() => preview.evaluate((one) => one.contains(document.activeElement))).toBe(true);
     await expect(title(page)).toHaveValue('Do not lose this');
   });
 });
@@ -632,10 +651,43 @@ test.describe('a save without an answer', () => {
     await expect(saved(page)).toHaveCount(0);
     await expect(title(page)).toHaveValue('On its way');
     await page.unroute(requestsOf(id));
-    await unanswered(page).getByRole('button', { name: 'Try again' }).click();
+    await unanswered(page).getByRole('button', { name: 'Try again' }).press('Enter');
     await expect(saved(page)).toBeVisible();
+    await expect(save(page)).toBeFocused();
     expect(changes).toHaveLength(2);
     expect((await stored(request, id)).title).toBe('On its way');
+  });
+
+  test('can be tried again after the user has typed the old value', async ({ page, request }) => {
+    const id = ownDocument(268);
+    await change(request, id, { title: 'Old' });
+    await open(page, id);
+    let isAway = false;
+    await page.route(requestsOf(id), async (route) => {
+      if (route.request().method() === 'PATCH' && !isAway) {
+        isAway = true;
+        await route.fetch();
+        return route.abort();
+      }
+      return isAway ? route.abort() : route.fallback();
+    });
+    await title(page).fill('New');
+    await save(page).click();
+    await expect(unanswered(page)).toBeVisible();
+    await title(page).fill('Old');
+    const again = unanswered(page).getByRole('button', { name: 'Try again' });
+    const asked = page.waitForEvent('requestfailed', (one) => one.url().includes(`/api/documents/${id}/`));
+    await again.click();
+    await asked;
+    // The server is still away, so nobody knows more.
+    await expect(unanswered(page)).toBeVisible();
+    await page.unroute(requestsOf(id));
+    // The page also asks by itself. It finds the lost change, so the old value is a new one now.
+    await comeBack(page);
+    await expect(unanswered(page)).toHaveCount(0);
+    await expect(title(page)).toHaveValue('Old');
+    await saves(page);
+    expect((await stored(request, id)).title).toBe('Old');
   });
 
   test('turns out to be one later, and what the user has typed since is no conflict', async ({
