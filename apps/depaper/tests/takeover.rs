@@ -296,6 +296,7 @@ fn is_known(path: &str) -> bool {
         "groups",
         "storage_paths",
         "tags",
+        "tasks",
         "ui_settings",
         "users",
     ];
@@ -433,5 +434,5 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         let wrong = basic(name, &random_password());
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);
     }
-    assert!(compared >= 105, "{compared}");
+    assert!(compared >= 121, "{compared}");
 }

@@ -23,7 +23,9 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
 use depaper_processing::{Processing, Processor, Stop, is_accepted, processor};
 use depaper_storage::MediaStore;
-use depaper_tasks::{Bell, Jobs, Key, Limits, NewTask, Queue, Status, Trigger, add};
+use depaper_tasks::{
+    Bell, Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add,
+};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use crate::document::custom_field::read_fields;
@@ -142,6 +144,27 @@ impl Imports {
         let queue = Queue::open(database, self.clone(), jobs, limits, bell).await?;
         self.clean_area().await?;
         Ok(queue)
+    }
+
+    /// Starts a regular job now, and returns the number of its task. The record
+    /// belongs to nobody, like those of the schedule.
+    pub async fn start_job(&self, actor: &Actor, kind: TaskKind) -> Result<String, Error> {
+        if !actor.is_superuser() {
+            let message = "Only a superuser can start this work.";
+            return Err(Error::Forbidden(message.into()));
+        }
+        let task = NewTask {
+            kind,
+            trigger: Trigger::Manual,
+            owner: None,
+            input: serde_json::Map::new(),
+            private_input: None,
+        };
+        let mut transaction = self.0.archive.database().begin().await?;
+        let added = add(&mut transaction, &task).await?;
+        transaction.commit().await?;
+        self.0.bell.ring();
+        Ok(added.task_id)
     }
 
     /// Begins to receive a file. The caller writes the content into the result,
@@ -294,7 +317,7 @@ impl Imports {
         let values = checked(&mut transaction, actor, values).await?;
         check_waiting(&mut transaction, actor.user_id()).await?;
         let task = NewTask {
-            kind: depaper_tasks::Kind::ConsumeFile,
+            kind: TaskKind::ConsumeFile,
             trigger,
             owner: values.owner_id,
             input: values.to_input(&name, &media_type),

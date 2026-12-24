@@ -131,6 +131,7 @@ Endpoint::new("statistics/", Permission::Always(Right::ViewGlobalStatistics)).ge
 | --- | --- |
 | `ByMethod(kind)` | users with the permission of the method for this kind |
 | `Always(right)` | users with this right, for each method |
+| `Either(right, right)` | whoever has one of the two rights |
 | `SignedIn` | each user |
 
 `Endpoint::open` is for everybody. Its handler gets no actor, so it cannot read an object by mistake.

@@ -352,6 +352,7 @@ async fn run(
             let engines = engines.expect("the checks found no error");
             let imports = engines.imports(archive, settings).await?;
             let jobs = jobs::jobs(settings, imports.archive());
+            let kinds = jobs.kinds().collect();
             let queue = imports.queue(imports::limits(settings), jobs).await?;
             let listener = listen(settings.listen).await?;
             tracing::info!("listening on {}", listener.local_addr()?);
@@ -359,6 +360,7 @@ async fn run(
             let indexing = tokio::spawn(async move { archive.keep_search_index().await });
             let mut settings = depaper_http::Settings::new(settings)?;
             settings.web = web;
+            settings.jobs = kinds;
             let work = |stop: oneshot::Receiver<()>| {
                 queue.run(async {
                     // The server is gone if nobody sends it.

@@ -1,6 +1,8 @@
 //! The records of the work in the background, as users see them. The queue and
 //! the work itself are in `depaper-tasks`.
 
+mod numbers;
+
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow};
 use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
@@ -12,6 +14,8 @@ use crate::{
     Access, Action, Actor, Archive, Column, Error, Filter, Kind, Object, Order, Problems, Right,
     TextMatch,
 };
+
+pub use numbers::{TaskCounts, TaskSummary};
 
 const FILES: &str = "depaper_document_files";
 

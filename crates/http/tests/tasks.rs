@@ -4,7 +4,10 @@
 mod common;
 
 use common::{Answer, NewDocument, Server, TestDatabase, User, insert};
+use depaper_core::{TaskKind, UserInput};
 use depaper_database::sea_query::Expr;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
 const PATH: &str = "/api/tasks/";
@@ -124,6 +127,19 @@ async fn document(server: &Server, title: &str, owner: Option<i64>) -> i64 {
         ..NewDocument::titled(title)
     };
     document.insert(&server.test.database).await
+}
+
+/// A time so many days before now, in full seconds.
+fn ago(days: i64) -> i64 {
+    let now = Timestamp::now().as_second();
+    (now - now % 3600 - days * 24 * 3600) * SECOND
+}
+
+fn in_berlin(time: i64) -> String {
+    let berlin = TimeZone::get("Europe/Berlin").unwrap();
+    let time = Timestamp::from_microsecond(time).unwrap();
+    let offset = berlin.to_offset(time);
+    time.display_with_offset(offset).to_string()
 }
 
 async fn ids(user: &User<'_>, query: &str) -> Vec<i64> {
@@ -280,6 +296,9 @@ on_every_system! {
             ("type=auto_task", &[3, 5]),
             ("type=scheduled_task", &[4]),
             ("type=nothing", &[1, 2, 3, 4, 5, 6]),
+            ("task_name=nothing", &[]),
+            ("task_type=sanity_check", &[5]),
+            ("trigger_source=web_ui&is_complete=true&name=photo", &[2]),
         ] {
             let list = old(&admin, &format!("{PATH}?{query}")).await;
             let list = list.ok().as_array().unwrap();
@@ -359,5 +378,172 @@ on_every_system! {
         assert_eq!(ids(&bert, &format!("?result={hidden}")).await, [2]);
         let sentence = format!("Success. New document id {hidden} created");
         assert_eq!(old(&bert, "/api/tasks/2/").await.ok()["result"], sentence);
+    }
+
+    async fn the_numbers_follow_the_visible_tasks(database: TestDatabase) {
+        let server = Server::with(database, &[("PAPERLESS_TIME_ZONE", "Europe/Berlin")]).await;
+        let ada = server.user("ada", &READER).await;
+        let bert = server.user("bert", &["view_paperlesstask"]).await;
+        let staff = server.user("staff", &["view_paperlesstask"]).await;
+        let is_staff = UserInput { is_staff: Some(true), ..Default::default() };
+        server.test.change::<depaper_core::User>(staff.id, is_staff).await;
+        let watcher = server.user("watcher", &["view_system_monitoring"]).await;
+        let nobody = server.user("nobody", &["view_document"]).await;
+        let owner = Some(ada.id);
+        let learn = |status, days: i64| Row {
+            owner, status, kind: "train_classifier", created_at: ago(days), file: "",
+            ..Default::default()
+        };
+        let rows = [
+            learn("pending", 4),
+            learn("started", 3),
+            learn("success", 6),
+            learn("success", 5),
+            learn("failure", 7),
+            learn("revoked", 2),
+            Row { created_at: ago(40), owner, ..Default::default() },
+            Row { created_at: ago(400), owner, ..Default::default() },
+            Row { created_at: ago(1), kind: "mail_fetch", ..Default::default() },
+        ];
+        for (id, row) in (1..).zip(rows) {
+            row.insert(&server, id).await;
+        }
+
+        let counts = async |user: &User<'_>, query: &str| {
+            let answer = user.get(&format!("/api/tasks/status_counts/{query}")).await;
+            let counts = answer.ok().clone();
+            assert_eq!(old(user, &format!("/api/tasks/status_counts/{query}")).await.json, counts);
+            ["all", "needs_attention", "in_progress", "completed"].map(|name| counts[name].as_i64().unwrap())
+        };
+        assert_eq!(counts(&ada, "").await, [9, 2, 2, 5]);
+        assert_eq!(counts(&bert, "").await, [1, 0, 0, 1]);
+        assert_eq!(counts(&staff, "").await, [9, 2, 2, 5]);
+        assert_eq!(counts(&ada, "?task_type=train_classifier").await, [6, 2, 2, 2]);
+        assert_eq!(counts(&ada, "?status=pending&is_complete=true").await, [9, 2, 2, 5]);
+        ada.get("/api/tasks/status_counts/?task_type=x").await.wrong(&["task_type"]);
+
+        let summary = async |user: &User<'_>, query: &str| {
+            let answer = user.get(&format!("/api/tasks/summary/{query}")).await;
+            let summary = answer.ok().clone();
+            assert_eq!(old(user, &format!("/api/tasks/summary/{query}")).await.json, summary);
+            summary
+        };
+        let learned = json!({
+            "task_type": "train_classifier",
+            "total_count": 6,
+            "pending_count": 1,
+            "success_count": 2,
+            "failure_count": 1,
+            "avg_duration_seconds": 3.0,
+            "avg_wait_time_seconds": 2.0,
+            "last_run": in_berlin(ago(2)),
+            "last_success": in_berlin(ago(5) + 5 * SECOND),
+            "last_failure": in_berlin(ago(7) + 5 * SECOND),
+        });
+        let all = summary(&ada, "").await;
+        assert_eq!(all[1], learned);
+        let kinds = |summary: &Value| -> Vec<(String, i64)> {
+            let kinds = summary.as_array().unwrap().iter();
+            kinds.map(|kind| (kind["task_type"].as_str().unwrap().into(), kind["total_count"].as_i64().unwrap())).collect()
+        };
+        let expected = |kinds: &[(&str, i64)]| -> Vec<(String, i64)> {
+            kinds.iter().map(|(kind, count)| ((*kind).into(), *count)).collect()
+        };
+        let everything = expected(&[("mail_fetch", 1), ("train_classifier", 6)]);
+        for user in [&ada, &staff, &watcher] {
+            assert_eq!(kinds(&summary(user, "").await), everything);
+        }
+        assert_eq!(kinds(&summary(&bert, "").await), expected(&[("mail_fetch", 1)]));
+        let year = expected(&[("consume_file", 1), ("mail_fetch", 1), ("train_classifier", 6)]);
+        for (query, expected) in [
+            ("?days=3", expected(&[("mail_fetch", 1), ("train_classifier", 1)])),
+            ("?days=%2060", year.clone()),
+            ("?days=365", year.clone()),
+            ("?days=1000", year),
+            ("?days=0", vec![]),
+            ("?days=-5", vec![]),
+        ] {
+            assert_eq!(kinds(&summary(&ada, query).await), expected, "{query}");
+        }
+        for days in ["x", "1.5", ""] {
+            let answer = ada.get(&format!("/api/tasks/summary/?days={days}")).await;
+            answer.wrong(&["days"]);
+            assert!(answer.json["days"].is_string());
+        }
+
+        // Only the summary is open to a user who watches the system.
+        for path in ["", "1/", "active/", "status_counts/"] {
+            watcher.get(&format!("{PATH}{path}")).await.refused(403);
+        }
+        for path in ["", "1/", "active/", "status_counts/", "summary/"] {
+            nobody.get(&format!("{PATH}{path}")).await.refused(403);
+            // The right comes before the parameters.
+            nobody.get(&format!("{PATH}{path}?days=x")).await.refused(403);
+        }
+    }
+
+    async fn the_newest_tasks_that_wait_or_run_are_in_one_list(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &READER).await;
+        let bert = server.user("bert", &READER).await;
+        let hidden = document(&server, "Secret of Bert", Some(bert.id)).await;
+        for (id, status) in (1..).zip(["pending", "started", "success", "failure", "revoked"]) {
+            Row { status, owner: Some(ada.id), created_at: NEW_YEAR + id, ..Default::default() }.insert(&server, id).await;
+        }
+        Row { status: "started", file: "secret.pdf", document: Some(hidden), ..Default::default() }.insert(&server, 6).await;
+        let numbers = |list: &Value| -> Vec<i64> {
+            list.as_array().unwrap().iter().map(|task| task["id"].as_i64().unwrap()).collect()
+        };
+        let path = "/api/tasks/active/";
+        let answer = ada.get(path).await;
+        assert_eq!(numbers(answer.ok()), [2, 1, 6]);
+        assert_eq!(answer.json[0], *ada.get("/api/tasks/2/").await.ok());
+        assert!(!answer.text.contains("secret"));
+        let answer = old(&ada, path).await;
+        assert_eq!(numbers(answer.ok()), [2, 1, 6]);
+        assert_eq!(answer.json[0], *old(&ada, "/api/tasks/2/").await.ok());
+        assert!(!answer.text.contains("secret"));
+        assert_eq!(numbers(bert.get(path).await.ok()), [6]);
+
+        for id in 10..70 {
+            Row { status: "pending", created_at: NEW_YEAR + id, ..Default::default() }.insert(&server, id).await;
+        }
+        let newest: Vec<_> = (20..70).rev().collect();
+        assert_eq!(numbers(bert.get(path).await.ok()), newest);
+    }
+
+    async fn a_superuser_starts_a_job(database: TestDatabase) {
+        let server = Server::with_settings(database, &[], |settings| {
+            settings.jobs = vec![TaskKind::SanityCheck, TaskKind::EmptyTrash];
+        }).await;
+        let admin = server.superuser("admin").await;
+        let ada = server.user("ada", &["add_paperlesstask", "change_paperlesstask", "view_paperlesstask"]).await;
+        let path = "/api/tasks/run/";
+        let check = json!({ "task_type": "sanity_check" });
+        let answer = admin.send("POST", path, check.clone()).await;
+        let id = answer.ok()["task_id"].as_str().unwrap().to_owned();
+        let task = admin.get(&format!("{PATH}?task_id={id}")).await;
+        let task = &task.results()[0];
+        assert_eq!((&task["task_type"], &task["trigger_source"]), (&json!("sanity_check"), &json!("manual")));
+        assert_eq!((&task["status"], &task["owner"]), (&json!("pending"), &Value::Null));
+        let request = admin.request("POST", path).header("accept", OLD).json(&check);
+        request.send().await.ok();
+        assert_eq!(old(&admin, &format!("{PATH}?task_name=check_sanity&type=manual_task")).await.ok().as_array().unwrap().len(), 2);
+
+        for (json, field) in [
+            (json!({}), "task_type"),
+            (json!({ "task_type": "nonsense" }), "task_type"),
+            (json!({ "task_type": "check_sanity" }), "task_type"),
+            // Nobody starts these by hand.
+            (json!({ "task_type": "mail_fetch" }), "error"),
+            (json!({ "task_type": "empty_trash" }), "error"),
+            // This server cannot do it.
+            (json!({ "task_type": "train_classifier" }), "error"),
+        ] {
+            admin.send("POST", path, json).await.wrong(&[field]);
+        }
+        ada.send("POST", path, check).await.refused(403);
+        ada.send("POST", path, json!({})).await.refused(403);
+        assert_eq!(ids(&admin, "").await.len(), 2);
     }
 }
