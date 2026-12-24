@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use depaper_processing::{
     ArchiveFiles, Mode, Output, PagePicture, Preview, Processed, Settings, Source, Stop,
+    ThumbnailSettings,
 };
 
 use crate::common::*;
@@ -847,6 +848,25 @@ fn a_rare_sign_in_a_chinese_name_is_drawn() {
     let processed = read(&file, always);
     assert_archive(&processed, Output::PdfA2);
     assert_eq!(processed.text, "Name: 王㛃");
+}
+
+/// The font inside of Depaper has no Chinese, Japanese or Korean.
+#[test]
+fn the_thumbnail_of_a_text_has_asian_letters() {
+    let file = folder("asian-text").join("a.txt");
+    let draw = |text: &str| {
+        std::fs::write(&file, text).unwrap();
+        let settings = ThumbnailSettings::default();
+        let drawn = PROCESSING.thumbnail(&file, Source::Text, &settings, &Stop::default());
+        gray(&drawn.unwrap())
+    };
+    // No font has a letter with this code.
+    let mut pictures = vec![draw("\u{e000}\u{e000}")];
+    for name in ["王㛃", "請求", "한국"] {
+        let picture = draw(name);
+        assert!(!pictures.contains(&picture), "{name}");
+        pictures.push(picture);
+    }
 }
 
 /// The encoding can put the signs of `Symbol` at other codes.

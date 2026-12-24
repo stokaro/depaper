@@ -2,11 +2,12 @@
 
 use std::fs::File;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use ab_glyph::{Font, FontRef, FontVec, GlyphId, PxScale, ScaleFont, point};
+use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, PxScaleFont, ScaleFont, point};
 use image::{GrayImage, Luma};
 
+use super::free_fonts::FreeFonts;
 use super::geometry::POINTS_PER_INCH;
 use super::picture::{Picture, Pixels};
 use crate::error::{Error, FileError, Result, SettingsError};
@@ -28,23 +29,32 @@ const TABULATOR: f32 = 8.0;
 /// It has Latin, Greek and Cyrillic letters.
 pub const BUILT_IN: &[u8] = include_bytes!("../../fonts/LiberationSerif-Regular.ttf");
 
-/// Draws the first lines. `font` is a file in place of the built-in font.
-pub fn draw(input: &Path, font: Option<&Path>) -> Result<Picture> {
+/// Draws the first lines. `font` is a file in place of the built-in font, and
+/// `folders` can have the free fonts for Chinese, Japanese and Korean.
+pub fn draw(input: &Path, font: Option<&Path>, folders: &[PathBuf]) -> Result<Picture> {
     let text = beginning(input)?;
-    let page = match font {
-        Some(font) => page(&read_font(font)?, &text),
-        None => {
-            let font = FontRef::try_from_slice(BUILT_IN);
-            page(
-                &font.map_err(|error| Error::answer("the built-in font", error))?,
-                &text,
-            )
-        }
+    let font = match font {
+        Some(font) => FontArc::new(read_font(font)?),
+        None => FontArc::try_from_slice(BUILT_IN)
+            .map_err(|error| Error::answer("the built-in font", error))?,
     };
+    let is_missing = |letter: char| !letter.is_control() && !has(&font, letter);
+    let mut fonts = Vec::new();
+    // These files are large, and most texts do not need them.
+    if text.chars().any(is_missing) {
+        let free = FreeFonts::find(folders);
+        let asian = free.asian().map(FontArc::try_from_vec);
+        fonts.extend(asian.flatten());
+    }
+    fonts.insert(0, font);
     Ok(Picture {
-        pixels: Pixels::Gray(page),
+        pixels: Pixels::Gray(page(&fonts, &text)),
         dpi: POINTS_PER_INCH,
     })
+}
+
+fn has(font: &impl Font, letter: char) -> bool {
+    font.glyph_id(letter).0 != 0
 }
 
 pub fn read_font(path: &Path) -> std::result::Result<FontVec, SettingsError> {
@@ -74,11 +84,17 @@ fn beginning(input: &Path) -> Result<String> {
     Ok(text.chars().take(MOST_LETTERS).collect())
 }
 
-fn page(font: &impl Font, text: &str) -> GrayImage {
+fn scaled(font: &FontArc) -> PxScaleFont<&FontArc> {
     // The library counts from the highest to the lowest point of the letters,
     // and everybody else means the size of the em square.
     let em = font.units_per_em().unwrap_or(font.height_unscaled());
-    let font = font.as_scaled(PxScale::from(FONT_SIZE * font.height_unscaled() / em));
+    font.as_scaled(PxScale::from(FONT_SIZE * font.height_unscaled() / em))
+}
+
+/// The first font sets the lines, and the others have letters that it lacks.
+fn page(fonts: &[FontArc], text: &str) -> GrayImage {
+    let fonts: Vec<_> = fonts.iter().map(scaled).collect();
+    let usual = &fonts[0];
     let mut page = GrayImage::from_pixel(PAGE.0, PAGE.1, Luma([255]));
     let (right, bottom) = (PAGE.0 as f32, PAGE.1 as f32);
     let mut top = MARGIN;
@@ -87,10 +103,11 @@ fn page(font: &impl Font, text: &str) -> GrayImage {
             break;
         }
         let mut x = MARGIN;
-        let mut before: Option<GlyphId> = None;
+        // The place of the font, and the letter in it.
+        let mut before: Option<(usize, GlyphId)> = None;
         for letter in line.chars() {
             if letter == '\t' {
-                let stop = TABULATOR * font.h_advance(font.glyph_id(' '));
+                let stop = TABULATOR * usual.h_advance(usual.glyph_id(' '));
                 x = MARGIN + (((x - MARGIN) / stop).floor() + 1.0) * stop;
                 before = None;
                 continue;
@@ -98,12 +115,17 @@ fn page(font: &impl Font, text: &str) -> GrayImage {
             if letter.is_control() {
                 continue;
             }
+            let place = fonts.iter().position(|font| has(font.font, letter));
+            let place = place.unwrap_or(0);
+            let font = &fonts[place];
             let id = font.glyph_id(letter);
-            x += before.map_or(0.0, |before| font.kern(before, id));
+            if let Some((_, before)) = before.filter(|(other, _)| *other == place) {
+                x += font.kern(before, id);
+            }
             if x >= right {
                 break;
             }
-            let glyph = id.with_scale_and_position(font.scale(), point(x, top + font.ascent()));
+            let glyph = id.with_scale_and_position(font.scale(), point(x, top + usual.ascent()));
             if let Some(outline) = font.outline_glyph(glyph) {
                 let corner = outline.px_bounds().min;
                 outline.draw(|across, down, cover| {
@@ -116,9 +138,9 @@ fn page(font: &impl Font, text: &str) -> GrayImage {
                 });
             }
             x += font.h_advance(id);
-            before = Some(id);
+            before = Some((place, id));
         }
-        top += font.height() + font.line_gap();
+        top += usual.height() + usual.line_gap();
     }
     page
 }
@@ -131,7 +153,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("a.txt");
         std::fs::write(&path, content).unwrap();
-        match super::draw(&path, font)?.pixels {
+        match super::draw(&path, font, &[])?.pixels {
             Pixels::Gray(page) => Ok(page),
             Pixels::Rgb(_) => panic!("the page has colors"),
         }

@@ -68,6 +68,13 @@ impl FreeFonts {
         Some(data)
     }
 
+    /// The fonts for Chinese, Japanese and Korean that are there.
+    pub fn asian(&self) -> impl Iterator<Item = Vec<u8>> {
+        [CHINESE, KOREAN]
+            .into_iter()
+            .filter_map(|name| self.read(name))
+    }
+
     /// Whether PDFium finds the letter when the replaced font does not have it.
     fn has_in_reserve(&self, letter: char) -> bool {
         self.read(SANS[0])

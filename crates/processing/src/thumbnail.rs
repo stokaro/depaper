@@ -19,7 +19,8 @@ pub struct ThumbnailSettings {
     /// [`Preview::pixels`](crate::Preview::pixels).
     pub pixels: Option<u64>,
     /// A TrueType or OpenType font for text files. Without it, a font is built
-    /// in that has Latin, Greek and Cyrillic letters.
+    /// in that has Latin, Greek and Cyrillic letters. Chinese, Japanese and
+    /// Korean come from the fonts in [`Programs::fonts`](crate::Programs::fonts).
     pub font: Option<PathBuf>,
 }
 
