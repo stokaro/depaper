@@ -6,7 +6,8 @@ use std::fs::Metadata;
 use depaper_database::FromRow;
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Query};
 use depaper_storage::{
-    Error as StorageError, Folder, Identity, MediaStore, default_name, extension, thumbnail_name,
+    Error as StorageError, Folder, Identity, LoadedFile, MediaStore, default_name, extension,
+    thumbnail_name,
 };
 use depaper_texts::Text;
 
@@ -57,7 +58,8 @@ pub struct StoredVersion {
     has_own_thumbnail: bool,
     has_followed_path: bool,
     lost_files: Option<String>,
-    /// Only in an installation that has taken an old database over.
+    /// Only in an installation that has taken an old database over, or that
+    /// began beside one.
     has_notes: bool,
     /// What the file system said about the files when Depaper saw them.
     original_identity: Option<String>,
@@ -104,19 +106,44 @@ impl StoredVersion {
         }
     }
 
-    /// Whether an open file is the right one. After a takeover, paperless-ngx
-    /// can work with the same media folder at any time, and give the place of a
-    /// file to another document, whose readers are other people. So only the
-    /// file that Depaper has seen before counts, or one with the same content.
+    /// Whether an open file is the right one. An old installation can work with
+    /// the same media folder at any time, and give the place of a file to another
+    /// document, whose readers are other people. So only the file that Depaper
+    /// has seen before counts, or one with the same content.
     ///
     /// Without an old installation, nobody else writes there. Then a user can
     /// change a file by hand, as in the reference.
+    ///
+    /// A program that writes over the file later changes what a reader gets. A
+    /// small file can be loaded first, see [`StoredVersion::check_loaded`].
     pub fn check(
         &self,
         media: &MediaStore,
         folder: Folder,
         path: &str,
         file: &Metadata,
+    ) -> Result<FileCheck, StorageError> {
+        self.judge(folder, file, |found| {
+            let (read, content) = media.read_identity(folder, path)?;
+            // Perhaps somebody puts the right one back at this moment.
+            match read == *found && media.identity(folder, path).as_ref() == Some(found) {
+                true => Ok(content),
+                false => Err(media.changed(folder, path)),
+            }
+        })
+    }
+
+    /// The same for a file in the memory, which nobody can change anymore.
+    pub fn check_loaded(&self, folder: Folder, file: &LoadedFile) -> FileCheck {
+        let check = self.judge(folder, &file.metadata, |_| Ok(file.sha256.clone()));
+        check.unwrap_or(FileCheck::Other)
+    }
+
+    fn judge(
+        &self,
+        folder: Folder,
+        file: &Metadata,
+        checksum_of: impl FnOnce(&Identity) -> Result<String, StorageError>,
     ) -> Result<FileCheck, StorageError> {
         let (known, checksum) = match folder {
             Folder::Originals => (&self.original_identity, Some(&self.checksum)),
@@ -131,15 +158,7 @@ impl StoredVersion {
         let Some(checksum) = checksum else {
             return Ok(FileCheck::Other);
         };
-        let (read, content) = media.read_identity(folder, path)?;
-        if read != found || media.identity(folder, path).as_ref() != Some(&found) {
-            // Perhaps somebody puts the right one back at this moment.
-            return Err(StorageError::Io {
-                path: media.folder(folder).join(path),
-                source: std::io::Error::other("the file changed while Depaper read it"),
-            });
-        }
-        Ok(match content == *checksum {
+        Ok(match checksum_of(&found)? == *checksum {
             true => FileCheck::Copied(found),
             false => FileCheck::Other,
         })
@@ -316,12 +335,17 @@ impl Archive {
             )
             .take();
         let has_hidden_name = Expr::case(hidden_names(actor), true).finally(false);
-        let taken_over = Query::select()
+        // The start writes the second column as soon as it sees an old database.
+        let old_data = Query::select()
             .expr(Expr::val(1))
             .from(Alias::new("depaper_installation"))
-            .and_where(Expr::col(Alias::new("takeover")).eq("finished"))
+            .cond_where(
+                Condition::any()
+                    .add(Expr::col(Alias::new("takeover")).is_in(["finished", "declined"]))
+                    .add(Expr::col(Alias::new("old_installation_seen")).is_not_null()),
+            )
             .take();
-        let has_notes = Expr::case(Expr::exists(taken_over), true).finally(false);
+        let has_notes = Expr::case(Expr::exists(old_data), true).finally(false);
         found
             .expr_as(has_notes, Alias::new("has_notes"))
             .expr_as(correspondent, Alias::new("correspondent_name"))

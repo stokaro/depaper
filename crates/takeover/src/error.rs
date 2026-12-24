@@ -168,7 +168,7 @@ pub enum Error {
     #[error("the takeover of the old database has begun but not ended. Start Depaper to finish it")]
     Unfinished,
 
-    #[error("Depaper has not taken an old database over, so there is nothing to compare")]
+    #[error("Depaper has never seen an old database, so there is nothing to compare")]
     NoTakeover,
 
     #[error(

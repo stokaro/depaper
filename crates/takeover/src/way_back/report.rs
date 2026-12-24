@@ -14,11 +14,24 @@ use crate::{Error, Places};
 #[derive(sqlx::FromRow)]
 pub struct Loss {
     pub id: i64,
+    lost_files: String,
+    has_archive_note: bool,
+    has_thumbnail_note: bool,
     old_original_path: Option<String>,
     old_archive_path: Option<String>,
 }
 
 impl Loss {
+    /// Whether Depaper has ever noted what one of the lost files is. Each
+    /// original has a checksum.
+    pub fn is_known(&self) -> bool {
+        self.lost_files.split(',').any(|name| match name {
+            "archive" => self.has_archive_note,
+            "thumbnail" => self.has_thumbnail_note,
+            _ => true,
+        })
+    }
+
     pub async fn read(settings: &DatabaseSettings, only_news: bool) -> Result<Vec<Self>, Error> {
         let mut snapshot = Snapshot::open(settings).await?;
         let condition = match (only_news, snapshot.system()) {
@@ -27,7 +40,9 @@ impl Loss {
             (true, _) => "AND loss_is_known = 0",
         };
         let sql = format!(
-            "SELECT id, old_original_path, old_archive_path \
+            "SELECT id, lost_files, old_original_path, old_archive_path, \
+             COALESCE(archive_checksum, archive) IS NOT NULL AS has_archive_note, \
+             COALESCE(thumbnail_checksum, thumbnail) IS NOT NULL AS has_thumbnail_note \
              FROM {FILES} LEFT JOIN {IDENTITIES} ON file_id = id \
              WHERE {IS_LOST} {condition} {IN_ORDER}"
         );
@@ -35,9 +50,13 @@ impl Loss {
     }
 }
 
-/// Every file that the last look did not find, and every document that only the
-/// old database has.
-pub async fn report(places: &Places) -> Result<String, Error> {
+/// Every file that the last look did not find. After a takeover, also every
+/// document that only the old database has.
+pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Error> {
+    let last = LastLook::read(&places.database).await?;
+    if !is_taken_over && last.seen.is_none() {
+        return Err(Error::NoTakeover);
+    }
     let mut text = String::new();
     let lost = Version::read(&places.database, true).await?;
     let old_places = Loss::read(&places.database, false).await?;
@@ -82,14 +101,16 @@ pub async fn report(places: &Places) -> Result<String, Error> {
         );
     }
 
+    if !is_taken_over {
+        return Ok(text);
+    }
     let place = place(places);
     let Some(mut old) = OldDatabase::find(places).await? else {
         let _ = writeln!(text, "{place} has no data of paperless-ngx.");
         return Ok(text);
     };
     let versions = Version::read(&places.database, false).await?;
-    let takeover = LastLook::read(&places.database).await?.takeover;
-    let new = OldDocuments::read(&mut old.snapshot, &versions, &takeover).await?;
+    let new = OldDocuments::read(&mut old.snapshot, &versions, &last.takeover).await?;
     let new = new.new;
     if new.is_empty() {
         let _ = writeln!(text, "{place} has no document that Depaper does not have.");

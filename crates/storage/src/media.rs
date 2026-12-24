@@ -1,10 +1,17 @@
-use std::fs::{self, File};
+use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use crate::checksum::{CopyError, copy};
 use crate::place::Place;
 use crate::{Error, Identity, StoredFile};
+
+/// A complete file in the memory.
+pub struct LoadedFile {
+    pub content: Vec<u8>,
+    pub metadata: Metadata,
+    pub sha256: String,
+}
 
 /// The folders of the media folder. Each has its own names, and a name never
 /// leads out of its folder.
@@ -124,6 +131,34 @@ impl MediaStore {
         let content = copy(&mut file, &mut io::sink());
         let content = content.map_err(|(CopyError::Read(e) | CopyError::Write(e))| failed(e))?;
         Ok((identity, content.sha256))
+    }
+
+    /// Reads a small file into the memory. Another program can write over it
+    /// later, and nobody gets half of the one and half of the other.
+    pub fn load(&self, folder: Folder, name: &str) -> Result<LoadedFile, Error> {
+        let failed = |source| Error::at(self.folder(folder).join(name), source);
+        let mut file = self.open_file(folder, name)?;
+        let metadata = file.metadata().map_err(failed)?;
+        let mut content = Vec::new();
+        let read = copy(&mut file, &mut content);
+        let read = read.map_err(|(CopyError::Read(e) | CopyError::Write(e))| failed(e))?;
+        let after = file.metadata().map_err(failed)?;
+        if Identity::of(&after) != Identity::of(&metadata) {
+            return Err(self.changed(folder, name));
+        }
+        Ok(LoadedFile {
+            content,
+            metadata,
+            sha256: read.sha256,
+        })
+    }
+
+    /// The error for a file that another program writes at this moment.
+    pub fn changed(&self, folder: Folder, name: &str) -> Error {
+        Error::Io {
+            path: self.folder(folder).join(name),
+            source: io::Error::other("the file changed while Depaper read it"),
+        }
     }
 
     /// Compares the file on disk with the SHA-256 checksum in the database.

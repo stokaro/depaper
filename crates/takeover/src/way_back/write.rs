@@ -1,6 +1,6 @@
 //! Writes what a look at the files has found.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, OnConflict, Query};
 use depaper_database::{Connection, Database, Transaction};
@@ -14,6 +14,7 @@ use crate::Error;
 /// The columns of the original and of the archive file.
 const PATHS: [&str; 2] = ["original_path", "archive_path"];
 const OLD_PATHS: [&str; 2] = ["old_original_path", "old_archive_path"];
+const CHECKSUMS: [&str; 2] = ["checksum", "archive_checksum"];
 
 /// A version whose place another one gets.
 #[derive(sqlx::FromRow)]
@@ -25,7 +26,7 @@ struct Holder {
 }
 
 impl Check {
-    fn id(&self) -> i64 {
+    pub fn id(&self) -> i64 {
         self.stored.version.id
     }
 
@@ -54,25 +55,19 @@ impl Check {
                 moved_to,
                 identity,
                 checksum,
+                ..
             }) => moved_to.is_some() || identity.is_some() || checksum.is_some(),
             _ => false,
         };
         self.is_lost() != self.stored.version.is_lost || self.results.iter().any(is_new)
     }
 
-    /// Whether this look has lost a file that nobody has ever noted.
-    pub fn has_unknown_loss(&self) -> bool {
-        let lost = self.results.iter().zip(self.stored.version.is_lost);
-        lost.into_iter().any(|(result, was_lost)| {
-            !was_lost
-                && matches!(
-                    result,
-                    Some(Found::Lost {
-                        is_unknown: true,
-                        ..
-                    })
-                )
-        })
+    /// The new place of a file that only its content tells.
+    fn copied_to(&self, part: Part) -> Option<&str> {
+        match &self.results[part as usize] {
+            Some(Found::There { is_copy: true, .. }) => self.moved_to(part),
+            _ => None,
+        }
     }
 
     fn identity(&self, part: Part) -> Option<&str> {
@@ -115,6 +110,47 @@ pub async fn write(database: &Database, media: &MediaStore, checks: &[Check]) ->
     }
     transaction.commit().await?;
     Ok(())
+}
+
+/// Two documents can have the same content, and the old database can be older or
+/// newer than the files. So a new place counts only if no other document has its
+/// right file there, or if the file system says that it is the known file. The
+/// caller has to look again for a file that does not get its new place.
+///
+/// The result says whether there is such a file.
+pub async fn leave_held_places(database: &Database, checks: &mut [Check]) -> Result<bool, Error> {
+    let mut has_changed = false;
+    for part in Part::WITH_PATH {
+        let slot = part as usize;
+        let copied: HashMap<_, _> = checks
+            .iter()
+            .enumerate()
+            .filter_map(|(index, check)| Some((check.copied_to(part)?.to_owned(), index)))
+            .collect();
+        if copied.is_empty() {
+            continue;
+        }
+        let paths: Vec<_> = copied.keys().collect();
+        let mut holders: Vec<(String, Option<String>)> = Vec::new();
+        for step in paths.chunks(STEP) {
+            let find = Query::select()
+                .columns([PATHS[slot], CHECKSUMS[slot]].map(Alias::new))
+                .from(Alias::new(FILES))
+                .and_where(Expr::col(Alias::new(PATHS[slot])).is_in(step.iter().copied()))
+                .take();
+            holders.extend(database.connection().await?.fetch_all(&find).await?);
+        }
+        for (path, checksum) in holders {
+            let check = &mut checks[copied[&path]];
+            // The new place has the content of this version.
+            if checksum == check.stored.checksums[slot] {
+                check.held[slot] = check.hints[slot].take();
+                check.results[slot] = None;
+                has_changed = true;
+            }
+        }
+    }
+    Ok(has_changed)
 }
 
 /// A path can be in the database once. Two files can have changed their places,
@@ -232,26 +268,11 @@ async fn write_version(
         lost[part as usize] |= given_up.contains(&(id, part));
     }
     change.value(Alias::new("lost_files"), names(lost));
-    // The log names a loss until the administrator knows it. One that is only
-    // about missing notes has a message of its own.
+    // The log names a loss until the administrator knows it.
     let was_lost = check.stored.version.is_lost;
-    let new = Part::ALL.map(|part| lost[part as usize] && !was_lost[part as usize]);
-    let is_unknown = |part: &Part| {
-        let result = &check.results[*part as usize];
-        matches!(
-            result,
-            Some(Found::Lost {
-                is_unknown: true,
-                ..
-            })
-        )
-    };
-    let mut new = Part::ALL.into_iter().filter(|part| new[*part as usize]);
-    let only_unknown = new.clone().all(|part| is_unknown(&part));
-    if !lost.contains(&true) || !only_unknown {
+    let mut parts = lost.iter().zip(was_lost);
+    if parts.any(|(is_lost, was_lost)| *is_lost && !was_lost) || !lost.contains(&true) {
         change.value(Alias::new("loss_is_known"), false);
-    } else if new.next().is_some() && !was_lost.contains(&true) {
-        change.value(Alias::new("loss_is_known"), true);
     }
     change.and_where(Expr::col(Alias::new("id")).eq(id));
     connection.execute(&change).await?;

@@ -20,12 +20,12 @@ mod write;
 use std::sync::Arc;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Database, DatabaseSettings, Snapshot, Takeover, counted};
+use depaper_database::{Database, DatabaseSettings, Snapshot, counted};
 use depaper_storage::MediaStore;
 
 use crate::check::{OldDatabase, numbers, place, traces};
 use crate::error::{IGNORE, REPORT, TAKE_OVER_AGAIN};
-use crate::{Error, Places, State};
+use crate::{Error, Places};
 use disk::{Check, Progress};
 use hints::{Hints, OldDocuments, TakenOver, milliseconds, newest_change};
 use notes::{Note, keep_files_of_old_documents};
@@ -45,41 +45,34 @@ const STEP: usize = 1000;
 ///
 /// Without an old database that Depaper can read, the start goes on. An error
 /// means that nobody knows whose files are in the media folder.
-pub async fn look(places: &Places, database: &Database, state: &State) -> Result<(), Error> {
+///
+/// Depaper can also have begun beside an old installation without a takeover.
+/// Then the two have separate documents, but one media folder. So the look is
+/// only about the files of Depaper.
+pub async fn look(
+    places: &Places,
+    database: &Database,
+    is_taken_over: bool,
+    is_beside_old_data: bool,
+) -> Result<(), Error> {
     protect_old_files(places, database).await;
-    if state.mark != Some(Takeover::Finished) {
+    let last = LastLook::read(&places.database).await?;
+    if !is_taken_over && !is_beside_old_data && last.seen.is_none() {
         return Ok(());
     }
     let start = Start {
         places,
         database,
+        is_taken_over,
         media: MediaStore::find(&places.media_directory)?,
         traces: traces(places).await?,
-        last: LastLook::read(&places.database).await?,
+        last,
     };
-    let plan = match start.with_old_database().await {
-        Ok(Some(plan)) => plan,
-        Ok(None) => {
-            tracing::info!(
-                "{} is not there anymore, or it has no data of paperless-ngx. Depaper goes on \
-                 without it, and uses only the files that it knows",
-                place(places)
-            );
-            start.without_old_database(true).await?
-        }
-        Err(error) => {
-            tracing::error!(
-                "Depaper took its data over from {}, but cannot read it now: {error}. So it does \
-                 not see which files paperless-ngx has renamed since then, and which documents it \
-                 has added. Depaper uses only the files that it knows, and counts all others as \
-                 lost. Repair the old database or restore it from a backup, or remove it if \
-                 nobody needs it, and start Depaper again",
-                place(places)
-            );
-            start.without_old_database(false).await?
-        }
+    let plan = match is_taken_over {
+        true => start.plan().await?,
+        false => start.without_old_database(true).await?,
     };
-    let Some(changes) = start.compare(&plan).await? else {
+    let Some(moved) = start.compare(&plan).await? else {
         // The next step of the start finds out that the whole folder is
         // missing, and stops.
         return Ok(());
@@ -89,7 +82,7 @@ pub async fn look(places: &Places, database: &Database, state: &State) -> Result
         .value(Alias::new("old_installation_seen"), plan.seen.clone())
         .take();
     database.connection().await?.execute(&seen).await?;
-    start.report(&plan, &changes).await
+    start.report(&plan, &moved).await
 }
 
 /// The notes of interrupted imports count in every installation with an old
@@ -151,6 +144,8 @@ impl LastLook {
 struct Start<'a> {
     places: &'a Places,
     database: &'a Database,
+    /// Otherwise, Depaper began with an empty archive.
+    is_taken_over: bool,
     media: MediaStore,
     /// The files that change when paperless-ngx runs.
     traces: String,
@@ -168,14 +163,6 @@ struct Plan {
     is_complete: bool,
     /// The documents and versions that only the old database has.
     new: Vec<(i64, i64)>,
-}
-
-/// What a start has found, for the log.
-#[derive(Default)]
-struct Changes {
-    moved: Vec<(i64,)>,
-    /// How many versions have a file without any note about the right one.
-    unknown: usize,
 }
 
 impl Plan {
@@ -196,6 +183,31 @@ impl Plan {
 }
 
 impl Start<'_> {
+    async fn plan(&self) -> Result<Plan, Error> {
+        match self.with_old_database().await {
+            Ok(Some(plan)) => Ok(plan),
+            Ok(None) => {
+                tracing::info!(
+                    "{} is not there anymore, or it has no data of paperless-ngx. Depaper goes on \
+                     without it, and uses only the files that it knows",
+                    place(self.places)
+                );
+                self.without_old_database(true).await
+            }
+            Err(error) => {
+                tracing::error!(
+                    "Depaper took its data over from {}, but cannot read it now: {error}. So it \
+                     does not see which files paperless-ngx has renamed since then, and which \
+                     documents it has added. Depaper uses only the files that it knows, and counts \
+                     all others as lost. Repair the old database or restore it from a backup, or \
+                     remove it if nobody needs it, and start Depaper again",
+                    place(self.places)
+                );
+                self.without_old_database(false).await
+            }
+        }
+    }
+
     /// `None` without an old database. The errors are those of the old one, or
     /// they come again without it.
     async fn with_old_database(&self) -> Result<Option<Plan>, Error> {
@@ -220,11 +232,11 @@ impl Start<'_> {
         }))
     }
 
-    async fn without_old_database(&self, is_gone: bool) -> Result<Plan, Error> {
-        // Paperless-ngx cannot have worked without its database. If the files
-        // of a running one have not changed since the last look, nobody has
-        // put the database back for a while, and the last answers still count.
-        let seen = is_gone.then(|| format!("{} gone", self.traces));
+    /// Looks only for the files that Depaper knows, at their own places.
+    async fn without_old_database(&self, is_readable: bool) -> Result<Plan, Error> {
+        // If the files of a running paperless-ngx have not changed since the
+        // last look, it has not worked, and the last answers still count.
+        let seen = is_readable.then(|| format!("{} gone", self.traces));
         let is_complete = seen.is_none() || self.last.seen != seen;
         let versions = Version::read(&self.places.database, !is_complete).await?;
         let versions = versions
@@ -239,9 +251,10 @@ impl Start<'_> {
     /// Looks at the files, and writes the results after each step. So a start
     /// that somebody stops has done a part of the work for the next one.
     ///
-    /// The result is nothing if the media folder has no original at all. Then
-    /// nothing is lost: the disk is probably not there.
-    async fn compare(&self, plan: &Plan) -> Result<Option<Changes>, Error> {
+    /// The result has the numbers of the versions with a new name. It is nothing
+    /// if the media folder has no original at all. Then nothing is lost: the
+    /// disk is probably not there.
+    async fn compare(&self, plan: &Plan) -> Result<Option<Vec<(i64,)>>, Error> {
         if plan.is_complete && plan.files > 0 {
             tracing::info!(
                 "paperless-ngx can have worked since the last start, so Depaper looks at its {}. \
@@ -249,74 +262,65 @@ impl Start<'_> {
                 counted(plan.files, "file")
             );
         }
-        let media = Arc::new(self.media.clone());
-        let mut progress = Progress::new(plan.files);
-        let mut changes = Changes::default();
-        let mut has_original = !plan.is_complete || plan.versions.is_empty();
-        let mut waiting = Vec::new();
-        for step in plan.versions.chunks(STEP) {
-            let ids: Vec<_> = step.iter().map(|(id, _)| *id).collect();
-            let mut stored = Stored::read(&mut self.database.connection().await?, &ids).await?;
-            let checks = step.iter().filter_map(|(id, hints)| {
-                let stored = stored.remove(id)?;
-                Some(Check::new(stored, hints.clone()))
-            });
-            let mut checks: Vec<_> = checks.collect();
-            let store = Arc::clone(&media);
-            (checks, progress) = blocking(move || {
-                for check in &mut checks {
-                    check.look(&store, &mut progress);
-                }
-                (checks, progress)
-            })
-            .await;
-            has_original |= checks.iter().any(Check::has_original);
-            waiting.extend(checks.into_iter().filter(Check::is_news));
-            if has_original {
-                write::write(self.database, &self.media, &waiting).await?;
-                for check in waiting.drain(..) {
-                    changes.unknown += usize::from(check.has_unknown_loss());
-                    if check.has_moved() {
-                        changes.moved.push((check.stored.version.id,));
-                    }
-                }
+        let mut look = Look {
+            database: self.database,
+            media: Arc::new(self.media.clone()),
+            progress: Progress::new(plan.files),
+            has_original: !plan.is_complete || plan.versions.is_empty(),
+            waiting: Vec::new(),
+            moved: Vec::new(),
+        };
+        let mut held = look.at(&plan.versions).await?;
+        // The documents at those places can have moved away in a later step.
+        while !held.is_empty() {
+            let still_held = look.at(&held).await?;
+            if still_held.len() == held.len() {
+                break;
             }
+            held = still_held;
         }
-        Ok(has_original.then_some(changes))
+        look.moved.sort_unstable();
+        look.moved.dedup();
+        Ok(look.has_original.then_some(look.moved))
     }
 
-    async fn report(&self, plan: &Plan, changes: &Changes) -> Result<(), Error> {
+    async fn report(&self, plan: &Plan, moved: &[(i64,)]) -> Result<(), Error> {
         let places = self.places;
-        if !changes.moved.is_empty() {
+        if !moved.is_empty() {
             tracing::info!(
                 "paperless-ngx has renamed files of the documents and versions with the {} since \
                  the last start, and Depaper uses the new names",
-                numbers(&changes.moved)
+                numbers(moved)
             );
         }
-        if changes.unknown > 0 {
-            tracing::warn!(
-                "Depaper has no note about thumbnails or archive files of {}, because a \
-                 development version stored them or took them over. So it cannot know whether \
-                 they are the right ones, and does not send them. It cannot make them again yet, \
-                 see https://github.com/stokaro/depaper/issues/118. {}",
-                versions(changes.unknown),
-                other_way(places)
-            );
-        }
+        let other_way = match self.is_taken_over {
+            true => other_way(places) + " ",
+            false => String::new(),
+        };
         let lost = Loss::read(&places.database, true).await?;
+        let (lost, unknown): (Vec<_>, Vec<_>) = lost.into_iter().partition(Loss::is_known);
+        if !unknown.is_empty() {
+            tracing::warn!(
+                "Depaper has no note about thumbnails or archive files of {}. A development \
+                 version stored them or took them over, or they were missing before. So Depaper \
+                 cannot know whether the files at their places are the right ones, and does not \
+                 send them. It cannot make them again yet, see \
+                 https://github.com/stokaro/depaper/issues/118. \"{REPORT}\" names them. \
+                 {other_way}To stop this message, run \"{IGNORE}\"",
+                versions(unknown.len())
+            );
+        }
         if !lost.is_empty() {
             let ids: Vec<_> = lost.iter().map(|loss| (loss.id,)).collect();
             tracing::warn!(
                 "files of {} are lost: those with the {}. They are not at their places, or other \
-                 files are there. Paperless-ngx has deleted or replaced them after the takeover, \
-                 or somebody else has. Depaper answers that these files are missing, and does not \
-                 touch what is at their places now. \"{REPORT}\" names every file and its place. \
-                 If you have a copy, put it there and start Depaper again, or upload the original \
-                 as a new document. {} To stop this message, run \"{IGNORE}\"",
+                 files are there. Paperless-ngx or somebody else has deleted or replaced them. \
+                 Depaper answers that these files are missing, and does not touch what is at \
+                 their places now. \"{REPORT}\" names every file and its place. If you have a \
+                 copy, put it there and start Depaper again, or upload the original as a new \
+                 document. {other_way}To stop this message, run \"{IGNORE}\"",
                 versions(lost.len()),
-                numbers(&ids),
-                other_way(places)
+                numbers(&ids)
             );
         }
         let ignored = milliseconds(self.last.ignored);
@@ -328,15 +332,81 @@ impl Start<'_> {
                 "{} has {} that paperless-ngx added after the takeover: those with the {}. \
                  Depaper does not show them, and its own documents with these numbers are other \
                  ones. \"{REPORT}\" names them all. To keep them, start paperless-ngx v3.6.3 \
-                 again, download them there, and upload them in Depaper. {} To stop this message, \
-                 run \"{IGNORE}\"",
+                 again, download them there, and upload them in Depaper. {other_way}To stop this \
+                 message, run \"{IGNORE}\"",
                 place(places),
                 versions(new.len()),
-                numbers(&new),
-                other_way(places)
+                numbers(&new)
             );
         }
         Ok(())
+    }
+}
+
+/// The state of a look that goes on from step to step.
+struct Look<'a> {
+    database: &'a Database,
+    media: Arc<MediaStore>,
+    progress: Progress,
+    has_original: bool,
+    /// The results until there is an original.
+    waiting: Vec<Check>,
+    moved: Vec<(i64,)>,
+}
+
+impl Look<'_> {
+    /// The result has the versions that did not get a new place, because
+    /// another document has the same content there.
+    async fn at(&mut self, versions: &[(i64, Hints)]) -> Result<Vec<(i64, Hints)>, Error> {
+        let mut held = Vec::new();
+        for step in versions.chunks(STEP) {
+            let ids: Vec<_> = step.iter().map(|(id, _)| *id).collect();
+            let mut stored = Stored::read(&mut self.database.connection().await?, &ids).await?;
+            let checks = step.iter().filter_map(|(id, hints)| {
+                let stored = stored.remove(id)?;
+                Some(Check::new(stored, hints.clone()))
+            });
+            let checks = checks.collect();
+            let mut checks = self.on_disk(checks, Check::look).await;
+            // Each turn takes a new place away from one version at least.
+            while write::leave_held_places(self.database, &mut checks).await? {
+                checks = self.on_disk(checks, Check::look_again).await;
+            }
+            for check in &checks {
+                if check.held.iter().any(Option::is_some) {
+                    let [original, archive] = check.hints.clone();
+                    let [held_original, held_archive] = check.held.clone();
+                    let hints = [original.or(held_original), archive.or(held_archive)];
+                    held.push((check.id(), hints));
+                }
+            }
+            self.has_original |= checks.iter().any(Check::has_original);
+            self.waiting
+                .extend(checks.into_iter().filter(Check::is_news));
+            if self.has_original {
+                write::write(self.database, &self.media, &self.waiting).await?;
+                let moved = self.waiting.drain(..).filter(Check::has_moved);
+                self.moved.extend(moved.map(|check| (check.id(),)));
+            }
+        }
+        Ok(held)
+    }
+
+    async fn on_disk(
+        &mut self,
+        mut checks: Vec<Check>,
+        look: fn(&mut Check, &MediaStore, &mut Progress),
+    ) -> Vec<Check> {
+        let media = Arc::clone(&self.media);
+        let mut progress = self.progress.clone();
+        (checks, self.progress) = blocking(move || {
+            for check in &mut checks {
+                look(check, &media, &mut progress);
+            }
+            (checks, progress)
+        })
+        .await;
+        checks
     }
 }
 
@@ -363,26 +433,31 @@ fn other_way(places: &Places) -> String {
 }
 
 /// Writes that the administrator knows the lost files that the last start
-/// found, and the documents that only the old database has now.
-pub async fn ignore(places: &Places) -> Result<(), Error> {
-    let database = Database::connect(&places.database).await?;
+/// found.
+pub async fn ignore_losses(database: &Database) -> Result<(), Error> {
     let known = Query::update()
         .table(Alias::new(FILES))
         .value(Alias::new("loss_is_known"), true)
         .and_where(Expr::col(Alias::new("lost_files")).is_not_null())
         .take();
     database.connection().await?.execute(&known).await?;
-    if let Some(mut old) = OldDatabase::find(places).await? {
-        let added = crate::old::expression(old.snapshot.system(), "added", crate::old::Kind::Time);
-        let sql = format!("SELECT CAST(MAX({added}) AS BIGINT) FROM documents_document");
-        let newest = old.snapshot.all::<(Option<i64>,)>(sql).await?[0].0;
-        let ignored = Query::update()
-            .table(Alias::new(INSTALLATION))
-            .value(Alias::new("ignored_old_added_at"), newest)
-            .take();
-        database.connection().await?.execute(&ignored).await?;
-    }
-    database.close().await;
+    Ok(())
+}
+
+/// Writes that the administrator knows the documents that only the old database
+/// has now.
+pub async fn ignore_documents(places: &Places, database: &Database) -> Result<(), Error> {
+    let Some(mut old) = OldDatabase::find(places).await? else {
+        return Ok(());
+    };
+    let added = crate::old::expression(old.snapshot.system(), "added", crate::old::Kind::Time);
+    let sql = format!("SELECT CAST(MAX({added}) AS BIGINT) FROM documents_document");
+    let newest = old.snapshot.all::<(Option<i64>,)>(sql).await?[0].0;
+    let ignored = Query::update()
+        .table(Alias::new(INSTALLATION))
+        .value(Alias::new("ignored_old_added_at"), newest)
+        .take();
+    database.connection().await?.execute(&ignored).await?;
     Ok(())
 }
 

@@ -317,7 +317,11 @@ on_both_systems! {
         old.test.run_sql("DELETE FROM depaper_file_identities;
              UPDATE depaper_installation SET old_installation_seen = NULL").await;
         let count = old.rows("count(*)", "depaper_document_files").await;
-        for unknown in [1, 0] {
+        // Also after a start that ended before its message.
+        for unknown in [1, 1, 0] {
+            if unknown == 0 {
+                ignore(&old.places).await.unwrap();
+            }
             let log = start(&old).await;
             assert_eq!([log.lines(UNKNOWN).len(), log.lines(LOST).len()], [unknown, 0]);
             let lost = lost(&old).await;
@@ -325,6 +329,77 @@ on_both_systems! {
             assert!(lost.iter().all(|row| row.ends_with("|thumbnail")), "{lost:?}");
         }
         assert!(report(&old.places).await.unwrap().contains("  document 1, thumbnail: "));
+    }
+
+    /// Depaper began with an empty archive, and an old installation has the same
+    /// media folder. The administrator has said so, or not yet.
+    async fn an_archive_beside_an_old_installation_knows_its_files(old: Installation) {
+        add_other_files(&old).await;
+        correct_checksums(&old).await;
+        start(&old).await;
+        for (new, mark) in [(100, "NULL"), (101, "'declined'")] {
+            old.test.run_sql(&format!(
+                "UPDATE depaper_installation SET takeover = {mark}, old_installation_seen = NULL"
+            )).await;
+            let log = start(&old).await;
+            assert_eq!([log.lines(LOST).len(), log.lines(NEW).len()], [0, 0]);
+            let seen = "depaper_installation WHERE old_installation_seen IS NOT NULL";
+            assert_eq!(old.rows("count(*)", seen).await, ["1"]);
+
+            write(&old.original(WORKFLOW), "of the old installation");
+            write(&thumbnail(&old, 5), "of the old installation");
+            write(&thumbnail(&old, new), "a new document");
+            let log = start(&old).await;
+            assert_eq!(lost(&old).await, ["5|original,thumbnail"]);
+            let lines = log.lines(LOST);
+            assert!(lines.len() == 1 && !lines[0].contains("take-over"), "{lines:?}");
+            let text = report(&old.places).await.unwrap();
+            assert!(text.contains("  document 5, original: ") && !text.contains("Only "), "{text}");
+
+            write(&old.original(WORKFLOW), WORKFLOW);
+            write(&thumbnail(&old, 5), "page 5");
+            start(&old).await;
+            assert_eq!(lost(&old).await, [""; 0]);
+        }
+        // The mark of the user also ends the messages about lost files.
+        fs::remove_file(old.original(WORKFLOW)).unwrap();
+        assert_eq!(start(&old).await.lines(LOST), [""; 0], "nobody has worked there");
+        fs::remove_file(thumbnail(&old, 100)).unwrap();
+        assert_eq!(start(&old).await.lines(LOST).len(), 1);
+        ignore(&old.places).await.unwrap();
+        assert_eq!(start(&old).await.lines(LOST), [""; 0]);
+        assert_eq!(lost(&old).await, ["5|original"]);
+    }
+
+    /// The old database is older than the files, and somebody has copied them.
+    /// So only the content tells which file is which, and two have the same.
+    async fn no_document_takes_the_place_of_an_equal_one(old: Installation) {
+        add_other_files(&old).await;
+        for name in [TEXT, WORKFLOW] {
+            write(&old.original(name), "the same");
+        }
+        correct_checksums(&old).await;
+        start(&old).await;
+        let before = paths(&old).await;
+        old.run_old(&format!(
+            "UPDATE documents_document SET filename = 'older.txt' WHERE id = 5;
+             UPDATE documents_document SET filename = '{WORKFLOW}' WHERE id = 3"
+        )).await;
+        copy_media(&old);
+        start(&old).await;
+        assert_eq!(paths(&old).await, before);
+        assert_eq!(lost(&old).await, [""; 0]);
+
+        // The same with files that really have these names.
+        fs::rename(old.original(WORKFLOW), old.original("older.txt")).unwrap();
+        fs::rename(old.original(TEXT), old.original(WORKFLOW)).unwrap();
+        copy_media(&old);
+        write(&thumbnail(&old, 100), "a new document");
+        start(&old).await;
+        let after = paths(&old).await;
+        assert_eq!(after[2], before[2].replace(TEXT, WORKFLOW));
+        assert_eq!(after[4], before[4].replace(WORKFLOW, "older.txt"));
+        assert_eq!(lost(&old).await, [""; 0]);
     }
 
     /// A number after the takeover means two documents. The one of Depaper has
@@ -754,10 +829,34 @@ async fn an_unfinished_import_does_not_own_the_files_of_paperless_on_mariadb() {
              UPDATE depaper_installation SET takeover = 'declined'"
         ))
         .await;
+    // The first document has its original, and the second one has not.
+    write(&old.original("0000001.txt"), "text");
+    let checksum = checksum(&old, Folder::Originals, "0000001.txt");
+    for id in [1, 2] {
+        old.test
+            .run_sql(&format!(
+                "INSERT INTO depaper_documents (id, title, title_fold, title_sort, created, \
+                 added_at, modified_at, current_file_id, last_version_number) \
+                 VALUES ({id}, 'New', 'new', 'new', '2026-12-22', 0, 0, {id}, 0);
+                 INSERT INTO depaper_document_files (id, document_id, version_number, added_at, \
+                 mime_type, checksum, has_own_thumbnail) \
+                 VALUES ({id}, {id}, 0, 0, 'text/plain', '{checksum}', true)"
+            ))
+            .await;
+    }
     let log = start(&old).await;
     assert_eq!(log.lines("cannot compare"), [""; 0]);
     let notes = old.rows("note", "depaper_unfinished_imports").await;
     assert_eq!(notes, [note(&[archive, thumbnail].join(","))]);
+    let expected = ["1|thumbnail", "2|original,thumbnail"];
+    let lost = "depaper_document_files WHERE lost_files IS NOT NULL ORDER BY id";
+    assert_eq!(old.rows("id, lost_files", lost).await, expected);
+    assert_eq!([log.lines(UNKNOWN).len(), log.lines(LOST).len()], [1, 1]);
+    let text = report(&old.places).await.unwrap();
+    assert!(text.contains("  document 2, original: "), "{text}");
+    ignore(&old.places).await.unwrap();
+    let log = start(&old).await;
+    assert_eq!([log.lines(UNKNOWN).len(), log.lines(LOST).len()], [0, 0]);
 }
 
 /// Another program has the old database open and lets nobody read.
@@ -876,4 +975,22 @@ async fn a_start_that_was_stopped_goes_on() {
         .await,
         [""; 0]
     );
+
+    // All files have the same content. The first document gets the name of the
+    // last one, which has another name too, but is in a later step.
+    fs::rename(old.original("2199.txt"), old.original("new.txt")).unwrap();
+    fs::rename(old.original("1000.txt"), old.original("2199.txt")).unwrap();
+    old.run_old(
+        "UPDATE documents_document SET filename = 'new.txt' WHERE id = 2199;
+         UPDATE documents_document SET filename = '2199.txt' WHERE id = 1000",
+    )
+    .await;
+    copy_media(&old);
+    write(&thumbnail(&old, 1), "another page");
+    start(&old).await;
+    let moved = "depaper_document_files WHERE id IN (1000, 2199) ORDER BY id";
+    let expected = ["1000|2199.txt", "2199|new.txt"];
+    assert_eq!(old.rows("id, original_path", moved).await, expected);
+    let lost = "depaper_document_files WHERE lost_files LIKE '%original%'";
+    assert_eq!(old.rows("id", lost).await, [""; 0]);
 }

@@ -11,6 +11,8 @@ use super::versions::{Part, Stored};
 pub struct Check {
     pub stored: Stored,
     pub hints: Hints,
+    /// The hints that lead to the file of another document.
+    pub held: Hints,
     /// Nothing for a file that the version does not have.
     pub results: [Option<Found>; 3],
 }
@@ -23,12 +25,13 @@ pub enum Found {
         moved_to: Option<String>,
         identity: Option<Identity>,
         checksum: Option<String>,
+        /// Only the content says that it is the right one. Another document can
+        /// have the same content.
+        is_copy: bool,
     },
     Lost {
         /// There is something at a place where the file can be.
         has_other: bool,
-        /// Nobody has ever noted what the right file is.
-        is_unknown: bool,
     },
 }
 
@@ -67,6 +70,7 @@ impl Check {
         Self {
             stored,
             hints,
+            held: Hints::default(),
             results: [const { None }; 3],
         }
     }
@@ -80,15 +84,22 @@ impl Check {
         }
     }
 
+    /// Looks again for the files whose result does not count anymore.
+    pub fn look_again(&mut self, media: &MediaStore, _: &mut Progress) {
+        for part in Part::WITH_PATH {
+            let slot = part as usize;
+            if self.results[slot].is_none() && self.stored.version.paths[slot].is_some() {
+                self.results[slot] = Some(self.find(media, part));
+            }
+        }
+    }
+
     /// Whether the media folder is there. A wrong file at the place of an
     /// original shows it too.
     pub fn has_original(&self) -> bool {
         !matches!(
             self.results[Part::Original as usize],
-            Some(Found::Lost {
-                has_other: false,
-                ..
-            })
+            Some(Found::Lost { has_other: false })
         )
     }
 
@@ -118,6 +129,7 @@ impl Check {
                     moved_to: is_new.then(|| path.clone()),
                     identity: None,
                     checksum: None,
+                    is_copy: false,
                 };
             }
         }
@@ -138,20 +150,19 @@ impl Check {
             if is_right {
                 return Found::There {
                     moved_to: is_new.then(|| path.clone()),
+                    is_copy: known != Some(&identity),
                     identity: Some(identity),
                     checksum: checksum.is_none().then_some(content),
                 };
             }
             has_other = true;
         }
-        Found::Lost {
-            has_other,
-            is_unknown: known.is_none() && checksum.is_none(),
-        }
+        Found::Lost { has_other }
     }
 }
 
 /// Says in the log how far a long look at the files is.
+#[derive(Clone)]
 pub struct Progress {
     total: usize,
     done: usize,
@@ -176,7 +187,7 @@ impl Progress {
             tracing::info!(
                 "Depaper has looked at {} of {} files",
                 self.done,
-                self.total
+                self.total.max(self.done)
             );
         }
     }

@@ -10,8 +10,8 @@ use depaper_core::{Action, FileCheck, Kind, Location, Right, StoredVersion};
 use depaper_storage::{Error, Folder, Refusal};
 
 use crate::api::{
-    ANY, Call, Endpoint, Failure, FileAnswer, Parameter, Permission, StoredFile, Use, Validators,
-    blocking, digits, disposition,
+    ANY, Call, Content, Endpoint, Failure, FileAnswer, Parameter, Permission, StoredFile, Use,
+    Validators, blocking, digits, disposition,
 };
 use crate::notices::escaped;
 use crate::redirect;
@@ -152,15 +152,22 @@ impl StoredName<'_> {
         let (known, folder) = (version.clone(), self.folder);
         let path = media.folder(folder).join(&self.path);
         let opened = blocking(move || {
+            // Paperless-ngx writes over a thumbnail in place. The originals can
+            // be too large for the memory.
+            if matches!(folder, Folder::Thumbnails | Folder::OldThumbnails) {
+                let file = media.load(folder, &self.path)?;
+                let check = known.check_loaded(folder, &file);
+                return Ok((check, Content::Loaded(file.content.into()), file.metadata));
+            }
             let file = media.open_file(self.folder, &self.path)?;
             let metadata = file.metadata().map_err(|source| Error::Io {
                 path: self.path.clone().into(),
                 source,
             })?;
             let check = known.check(&media, self.folder, &self.path, &metadata)?;
-            Ok((check, file, metadata))
+            Ok((check, Content::Open(file), metadata))
         });
-        let (check, file, metadata) = opened.await.map_err(|error| missing(version, &error))?;
+        let (check, content, metadata) = opened.await.map_err(|error| missing(version, &error))?;
         if let Err(error) = state.archive.note_check(version, folder, &check).await {
             tracing::warn!(
                 "cannot note what is at {}, so the next request reads all of it again: {error}",
@@ -174,7 +181,7 @@ impl StoredName<'_> {
             .checksum
             .map(|checksum| Validators::new(checksum, &metadata, version.modified_at));
         let file = StoredFile {
-            file,
+            content,
             metadata,
             media_type: self.media_type.to_owned(),
             disposition: self.disposition,
@@ -212,8 +219,8 @@ fn another(version: &StoredVersion, folder: Folder, path: &Path, size: u64) -> F
     let reason = match size {
         0 => "has no content",
         _ => {
-            "is not the file that Depaper knows. paperless-ngx has replaced it after the \
-             takeover, or somebody has changed it, and Depaper cannot tell the two apart"
+            "is not the file that Depaper knows. paperless-ngx has replaced it, or somebody has \
+             changed it, and Depaper cannot tell the two apart"
         }
     };
     let other_way = match folder {

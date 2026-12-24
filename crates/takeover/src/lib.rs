@@ -97,6 +97,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
     wait_until_stopped(places).await?;
     let mut lock = SetupLock::acquire(&places.database).await?;
     let state = State::read(&places.database).await?;
+    let mut is_beside_old_data = state.mark == Some(Takeover::Declined);
     let old = match find_archives(places, &state).await? {
         Archives::Old(old) => Some(old.check(places).await?),
         Archives::Both => {
@@ -106,6 +107,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
                  the documents of Depaper and take the old data over, run \"{TAKE_OVER}\"",
                 place(places)
             );
+            is_beside_old_data = true;
             None
         }
         Archives::Own => None,
@@ -115,7 +117,8 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
     lock.check().await?;
     let Some(mut old) = old else {
         register(&mut database.connection().await?, version).await?;
-        way_back::look(places, &database, &state).await?;
+        let is_taken_over = state.mark == Some(Takeover::Finished);
+        way_back::look(places, &database, is_taken_over, is_beside_old_data).await?;
         return Ok(database);
     };
 
@@ -198,19 +201,20 @@ async fn find_archives(places: &Places, state: &State) -> Result<Archives, Error
 
 /// Writes the mark that Depaper keeps its data and does not look for documents
 /// in the old database again. After a takeover, this counts for the documents
-/// that are there now, and for the files that are lost now.
+/// that are there now. It also ends the messages about files that are lost now.
 pub async fn ignore(places: &Places) -> Result<(), Error> {
     let places = &places.settled().await?;
     let _lock = SetupLock::acquire(&places.database).await?;
     let state = State::read(&places.database).await?;
     state.can_decide()?;
+    let database = Database::connect(&places.database).await?;
     if state.mark == Some(Takeover::Finished) {
-        way_back::ignore(places).await?;
+        way_back::ignore_documents(places, &database).await?;
     } else {
-        let database = Database::connect(&places.database).await?;
         Takeover::decline(&mut database.connection().await?).await?;
-        database.close().await;
     }
+    way_back::ignore_losses(&database).await?;
+    database.close().await;
     Ok(())
 }
 
@@ -219,9 +223,9 @@ pub async fn ignore(places: &Places) -> Result<(), Error> {
 pub async fn report(places: &Places) -> Result<String, Error> {
     let places = &places.settled().await?;
     match State::read(&places.database).await?.mark {
-        Some(Takeover::Finished) => way_back::report(places).await,
+        None => Err(Error::NoTakeover),
         Some(Takeover::Started) => Err(Error::Unfinished),
-        _ => Err(Error::NoTakeover),
+        Some(mark) => way_back::report(places, mark == Takeover::Finished).await,
     }
 }
 

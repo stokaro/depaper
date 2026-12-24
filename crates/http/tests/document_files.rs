@@ -303,10 +303,20 @@ async fn after_a_takeover_only_known_files_are_sent() {
     let server = server().await;
     let anna = server.user("anna", &["view_document"]).await;
     let id = with_notes(&server).await;
-    let taken_over = "UPDATE depaper_installation SET takeover = 'finished'";
-    server.test.sql(taken_over).await;
     let folder = server.folder.path().join("media/documents");
-    for (name, address) in FILES {
+    // The last one is an archive beside old data that nobody has decided about.
+    let states = [
+        "takeover = 'finished'",
+        "takeover = 'declined'",
+        "takeover = NULL, old_installation_seen = 'x'",
+    ];
+    for ((name, address), state) in FILES
+        .into_iter()
+        .zip(states)
+        .chain(FILES.into_iter().rev().zip(states))
+    {
+        let state = format!("UPDATE depaper_installation SET {state}");
+        server.test.sql(&state).await;
         let get = async || anna.get(&path(id, address)).await;
         assert_eq!(get().await.text, "right");
 
@@ -331,16 +341,18 @@ async fn after_a_takeover_only_known_files_are_sent() {
         let answer = get().await;
         answer.refused(404);
         assert!(!answer.text.contains("secret"));
-        // It counts as lost until the next start.
-        store(&server, name, "right");
-        get().await.refused(404);
+        // The right one is back, but it counts as lost until the next start.
         let checksum = "27042f4e6eca7d0b2a7ee4026df2ecfa51d3339e6d122aa099118ecd8563bad9";
-        let found = format!(
+        let known = format!(
             "UPDATE depaper_document_files SET checksum = '{checksum}', \
-             archive_checksum = '{checksum}', lost_files = NULL; \
+             archive_checksum = '{checksum}'; \
              UPDATE depaper_file_identities SET thumbnail_checksum = '{checksum}'"
         );
-        server.test.sql(&found).await;
+        server.test.sql(&known).await;
+        store(&server, name, "right");
+        get().await.refused(404);
+        let found = "UPDATE depaper_document_files SET lost_files = NULL";
+        server.test.sql(found).await;
         assert_eq!(get().await.text, "right", "{name}");
     }
 }
@@ -742,6 +754,18 @@ async fn a_file_stays_the_same_while_a_client_reads_it() {
     fs::rename(&new, &place).unwrap();
     let rest = rest.collect().await.unwrap().to_bytes();
     assert!(rest.len() + first == content.len() && rest.iter().all(|byte| *byte == b'a'));
+
+    // A thumbnail is complete before the answer begins, because paperless-ngx
+    // writes over it.
+    store(&server, "thumbnails/0000001.webp", &content);
+    let request = Request::get(path(id, "thumb/"))
+        .header("host", "depaper.test")
+        .header("range", "bytes=10-")
+        .header("authorization", format!("Token {}", admin.token));
+    let answer = server.raw(request.body(Body::empty()).unwrap()).await;
+    store(&server, "thumbnails/0000001.webp", vec![b'b'; 3_000_000]);
+    let body = answer.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(body, content[10..]);
 
     // Another program makes the file shorter. The client must learn that.
     store(&server, "originals/0000001.pdf", &content);

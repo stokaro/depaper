@@ -69,7 +69,7 @@ pub use checksum::StoredFile;
 pub use error::{Error, Refusal};
 pub use identity::Identity;
 pub use lock::{LOCK_LIMIT, MediaLock};
-pub use media::{Folder, MediaStore};
+pub use media::{Folder, LoadedFile, MediaStore};
 pub use names::{bundle_name, default_name, extension, thumbnail_name};
 pub use space::free_space;
 pub use write::{Leftovers, PreparedFile, is_temporary_name};
