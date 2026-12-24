@@ -56,6 +56,8 @@ pub(super) enum Kind {
     /// The content of a file.
     File,
     Choice(Vec<(i64, &'static str)>),
+    /// One of a few texts.
+    Word(Vec<&'static str>),
     List(Box<Kind>),
     Object(Vec<Description>),
     /// An object with keys that only the client knows.
@@ -106,6 +108,12 @@ impl<'a> Fields<'a> {
             is_required: false,
             can_be_null: false,
         }
+    }
+
+    /// Whether the request can leave out every field.
+    pub fn is_partial(&self) -> bool {
+        let source = &self.source;
+        matches!(source, Source::Request { is_partial, .. } if *is_partial)
     }
 
     /// Makes every field an error that no code has read. Use it where a typing
@@ -257,6 +265,18 @@ impl Field<'_, '_> {
             let mut choices = choices.iter();
             match choices.find(|(number, ..)| number.to_string() == word) {
                 Some((.., value)) => Ok(*value),
+                None => problem("This is not one of the possible values."),
+            }
+        })
+    }
+
+    /// One of a few texts, with the value for the caller.
+    pub fn word<T: Copy>(self, words: &[(&'static str, T)]) -> Option<T> {
+        let names = words.iter().map(|(name, _)| *name);
+        self.read(Kind::Word(names.collect()), |value| {
+            let found = words.iter().find(|(name, _)| value == name);
+            match found {
+                Some((_, value)) => Ok(*value),
                 None => problem("This is not one of the possible values."),
             }
         })

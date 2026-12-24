@@ -213,6 +213,127 @@
         ],
         "type": "object"
       },
+      "CustomField": {
+        "properties": {
+          "data_type": {
+            "enum": [
+              "string",
+              "longtext",
+              "url",
+              "date",
+              "boolean",
+              "integer",
+              "float",
+              "monetary",
+              "documentlink",
+              "select"
+            ],
+            "type": "string"
+          },
+          "document_count": {
+            "description": "Missing in the answer to a creation.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "extra_data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldExtraData"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ],
+            "description": "The settings of the types `select` and `monetary`"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "data_type",
+          "extra_data"
+        ],
+        "type": "object"
+      },
+      "CustomFieldExtraData": {
+        "additionalProperties": true,
+        "description": "The server keeps keys that it does not know.",
+        "properties": {
+          "default_currency": {
+            "description": "The currency for new values of a `monetary` field",
+            "nullable": true,
+            "type": "string"
+          },
+          "select_options": {
+            "description": "The choices of a `select` field",
+            "items": {
+              "$ref": "#/components/schemas/CustomFieldOption"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CustomFieldOption": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "description": "The value in the documents. The server gives an ID to a new choice.",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
+      "CustomFieldRequest": {
+        "properties": {
+          "data_type": {
+            "enum": [
+              "string",
+              "longtext",
+              "url",
+              "date",
+              "boolean",
+              "integer",
+              "float",
+              "monetary",
+              "documentlink",
+              "select"
+            ],
+            "type": "string"
+          },
+          "extra_data": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "data_type"
+        ],
+        "type": "object"
+      },
       "Document": {
         "properties": {
           "__search_hit__": {
@@ -582,7 +703,8 @@
                 }
               },
               "required": [
-                "field"
+                "field",
+                "value"
               ],
               "type": "object"
             },
@@ -1072,6 +1194,43 @@
         ],
         "type": "object"
       },
+      "PaginatedCustomFieldList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CustomField"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
       "PaginatedDocumentList": {
         "properties": {
           "all": {
@@ -1423,6 +1582,35 @@
         },
         "type": "object"
       },
+      "PatchedCustomFieldRequest": {
+        "properties": {
+          "data_type": {
+            "enum": [
+              "string",
+              "longtext",
+              "url",
+              "date",
+              "boolean",
+              "integer",
+              "float",
+              "monetary",
+              "documentlink",
+              "select"
+            ],
+            "type": "string"
+          },
+          "extra_data": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PatchedDocumentRequest": {
         "properties": {
           "archive_serial_number": {
@@ -1455,7 +1643,8 @@
                 }
               },
               "required": [
-                "field"
+                "field",
+                "value"
               ],
               "type": "object"
             },
@@ -3180,6 +3369,520 @@
         ],
         "tags": [
           "correspondents"
+        ]
+      }
+    },
+    "/api/custom_fields/": {
+      "get": {
+        "operationId": "custom_fields_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One or more of name, data_type, document_count, with commas. A minus in front reverses the order.",
+            "in": "query",
+            "name": "ordering",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One ID",
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Several IDs with commas",
+            "in": "query",
+            "name": "id__in",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name begins with this text",
+            "in": "query",
+            "name": "name__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name ends with this text",
+            "in": "query",
+            "name": "name__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name contains this text",
+            "in": "query",
+            "name": "name__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name is this text",
+            "in": "query",
+            "name": "name__iexact",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedCustomFieldList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "custom_fields"
+        ]
+      },
+      "post": {
+        "operationId": "custom_fields_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CustomField"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "custom_fields"
+        ]
+      }
+    },
+    "/api/custom_fields/{id}/": {
+      "delete": {
+        "operationId": "custom_fields_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "custom_fields"
+        ]
+      },
+      "get": {
+        "operationId": "custom_fields_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomField"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "custom_fields"
+        ]
+      },
+      "patch": {
+        "operationId": "custom_fields_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedCustomFieldRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedCustomFieldRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedCustomFieldRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CustomField"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "custom_fields"
+        ]
+      },
+      "put": {
+        "operationId": "custom_fields_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CustomField"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "custom_fields"
         ]
       }
     },

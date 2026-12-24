@@ -7,12 +7,12 @@ mod selection;
 
 use axum::Json;
 use depaper_core::{
-    CustomValue, Document, DocumentDetails, DocumentInput, Duplicate, FieldValue, Found, Kind,
-    Note, Order, SharingInput, Text, Version,
+    CustomValue, Document, DocumentDetails, DocumentInput, Duplicate, FieldValue, Kind, Note,
+    Order, SharingInput, Text, Version,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 
 use crate::api::{
     Body, Call, Changed, Deleted, Endpoint, Failure, Fields, Filters, Input, Parameter, Permission,
@@ -191,9 +191,6 @@ async fn update(
     let archive = &call.request.state.archive;
     let opened = archive.open::<Document>(&call.actor, id).await?;
     let request = body.read(&call.request).await?;
-    if let Some(fields) = &request.custom_fields {
-        check_custom_fields(opened.current(), fields)?;
-    }
     let written = opened.change(&request.input, &request.sharing, details);
     Changed::new(written.await?, &call).map(Json)
 }
@@ -215,8 +212,6 @@ async fn root(call: Call) -> Result<Json<RootJson>, Failure> {
 struct DocumentRequest {
     input: DocumentInput,
     sharing: SharingInput,
-    /// The IDs of the fields, and their values
-    custom_fields: Option<Vec<(i64, Value)>>,
 }
 
 impl Input for DocumentRequest {
@@ -237,7 +232,7 @@ impl Input for DocumentRequest {
             .or_null(|field| field.boolean());
         let custom_fields = fields.field("custom_fields").objects(|fields| {
             let field = fields.field("field").required().id();
-            let value = fields.field("value").any();
+            let value = fields.field("value").required().any();
             (field.unwrap_or_default(), value.unwrap_or_default())
         });
         Self {
@@ -253,48 +248,10 @@ impl Input for DocumentRequest {
                     .number_or_null(0..=Document::LARGEST_SERIAL_NUMBER),
                 tags: fields.field("tags").required().ids(),
                 remove_inbox_tags: remove_inbox_tags.flatten().unwrap_or(false),
+                custom_fields,
             },
             sharing: sharing(fields),
-            custom_fields,
         }
-    }
-}
-
-/// Clients send a whole document back. So the current values are fine, and any
-/// other ones must not get lost silently.
-fn check_custom_fields(current: &Found<Document>, fields: &[(i64, Value)]) -> Result<(), Failure> {
-    let current = &current.object.custom_fields;
-    let is_current = |(field, value): &(i64, Value)| {
-        let current = current.iter().find(|current| current.field_id == *field);
-        current.is_some_and(|current| is_same(&value_json(current.value.clone()), value))
-    };
-    if fields.len() == current.len() && fields.iter().all(is_current) {
-        return Ok(());
-    }
-    let problem = "Depaper cannot change custom fields yet. Leave this field out of the request.";
-    Err(Failure::Invalid(Map::from_iter([(
-        "custom_fields".into(),
-        json!([problem]),
-    )])))
-}
-
-/// A client can write 3.0 as 3.
-fn is_same(one: &Value, other: &Value) -> bool {
-    match (one.as_f64(), other.as_f64()) {
-        (Some(one), Some(other)) => one.total_cmp(&other).is_eq(),
-        _ => one == other,
-    }
-}
-
-fn value_json(value: Option<CustomValue>) -> Value {
-    match value {
-        None => Value::Null,
-        Some(CustomValue::Text(text)) => text.into(),
-        Some(CustomValue::Date(date)) => date.to_string().into(),
-        Some(CustomValue::Boolean(value)) => value.into(),
-        Some(CustomValue::Integer(number)) => number.into(),
-        Some(CustomValue::Number(number)) => number.into(),
-        Some(CustomValue::Documents(ids)) => ids.into(),
     }
 }
 
@@ -415,7 +372,7 @@ impl From<FieldValue> for FieldValueJson {
     fn from(field: FieldValue) -> Self {
         Self {
             field: field.field_id,
-            value: value_json(field.value),
+            value: field.value.as_ref().map_or(Value::Null, CustomValue::json),
         }
     }
 }

@@ -240,6 +240,7 @@ fn sort_sets(value: &mut Value) {
 fn is_known(path: &str) -> bool {
     let known = [
         "correspondents",
+        "custom_fields",
         "document_types",
         "documents",
         "groups",
@@ -382,5 +383,5 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         let wrong = basic(name, &random_password());
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);
     }
-    assert!(compared >= 48, "{compared}");
+    assert!(compared >= 105, "{compared}");
 }

@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 
 /// Resources that everybody with the global permission can see as a whole. The
 /// task of the resource must say so.
-const FOR_EVERYBODY: [&str; 2] = ["/api/groups/", "/api/users/"];
+const FOR_EVERYBODY: [&str; 3] = ["/api/custom_fields/", "/api/groups/", "/api/users/"];
 
 /// Something that a refused request tells about hidden objects on purpose. Name
 /// yours here only if v3.6.3 tells it too or the task asks for it, and if every

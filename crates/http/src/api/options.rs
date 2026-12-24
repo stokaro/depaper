@@ -83,6 +83,12 @@ fn kind(kind: &Kind) -> Value {
                 choices.map(|(value, name)| json!({ "value": value, "display_name": name }));
             json!({ "type": "choice", "choices": choices.collect::<Vec<_>>() })
         }
+        Kind::Word(words) => {
+            let choices = words.iter();
+            let choices =
+                choices.map(|word| json!({ "value": word, "display_name": capital(word) }));
+            json!({ "type": "choice", "choices": choices.collect::<Vec<_>>() })
+        }
         Kind::List(item) => {
             let mut item = self::kind(item);
             item["required"] = true.into();
