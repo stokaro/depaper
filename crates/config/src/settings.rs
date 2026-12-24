@@ -23,8 +23,8 @@ use crate::{
 /// effect yet, see `names.rs`.
 #[derive(Clone, Debug)]
 pub struct Settings {
-    /// Nothing for a command without the key, see `Settings::secret_key`.
-    secret_key: Option<SecretKey>,
+    /// The reason if there is none, see `Settings::secret_key`.
+    secret_key: Result<SecretKey, String>,
     /// Whether the log contains more. Answers never do.
     pub debug: bool,
     /// The program that applies the migrations. Without it, Depaper searches.
@@ -109,6 +109,9 @@ pub struct Directories {
     pub media: PathBuf,
     pub consumption: PathBuf,
     pub scratch: PathBuf,
+    /// The folders that must exist before a start, with their settings: those
+    /// that every installation has, and those that a setting names.
+    pub needed: Vec<(&'static str, PathBuf)>,
 }
 
 /// How the server is reached, and which hosts and pages it trusts.
@@ -200,9 +203,17 @@ impl Settings {
     pub(crate) fn read(values: &mut Values) -> Self {
         let directories = Directories::read(values);
         let ocr = Ocr::read(values);
+        let debug = values.get("PAPERLESS_DEBUG").unwrap_or(false);
+        if debug {
+            values.warnings.push(
+                "PAPERLESS_DEBUG is on, so the log has much more lines; turn it off when you do \
+                 not look for a problem"
+                    .into(),
+            );
+        }
         Self {
-            secret_key: values.get("PAPERLESS_SECRET_KEY"),
-            debug: values.get("PAPERLESS_DEBUG").unwrap_or(false),
+            secret_key: values.secret_key(),
+            debug,
             ptah: values.get_filled("DEPAPER_PTAH"),
             web: values.get_filled("DEPAPER_WEB_DIR"),
             time_zone: values.get("PAPERLESS_TIME_ZONE").unwrap_or(TimeZone::UTC),
@@ -239,13 +250,8 @@ impl Settings {
     /// A command that signs nothing works without it, so that a job which only
     /// prepares the database does not have to know the key.
     pub fn secret_key(&self) -> Result<&SecretKey, Problems> {
-        self.secret_key.as_ref().ok_or_else(|| {
-            Problems(vec![
-                "PAPERLESS_SECRET_KEY is not set; set it to a long random text that nobody else \
-                 knows, for example the output of `openssl rand -hex 32`"
-                    .into(),
-            ])
-        })
+        let key = self.secret_key.as_ref();
+        key.map_err(|reason| Problems(vec![reason.clone()]))
     }
 }
 
@@ -277,12 +283,36 @@ impl Listen {
 impl Directories {
     fn read(values: &mut Values) -> Self {
         let home = Path::new(INSTALLATION);
-        let mut directory = |setting, default| values.get_filled(setting).unwrap_or(default);
+        // The usual folder would get a new and empty archive.
+        for (name, folder) in [
+            ("PAPERLESS_DATA_DIR", "data"),
+            ("PAPERLESS_MEDIA_ROOT", "media"),
+        ] {
+            values.refuse_empty(name, &home.join(folder).display().to_string());
+        }
+        let data = values.get_filled("PAPERLESS_DATA_DIR");
+        let data = data.unwrap_or_else(|| home.join("data"));
+        let media = values.get_filled("PAPERLESS_MEDIA_ROOT");
+        let media = media.unwrap_or_else(|| home.join("media"));
+        let consumption = values.get_filled::<PathBuf>("PAPERLESS_CONSUMPTION_DIR");
+        // Two names for the same. The first one wins.
+        let trash = ["PAPERLESS_TRASH_DIR", "PAPERLESS_EMPTY_TRASH_DIR"]
+            .into_iter()
+            .find_map(|name| Some((name, values.get_filled(name)?)));
+        let mut needed = vec![
+            ("PAPERLESS_DATA_DIR", data.clone()),
+            ("PAPERLESS_MEDIA_ROOT", media.clone()),
+        ];
+        needed.extend(Some("PAPERLESS_CONSUMPTION_DIR").zip(consumption.clone()));
+        needed.extend(trash);
         Self {
-            data: directory("PAPERLESS_DATA_DIR", home.join("data")),
-            media: directory("PAPERLESS_MEDIA_ROOT", home.join("media")),
-            consumption: directory("PAPERLESS_CONSUMPTION_DIR", home.join("consume")),
-            scratch: directory("PAPERLESS_SCRATCH_DIR", scratch()),
+            data,
+            media,
+            consumption: consumption.unwrap_or_else(|| home.join("consume")),
+            scratch: values
+                .get_filled("PAPERLESS_SCRATCH_DIR")
+                .unwrap_or_else(scratch),
+            needed,
         }
     }
 }
@@ -440,11 +470,14 @@ impl Ocr {
         };
         let warning = advice.map(|advice| format!("PAPERLESS_OCR_MODE={advice}"));
         values.warnings.extend(warning);
+        // Some messages name only the languages that are missing.
+        let languages: Option<String> = values.get("PAPERLESS_OCR_LANGUAGE");
+        for language in languages.iter().flat_map(|languages| languages.split('+')) {
+            values.hide("PAPERLESS_OCR_LANGUAGE", language);
+        }
         Self {
             mode: values.get("PAPERLESS_OCR_MODE").unwrap_or(OcrMode::Auto),
-            language: values
-                .get("PAPERLESS_OCR_LANGUAGE")
-                .unwrap_or_else(|| "eng".into()),
+            language: languages.unwrap_or_else(|| "eng".into()),
             archive_files: values
                 .get("PAPERLESS_ARCHIVE_FILE_GENERATION")
                 .unwrap_or(ArchiveFileGeneration::Auto),

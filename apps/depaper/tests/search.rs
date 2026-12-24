@@ -200,15 +200,13 @@ async fn the_command_has_the_exit_codes_of_the_old_one() {
         (&["document_index"][..], 2),
         (&["document_index", "bogus"], 2),
         (&["document_index", "reindex", "--bogus"], 2),
+        (&["document_index", "reindex", "--heap-size-mb", "1"], 2),
         (&["document_index", "optimize"], 0),
         (&["document_index", "optimize", "--no-progress-bar"], 0),
     ] {
         let (code, log) = archive.run(arguments);
         assert_eq!(code, Some(expected), "{arguments:?} {log}");
     }
-    let mut small = archive.program(&["document_index", "reindex", "--heap-size-mb", "1"]);
-    let log = failure(&mut small);
-    assert!(log.contains("--heap-size-mb must be 16 or more"), "{log}");
     fs::write(archive.folder(), "in the way").unwrap();
     let log = failure(&mut archive.program(&["document_index", "reindex"]));
     assert!(log.contains("depaper-search"), "{log}");

@@ -36,7 +36,7 @@ Keep the secret key: sessions and API tokens for other programs depend on it. Th
 - Depaper refuses office files, because it does not use Tika and Gotenberg yet ([#116](https://github.com/stokaro/depaper/issues/116)).
 - Scripts in `/custom-cont-init.d` do not run yet ([#70](https://github.com/stokaro/depaper/issues/70)). The log has a warning if the folder has files.
 - `PAPERLESS_OCR_LANGUAGES` installs no languages yet ([#70](https://github.com/stokaro/depaper/issues/70)). If `PAPERLESS_OCR_LANGUAGE` names a language that is not in the image, the server does not start. See [other languages](#other-languages) for the way until then.
-- Many commands and settings have no effect yet, see [commands](#commands) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
+- Many commands and settings have no effect yet, see [commands](commands.md) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
 - `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet. The owner of the project can decide otherwise.
 
 ### Other languages
@@ -59,8 +59,8 @@ Without the file, the container ends with a message that names all missing langu
 The container starts as root and does these steps:
 
 1. It waits up to 60 seconds for the server of the database, because Compose often starts both at the same time.
-2. It looks at the data that it finds, and changes nothing. The start ends here with a message if the old container still runs, if the database or the documents are missing, or if the takeover cannot work.
-3. It creates the folders that are missing, and changes the owner of each file in the data, media, consumption, export and scratch folders that belongs to somebody else. It only looks at files that have the right owner, so this is quick in a large archive. If the owner cannot change, for example on a network share, the log has a warning, and the start goes on.
+2. It does the [checks at the start](settings.md#checks-at-the-start) and looks at the data that it finds, and changes nothing. The start ends here if there is a mistake, for example if the old container still runs, if the database or the documents are missing, or if the takeover cannot work. The log has all mistakes of the settings, the folders and the programs at once. The database comes after them.
+3. It creates the folders that are missing, and changes the owner of each file in the data, media, consumption, export and scratch folders that belongs to somebody else. It only looks at files that have the right owner, so this is quick in a large archive. If the owner cannot change, for example on a network share, the log has a warning. The start goes on if the server can write to the data, media and consumption folders all the same.
 4. It gives up root for good and starts the server.
 
 A command in place of the server also runs if step 2 fails, because it can be the way out. Step 3 is left out then.
@@ -117,15 +117,17 @@ The server itself needs memory for the sign-in: 64 MiB for each check of a passw
 
 ## Commands
 
-The commands have their known names, and any user can call them:
+The commands of paperless-ngx have their known names, in the short form and in the form `python3 manage.py`, and any user can call them:
 
 ```sh
 docker compose exec webserver createsuperuser
+docker compose exec webserver python3 manage.py document_index reindex
 docker compose run --rm webserver manage_superuser
-docker compose exec webserver document_index reindex
 ```
 
-They run as the user of the container, in `/usr/src/paperless/src`, with the settings of the server. `depaper --help` lists the commands that exist. For the others, such as `document_exporter`, Depaper prints the issue that brings them, and the exit code is not zero. So a backup script notices it. [#71](https://github.com/stokaro/depaper/issues/71) has the whole list and the form `python3 manage.py`.
+They run as the user of the container, in `/usr/src/paperless/src`, with the settings of the server. [commands.md](commands.md) has the list. Depaper does not have all of them yet. A missing one, such as `document_exporter`, prints the issue that brings it, and the exit code is not zero. So a backup script notices it.
+
+`docker compose exec webserver depaper check` looks for mistakes in the installation and changes nothing. `docker compose run --rm webserver depaper check` does the same before the first start: it creates no folder and changes no owner. It does not report what the next start repairs, such as a missing folder or a wrong owner.
 
 A command that is not from Depaper, such as `bash`, runs as the user of the container runtime, which is root by default.
 

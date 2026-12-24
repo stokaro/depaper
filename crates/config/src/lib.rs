@@ -7,6 +7,7 @@
 
 mod database;
 mod file;
+mod hidden;
 mod names;
 mod schedule;
 mod settings;
@@ -19,6 +20,7 @@ use std::path::{Path, PathBuf};
 
 pub use depaper_database::Password;
 pub use depaper_search::Language;
+pub use hidden::Hidden;
 pub use jiff::tz::TimeZone;
 pub use schedule::{Cron, Schedule};
 pub use settings::{
@@ -31,7 +33,7 @@ pub use value::{
     Rate, SecretKey,
 };
 
-use sources::Values;
+use sources::{Unread, Values};
 
 /// The home of an installation in the container. The default folders are here.
 const INSTALLATION: &str = "/usr/src/paperless";
@@ -48,8 +50,13 @@ const FILES: [&str; 3] = [
 #[derive(Debug)]
 pub struct Loaded {
     pub settings: Result<Settings, Problems>,
+    /// The same settings, with the default in the place of each wrong value.
+    /// They are only for more checks, so that all problems come at once.
+    pub usable: Settings,
     pub warnings: Vec<String>,
     pub notes: Vec<String>,
+    /// What the log must not show, also in the messages of other crates.
+    pub hidden: Hidden,
 }
 
 /// Everything that is wrong with the settings. Each text names the variable.
@@ -110,12 +117,10 @@ impl Environment {
     pub fn listen(self, files: Files) -> (Listen, Vec<String>) {
         let Self(mut values) = self;
         values.read_files(&FILES.map(PathBuf::from), files == Files::AllWithoutRoot);
-        let mut unread = std::mem::take(&mut values.warnings);
-        unread.retain(|warning| {
-            ["PAPERLESS_PORT_FILE", "PAPERLESS_BIND_ADDR_FILE"]
-                .iter()
-                .any(|name| warning.starts_with(&format!("{name} has no effect")))
-        });
+        let names = ["PAPERLESS_PORT_FILE", "PAPERLESS_BIND_ADDR_FILE"];
+        let unread = values.unread.iter();
+        let unread = unread.filter(|file| names.contains(&file.variable.as_str()));
+        let unread = unread.map(Unread::without_effect).collect();
         (Listen::read(&mut values), unread)
     }
 
@@ -126,13 +131,17 @@ impl Environment {
         }
         values.check_names();
         let settings = Settings::read(&mut values);
+        let unused = database::without_effect(&settings.database, &values);
+        values.report_unread(unused);
         Loaded {
             settings: match values.problems.is_empty() {
-                true => Ok(settings),
+                true => Ok(settings.clone()),
                 false => Err(Problems(values.problems)),
             },
+            usable: settings,
             warnings: values.warnings,
             notes: values.notes,
+            hidden: values.hidden,
         }
     }
 }

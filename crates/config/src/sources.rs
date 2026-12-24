@@ -7,8 +7,9 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 use crate::file;
+use crate::hidden::Hidden;
 use crate::names::{self, State};
-use crate::value::{Refusal, Value};
+use crate::value::{Refusal, SecretKey, Value};
 
 /// The values of one source, by name.
 type Source = BTreeMap<String, Text>;
@@ -16,6 +17,8 @@ type Source = BTreeMap<String, Text>;
 /// Root uses these at the start of the container. Others can write to the
 /// configuration file, and must not get the rights of root with it.
 const ONLY_ENVIRONMENT: [&str; 3] = ["DEPAPER_CONTAINER", "USERMAP_UID", "USERMAP_GID"];
+
+const SECRET_KEY: &str = "PAPERLESS_SECRET_KEY";
 
 /// The end of a message about a file that the user of the server cannot read.
 const FOR_ROOT_ALONE: &str = "; the user of the server reads the configuration file and the files \
@@ -36,6 +39,8 @@ pub(crate) struct Values {
     values: Source,
     /// Why root did not read a secret file, by the variable that names it.
     refused: BTreeMap<String, String>,
+    pub unread: Vec<Unread>,
+    pub hidden: Hidden,
     pub problems: Vec<String>,
     pub warnings: Vec<String>,
     pub notes: Vec<String>,
@@ -63,6 +68,7 @@ impl Values {
     /// Reads the secret files that the environment names. What `read` refuses
     /// stays for `read_files`.
     pub fn read_secret_files(&mut self, read: impl Fn(&Path) -> io::Result<Vec<u8>>) {
+        drop_unnamed_files(&mut self.values, &mut self.warnings);
         for file in secret_files(&self.values) {
             match read(Path::new(&self.values[&file.variable].value)) {
                 Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
@@ -77,24 +83,67 @@ impl Values {
     /// `files` are the usual places of the configuration file. `was_root` says
     /// that the program has given up root.
     pub fn read_files(&mut self, files: &[PathBuf], was_root: bool) {
+        drop_unnamed_files(&mut self.values, &mut self.warnings);
         for file in secret_files(&self.values) {
             match std::fs::read(&self.values[&file.variable].value) {
                 Ok(content) => file.fill(&mut self.values, content, &mut self.warnings),
                 Err(error) => {
-                    let SecretFile { variable, .. } = file;
+                    let SecretFile { variable, name } = file;
                     self.values.remove(&variable);
-                    let refusal = self.refused.remove(&variable);
-                    let reason = refusal.unwrap_or_else(|| error.to_string());
-                    // The path is not in the warning: it is the password itself
-                    // when the user has mistaken one variable for the other.
-                    self.warnings.push(format!(
-                        "{variable} has no effect, because the file cannot be read: {reason}"
-                    ));
+                    let mut unread = Unread::new(variable, name, &error);
+                    if let Some(reason) = self.refused.remove(&unread.variable) {
+                        (unread.reason, unread.kind) = (reason, ErrorKind::Other);
+                    }
+                    self.unread.push(unread);
                 }
             }
         }
         if let Some(path) = self.configuration_file(files) {
             self.read_file(&path, was_root);
+        }
+    }
+
+    /// Stops the start for each secret file that cannot be read, unless the
+    /// setting has no effect. `unused` are such settings.
+    pub fn report_unread(&mut self, unused: &[&str]) {
+        for file in &self.unread {
+            let is_set = self.values.contains_key(file.name);
+            if is_set || !file.is_needed() || unused.contains(&file.name) {
+                self.warnings.push(file.without_effect());
+            } else if file.name != SECRET_KEY {
+                self.problems.push(file.explain());
+            }
+        }
+    }
+
+    /// Whether the setting is in a file that cannot be read, and nowhere else.
+    pub fn is_unread(&self, name: &str) -> bool {
+        self.unread(name).is_some()
+    }
+
+    fn unread(&self, name: &str) -> Option<&Unread> {
+        let mut unread = self.unread.iter();
+        unread.find(|file| file.name == name && !self.values.contains_key(name))
+    }
+
+    /// The secret key, or why there is none. A command that does not need it
+    /// goes on without it.
+    pub fn secret_key(&mut self) -> Result<SecretKey, String> {
+        let missing = || match self.unread(SECRET_KEY) {
+            Some(file) => file.explain(),
+            None => format!(
+                "{SECRET_KEY} is not set; set it to a long random text that nobody else knows, \
+                 for example the output of `openssl rand -hex 32`"
+            ),
+        };
+        let missing = missing();
+        self.get(SECRET_KEY).ok_or(missing)
+    }
+
+    /// Remembers a part of a value, if the value comes from a secret file.
+    pub fn hide(&mut self, name: &str, part: &str) {
+        if self.values.get(name).is_some_and(|text| text.secret) {
+            self.hidden.add(name, part);
         }
     }
 
@@ -154,6 +203,7 @@ impl Values {
                 },
             );
         }
+        drop_unnamed_files(&mut source, &mut self.warnings);
         for file in secret_files(&source) {
             let SecretFile { variable, .. } = &file;
             let path = source[variable].value.clone();
@@ -166,9 +216,10 @@ impl Values {
                          and it cannot be read: {error}{FOR_ROOT_ALONE}"
                     ));
                 }
-                Err(error) => self.warnings.push(format!(
-                    "{variable} has no effect, because the file cannot be read: {error}"
-                )),
+                Err(error) => {
+                    let unread = Unread::new(variable.clone(), file.name, &error);
+                    self.unread.push(unread);
+                }
             }
             source.remove(&file.variable);
         }
@@ -187,7 +238,8 @@ impl Values {
     /// Checks the values that have no field in `Settings`, and tells the user
     /// about names without an effect.
     pub fn check_names(&mut self) {
-        let (mut unknown, mut planned, mut not_needed) = (vec![], vec![], vec![]);
+        let (mut unknown, mut planned) = (vec![], vec![]);
+        let (mut of_broker, mut not_needed) = (vec![], vec![]);
         for (name, text) in &self.values {
             let Some(setting) = names::find(name) else {
                 if name.starts_with("PAPERLESS_") && !names::is_from_kubernetes(name) {
@@ -199,6 +251,7 @@ impl Values {
                 State::Used => {}
                 State::Planned(_) => planned.push(setting.name),
                 State::NotNeeded => not_needed.push(setting.name),
+                State::OfBroker => of_broker.push(setting.name),
                 State::Replaced(advice) => {
                     self.warnings
                         .push(format!("{name} has no effect, {advice}"));
@@ -229,6 +282,14 @@ impl Values {
                 planned.join(", ")
             ));
         }
+        if !of_broker.is_empty() {
+            self.notes.push(format!(
+                "Depaper works without a message broker and connects to none, so these settings \
+                 have no effect: {}; if no other program uses the broker, you can remove its \
+                 service and the settings",
+                of_broker.join(", ")
+            ));
+        }
         if !not_needed.is_empty() {
             self.notes.push(format!(
                 "Depaper does not need these settings, you can remove them: {}",
@@ -246,7 +307,13 @@ impl Values {
             return None;
         }
         // `check_names` reports a value that is not valid UTF-8.
-        match T::parse(text.value.to_str()?) {
+        let value = text.value.to_str()?;
+        if text.secret {
+            for shown in T::shown(value) {
+                self.hidden.add(name, &shown);
+            }
+        }
+        match T::parse(value) {
             Ok(value) => Some(value),
             Err(refusal) => {
                 self.problems.push(problem(name, text, refusal));
@@ -290,6 +357,9 @@ impl Values {
 
     /// The value of a part of a setting. `part` is its name in messages.
     pub fn parse_part<T: Value>(&mut self, name: &str, part: &str, value: &str) -> Option<T> {
+        for shown in T::shown(value) {
+            self.hide(name, &shown);
+        }
         T::parse(value)
             .map_err(|refusal| {
                 let text = Text {
@@ -310,6 +380,18 @@ impl Values {
         let text = self.values.get(name);
         text.is_some_and(|text| !text.value.is_empty())
     }
+
+    /// Stops the start for an empty setting whose default would do harm.
+    pub fn refuse_empty(&mut self, name: &str, default: &str) {
+        if self.is_set(name) && !self.is_filled(name) {
+            self.problems.push(is_empty(name, default));
+        }
+    }
+}
+
+/// `default` is what counts without the setting.
+pub(crate) fn is_empty(name: &str, default: &str) -> String {
+    format!("{name} is empty; set it, or remove it to use {default}")
 }
 
 fn problem(name: &str, text: &Text, refusal: Refusal) -> String {
@@ -325,6 +407,75 @@ fn problem(name: &str, text: &Text, refusal: Refusal) -> String {
 struct SecretFile {
     variable: String,
     name: &'static str,
+}
+
+/// A secret file that cannot be read. The path is not here: it is the password
+/// itself when the user has mistaken one variable for the other.
+#[derive(Clone, Debug)]
+pub(crate) struct Unread {
+    pub variable: String,
+    name: &'static str,
+    reason: String,
+    kind: ErrorKind,
+}
+
+impl Unread {
+    fn new(variable: String, name: &'static str, error: &io::Error) -> Self {
+        Self {
+            variable,
+            name,
+            reason: error.to_string(),
+            kind: error.kind(),
+        }
+    }
+
+    fn explain(&self) -> String {
+        let Self {
+            variable,
+            name,
+            reason,
+            kind,
+        } = self;
+        let advice = match kind {
+            // There is no default.
+            ErrorKind::NotFound if *name == SECRET_KEY => {
+                format!("correct the path, or set {name} to the key itself")
+            }
+            ErrorKind::NotFound => {
+                format!("correct the path, or remove the variable to use the default of {name}")
+            }
+            ErrorKind::PermissionDenied => {
+                "give the user that runs Depaper the right to read it".into()
+            }
+            _ => "correct it".into(),
+        };
+        format!("{variable} names no file that Depaper can read: {reason}; {advice}")
+    }
+
+    /// Whether the start must not go on with the default. That could be another
+    /// archive or less protection. Without the values of the first
+    /// administrator, nobody is created, and people remove such a file later.
+    fn is_needed(&self) -> bool {
+        let state = names::find(self.name).map(|setting| setting.state);
+        state == Some(State::Used) && !self.name.starts_with("PAPERLESS_ADMIN_")
+    }
+
+    pub fn without_effect(&self) -> String {
+        format!(
+            "{} has no effect, because the file cannot be read: {}",
+            self.variable, self.reason
+        )
+    }
+}
+
+/// An empty variable is one without a value in a compose file, and names no file.
+fn drop_unnamed_files(source: &mut Source, warnings: &mut Vec<String>) {
+    for SecretFile { variable, .. } in secret_files(source) {
+        if source[&variable].value.is_empty() {
+            source.remove(&variable);
+            warnings.push(format!("{variable} is empty, so it counts as not set"));
+        }
+    }
 }
 
 /// Settings that end in `_FILE` themselves name no secret file. They are in the

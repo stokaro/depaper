@@ -17,6 +17,13 @@ pub(crate) trait Value: Sized {
     const EMPTY_IS_UNSET: bool = false;
 
     fn parse(text: &str) -> Result<Self, Refusal>;
+
+    /// How a message can show the value. The log hides these texts if the value
+    /// comes from a secret file. There is nothing to hide if the type does it
+    /// itself, or if no password can be such a value.
+    fn shown(text: &str) -> Vec<String> {
+        vec![text.into()]
+    }
 }
 
 /// Why a text is not a value of the type. It is the end of a sentence that
@@ -47,6 +54,10 @@ impl Value for String {
 }
 
 impl Value for bool {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match text.trim().to_lowercase().as_str() {
             "true" | "1" | "t" | "y" | "yes" => Ok(true),
@@ -59,6 +70,10 @@ impl Value for bool {
 macro_rules! whole_number {
     ($($type:ty)*) => {$(
         impl Value for $type {
+            fn shown(_: &str) -> Vec<String> {
+                vec![]
+            }
+
             fn parse(text: &str) -> Result<Self, Refusal> {
                 let range = if <$type>::MIN == 0 { " from 0" } else { "" };
                 digits(text).parse().or_else(|_| Refusal::expected(format!("a whole number{range}")))
@@ -73,6 +88,10 @@ whole_number!(i64 u32 u64);
 pub(crate) struct Id(pub u32);
 
 impl Value for Id {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match u32::parse(text)? {
             // Linux takes this number as "no change", so root would stay root.
@@ -83,6 +102,10 @@ impl Value for Id {
 }
 
 impl Value for f64 {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match AnyNumber::parse(text)? {
             AnyNumber(number) if number.is_finite() => Ok(number),
@@ -92,6 +115,10 @@ impl Value for f64 {
 }
 
 impl Value for Language {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         let names: Vec<_> = Self::names().collect();
         Self::named(text).ok_or_else(|| unknown_choice(&names))
@@ -102,6 +129,10 @@ impl Value for Language {
 pub(crate) struct AnyNumber(pub f64);
 
 impl Value for AnyNumber {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         let number = digits(text).parse().map(Self);
         number.or_else(|_| Refusal::expected("a number"))
@@ -129,6 +160,10 @@ pub(crate) struct Port(pub u16);
 impl Value for Port {
     const EMPTY_IS_UNSET: bool = true;
 
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match text.trim().parse() {
             Ok(port) => Ok(Self(port)),
@@ -145,6 +180,10 @@ pub(crate) enum OwnPort {
 }
 
 impl Value for OwnPort {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         let schemes = ["tcp://", "udp://", "sctp://"];
         if schemes.iter().any(|scheme| text.starts_with(scheme)) {
@@ -157,6 +196,10 @@ impl Value for OwnPort {
 impl Value for IpAddr {
     const EMPTY_IS_UNSET: bool = true;
 
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         let address = text.trim().parse();
         address.or_else(|_| Refusal::expected("an IP address, such as 0.0.0.0 or ::"))
@@ -165,6 +208,10 @@ impl Value for IpAddr {
 
 /// A list, separated by commas.
 impl Value for Vec<String> {
+    fn shown(text: &str) -> Vec<String> {
+        text.split(',').map(Into::into).collect()
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         let items = text.split(',').map(str::trim);
         Ok(items
@@ -187,6 +234,10 @@ impl AbsolutePath {
 impl Value for AbsolutePath {
     const EMPTY_IS_UNSET: bool = true;
 
+    fn shown(text: &str) -> Vec<String> {
+        shown_paths(text)
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match std::path::absolute(text) {
             Ok(path) => Ok(Self(path)),
@@ -199,9 +250,20 @@ impl Value for AbsolutePath {
 impl Value for PathBuf {
     const EMPTY_IS_UNSET: bool = true;
 
+    fn shown(text: &str) -> Vec<String> {
+        shown_paths(text)
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         AbsolutePath::parse(text).map(|path| path.resolve())
     }
+}
+
+/// The path as somebody wrote it, and with its links followed.
+fn shown_paths(text: &str) -> Vec<String> {
+    let path = AbsolutePath::parse(text).map(|path| [path.resolve(), path.0]);
+    let paths = path.into_iter().flatten();
+    paths.map(|path| path.display().to_string()).collect()
 }
 
 fn resolve(path: &Path) -> PathBuf {
@@ -222,6 +284,10 @@ pub(crate) struct ExistingFile(pub PathBuf);
 impl Value for ExistingFile {
     const EMPTY_IS_UNSET: bool = true;
 
+    fn shown(text: &str) -> Vec<String> {
+        shown_paths(text)
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         let path = PathBuf::parse(text)?;
         if path.is_file() {
@@ -233,6 +299,10 @@ impl Value for ExistingFile {
 }
 
 impl Value for TimeZone {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         TimeZone::get(text).or_else(|_| {
             Refusal::expected("a name from the IANA time zone database, such as Europe/Berlin")
@@ -416,6 +486,10 @@ macro_rules! choice {
         $visibility enum $name { $($value),* }
 
         impl $crate::value::Value for $name {
+            fn shown(_: &str) -> Vec<String> {
+                vec![]
+            }
+
             fn parse(text: &str) -> Result<Self, $crate::value::Refusal> {
                 match text {
                     $($text $(| $old)* => Ok(Self::$value),)*
@@ -515,6 +589,10 @@ impl fmt::Debug for SecretKey {
 }
 
 impl Value for SecretKey {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match text.trim() {
             "" | "change-me" => Refusal::hidden(
@@ -534,6 +612,10 @@ pub struct Rate {
 }
 
 impl Value for Rate {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         let seconds = |period| match period {
             "s" | "sec" | "second" => Some(1),

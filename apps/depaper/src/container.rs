@@ -37,6 +37,15 @@ pub struct Owner {
     gid: u32,
 }
 
+impl Owner {
+    pub fn of_this_process() -> Self {
+        Self {
+            uid: geteuid().as_raw(),
+            gid: getegid().as_raw(),
+        }
+    }
+}
+
 impl From<ContainerUser> for Owner {
     fn from(user: ContainerUser) -> Self {
         Self {
@@ -178,10 +187,7 @@ pub async fn wait_for_database(database: &DatabaseSettings) {
 /// The error of the check, with the way out if it is about the rights. The
 /// check comes before the owners of the files are corrected.
 pub fn explain(error: TakeoverError) -> anyhow::Error {
-    let user = Owner {
-        uid: geteuid().as_raw(),
-        gid: getegid().as_raw(),
-    };
+    let user = Owner::of_this_process();
     let is_sqlite = matches!(&error, TakeoverError::Database(error) if error.is_closed_file());
     let error = anyhow::Error::new(error);
     let is_denied = |cause: &(dyn std::error::Error + 'static)| {
@@ -227,10 +233,8 @@ pub fn prepare_folders(settings: &Settings, container: &Container, was_root: boo
              folder yet, see https://github.com/stokaro/depaper/issues/106"
         );
     }
-    let mounts = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
     for folder in &settings.container_folders {
-        let is_real = folder.path.canonicalize();
-        if folder.keeps_documents && is_real.is_ok_and(|path| !is_kept(&path, &mounts)) {
+        if folder.keeps_documents && folder.path.exists() && !is_mounted(&folder.path) {
             tracing::warn!(
                 "the folder {:?} is in no volume with a name and in no folder of the host, so a \
                  new container does not get the files in it; mount a volume or a folder there",
@@ -266,6 +270,15 @@ fn has_files(folder: &Path) -> bool {
     names
         .map(|entry| entry.file_name())
         .any(|name| !name.as_bytes().starts_with(b"."))
+}
+
+/// Whether somebody has mounted a folder of the host or a volume with a name
+/// there. Without `/proc`, nobody knows, and the folder counts as mounted.
+pub fn is_mounted(folder: &Path) -> bool {
+    let mounts = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
+    folder
+        .canonicalize()
+        .is_ok_and(|path| is_kept(&path, &mounts))
 }
 
 /// Whether the files in a folder stay when somebody removes the container. The

@@ -8,43 +8,19 @@ use depaper_storage::{default_name, extension};
 use tokio::time::Instant;
 
 use crate::old::{self, ACTION_OBJECTS, CONFIGURATION, OTHER_TABLES, TABLES, TRIGGER_OBJECTS};
-use crate::{Error, Places, files};
+use crate::{Error, Places, files, versions};
 
 /// How long a start waits for the end of the old container.
 const WAIT: Duration = Duration::from_secs(10);
 
 /// Files in the data directory that a running paperless-ngx locks: the first one
-/// while it applies its migrations, the second one all the time, and the third
-/// one while a request or a task uses the database. We saw this from outside, on
-/// v3.6.3 with SQLite.
-const OPEN_WHILE_RUNNING: [&str; 3] = ["migration_lock", "celerybeat-schedule.db", "db.sqlite3"];
+/// while it applies its migrations, and the second one all the time. We saw this
+/// from outside, on v3.6.3 with SQLite.
+const OPEN_WHILE_RUNNING: [&str; 2] = ["migration_lock", "celerybeat-schedule.db"];
 
-/// The last migration of each part of paperless-ngx v3.6.3 and of its
-/// libraries. The table `django_migrations` of a running instance shows them.
-const LAST_MIGRATIONS: [(&str, &str); 13] = [
-    ("documents", "0031_ocrtemplate_ocrtemplatezone"),
-    (
-        "paperless",
-        "0018_applicationconfiguration_barcode_store_values",
-    ),
-    ("paperless_mail", "0004_processedmail_uid_validity"),
-    ("account", "0009_emailaddress_unique_primary_email"),
-    ("admin", "0003_logentry_add_action_flag_choices"),
-    ("auditlog", "0017_add_actor_email"),
-    ("auth", "0012_alter_user_first_name_max_length"),
-    ("authtoken", "0004_alter_tokenproxy_options"),
-    ("contenttypes", "0002_remove_content_type_name"),
-    (
-        "guardian",
-        "0003_remove_groupobjectpermission_guardian_gr_content_ae6aec_idx_and_more",
-    ),
-    ("mfa", "0003_authenticator_type_uniq"),
-    ("sessions", "0001_initial"),
-    ("socialaccount", "0006_alter_socialaccount_extra_data"),
-];
-
-/// Every database of version 3 has this migration, and none of version 2.
-const FIRST_OF_VERSION_3: &str = "0003_remove_document_storage_type";
+/// This one is locked while a request or a task uses it. Another start of
+/// Depaper can read it too, and a backup.
+const OLD_DATABASE: &str = "db.sqlite3";
 
 /// The objects that an administrator can give another owner in v3.6.3. Without
 /// an owner, everyone could see them, so the takeover does not decide.
@@ -83,7 +59,7 @@ pub struct OldDatabase {
 fn old_settings(places: &Places) -> DatabaseSettings {
     match &places.database {
         DatabaseSettings::Sqlite { timeout, .. } => DatabaseSettings::Sqlite {
-            file: places.data_directory.join("db.sqlite3"),
+            file: places.data_directory.join(OLD_DATABASE),
             timeout: *timeout,
         },
         server => server.clone(),
@@ -100,8 +76,19 @@ pub fn place(places: &Places) -> String {
 ///
 /// A container on another computer is not noticed.
 pub async fn wait_until_unused(places: &Places) -> Result<(), Error> {
+    wait_until_stopped(places).await?;
+    wait_for(places, &[OLD_DATABASE]).await
+}
+
+/// The same for a start that does not read the old database. The two programs
+/// would still change the same files.
+pub async fn wait_until_stopped(places: &Places) -> Result<(), Error> {
+    wait_for(places, &OPEN_WHILE_RUNNING).await
+}
+
+async fn wait_for(places: &Places, names: &[&str]) -> Result<(), Error> {
     let end = Instant::now() + WAIT;
-    for name in OPEN_WHILE_RUNNING {
+    for name in names {
         let path = places.data_directory.join(name);
         while files::is_in_use(&path).await? {
             if Instant::now() > end {
@@ -143,7 +130,7 @@ impl OldDatabase {
         }
         let sql = "SELECT app, name FROM django_migrations ORDER BY id";
         let migrations: Vec<(String, String)> = self.snapshot.all(sql.into()).await?;
-        check_version(&migrations, || place(places))?;
+        versions::check(&migrations, || place(places))?;
         if let Some((table, column)) = self.missing_column() {
             return Err(Error::Incomplete {
                 place: place(places),
@@ -335,55 +322,4 @@ fn numbers(ids: &[(i64,)]) -> String {
         more => format!(" and {more} more"),
     };
     format!("{word} {}{more}", named.join(", "))
-}
-
-/// `migrations` has the part and the name of every migration in the order in
-/// which they ran.
-fn check_version(migrations: &[(String, String)], place: impl Fn() -> String) -> Result<(), Error> {
-    let position = |app: &str, name: &str| {
-        let mut migrations = migrations.iter();
-        migrations.position(|(a, n)| a == app && n == name)
-    };
-    let (_, last) = LAST_MIGRATIONS[0];
-    if position("documents", last).is_none() {
-        let mut names = migrations
-            .iter()
-            .filter(|(app, name)| app == "documents" && !is_short_form(name))
-            .map(|(_, name)| name);
-        let (found, version) = match position("documents", FIRST_OF_VERSION_3) {
-            Some(_) => (names.next_back(), "a version before v3.6.3"),
-            // Version 2 records short forms of old changes after newer ones, but
-            // its numbers never begin again.
-            None => (names.max(), "version 2 or earlier"),
-        };
-        return Err(Error::OldVersion {
-            place: place(),
-            found: found.map_or_else(|| "nothing".into(), Clone::clone),
-            version,
-        });
-    }
-    for (app, last) in LAST_MIGRATIONS {
-        let Some(last) = position(app, last) else {
-            return Err(Error::Incomplete {
-                place: place(),
-                missing: format!("the change \"{last}\" of the part {app}"),
-            });
-        };
-        let later = migrations[last + 1..]
-            .iter()
-            .find(|(a, name)| a == app && !is_short_form(name));
-        if let Some((_, name)) = later {
-            return Err(Error::NewVersion {
-                place: place(),
-                found: format!("{app}.{name}"),
-            });
-        }
-    }
-    Ok(())
-}
-
-/// An update from version 2 records the short forms of old migrations after all
-/// others.
-fn is_short_form(name: &str) -> bool {
-    name.ends_with("_squashed")
 }

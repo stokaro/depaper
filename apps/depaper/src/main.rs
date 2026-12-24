@@ -1,25 +1,27 @@
 //! The one program of Depaper: the server and its maintenance commands.
 
 mod administrator;
+mod checks;
+mod commands;
 mod container;
 mod health;
 mod imports;
-mod missing;
+mod log;
 mod processing;
 mod search;
 mod sessions;
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::io::{self, IsTerminal};
+use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr};
-use std::pin::Pin;
 use std::process::ExitCode;
 
-use administrator::NewSuperuser;
 use anyhow::{Context, bail};
+use checks::{Findings, Folders, Parts};
 use clap::error::ErrorKind;
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+use commands::{Chosen, StopSignal, Work};
 use container::Step;
 use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
 use depaper_core::Archive;
@@ -28,12 +30,10 @@ use depaper_http::WebFiles;
 use depaper_processing::{CHILD_PROCESS, child_process};
 use depaper_takeover::{Confirmed, Places};
 use rustix::io::Errno;
-use search::IndexCommand;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
-use tracing::Level;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -49,18 +49,14 @@ enum Command {
     /// Prepare the database and answer requests until a signal to stop
     Serve,
     /// Prepare the database and exit
-    Migrate,
-    /// Create the administrator that the settings PAPERLESS_ADMIN_USER,
-    /// PAPERLESS_ADMIN_MAIL and PAPERLESS_ADMIN_PASSWORD describe, if there is
-    /// no superuser
-    #[command(name = "manage_superuser")]
-    ManageSuperuser,
-    /// Create an account with all permissions
-    #[command(name = "createsuperuser")]
-    CreateSuperuser(NewSuperuser),
-    /// Build the search index again. The server can run meanwhile
-    #[command(name = "document_index")]
-    DocumentIndex(IndexCommand),
+    Migrate {
+        /// Has no effect, because the command asks nothing
+        #[arg(long = "noinput", visible_alias = "no-input")]
+        _no_input: bool,
+    },
+    /// Look for mistakes in the settings and in the installation, and change
+    /// nothing. The exit code is 0 if the server can start
+    Check,
     /// Decide about the database of a paperless-ngx installation that Depaper
     /// found after it had begun with an empty archive
     #[command(subcommand)]
@@ -72,25 +68,65 @@ enum Command {
     /// Print the user and the group that run Depaper in the container
     #[command(hide = true)]
     ContainerUser,
-    /// Fail if the server would refuse the data that it finds. This changes
+    /// Fail if the server or a command would refuse what it finds. This changes
     /// nothing
     #[command(hide = true)]
-    CheckStart,
+    CheckStart {
+        /// The container starts the server and not another command
+        #[arg(long)]
+        server: bool,
+    },
     /// Create the folders, and give the files in them to the user of the
     /// container
     #[command(hide = true)]
     PrepareFolders,
+    /// One of the list in `commands.rs`.
+    #[command(skip)]
+    Maintenance(Chosen),
     #[command(external_subcommand)]
     Other(Vec<OsString>),
 }
 
 impl Command {
+    /// Reads the arguments of the program. It ends here if they ask for help or
+    /// are wrong.
+    fn parse() -> Self {
+        let mut program = commands::define(Arguments::command());
+        let matches = program.get_matches_mut();
+        let (name, options) = matches.subcommand().expect("a command is required");
+        let command = match commands::find(name, options) {
+            Some(chosen) => chosen.map(Self::Maintenance),
+            None => Arguments::from_arg_matches(&matches).map(|arguments| arguments.command),
+        };
+        command.unwrap_or_else(|error| error.format(&mut program).exit())
+    }
+
     /// The scripts of the image call these. The server reads the same settings,
     /// and its log has the notes about them once.
     fn is_part_of_the_image(&self) -> bool {
         matches!(
             self,
-            Self::Health | Self::ContainerUser | Self::CheckStart | Self::PrepareFolders
+            Self::Health | Self::ContainerUser | Self::CheckStart { .. } | Self::PrepareFolders
+        )
+    }
+
+    /// Whether the checks of the installation come first. `old-database` is a
+    /// way out when something is wrong.
+    fn needs_installation(&self) -> bool {
+        matches!(
+            self,
+            Self::Serve
+                | Self::Migrate { .. }
+                | Self::Check
+                | Self::CheckStart { .. }
+                | Self::Maintenance(_)
+        )
+    }
+
+    fn is_about_the_server(&self) -> bool {
+        matches!(
+            self,
+            Self::Serve | Self::Check | Self::CheckStart { server: true }
         )
     }
 }
@@ -120,27 +156,36 @@ fn main() -> ExitCode {
     if arguments.next_if(|first| first == CHILD_PROCESS).is_some() {
         return child_process(arguments);
     }
-    let arguments = Arguments::parse();
-    if let Command::Other(words) = &arguments.command {
-        return unknown(words);
+    let command = Command::parse();
+    match &command {
+        Command::Other(words) => unknown(words),
+        Command::Maintenance(Chosen::Missing(explanation)) => {
+            eprintln!("error: {explanation}");
+            return ExitCode::FAILURE;
+        }
+        _ => {}
     }
-    let step = match arguments.command {
-        Command::CheckStart => Step::Check,
+    let environment = Environment::new(std::env::vars_os());
+    let container = environment.container();
+    let is_container = container.as_ref().is_ok_and(|one| one.is_container);
+    let step = match command {
+        Command::CheckStart { .. } => Step::Check,
+        // The next start of the container repairs some things, so they are no
+        // mistakes.
+        Command::Check if is_container => Step::Check,
         Command::PrepareFolders => Step::Folders,
         _ => Step::Work,
     };
     if step != Step::Work {
-        start_log(false);
+        log::start(false);
     }
-    let environment = Environment::new(std::env::vars_os());
-    let container = environment.container();
-    match (&arguments.command, &container) {
+    match (&command, &container) {
         (Command::ContainerUser, Ok(container)) => {
             println!("{}", container::Owner::from(container.user));
             return ExitCode::SUCCESS;
         }
         (Command::Health, Ok(container)) => {
-            start_log(false);
+            log::start(false);
             let address = container::listen(environment, container);
             return end(address.and_then(|(listen, unread)| health::check(listen, &unread)));
         }
@@ -155,51 +200,76 @@ fn main() -> ExitCode {
         Ok(loaded) => loaded,
         Err(error) => {
             if step == Step::Work {
-                start_log(false);
+                log::start(false);
             }
             tracing::error!("{error:#}");
             return ExitCode::FAILURE;
         }
     };
     let Loaded {
-        settings,
+        settings: result,
+        usable: mut settings,
         warnings,
         notes,
+        hidden,
     } = loaded;
+    log::hide(hidden);
     if step == Step::Work {
-        start_log(settings.as_ref().is_ok_and(|settings| settings.debug));
+        log::start(result.is_ok() && settings.debug);
     }
-    if !arguments.command.is_part_of_the_image() {
+    if !command.is_part_of_the_image() {
         for note in notes {
             tracing::info!("{note}");
         }
+    }
+    // Both can have the same problem.
+    let problems = [result.as_ref().err(), container.as_ref().err()];
+    let problems = problems.into_iter().flatten();
+    let problems: BTreeSet<_> = problems.flat_map(|Problems(texts)| texts).collect();
+    let has_right_settings = problems.is_empty();
+    let mut findings = Findings {
+        errors: problems.into_iter().cloned().collect(),
+        warnings,
+    };
+    let parts = command.needs_installation().then(|| {
+        if step == Step::Check || matches!(command, Command::Check) {
+            checks::without_traces(&mut settings);
+        }
+        let folders = match step {
+            Step::Check if was_root => Folders::RepairedLater,
+            Step::Check => Folders::CreatedLater,
+            _ => Folders::Ready,
+        };
+        let is_server = command.is_about_the_server();
+        checks::installation(&settings, is_container, folders, is_server, &mut findings)
+    });
+    let Findings { errors, warnings } = findings;
+    // The server says the warnings after the scripts of the image. If it will
+    // not start, it cannot say them. A spelling mistake can be the reason.
+    let says_warnings =
+        !command.is_part_of_the_image() || step == Step::Check && !errors.is_empty();
+    if says_warnings {
         warn(&warnings);
     }
-    // Both lists can have the same problem.
-    let (settings, container) = match (settings, container) {
-        (Ok(settings), Ok(container)) => (settings, container),
-        (settings, container) => {
-            if step == Step::Check {
-                warn(&warnings);
-            }
-            let problems = [settings.err(), container.err()].into_iter().flatten();
-            let problems: BTreeSet<_> = problems.flat_map(|Problems(texts)| texts).collect();
-            for problem in problems {
-                tracing::error!("{problem}");
+    for error in &errors {
+        tracing::error!("{error}");
+    }
+    let result = match (command, container) {
+        (command, _) if !errors.is_empty() => {
+            // This can take a minute, so the other errors come first.
+            if has_right_settings && command.needs_installation() {
+                let result = block_on(checks::database(&settings, step));
+                return result.map_or_else(|error| end(Err(error)), |()| ExitCode::FAILURE);
             }
             return ExitCode::FAILURE;
         }
-    };
-    let result = match arguments.command {
-        Command::PrepareFolders => {
+        (Command::PrepareFolders, Ok(container)) => {
             container::prepare_folders(&settings, &container, was_root);
             Ok(())
         }
-        command => block_on(run(&command, &settings, container.is_container)),
+        (command, _) => block_on(run(command, &settings, step, parts)),
     };
-    if step == Step::Check && result.is_err() {
-        // The server will not start, so it cannot say this. A spelling mistake
-        // can be the reason.
+    if step == Step::Check && !says_warnings && result.is_err() {
         warn(&warnings);
     }
     end(result)
@@ -221,25 +291,11 @@ fn warn(warnings: &[String]) {
     }
 }
 
-fn unknown(words: &[OsString]) -> ExitCode {
+fn unknown(words: &[OsString]) -> ! {
     let name = words.first().map(|name| name.to_string_lossy());
-    let name = name.unwrap_or_default();
-    if let Some(explanation) = missing::explain(&name) {
-        eprintln!("error: {explanation}");
-        return ExitCode::FAILURE;
-    }
-    let message = format!("Depaper has no command {name:?}");
+    let message = format!("Depaper has no command {:?}", name.unwrap_or_default());
     let kind = ErrorKind::InvalidSubcommand;
     Arguments::command().error(kind, message).exit()
-}
-
-fn start_log(debug: bool) {
-    let level = if debug { Level::DEBUG } else { Level::INFO };
-    tracing_subscriber::fmt()
-        .with_max_level(level)
-        .with_writer(std::io::stderr)
-        .with_ansi(std::io::stderr().is_terminal())
-        .init();
 }
 
 /// Runs the future, and does not wait for other work that it leaves behind.
@@ -251,24 +307,24 @@ fn block_on<T>(future: impl Future<Output = anyhow::Result<T>>) -> anyhow::Resul
     result
 }
 
-async fn run(command: &Command, settings: &Settings, is_container: bool) -> anyhow::Result<()> {
-    let ready = match command {
+/// `parts` is there for every command that needs the installation.
+async fn run(
+    command: Command,
+    settings: &Settings,
+    step: Step,
+    parts: Option<Parts>,
+) -> anyhow::Result<()> {
+    match &command {
         Command::OldDatabase(decision) => return decide(decision, &places(settings)).await,
-        Command::CheckStart => {
-            container::wait_for_database(&settings.database).await;
-            let check = depaper_takeover::check(&places(settings)).await;
-            return check.map_err(container::explain);
+        Command::CheckStart { .. } => return checks::database(settings, step).await,
+        Command::Check => {
+            checks::database(settings, step).await?;
+            checks::history(settings).await?;
+            tracing::info!("the checks found no error");
+            return Ok(());
         }
-        Command::Serve => {
-            settings.secret_key()?;
-            Some((
-                imports::check(settings, is_container)?,
-                web_files(settings)?,
-            ))
-        }
-        Command::DocumentIndex(command) if !command.check()? => return Ok(()),
-        _ => None,
-    };
+        _ => {}
+    }
     let mut stop = stop_signal().context("cannot receive signals")?;
     // A stop is safe at every moment of the preparation: the next start
     // continues a migration that did not end.
@@ -285,10 +341,12 @@ async fn run(command: &Command, settings: &Settings, is_container: bool) -> anyh
         .with_search(search::index(settings));
     match command {
         Command::Serve => {
+            checks::history(settings).await?;
             if settings.administrator.name.is_some() {
                 administrator::from_settings(&archive, &settings.administrator).await?;
             }
-            let (engines, web) = ready.expect("the server has checked them");
+            let Parts { engines, web } = parts.expect("the server needs the installation");
+            let engines = engines.expect("the checks found no error");
             let imports = engines.imports(archive, settings).await?;
             let queue = imports.queue(imports::limits(settings)).await?;
             let listener = listen(settings.listen).await?;
@@ -311,27 +369,13 @@ async fn run(command: &Command, settings: &Settings, is_container: bool) -> anyh
             // The index can lose its last changes. The next start finds them.
             indexing.abort();
         }
-        Command::ManageSuperuser => {
-            administrator::from_settings(&archive, &settings.administrator).await?;
-            archive.close().await;
-        }
-        Command::CreateSuperuser(new) => {
-            // A command that waits for an answer ends with the signal. After
-            // that, nobody could tell whether the account is there.
-            let new = tokio::select! {
-                new = administrator::answers(new, &settings.administrator) => new?,
-                () = stop => bail!("a signal ended the program, and no account was created"),
+        Command::Maintenance(Chosen::Here(command)) => {
+            let work = Work {
+                settings,
+                archive: &archive,
+                stop,
             };
-            administrator::create(&archive, new).await?;
-            archive.close().await;
-        }
-        Command::DocumentIndex(command) => {
-            let folder = search::folder(settings);
-            tokio::select! {
-                result = command.run(&archive) => result
-                    .with_context(|| format!("cannot write the search index in {}", folder.display()))?,
-                () = stop => bail!("a signal ended the program, and the old search index stays"),
-            }
+            command.run(work).await?;
             archive.close().await;
         }
         _ => archive.close().await,
@@ -361,7 +405,7 @@ async fn prepare(settings: &Settings) -> anyhow::Result<Database> {
 
 /// The built web interface: the folder of the setting, or the folder `web` next
 /// to the program.
-fn web_files(settings: &Settings) -> anyhow::Result<Option<WebFiles>> {
+fn web_files(settings: &Settings, warnings: &mut Vec<String>) -> anyhow::Result<Option<WebFiles>> {
     if let Some(folder) = &settings.web {
         let files = WebFiles::open(folder);
         let problem = || format!("DEPAPER_WEB_DIR is not a built web interface: {folder:?}");
@@ -370,10 +414,10 @@ fn web_files(settings: &Settings) -> anyhow::Result<Option<WebFiles>> {
     let program = std::env::current_exe().context("cannot find the folder of the program")?;
     let folder = program.with_file_name("web");
     if !folder.exists() {
-        tracing::warn!(
+        warnings.push(format!(
             "there is no web interface in {folder:?}, so browsers can only sign in; \
              DEPAPER_WEB_DIR can name another folder"
-        );
+        ));
         return Ok(None);
     }
     let files = WebFiles::open(&folder);
@@ -414,7 +458,7 @@ async fn decide(decision: &OldDatabase, places: &Places) -> anyhow::Result<()> {
 
 /// Is ready after the signal of a container runtime or of Ctrl+C. The signals
 /// count from the call of this function on, not from the first poll.
-fn stop_signal() -> std::io::Result<Pin<Box<dyn Future<Output = ()> + Send>>> {
+fn stop_signal() -> std::io::Result<StopSignal> {
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
     Ok(Box::pin(async move {

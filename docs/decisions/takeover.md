@@ -81,7 +81,7 @@ A schema of its own on PostgreSQL was the alternative to the prefix. It needs th
   - A document, tag, correspondent, document type, storage path, saved view or OCR template has an owner that does not exist. An object without an owner is visible to everyone, so Depaper must not remove the owner by itself. The message has the numbers of the objects, at most ten of each kind, and says how a superuser gives them another owner in v3.6.3. We tried this way: the reference starts with such objects, does not repair them, and accepts the change. It cannot show its trash while a document in it has such an owner, so the message also has the request that restores these documents.
   - A share link, a bundle, a mail account, a mail rule, a record of a mail or a task has such an owner, and there is no active superuser. The reference answers 500 to requests about most of these, so nobody can repair them there. With a superuser, the takeover goes on, and the first active one becomes the owner. The two accounts that the reference creates for itself do not count. A superuser may see every object anyway, so nobody sees more than before.
   - The old database has documents, and none of their originals is in the media directory. The volume with the documents is probably missing, or a setting names another folder. If only some originals are missing, the takeover goes on, and the log has their number and the first ten IDs. If the database has no documents, but the folder has originals, the log has a warning too. Depaper looks for the names only and does not read the files.
-  - The old container still runs after ten seconds. The reference opens its database only while a request or a task needs it, so a lock on `db.sqlite3` is not enough. But it has a lock on `celerybeat-schedule.db` in the data directory all the time, and on `migration_lock` while it starts. Depaper looks at all three files, on every system. It does not notice a container on another computer.
+  - The old container still runs after ten seconds. The reference opens its database only while a request or a task needs it, so a lock on `db.sqlite3` is not enough. But it has a lock on `celerybeat-schedule.db` in the data directory all the time, and on `migration_lock` while it starts. Depaper looks at all three files, on every system. Linux has two kinds of locks that do not see each other, and Depaper looks for both: a new installation of v3.6.3 writes the schedule as an SQLite file, with a lock of `fcntl`. An installation that comes from version 2 keeps its old schedule file in the format of GDBM, with a lock of `flock`.
   - On SQLite, the new file does not fit on the disk. A server does not tell its free space, so the log has the size of the old database there.
 - **Files.** The media directory is not renamed, moved or rewritten during the takeover.
 - **Space.** The new tables have the text of each document twice, as it is and folded for searches. So they can need up to twice the space of the old ones, see the measurement below. Depaper never removes the old tables. The migration guide (#74) explains how a user does it.
@@ -99,7 +99,7 @@ So the way back is complete only as long as nothing changed in Depaper. The migr
 
 ## Versions
 
-The first release reads databases of v3.6.3. It stops at any other version and changes nothing. #73 decides about older versions and about later versions of the reference.
+Depaper reads databases with the tables of v3.6.3. It stops at any other version and changes nothing. [The record about the versions](reference-versions.md) has the list, the reasons and the way to a newer version.
 
 ## Measurement
 
@@ -121,4 +121,4 @@ A database of a real installation has other sizes. The check of the free space o
 ## What this makes harder
 
 - The first start takes time and space for the second copy. The log shows the progress.
-- Changes that the reference writes after the takeover are not seen. The two programs must not run on the same data at the same time.
+- Changes that the reference writes after the takeover are not seen. The two programs must not run on the same data at the same time. Each start and each command of Depaper looks for the lock of the old container on `celerybeat-schedule.db` in the data directory, and stops with a message. No other file in the data directory has a lock while v3.6.3 is idle, so there is no second sign. Depaper does not notice an old container on another computer, one that starts later, one with another data directory, one whose schedule file was deleted or is in another place, or any on a file system without locks. [migration.md](../migration.md) tells the user.

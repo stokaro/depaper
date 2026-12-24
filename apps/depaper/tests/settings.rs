@@ -123,11 +123,10 @@ async fn names_without_an_effect_are_in_the_log() {
         .env("PAPERLESS_NLTK_DIR", "/does/not/exist")
         .env("PAPERLESS_REDIS", "redis://broker:6379");
     let server = Server::run(&mut serve);
+    let broker = server.wait_for("INFO depaper: Depaper works without a message broker");
+    assert!(broker.contains(": PAPERLESS_REDIS;"), "{broker}");
     let not_needed = server.wait_for("INFO depaper: Depaper does not need these settings");
-    assert!(
-        not_needed.ends_with(": PAPERLESS_NLTK_DIR, PAPERLESS_REDIS"),
-        "{not_needed}"
-    );
+    assert!(not_needed.ends_with(": PAPERLESS_NLTK_DIR"), "{not_needed}");
     let unknown = server.wait_for("WARN depaper: Depaper does not know these settings");
     assert!(unknown.ends_with(": PAPERLESS_OCR_LANGUGE"), "{unknown}");
     let planned =
@@ -136,8 +135,7 @@ async fn names_without_an_effect_are_in_the_log() {
         planned,
         "PAPERLESS_CONSUMER_RECURSIVE, PAPERLESS_TASK_WORKERS"
     );
-    let font = server.wait_for("WARN depaper::imports: ");
-    assert!(font.contains("/does/not/exist"), "{font}");
+    let font = server.wait_for("/does/not/exist");
     assert!(font.contains("the font that Depaper has itself"), "{font}");
     server.wait_for("listening on ");
 }

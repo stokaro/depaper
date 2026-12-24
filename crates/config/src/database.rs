@@ -8,10 +8,26 @@ use depaper_database::{
     ClientCertificate, Connections, DatabaseSettings, Encryption, Password, ServerSettings,
 };
 
-use crate::sources::Values;
+use crate::sources::{Values, is_empty};
 use crate::value::{Engine, ExistingFile, Port, Refusal, Value, choice};
 
 const OPTIONS: &str = "PAPERLESS_DB_OPTIONS";
+
+/// The settings that only a server needs. The older ones begin with
+/// `PAPERLESS_DB_POOLSIZE`.
+const OF_A_SERVER: [&str; 10] = [
+    "PAPERLESS_DBNAME",
+    "PAPERLESS_DBUSER",
+    "PAPERLESS_DBPASS",
+    "PAPERLESS_DBPORT",
+    // SQLite takes only a time limit from it.
+    OPTIONS,
+    "PAPERLESS_DB_POOLSIZE",
+    "PAPERLESS_DBSSLMODE",
+    "PAPERLESS_DBSSLROOTCERT",
+    "PAPERLESS_DBSSLCERT",
+    "PAPERLESS_DBSSLKEY",
+];
 
 pub(crate) fn read(values: &mut Values, data: &Path) -> DatabaseSettings {
     let engine = values.get("PAPERLESS_DBENGINE").unwrap_or_else(|| {
@@ -32,12 +48,35 @@ pub(crate) fn read(values: &mut Values, data: &Path) -> DatabaseSettings {
     settings
 }
 
+/// The settings that mean nothing for the chosen database. If the name of the
+/// server is in a file that cannot be read, nobody knows which one is meant.
+pub(crate) fn without_effect(
+    settings: &DatabaseSettings,
+    values: &Values,
+) -> &'static [&'static str] {
+    let is_known = !["PAPERLESS_DBENGINE", "PAPERLESS_DBHOST"]
+        .iter()
+        .any(|name| values.is_unread(name));
+    match settings {
+        DatabaseSettings::Sqlite { .. } if is_known => &OF_A_SERVER,
+        _ => &[],
+    }
+}
+
 fn sqlite(options: &mut Options, data: &Path) -> DatabaseSettings {
     let timeout = options.take("timeout", Some("PAPERLESS_DB_TIMEOUT"));
     for name in ["init_command", "transaction_mode"] {
         if options.pairs.remove(name).is_some() {
             options.values.warnings.push(format!(
                 "{name} in {OPTIONS} has no effect, because Depaper sets up SQLite itself"
+            ));
+        }
+    }
+    for name in &OF_A_SERVER[5..] {
+        if options.values.is_filled(name) {
+            options.values.warnings.push(format!(
+                "{name} is deprecated and has no effect on SQLite, so remove it; {OPTIONS} has \
+                 its meaning for a database server"
             ));
         }
     }
@@ -62,6 +101,7 @@ fn server(options: &mut Options, default_port: u16, names: &Names) -> ServerSett
         };
         values.problems.push(problem.into());
     }
+    values.refuse_empty("PAPERLESS_DBNAME", "paperless");
     let name = values
         .get_filled("PAPERLESS_DBNAME")
         .unwrap_or_else(|| "paperless".to_owned());
@@ -73,6 +113,7 @@ fn server(options: &mut Options, default_port: u16, names: &Names) -> ServerSett
     let port = values
         .get("PAPERLESS_DBPORT")
         .map_or(default_port, |Port(port)| port);
+    options.refuse_empty_mode(names);
     let (encryption, client_certificate) = encryption(options, names);
     let connect_timeout = options
         .take("connect_timeout", Some("PAPERLESS_DB_TIMEOUT"))
@@ -238,6 +279,10 @@ enum Authority {
 }
 
 impl Value for Authority {
+    fn shown(text: &str) -> Vec<String> {
+        ExistingFile::shown(text)
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         if text == "system" {
             return Ok(Self::System);
@@ -287,6 +332,10 @@ impl MariaDbMode {
 struct Seconds(Duration);
 
 impl Value for Seconds {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
     fn parse(text: &str) -> Result<Self, Refusal> {
         match text.trim().parse() {
             Ok(seconds) if (0.0..=86_400.0).contains(&seconds) => {
@@ -331,6 +380,20 @@ impl<'v> Options<'v> {
             || old.is_some_and(|name| self.values.is_filled(name))
     }
 
+    /// With the default mode, the connection could be without encryption,
+    /// although somebody wanted to set something.
+    fn refuse_empty_mode(&mut self, names: &Names) {
+        let default = "encryption only if the server has it";
+        match self.pairs.get(names.mode) {
+            Some(mode) if mode.is_empty() => {
+                let name = format!("{} in {OPTIONS}", names.mode);
+                self.values.problems.push(is_empty(&name, default));
+            }
+            Some(_) => {}
+            None => self.values.refuse_empty("PAPERLESS_DBSSLMODE", default),
+        }
+    }
+
     /// The value of an option. Without one, the older variable counts. An
     /// empty value is the same as none.
     fn take<T: Value>(&mut self, option: &str, old: Option<&'static str>) -> Option<T> {
@@ -352,6 +415,9 @@ impl<'v> Options<'v> {
     fn warn_about_the_rest(self) {
         if !self.pairs.is_empty() {
             let names: Vec<_> = self.pairs.into_keys().collect();
+            for name in &names {
+                self.values.hide(OPTIONS, name);
+            }
             self.values.warnings.push(format!(
                 "Depaper does not know these options in {OPTIONS} and does not use them: {}",
                 names.join(", ")

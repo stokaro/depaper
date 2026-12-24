@@ -90,6 +90,41 @@ fn defaults_are_the_ones_of_the_container() {
     assert!(settings.ocr.deskew && settings.ocr.rotate);
 }
 
+/// Outside of the container, an installation does not have all usual folders.
+#[test]
+fn only_some_folders_must_exist() {
+    let needed = |variables: &[_]| -> Vec<(&str, String)> {
+        let needed = settings(variables).directories.needed.into_iter();
+        let needed = needed.map(|(name, path)| (name, path.to_str().unwrap().to_owned()));
+        // Every installation has the first two.
+        needed.skip(2).collect()
+    };
+    assert_eq!(needed(&[]), []);
+    let (consumption, trash) = ("PAPERLESS_CONSUMPTION_DIR", "PAPERLESS_TRASH_DIR");
+    let old_trash = "PAPERLESS_EMPTY_TRASH_DIR";
+    assert_eq!(needed(&[(consumption, ""), (trash, "")]), []);
+    let folders = [
+        (consumption, "/new"),
+        (trash, "/old"),
+        (old_trash, "/older"),
+    ];
+    let expected = [(consumption, "/new".into()), (trash, "/old".into())];
+    assert_eq!(needed(&folders), expected);
+    assert_eq!(needed(&folders[2..]), [(old_trash, "/older".into())]);
+}
+
+/// So that the program can look for more problems.
+#[test]
+fn a_wrong_value_leaves_the_others_usable() {
+    let loaded = load_text(&[
+        ("PAPERLESS_TIME_ZONE", "Mars/Olympus"),
+        ("PAPERLESS_OCR_LANGUAGE", "deu"),
+    ]);
+    loaded.settings.unwrap_err();
+    assert_eq!(loaded.usable.ocr.language, "deu");
+    assert_eq!(loaded.usable.time_zone.iana_name(), Some("UTC"));
+}
+
 #[test]
 fn an_old_mode_works_and_the_log_names_the_new_one() {
     for (old, advice) in [
@@ -169,10 +204,10 @@ fn the_address_comes_with_the_files_that_cannot_be_read() {
 
 /// A container runtime creates a directory for a file that is not there.
 #[test]
-fn a_secret_file_that_cannot_be_read_has_no_effect() {
+fn a_secret_file_that_cannot_be_read_does_not_change_the_value() {
     let files = Files::new();
     let directory = files.0.path().to_str().unwrap();
-    for path in ["/nonexistent", directory, ""] {
+    for path in ["/nonexistent", directory] {
         let loaded = load_text(&[("PAPERLESS_PORT", "1"), ("PAPERLESS_PORT_FILE", path)]);
         assert_eq!(loaded.settings.unwrap().listen.port, 1);
         let warning = &loaded.warnings[0];
@@ -180,7 +215,95 @@ fn a_secret_file_that_cannot_be_read_has_no_effect() {
             warning.starts_with("PAPERLESS_PORT_FILE has no effect"),
             "{warning}"
         );
-        assert!(path.is_empty() || !warning.contains(path), "{warning}");
+        assert!(!warning.contains(path), "{warning}");
+    }
+}
+
+/// Compose files pass an empty variable for a missing value.
+#[test]
+fn an_empty_name_of_a_secret_file_counts_as_not_set() {
+    let files = Files::new();
+    let names = [
+        "PAPERLESS_DBHOST_FILE",
+        "PAPERLESS_DBPASS_FILE",
+        "PAPERLESS_APP_TITLE_FILE",
+        "PAPERLESS_DATA_DIR_FILE",
+        "PAPERLESS_SECRET_KEY_FILE",
+    ];
+    for name in names {
+        let conf = files.write("conf", format!("{name}=\n"));
+        for variable in [(name, ""), ("PAPERLESS_CONFIGURATION_PATH", conf.as_str())] {
+            let loaded = load_text(&[variable]);
+            let expected = format!("{name} is empty, so it counts as not set");
+            assert_eq!(loaded.warnings, [expected]);
+            let settings = loaded.settings.unwrap();
+            assert!(matches!(settings.database, DatabaseSettings::Sqlite { .. }));
+            let error = settings.secret_key().unwrap_err().to_string();
+            assert!(
+                error.starts_with("PAPERLESS_SECRET_KEY is not set"),
+                "{error}"
+            );
+        }
+    }
+}
+
+/// A command that signs nothing can run as a user who cannot read the key.
+#[test]
+fn a_key_that_cannot_be_read_stops_only_who_needs_it() {
+    let settings = settings(&[("PAPERLESS_SECRET_KEY_FILE", "/nonexistent")]);
+    let error = settings.secret_key().unwrap_err().to_string();
+    let expected = "PAPERLESS_SECRET_KEY_FILE names no file ";
+    assert!(error.starts_with(expected), "{error}");
+    let advice = "; correct the path, or set PAPERLESS_SECRET_KEY to the key itself";
+    assert!(error.ends_with(advice), "{error}");
+}
+
+/// Depaper would use SQLite without the name of the server, and would show each
+/// host name without the list of the allowed ones.
+#[test]
+fn a_secret_file_that_cannot_be_read_does_not_become_the_default() {
+    let files = Files::new();
+    let directory = files.0.path().to_str().unwrap();
+    let conf = |text: &str| files.write("conf", text);
+    let configuration = "PAPERLESS_CONFIGURATION_PATH";
+    for name in [
+        "PAPERLESS_DBHOST",
+        "PAPERLESS_ALLOWED_HOSTS",
+        "PAPERLESS_APP_TITLE",
+    ] {
+        let variable = format!("{name}_FILE");
+        for path in ["/nonexistent", directory] {
+            let text = problem(&[(&variable, path)]);
+            assert!(
+                text.starts_with(&format!("{variable} names no file ")),
+                "{text}"
+            );
+            assert!(!text.contains(path), "{text}");
+        }
+        let text = problem(&[(configuration, &conf(&format!("{variable}=/nonexistent\n")))]);
+        assert!(text.starts_with(&variable), "{text}");
+    }
+    // The configuration file has the value.
+    let loaded = load_text(&[
+        ("PAPERLESS_APP_TITLE_FILE", "/nonexistent"),
+        (configuration, &conf("PAPERLESS_APP_TITLE=a\n")),
+    ]);
+    assert_eq!(loaded.settings.unwrap().app_title.as_deref(), Some("a"));
+    assert!(loaded.warnings[0].starts_with("PAPERLESS_APP_TITLE_FILE has no effect"));
+}
+
+/// Without a password, nobody is created. People remove the file after the
+/// first start. The other setting does nothing yet.
+#[test]
+fn some_secret_files_can_be_missing() {
+    for name in [
+        "PAPERLESS_ADMIN_PASSWORD_FILE",
+        "PAPERLESS_EMAIL_HOST_PASSWORD_FILE",
+    ] {
+        let loaded = load_text(&[(name, "/nonexistent")]);
+        assert!(loaded.settings.is_ok());
+        let expected = format!("{name} has no effect, because the file cannot be read: ");
+        assert!(loaded.warnings[0].starts_with(&expected), "{name}");
     }
 }
 
@@ -201,6 +324,41 @@ fn two_settings_end_in_file_and_name_no_secret_file() {
         "{replaced}"
     );
     assert!(planned.ends_with(": PAPERLESS_MODEL_FILE"), "{planned}");
+}
+
+/// All forms of an address that an installation can have. None is an error, and
+/// none is in the log.
+#[test]
+fn a_message_broker_is_not_needed() {
+    let password = random_password();
+    for address in [
+        "redis://localhost:6379".to_owned(),
+        format!("redis://user:{password}@broker:6379/1"),
+        format!("rediss://:{password}@broker:6380"),
+        "unix:///run/broker.sock?db=2".into(),
+        "redis+socket:///run/broker.sock?virtual_host=2".into(),
+        password.clone(),
+        String::new(),
+    ] {
+        let loaded = load_text(&[
+            ("PAPERLESS_REDIS", &address),
+            ("PAPERLESS_REDIS_PREFIX", &password),
+            ("PAPERLESS_CHANNELS_BACKEND", "some.module"),
+            ("PAPERLESS_CACHE_BACKEND", "some.module"),
+        ]);
+        loaded.settings.unwrap();
+        assert_eq!(loaded.warnings, [""; 0]);
+        let [note] = &loaded.notes[..] else {
+            panic!("{:?}", loaded.notes)
+        };
+        assert!(
+            note.starts_with("Depaper works without a message broker"),
+            "{note}"
+        );
+        assert!(note.contains(": PAPERLESS_CACHE_BACKEND, PAPERLESS_CHANNELS_BACKEND, PAPERLESS_REDIS, PAPERLESS_REDIS_PREFIX;"), "{note}");
+        assert!(!note.contains(&password), "{note}");
+    }
+    assert_eq!(load_text(&[]).notes, [""; 0]);
 }
 
 /// The program brings its web interface. The folder belongs to the old
@@ -338,15 +496,13 @@ fn what_root_refuses_is_read_without_root() {
     ]);
     environment.read_secret_files(|_| Err(std::io::Error::other("a link of somebody")));
     let loaded = environment.load(SettingsFiles::AllWithoutRoot);
-    assert_eq!(loaded.settings.unwrap().app_title.as_deref(), Some("a"));
-    let [warning] = &loaded.warnings[..] else {
-        panic!("{:?}", loaded.warnings)
-    };
+    assert_eq!(loaded.usable.app_title.as_deref(), Some("a"));
+    let problem = loaded.settings.unwrap_err().to_string();
     assert!(
-        warning.starts_with("PAPERLESS_APP_LOGO_FILE has no effect"),
-        "{warning}"
+        problem.starts_with("PAPERLESS_APP_LOGO_FILE names no file "),
+        "{problem}"
     );
-    assert!(warning.ends_with("a link of somebody"), "{warning}");
+    assert!(problem.contains("a link of somebody"), "{problem}");
 }
 
 #[test]
@@ -394,8 +550,13 @@ fn a_file_for_root_alone_in_the_configuration_file_stops_the_start() {
             .map(drop)
             .map_err(|problems| problems.to_string())
     };
-    // Without a container, it is the same as a file that does not exist.
-    assert_eq!(problem(SettingsFiles::All), Ok(()));
+    let text = problem(SettingsFiles::All).unwrap_err();
+    assert!(
+        text.starts_with("PAPERLESS_APP_TITLE_FILE names no file "),
+        "{text}"
+    );
+    // The default is no way out here.
+    assert!(text.ends_with("the right to read it"), "{text}");
     let text = problem(SettingsFiles::AllWithoutRoot).unwrap_err();
     for part in [
         &secret,
@@ -611,6 +772,21 @@ fn an_empty_value_of_these_settings_counts_as_not_set() {
         settings.directories.scratch,
         std::env::temp_dir().join("paperless")
     );
+}
+
+/// The usual folder would get a new and empty archive.
+#[test]
+fn an_empty_folder_of_the_archive_stops_the_start() {
+    let files = Files::new();
+    let empty = files.write("empty", "\n");
+    for name in ["PAPERLESS_DATA_DIR", "PAPERLESS_MEDIA_ROOT"] {
+        for text in [
+            problem(&[(name, "")]),
+            problem(&[(&format!("{name}_FILE"), &empty)]),
+        ] {
+            assert!(text.starts_with(&format!("{name} is empty; ")), "{text}");
+        }
+    }
 }
 
 #[test]

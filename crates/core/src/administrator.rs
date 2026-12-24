@@ -1,8 +1,9 @@
-//! Administrators that no other administrator creates.
+//! What somebody with access to the server can do without an account:
+//! administrators that no other administrator creates, and new passwords.
 
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
 
-use crate::{Actor, Archive, Error, NewPassword, SharingInput, User, UserInput};
+use crate::{Actor, Archive, Error, NewPassword, SharingInput, User, UserInput, sign_in};
 
 /// An account with all rights. Somebody with access to the server asks for it.
 pub struct NewAdministrator {
@@ -43,6 +44,32 @@ impl Archive {
         };
         self.create::<User>(&Actor::system(), input, SharingInput::default())
             .await?;
+        Ok(())
+    }
+
+    /// The user that somebody means who can sign in with this name.
+    pub async fn user_named(&self, username: &str) -> Result<Option<User>, Error> {
+        let mut connection = self.database().connection().await?;
+        let account = sign_in::account(&mut connection, username).await?;
+        drop(connection);
+        let Some(account) = account else {
+            return Ok(None);
+        };
+        let user = self.get(&Actor::system(), account.id, false).await?;
+        Ok(Some(user.object))
+    }
+
+    /// Gives a user another password, and ends the sessions of the user. Like
+    /// the password of a new administrator, it does not have to follow the
+    /// rules.
+    pub async fn replace_password(&self, user: i64, password: String) -> Result<(), Error> {
+        let input = UserInput {
+            password: Some(NewPassword::without_rules(password)),
+            ..Default::default()
+        };
+        let system = Actor::system();
+        let user = self.open::<User>(&system, user).await?;
+        user.save(input, SharingInput::default(), false).await?;
         Ok(())
     }
 

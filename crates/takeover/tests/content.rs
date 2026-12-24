@@ -427,11 +427,23 @@ on_both_systems! {
                  WHERE codename = 'delete_document'"
             )).await;
         }
+        old.run_old(
+            "INSERT INTO guardian_userobjectpermission \
+             (id, object_pk, content_type_id, permission_id, user_id) \
+             SELECT 901, '1', content_type_id, id, 4 FROM auth_permission \
+             WHERE codename = 'delete_tag'"
+        ).await;
         let log = Log::start();
         old.start().await.unwrap();
+        // The third right has no effect, because this user cannot view the tag.
+        let tags = old.rows("can_view", "depaper_object_user_grants WHERE object_kind = 'tag' \
+                             AND object_id = 1 AND user_id = 4 AND can_delete = (1 = 1)").await;
+        assert_eq!(tags, ["0"]);
         for (holder, expected) in [("user", "document|2|4|1|0"), ("group", "document|2|1|1|0")] {
             let columns = format!("object_kind, object_id, {holder}_id, can_view, can_change");
-            let rest = format!("depaper_object_{holder}_grants WHERE can_delete = (1 = 1)");
+            let rest = format!(
+                "depaper_object_{holder}_grants WHERE can_delete = (1 = 1) AND can_view = (1 = 1)"
+            );
             assert_eq!(old.rows(&columns, &rest).await, [expected]);
         }
         let lines = log.lines("rights to delete one single object");

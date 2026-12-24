@@ -150,7 +150,11 @@ impl TestDatabase {
         let statements = [statement.to_owned()];
         match &self.settings {
             DatabaseSettings::Sqlite { file, .. } => {
-                let options = sqlx::sqlite::SqliteConnectOptions::new().filename(file);
+                // A change that a test has canceled can still go on. The program
+                // waits as long for it.
+                let options = sqlx::sqlite::SqliteConnectOptions::new()
+                    .filename(file)
+                    .busy_timeout(DatabaseSettings::SQLITE_TIMEOUT);
                 let mut connection = SqliteConnection::connect_with(&options).await.unwrap();
                 sqlx::raw_sql(AssertSqlSafe(statement))
                     .execute(&mut connection)

@@ -10,6 +10,7 @@ mod error;
 mod files;
 mod old;
 mod portion;
+mod versions;
 
 use std::path::PathBuf;
 
@@ -18,7 +19,7 @@ use depaper_database::{
     settle_encryption,
 };
 
-use check::{OldDatabase, place, wait_until_unused};
+use check::{OldDatabase, place, wait_until_stopped, wait_until_unused};
 pub use error::Error;
 use error::{IGNORE, TAKE_OVER};
 use portion::Writer;
@@ -49,6 +50,7 @@ impl Places {
 /// at all, so it can run while nobody knows yet whether the folders are right.
 pub async fn check(places: &Places) -> Result<(), Error> {
     let places = &places.settled().await?;
+    wait_until_stopped(places).await?;
     loop {
         // Another start of Depaper can take the old data over at this moment.
         let lock = SetupLock::acquire_existing(&places.database).await?;
@@ -59,6 +61,23 @@ pub async fn check(places: &Places) -> Result<(), Error> {
             result => return result.map(drop),
         }
     }
+}
+
+/// Whether Depaper has a history of its documents. This changes nothing.
+pub async fn has_history(places: &Places) -> Result<bool, Error> {
+    if let DatabaseSettings::Sqlite { file, .. } = &places.database
+        && !files::exists(file).await?
+    {
+        return Ok(false);
+    }
+    let table = "depaper_history_entries";
+    let mut snapshot = Snapshot::open(&places.database).await?;
+    let columns = snapshot.columns().await?;
+    if !columns.iter().any(|(name, _)| name == table) {
+        return Ok(false);
+    }
+    let first = format!("SELECT id FROM {table} LIMIT 1");
+    Ok(!snapshot.all::<(i64,)>(first).await?.is_empty())
 }
 
 /// Brings the database to the state that the server needs. On an old
@@ -73,6 +92,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
         }));
     }
     let places = &places.settled().await?;
+    wait_until_stopped(places).await?;
     let mut lock = SetupLock::acquire(&places.database).await?;
     let old = match find_archives(places).await? {
         Archives::Old(old) => Some(old.check(places).await?),

@@ -1,0 +1,74 @@
+# Commands
+
+The program `depaper` has the maintenance commands of paperless-ngx v3.6.3 under their known names, so that scripts and cron jobs keep working. `depaper --help` lists the ones that work, and `depaper <command> --help` shows the options. The others are [below](#commands-that-do-not-work-yet).
+
+## How to call them
+
+In the [container](image.md):
+
+```sh
+docker compose exec webserver document_index reindex
+docker compose exec webserver python3 manage.py document_index reindex
+docker compose run --rm webserver manage_superuser
+```
+
+Both forms do the same. The image has no Python: the name `python3` only passes the command after `manage.py` on to Depaper, and refuses everything else.
+
+Without a container:
+
+```sh
+depaper document_index reindex
+```
+
+A command reads the same settings as the server, checks the installation first, and can run while the server runs. In the container it gives up root before it reads or writes files.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The work is done. |
+| 1 | It failed, or this version of Depaper does not have the command yet. The last line says why. |
+| 2 | The name of the command or an option is unknown, or a value is wrong. |
+
+Messages go to the standard error output, line by line and without control characters, so they are readable in the log of a cron job.
+
+## Commands that work
+
+| Command | What it does |
+| --- | --- |
+| `check` | Looks for mistakes in the installation and changes nothing, see [checks at the start](settings.md#checks-at-the-start). |
+| `migrate` | Prepares the database, and takes over the data of paperless-ngx if there is any. The server does this at each start too. |
+| `createsuperuser` | Creates a superuser. It asks for the name, the mail address and the password. |
+| `changepassword <user>` | Sets a new password for a user. |
+| `manage_superuser` | Creates the first administrator from the [settings](settings.md#first-administrator). |
+| `document_index reindex` | Builds the [search index](search.md) again. |
+| `document_index optimize` | Does nothing and ends with 0, because the index needs no such care. It exists for old cron jobs. |
+
+`depaper serve` starts the server. `depaper old-database` is about the old data of a [takeover](decisions/takeover.md).
+
+`migrate` and `createsuperuser` accept `--noinput` and `--no-input`.
+
+## Commands that do not work yet
+
+Each of them prints the issue that brings it, does nothing else, and ends with the exit code 1, also without a terminal. A backup script notices that.
+
+| Command | Issue |
+| --- | --- |
+| `convert_mariadb_uuid` | [#67](https://github.com/stokaro/depaper/issues/67) |
+| `document_archiver`, `document_thumbnails` | [#118](https://github.com/stokaro/depaper/issues/118) |
+| `document_consumer` | [#106](https://github.com/stokaro/depaper/issues/106) |
+| `document_create_classifier` | [#104](https://github.com/stokaro/depaper/issues/104) |
+| `document_exporter` | [#142](https://github.com/stokaro/depaper/issues/142) |
+| `document_fuzzy_match` | [#214](https://github.com/stokaro/depaper/issues/214) |
+| `document_importer` | [#144](https://github.com/stokaro/depaper/issues/144) |
+| `document_llmindex` | [#211](https://github.com/stokaro/depaper/issues/211) |
+| `document_renamer` | [#140](https://github.com/stokaro/depaper/issues/140) |
+| `document_retagger` | [#192](https://github.com/stokaro/depaper/issues/192) |
+| `document_sanity_checker` | [#146](https://github.com/stokaro/depaper/issues/146) |
+| `invalidate_cachalot` | [#222](https://github.com/stokaro/depaper/issues/222) |
+| `mail_fetcher` | [#125](https://github.com/stokaro/depaper/issues/125) |
+| `prune_audit_logs` | [#89](https://github.com/stokaro/depaper/issues/89) |
+
+Commands that belong to the framework of paperless-ngx, such as `shell` or `dbshell`, do not exist in Depaper. They end with the exit code 2.
+
+## Add a command
+
+The description at the top of [`apps/depaper/src/commands.rs`](../apps/depaper/src/commands.rs) has the rules. Write a type with the trait `Maintenance`, and replace the line `missing(...)` of the command in the list `COMMANDS` with `here::<YourType>()`. Move its row in the tables above.

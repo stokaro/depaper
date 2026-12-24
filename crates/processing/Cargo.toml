@@ -33,11 +33,13 @@ sha2 = "0.11.0"
 tempfile = "3.23.0"
 thiserror = "2.0.21"
 tiff = "0.11.3"
+tracing = "0.1.45"
 unicode-normalization = "0.1.26"
 weezl = "0.1.12"
 
 [dev-dependencies]
 depaper-test-documents = { path = "../test-documents" }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
 
 [[test]]
 name = "engines"

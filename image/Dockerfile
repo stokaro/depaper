@@ -148,7 +148,7 @@ RUN set -eu; \
         document_create_classifier document_exporter document_fuzzy_match document_importer \
         document_index document_llmindex document_renamer document_retagger \
         document_sanity_checker document_thumbnails mail_fetcher manage_superuser \
-        prune_audit_logs; \
+        prune_audit_logs python3; \
     do ln -s depaper "$name"; done
 
 # With this, the program gives up root when it has read the settings.

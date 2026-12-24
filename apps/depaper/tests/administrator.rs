@@ -6,14 +6,15 @@
 mod common;
 #[allow(dead_code)]
 mod program;
+mod terminal;
 
-use std::io::{Read, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::System;
 use program::{MEDIA, Server, basic, get_with, post, program};
 use serde_json::json;
+use terminal::Terminal;
 
 const NAME: &str = "PAPERLESS_ADMIN_USER";
 const PASSWORD: &str = "PAPERLESS_ADMIN_PASSWORD";
@@ -171,7 +172,7 @@ async fn a_command_creates_another_superuser() {
     assert!(log.contains("Another user has this name"), "{log}");
     // The second source of the password.
     let password = random_password();
-    let mut third = create(&test, &["--noinput", "--username", "third"]);
+    let mut third = create(&test, &["--no-input", "--username", "third"]);
     let (code, log) = output(third.env("PAPERLESS_ADMIN_PASSWORD", &password));
     assert_eq!(code, Some(0), "{log}");
     assert!(!log.contains("nobody can sign in"), "{log}");
@@ -193,68 +194,6 @@ async fn a_command_creates_another_superuser() {
     assert!(!reveals(&log, &first), "{log}");
     assert_eq!(status(&address, "second", &first), "200");
     assert_eq!(status(&address, "ben", &random_password()), "401");
-}
-
-/// A command in a terminal. `script` is a part of macOS and of the usual Linux
-/// distributions.
-struct Terminal {
-    process: Child,
-    shown: String,
-}
-
-impl Terminal {
-    fn start(command: &Command) -> Self {
-        let mut script = Command::new("script");
-        let program = command.get_program().to_str().unwrap();
-        let arguments = command
-            .get_args()
-            .map(|argument| argument.to_str().unwrap());
-        if cfg!(target_os = "macos") {
-            script.args(["-q", "/dev/null", program]).args(arguments);
-        } else {
-            let line = [program].into_iter().chain(arguments).collect::<Vec<_>>();
-            script.args(["-qec", &line.join(" "), "/dev/null"]);
-        }
-        for (name, value) in command.get_envs() {
-            if let Some(value) = value {
-                script.env(name, value);
-            }
-        }
-        let script = script.stdin(Stdio::piped()).stdout(Stdio::piped());
-        Self {
-            process: script.spawn().unwrap(),
-            shown: String::new(),
-        }
-    }
-
-    /// Waits for a question, and answers it.
-    fn answer(&mut self, question: &str, answer: &str) {
-        let output = self.process.stdout.as_mut().unwrap();
-        let mut byte = [0];
-        let mut rest = String::new();
-        while !rest.contains(question) {
-            assert_eq!(
-                output.read(&mut byte).unwrap(),
-                1,
-                "{question}: {}{rest}",
-                self.shown
-            );
-            rest.push(byte[0].into());
-        }
-        self.shown += &rest;
-        // The program turns the echo off right after the question.
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let input = self.process.stdin.as_mut().unwrap();
-        writeln!(input, "{answer}").unwrap();
-    }
-
-    fn end(mut self) -> (bool, String) {
-        let output = self.process.stdout.as_mut().unwrap();
-        let mut rest = Vec::new();
-        output.read_to_end(&mut rest).unwrap();
-        let shown = self.shown + &String::from_utf8_lossy(&rest);
-        (self.process.wait().unwrap().success(), shown)
-    }
 }
 
 #[tokio::test]

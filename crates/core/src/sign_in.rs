@@ -40,8 +40,8 @@ impl PasswordOnly {
 }
 
 #[derive(FromRow)]
-struct Account {
-    id: i64,
+pub(crate) struct Account {
+    pub id: i64,
     username: String,
     password_hash: String,
     is_active: bool,
@@ -239,7 +239,10 @@ pub fn same_account(username: &str) -> String {
 
 /// The account with this name. Phones begin a name with a capital letter, so
 /// another case is fine if only one account can be meant.
-async fn account(connection: &mut Connection, username: &str) -> Result<Option<Account>, Error> {
+pub(crate) async fn account(
+    connection: &mut Connection,
+    username: &str,
+) -> Result<Option<Account>, Error> {
     if username.contains('\0') {
         return Ok(None);
     }

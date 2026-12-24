@@ -7,13 +7,13 @@ use std::io::{BufRead, BufReader, Write};
 use std::iter::successors;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, fs};
 
 use common::{Installation, Log, TestDatabase, open_sqlite};
 use depaper_database::{Database, DatabaseSettings, System, Takeover, installation};
-use depaper_takeover::{Confirmed, ignore, take_over};
+use depaper_takeover::{Confirmed, check, ignore, take_over};
 use sqlx::Connection;
 
 /// The names of the migrations of v2.20.15, in their order.
@@ -175,22 +175,47 @@ on_both_systems! {
             "DELETE FROM django_migrations; INSERT INTO django_migrations VALUES {}",
             rows.join(", ")
         )).await;
-        refused(&old, &["version 2", "1075_workflowaction_order", "Start paperless-ngx v3.6.3"]).await;
+        refused(&old, &[
+            "is from paperless-ngx v2.20.15 or a version shortly before it:",
+            "1075_workflowaction_order",
+            "v3.6.0 to v3.6.3",
+            "then paperless-ngx v3.6.3 once",
+            "docs/migration.md",
+        ]).await;
+        old.run_old("DELETE FROM django_migrations WHERE name = '1075_workflowaction_order'").await;
+        refused(&old, &["before v2.20.15", "\"1074_", "Start paperless-ngx v2.20.15 once"]).await;
     }
 
     async fn an_earlier_version_3_is_refused(old: Installation) {
         old.run_old("DELETE FROM django_migrations WHERE app = 'documents' AND name LIKE '003%'").await;
-        refused(&old, &["0029_", "before v3.6.3", "Start paperless-ngx v3.6.3"]).await;
+        refused(&old, &["0029_", "between v3.0 and v3.6", "Start paperless-ngx v3.6.3 once"]).await;
+        old.run_old("DELETE FROM django_migrations WHERE app = 'documents' AND name > '0026' AND name < '1'").await;
+        refused(&old, &["is from paperless-ngx v3.1:", "0025_"]).await;
     }
 
     async fn a_later_version_is_refused(old: Installation) {
         old.run_old("INSERT INTO django_migrations VALUES (900, 'paperless_mail', '0005_new', '2027-01-01 00:00:00')").await;
-        refused(&old, &["newer", "paperless_mail.0005_new"]).await;
+        refused(&old, &["does not know", "paperless_mail.0005_new", "restore the backup"]).await;
+        old.run_old("UPDATE django_migrations SET app = 'new_part', name = '0001_initial' WHERE id = 900").await;
+        refused(&old, &["new_part.0001_initial"]).await;
+        // A new installation of a later version has its parts in another order.
+        old.run_old("UPDATE django_migrations SET id = -1 WHERE id = 900").await;
+        refused(&old, &["new_part.0001_initial"]).await;
+        old.run_old("UPDATE django_migrations SET app = 'documents', name = '0033_squashed', id = 900 WHERE id = -1").await;
+        refused(&old, &["documents.0033_squashed"]).await;
+        // Old installations have parts that later versions do not use anymore.
+        for (part, id) in [("django_celery_results", -1), ("django_q", 901)] {
+            old.run_old(&format!("UPDATE django_migrations SET app = '{part}', name = '0001_initial', id = {id} WHERE id IN (900, -1)")).await;
+            check(&old.places).await.unwrap();
+        }
+        old.start().await.unwrap().close().await;
     }
 
     async fn an_incomplete_database_is_refused(old: Installation) {
         old.run_old("DELETE FROM django_migrations WHERE app = 'mfa'").await;
         refused(&old, &["incomplete", "mfa"]).await;
+        old.run_old("DELETE FROM django_migrations").await;
+        refused(&old, &["is incomplete: each change of the part documents in the table django_migrations is missing"]).await;
     }
 
     async fn a_missing_table_is_noticed(old: Installation) {
@@ -334,7 +359,11 @@ on_both_systems! {
 /// The start fails with these texts, and nothing has changed.
 async fn refused(old: &Installation, texts: &[&str]) {
     let before = old.old_content().await;
+    // On a server there is no such file.
+    let file = old.places.data_directory.join("db.sqlite3");
+    let bytes = fs::read(&file).ok();
     old.start_fails(texts).await;
+    assert!(fs::read(&file).ok() == bytes, "the old file has changed");
     assert!(old.old_content().await == before);
     assert_eq!(old.content().await, [""; 0]);
     let file = old.places.data_directory.join("depaper.sqlite3");
@@ -431,6 +460,18 @@ async fn an_old_mariadb_database_is_refused() {
     assert_eq!(old.content().await, [""; 0]);
 }
 
+#[tokio::test]
+async fn a_damaged_old_file_is_named() {
+    let old = Installation::old(System::Sqlite).await;
+    fs::write(old.old_file(), "a".repeat(5000)).unwrap();
+    let error = check(&old.places).await.unwrap_err();
+    let reason = std::error::Error::source(&error).unwrap();
+    let error = format!("{error}: {reason}");
+    for part in ["db.sqlite3", "restore it from a backup", "not a database"] {
+        assert!(error.contains(part), "{error}");
+    }
+}
+
 /// The other program of the next test. A lock of the own process would not
 /// count.
 #[tokio::test]
@@ -438,7 +479,15 @@ async fn other_program() {
     let Some(file) = env::var_os("DEPAPER_TEST_OPEN") else {
         return;
     };
-    let mut connection = open_sqlite(Path::new(&file)).await;
+    let file = Path::new(&file);
+    if env::var_os("DEPAPER_TEST_FLOCK").is_some() {
+        let file = fs::File::create(file).unwrap();
+        file.try_lock().unwrap();
+        println!("ready");
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        return;
+    }
+    let mut connection = open_sqlite(file).await;
     let query = sqlx::query("SELECT count(*) FROM sqlite_master");
     query.execute(&mut connection).await.unwrap();
     println!("ready");
@@ -451,31 +500,56 @@ const SCHEDULE: &str = "celerybeat-schedule.db";
 
 #[tokio::test]
 async fn a_program_with_the_old_file_stops_the_start() {
-    a_running_program_stops_the_start(System::Sqlite, "db.sqlite3").await;
+    a_running_program_stops_the_start(System::Sqlite, "db.sqlite3", Lock::OfSqlite).await;
 }
 
 #[tokio::test]
 async fn an_idle_old_container_with_sqlite_stops_the_start() {
-    a_running_program_stops_the_start(System::Sqlite, SCHEDULE).await;
+    a_running_program_stops_the_start(System::Sqlite, SCHEDULE, Lock::OfSqlite).await;
+}
+
+#[tokio::test]
+async fn an_idle_old_container_from_version_2_stops_the_start() {
+    a_running_program_stops_the_start(System::Sqlite, SCHEDULE, Lock::Flock).await;
 }
 
 #[tokio::test]
 #[ignore = "needs database servers, run `cargo xtask check --databases`"]
 async fn an_idle_old_container_with_postgresql_stops_the_start() {
-    a_running_program_stops_the_start(System::Postgres, SCHEDULE).await;
+    a_running_program_stops_the_start(System::Postgres, SCHEDULE, Lock::OfSqlite).await;
+    a_running_program_stops_the_start(System::Postgres, SCHEDULE, Lock::Flock).await;
 }
 
-async fn a_running_program_stops_the_start(system: System, file: &str) {
-    let old = Installation::old(system).await;
-    let mut other = Command::new(env::current_exe().unwrap())
+/// The schedule of a new v3.6.3 is an SQLite file. After an update from version
+/// 2 it is a file of GDBM, which has the other kind of lock.
+#[derive(Clone, Copy)]
+enum Lock {
+    OfSqlite,
+    Flock,
+}
+
+/// Another program that has the file open.
+fn open_in_another_program(file: &Path, lock: Lock) -> Child {
+    let mut other = Command::new(env::current_exe().unwrap());
+    if matches!(lock, Lock::Flock) {
+        other.env("DEPAPER_TEST_FLOCK", "1");
+    }
+    let mut other = other
         .args(["--exact", "other_program", "--nocapture"])
-        .env("DEPAPER_TEST_OPEN", old.places.data_directory.join(file))
+        .env("DEPAPER_TEST_OPEN", file)
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     let output = BufReader::new(other.stdout.take().unwrap());
     let mut lines = output.lines().map(Result::unwrap);
     assert!(lines.any(|line| line.contains("ready")));
+    other
+}
+
+async fn a_running_program_stops_the_start(system: System, file: &str, lock: Lock) {
+    let old = Installation::old(system).await;
+    let path = old.places.data_directory.join(file);
+    let mut other = open_in_another_program(&path, lock);
     old.start_fails(&["another program", file]).await;
     // A start waits a short time for the end of the old container.
     let (started, ()) = tokio::join!(old.start(), async {
@@ -483,7 +557,23 @@ async fn a_running_program_stops_the_start(system: System, file: &str) {
         other.kill().unwrap();
         other.wait().unwrap();
     });
-    started.unwrap();
+    started.unwrap().close().await;
+
+    // Somebody started the old container again after the takeover. Depaper does
+    // not need the old database anymore, so a backup may read it.
+    let mut other = open_in_another_program(&path, lock);
+    if file == SCHEDULE {
+        let content = old.content().await;
+        old.start_fails(&["another program", file, "paperless-ngx"])
+            .await;
+        let error = check(&old.places).await.unwrap_err().to_string();
+        assert!(error.contains(file), "{error}");
+        assert!(old.content().await == content);
+    } else {
+        old.start().await.unwrap().close().await;
+    }
+    other.kill().unwrap();
+    other.wait().unwrap();
 }
 
 /// The reference was killed, so its last changes are only in the write-ahead
