@@ -1,7 +1,7 @@
 //! Scans that are dirty, tilted or turned. `clean` changes only what the
 //! recognition reads, and the settings can forbid each change of the page.
 
-use depaper_processing::{Clean, Mode, Processed, Settings};
+use depaper_processing::{Clean, Mode, Processed};
 use depaper_test_documents::Word;
 
 use crate::archive::pdf_of;
@@ -35,9 +35,11 @@ fn free_rows(processed: &Processed) -> usize {
     rows.skip(220).take(200).filter(is_free).count()
 }
 
-/// The words that stand close to their place on the tilted page.
-fn at_tilted_places(found: &[Word], wanted: &[Word], (width, height): (f32, f32)) -> f64 {
-    let (sine, cosine) = 3_f32.to_radians().sin_cos();
+/// The share of the words that stand close to their place on a page that is
+/// tilted by some degrees.
+fn at_tilted_places(found: &[Word], wanted: &depaper_test_documents::Page, degrees: f32) -> f64 {
+    let (sine, cosine) = degrees.to_radians().sin_cos();
+    let (width, height) = (wanted.width, wanted.height);
     let middle = |word: &Word| {
         (
             (word.left + word.right) / 2.0,
@@ -56,7 +58,7 @@ fn at_tilted_places(found: &[Word], wanted: &[Word], (width, height): (f32, f32)
             other.text == word.text && (left - x).abs() < 4.0 && (top - y).abs() < 4.0
         })
     };
-    wanted.iter().filter(is_there).count() as f64 / wanted.len() as f64
+    wanted.words.iter().filter(is_there).count() as f64 / wanted.words.len() as f64
 }
 
 #[test]
@@ -72,30 +74,50 @@ fn a_tilted_page_is_level_in_the_archive_file() {
     assert_eq!(found(words(&sample(name).facts), &level.text), 1.0);
 }
 
+/// A text without its signs. With 100 dpi, a period can look like a comma, also
+/// on a page that is level.
+fn without_signs(text: &str) -> String {
+    let is_kept = |sign: &char| sign.is_alphanumeric() || sign.is_whitespace();
+    text.chars().filter(is_kept).collect()
+}
+
 /// The recognition reads a level copy also when the page has to stay.
 #[test]
 fn a_tilted_page_that_stays_loses_no_words() {
-    let stays: [fn(&mut Settings); 2] = [
-        |settings| settings.deskew = false,
+    let stays = [
+        (Mode::Auto, false),
+        (Mode::Force, false),
         // The other text of the page would not be level after that.
-        |settings| settings.mode = Mode::Redo,
+        (Mode::Redo, true),
     ];
-    for name in ["scan-tilted.pdf", "scan-tilted-low-resolution.pdf"] {
+    for (name, tilts) in [
+        ("scan-tilted.pdf", &[3.0][..]),
+        ("scan-tilted-pages.pdf", &[3.0, 6.0, 6.0]),
+    ] {
         let facts = &sample(name).facts;
-        for change in stays {
-            let processed = process(name, change);
-            let page = &processed.report.pages[0];
-            assert_eq!((page.leveled, &page.picture), (None, &None), "{name}");
+        let wanted = without_signs(&words(facts).join(" "));
+        for (mode, deskew) in stays {
+            let processed = process(name, |settings| {
+                (settings.mode, settings.deskew) = (mode, deskew);
+            });
             assert!(
                 free_rows(&processed) < 40,
                 "{name}: {}",
                 free_rows(&processed)
             );
-            assert_eq!(found(words(facts), &processed.text), 1.0, "{name}");
+            let text = without_signs(&processed.text);
+            assert_eq!(found(wanted.split(' '), &text), 1.0, "{name}");
             let seen = see(processed.archive.as_ref().unwrap());
-            let size = (facts.pages[0].width, facts.pages[0].height);
-            let share = at_tilted_places(&seen.pages[0].words, &facts.pages[0].words, size);
-            assert!(share > 0.95, "{name}: {share}");
+            assert_eq!(seen.pages.len(), tilts.len());
+            for (index, tilt) in tilts.iter().enumerate() {
+                let page = &processed.report.pages[index];
+                assert_eq!(page.leveled, None, "{name}");
+                // Only this mode draws each page again.
+                assert_eq!(page.picture.is_some(), mode == Mode::Force, "{name}");
+                let words = &seen.pages[index].words;
+                let share = at_tilted_places(words, &facts.pages[index], *tilt);
+                assert!(share > 0.95, "{name}, page {}: {share}", index + 1);
+            }
         }
     }
     // Tesseract finds no word on this one before it is level.

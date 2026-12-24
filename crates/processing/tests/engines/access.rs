@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use depaper_processing::{Error, InstallationError, Preview, Processing, Programs, Source, Stop};
 
+use crate::archive::pdf_of;
 use crate::common::{always, folder, processing, sample, settings};
 
 /// A script in the place of a program. `REAL` is the real one.
@@ -118,6 +119,27 @@ fn each_program_that_may_not_use_a_file_says_so() {
     let (program, reason) = refusal(result, "tesseract");
     assert_eq!(program, "tesseract");
     assert!(reason.contains("No such file or directory"), "{reason}");
+}
+
+/// PDFium has read the file already. The question whether an empty page is a
+/// damage only explains it.
+#[test]
+fn an_empty_page_does_not_need_an_answer_of_qpdf() {
+    let folder = folder("no-answer");
+    let file = folder.join("empty.pdf");
+    let objects = [
+        "<</Type/Catalog/Pages 2 0 R>>",
+        "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 200]>>",
+        "<</Type/Page/Parent 2 0 R>>",
+    ];
+    std::fs::write(&file, pdf_of(&objects)).unwrap();
+    let called = folder.join("called");
+    let script = format!("touch '{}'\nkill -9 $$", called.display());
+    let qpdf = stand_in(&folder, "dying", &Programs::find().qpdf, &script);
+    let processing = processing(|programs, _| programs.qpdf = qpdf);
+    let facts = processing.facts(&file, &Stop::default()).unwrap();
+    assert_eq!((facts.pages, facts.damage), (vec![String::new()], vec![]));
+    assert!(called.exists());
 }
 
 /// Ubuntu has a security profile for qpdf that allows only names which end in

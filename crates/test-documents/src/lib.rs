@@ -153,7 +153,7 @@ const RECIPES: &[Recipe] = &[
     recipe("scan-low-resolution.pdf", PDF, scan_low_resolution, "A scan with only 100 dpi."),
     recipe("scan-noisy.pdf", PDF, scan_noisy, "A scan with 40,000 black dots."),
     recipe("scan-tilted.pdf", PDF, scan_tilted, "A scan that is turned clockwise by three degrees."),
-    recipe("scan-tilted-low-resolution.pdf", PDF, scan_tilted_low_resolution, "The same with only 100 dpi."),
+    recipe("scan-tilted-pages.pdf", PDF, scan_tilted_pages, "The same page as three scans: with 100 dpi, turned by three and by six degrees, and with 300 dpi, turned by six degrees."),
     recipe("scan-tilted-slip.pdf", PDF, scan_tilted_slip, "Four small lines, 100 dpi, turned clockwise by six degrees. Tesseract finds no text before the page is level."),
     recipe("scan-turned.pdf", PDF, scan_turned, "Four scans: upright, and turned clockwise by 90, 180 and 270 degrees."),
     recipe("scan-with-text.pdf", PDF, scan_with_text, "A scan with the invisible text of an earlier recognition, in a font that is not embedded."),
@@ -584,8 +584,16 @@ fn scan_tilted() -> (Vec<Page>, Vec<u8>) {
     one_scan(300, |picture| picture.tilted().scanned())
 }
 
-fn scan_tilted_low_resolution() -> (Vec<Page>, Vec<u8>) {
-    one_scan(100, |picture| picture.tilted().scanned())
+fn scan_tilted_pages() -> (Vec<Page>, Vec<u8>) {
+    let sheet = letter(Eng);
+    let mut file = File::new("Tilted scans");
+    let low = Picture::of(&sheet, 100).tilted();
+    let high = Picture::of(&sheet, 300).tilted();
+    for picture in [low.clone(), low.tilted(), high.tilted()] {
+        file.scanned_page(&picture.scanned(), Compression::Jpeg);
+    }
+    let facts = || page(&sheet, PageKind::Picture, Some(Eng));
+    (vec![facts(), facts(), facts()], file.finish())
 }
 
 fn scan_turned() -> (Vec<Page>, Vec<u8>) {
