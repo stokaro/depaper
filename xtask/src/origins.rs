@@ -135,38 +135,122 @@ fn was_read(package: &str, line: &str) -> bool {
 
 /// The lines, with their numbers, that name such an origin or license.
 fn questions(content: &str) -> Vec<(usize, &str)> {
-    let lines: Vec<_> = content.lines().collect();
+    let comments = comments(content);
     let mut found = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        if !is_comment(line) {
-            continue;
-        }
-        let lower = line.to_lowercase();
-        // A sentence often goes on in the next line.
-        let next = lines.get(index + 1).filter(|next| is_comment(next));
-        let both = lower.clone() + &next.map(|next| next.to_lowercase()).unwrap_or_default();
-        let is_taken = TAKEN.iter().any(|words| lower.contains(words))
-            && PROGRAMS.iter().any(|name| both.contains(name));
-        if is_taken || lower.contains("general public license") || names_gpl(&lower) {
-            found.push((index + 1, *line));
+    for (index, (number, line)) in comments.iter().enumerate() {
+        // A sentence often goes over two lines.
+        let next = comments.get(index + 1);
+        let next = next.filter(|(next, _)| *next == number + 1);
+        let next = next.map(|(_, line)| words(line)).unwrap_or_default();
+        let line_words = words(line);
+        let both = format!("{line_words} {next}");
+        // What begins in the next line is found there.
+        let begins_here = |words: &str| {
+            let mut places = both.match_indices(words);
+            places.any(|(at, _)| at < line_words.len())
+        };
+        let is_taken = TAKEN.into_iter().any(begins_here)
+            && PROGRAMS.iter().any(|program| both.contains(program));
+        if is_taken || begins_here("general public license") || names_gpl(&line_words) {
+            found.push((*number, *line));
         }
     }
     found
 }
 
-fn is_comment(line: &str) -> bool {
-    line.trim_start().starts_with(['*', '#']) || line.contains("//") || line.contains("/*")
+/// The lines with a comment, and their numbers. The inner lines of a long
+/// comment in C often have no sign of their own.
+fn comments(content: &str) -> Vec<(usize, &str)> {
+    let mut is_open = false;
+    let mut found = Vec::new();
+    for (index, line) in content.lines().enumerate() {
+        let has_sign = line.trim_start().starts_with(['*', '#', ';'])
+            || line.contains("//")
+            || line.contains("/*");
+        if is_open || has_sign {
+            found.push((index + 1, line));
+        }
+        // In a comment of one line these characters are a part of a path.
+        let start = line.split("//").next().unwrap_or_default().rfind("/*");
+        let end = line.rfind("*/");
+        is_open = match (start, end) {
+            (Some(start), Some(end)) => start > end,
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => is_open,
+        };
+    }
+    found
 }
 
-/// GPL, LGPL and AGPL as words.
+/// The text of a line in lower case, without the signs of the comment.
+fn words(line: &str) -> String {
+    let is_sign = |letter: char| letter.is_whitespace() || "/*!#;".contains(letter);
+    line.trim_matches(is_sign).to_lowercase()
+}
+
+/// GPL, LGPL and AGPL as words, also with a version, as in `LGPLv2.1+`.
 fn names_gpl(line: &str) -> bool {
     line.split(|letter: char| !letter.is_ascii_alphabetic())
+        .map(|word| word.strip_suffix('v').unwrap_or(word))
         .any(|word| ["gpl", "lgpl", "agpl"].contains(&word))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn numbers(content: &str) -> Vec<usize> {
+        let found = questions(content);
+        found.iter().map(|(number, _)| *number).collect()
+    }
+
+    #[test]
+    fn a_license_is_a_question_in_each_spelling() {
+        let names = [
+            "GPL",
+            "the GPL-3.0",
+            "GPLv2 or later",
+            "GPLv3",
+            "GPL3",
+            "LGPLv2.1+",
+            "AGPLv3",
+            "GNU General Public License",
+        ];
+        for name in names {
+            let line = format!("// This file is under the {name}.\n");
+            assert_eq!(numbers(&line), [1], "{name}");
+        }
+        assert!(numbers("// The gplay format and a gplvalue.\n").is_empty());
+    }
+
+    #[test]
+    fn a_long_comment_needs_no_sign_in_each_line() {
+        let content = "/*\n\
+                       Ported from FFmpeg.\n\
+                       */\n\
+                       let text = \"ported from FFmpeg\";\n\
+                       /* One line. */\n\
+                       let text = \"ported from FFmpeg\";\n\
+                       // All files in src/*\n\
+                       let text = \"ported from FFmpeg\";\n\
+                       ; Adapted from x264\n";
+        assert_eq!(numbers(content), [2, 9]);
+    }
+
+    #[test]
+    fn a_sentence_can_go_over_two_lines() {
+        let content = "// A Rust port\n\
+                       // of the decoder in FFmpeg.\n\
+                       let one = 1;\n\
+                       /* This is under the GNU General\n \
+                       * Public License. */\n\
+                       let two = 2;\n\
+                       // A port\n\
+                       let three = 3;\n\
+                       // of FFmpeg.\n";
+        assert_eq!(numbers(content), [1, 4]);
+    }
 
     #[test]
     fn a_port_of_a_copyleft_program_is_a_question() {
@@ -176,11 +260,7 @@ mod tests {
                        let ffmpeg = \"ported from\";\n\
                        // The answers are the same as those of FFmpeg.\n\
                        //! This file is under the LGPL-2.1.\n";
-        let found: Vec<_> = questions(content)
-            .iter()
-            .map(|(number, _)| *number)
-            .collect();
-        assert_eq!(found, [2, 6]);
+        assert_eq!(numbers(content), [2, 6]);
     }
 
     #[test]
