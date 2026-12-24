@@ -1,5 +1,14 @@
 import type { Page, Route } from '@playwright/test';
-import { allDocuments, asUser, documentCount, expect, ownDocument, ownUser, test } from './test.ts';
+import {
+  allDocuments,
+  asUser,
+  documentCount,
+  expect,
+  ownDocument,
+  ownUser,
+  test,
+  withoutLiveConnection,
+} from './test.ts';
 
 test.use({
   expectedMessages: [
@@ -8,6 +17,9 @@ test.use({
 });
 
 const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
+
+// A page asks the server after each new connection. It could notice the end of a session before the user saves.
+test.beforeEach(({ page }) => withoutLiveConnection(page));
 
 /** Ends the session of the page. Every answer of the API is then 401. */
 async function endSession(page: Page) {

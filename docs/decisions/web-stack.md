@@ -59,7 +59,7 @@ Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belon
 | Bookmarked addresses, path prefix (#52) | React Router with the prefix from `<base href>` | built, planned pages say that they are planned |
 | Document list as table and cards (#53) | table and list of React Aria, the server cuts the list into pages | built with three forms at every width. The selection (#150), saved views (#101) and fields of the user (#99) are planned. |
 | Filters (#54) | choices with search, state in the address | built for text, number and attributes. The menus for dates and owners are planned (#149), but such a filter in an address works. |
-| Upload by dropping files (#55) | file button of React Aria, and the drag events of the window, because a file can be dropped on every page | built, asks the task list until the live connection exists |
+| Upload by dropping files (#55) | file button of React Aria, and the drag events of the window, because a file can be dropped on every page | built, asks the task list while there is no live connection |
 | Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | built. Notes, history, permissions and the other sections are planned (#160), and so are fields of the user (#99). |
 | Preview, search, text selection, printing (#57) | PDF.js, or the viewer of the browser if the user prefers it | built. Older versions of a document (#216) and removing a protection (#217) are planned. |
 | Preferences (#58) | a store that saves single changes and keeps unknown keys | built, the page for the settings is planned (#163) |

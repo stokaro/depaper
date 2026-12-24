@@ -5,10 +5,11 @@ use std::io::ErrorKind;
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use tungstenite::client::IntoClientRequest;
-use tungstenite::{Message, WebSocket};
+use tungstenite::http::HeaderName;
+use tungstenite::{HandshakeError, Message, WebSocket};
 use ureq::Agent;
 use ureq::http::{Request, Uri};
 
@@ -115,23 +116,32 @@ impl Client {
         Ok((answer, cookies.header(), cookies.value("csrftoken")))
     }
 
-    /// Opens the live connection with the cookies of a session.
-    pub fn listen(&self, cookie: &str) -> Result<Live> {
+    /// Opens the live connection with these headers, or returns the status of the
+    /// refusal. Without another `Origin`, it is the one of the server.
+    pub fn listen(&self, headers: &BTreeMap<String, String>) -> Result<Result<Live, u16>> {
         let address = self.base.replacen("http", "ws", 1) + "/ws/status/";
         let mut request = address.into_client_request()?;
-        request.headers_mut().insert("Cookie", cookie.parse()?);
         request.headers_mut().insert("Origin", self.base.parse()?);
+        for (name, value) in headers {
+            let name: HeaderName = name.parse()?;
+            request.headers_mut().insert(name, value.parse()?);
+        }
         let uri = request.uri().clone();
         let host = uri.authority().context("the address has no host")?.as_str();
         let stream = TcpStream::connect(host)?;
         stream.set_read_timeout(Some(TIMEOUT))?;
-        let (socket, _) =
-            tungstenite::client(request, stream).map_err(|error| anyhow!("{error}"))?;
+        let socket = match tungstenite::client(request, stream) {
+            Ok((socket, _)) => socket,
+            Err(HandshakeError::Failure(tungstenite::Error::Http(answer))) => {
+                return Ok(Err(answer.status().as_u16()));
+            }
+            Err(error) => bail!("{error}"),
+        };
         // `messages` looks at the clock between two reads.
         socket
             .get_ref()
             .set_read_timeout(Some(Duration::from_millis(100)))?;
-        Ok(Live { socket })
+        Ok(Ok(Live { socket }))
     }
 }
 

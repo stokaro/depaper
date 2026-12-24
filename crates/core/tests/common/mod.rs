@@ -6,6 +6,7 @@ pub mod app;
 #[path = "../../../database/tests/common/mod.rs"]
 mod database;
 pub mod documents;
+pub mod live;
 
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};

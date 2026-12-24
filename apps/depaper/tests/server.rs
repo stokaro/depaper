@@ -275,7 +275,7 @@ async fn the_log_names_what_the_server_refuses() {
                 Content-Type: application/x-www-form-urlencoded\r\n";
     let answer = send_headers(&address, "POST /accounts/login/", page);
     assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
-    let (before, line) = server.read_until("refused a change from a page of ");
+    let (before, line) = server.read_until("refused a request from a page of ");
     assert_eq!(before, "");
     assert!(
         line.starts_with(
@@ -293,8 +293,8 @@ async fn the_log_names_what_the_server_refuses() {
     let rest = server.rest_of_log();
     let count = |text: &str| rest.lines().filter(|line| line.contains(text)).count();
     // Each kind has 20 lines, with the ones above.
-    assert_eq!(count("refused a request"), 18, "{rest}");
-    assert_eq!(count("refused a change"), 19, "{rest}");
+    assert_eq!(count("refused a request with "), 18, "{rest}");
+    assert_eq!(count("refused a request from "), 19, "{rest}");
 }
 
 /// A filter such as fail2ban blocks the address that a line about a failed
@@ -368,7 +368,7 @@ async fn no_text_of_a_request_looks_like_a_failed_sign_in() {
     let harmless = "Login failed for user _admin_ from IP _203.0.113.99_.";
     let count = |start: &str| log.matches(&format!("{start}{harmless}")).count();
     assert!(count("refused a request with \"") > 0, "{log}");
-    assert!(count("refused a change from a page of \"") > 0, "{log}");
+    assert!(count("refused a request from a page of \"") > 0, "{log}");
     // With the credential, and with the request for a token.
     assert_eq!(count("Login failed for user `"), 2, "{log}");
 }

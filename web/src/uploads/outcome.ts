@@ -8,6 +8,18 @@ export type Reason =
   | 'duplicate-in-trash'
   /** The server has said why, in words. */
   | 'said'
+  /** The serial number belongs to another document. */
+  | 'number-taken'
+  | 'number-in-trash'
+  | 'number-out-of-range'
+  | 'unsupported'
+  /** The file was removed before the server could read it. */
+  | 'gone'
+  /** The programs of the administrator that run before and after an import. */
+  | 'no-first-script'
+  | 'first-script'
+  | 'no-last-script'
+  | 'last-script'
   | 'too-large'
   | 'forbidden'
   | 'lost'
@@ -42,14 +54,22 @@ type ReadDocument = (id: number) => Promise<Document | undefined>;
 const short = (document: Document | undefined) =>
   document && { id: document.id, title: document.title ?? '' };
 
-/** What came out of a finished task. */
-export async function outcomeOf(task: Task, readDocument: ReadDocument): Promise<Outcome> {
+/**
+ * What came out of a finished task. The reason comes from the live connection
+ * and has a text in the language of the user. The task has only words.
+ */
+export async function outcomeOf(
+  task: Task,
+  readDocument: ReadDocument,
+  heard?: Reason | undefined,
+): Promise<Outcome> {
   const { document_id, duplicate_of, duplicate_in_trash, error_message, reason } = task.result_data;
   if (task.status === 'success') {
     const document = document_id ? await readDocument(document_id) : undefined;
     const isCopy = !!document?.duplicate_documents?.length;
     return { kind: 'imported', document: short(document), isCopy, words: document_id ? undefined : reason };
   }
+  if (!duplicate_of && heard) return { kind: 'refused', reason: heard };
   if (!duplicate_of) return { kind: 'refused', reason: 'said', words: error_message ?? reason };
   return {
     kind: 'refused',

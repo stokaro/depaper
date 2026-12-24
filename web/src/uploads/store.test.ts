@@ -445,3 +445,168 @@ test('only finished files can be removed from the list', async () => {
   store.dismiss();
   expect(steps()).toEqual(['c: sending']);
 });
+
+describe('the live connection', () => {
+  const message = (id: number, code: string, part: number, isEnd = false) =>
+    ({ taskId: `task-${id}`, code, part, isEnd }) as const;
+  const progress = () => store.current().map((upload) => upload.progress?.code);
+
+  beforeEach(() => store.ask());
+
+  const start = async (name: string, id: number) => {
+    store.add([file(name)]);
+    (await transfer(name)).accept(`task-${id}`);
+    await settle();
+  };
+
+  test('shows each step without a question, and asks once for the end', async () => {
+    await start('a', 1);
+    expect(store.hasQuestion()).toBe(false);
+    for (const [code, part] of [
+      ['new_file', 0],
+      ['parsing_document', 0.2],
+      ['save_document', 0.95],
+    ] as const) {
+      store.hear(message(1, code, part));
+      expect(steps()).toEqual(['a: working']);
+      expect(store.current()[0]?.progress).toMatchObject({ code, part });
+      expect(store.hasQuestion()).toBe(false);
+    }
+    store.hear(message(1, 'finished', 1, true));
+    expect(store.hasQuestion()).toBe(true);
+    documents.set(5, { id: 5, title: 'Bill' });
+    tasks = [task(1, 'a', imported(5))];
+    await store.ask();
+    expect(steps()).toEqual(['a: done']);
+    expect(outcome('a')).toMatchObject({ document: { id: 5 } });
+    expect(store.hasQuestion()).toBe(false);
+  });
+
+  test('gives a reason that has a text in each language', async () => {
+    const failure = (error_message: string) => ({
+      status: 'failure' as const,
+      result_data: { error_message },
+    });
+    await start('a', 1);
+    await start('b', 2);
+    store.hear(message(1, 'asn_already_exists', 1, true));
+    store.hear(message(2, 'failed', 1, true));
+    tasks = [task(1, 'a', failure('The number is taken.')), task(2, 'b', failure('b: damaged'))];
+    await store.ask();
+    expect(outcome('a')).toEqual({ kind: 'refused', reason: 'number-taken' });
+    // Without a name for the reason, there are only the words of the server.
+    expect(outcome('b')).toEqual({ kind: 'refused', reason: 'said', words: 'b: damaged' });
+  });
+
+  test('can be faster than the answer to the upload', async () => {
+    store.add([file('a'), file('b')]);
+    const [first, second] = [await transfer('a'), await transfer('b')];
+    first.sent(1);
+    second.sent(1);
+    store.hear(message(1, 'parsing_document', 0.2));
+    store.hear(message(2, 'finished', 1, true));
+    // It can be the file of another program, and nobody can know yet.
+    expect(steps()).toEqual(['b: sending', 'a: sending']);
+    expect(store.hasQuestion()).toBe(false);
+    first.accept('task-1');
+    second.accept('task-2');
+    await settle();
+    expect(steps()).toEqual(['b: working', 'a: working']);
+    expect(progress()).toEqual(['finished', 'parsing_document']);
+    expect(store.hasQuestion()).toBe(true);
+    tasks = [task(1, 'a', { status: 'started' }), task(2, 'b', imported(5))];
+    await store.ask();
+    expect(steps()).toEqual(['b: done', 'a: working']);
+    expect(store.hasQuestion()).toBe(false);
+  });
+
+  test('can be lost before the browser knows the task', async () => {
+    store.add([file('a')]);
+    (await transfer('a')).sent(1);
+    // The import ended while the live connection was closed. The question about that time comes too early.
+    tasks = [task(1, 'a', imported(5))];
+    await store.ask();
+    expect(steps()).toEqual(['a: sending']);
+    expect(store.hasQuestion()).toBe(false);
+    transfers[0]?.accept('task-1');
+    await settle();
+    expect(store.hasQuestion()).toBe(true);
+    await store.ask();
+    expect(steps()).toEqual(['a: done']);
+    expect(store.hasQuestion()).toBe(false);
+  });
+
+  test('tells about a file of another program', async () => {
+    store.hear(message(3, 'parsing_document', 0.2));
+    expect(steps()).toEqual([]);
+    expect(store.hasQuestion()).toBe(true);
+    tasks = [task(3, 'mail', { status: 'started' })];
+    await store.ask();
+    expect(steps()).toEqual(['mail: working']);
+    // The next message can be far away.
+    expect(progress()).toEqual(['parsing_document']);
+    expect(store.hasQuestion()).toBe(false);
+    store.hear(message(3, 'save_document', 0.95));
+    expect(progress()).toEqual(['save_document']);
+  });
+
+  test('keeps the question when it gets no answer', async () => {
+    await start('a', 1);
+    store.hear(message(1, 'finished', 1, true));
+    tasks = [task(1, 'a', imported(5))];
+    failures.add('tasks');
+    await expect(store.ask()).rejects.toThrow();
+    expect(store.hasQuestion()).toBe(true);
+    await store.ask();
+    expect(steps()).toEqual(['a: done']);
+  });
+
+  test('is newer than an answer that was on its way', async () => {
+    await start('a', 1);
+    tasks = [task(1, 'a')];
+    const answer = store.ask();
+    store.hear(message(1, 'parsing_document', 0.2));
+    await answer;
+    expect(steps()).toEqual(['a: working']);
+    expect(progress()).toEqual(['parsing_document']);
+  });
+
+  test('leads to the next task after a restart of the server', async () => {
+    await start('a', 1);
+    store.hear(message(1, 'save_document', 0.95));
+    store.hear(message(2, 'new_file', 0));
+    expect(store.hasQuestion()).toBe(true);
+    const result_data = { next_task_id: 'task-2' };
+    tasks = [task(1, 'a', { status: 'failure', result_data }), task(2, 'a', { status: 'started' })];
+    await store.ask();
+    expect(steps()).toEqual(['a: working']);
+    expect(progress()).toEqual(['new_file']);
+    store.hear(message(2, 'finished', 1, true));
+    tasks = [task(2, 'a', imported(5))];
+    await store.ask();
+    expect(steps()).toEqual(['a: done']);
+    expect(finished).toHaveLength(1);
+  });
+
+  test('has no news about a file that is done or removed', async () => {
+    await start('a', 1);
+    store.hear(message(1, 'finished', 1, true));
+    tasks = [task(1, 'a', imported(5))];
+    await store.ask();
+    store.hear(message(1, 'finished', 1, true));
+    expect(store.hasQuestion()).toBe(false);
+    store.dismiss();
+    store.hear(message(1, 'finished', 1, true));
+    expect(store.hasQuestion()).toBe(false);
+    expect(steps()).toEqual([]);
+  });
+
+  test('says nothing without the right to see tasks', async () => {
+    maySeeTasks = false;
+    await start('a', 1);
+    store.hear(message(1, 'parsing_document', 0.2));
+    store.hear(message(2, 'new_file', 0));
+    expect(steps()).toEqual(['a: handed-over']);
+    expect(store.hasQuestion()).toBe(false);
+  });
+});

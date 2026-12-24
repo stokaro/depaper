@@ -141,7 +141,7 @@ fn refused_host(header: &str, seen: Option<&HeaderValue>) -> String {
 
 fn refused_origin(origin: &HeaderValue, own: Option<&str>) -> String {
     format!(
-        "refused a change from a page of {}, because Depaper sees its own address as {}; if \
+        "refused a request from a page of {}, because Depaper sees its own address as {}; if \
          both are this server, set PAPERLESS_URL to the public address, or check \
          PAPERLESS_PROXY_SSL_HEADER",
         quoted(origin.as_bytes()),

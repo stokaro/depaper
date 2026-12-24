@@ -14,3 +14,146 @@
     - heard: stranger
     - DELETE /api/documents/{document.live}/
     - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}, clean_up: true}
+
+- case: a connection without a session
+  version: 10
+  each:
+    - listen: nobody
+    - {listen: nobody, headers: {Authorization: "Token {token.admin}"}}
+
+- case: a page of another server
+  version: 10
+  steps:
+    - sign_in: admin
+    - {listen: admin, headers: {Origin: "http://evil.test"}}
+
+- case: a refused file
+  version: 10
+  steps:
+    - sign_in: admin
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", archive_serial_number: "4711"}, name: {task.first: $}}
+    - request: GET /api/tasks/?task_id={task.first}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.first: "results[0].related_document_ids[0]"}
+    - listen: admin
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: second.txt, pages: ["Another text"]}, archive_serial_number: "4711"}, name: {task.second: $}}
+    - heard: admin
+      until: {data.status: [SUCCESS, FAILED]}
+    # Nothing should follow the end.
+    - heard: admin
+    - DELETE /api/documents/{document.first}/
+    - {request: POST /api/trash/, json: {documents: ["{document.first}"], action: empty}, clean_up: true}
+
+- case: a file of an unknown type
+  version: 10
+  steps:
+    - sign_in: admin
+    - listen: admin
+    - {request: POST /api/documents/post_document/, multipart: {document: "@damaged"}, name: {task.unknown: $}}
+    - heard: admin
+      until: {data.status: [SUCCESS, FAILED]}
+    - heard: admin
+
+- case: a damaged file
+  version: 10
+  steps:
+    - sign_in: admin
+    - listen: admin
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: damaged.pdf, start: "%PDF-1.7\n", noise: 400}}, name: {task.damaged: $}}
+    - heard: admin
+      until: {data.status: [SUCCESS, FAILED]}
+    - heard: admin
+
+- case: an import with a date
+  version: 10
+  steps:
+    - sign_in: admin
+    - listen: admin
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", title: Heard, created: "2025-03-14"}, name: {task.dated: $}}
+    - heard: admin
+      until: {data.status: [SUCCESS, FAILED]}
+      name: {document.dated: "[data.status=SUCCESS].data.document_id"}
+    - DELETE /api/documents/{document.dated}/
+    - {request: POST /api/trash/, json: {documents: ["{document.dated}"], action: empty}, clean_up: true}
+
+# Somebody who may add documents, but not see them.
+- case: a sender who sees no documents
+  version: 10
+  steps:
+    - {request: "PATCH /api/users/{user.stranger}/", json: {user_permissions: [add_document]}, only: [user_permissions]}
+    - sign_in: admin
+    - sign_in: stranger
+    - listen: admin
+    - listen: stranger
+    - {request: POST /api/documents/post_document/, as: stranger, multipart: {document: "@upload", title: Heard}, name: {task.blind: $}}
+    - heard: admin
+      until: {data.status: [SUCCESS, FAILED]}
+      name: {document.blind: "[data.status=SUCCESS].data.document_id"}
+    - heard: stranger
+      until: {data.status: [SUCCESS, FAILED]}
+    - DELETE /api/documents/{document.blind}/
+    - {request: POST /api/trash/, json: {documents: ["{document.blind}"], action: empty}, clean_up: true}
+    - {request: "PATCH /api/users/{user.stranger}/", json: {user_permissions: []}, only: [user_permissions]}
+
+# Who hears of a change: at first only the owner, then also the users with a
+# grant, and in the end everybody.
+- case: a change
+  version: 10
+  steps:
+    - sign_in: admin
+    - sign_in: viewer
+    - sign_in: stranger
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", title: Heard}, name: {task.live: $}}
+    - request: GET /api/tasks/?task_id={task.live}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.live: "results[0].related_document_ids[0]"}
+    - listen: admin
+    - listen: viewer
+    - listen: stranger
+    - {request: "PATCH /api/documents/{document.live}/", json: {title: Private}, only: [title]}
+    - {heard: admin, until: {type: [document_updated]}}
+    - heard: viewer
+    - {request: "PATCH /api/documents/{document.live}/", json: {title: Shared, set_permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: []}}}, only: [title]}
+    - {heard: admin, until: {type: [document_updated]}}
+    - {heard: viewer, until: {type: [document_updated]}}
+    - {request: "PATCH /api/documents/{document.live}/", json: {title: Public, owner: null, set_permissions: {view: {users: [], groups: []}, change: {users: [], groups: []}}}, only: [title]}
+    - {heard: admin, until: {type: [document_updated]}}
+    - heard: viewer
+    - heard: stranger
+    - DELETE /api/documents/{document.live}/
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}, clean_up: true}
+
+- case: a deletion
+  version: 10
+  steps:
+    - sign_in: admin
+    - sign_in: viewer
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", title: Heard}, name: {task.live: $}}
+    - request: GET /api/tasks/?task_id={task.live}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.live: "results[0].related_document_ids[0]"}
+    - listen: admin
+    - listen: viewer
+    - DELETE /api/documents/{document.live}/
+    - {heard: admin, until: {type: [documents_deleted]}}
+    - heard: viewer
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}, clean_up: true}
+
+# The document is private, so the viewer cannot see it.
+- case: a deletion of a list of documents
+  version: 10
+  steps:
+    - sign_in: viewer
+    - {request: POST /api/documents/post_document/, multipart: {document: "@upload", title: Heard}, name: {task.listed: $}}
+    - request: GET /api/tasks/?task_id={task.listed}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.listed: "results[0].related_document_ids[0]"}
+    - listen: viewer
+    - {request: POST /api/documents/delete/, json: {documents: ["{document.listed}"]}, name: {task.deletion: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.deletion}", until: {"results[0].status": [success, failure]}, only: ["results[].status"]}
+    - heard: viewer
+    - {request: POST /api/trash/, json: {documents: ["{document.listed}"], action: empty}, clean_up: true}

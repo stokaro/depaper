@@ -10,6 +10,7 @@ mod area;
 mod duplicate;
 mod notes;
 mod place;
+mod progress;
 mod values;
 mod work;
 

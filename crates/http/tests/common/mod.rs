@@ -155,6 +155,24 @@ impl Server {
         end.await.unwrap();
     }
 
+    /// The same server with other settings and with a port, until the test stops
+    /// it. After that, the archive is closed.
+    pub async fn run(&self, variables: &[(&str, &str)]) -> Running {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (stop, stopped) = oneshot::channel::<()>();
+        let stopped = async {
+            let _ = stopped.await;
+        };
+        let (imports, settings) = (self.imports.clone(), settings(&self.secret_key, variables));
+        let end = depaper_http::serve(listener, imports, settings, async |_| (), stopped);
+        Running {
+            address,
+            stop,
+            end: tokio::spawn(end),
+        }
+    }
+
     /// Waits until PostgreSQL shows so many rows, for example of locks.
     pub async fn wait_for(&self, count: i64, rows: &str) {
         self.test.wait_for(count, rows).await;
@@ -245,6 +263,13 @@ impl Server {
     pub fn post(&self, path: &str, json: &Value) -> Call<'_> {
         self.request("POST", path).json(json)
     }
+}
+
+/// A server with a port.
+pub struct Running {
+    pub address: SocketAddr,
+    pub stop: oneshot::Sender<()>,
+    pub end: JoinHandle<std::io::Result<()>>,
 }
 
 /// A user who sends requests with the API token.

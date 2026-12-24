@@ -74,12 +74,20 @@ An API token that an app has already works in all these cases.
 nginx sends the headers of a visitor on. It has to replace each header that Depaper reads.
 
 ```nginx
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  "" "";
+}
+
 server {
   listen 443 ssl;
   server_name docs.example.com;
 
   location / {
     proxy_pass http://depaper:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
     proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -87,13 +95,15 @@ server {
 }
 ```
 
+The `map` stands outside of `server`. It belongs to the [live connection](live-connection.md), like the lines with `Upgrade` and `Connection`. Without them everything else works, but an open page hears of news later.
+
 Set `X-Forwarded-Host`, `X-Forwarded-Port` or the header of the client address in the same way if one of your settings uses it.
 
 For a path, use `location /paperless/`. The path stays in the request with `proxy_pass http://depaper:8000;`, and nginx removes it with `proxy_pass http://depaper:8000/;`. Both work.
 
 ## Traefik
 
-Traefik sets `X-Forwarded-Host`, `X-Forwarded-Proto` and `X-Forwarded-For` itself and ignores the ones of a visitor.
+Traefik lets the live connection through without a setting. For this connection it writes `wss` into `X-Forwarded-Proto`, which means the same to Depaper as `https`. It sets `X-Forwarded-Host`, `X-Forwarded-Proto` and `X-Forwarded-For` itself and ignores the ones of a visitor.
 
 ```yaml
 http:
@@ -113,7 +123,7 @@ For a path, add ``&& (Path(`/paperless`) || PathPrefix(`/paperless/`))`` to the 
 
 ## Caddy
 
-Caddy sets the same headers itself.
+Caddy sets the same headers itself, and it lets the live connection through.
 
 ```caddyfile
 docs.example.com {
@@ -142,6 +152,7 @@ example.com {
 | "This page has another address than the server knows" | Depaper sees another address than the browser. The log has both. Set `PAPERLESS_URL`. If you use more than one address, check `PAPERLESS_PROXY_SSL_HEADER`. |
 | "Your browser did not send the cookie of this page" | `PAPERLESS_COOKIE_SECURE` is on, and the browser uses HTTP. Or the browser refuses cookies. |
 | Links to the next page of a list in the API start with `http://` | `PAPERLESS_PROXY_SSL_HEADER` is missing, or the proxy does not send the header. |
+| The upload panel shows "Is read and stored" and not each step | The [live connection](live-connection.md) does not open. The browser shows the status in its tools for developers. 400: the proxy does not send `Upgrade` and `Connection`. 403: the log says whether the server refused the address of the page. |
 | All failed attempts in the log have the address of the proxy | The proxy is not in `PAPERLESS_TRUSTED_PROXIES`, or it sends no `X-Forwarded-For`. In the first case the log says once for each address that its header has no effect. |
 
 The log has at most 20 lines in a minute for refused hosts and 20 for refused pages, and after a start it names at most 100 unknown addresses, 100 listed ones that count as a client and 100 that count as a second proxy. So a program that sends many wrong requests does not fill the disk.

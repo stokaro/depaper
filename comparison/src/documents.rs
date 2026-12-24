@@ -19,6 +19,10 @@ struct DocumentText {
     /// So many bytes without a meaning, in place of pages.
     #[serde(default)]
     noise: usize,
+    /// What stands before these bytes, so that a program takes them for a file
+    /// of some type.
+    #[serde(default)]
+    start: String,
     /// The name of a file of `crates/test-documents`, in place of pages.
     #[serde(default)]
     from: Option<String>,
@@ -57,7 +61,7 @@ impl DocumentText {
                 made.with_context(|| format!("crates/test-documents has no {name}"))?
                     .content
             }
-            _ if self.noise > 0 => noise(self.noise),
+            _ if self.noise > 0 => [self.start.into_bytes(), noise(self.noise)].concat(),
             (None, Some("pdf")) => pdf(&self.pages),
             (None, Some("txt" | "csv")) => self.pages.concat().into_bytes(),
             _ => bail!("a file with pages needs the ending pdf, txt or csv"),

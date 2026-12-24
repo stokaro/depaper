@@ -38,7 +38,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | An accepted upload survives a restart | The answer is sent after the file is in the storage area for imports and the task is committed. Running work is claimed with the identity of the process. When this process is gone, the record is closed, and the import starts again under a new record, see "Interrupted work" (#39, #40). |
 | Schedules run once, also with two containers | Each job has one row with the last time that was given out. The process that moves this time forward runs the job, under a lock of the database (#112). |
 | Maintenance commands work while the server runs | They are subcommands of the same program and use the same database rules. SQLite allows several processes, because all of them use the write-ahead log and wait for a lock (#71). |
-| Progress reaches the right browser within a second | A worker writes an event with its recipient. In one process a notification wakes the connections of the user at once. A web process without workers reads new events every 500 ms (#83, #113). |
+| Progress reaches the right browser within a second | A worker writes an event with its recipient. In one process a notification wakes the connections of the user at once. A web process without workers reads new events every 500 ms (#83, #113), see [live-connection.md](../live-connection.md). |
 | Later desktop and mobile applications | They are clients of the same API. The server has no function that only a browser can use. |
 
 ## Crates
@@ -50,7 +50,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-http` | Router, authentication of requests, API versions, translation between JSON and the rules | started, delivers the web interface |
 | `depaper-core` | Documents, tags, users and the other objects, with their rules and permissions, and the [import](../imports.md) of new documents. It has no HTTP and no JSON of the API. [api-resources.md](../api-resources.md) shows how to add a kind of objects | started, with accounts, documents and labels such as tags |
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
-| `depaper-tasks` | Queue, claims, schedules and progress | started, without progress (#113) |
+| `depaper-tasks` | Queue, claims, schedules and progress | started. The messages about the progress are in `depaper-core` |
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats and trash |
 | `depaper-processing` | Child processes with limits, OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208), completion of words (#137) and similar spellings (#136) |

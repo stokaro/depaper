@@ -20,7 +20,7 @@ use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use depaper_core::{Changes, escaped};
-use tokio::sync::{Semaphore, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 use tower::Layer;
 
 /// When so many changes go on without a client, new ones wait. This protects the
@@ -66,6 +66,14 @@ impl Requests {
         drop(self.without_client.acquire().await);
     }
 
+    /// A place for work that goes on after the answer. The end of the server
+    /// waits for it.
+    pub async fn place(&self) -> OwnedSemaphorePermit {
+        // Nobody closes the semaphore.
+        let place = Arc::clone(&self.running).acquire_owned().await;
+        place.expect("the places are open")
+    }
+
     /// Waits until no request runs. The caller has ended the connections.
     pub async fn finished(&self) {
         let _ = self.running.acquire_many(PLACES).await;
@@ -73,7 +81,7 @@ impl Requests {
 }
 
 async fn run(State(requests): State<Requests>, request: Request, next: Next) -> Response {
-    let place = Arc::clone(&requests.running).acquire_owned().await;
+    let place = requests.place().await;
     // The server drops this function, and the sender with it, when the client
     // leaves.
     let (_client, client_is_gone) = oneshot::channel::<()>();

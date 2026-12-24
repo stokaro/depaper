@@ -133,6 +133,12 @@ export interface Messages {
   'upload-step-interrupted': undefined;
   'upload-step-waiting': undefined;
   'upload-step-working': undefined;
+  'upload-step-new-file': undefined;
+  'upload-step-parsing-document': undefined;
+  'upload-step-generating-thumbnail': undefined;
+  'upload-step-parse-date': undefined;
+  'upload-step-save-document': undefined;
+  'upload-step-finished': undefined;
   'upload-step-handed-over': undefined;
   'upload-step-done': undefined;
   'upload-step-failed': undefined;
@@ -140,6 +146,15 @@ export interface Messages {
   'upload-duplicate': undefined;
   'upload-duplicate-in-trash': undefined;
   'upload-refused': undefined;
+  'upload-number-taken': undefined;
+  'upload-number-in-trash': undefined;
+  'upload-number-out-of-range': undefined;
+  'upload-unsupported': undefined;
+  'upload-gone': undefined;
+  'upload-no-first-script': undefined;
+  'upload-first-script': undefined;
+  'upload-no-last-script': undefined;
+  'upload-last-script': undefined;
   'upload-too-large': undefined;
   'upload-forbidden': undefined;
   'upload-lost': undefined;

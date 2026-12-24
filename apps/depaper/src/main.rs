@@ -357,6 +357,10 @@ async fn run(
             let listener = listen(settings.listen).await?;
             tracing::info!("listening on {}", listener.local_addr()?);
             let archive = imports.archive().clone();
+            let live = archive.clone();
+            // No regular job: each run of one writes to the disk, also when there is
+            // nothing to forget.
+            let forgetting = tokio::spawn(async move { live.forget_live_events().await });
             let indexing = tokio::spawn(async move { archive.keep_search_index().await });
             let mut settings = depaper_http::Settings::new(settings)?;
             settings.web = web;
@@ -368,6 +372,7 @@ async fn run(
                 })
             };
             depaper_http::serve(listener, imports, settings, work, stop).await?;
+            forgetting.abort();
             // The index can lose its last changes. The next start finds them.
             indexing.abort();
         }

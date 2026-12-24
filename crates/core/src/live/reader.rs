@@ -1,0 +1,225 @@
+//! Decides which user gets which message. All rights are the ones of this
+//! moment.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use depaper_database::Connection;
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
+
+use super::{Audience, Event, ImportProgress, LiveMessage};
+use crate::{Access, Action, Actor, Error, Kind, Right, sharing};
+
+/// The documents that some events are about.
+pub(super) struct Documents {
+    /// The ones that are there.
+    found: BTreeMap<i64, Shown>,
+    deleted: Vec<i64>,
+}
+
+#[derive(Clone)]
+struct Shown {
+    modified_at: i64,
+    audience: Audience,
+}
+
+/// A user, and what the user can see of these documents.
+struct Reader {
+    actor: Actor,
+    user: i64,
+    groups: BTreeSet<i64>,
+    visible: BTreeSet<i64>,
+    /// The documents in the trash that the user could see before.
+    deleted: BTreeSet<i64>,
+}
+
+impl Documents {
+    pub async fn of(connection: &mut Connection, events: &[Event]) -> Result<Self, Error> {
+        let mut ids = BTreeSet::new();
+        let mut deleted = BTreeSet::new();
+        for event in events {
+            match event {
+                Event::Import(import) => ids.extend(import.document_id),
+                Event::DocumentsChanged { ids: changed } => ids.extend(changed),
+                Event::DocumentsDeleted { ids } => deleted.extend(ids),
+                Event::BulkOperation { .. } => {}
+            }
+        }
+        let ids: Vec<_> = ids.into_iter().collect();
+        let mut found = BTreeMap::new();
+        if !ids.is_empty() {
+            let kind = Kind::Document;
+            let read = Query::select()
+                .exprs(["id", "modified_at", "owner_id"].map(|name| kind.column(name)))
+                .from(Alias::new(kind.place().table))
+                .cond_where(kind.exists())
+                .and_where(connection.system().id_in_set(kind.column("id"), &ids))
+                .take();
+            let rows: Vec<(i64, i64, Option<i64>)> = connection.fetch_all(&read).await?;
+            let mut grants = sharing::read(connection, "document", &ids).await?;
+            for (id, modified_at, owner) in rows {
+                let view = grants.remove(&id).unwrap_or_default().view;
+                let audience = Audience::new(owner, view);
+                found.insert(
+                    id,
+                    Shown {
+                        modified_at,
+                        audience,
+                    },
+                );
+            }
+        }
+        Ok(Self {
+            found,
+            deleted: deleted.into_iter().collect(),
+        })
+    }
+
+    /// What a user may know about the events, in their order.
+    pub async fn messages(
+        &self,
+        connection: &mut Connection,
+        user: i64,
+        events: &[Event],
+    ) -> Result<Vec<LiveMessage>, Error> {
+        let Some(actor) = Actor::of_user(connection, user).await? else {
+            return Ok(Vec::new());
+        };
+        let groups = Query::select()
+            .column(Alias::new("group_id"))
+            .from(Alias::new("depaper_user_groups"))
+            .and_where(Expr::col(Alias::new("user_id")).eq(user))
+            .take();
+        let found: Vec<_> = self.found.keys().copied().collect();
+        let mut visible = actor.visible(Kind::Document);
+        let mut deleted = in_the_trash(&actor);
+        let reader = Reader {
+            user,
+            groups: ids(connection, &groups).await?,
+            visible: among(connection, &mut visible, &found).await?,
+            deleted: among(connection, &mut deleted, &self.deleted).await?,
+            actor,
+        };
+        let mut told = BTreeSet::new();
+        let messages = events
+            .iter()
+            .flat_map(|event| reader.messages(self, event, &mut told));
+        Ok(messages.collect())
+    }
+}
+
+/// The documents in the trash that the actor could see before.
+fn in_the_trash(actor: &Actor) -> SelectStatement {
+    let kind = Kind::Document;
+    Query::select()
+        .from(Alias::new(kind.place().table))
+        .and_where(kind.column("deleted_at").is_not_null())
+        .cond_where(actor.condition(Access::See, kind))
+        .and_where(Expr::val(may_see(actor)).eq(true))
+        .take()
+}
+
+fn may_see(actor: &Actor) -> bool {
+    actor.may(Right::To(Action::View, Kind::Document))
+}
+
+async fn among(
+    connection: &mut Connection,
+    documents: &mut SelectStatement,
+    wanted: &[i64],
+) -> Result<BTreeSet<i64>, Error> {
+    if wanted.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let id = || Kind::Document.column("id");
+    let documents = documents
+        .expr(id())
+        .and_where(connection.system().id_in_set(id(), wanted))
+        .take();
+    ids(connection, &documents).await
+}
+
+async fn ids(
+    connection: &mut Connection,
+    select: &SelectStatement,
+) -> Result<BTreeSet<i64>, Error> {
+    let ids: Vec<(i64,)> = connection.fetch_all(select).await?;
+    Ok(ids.into_iter().map(|(id,)| id).collect())
+}
+
+impl Reader {
+    /// A document that changes several times gets one message, because it has the
+    /// state of now. `told` has the documents of the events before this one.
+    fn messages(
+        &self,
+        documents: &Documents,
+        event: &Event,
+        told: &mut BTreeSet<i64>,
+    ) -> Vec<LiveMessage> {
+        let message = match event {
+            Event::Import(import) => self.import(documents, import).map(LiveMessage::Import),
+            Event::DocumentsChanged { ids } => {
+                let changed = ids.iter().filter(|id| told.insert(**id));
+                let changed = changed.filter_map(|id| self.changed(documents, *id));
+                return changed.collect();
+            }
+            Event::DocumentsDeleted { ids } => {
+                let ids = ids.iter().filter(|id| self.deleted.contains(id));
+                let ids: Vec<_> = ids.copied().collect();
+                (!ids.is_empty()).then_some(LiveMessage::DocumentsDeleted(ids))
+            }
+            Event::BulkOperation { user, operation } => {
+                (*user == self.user).then(|| LiveMessage::BulkOperation(operation.clone()))
+            }
+        };
+        message.into_iter().collect()
+    }
+
+    fn changed(&self, documents: &Documents, id: i64) -> Option<LiveMessage> {
+        let Shown {
+            modified_at,
+            audience,
+        } = self.document(documents, id)?;
+        Some(LiveMessage::DocumentChanged {
+            id,
+            modified_at,
+            audience,
+        })
+    }
+
+    fn document(&self, documents: &Documents, id: i64) -> Option<Shown> {
+        let is_visible = self.visible.contains(&id);
+        documents.found.get(&id).filter(|_| is_visible).cloned()
+    }
+
+    fn import(&self, documents: &Documents, import: &ImportProgress) -> Option<ImportProgress> {
+        let Some(id) = import.document_id else {
+            return self.will_see(&import.audience).then(|| import.clone());
+        };
+        if let Some(Shown { audience, .. }) = self.document(documents, id) {
+            return Some(ImportProgress {
+                audience,
+                ..import.clone()
+            });
+        }
+        // The owner of the file has followed the import, and hears of its end.
+        // The document can belong to somebody else by now, or be gone.
+        let is_own = self.actor.is_superuser() || import.audience.owner == Some(self.user);
+        is_own.then(|| ImportProgress {
+            document_id: None,
+            audience: Audience::new(import.audience.owner, Default::default()),
+            ..import.clone()
+        })
+    }
+
+    /// The rule for a document that is not there yet.
+    fn will_see(&self, audience: &Audience) -> bool {
+        if self.actor.is_superuser() || audience.owner == Some(self.user) {
+            return true;
+        }
+        let is_member = |group| self.groups.contains(group);
+        may_see(&self.actor)
+            && (audience.owner.is_none()
+                || audience.users.contains(&self.user)
+                || audience.groups.iter().any(is_member))
+    }
+}

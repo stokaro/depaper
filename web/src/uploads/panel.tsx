@@ -10,21 +10,20 @@ import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import styles from './panel.module.css';
 import { isFinished, type Step, type Upload } from './store.ts';
-import { outcomeText } from './text.ts';
+import { outcomeText, workText } from './text.ts';
 
 const stepTexts = {
   queued: 'upload-step-queued',
   sending: 'upload-step-sending',
   interrupted: 'upload-step-interrupted',
   waiting: 'upload-step-waiting',
-  working: 'upload-step-working',
   'handed-over': 'upload-step-handed-over',
   done: 'upload-step-done',
   failed: 'upload-step-failed',
-} as const satisfies Record<Step, MessageId>;
+} as const satisfies Record<Exclude<Step, 'working'>, MessageId>;
 
 /** The transfer is the first fifth of the way, and the work of the server is the rest. */
-const progressOf = ({ step, sent }: Upload) => (step === 'done' ? 100 : sent * 20);
+const progressOf = ({ sent, progress }: Upload) => sent * 20 + (progress?.part ?? 0) * 80;
 
 /** One of a thousand files changes at a time. Without `memo`, the page would draw all of them again. */
 const Entry = memo(function Entry({ upload }: { upload: Upload }) {
@@ -33,6 +32,7 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
   const { uploads } = useApp();
   const { id, name, step, outcome, canRepeat } = upload;
   const hasFailed = step === 'failed';
+  const isUnclear = step === 'working' && !upload.progress;
   const document = outcome?.document;
   const more = outcome && outcomeText(language, outcome);
   return (
@@ -51,19 +51,19 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
         <p className={hasFailed ? styles.failed : styles.step}>
           {hasFailed && <AlarmIcon />}
           {step === 'done' && <CheckIcon />}
-          {text(stepTexts[step])}
+          {step === 'working' ? workText(language, upload) : text(stepTexts[step])}
         </p>
         {!isFinished(upload) && (
-          // Nobody knows how long the server needs. The bar then only moves.
+          // Without the live connection, nobody knows how far the server is. The bar then only moves.
           <ProgressBar
             aria-label={text('upload-progress-of', { name })}
             value={progressOf(upload)}
-            isIndeterminate={step === 'working'}
+            isIndeterminate={isUnclear}
             className={styles.bar ?? ''}
           >
             {({ percentage }) => (
               <div
-                className={step === 'working' ? styles.working : styles.filled}
+                className={isUnclear ? styles.working : styles.filled}
                 style={{ width: `${percentage ?? 100}%` }}
               />
             )}

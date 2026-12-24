@@ -9,11 +9,24 @@ type Task = components['schemas']['Task'];
 const startsAfter = 300;
 const endsAfter = 1200;
 
+/** The messages about an import. The rest of the time belongs to the end. */
+const steps = [
+  { after: startsAfter, message: 'new_file', status: 'STARTED', current_progress: 0 },
+  { after: startsAfter + 50, message: 'parsing_document', status: 'WORKING', current_progress: 20 },
+  { after: startsAfter + 500, message: 'generating_thumbnail', status: 'WORKING', current_progress: 70 },
+  { after: startsAfter + 650, message: 'parse_date', status: 'WORKING', current_progress: 90 },
+  { after: startsAfter + 750, message: 'save_document', status: 'WORKING', current_progress: 95 },
+];
+
 /** The name of a file decides what happens with it. */
 const isRefused = (name: string) => name.endsWith('.bin');
 const isDamaged = (name: string) => name.startsWith('damaged');
 /** The server restarts in the middle, and another task does the work again. */
 const isInterrupted = (name: string) => name.startsWith('interrupted');
+/** The serial number is taken. The live connection has a name for this reason. */
+const isTaken = (name: string) => name.includes('taken');
+/** Everything takes longer, so that a test can look at each step. */
+const slowness = (name: string) => (name.startsWith('slow') ? 5 : 1);
 
 const titleOf = (name: string) => name.replace(/\.[^.]*$/, '');
 
@@ -26,19 +39,48 @@ export function createImports() {
   /** The task and the content of each key of a user. */
   const keys = new Map<string, { task: string; hash: string }>();
   const contents = new Map<string, Document['duplicate_documents'][number]>();
+  const listeners = new Set<{ owner: number; send: (message: object) => void }>();
+
+  /** Tells the pages of the owner how the import goes on, at the times that `now` has too. */
+  const report = ({ task: { task_id, owner }, name, document, next }: (typeof tasks)[number], wait = 0) => {
+    const tell = (after: number, change: object) =>
+      setTimeout(
+        () => {
+          const data = {
+            filename: name,
+            task_id,
+            max_progress: 100,
+            document_id: null,
+            owner_id: owner,
+            users_can_view: [],
+            groups_can_view: [],
+            ...change,
+          };
+          for (const one of listeners) if (one.owner === owner) one.send({ type: 'status_update', data });
+        },
+        wait + after * slowness(name),
+      );
+    for (const { after, ...step } of steps) tell(after, step);
+    // The task that does the work again tells about the end.
+    if (next) return;
+    const isBad = isDamaged(name) || isTaken(name);
+    const failure = { message: isTaken(name) ? 'asn_already_exists' : 'failed', status: 'FAILED' };
+    const success = { message: 'finished', status: 'SUCCESS', document_id: document.id };
+    tell(endsAfter, { current_progress: 100, ...(isBad ? failure : success) });
+  };
 
   const now = ({ task, name, time, document, next }: (typeof tasks)[number]): Task => {
-    const age = Date.now() - time;
+    const age = (Date.now() - time) / slowness(name);
     if (age < startsAfter) return task;
     if (age < endsAfter) return { ...task, status: 'started' };
     if (next) {
       const error_message = `${name}: the server was stopped. The import starts again.`;
       return { ...task, status: 'failure', result_data: { error_message, next_task_id: next } };
     }
-    if (!isDamaged(name)) {
+    if (!isDamaged(name) && !isTaken(name)) {
       return { ...task, status: 'success', result_data: { document_id: document.id } };
     }
-    const error_message = `${name}: the file is damaged`;
+    const error_message = `${name}: ${isTaken(name) ? 'the number is taken' : 'the file is damaged'}`;
     return { ...task, status: 'failure', result_data: { error_message } };
   };
 
@@ -104,12 +146,23 @@ export function createImports() {
           duplicate_documents: copy ? [copy] : [],
         }),
       };
-      tasks.push({ ...first, ...(next && { next }) });
+      const attempt = { ...first, ...(next && { next }) };
+      tasks.push(attempt);
+      report(attempt);
       if (next) {
         const task = { ...first.task, id: tasks.length + 1, task_id: next };
-        tasks.push({ ...first, time: first.time + endsAfter, task });
+        const again = { ...first, time: first.time + endsAfter, task };
+        tasks.push(again);
+        report(again, endsAfter);
       }
       return Response.json(task_id);
+    },
+
+    /** Sends the messages about the imports of this user, until somebody calls the result. */
+    listen(owner: number, send: (message: object) => void): () => void {
+      const listener = { owner, send };
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
 
     tasks(filters: URLSearchParams): Task[] {

@@ -19,6 +19,7 @@ depaper-tasks = { path = "../tasks" }
 fancy-regex = "0.18"
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 ring = "0.17.14"
+serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "1.0.145", features = ["float_roundtrip"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }
 thiserror = "2.0.21"

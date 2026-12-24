@@ -520,7 +520,10 @@ impl Archive {
             .and_where(Expr::col(Alias::new("id")).eq(id))
             .take();
         transaction.execute(&delete).await?;
-        Ok(transaction.commit().await?)
+        transaction.commit().await?;
+        // A custom field takes its values away from documents.
+        self.ring();
+        Ok(())
     }
 }
 
@@ -591,6 +594,8 @@ impl<T: Editable> Opened<'_, T> {
         };
         let written = written(&mut transaction, &reading, id).await?;
         transaction.commit().await?;
+        // A tag or a custom field can change documents.
+        self.archive.ring();
         Ok(written)
     }
 }

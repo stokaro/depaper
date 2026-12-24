@@ -18,6 +18,7 @@ mod group;
 mod history;
 mod import;
 mod label;
+mod live;
 mod media;
 mod object;
 mod password;
@@ -58,6 +59,10 @@ pub use import::{
     Import, ImportFile, ImportSettings, ImportValues, Imports, MOST_WAITING, Received,
 };
 pub use label::{Label, LabelInput, MatchAlgorithm};
+pub use live::{
+    Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, Listener, ListenerEnd,
+    LiveMessage,
+};
 pub use object::{
     Change, Column, Editable, Filter, Found, List, Object, Opened, Order, Page, Reading, Selection,
     TextMatch, Written,

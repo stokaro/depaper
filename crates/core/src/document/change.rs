@@ -11,6 +11,7 @@ use super::parts::{self, TAGS};
 use super::tags::Tags;
 use super::{Document, DocumentDetails, Text};
 use crate::history::UPDATE;
+use crate::live::Event;
 use crate::object::{Change, existing, lock, new_owner, repeated, to_change, written};
 use crate::tree::Tree;
 use crate::{
@@ -63,6 +64,7 @@ impl Opened<'_, Document> {
         let mut transaction = self.archive.database().begin().await?;
         let mut change = self.archive.change(&mut transaction, self.actor);
         change_document(&mut change, id, details.version, input, sharing).await?;
+        Event::documents_changed(change.connection, &[id]).await?;
         let reading = Reading {
             actor: self.actor,
             order: &[],
@@ -71,6 +73,7 @@ impl Opened<'_, Document> {
         };
         let written = written(&mut transaction, &reading, id).await?;
         transaction.commit().await?;
+        self.archive.ring();
         Ok(written)
     }
 }
@@ -180,7 +183,8 @@ pub(super) async fn change_document(
         .take();
     match change.connection.execute(&update).await {
         Err(error) if error.is_unique_violation() => {
-            return Err(Problems::one("archive_serial_number", NUMBER_IS_TAKEN).into());
+            let problem = NumberProblem::Taken.to_string();
+            return Err(Problems::one("archive_serial_number", problem).into());
         }
         result => result?,
     };
@@ -238,7 +242,31 @@ impl Columns {
     }
 }
 
-const NUMBER_IS_TAKEN: &str = "Another document has this archive serial number.";
+/// Why no other document can get an archive serial number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NumberProblem {
+    OutOfRange,
+    Taken,
+    /// The document with the number is in the trash.
+    TakenInTrash,
+}
+
+impl std::fmt::Display for NumberProblem {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::OutOfRange => write!(
+                formatter,
+                "An archive serial number is a number from 0 to {}.",
+                Document::LARGEST_SERIAL_NUMBER
+            ),
+            Self::Taken => formatter.write_str("Another document has this archive serial number."),
+            Self::TakenInTrash => formatter.write_str(
+                "A document in the trash has this archive serial number. Restore that document \
+                 or remove it for good.",
+            ),
+        }
+    }
+}
 
 /// All problems of an input at once.
 async fn problems(
@@ -289,22 +317,20 @@ async fn problems(
     if let Some(number) = number.filter(|number| Some(*number) != old.archive_serial_number)
         && let Some(problem) = problem_of_number(connection, actor, number).await?
     {
-        problems.add("archive_serial_number", problem);
+        problems.add("archive_serial_number", problem.to_string());
     }
     Ok(problems)
 }
 
-/// Why no other document can get this archive serial number. It tells where the
+/// Looks for a reason against this archive serial number. It tells where the
 /// document with the number is only if the actor can see that one.
 pub(crate) async fn problem_of_number(
     connection: &mut Connection,
     actor: &Actor,
     number: i64,
-) -> Result<Option<String>, Error> {
-    let largest = Document::LARGEST_SERIAL_NUMBER;
-    if !(0..=largest).contains(&number) {
-        let message = format!("An archive serial number is a number from 0 to {largest}.");
-        return Ok(Some(message));
+) -> Result<Option<NumberProblem>, Error> {
+    if !(0..=Document::LARGEST_SERIAL_NUMBER).contains(&number) {
+        return Ok(Some(NumberProblem::OutOfRange));
     }
     let mut holder = Query::select()
         .column(Alias::new("deleted_at"))
@@ -322,10 +348,8 @@ pub(crate) async fn problem_of_number(
             .await?
             .is_some();
     Ok(Some(match deleted_at.is_some() && is_known {
-        false => NUMBER_IS_TAKEN.into(),
-        true => "A document in the trash has this archive serial number. Restore that document \
-                    or remove it for good."
-            .into(),
+        false => NumberProblem::Taken,
+        true => NumberProblem::TakenInTrash,
     }))
 }
 
@@ -366,19 +390,21 @@ pub(super) fn these(system: System, documents: &[i64]) -> SelectStatement {
         .take()
 }
 
-/// Everybody can see that these documents changed now. The query has their IDs
-/// in its only column.
+/// Everybody can see that these documents changed now, and the open browsers
+/// hear of it. The query has their IDs in its only column.
 pub(crate) async fn touch(
     connection: &mut Connection,
     documents: SelectStatement,
 ) -> Result<(), Error> {
+    let ids: Vec<(i64,)> = connection.fetch_all(&documents).await?;
     let update = Query::update()
         .table(Alias::new(Kind::Document.place().table))
         .value(Alias::new("modified_at"), now())
         .and_where(Expr::col(Alias::new("id")).in_subquery(documents))
         .take();
     connection.execute(&update).await?;
-    Ok(())
+    let ids: Vec<_> = ids.into_iter().map(|(id,)| id).collect();
+    Ok(Event::documents_changed(connection, &ids).await?)
 }
 
 /// Gives a document the tags that a rule says. The rule can run again when
@@ -507,8 +533,12 @@ impl Archive {
             transaction.execute(&update).await?;
             let this = Query::select().expr(Expr::val(id)).take();
             search::update_later(&mut transaction, this).await?;
+            let deleted = Event::DocumentsDeleted { ids: vec![id] };
+            deleted.write(&mut transaction).await?;
             Ok(transaction.commit().await?)
         })
-        .await
+        .await?;
+        self.ring();
+        Ok(())
     }
 }

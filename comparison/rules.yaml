@@ -65,6 +65,11 @@ shapes:
   words:
     like: '(?s).+'
     sample: Some words
+  # The names of the steps of an import have only small letters and underscores.
+  words that are no name:
+    like: '(?s).*[^a-z_].*'
+    write: <text>
+    sample: Some words
   # Depaper makes its own pictures and archive files.
   picture:
     like: '(WebP|JPEG|PNG) \d+ bytes, [0-9a-f]{64}'
@@ -382,6 +387,7 @@ fields:
   - {field: headers.retry-after, is: whole number}
 
   # Words.
+  - {on: heard, field: "**.data.message", is: words that are no name}
   - {on: /api/tasks/, field: "**.result", is: success of an import}
   - {on: /api/tasks/, field: "**.result", is: sentence about a file}
   - {on: /api/tasks/, field: "**.error_message", is: sentence about a file}

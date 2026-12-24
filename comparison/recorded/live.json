@@ -1,4 +1,1308 @@
 {
+  "live/a change": {
+    "checksum": "8e5f59b8cf5b63ef",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Private"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "document_id": "{document.live}",
+                  "groups_can_view": [],
+                  "modified": "<local time of this case>",
+                  "owner_id": "{user.admin}",
+                  "users_can_view": []
+                },
+                "type": "document_updated"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": []
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Shared"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "document_id": "{document.live}",
+                  "groups_can_view": [],
+                  "modified": "<local time of this case>",
+                  "owner_id": "{user.admin}",
+                  "users_can_view": [
+                    "{user.viewer}"
+                  ]
+                },
+                "type": "document_updated"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "document_id": "{document.live}",
+                  "groups_can_view": [],
+                  "modified": "<local time of this case>",
+                  "owner_id": "{user.admin}",
+                  "users_can_view": [
+                    "{user.viewer}"
+                  ]
+                },
+                "type": "document_updated"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Public"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "document_id": "{document.live}",
+                  "groups_can_view": [],
+                  "modified": "<local time of this case>",
+                  "owner_id": null,
+                  "users_can_view": []
+                },
+                "type": "document_updated"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": []
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": []
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.live}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "live/a connection without a session: listen nobody": {
+    "checksum": "7170fd441d9ed82b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 403
+          }
+        ]
+      }
+    ]
+  },
+  "live/a connection without a session: listen nobody {\"Authorization\":\"Token {token.admin}\"}": {
+    "checksum": "4f5676cf25325e65",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 403
+          }
+        ]
+      }
+    ]
+  },
+  "live/a damaged file": {
+    "checksum": "8d0146ddce32e9ba",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "current_progress": 0,
+                  "document_id": null,
+                  "filename": "damaged.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "new_file",
+                  "owner_id": "{user.admin}",
+                  "status": "STARTED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 20,
+                  "document_id": null,
+                  "filename": "damaged.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "parsing_document",
+                  "owner_id": "{user.admin}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 100,
+                  "document_id": null,
+                  "filename": "damaged.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "<text>",
+                  "owner_id": "{user.admin}",
+                  "status": "FAILED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "current_progress": 100,
+                  "document_id": null,
+                  "filename": "damaged.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "<text>",
+                  "owner_id": null,
+                  "status": "FAILED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "live/a deletion": {
+    "checksum": "10edecbda8a81bfd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": []
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": []
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.live}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "live/a deletion of a list of documents": {
+    "checksum": "18794fd8c0286d19",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "result": "OK",
+              "task_id": "<uuid>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "documents": [
+                    "{document.listed}"
+                  ]
+                },
+                "type": "documents_deleted"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.listed}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "live/a file of an unknown type": {
+    "checksum": "b624172ca111205d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "current_progress": 0,
+                  "document_id": null,
+                  "filename": "damaged.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "new_file",
+                  "owner_id": "{user.admin}",
+                  "status": "STARTED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 100,
+                  "document_id": null,
+                  "filename": "damaged.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "unsupported_type",
+                  "owner_id": "{user.admin}",
+                  "status": "FAILED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "current_progress": 100,
+                  "document_id": null,
+                  "filename": "damaged.pdf",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "<text>",
+                  "owner_id": null,
+                  "status": "FAILED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "live/a page of another server": {
+    "checksum": "fe63059a9fc5e058",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 101
+          }
+        ]
+      }
+    ]
+  },
+  "live/a refused file": {
+    "checksum": "f1b192af13200dd0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "current_progress": 0,
+                  "document_id": null,
+                  "filename": "second.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "new_file",
+                  "owner_id": "{user.admin}",
+                  "status": "STARTED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 100,
+                  "document_id": null,
+                  "filename": "second.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "asn_already_exists",
+                  "owner_id": "{user.admin}",
+                  "status": "FAILED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "current_progress": 100,
+                  "document_id": null,
+                  "filename": "second.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "<text>",
+                  "owner_id": null,
+                  "status": "FAILED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              }
+            ]
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.first}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "live/a sender who sees no documents": {
+    "checksum": "06ab40527bf19137",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "user_permissions": [
+                "add_document"
+              ]
+            }
+          },
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "current_progress": 0,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "new_file",
+                  "owner_id": "{user.stranger}",
+                  "status": "STARTED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 20,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "parsing_document",
+                  "owner_id": "{user.stranger}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 70,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "generating_thumbnail",
+                  "owner_id": "{user.stranger}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 90,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "parse_date",
+                  "owner_id": "{user.stranger}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 95,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "save_document",
+                  "owner_id": "{user.stranger}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 100,
+                  "document_id": "{document.blind}",
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "finished",
+                  "owner_id": "{user.stranger}",
+                  "status": "SUCCESS",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "current_progress": 0,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "new_file",
+                  "owner_id": "{user.stranger}",
+                  "status": "STARTED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 20,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "parsing_document",
+                  "owner_id": "{user.stranger}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 70,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "generating_thumbnail",
+                  "owner_id": "{user.stranger}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 90,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "parse_date",
+                  "owner_id": "{user.stranger}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 95,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "save_document",
+                  "owner_id": "{user.stranger}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 100,
+                  "document_id": "{document.blind}",
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "finished",
+                  "owner_id": "{user.stranger}",
+                  "status": "SUCCESS",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              }
+            ]
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.blind}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "user_permissions": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "live/an import with a date": {
+    "checksum": "28ef5f404fc58562",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 302,
+            "headers": {
+              "cache-control": "max-age=0, no-cache, no-store, must-revalidate, private",
+              "content-type": "text/html; charset=utf-8",
+              "location": "/dashboard",
+              "set-cookie": "messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 101
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": [
+              {
+                "data": {
+                  "current_progress": 0,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "new_file",
+                  "owner_id": "{user.admin}",
+                  "status": "STARTED",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 20,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "parsing_document",
+                  "owner_id": "{user.admin}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 70,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "generating_thumbnail",
+                  "owner_id": "{user.admin}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 90,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "parse_date",
+                  "owner_id": "{user.admin}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 95,
+                  "document_id": null,
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "save_document",
+                  "owner_id": "{user.admin}",
+                  "status": "WORKING",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              },
+              {
+                "data": {
+                  "current_progress": 100,
+                  "document_id": "{document.dated}",
+                  "filename": "upload.txt",
+                  "groups_can_view": [],
+                  "max_progress": 100,
+                  "message": "finished",
+                  "owner_id": "{user.admin}",
+                  "status": "SUCCESS",
+                  "task_id": "<uuid>",
+                  "users_can_view": []
+                },
+                "type": "status_update"
+              }
+            ]
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.dated}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "live/import": {
     "checksum": "d8a3454a95e54c0c",
     "results": [

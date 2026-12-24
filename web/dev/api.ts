@@ -10,6 +10,7 @@ import { type Archive, createArchive } from './archive.ts';
 import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
 import { filtered, selectionData, sorted, withHit } from './list.ts';
+import type { Listen } from './live.ts';
 
 type Document = components['schemas']['Document'];
 
@@ -124,14 +125,18 @@ export const sentHeaders = ({
 });
 
 /** Tests that upload files or store preferences are other users, so that they do not disturb each other. */
-const userOf = (request: Request) =>
-  Number(/\btest_user=(\d+)/.exec(request.headers.get('Cookie') ?? '')?.[1] ?? user.id);
+const userWith = (cookies: string) => Number(/\btest_user=(\d+)/.exec(cookies)?.[1] ?? user.id);
+const userOf = (request: Request) => userWith(request.headers.get('Cookie') ?? '');
 
-export function createApi(archive = createArchive()): (request: Request) => Promise<Response> {
+export function createApi(archive = createArchive()): {
+  answer: (request: Request) => Promise<Response>;
+  listen: Listen;
+} {
   /** The preferences of each user. */
   const stored = new Map<number, Record<string, unknown>>();
   const imports = createImports();
-  return async (request) => {
+  const listen: Listen = (cookies, send) => imports.listen(userWith(cookies), send);
+  const answer = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     const [, , resource, id, action] = url.pathname.split('/');
     const labels = {
@@ -188,4 +193,5 @@ export function createApi(archive = createArchive()): (request: Request) => Prom
     if (request.method === 'PATCH') return change(archive, document, await request.json());
     return json(document);
   };
+  return { answer, listen };
 }

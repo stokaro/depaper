@@ -1,6 +1,7 @@
 import type { Document } from '../api/client.ts';
 import { RequestError } from '../api/failure.ts';
 import { isIncomplete, type Outcome, outcomeOf, refusalOf } from './outcome.ts';
+import { type Progress, reasonOf } from './progress.ts';
 import type { Task } from './task.ts';
 
 export type Step =
@@ -23,6 +24,8 @@ export interface Upload {
   readonly step: Step;
   /** How much of the file has left this browser, from 0 to 1. */
   readonly sent: number;
+  /** The last message about the work of the server. It is missing without the live connection. */
+  readonly progress?: Progress | undefined;
   readonly outcome?: Outcome;
   /** Whether the user can send the same file again from here. */
   readonly canRepeat: boolean;
@@ -54,6 +57,8 @@ interface Entry {
   key: string;
   taskId?: string;
   attempts: number;
+  /** The last question came before the ID of the task, so its answer said nothing about this file. */
+  isUnsure?: boolean;
 }
 
 /** Files at the same time. More of them would not be faster, and the page needs connections too. */
@@ -94,6 +99,8 @@ export class UploadStore {
   private newestTask: number | undefined;
   /** The tasks that had an entry. One that the user has removed does not come back. */
   private readonly seen = new Set<string>();
+  /** The newest message about each task, as long as only the list of the tasks can say more. */
+  private readonly heard = new Map<string, Progress>();
   private readonly listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private hasNews = false;
@@ -128,6 +135,15 @@ export class UploadStore {
     return this.entries.some(({ upload: { step } }) => step === 'waiting' || step === 'working');
   }
 
+  /** Whether a message of the live connection needs the list of the tasks. */
+  hasQuestion(): boolean {
+    const isClear = !this.entries.some(isUnanswered);
+    return (
+      this.entries.some(({ taskId, isUnsure, upload }) => taskId && isUnsure && !isFinished(upload)) ||
+      [...this.heard.keys()].some((task) => isClear || this.entries.some(({ taskId }) => taskId === task))
+    );
+  }
+
   add(files: readonly File[]): void {
     const added = files.map((file) => this.entry(file.name, 'queued', { file }));
     this.put([...added.reverse(), ...this.entries]);
@@ -158,11 +174,27 @@ export class UploadStore {
     );
   }
 
+  /** The live connection tells about an import of this user. */
+  hear(progress: Progress): void {
+    const { taskId } = progress;
+    const entry = this.entries.find((one) => one.taskId === taskId);
+    if (!this.maySeeTasks() || (entry ? isFinished(entry.upload) : this.seen.has(taskId))) return;
+    // The message does not have the name of the new document, or whose file this is.
+    if (!entry || progress.isEnd) this.heard.set(taskId, progress);
+    if (entry) this.change(entry, { step: 'working', progress });
+  }
+
   /** Asks the server how the imports go on. One question is enough for many files. */
   async ask(): Promise<void> {
     if (!this.maySeeTasks()) return;
+    const heard = [...this.heard];
     const open = this.entries.filter(({ taskId, upload }) => taskId && !isFinished(upload));
+    // Messages about these files can be lost, for example when the live connection was closed.
+    for (const entry of this.entries) {
+      if (!entry.taskId && (isUnanswered(entry) || entry.upload.step === 'sending')) entry.isUnsure = true;
+    }
     const tasks = await this.server.readTasks(tasksAtOnce + open.length);
+    for (const entry of open) entry.isUnsure = false;
     const known = new Map(this.entries.flatMap((entry) => (entry.taskId ? [[entry.taskId, entry]] : [])));
     const before = this.newestTask;
     // A task that nobody knows can belong to such a file. It stays new until the answer says so.
@@ -189,12 +221,19 @@ export class UploadStore {
       const task = await this.server.readTask(entry.taskId);
       if (task) await this.follow(entry, task);
     }
+    // A message about a file that has no answer yet waits for the answer.
+    for (const [taskId, progress] of heard) {
+      const isKnown = isClear || this.seen.has(taskId);
+      if (isKnown && this.heard.get(taskId) === progress) this.heard.delete(taskId);
+    }
   }
 
   /** A task that this tab does not know. */
   private arrive(task: Task): Entry {
     const entry = this.entry(task.input_data.filename ?? task.task_id, 'waiting', {});
     this.setTask(entry, task.task_id);
+    const progress = this.heard.get(task.task_id);
+    if (progress) entry.upload = { ...entry.upload, step: 'working', progress };
     this.put([entry, ...this.entries]);
     return entry;
   }
@@ -206,18 +245,22 @@ export class UploadStore {
 
   /** After a restart of the server in the middle of an import, another task does the same work again. */
   private moveOn(entry: Entry, { task_id, result_data: { next_task_id } }: Task): void {
-    if (entry.taskId === task_id && next_task_id) this.setTask(entry, next_task_id);
+    if (entry.taskId !== task_id || !next_task_id) return;
+    this.setTask(entry, next_task_id);
+    this.change(entry, { step: 'waiting', progress: this.heard.get(next_task_id) });
   }
 
   private async follow(entry: Entry, task: Task): Promise<void> {
     this.moveOn(entry, task);
     if (entry.taskId !== task.task_id || isFinished(entry.upload)) return;
     if (isUnfinishedTask(task)) {
-      const step = task.status === 'started' ? 'working' : 'waiting';
+      // A message can be newer than this answer.
+      const step = task.status === 'started' || entry.upload.progress ? 'working' : 'waiting';
       if (entry.upload.step !== step) this.change(entry, { step, canRepeat: false });
       return;
     }
-    const outcome = await outcomeOf(task, this.server.readDocument);
+    const code = (this.heard.get(task.task_id) ?? entry.upload.progress)?.code ?? '';
+    const outcome = await outcomeOf(task, this.server.readDocument, reasonOf(code));
     this.finish(entry, outcome.kind === 'refused' ? 'failed' : 'done', outcome);
   }
 
@@ -255,13 +298,19 @@ export class UploadStore {
     // The task can be in the list already, because it looked like one of another program.
     const other = this.entries.find((one) => one.taskId === taskId);
     this.setTask(entry, taskId);
+    const progress = this.heard.get(taskId);
     if (other) {
       const { step, outcome } = other.upload;
       this.put(this.entries.filter((one) => one !== other));
-      this.change(entry, { step, sent: 1, ...(outcome && { outcome }) });
+      this.change(entry, {
+        step,
+        sent: 1,
+        progress: progress ?? other.upload.progress,
+        ...(outcome && { outcome }),
+      });
       if (isFinished(entry.upload)) delete entry.file;
     } else if (this.maySeeTasks()) {
-      this.change(entry, { step: 'waiting', sent: 1 });
+      this.change(entry, { step: progress ? 'working' : 'waiting', sent: 1, progress });
     } else {
       this.finish(entry, 'handed-over');
     }

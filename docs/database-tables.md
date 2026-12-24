@@ -68,6 +68,7 @@ The last column has the main issues that build on the table.
 | `depaper_upload_keys` | The keys that clients send with their uploads, so that a file that is sent again is added once | #251 |
 | `depaper_unfinished_imports` | What is left to do with the files of an import, see [imports.md](imports.md#a-stop-at-any-moment) | #39 |
 | `depaper_job_runs` | The last run of each regular job, so that a run happens once | #112 |
+| `depaper_live_events` | News for open pages, for five to six minutes, see [live-connection.md](live-connection.md#how-it-works) | #83, #113 |
 | `depaper_configuration` | Settings that an administrator saved in the web interface | #80 |
 
 ## Main choices

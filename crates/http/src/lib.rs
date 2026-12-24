@@ -7,6 +7,7 @@ mod authentication;
 mod cookies;
 mod front;
 mod limit;
+mod live;
 mod notices;
 mod pages;
 mod random;
@@ -148,6 +149,7 @@ where
     let (stop_work, work_stopped) = oneshot::channel();
     let work = tokio::spawn(work(work_stopped));
     let archive = imports.archive().clone();
+    let live = archive.clone();
     let requests = Requests::default();
     let router = router_for(imports, settings, &requests);
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
@@ -155,6 +157,8 @@ where
         stop.await;
         tracing::info!("the server stops");
         let _ = stopping.send(());
+        // Nothing else ends these connections.
+        live.stop_listening().await;
         let _ = stop_work.send(());
     });
     let end = async {
@@ -203,9 +207,10 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
         settings,
     });
     let (for_logo, for_web) = (Arc::clone(&state), Arc::clone(&state));
-    let for_old = Arc::clone(&state);
+    let (for_old, for_live) = (Arc::clone(&state), Arc::clone(&state));
     let logo = move |Path(name): Path<String>| async move { web::logo(&for_logo, &name).await };
     let others = move |request: Request| async move { web::answer(&for_web, request).await };
+    let live = move |request: Request| live::answer(Arc::clone(&for_live), request);
     let old = async move |path, request| match from_old_address(for_old.base(), &path) {
         Some(new) => new,
         None => web::answer(&for_old, request).await,
@@ -213,6 +218,7 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
     let server = Router::new()
         .route("/healthz", get(move || health(archive.clone())))
         .route("/logo/{name}", get(logo))
+        .route(live::PATH, any(live))
         .route("/fetch/{name}/{id}", get(old))
         .merge(sign_in::router(&state))
         .merge(second_step::router(&state))

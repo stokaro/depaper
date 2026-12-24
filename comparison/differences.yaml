@@ -987,3 +987,99 @@
   depaper: [<text>]
   issue: 258
   reason: A client can say how large the file is, with the field file_size. Depaper checks it first, and the reference ignores it. Both refuse this file.
+
+- case: live/*
+  field: headers.set-cookie
+  reference: messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax
+  depaper: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax | depaper_notice; Expires; Max-Age=60; Path=/; SameSite=Lax
+  issue: 59
+  reason: Depaper has no messages that wait in a cookie for the next page. A cookie of its own tells the interface to greet the user, and lasts one minute.
+- case: live/a page of another server
+  field: status
+  reference: 101
+  depaper: 403
+  issue: 83
+  reason: The page of another server cannot listen with the session of a visitor. The reference opens the connection for every page.
+- case: live/a change
+  field: body[0]
+  depaper: {type: document_updated, data: {document_id: "{document.live}", modified: <local time of this case>, owner_id: null, users_can_view: [], groups_can_view: []}}
+  issue: 83
+  reason: Everybody with the permission to view documents sees a document without an owner, and so they hear of its changes. The reference tells only superusers.
+- case: live/a deletion
+  field: body[0]
+  depaper: {type: documents_deleted, data: {documents: ["{document.live}"]}}
+  issue: 83
+  reason: A move to the trash sends a message also for a single document. The reference sends it only after an operation for many documents.
+- case: live/a refused file
+  field: body[0]
+  reference: {type: status_update, data: {filename: second.txt, task_id: <uuid>, current_progress: 100, max_progress: 100, status: FAILED, message: <text>, document_id: null, owner_id: null, users_can_view: [], groups_can_view: []}}
+  issue: 113
+  reason: An import has exactly one last message, and its sender gets it. The reference sends superusers a second one with a text. In Depaper, the task has the reason in words.
+- case: live/a file of an unknown type
+  field: body[0]
+  reference: {type: status_update, data: {filename: damaged.pdf, task_id: <uuid>, current_progress: 100, max_progress: 100, status: FAILED, message: <text>, document_id: null, owner_id: null, users_can_view: [], groups_can_view: []}}
+  issue: 113
+  reason: An import has exactly one last message, and its sender gets it. The reference sends superusers a second one with a text. In Depaper, the task has the reason in words.
+- case: live/a damaged file
+  field: body[0]
+  reference: {type: status_update, data: {filename: damaged.pdf, task_id: <uuid>, current_progress: 100, max_progress: 100, status: FAILED, message: <text>, document_id: null, owner_id: null, users_can_view: [], groups_can_view: []}}
+  issue: 113
+  reason: An import has exactly one last message, and its sender gets it. The reference sends superusers a second one with a text. In Depaper, the task has the reason in words.
+- case: live/a damaged file
+  field: body[2].data.message
+  reference: <text>
+  depaper: failed
+  issue: 113
+  reason: The message is always a name that a client can translate. The reference sends a text when a program cannot read the file.
+- case: live/an import with a date
+  field: body[3].data.current_progress
+  reference: 90
+  depaper: 95
+  issue: 113
+  reason: An import that has a date already does not look for one, and it has no step for that. All later messages come one place earlier. The reference sends the step all the same.
+- case: live/an import with a date
+  field: body[3].data.message
+  reference: parse_date
+  depaper: save_document
+  issue: 113
+  reason: An import that has a date already does not look for one, and it has no step for that. All later messages come one place earlier. The reference sends the step all the same.
+- case: live/an import with a date
+  field: body[4].data.current_progress
+  reference: 95
+  depaper: 100
+  issue: 113
+  reason: An import that has a date already does not look for one, and it has no step for that. All later messages come one place earlier. The reference sends the step all the same.
+- case: live/an import with a date
+  field: body[4].data.document_id
+  reference: null
+  depaper: "{document.dated}"
+  issue: 113
+  reason: An import that has a date already does not look for one, and it has no step for that. All later messages come one place earlier. The reference sends the step all the same.
+- case: live/an import with a date
+  field: body[4].data.message
+  reference: save_document
+  depaper: finished
+  issue: 113
+  reason: An import that has a date already does not look for one, and it has no step for that. All later messages come one place earlier. The reference sends the step all the same.
+- case: live/an import with a date
+  field: body[4].data.status
+  reference: WORKING
+  depaper: SUCCESS
+  issue: 113
+  reason: An import that has a date already does not look for one, and it has no step for that. All later messages come one place earlier. The reference sends the step all the same.
+- case: live/an import with a date
+  field: body[5]
+  reference: {type: status_update, data: {filename: upload.txt, task_id: <uuid>, current_progress: 100, max_progress: 100, status: SUCCESS, message: finished, document_id: "{document.dated}", owner_id: "{user.admin}", users_can_view: [], groups_can_view: []}}
+  issue: 113
+  reason: An import that has a date already does not look for one, and it has no step for that. All later messages come one place earlier. The reference sends the step all the same.
+- case: live/a sender who sees no documents
+  field: body[5].data.document_id
+  reference: "{document.blind}"
+  depaper: null
+  issue: 113
+  reason: Somebody who may add documents but not see them gets no ID of the new document.
+- case: live/a deletion of a list of documents
+  field: body[0]
+  reference: {type: documents_deleted, data: {documents: ["{document.listed}"]}}
+  issue: 83
+  reason: Only users who could see a document hear that it is gone. The reference tells everybody.

@@ -42,9 +42,11 @@ impl Archive {
             let mut transaction = self.database().begin().await?;
             let mut change = self.change(&mut transaction, actor);
             change_all(&mut change, &documents, input, &linked).await?;
-            Ok(transaction.commit().await?)
+            Ok::<_, Error>(transaction.commit().await?)
         })
-        .await
+        .await?;
+        self.ring();
+        Ok(())
     }
 }
 

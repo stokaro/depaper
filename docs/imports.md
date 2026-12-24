@@ -91,6 +91,8 @@ The task has the result. `GET /api/tasks/?task_id=<answer of the upload>` finds 
 
 A user with the permission to view tasks sees their own tasks and those without an owner. Staff and superusers see all. A task about a document that the reader cannot see tells neither its number nor its title nor the name of its file. There is one exception: the owner of a task always sees the name and the values that they sent.
 
+An open page hears of each step through the [live connection](live-connection.md#status_update).
+
 A failure of the installation is not a failure of the file. When Tesseract is missing, a disk is full or the media folder is read-only, the reason says so.
 
 While the database does not answer, an import waits and goes on later. It does not lose its work.
@@ -197,11 +199,11 @@ let task_id = imports.add(&Actor::system(), import).await?;
 - **`owner_id` in the values** is who gets the document and the task. It is not the actor: a mail rule can give its documents to a user.
 - **An error of `add`** means that there is no task, and the file is where it was. Only the upload checks the type of the file at this moment, so that the sender gets an answer. For other sources, the task fails later and has the reason.
 
-A step that changes values during the import, such as matching ([#103](https://github.com/stokaro/depaper/issues/103)) or a workflow ([#129](https://github.com/stokaro/depaper/issues/129)), belongs into `import` in [`work.rs`](../crates/core/src/import/work.rs), before the files are stored. Keep slow work out of the last transaction, because all imports wait for each other there.
+A step that changes values during the import, such as matching ([#103](https://github.com/stokaro/depaper/issues/103)) or a workflow ([#129](https://github.com/stokaro/depaper/issues/129)), belongs into `import` in [`work.rs`](../crates/core/src/import/work.rs), before the files are stored. `tell` in the same file says to open pages that a step begins, see [live-connection.md](live-connection.md). Keep slow work out of the last transaction, because all imports wait for each other there.
 
 ## Another kind of background work
 
-`depaper-tasks` runs every kind of task. An import starts again after an interruption. All other kinds only get the status `failure`, and the next scheduled time or a user starts them again.
+`depaper-tasks` runs every kind of task. An import starts again after an interruption. All other kinds only get the status `failure`, and the next scheduled time or a user starts them again. When the queue itself ends a task, for example at the time limit, it calls [`Work::failed`](../crates/tasks/src/queue.rs) in the same transaction. There a kind can write what belongs to its end.
 
 To add a regular job, write its function and add it in [`jobs.rs`](../apps/depaper/src/jobs.rs) of the program:
 
@@ -219,4 +221,5 @@ The rest is in [`Jobs`](../crates/tasks/src/jobs.rs): the time zone, missed runs
 | `uploads.rs` | what the endpoint accepts and refuses |
 | `served_imports.rs` | the way through the real server, and uploads while somebody kills it |
 | `killed_imports.rs` | a process with the import that is killed at random moments. `DEPAPER_TEST_HITS` sets how many kills must hit an import |
+| `live_imports.rs` | who hears of each step, and that there is one last message |
 | `engines.rs` | PDF files, pictures, broken engines and a full disk. `cargo xtask check --engines` runs it |

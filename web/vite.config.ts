@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { createApi, sentHeaders } from './dev/api.ts';
+import { addLiveConnection } from './dev/live.ts';
 import { createTestLanguages } from './dev/test-languages.ts';
 
 const packages = join(import.meta.dirname, 'node_modules');
@@ -209,11 +210,12 @@ function syntheticApi(): Plugin {
     name: 'depaper-synthetic-api',
     configureServer(server) {
       const api = createApi();
+      if (server.httpServer) addLiveConnection(server.httpServer, '/ws/status/', api.listen);
       server.middlewares.use(async (incoming, outgoing, next) => {
         if (!incoming.url?.startsWith('/api/')) return next();
         const chunks: Buffer[] = [];
         for await (const chunk of incoming) chunks.push(chunk);
-        const response = await api(
+        const response = await api.answer(
           new Request(new URL(incoming.url, 'http://127.0.0.1'), {
             method: incoming.method ?? 'GET',
             headers: sentHeaders(incoming.headers),
