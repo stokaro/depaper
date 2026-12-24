@@ -340,7 +340,11 @@
   display: flex;
   gap: var(--space-2);
   align-items: start;
-  justify-content: space-between;
+}
+
+/* The box stands at the middle of the button beside it. */
+.yesNo label {
+  min-height: var(--control);
 }
 
 .area {

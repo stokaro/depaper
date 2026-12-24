@@ -1,4 +1,6 @@
 .area {
+  /* The hidden boxes scroll with their rows. */
+  position: relative;
   overflow-x: auto;
   outline-offset: -2px;
 }

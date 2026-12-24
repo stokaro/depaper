@@ -3,6 +3,7 @@ import { useLanguage } from '../text/language.tsx';
 import styles from './fields.module.css';
 import { type FieldProps, Notes } from './fields.tsx';
 import { OpenIcon } from './icons.tsx';
+import { LabelText } from './label-text.tsx';
 import { safeLink } from './safe-link.ts';
 
 /** An address, with a control that opens it in a new tab if this is safe. */
@@ -18,7 +19,9 @@ export function LinkField({ label, value, onChange, error, hint, isReadOnly = fa
       isInvalid={!!error}
       isReadOnly={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <div className={styles.input}>
         <Input autoComplete="off" spellCheck="false" dir="ltr" />
         {address && (

@@ -42,7 +42,9 @@ async function sameNames(page: Page): Promise<string[]> {
   const seen = new Map<string, Set<string>>();
   const around: { depth: number; name: string }[] = [];
   lines.forEach((line, index) => {
-    const [, space = '', role = '', name = ''] = /^(\s*)- ([a-z]+)(?: "(.*?)")?(?: \[|:|$)/.exec(line) ?? [];
+    // A line has quotes if the name has a colon.
+    const [, space = '', role = '', name = ''] =
+      /^(\s*)- '?([a-z]+)(?: "(.*?)")?(?: \[|'?:|'?$)/.exec(line) ?? [];
     if (!role) return;
     while ((around.at(-1)?.depth ?? -1) >= space.length) around.pop();
     if (named.test(role) && name) around.push({ depth: space.length, name });
@@ -95,10 +97,28 @@ const smallTargets = (page: Page): Promise<string[]> =>
     return [...main, ...small].map(describe);
   });
 
+/**
+ * Invisible parts that do not move with the area around them, because the area has no `position`. They stand far
+ * below the window, and the whole page jumps there as soon as one of them gets the focus.
+ */
+const looseParts = (page: Page): Promise<string[]> =>
+  evaluate(page, () => {
+    const found = new Set<string>();
+    for (const element of document.querySelectorAll<HTMLElement>('body *')) {
+      if (getComputedStyle(element).position !== 'absolute' || !isClipped(element)) continue;
+      if (!element.checkVisibility()) continue;
+      let area = element.parentElement;
+      while (area && !/auto|scroll/.test(getComputedStyle(area).overflowY)) area = area.parentElement;
+      if (area && !area.contains(element.offsetParent))
+        found.add(`does not scroll with ${area.outerHTML.slice(0, 80)}: ${element.outerHTML.slice(0, 80)}`);
+    }
+    return [...found];
+  });
+
 /** Everything that is wrong with what the page shows now. */
 export async function problems(page: Page, accepted: string[] = []): Promise<string[]> {
   const found = await violations(page, accepted);
-  return [...found, ...(await sameNames(page)), ...(await smallTargets(page))];
+  return [...found, ...(await sameNames(page)), ...(await smallTargets(page)), ...(await looseParts(page))];
 }
 
 /** Parts that are wider than the window. A wide table scrolls in its own area. */
@@ -154,10 +174,11 @@ export const cutTexts = (page: Page): Promise<string[]> =>
 /**
  * Texts that are not in the catalog, on a page in the language en-XA. Its texts have no plain letters. What a
  * user has written has `dir="auto"` or `<bdi>`, and what is the same in all languages has `translate="no"`.
- * A part in another language has its own `lang`.
+ * A part in another language has its own `lang`. `within` names the part of the page that counts.
  */
-export const unmarkedTexts = (page: Page): Promise<string[]> =>
-  page.evaluate(() => {
+export const unmarkedTexts = (page: Page, within = 'body'): Promise<string[]> =>
+  page.evaluate((selector) => {
+    const area = document.querySelector(selector) ?? document.body;
     // React Aria brings its own texts, and it does not know this language. The browser has a name for it.
     const ofReactAria =
       /^(?:English \(Pseudo-Accents\)|Dismiss|Select|Suggestions|sortable column|Press Delete to remove tag\.|.* (?:options? available|selected)\.)$/;
@@ -175,14 +196,14 @@ export const unmarkedTexts = (page: Page): Promise<string[]> =>
     );
     const isName = (text: string) => text.split(', ').every((one) => names.has(one));
     const found: string[] = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const text = walker.currentNode.nodeValue?.trim() ?? '';
       const parent = walker.currentNode.parentElement;
       if (isPlain(text) && !isDate(text) && !parent?.closest(own))
         found.push(`${text}: ${parent?.outerHTML.slice(0, 120)}`);
     }
-    for (const element of document.querySelectorAll('[aria-label], [title], [placeholder], [alt]')) {
+    for (const element of area.querySelectorAll('[aria-label], [title], [placeholder], [alt]')) {
       for (const name of ['aria-label', 'title', 'placeholder', 'alt']) {
         const text = element.getAttribute(name) ?? '';
         if (isPlain(text) && !isDate(text) && !isName(text) && !element.closest(own))
@@ -190,7 +211,7 @@ export const unmarkedTexts = (page: Page): Promise<string[]> =>
       }
     }
     return found;
-  });
+  }, within);
 
 /**
  * Changes the language of the open page, as if the user had done it in another tab. So a dialog can be opened

@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { type APIRequestContext, expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
 import { modKey } from '../e2e/test.ts';
 import { violations } from '../e2e/violations.ts';
-import { type Account, headersOf, newUser, headers as ofAdmin, signIn } from './users.ts';
+import { Archive, button, cards, count, title } from './archive.ts';
 
 /**
  * The daily work with documents, with the real server: import, find, look, correct, next one. The tests of
@@ -13,73 +13,6 @@ const places = [
   { name: 'without a proxy', base: 'http://localhost:9480' },
   { name: 'caddy, a path', base: 'https://localhost:9464/paperless' },
 ];
-
-const kinds = ['document', 'tag', 'correspondent', 'documenttype', 'storagepath'];
-const rights = [
-  ...['view', 'add', 'change'].map((action) => `${action}_uisettings`),
-  ...kinds.flatMap((kind) => ['view', 'add', 'change', 'delete'].map((action) => `${action}_${kind}`)),
-  'view_paperlesstask',
-];
-
-/** A user with own documents. Each test has another one, because all share the server. */
-class Archive {
-  private readonly request: APIRequestContext;
-  private readonly base: string;
-  private readonly headers: ReturnType<typeof headersOf>;
-
-  private constructor(request: APIRequestContext, base: string, user: Account) {
-    this.request = request;
-    this.base = `${base}/api/`;
-    this.headers = headersOf(user);
-  }
-
-  /** Signs a new user in, and shows the empty list. */
-  static async open(page: Page, request: APIRequestContext, base: string): Promise<Archive> {
-    const user = await newUser(request, base, rights);
-    await page.goto(`${base}/documents`);
-    await signIn(page, user);
-    await expect(page.getByText('No documents yet.')).toBeVisible();
-    return new Archive(request, base, user);
-  }
-
-  async createTag(name: string): Promise<number> {
-    const answer = await this.request.post(`${this.base}tags/`, { headers: this.headers, data: { name } });
-    expect(answer.status()).toBe(201);
-    return (await answer.json()).id;
-  }
-
-  /** Sends a file, and waits until it is a document. */
-  async import(name: string, content: string | Uint8Array, more: Record<string, string> = {}) {
-    const mimeType = name.endsWith('.pdf') ? 'application/pdf' : 'text/plain';
-    const answer = await this.request.post(`${this.base}documents/post_document/`, {
-      headers: this.headers,
-      multipart: { document: { name, mimeType, buffer: Buffer.from(content) }, ...more },
-    });
-    expect(answer.status()).toBe(200);
-    const task = `${this.base}tasks/?task_id=${await answer.json()}`;
-    let id = 0;
-    await expect(async () => {
-      const [found] = (await (await this.request.get(task, { headers: ofAdmin })).json()).results;
-      expect(found).toMatchObject({ status: 'success' });
-      [id] = found.related_document_ids;
-    }).toPass({ timeout: 60_000 });
-    return id;
-  }
-
-  async read(id: number) {
-    return (await this.request.get(`${this.base}documents/${id}/`, { headers: this.headers })).json();
-  }
-
-  async change(id: number, data: object): Promise<void> {
-    const answer = await this.request.patch(`${this.base}documents/${id}/`, { headers: this.headers, data });
-    expect(answer.status()).toBe(200);
-  }
-}
-
-const cards = (page: Page) => page.locator('[data-document]');
-const count = (page: Page) => page.locator('h1 + [role=status]');
-const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 /** Goes on with Tab until this control has the focus. At the end of the page, it goes back with Shift. */
 async function tabTo(page: Page, control: Locator): Promise<void> {

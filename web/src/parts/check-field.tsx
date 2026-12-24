@@ -6,6 +6,7 @@ import {
   Text,
 } from 'react-aria-components';
 import styles from './check-field.module.css';
+import { LabelText } from './label-text.tsx';
 
 /** The box itself. The sign in it shows the state, so that color is not the only difference. */
 const Box = () => (
@@ -44,7 +45,9 @@ export function CheckField({
     >
       <CheckboxButton className={styles.button ?? ''}>
         <Box />
-        <span>{label}</span>
+        <span>
+          <LabelText>{label}</LabelText>
+        </span>
       </CheckboxButton>
       <Text slot="description" className={styles.hint}>
         {hint}

@@ -30,6 +30,8 @@
 }
 
 .dialog {
+  /* Hidden inputs scroll with their fields. */
+  position: relative;
   display: grid;
   gap: var(--space-4);
   overflow: auto;

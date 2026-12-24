@@ -17,6 +17,7 @@ import { Boundary } from './boundary.tsx';
 import styles from './fields.module.css';
 import { type FieldProps, isEnd, Notes } from './fields.tsx';
 import { CalendarIcon } from './icons.tsx';
+import { LabelText } from './label-text.tsx';
 import { Loading } from './loading.tsx';
 import { isUnclear, type Unclear } from './unclear.ts';
 
@@ -116,7 +117,9 @@ export function DateField({
       isInvalid={!!(error || reason)}
       isReadOnly={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <Group className={styles.input}>
         {/* The parts of a date keep their order in a language from right to left. */}
         <Input className={styles.date} placeholder={form} autoComplete="off" dir="ltr" />

@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { may } from '../pages/table.ts';
 import { IconButton } from '../parts/button.tsx';
 import { CustomValueField } from '../parts/custom-value-field.tsx';
-import { CrossIcon } from '../parts/icons.tsx';
+import { MinusIcon } from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
+import { hasMouse } from '../parts/media.ts';
 import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { AddFieldMenu } from './add-field-menu.tsx';
@@ -48,6 +49,8 @@ export function CustomFieldsSection({
     const line = section?.querySelector<HTMLElement>(`[data-field="${target.key}"]`);
     const control =
       target.part === 'input' ? inputOf(line) : line?.querySelector<HTMLElement>('[data-remove] button');
+    // On a phone, the focus would open a keyboard over the other fields.
+    if (target.part === 'input' && !hasMouse()) return line?.scrollIntoView({ block: 'nearest' });
     // The search for documents can still be on its way.
     (control ?? line)?.focus();
   }, [target]);
@@ -93,7 +96,8 @@ export function CustomFieldsSection({
               <span data-remove>
                 <IconButton
                   label={text('remove-field', { name: field.name })}
-                  icon={<CrossIcon />}
+                  // The cross inside of a field only empties it.
+                  icon={<MinusIcon />}
                   onPress={() => remove(key)}
                 />
               </span>

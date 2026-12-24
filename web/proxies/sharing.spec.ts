@@ -1,0 +1,315 @@
+import { randomBytes } from 'node:crypto';
+import { type APIRequestContext, type Browser, expect, type Page, test } from '@playwright/test';
+import { violations } from '../e2e/violations.ts';
+import { Archive, button, cards, title } from './archive.ts';
+import { headers as ofAdmin } from './users.ts';
+
+/** Custom fields, tags with parents and the shared access, with the rules and the rights of the real server. */
+const base = 'http://localhost:9480';
+const fieldRights = ['view_customfield', 'add_customfield'];
+const nameRights = ['view_user', 'view_group'];
+
+const mark = () => randomBytes(4).toString('hex');
+const saved = (page: Page) => page.getByText('Saved.', { exact: true });
+const chosen = (page: Page, name: string) => page.getByRole('grid', { name, exact: true }).getByRole('row');
+const access = (page: Page) => button(page, 'Owner and access');
+const dialog = (page: Page) => page.getByRole('dialog', { name: /^Owner and access/ });
+
+/** Another person with an own browser. */
+async function another(browser: Browser, request: APIRequestContext, more: string[] = []) {
+  const page = await browser.newPage();
+  return { page, archive: await Archive.open(page, request, base, more) };
+}
+
+/** An administrator gives the user other rights than before. */
+async function changeRights(request: APIRequestContext, user: number, user_permissions: string[]) {
+  const answer = await request.patch(`${base}/api/users/${user}/`, {
+    headers: ofAdmin,
+    data: { user_permissions },
+  });
+  expect(answer.status()).toBe(200);
+}
+
+const share = (view: number[], change: number[]) => ({
+  set_permissions: { view: { users: view, groups: [] }, change: { users: change, groups: [] } },
+});
+
+test('one field of each type keeps its value, and is null when it is emptied', async ({ page, request }) => {
+  test.slow();
+  const archive = await Archive.open(page, request, base, fieldRights);
+  const own = mark();
+  const target = await archive.import('target.txt', `Target ${own}\n`, { title: `Target ${own}` });
+  const id = await archive.import('one.txt', `One ${own}\n`, { title: 'One' });
+  const types = {
+    string: 'K-1',
+    longtext: 'The first line\nand the second one',
+    url: 'https://example.test/contract',
+    date: '9999-12-31',
+    boolean: true,
+    integer: 48_211,
+    float: 12.75,
+    monetary: 'EUR99.90',
+    documentlink: [target],
+  };
+  const ids = new Map<string, number>();
+  for (const data_type of Object.keys(types))
+    ids.set(data_type, await archive.create('custom_fields', { name: `${data_type} ${own}`, data_type }));
+
+  await page.goto(`${base}/documents/${id}/details`);
+  const search = page.getByRole('searchbox', { name: /^Search in/ });
+  await button(page, 'Add a field').click();
+  for (const type of ids.keys()) {
+    await search.fill(`${type} ${own}`);
+    await search.press('Enter');
+    await expect(search).toHaveValue('');
+  }
+  // The last one is new, and the page creates it.
+  await search.fill(`select ${own}`);
+  await page.getByRole('button', { name: /^Create/ }).click();
+  const creation = page.getByRole('dialog', { name: 'New custom field' });
+  await creation.getByRole('button', { name: /Type$/ }).click();
+  await page.getByRole('option', { name: 'Choice' }).click();
+  await creation.getByRole('textbox', { name: 'Choices' }).fill('Open\nPaid');
+  await button(page, 'Create').click();
+  await expect(creation).toHaveCount(0);
+
+  const field = (type: string) => page.getByRole('textbox', { name: `${type} ${own}`, exact: true });
+  const choice = page.getByRole('combobox', { name: `select ${own}` });
+  await choice.fill('paid');
+  await choice.press('Enter');
+  await field('string').fill('K-1');
+  await field('longtext').fill(types.longtext);
+  await field('url').fill(types.url);
+  await field('date').fill('12/31/9999');
+  await page.getByRole('checkbox', { name: `boolean ${own}` }).press('Space');
+  await field('integer').fill('48,211');
+  await field('float').fill('12.75');
+  const currency = page.getByRole('textbox', { name: /^Currency:/ });
+  await expect(currency).toHaveValue('USD');
+  await currency.fill('eur');
+  await field('monetary').fill('99.9');
+  await page.getByRole('combobox', { name: `documentlink ${own}` }).fill(own);
+  await page.getByRole('option', { name: `Target ${own}` }).click();
+  await page.keyboard.press('Escape');
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+
+  const valuesOf = async (document: number): Promise<Map<number, unknown>> => {
+    const { custom_fields } = await archive.read(document);
+    return new Map(custom_fields.map((one: { field: number; value: unknown }) => [one.field, one.value]));
+  };
+  const values = await valuesOf(id);
+  for (const [type, value] of Object.entries(types))
+    expect(values.get(ids.get(type) ?? 0), type).toEqual(value);
+  expect(values.size).toBe(10);
+  // The link is in both documents.
+  expect((await valuesOf(target)).get(ids.get('documentlink') ?? 0)).toEqual([id]);
+  await page.reload();
+  await expect(field('monetary')).toHaveValue('99.90');
+  await expect(field('date')).toHaveValue('12/31/9999');
+  await expect(choice).toHaveValue('Paid');
+  await expect(chosen(page, `documentlink ${own}`)).toHaveText([`Target ${own}`]);
+  expect(await violations(page)).toEqual([]);
+
+  // The list shows what the user switches on.
+  await page.goto(`${base}/documents?title_search=One`);
+  await button(page, 'Display').click();
+  for (const type of ['monetary', 'select', 'documentlink'])
+    await page.getByRole('menuitemcheckbox', { name: `${type} ${own}` }).click();
+  await page.keyboard.press('Escape');
+  await expect(cards(page)).toContainText('€99.90');
+  await expect(cards(page)).toContainText('Paid');
+  await expect(cards(page).getByRole('link', { name: `Target ${own}` })).toBeVisible();
+
+  await page.goto(`${base}/documents/${id}/details`);
+  for (const type of ['string', 'longtext', 'url', 'date', 'integer', 'float', 'monetary'])
+    await field(type).fill('');
+  for (const type of ['boolean', 'select'])
+    await page.getByRole('button', { name: new RegExp(`^Empty the field: \\W*${type}`) }).click();
+  await chosen(page, `documentlink ${own}`).getByRole('button', { name: 'Remove' }).click();
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  const empty = await valuesOf(id);
+  expect(empty.size).toBe(10);
+  // The server has two forms for no link.
+  expect([...empty.values()].filter((value) => value !== null && String(value) !== '')).toEqual([]);
+});
+
+test('a tag that the user may not see stays private, and stays on the document', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const owner = await another(browser, request);
+  const own = mark();
+  const secret = await owner.archive.createTag(`Secret ${own}`);
+  const parent = await owner.archive.create('tags', { name: `Parent ${own}`, ...{ owner: null } });
+  const child = await owner.archive.create('tags', { name: `Child ${own}`, owner: null, parent });
+  const id = await owner.archive.import('shared.txt', `Shared ${own}\n`, { title: `Shared ${own}` });
+  await owner.archive.change(id, { tags: [secret] });
+
+  const answers: string[] = [];
+  page.on('response', async (response) => {
+    if (response.url().includes('/api/')) answers.push(await response.text().catch(() => ''));
+  });
+  const { user } = await Archive.open(page, request, base);
+  await owner.archive.change(id, share([], [user.id]));
+  await page.goto(`${base}/documents/${id}/details`);
+  const hidden = chosen(page, 'Tags').filter({ hasText: /1\W* private tag/ });
+  await expect(hidden).toBeVisible();
+  const tags = page.getByRole('combobox', { name: 'Tags' });
+  await tags.fill(`child ${own}`);
+  await tags.press('Enter');
+  await expect(chosen(page, 'Tags').filter({ hasText: `Parent ${own}` })).toBeVisible();
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  const sorted = async () =>
+    (await owner.archive.read(id)).tags.sort((one: number, two: number) => one - two);
+  expect(await sorted()).toEqual([secret, parent, child]);
+
+  await hidden.getByRole('button', { name: 'Remove' }).click();
+  const question = page.getByRole('alertdialog', { name: 'Remove what you cannot see?' });
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  // The parent takes its child with it.
+  await chosen(page, 'Tags')
+    .filter({ hasText: `Parent ${own}` })
+    .getByRole('button', { name: 'Remove' })
+    .click();
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  expect(await sorted()).toEqual([secret]);
+  await hidden.getByRole('button', { name: 'Remove' }).click();
+  await question.getByRole('button', { name: 'Remove' }).click();
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  expect(await sorted()).toEqual([]);
+
+  expect(answers.length).toBeGreaterThan(5);
+  expect(answers.filter((answer) => answer.includes(`Secret ${own}`))).toEqual([]);
+  expect(await page.content()).not.toContain(`Secret ${own}`);
+  await owner.page.close();
+});
+
+test('a link to a document that the user may not see stays', async ({ page, request, browser }) => {
+  const owner = await another(browser, request, fieldRights);
+  const own = mark();
+  const field = await owner.archive.create('custom_fields', {
+    name: `Link ${own}`,
+    data_type: 'documentlink',
+  });
+  const hidden = await owner.archive.import('hidden.txt', `Hidden ${own}\n`, { title: `Hidden ${own}` });
+  const id = await owner.archive.import('shared.txt', `Shared ${own}\n`, { title: 'Shared' });
+  await owner.archive.change(id, { custom_fields: [{ field, value: [hidden] }] });
+
+  const archive = await Archive.open(page, request, base, fieldRights);
+  await owner.archive.change(id, share([], [archive.user.id]));
+  const mine = await archive.import('mine.txt', `Mine ${own}\n`, { title: `Mine ${own}` });
+  await page.goto(`${base}/documents/${id}/details`);
+  const links = chosen(page, `Link ${own}`);
+  await expect(links).toHaveText([/1\W* document that is not available/]);
+  await title(page).fill('Shared and changed');
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  const input = page.getByRole('combobox', { name: `Link ${own}` });
+  await input.fill(own);
+  await expect(page.getByRole('option')).toHaveText([`Mine ${own}`]);
+  await page.getByRole('option').click();
+  await page.keyboard.press('Escape');
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  const { title: name, custom_fields } = await owner.archive.read(id);
+  expect(name).toBe('Shared and changed');
+  expect(custom_fields[0].value.sort()).toEqual([hidden, mine].sort());
+  await owner.page.close();
+});
+
+test('a document is shared to read, then to change, and the page offers only what the server allows', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const reader = await another(browser, request);
+  const archive = await Archive.open(page, request, base, nameRights);
+  const own = mark();
+  const id = await archive.import('letter.txt', `Letter ${own}\n`, { title: `Letter ${own}` });
+  await reader.page.goto(`${base}/documents/${id}/details`);
+  await expect(title(reader.page)).toHaveCount(0);
+
+  await page.goto(`${base}/documents/${id}/details`);
+  const give = async (way: 'see' | 'change') => {
+    await access(page).click();
+    const users = dialog(page)
+      .getByRole('group', { name: `Who may ${way} it` })
+      .getByRole('combobox', { name: 'Users' });
+    // Everybody in this test has the first name Anna. The list has the name of the account too.
+    await users.fill(reader.archive.user.username);
+    await users.press('Enter');
+    await dialog(page).getByRole('button', { name: 'Save' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+  };
+  await give('see');
+  await reader.page.goto(`${base}/documents/${id}/details`);
+  await expect(title(reader.page)).toHaveAttribute('readonly');
+  await expect(button(reader.page, 'Save')).toHaveCount(0);
+  await give('change');
+  await reader.page.reload();
+  await title(reader.page).fill('Changed by the reader');
+  await button(reader.page, 'Save').click();
+  await expect(saved(reader.page)).toBeVisible();
+  await expect(access(reader.page)).toHaveCount(0);
+  await expect(button(reader.page, 'Delete this document')).toHaveCount(0);
+  const shared = await archive.read(id);
+  expect(shared.permissions.change.users).toEqual([reader.archive.user.id]);
+  expect(shared.title).toBe('Changed by the reader');
+  await reader.page.close();
+});
+
+test('who may not see the users keeps the shared access of an own document', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const other = await another(browser, request);
+  const archive = await Archive.open(page, request, base);
+  const id = await archive.import('own.txt', `Own ${mark()}\n`, { title: 'Own' });
+  await archive.change(id, share([other.archive.user.id], [other.archive.user.id]));
+  const before = (await archive.read(id)).permissions;
+  await page.goto(`${base}/documents/${id}/details`);
+  await title(page).fill('Own and changed');
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  await access(page).click();
+  await expect(dialog(page)).toContainText('You may not see the lists of users and groups.');
+  await expect(dialog(page).getByText(/1\W* unknown user/)).toHaveCount(2);
+  await dialog(page)
+    .getByRole('button', { name: /^Empty the field: \W*Owner/ })
+    .click();
+  await dialog(page).getByRole('button', { name: 'Save' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await archive.read(id)).toMatchObject({
+    title: 'Own and changed',
+    owner: null,
+    permissions: before,
+  });
+  await other.page.close();
+});
+
+test('a right that goes away while the user is signed in gives a message, and its button goes', async ({
+  page,
+  request,
+}) => {
+  const archive = await Archive.open(page, request, base);
+  const id = await archive.import('right.txt', `Right ${mark()}\n`, { title: 'Right' });
+  await page.goto(`${base}/documents/${id}/details`);
+  await expect(button(page, 'Delete this document')).toBeVisible();
+  await changeRights(request, archive.user.id, ['view_uisettings', 'view_document', 'view_tag']);
+  await button(page, 'Delete this document').click();
+  const question = page.getByRole('alertdialog', { name: 'Delete this document?' });
+  await question.getByRole('button', { name: 'Move to the trash' }).click();
+  await expect(question.getByRole('alert')).toContainText(/right/);
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(button(page, 'Delete this document')).toHaveCount(0);
+  await expect(button(page, 'Save')).toHaveCount(0);
+  await expect(title(page)).toHaveAttribute('readonly');
+  expect((await archive.read(id)).title).toBe('Right');
+});

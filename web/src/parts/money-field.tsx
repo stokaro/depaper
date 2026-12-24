@@ -5,6 +5,7 @@ import { currencyOf, isCurrency, readAmount, readTypedAmount, writeAmount } from
 import { numberSigns, writeNumber } from '../text/typed-number.ts';
 import styles from './fields.module.css';
 import { type FieldProps, isEnd, Notes } from './fields.tsx';
+import { LabelText } from './label-text.tsx';
 import { numberKeyboard } from './number-field.tsx';
 import { isUnclear, type Unclear, useOwnText } from './unclear.ts';
 
@@ -83,7 +84,9 @@ export function MoneyField({
       isInvalid={!!(error || wrong)}
       isReadOnly={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <div className={styles.money}>
         <input
           className={`${styles.input} ${styles.currency}`}

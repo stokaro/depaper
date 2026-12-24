@@ -3,6 +3,7 @@ import { useLanguage } from '../text/language.tsx';
 import { numberSigns, plainNumber, readNumber, writeNumber } from '../text/typed-number.ts';
 import styles from './fields.module.css';
 import { type FieldProps, isEnd, Notes } from './fields.tsx';
+import { LabelText } from './label-text.tsx';
 import { isUnclear, type Unclear, useOwnText } from './unclear.ts';
 
 /** The numbers that the server can store. */
@@ -62,7 +63,9 @@ export function NumberField({
       isInvalid={!!(error || wrong)}
       isReadOnly={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <Input className={`${styles.input} ${styles.number}`} autoComplete="off" dir="ltr" />
       <Notes hint={hint} error={error ?? (wrong && <span role="status">{wrong}</span>)} />
     </TextField>

@@ -11,6 +11,7 @@ import {
   openPage,
   popovers,
   unknownPaths,
+  type View,
   views,
 } from './views.ts';
 import { violations } from './violations.ts';
@@ -206,7 +207,7 @@ test('Tab closes the open choices and never stays behind them', async ({ page })
   await page.keyboard.press('Tab');
   await expect(page.getByRole('listbox')).toBeHidden();
   await expect(page.locator('[aria-hidden=true] :focus')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'New document type' })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^Empty the field: \W*Document type/ })).toBeFocused();
 });
 
 for (const address of addresses) {
@@ -266,10 +267,11 @@ test.describe('in the language with long and marked texts', () => {
  * What was written before the language has changed: messages, and the names of the pages of a file. These texts
  * come from the catalog too, but nothing writes them again.
  */
-const older = /^(?:aria-label="Page |You do not have the right|\W*[\w ]+\.\w+\W* was not added\.)/;
+const older =
+  /^(?:aria-label="Page |sorted by column |You do not have the right|\W*[\w ]+\.\w+\W* was not added\.)/;
 
-const opened = [
-  ...views.map(({ name, prepare }) => ({ name, prepare })),
+const opened: Pick<View, 'name' | 'prepare' | 'again'>[] = [
+  ...views,
   ...Object.entries(dialogs).map(([title, { opener, open }]) => ({
     name: `the dialog "${title}"`,
     prepare: async (page: Page) => {
@@ -278,7 +280,7 @@ const opened = [
     },
   })),
 ];
-for (const { name, prepare } of opened.filter((one) => one.name !== 'the common parts')) {
+for (const { name, prepare, again } of opened.filter((one) => one.name !== 'the common parts')) {
   test(`${name} has all texts from the catalog, and shows them whole`, async ({ page }) => {
     await prepare(page);
     const show = async (language: string) => {
@@ -291,13 +293,17 @@ for (const { name, prepare } of opened.filter((one) => one.name !== 'the common 
       await expect(page.getByRole('dialog')).toBeVisible();
     };
     await show('en-XA');
-    expect((await unmarkedTexts(page)).filter((text) => !older.test(text))).toEqual([]);
+    // The examples of the page with the common parts are not in the catalog, but a dialog above them is.
+    const within = page.url().endsWith('/parts') ? '[role=dialog], [role=alertdialog]' : undefined;
+    expect((await unmarkedTexts(page, within)).filter((text) => !older.test(text))).toEqual([]);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
+      await again?.(page);
       await expect.poll(() => cutTexts(page), `${width} pixels`).toEqual([]);
     }
     await show('de-DE');
     await page.setViewportSize({ width: 320, height: 700 });
+    await again?.(page);
     await expect.poll(() => cutAndWide(page), 'German, 320 pixels').toEqual([]);
   });
 }

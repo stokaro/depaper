@@ -100,6 +100,17 @@ test.describe('custom fields', () => {
     await expect(save(page)).toBeDisabled();
   });
 
+  test('stay in sight when a box far below gets the focus', async ({ page, request }) => {
+    const id = ownDocument(238);
+    await change(request, id, { custom_fields: allValues });
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await open(page, id);
+    const box = page.getByRole('checkbox', { name: 'Checked' });
+    await box.focus();
+    await expect(box).toBeInViewport();
+    expect(await page.getByRole('main').evaluate((main) => main.scrollTop)).toBe(0);
+  });
+
   test('that are emptied have no value, and stay on the document', async ({ page, request }) => {
     const id = ownDocument(203);
     await change(request, id, { custom_fields: allValues });

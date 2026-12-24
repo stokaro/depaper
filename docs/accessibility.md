@@ -68,9 +68,11 @@ A program finds only a part of the problems. **Before each release, a person goe
 2. Find the document with the search and with a filter by a tag. Is the number of documents read out?
 3. Go through the table. Does each control say which document it belongs to? Is the order of the list clear?
 4. Open the document. Change the title, the date and a tag, and save. Type a wrong date. Is the reason read out?
-5. Select two documents. Is the number of selected documents read out?
-6. Change the language and the theme color. Open and close the list of keys.
-7. Delete the document.
+5. Add a custom field for an amount and one for a link to another document, and fill both. Take a tag away with Backspace. Is it read out what came and what went?
+6. Open "Owner and access", and give another user the right to see the document. Is it clear which list a name belongs to?
+7. Select two documents. Is the number of selected documents read out?
+8. Change the language and the theme color. Open and close the list of keys.
+9. Delete the document.
 
 | Date | Version | Person | Screen reader and browser | Result |
 | --- | --- | --- | --- | --- |

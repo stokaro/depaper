@@ -5,6 +5,7 @@ import { allYears } from '../text/typed-date.ts';
 import { ChoiceField, type Typed } from './choice-fields.tsx';
 import { DateField } from './date-field.tsx';
 import { type FieldProps, GrowingTextField, TextInputField } from './fields.tsx';
+import { UserLabels } from './label-text.tsx';
 import { LinkField } from './link-field.tsx';
 import { Loading } from './loading.tsx';
 import { MoneyField } from './money-field.tsx';
@@ -18,8 +19,23 @@ const DocumentLinksField = lazy(() =>
 
 export type CustomEntry = CustomValue | Unclear;
 
+interface CustomValueProps extends Omit<FieldProps<CustomEntry>, 'label' | 'hint'> {
+  field: Pick<CustomField, 'name' | 'data_type' | 'extra_data'>;
+  /** The document that has the value, if it is only one. */
+  document?: number | undefined;
+  /** A name that the user has typed and that is no choice yet. */
+  typed: Typed | undefined;
+  onTyped: (typed: Typed | undefined) => void;
+}
+
 /** The input that fits to the type of a custom field. Null means that the field has no value. */
-export function CustomValueField({
+export const CustomValueField = (props: CustomValueProps) => (
+  <UserLabels>
+    <FieldOfType {...props} />
+  </UserLabels>
+);
+
+function FieldOfType({
   field,
   document,
   typed,
@@ -28,14 +44,7 @@ export function CustomValueField({
   onChange,
   error,
   isReadOnly,
-}: Omit<FieldProps<CustomEntry>, 'label' | 'hint'> & {
-  field: Pick<CustomField, 'name' | 'data_type' | 'extra_data'>;
-  /** The document that has the value, if it is only one. */
-  document?: number | undefined;
-  /** A name that the user has typed and that is no choice yet. */
-  typed: Typed | undefined;
-  onTyped: (typed: Typed | undefined) => void;
-}) {
+}: CustomValueProps) {
   const { text } = useLanguage();
   const common = { label: field.name, onChange, error, isReadOnly };
   const options = field.extra_data?.select_options;

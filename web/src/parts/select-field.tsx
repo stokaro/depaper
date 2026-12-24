@@ -13,6 +13,7 @@ import {
 import styles from './fields.module.css';
 import { type FieldProps, Notes } from './fields.tsx';
 import { DownIcon } from './icons.tsx';
+import { LabelText } from './label-text.tsx';
 
 export interface Option<Id extends string> {
   id: Id;
@@ -62,7 +63,9 @@ export function SelectField<Id extends string>({
       isInvalid={!!error}
       isDisabled={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <Button className={`${styles.input} ${styles.select}`}>
         <SelectValue className={styles.selected}>
           {({ selectedText }) => selectedText || (value ?? instead)}

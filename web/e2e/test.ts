@@ -125,16 +125,20 @@ export async function showAs(page: Page, form: 'table' | 'smallCards' | 'largeCa
 
 /**
  * An own document for each test and browser, because they share one server. A
- * repeated test gets another one. The numbers go from 0 to 111 and from 200 to 249, and some tests take
+ * repeated test gets another one. The numbers go from 0 to 111 and from 200 to 239, and some tests take
  * several with `[45, 46].map(ownDocument)`. Two tests with the same number spoil the work of each other now
  * and then. All numbers below 112 are taken. The documents from 200 on are plain: they have no tags, no
  * correspondent, no owner and no custom fields.
  */
 export function ownDocument(number: number): number {
   const { project, retry, repeatEachIndex } = test.info();
-  const index = ['chromium', 'firefox', 'webkit', 'phone'].indexOf(project.name);
+  const browsers = ['chromium', 'firefox', 'webkit', 'phone'];
+  const index = browsers.indexOf(project.name);
   const place = retry + repeatEachIndex * 2;
-  if (number >= 200) return 10_001 + index * 250 + (number - 200) * 5 + place;
+  if (number >= 200) {
+    const own = [...browsers, 'accessibility'].indexOf(project.name);
+    return 10_001 + own * 200 + (number - 200) * 5 + place;
+  }
   if (number >= 100) return 1000 + index * 240 + (number - 100) * 20 + place;
   return 2000 + index * 2000 + number * 20 + place;
 }

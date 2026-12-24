@@ -31,6 +31,8 @@ export interface View {
   name: string;
   prepare: (page: Page) => Promise<void>;
   accepted?: string[];
+  /** Opens it again in a window of another size, if its button can be out of sight now. */
+  again?: (page: Page) => Promise<void>;
 }
 
 const all = table.flatMap(({ parts, ...page }) =>
@@ -170,8 +172,8 @@ export const allValues = [
   { field: 10, value: 'payment-2' },
 ];
 
-/** Documents of dev/archive.ts that have some custom fields, each with another title. */
-const withFields = [17, 34, 51, 68];
+/** Documents of dev/archive.ts that have some custom fields, with links to documents of different titles. */
+const withFields = [17, 34, 51, 85];
 
 /** Shows the list in this form with all custom fields, as if the user had chosen them before. */
 export async function showCustom(page: Page, form: 'table' | 'smallCards' | 'largeCards'): Promise<void> {
@@ -253,7 +255,7 @@ const documentViews: View[] = [
       await page.request.patch(`api/documents/${id}/`, { data: { custom_fields: allValues } });
       await page.goto(`documents/${id}/details`);
       await expect(page.getByRole('textbox', { name: 'Contract number' })).toHaveValue('K-1');
-      await expect(page.getByRole('row', { name: 'Annual water bill', exact: false }).first()).toBeVisible();
+      await expect(page.getByRole('row', { name: 'Pharmacy 2022' })).toBeVisible();
     },
   },
   {
@@ -271,6 +273,7 @@ const documentViews: View[] = [
         await page.keyboard.press('Tab');
       }
       await page.getByRole('combobox', { name: 'Payment' }).fill('Never');
+      await page.keyboard.press('Tab');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.getByRole('alert').filter({ hasText: 'Payment' })).toBeVisible();
     },
@@ -282,6 +285,13 @@ const documentViews: View[] = [
       await page.goto('documents/12/details');
       await page.getByRole('button', { name: 'Add a field' }).click();
       await expect(page.getByRole('option', { name: 'Amount' })).toBeVisible();
+    },
+    again: async (page) => {
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.locator(':focus').scrollIntoViewIfNeeded();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog')).toBeVisible();
     },
   },
   {
@@ -400,9 +410,9 @@ export const dialogs: Record<string, DialogView> = {
   'remove-hidden-title': {
     opener: async (page) => {
       await page.goto('parts');
-      return page.getByRole('row', { name: /private tags/ }).getByRole('button', { name: 'Remove' });
+      return page.getByRole('row', { name: /private tags/ });
     },
-    open: press,
+    open: (_, opener) => opener.press('Delete'),
   },
   'delete-title': {
     opener: async (page) => {

@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, and the page of a document with its fields, its text and its file.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, and the page of a document with its fields, its custom fields, its shared access, its text and its file.
 
 ## Work on it
 
@@ -11,7 +11,7 @@ You need Node.js 24.12 or later and [pnpm](https://pnpm.io) in the version that 
 ```sh
 cd web
 pnpm install
-pnpm dev                       # http://localhost:5173 with 10,000 synthetic documents
+pnpm dev                       # http://localhost:5173 with 11,000 synthetic documents
 pnpm check                     # format, lint, types, generated files, translations, licenses, unit tests
 pnpm exec playwright install   # once, downloads the browsers
 pnpm e2e                       # browser and accessibility tests, on the port of DEPAPER_E2E_PORT or 4321
@@ -111,6 +111,8 @@ useKeys(text('title-documents'), [
 `src/documents/document-form.tsx` is the example. Its rules are in two files without markup, so that another form can follow them: `draft.ts` knows what the user has changed, and `use-document-form.ts` saves it.
 
 - **A save sends only the changed fields.** The page asks for the object again before the save. A list such as the tags is put together from both changes.
+- **A save never lands on a state that nobody has seen.** The change goes with `unchanged_since`, the time of the state that the page has read. If somebody else was faster, the server answers 409, and the page begins again with the newer state. [The additions of Depaper](../docs/api-resources.md#additions-of-depaper) describe the parameter.
+- **What the user cannot see stays.** A tag, a linked document, a user or a group without a name for this user is one entry, for example "2 private tags". It goes away only after a question. A removal of tags goes as `remove_tags`, so that the server also keeps a private tag that came in the meantime.
 - **Nothing replaces the value of somebody else without a decision.** If somebody else has saved the same field, the field shows the other value with two buttons, one for each value. Until the user has pressed one, no save is sent. The page then shows the section of the field and gives it the focus, because the user may look at another section. A decision counts only for the value that was on the screen.
 - **What is typed is an entry, also when it is no value yet.** A name that is not in the list and a date without a year stay in their field. They stop a save with a message, lead to the field, and count as unsaved. `DateField` gives an empty text while its date is not complete. `ChoiceField` and `TagsField` give the open text to the form through `onTyped`. A control of a library can throw such a text away or make a value of it: check what it does with half of an entry.
 - **An entry stays until the server has it.** A newer state of the object changes only the fields that the user has not touched. What is typed while a save is running stays too.
@@ -119,6 +121,26 @@ useKeys(text('title-documents'), [
 - **`ActionButton` and `IconButton` keep the focus while they are disabled**, and they do nothing then. So a save with the keyboard does not send the user to the top of the page. Do not use the plain `Button` of React Aria for something that can be disabled. The Enter key in a field sends a form also without its button, so `onSubmit` must check again whether it may save.
 - **Give a text field the focus by yourself only when `hasMouse()` from `src/parts/media.ts` is true.** On a phone, the focus opens a keyboard that covers half of the page. A dialog that only asks for a text is the exception.
 - **`Dialog` gives the focus back**, and `useFocusStays()` from `src/parts/focus.ts` does the same for a list whose entries can be removed.
+
+### Fields for all kinds of values
+
+Each input is a part of its own in `src/parts/`. It takes `label`, `value`, `onChange` and `error`, and knows nothing about the page around it.
+
+| Part                       | Value                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------- |
+| `DateField`                | a day as `2026-03-09`. The calendar loads when it opens. `isOptional` allows no day.              |
+| `NumberField`              | a number in the way of writing of the user                                                        |
+| `MoneyField`               | an amount as `EUR99.90`                                                                           |
+| `LinkField`                | an address. It is a link only with `http`, `https`, `mailto` or `tel`                             |
+| `YesNoField`               | yes, no, or no answer                                                                             |
+| `ChoiceField`, `TagsField` | one entry of a list, and tags with the ones above them                                            |
+| `ManyField`                | any number of entries. `TagsField`, the linked documents and the users and groups are built on it |
+| `CustomValueField`         | the value of a custom field, with the input for its type                                          |
+| `SharingFields`            | the owner, and who may see and change an object. `SharingDialog` has them for one object or many  |
+
+- **A guess is never saved.** A text that is no date, number or amount comes back as `Unclear`, with the typed text. The field shows the reason when the user leaves it. A form must stop the save while `isUnclear()` is true for one of its values.
+- `src/text/typed-date.ts`, `typed-number.ts` and `money.ts` read what a user has typed. Their tests have the table of cases. `1.234` is a different number in English and in German, so they follow the language of the user and accept only what is clear.
+- The rights for one object come from the server, in `user_access`. Do not work them out from the owner and the groups.
 
 ### Requests
 
@@ -151,7 +173,7 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 - **A step leads to a document that exists.** The list on the page can be some seconds old. When the next document is gone, the page goes on to the one behind it. The buttons for a step belong to `DocumentPage` and not to the view of one document, because a click does not count when its button goes away in the middle of it.
 - **"Next" follows documents, not places.** The list changes while the user goes through it. `walk.ts` remembers the order in which the documents stood, and `useNeighbors()` compares it with the list by the IDs. It asks for the IDs of a hundred documents on both sides in one request. Two pages of the list from different moments do not fit together, and a document between them would be left out.
 
-What the list looks like (`src/documents/display.ts`) is no part of the address: the form, the visible fields and the last filters stay in the browser, for each user. A tab stores only what the user has changed in it, so that two tabs do not overwrite each other. A new field of a document needs an entry in `fields` there, and its place in `list/table.tsx` and `list/parts.tsx`.
+What the list looks like (`src/documents/display.ts`) is no part of the address: the form, the visible fields and the last filters stay in the browser, for each user. A tab stores only what the user has changed in it, so that two tabs do not overwrite each other. A new field of a document needs an entry in `fields` there, and its place in `list/table.tsx` and `list/parts.tsx`. The custom fields that the user has switched on are in the same object, as `custom_field_<id>`. Their definitions load only then, and the titles of linked documents come with one request for the whole page of the list.
 
 ### The preview of a file
 
@@ -216,9 +238,17 @@ A change of one of these places in `index.html` needs the same change in `web.rs
 
 At the start, `src/start/load.ts` asks the server who the user is, before anything is visible. Without a session the browser goes to the sign-in page and comes back afterwards.
 
+### Tests in the browser
+
+`e2e/` runs against `dev/server.ts`, and all tests share this server and its documents.
+
+- **A test that changes a document takes its own number**, `ownDocument(number)` from `e2e/test.ts`. No other test may use the same number. The comment there says which ones are free. Numbers from 200 on are plain documents without tags or an owner, so a test writes into them what it needs.
+- **A test waits for what a person sees**, for example the message "Saved.", and then asks the server. It does not wait for a time or for a request.
+- `asUser(page, { permissions })` signs in a user with only these rights. The server of the tests then also answers `user_access` for them.
+
 ### Tests with the real server
 
-`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. `accounts.spec.ts` signs up in an empty archive and gets a new password, with [Mailpit](https://github.com/axllent/mailpit) as the mail server. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it.
+`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. `accounts.spec.ts` signs up in an empty archive and gets a new password, with [Mailpit](https://github.com/axllent/mailpit) as the mail server. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it. `sharing.spec.ts` has two people with different rights: it is about custom fields, private entries and the shared access.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper. The data files of PDF.js have theirs beside them. PDF.js brings a version of Liberation Sans that is under the GPL. The build replaces it with the files in `fonts/liberation`, which come from [Liberation Fonts 2.1.5](https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5) and are under the Open Font License. `pnpm build` stops when a file for the browser contains the words of a GNU license, so an update of PDF.js cannot bring another one unnoticed.
 

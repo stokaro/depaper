@@ -1,0 +1,82 @@
+import { type APIRequestContext, expect, type Page } from '@playwright/test';
+import { type Account, headersOf, newUser, headers as ofAdmin, signIn } from './users.ts';
+
+const kinds = ['document', 'tag', 'correspondent', 'documenttype', 'storagepath'];
+const rights = [
+  ...['view', 'add', 'change'].map((action) => `${action}_uisettings`),
+  ...kinds.flatMap((kind) => ['view', 'add', 'change', 'delete'].map((action) => `${action}_${kind}`)),
+  'view_paperlesstask',
+];
+
+/** A user with own documents. Each test has another one, because all share the server. */
+export class Archive {
+  private readonly request: APIRequestContext;
+  private readonly base: string;
+  private readonly headers: ReturnType<typeof headersOf>;
+  readonly user: Account;
+
+  private constructor(request: APIRequestContext, base: string, user: Account) {
+    this.user = user;
+    this.request = request;
+    this.base = `${base}/api/`;
+    this.headers = headersOf(user);
+  }
+
+  /** Signs a new user in, and shows the empty list. */
+  static async open(
+    page: Page,
+    request: APIRequestContext,
+    base: string,
+    more: string[] = [],
+  ): Promise<Archive> {
+    const user = await newUser(request, base, [...rights, ...more]);
+    await page.goto(`${base}/documents`);
+    await signIn(page, user);
+    await expect(page.getByText('No documents yet.')).toBeVisible();
+    return new Archive(request, base, user);
+  }
+
+  /** Creates an object of this kind, for example of `tags`, and returns its number. */
+  async create(kind: string, data: object): Promise<number> {
+    const answer = await this.request.post(`${this.base}${kind}/`, { headers: this.headers, data });
+    expect(answer.status()).toBe(201);
+    return (await answer.json()).id;
+  }
+
+  createTag(name: string): Promise<number> {
+    return this.create('tags', { name });
+  }
+
+  /** Sends a file, and waits until it is a document. */
+  async import(name: string, content: string | Uint8Array, more: Record<string, string> = {}) {
+    const mimeType = name.endsWith('.pdf') ? 'application/pdf' : 'text/plain';
+    const answer = await this.request.post(`${this.base}documents/post_document/`, {
+      headers: this.headers,
+      multipart: { document: { name, mimeType, buffer: Buffer.from(content) }, ...more },
+    });
+    expect(answer.status()).toBe(200);
+    const task = `${this.base}tasks/?task_id=${await answer.json()}`;
+    let id = 0;
+    await expect(async () => {
+      const [found] = (await (await this.request.get(task, { headers: ofAdmin })).json()).results;
+      expect(found).toMatchObject({ status: 'success' });
+      [id] = found.related_document_ids;
+    }).toPass({ timeout: 60_000 });
+    return id;
+  }
+
+  async read(id: number) {
+    const address = `${this.base}documents/${id}/?full_perms=true`;
+    return (await this.request.get(address, { headers: this.headers })).json();
+  }
+
+  async change(id: number, data: object): Promise<void> {
+    const answer = await this.request.patch(`${this.base}documents/${id}/`, { headers: this.headers, data });
+    expect(answer.status()).toBe(200);
+  }
+}
+
+export const cards = (page: Page) => page.locator('[data-document]');
+export const count = (page: Page) => page.locator('h1 + [role=status]');
+export const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
+export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });

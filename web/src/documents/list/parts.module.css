@@ -213,6 +213,9 @@
 }
 
 .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
   color: var(--press);
   overflow-wrap: anywhere;
 }
@@ -221,6 +224,13 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 0 var(--space-2);
+  align-items: baseline;
+}
+
+.custom {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
   align-items: baseline;
 }
 

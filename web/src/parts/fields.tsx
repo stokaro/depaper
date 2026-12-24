@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { FieldError, Input, Label, Text, TextArea, TextField } from 'react-aria-components';
 import styles from './fields.module.css';
+import { LabelText } from './label-text.tsx';
 
 export interface FieldProps<Value> {
   label: string;
@@ -51,7 +52,9 @@ export function TextInputField({
       isReadOnly={isReadOnly}
       autoFocus={autoFocus}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <Input className={styles.input} autoComplete="off" {...(value && { dir: 'auto' })} />
       <Notes hint={hint} error={error} />
     </TextField>
@@ -80,7 +83,9 @@ export function WholeNumberField({
       isInvalid={!!error}
       isReadOnly={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <Input className={`${styles.input} ${styles.number}`} autoComplete="off" />
       <Notes hint={hint} error={error} />
     </TextField>
@@ -104,7 +109,9 @@ export function LongTextField({
       isInvalid={!!error}
       isReadOnly={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       <TextArea className={styles.area} dir="auto" />
       <Notes hint={hint} error={error} />
     </TextField>
@@ -128,7 +135,9 @@ export function GrowingTextField({
       isInvalid={!!error}
       isReadOnly={isReadOnly}
     >
-      <Label className={styles.label}>{label}</Label>
+      <Label className={styles.label}>
+        <LabelText>{label}</LabelText>
+      </Label>
       {/* The same text stands behind the field and makes room for it. */}
       <span className={styles.growing} data-text={value}>
         <TextArea className={styles.area} dir="auto" rows={2} />

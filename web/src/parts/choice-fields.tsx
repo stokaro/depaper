@@ -24,6 +24,7 @@ import styles from './fields.module.css';
 import { type FieldProps, Notes } from './fields.tsx';
 import { HiddenQuestion } from './hidden-question.tsx';
 import { CrossIcon, DownIcon } from './icons.tsx';
+import { LabelText } from './label-text.tsx';
 import { hasWords, named } from './match.ts';
 
 /** Something with a name that a user can choose. */
@@ -238,7 +239,9 @@ export function ChoiceField<Id extends string | number>({
         isReadOnly={isReadOnly}
         allowsEmptyCollection
       >
-        <Label className={styles.label}>{label}</Label>
+        <Label className={styles.label}>
+          <LabelText>{label}</LabelText>
+        </Label>
         <ChoiceInput isReadOnly={isReadOnly} typed={typed} onTyped={onTyped} settle={settle}>
           {!isReadOnly && value !== null && items && (
             // Without the slot, it would be another button for the list.

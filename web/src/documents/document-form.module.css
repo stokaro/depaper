@@ -37,6 +37,11 @@
   display: none;
 }
 
+/* A check box has its label beside it. */
+.line:has(> :first-child input[type="checkbox"]) > .controls {
+  padding-block-start: 0;
+}
+
 /* Without a control, the field takes the gap before it too. */
 .line:not(:has(> .controls:not(:empty))) {
   column-gap: 0;

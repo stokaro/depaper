@@ -6,6 +6,7 @@ import styles from './fields.module.css';
 import { Notes } from './fields.tsx';
 import { HiddenQuestion } from './hidden-question.tsx';
 import { CrossIcon, PrivateIcon } from './icons.tsx';
+import { LabelText } from './label-text.tsx';
 import { hasWords } from './match.ts';
 
 export interface ManyProps<Item extends Choice> extends ChoiceProps<number[], Item> {
@@ -119,7 +120,9 @@ export function ManyField<Item extends Choice>({
         isReadOnly={isReadOnly}
         allowsEmptyCollection
       >
-        <Label className={styles.label}>{label}</Label>
+        <Label className={styles.label}>
+          <LabelText>{label}</LabelText>
+        </Label>
         <ChoiceInput
           isReadOnly={isReadOnly}
           typed={typed}
