@@ -40,6 +40,11 @@ We compared 22 texts and about 150 words with v3.6.3, with English word forms. D
 | Arabic and Hebrew with vowel signs | the same words without them |
 | `Ⅳ` | `IV` |
 
+We compared the word forms with about 600 words for each of the 18 languages, and about 200 more German ones, from the [word lists of Snowball](https://github.com/snowballstem/snowball-data). In 15 languages, each word found the same documents on both servers.
+
+- In Arabic and Greek, Depaper finds a little more. It takes `أ` for `ا`, and ignores all accents of old Greek texts.
+- In Tamil, 392 words had another result. v3.6.3 finds words that have a part in common, and not all forms of the same word. Depaper finds the forms.
+
 Neither of them finds these:
 
 | Text | Query | What helps |

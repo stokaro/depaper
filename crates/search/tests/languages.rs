@@ -227,7 +227,14 @@ fn texts_in_many_languages_are_found() {
 fn a_query_knows_the_forms_of_words() {
     let mut missing = Vec::new();
     for (language, text, others) in [
-        (Language::Danish, "fakturaer", &["faktura"][..]),
+        // The stand-alone hamza at the end of a word gets a carrier before an
+        // ending.
+        (
+            Language::Arabic,
+            "افتداء أبنائهم",
+            &["افتدائك", "أبناء", "ابناء"][..],
+        ),
+        (Language::Danish, "fakturaer", &["faktura"]),
         (Language::Dutch, "rekeningen", &["rekening"]),
         (
             Language::English,

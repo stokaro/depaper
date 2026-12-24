@@ -55,6 +55,8 @@ fn is_ignored(last: char, character: char) -> bool {
         // These are other letters and not the same ones with an accent.
         '\u{306}' if matches!(last, 'и' | 'у') => false,
         '\u{308}' if last == 'і' => false,
+        // A hamza with a carrier. Without it, the base form would be another one.
+        '\u{654}' if matches!(last, 'و' | 'ي') => false,
         '\u{300}'..='\u{36f}'
         | '\u{591}'..='\u{5bd}'
         | '\u{5bf}'
@@ -383,6 +385,7 @@ mod tests {
             ("Ελλάδος", "ΕΛΛΑΔΟΣ"),
             ("Ёлка", "елка"),
             ("مُحَمَّد", "محمد"),
+            ("أحمد", "احمد"),
             ("ﬁnance", "finance"),
             ("ＡＢＣ１２３", "abc123"),
             ("ｶﾞｲﾄﾞ", "ガイド"),
@@ -394,8 +397,14 @@ mod tests {
 
     #[test]
     fn other_letters_stay_different() {
-        for (one, other) in [("мой", "мои"), ("їх", "іх"), ("が", "か"), ("தமிழ்", "தமிழ")]
-        {
+        for (one, other) in [
+            ("мой", "мои"),
+            ("їх", "іх"),
+            ("が", "か"),
+            ("தமிழ்", "தமிழ"),
+            ("مئة", "مية"),
+            ("مسؤول", "مسوول"),
+        ] {
             assert_ne!(folded(one), folded(other), "{one}");
         }
     }
