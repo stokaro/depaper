@@ -62,18 +62,28 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # ci.yml says why the cache has no folder `git`, and why a new one begins empty.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cache
         with:
-          shared-key: engines-${{ runner.arch }}
-          # The script builds only if the versions in it changed.
-          cache-directories: /opt/tesseract
-          save-if: ${{ env.WRITES_CACHE }}
-      # The new cache would get the old dependencies too, see ci.yml.
+          # The script for Tesseract builds only if the versions in it changed.
+          path: &cached |
+            /opt/tesseract
+            /usr/local/cargo/registry
+            target/debug
+          key: engines-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', 'tools/install-tesseract.sh') }}
+          restore-keys: engines-${{ runner.arch }}-
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
-        run: rm -rf target
+        run: rm -rf /usr/local/cargo/registry target/debug
       - run: tools/install-engine-packages.sh
       - run: apt-get install --yes --quiet --no-install-recommends cmake
       - run: tools/install-tesseract.sh /opt/tesseract
       - run: echo /opt/tesseract >> "$GITHUB_PATH"
       - run: cargo xtask ${{ matrix.command }}
+      - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --workspace
+      - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}

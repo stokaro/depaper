@@ -32,6 +32,9 @@ fn collect_log() {
             .with_max_level(Level::TRACE)
             .with_writer(|| Log)
             .init();
+        // Another test can reach a message for the first time while the
+        // subscriber starts. This call asks for all messages again.
+        tracing::callsite::rebuild_interest_cache();
     });
 }
 

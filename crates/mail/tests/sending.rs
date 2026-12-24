@@ -1,19 +1,20 @@
 mod common;
+#[path = "../../core/tests/common/log.rs"]
+mod log;
 #[path = "../../database/tests/common/password.rs"]
 mod password;
 
-use std::io::{self, Write};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use common::{Behavior, Server};
 use depaper_mail::{Attachment, Encryption, Mail, MailSettings, Mailer, Password};
+use log::Log;
 use mail_parser::MessageParser;
 use password::{random_password, reveals};
 use tokio::net::TcpListener;
-use tracing::Level;
+use tracing_subscriber::filter::LevelFilter;
 
 fn hello() -> Mail {
     Mail::new(
@@ -323,42 +324,14 @@ async fn the_sender_follows_the_settings() {
     }
 }
 
-/// A writer for the log of one thread.
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Log {
-    fn write(&mut self, text: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().extend(text);
-        Ok(text.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Log {
-    /// Gets every line of this thread, also the most detailed ones.
-    fn start(&self) -> tracing::subscriber::DefaultGuard {
-        let log = self.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_max_level(Level::TRACE)
-            .with_ansi(false)
-            .with_writer(move || log.clone())
-            .finish();
-        tracing::subscriber::set_default(subscriber)
-    }
-
-    fn text(&self) -> String {
-        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
-    }
+/// Every line of this thread, also the most detailed ones.
+fn text(log: &Log) -> String {
+    log.lines("").join("\n")
 }
 
 #[tokio::test]
 async fn the_log_has_the_reason_of_the_server_and_never_the_password() {
-    let log = Log::default();
-    let _guard = log.start();
+    let log = Log::start_with(LevelFilter::TRACE);
     // The second server repeats what it got.
     for answer in ["535 the password is wrong", "535 not accepted: {}"] {
         let server = Server::start(Behavior {
@@ -371,15 +344,15 @@ async fn the_log_has_the_reason_of_the_server_and_never_the_password() {
         let mailer = server.mailer(|settings| log_in(settings, &password));
         let error = mailer.send(&hello()).await.unwrap_err();
         let encoded = BASE64_STANDARD.encode(format!("\0archive@example.org\0{password}"));
-        for text in [log.text(), format!("{error} {error:?} {mailer:?}")] {
+        for text in [text(&log), format!("{error} {error:?} {mailer:?}")] {
             assert!(!reveals(&text, &password), "{text}");
             assert!(!text.contains(&encoded), "{text}");
         }
-        assert!(log.text().contains("535"));
+        assert!(text(&log).contains("535"));
         assert!(!server.heard().has("MAIL"));
     }
-    assert!(log.text().contains("the password is wrong"));
-    assert!(log.text().contains("not accepted: PLAIN [hidden]"));
+    assert!(text(&log).contains("the password is wrong"));
+    assert!(text(&log).contains("not accepted: PLAIN [hidden]"));
 }
 
 #[tokio::test]
@@ -432,13 +405,12 @@ async fn the_patience_ends_after_thirty_seconds() {
         port: listener.local_addr().unwrap().port(),
         ..MailSettings::default()
     });
-    let log = Log::default();
-    let _guard = log.start();
+    let log = Log::start_with(LevelFilter::TRACE);
     let start = Instant::now();
     mailer.send(&hello()).await.unwrap_err();
     let seconds = start.elapsed().as_secs();
     assert!((30..35).contains(&seconds), "{seconds}");
-    assert!(log.text().contains("no answer"), "{}", log.text());
+    assert!(text(&log).contains("no answer"), "{}", text(&log));
 }
 
 #[tokio::test]

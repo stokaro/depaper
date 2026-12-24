@@ -130,6 +130,9 @@ static LOG: LazyLock<Log> = LazyLock::new(|| {
     let writer = log.clone();
     let subscriber = tracing_subscriber::fmt().with_ansi(false);
     subscriber.with_writer(move || writer.clone()).init();
+    // Another test can reach a message for the first time while the subscriber
+    // starts. This call asks for all messages again.
+    tracing::callsite::rebuild_interest_cache();
     log
 });
 

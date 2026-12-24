@@ -266,7 +266,7 @@ RUN cargo build --release --locked --package depaper && cargo clean --release --
 # The dependencies need more time than the server itself, so CI keeps this stage too.
 FROM scratch AS dependencies
 COPY --from=compiled /build/target /build/target
-COPY --from=compiled /usr/local/cargo/git /usr/local/cargo/git
+# Without the folder `git`: the repository of ArcForge has 900 MB of pictures.
 COPY --from=compiled /usr/local/cargo/registry /usr/local/cargo/registry
 
 FROM compiler AS program
