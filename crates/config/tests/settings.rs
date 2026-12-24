@@ -784,6 +784,7 @@ fn a_value_that_cannot_be_used_is_only_a_warning_if_the_reference_starts_with_it
         ("PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY", "gray"),
         ("PAPERLESS_OCR_IMAGE_DPI", "0"),
         ("PAPERLESS_OCR_IMAGE_DPI", "-5"),
+        ("PAPERLESS_OCR_IMAGE_DPI", "9601"),
         ("PAPERLESS_OCR_IMAGE_DPI", "5000000000"),
         ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "-1"),
         ("PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD", "nan"),

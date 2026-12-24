@@ -15,8 +15,8 @@ use crate::value::{
 };
 use crate::value::{Port, Value};
 use crate::{
-    ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, INSTALLATION, OcrMode,
-    OutputType, Problems, Rate, Schedule, SecretKey,
+    ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, INSTALLATION,
+    MOST_DPI, OcrMode, OutputType, Problems, Rate, Schedule, SecretKey,
 };
 
 /// The settings from the environment and the files. Many of them have no
@@ -189,6 +189,7 @@ pub struct Ocr {
     pub archive_files: ArchiveFileGeneration,
     pub output_type: OutputType,
     pub colors: ColorConversion,
+    /// Up to [`MOST_DPI`].
     pub image_dpi: Option<NonZeroU32>,
     /// The most pixels of a picture for OCR. 0 is no limit.
     pub max_image_pixels: Option<f64>,
@@ -499,8 +500,11 @@ impl Ocr {
                 .unwrap_or(ColorConversion::Rgb),
             image_dpi: values.get_usable(
                 "PAPERLESS_OCR_IMAGE_DPI",
-                "a whole number from 1",
-                |number: i64| NonZeroU32::new(u32::try_from(number).ok()?),
+                &format!("a whole number from 1 to {MOST_DPI}"),
+                |number: i64| {
+                    let number = u32::try_from(number).ok()?;
+                    NonZeroU32::new(number).filter(|_| number <= MOST_DPI)
+                },
             ),
             max_image_pixels: values
                 .get("PAPERLESS_OCR_MAX_IMAGE_PIXELS")

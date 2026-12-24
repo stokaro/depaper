@@ -425,6 +425,11 @@ fn frame(
             "it has only {dpi:.0} dpi, so its page is large and its text can be hard to read"
         ));
     }
+    if dpi > 2400.0 {
+        notes.push(format!(
+            "it has {dpi:.0} dpi, so its page is small and its text can be missing"
+        ));
+    }
     let pixels = match image {
         DynamicImage::ImageLuma8(image) => Pixels::Gray(stretched(image, size)),
         other => Pixels::Rgb(stretched(other.into_rgb8(), size)),
@@ -944,6 +949,9 @@ mod tests {
             };
             assert_eq!(page(own, &set).1, 150.0);
         }
+        let (_, dpi, notes) = page((4800.0, 4800.0), &rules);
+        assert_eq!(dpi, 4800.0);
+        assert!(notes[0].contains("text can be missing"), "{notes:?}");
         // Without a limit for the file.
         assert_eq!(page((204.0, 98.0), &RULES).0.dimensions(), (100, 125));
         let (pixels, _, notes) = page((1.0, 1e6), &RULES);

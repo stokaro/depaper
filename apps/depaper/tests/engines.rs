@@ -726,5 +726,14 @@ async fn a_saved_setting_wins_over_the_environment() {
     let record = import(&importer, &working, "scan.pdf", &sample("scan-gray.pdf")).await;
     let reason = failure(&record);
     assert!(reason.contains("pol"), "{reason}");
+
+    save("language", Value::Null).await;
+    save("max_image_pixels", json!(100_000)).await;
+    let record = import(&importer, &working, "page.png", &sample("page.png")).await;
+    let reason = failure(&record);
+    assert!(
+        reason.contains("max_image_pixels in the application configuration"),
+        "{reason}"
+    );
     working.stop().await;
 }

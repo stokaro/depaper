@@ -119,6 +119,9 @@ pub fn thumbnails(settings: &depaper_config::Settings) -> (ThumbnailSettings, Op
     (thumbnails, warning)
 }
 
+// These two crates do not know each other.
+const _: () = assert!(depaper_config::MOST_DPI == depaper_processing::MOST_DPI);
+
 const USUAL_FONT: &str = "/usr/share/fonts/liberation/LiberationSerif-Regular.ttf";
 
 fn pages_at_once(settings: &depaper_config::Settings) -> usize {

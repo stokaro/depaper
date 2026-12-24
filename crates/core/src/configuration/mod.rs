@@ -21,7 +21,7 @@ use serde_json::Value;
 use crate::import::blocking;
 use crate::object::repeated;
 use crate::{Action, Actor, Archive, Error, Imports, Kind, Problems, Right};
-pub(crate) use effect::Saved;
+pub(crate) use effect::{Effect, Saved};
 pub use fields::{CONFIGURATION, Form};
 use fields::{LOGO, New};
 use logo::OwnLogo;

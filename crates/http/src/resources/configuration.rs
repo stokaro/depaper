@@ -72,7 +72,7 @@ fn description(form: Form) -> Option<&'static str> {
 fn kind(form: Form) -> FieldKind {
     match form {
         Form::Choice(words) => FieldKind::Word(words.into()),
-        Form::Count => FieldKind::Number,
+        Form::Count { .. } => FieldKind::Number,
         Form::Decimal { .. } => FieldKind::Decimal,
         Form::Boolean => FieldKind::Boolean,
         Form::Words { longest } => FieldKind::Text {

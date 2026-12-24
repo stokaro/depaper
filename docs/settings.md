@@ -59,6 +59,8 @@ Administrators change some settings while the server runs. Depaper keeps them in
 | `remote_ocr_…` | are saved, and have no effect yet ([#200](https://github.com/stokaro/depaper/issues/200)) |
 | `ai_enabled`, `llm_…` | are saved, and have no effect yet ([#209](https://github.com/stokaro/depaper/issues/209)) |
 
+`image_dpi` has the same limits as `PAPERLESS_OCR_IMAGE_DPI`, from 1 to 9600. If an old installation has saved another value, or a word that Depaper does not know, the variable counts, and the log of each import has a warning.
+
 A language without data for Tesseract can be saved, because only an import finds out. The import of a scan then fails, and the reason names the language.
 
 ### Logo
@@ -96,7 +98,7 @@ The log says at the start which database Depaper uses.
 
 Some wrong values for the text recognition give only a warning, because paperless-ngx starts with them too. Then the default counts:
 
-- `PAPERLESS_OCR_IMAGE_DPI`: a whole number below 1
+- `PAPERLESS_OCR_IMAGE_DPI`: a whole number below 1 or above 9600
 - `PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD`: `nan`, `inf` or a number below 0
 - `PAPERLESS_OCR_COLOR_CONVERSION_STRATEGY`: an empty or unknown value
 - `PAPERLESS_OCR_USER_ARGS`: JSON that is not an object, an unknown option, or an option with a wrong value. The other options keep their effect.

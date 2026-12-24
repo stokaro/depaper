@@ -32,6 +32,8 @@ pub use processing::{Limits, Logo, PagePicture, Preview, Processed, Processing};
 pub use programs::Programs;
 pub use report::{Line, PageReport, Report};
 pub use rules::{Facts, Protection};
-pub use settings::{ArchiveFiles, Clean, Colors, Languages, Mode, Output, Pages, Settings};
+pub use settings::{
+    ArchiveFiles, Clean, Colors, Languages, MOST_DPI, Mode, Output, Pages, Settings,
+};
 pub use thumbnail::{ThumbnailSettings, neutral_thumbnail};
 pub use user_arguments::{Refusal, UserArguments};

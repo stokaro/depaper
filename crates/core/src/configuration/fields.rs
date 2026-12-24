@@ -1,6 +1,6 @@
 //! The settings of the application configuration, and which values they take.
 
-use depaper_processing::{Languages, UserArguments};
+use depaper_processing::{Languages, MOST_DPI, UserArguments};
 use depaper_texts::Text;
 use serde_json::{Value, json};
 use url::Url;
@@ -11,7 +11,9 @@ pub enum Form {
     /// One of these texts.
     Choice(&'static [&'static str]),
     /// A whole number from 1.
-    Count,
+    Count {
+        last: i64,
+    },
     Decimal {
         from: i64,
     },
@@ -46,14 +48,19 @@ pub const CONFIGURATION: [(&str, Form); 45] = [
         "output_type",
         Choice(&["pdf", "pdfa", "pdfa-1", "pdfa-2", "pdfa-3"]),
     ),
-    ("pages", Count),
+    ("pages", COUNT),
     (LANGUAGE, Words { longest: 32 }),
     ("mode", Choice(&["auto", "force", "redo", "off"])),
     (
         "archive_file_generation",
         Choice(&["auto", "always", "never"]),
     ),
-    ("image_dpi", Count),
+    (
+        "image_dpi",
+        Count {
+            last: MOST_DPI as i64,
+        },
+    ),
     ("unpaper_clean", Choice(&["clean", "clean-final", "none"])),
     ("deskew", Boolean),
     ("rotate_pages", Boolean),
@@ -78,8 +85,8 @@ pub const CONFIGURATION: [(&str, Form); 45] = [
     ("barcode_enable_asn", Boolean),
     ("barcode_asn_prefix", Words { longest: 32 }),
     ("barcode_upscale", Decimal { from: 1 }),
-    ("barcode_dpi", Count),
-    ("barcode_max_pages", Count),
+    ("barcode_dpi", COUNT),
+    ("barcode_max_pages", COUNT),
     ("barcode_enable_tag", Boolean),
     ("barcode_tag_split", Boolean),
     ("barcode_store_values", Boolean),
@@ -93,19 +100,21 @@ pub const CONFIGURATION: [(&str, Form); 45] = [
     ),
     ("llm_embedding_model", Words { longest: 128 }),
     ("llm_embedding_endpoint", Address),
-    ("llm_embedding_chunk_size", Count),
-    ("llm_context_size", Count),
+    ("llm_embedding_chunk_size", COUNT),
+    ("llm_context_size", COUNT),
     ("llm_backend", Choice(&["openai-like", "ollama"])),
     ("llm_model", Words { longest: 128 }),
     ("llm_endpoint", Address),
     ("llm_output_language", Words { longest: 32 }),
-    ("llm_request_timeout", Count),
+    ("llm_request_timeout", COUNT),
 ];
 
 /// What the API shows in place of a secret.
 const MASK: &str = "**********";
 
-const LARGEST_COUNT: i64 = i32::MAX as i64;
+const COUNT: Form = Count {
+    last: i32::MAX as i64,
+};
 const LONGEST_ADDRESS: usize = 256;
 const LONGEST_SECRET: usize = 1024;
 
@@ -149,11 +158,11 @@ impl Form {
         let new = match self {
             Choice(choices) if choices.contains(&text.as_str()) => json!(text),
             Choice(_) | Logo => return Err(self.expected()),
-            Count => {
+            Count { last } => {
                 // 1.0 is a whole number too.
                 let number = text.strip_suffix(".0").unwrap_or(&text).parse::<i64>();
                 match number {
-                    Ok(number) if (1..=LARGEST_COUNT).contains(&number) => json!(number),
+                    Ok(number) if (1..=last).contains(&number) => json!(number),
                     _ => return Err(self.expected()),
                 }
             }
@@ -223,10 +232,7 @@ impl Form {
     fn expected(self) -> Text {
         match self {
             Choice(_) => Text::NoChoice,
-            Count => Text::NumberOutOfRange {
-                first: 1,
-                last: LARGEST_COUNT,
-            },
+            Count { last } => Text::NumberOutOfRange { first: 1, last },
             Decimal { from } => Text::NumberTooSmall { first: from },
             Boolean => Text::NoBoolean,
             Words { .. } | Secret => Text::NoText,
@@ -318,6 +324,8 @@ mod tests {
             &[json!(0), json!(-1), json!(1.5), json!("a"), json!(much)],
         );
         is_refused("pages", &[json!(true), json!({})]);
+        is_saved("image_dpi", &[(json!(9600), "9600")]);
+        is_refused("image_dpi", &[json!(0), json!(9601)]);
         is_saved(
             "max_image_pixels",
             &[

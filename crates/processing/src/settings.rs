@@ -14,7 +14,7 @@ pub struct Settings {
     pub archive_files: ArchiveFiles,
     pub output: Output,
     pub colors: Colors,
-    /// The resolution of a picture that does not say its own.
+    /// The resolution of a picture that does not say its own, up to [`MOST_DPI`].
     pub image_dpi: Option<u32>,
     /// 0 is no limit, and a negative number counts as not set.
     pub max_image_pixels: Option<f64>,
@@ -63,6 +63,10 @@ impl Default for Settings {
         }
     }
 }
+
+/// The best scanners stay below this resolution. With a much larger one, each
+/// letter of a usual scan looks like a speck, and nobody finds a word in it.
+pub const MOST_DPI: u32 = 9600;
 
 /// A page of the size A4 with 1000 dpi has 97 million. A picture with twice as
 /// many still fits into the memory of one process.
