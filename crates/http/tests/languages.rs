@@ -378,6 +378,47 @@ async fn only_a_language_code_gets_into_the_cookie() {
     assert!(answer.cookie("django_language").is_some());
 }
 
+/// A second browser, or one where another user was signed in before.
+#[tokio::test]
+async fn a_browser_without_the_language_of_the_user_gets_it_with_the_preferences() {
+    let server = server().await;
+    let anna = server.user("anna", &BOTH).await;
+    let carl = server.user("carl", &BOTH).await;
+    save(&anna, json!({ "language": "de-DE" })).await.ok();
+    let browser = Browser::new(&server);
+    let error = async || browser.get("/api/nothing/").await;
+    browser.sign_in(LOGIN, "anna", &anna.password).await;
+    assert_eq!(error().await.header("content-language"), "en");
+    let answer = browser.get(SETTINGS).await;
+    answer.ok();
+    let cookie = answer.cookie("django_language").unwrap();
+    assert!(cookie.starts_with("django_language=de-de; "), "{cookie}");
+    assert_eq!(error().await.header("content-language"), "de");
+    // Once is enough.
+    assert_eq!(browser.get(SETTINGS).await.cookies(), [""; 0]);
+
+    // Without a choice of the user, the browser keeps what it has.
+    browser.get("/accounts/logout/").await;
+    browser.sign_in(LOGIN, "carl", &carl.password).await;
+    assert_eq!(browser.get(SETTINGS).await.cookies(), [""; 0]);
+    save(&carl, json!({ "language": "" })).await.ok();
+    assert_eq!(browser.get(SETTINGS).await.cookies(), [""; 0]);
+    save(&carl, json!({ "language": "en-gb" })).await.ok();
+    browser.get(SETTINGS).await.ok();
+    let cookie = browser.cookie("django_language");
+    assert_eq!(cookie.as_deref(), Some("en-gb"));
+}
+
+#[tokio::test]
+async fn a_program_with_a_token_gets_no_cookie_with_the_preferences() {
+    let server = server().await;
+    let user = server.user("anna", &BOTH).await;
+    save(&user, json!({ "language": "de-de" })).await.ok();
+    let answer = user.get(SETTINGS).await;
+    answer.ok();
+    assert_eq!(answer.cookies(), [""; 0]);
+}
+
 #[tokio::test]
 async fn a_refused_request_sets_no_cookie() {
     let server = server().await;

@@ -32,8 +32,9 @@ export async function newUser(request: APIRequestContext, base: string, rights: 
   return { id: (await answer.json()).id, username, password };
 }
 
+/** The page can have the language of the user before this one. */
 export async function signIn(page: Page, { username, password }: Account): Promise<void> {
-  await page.getByLabel('User name').fill(username);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel(/^(?:User name|Benutzername)$/).fill(username);
+  await page.getByLabel(/^(?:Password|Passwort)$/).fill(password);
+  await page.getByRole('button', { name: /^(?:Sign in|Anmelden)$/ }).click();
 }

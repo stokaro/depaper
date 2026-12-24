@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use axum::http::header::COOKIE;
+use axum::http::header::{AUTHORIZATION, COOKIE};
 use axum::http::{HeaderMap, HeaderValue};
 use depaper_config::Proxy;
 use jiff::{SignedDuration, Timestamp};
@@ -81,6 +81,23 @@ impl Cookies {
         let path = if base.is_empty() { "/" } else { base };
         let code = code.to_ascii_lowercase();
         is_code.then(|| self.write_for(path, LANGUAGE, &code, Some(age), false))
+    }
+
+    /// The cookie for a browser that has none yet, or the one of another user.
+    /// `code` is the language that the user of the request has saved. Without
+    /// one, the browser keeps its cookie. A program with a token needs none.
+    pub fn missing_language(
+        &self,
+        code: &str,
+        base: &str,
+        headers: &HeaderMap,
+    ) -> Option<HeaderValue> {
+        let known = self.language(headers);
+        let is_known = known.is_some_and(|known| known.eq_ignore_ascii_case(code));
+        if code.is_empty() || is_known || headers.contains_key(AUTHORIZATION) {
+            return None;
+        }
+        self.new_language(code, base)
     }
 
     /// The key of the sign-in that waits for a code.

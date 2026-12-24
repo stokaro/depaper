@@ -5,8 +5,8 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use axum::body::Body as Content;
-use axum::http::Method;
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, Method};
 use depaper_core::Actor;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -48,6 +48,10 @@ impl Call {
     /// Whether the client sends a change of an object.
     pub fn is_change(&self) -> bool {
         matches!(self.request.parts.method, Method::PUT | Method::PATCH)
+    }
+
+    pub(crate) fn headers(&self) -> &HeaderMap {
+        &self.request.parts.headers
     }
 
     /// A point in time, given in microseconds since 1970, with the offset of
