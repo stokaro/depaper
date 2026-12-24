@@ -118,7 +118,7 @@ PAPERLESS_ADMIN_MAIL=admin@example.com
 
 With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no user with the name and no superuser. A name such as `my admin`, which a new user cannot have, works here with a warning in the log. It never changes an existing account, so another password in the settings has no effect later. `depaper manage_superuser` does the same without the server, with `admin` as the default name.
 
-`depaper createsuperuser` creates another superuser at any time, also while the server runs. This is the way back when no administrator can sign in. It asks for the name, the mail address and the password. For scripts, use `--noinput --username <name>` and put the password into `DJANGO_SUPERUSER_PASSWORD`. Without this variable, the command uses `PAPERLESS_ADMIN_PASSWORD`.
+`depaper createsuperuser` creates another superuser at any time, also while the server runs. This is the way back when no administrator can sign in. `depaper changepassword <user>` sets a new password for an existing account, and [commands.md](commands.md) has all commands. `createsuperuser` asks for the name, the mail address and the password. For scripts, use `--noinput --username <name>` and put the password into `DJANGO_SUPERUSER_PASSWORD`. Without this variable, the command uses `PAPERLESS_ADMIN_PASSWORD`.
 
 ## Address and proxy
 
@@ -193,12 +193,36 @@ In the [container](image.md), a file that the environment names can belong to ro
 
 paperless-ngx has this rule only in its container and only for the environment. Depaper has it everywhere, so that a service of systemd can use it too, and so that the program does not have to find out whether it runs in a container. Installations that work with paperless-ngx keep working: a variable that it ignored matters only when its file exists.
 
+## Checks at the start
+
+The server checks the installation before it changes anything. `depaper check` does the same checks and nothing else, also while the server runs. Its exit code is 0 if there is no error.
+
+The checks go on after a mistake, so the log has all errors at once. Each of these stops the start:
+
+- A setting has a wrong value, or `PAPERLESS_SECRET_KEY` is missing.
+- The data, media, consumption or trash folder does not exist, or Depaper cannot write to it. The message names the folder and its setting. Outside of a container, the consumption folder counts only if a setting names it or if it exists.
+- Tesseract has no data for a language in `PAPERLESS_OCR_LANGUAGE`.
+- The built web interface is not where `DEPAPER_WEB_DIR` says.
+- The database cannot be reached, belongs to a newer version of Depaper, or has old data that Depaper [cannot take over](migration.md).
+
+The [commands](commands.md) do the same checks, but they need neither the secret key nor the web interface.
+
+These are only warnings:
+
+- A program that reads documents is not installed. Then Depaper refuses the files that need it.
+- `PAPERLESS_DEBUG` is on.
+- `PAPERLESS_AUDIT_LOG_ENABLED` is off, but the archive has a history of its documents. The old entries stay, and new changes are not recorded.
+- A setting is deprecated or has no effect. The message names the replacement.
+
+In the container, a database that starts at the same time has 60 seconds to answer.
+
 ## Messages at the start
 
 | Message | Meaning |
 | --- | --- |
 | `Depaper does not know these settings` | There is no such setting. Look for a spelling mistake. |
 | `this version of Depaper does not use these settings yet` | The names and the values are correct, but the function does not exist yet. Do not rely on it. |
-| `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the message broker or the folder for the files of the old web interface. You can remove them. |
+| `Depaper works without a message broker` | `PAPERLESS_REDIS` or another setting of the broker is set. Depaper connects to no broker. If no other program uses it, you can remove its service, and the settings `PAPERLESS_REDIS`, `PAPERLESS_REDIS_PREFIX`, `PAPERLESS_CHANNELS_BACKEND` and `PAPERLESS_CACHE_BACKEND`. |
+| `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the folder for the files of the old web interface. You can remove them. |
 
 `PAPERLESS_DEBUG=true` makes the log more detailed. Answers of the server never show internals, with or without it.
