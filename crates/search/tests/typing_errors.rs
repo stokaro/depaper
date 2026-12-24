@@ -149,6 +149,224 @@ fn an_exact_phrase_comes_first() {
 }
 
 #[test]
+fn a_document_with_all_words_comes_before_others() {
+    let others = (10..60).map(|id| entry(id, "Other", "nothing to see here at all"));
+    let bills = (60..90).map(|id| entry(id, "Bills", "invoice"));
+    let long = format!("electricity invoice {}", "and many other words ".repeat(60));
+    let index = tolerant(others.chain(bills).chain([
+        entry(1, "Exact", &long),
+        entry(2, "Near", "electricity electricity electricity invoces"),
+    ]));
+    for query in [
+        "electricity invoice",
+        "electricity AND invoice",
+        "(electricity invoice)^0",
+        "electricity REQUIRE invoice",
+    ] {
+        let hits = index.hits(&index.read(query).unwrap());
+        assert_eq!(hits[0].id, 1, "{query}");
+        assert!(hits[0].score > hits[1].score, "{query}: {hits:?}");
+        assert!(hits[0].relation > hits[1].relation, "{query}: {hits:?}");
+    }
+}
+
+/// Numbers that look like random ones.
+struct Numbers(usize);
+
+impl Numbers {
+    fn below(&mut self, end: usize) -> usize {
+        self.0 = self.0 * 1_103_515_245 % 2_147_483_647;
+        self.0 % end
+    }
+
+    fn text(&mut self, words: &[&str], count: usize) -> String {
+        let words = (0..count).map(|_| words[self.below(words.len())]);
+        words.collect::<Vec<_>>().join(" ")
+    }
+}
+
+#[test]
+fn no_near_document_comes_before_an_exact_one() {
+    let words = [
+        "water", "watre", "wate", "bill", "bil", "blil", "zebra", "zebre", "fox", "fax",
+    ];
+    let mut numbers = Numbers(7);
+    let entries = (1..=200).map(|id| {
+        let title = numbers.text(&words, 1);
+        let count = 1 + numbers.below(12);
+        entry(id, &title, &numbers.text(&words, count))
+    });
+    let mut index = tolerant(entries.collect::<Vec<_>>());
+    let mut mixed = 0;
+    for _ in 0..300 {
+        let mut query = numbers.text(&words, 1);
+        for _ in 0..1 + numbers.below(3) {
+            let operators = [
+                "",
+                "AND",
+                "OR",
+                "ANDMAYBE",
+                "REQUIRE",
+                "NOT",
+                "OR title:x OR",
+            ];
+            let operator = operators[numbers.below(operators.len())];
+            let count = 1 + numbers.below(2);
+            let next = numbers.text(&words, count);
+            let boost = ["", "^0", "^5"][numbers.below(3)];
+            query = format!("({query}) {operator} \"{next}\"{boost}");
+        }
+        index.is_tolerant = false;
+        let exact = index.query(&query);
+        index.is_tolerant = true;
+        let hits = index.hits(&index.read(&query).unwrap());
+        let (first, others) = hits.split_at(exact.len());
+        assert!(first.iter().all(|hit| exact.contains(&hit.id)), "{query}");
+        if let ([.., last], [next, ..]) = (first, others) {
+            mixed += 1;
+            assert!(last.score > next.score, "{query}");
+            assert!(last.relation >= next.relation, "{query}");
+        }
+    }
+    assert!(mixed > 100, "{mixed}");
+}
+
+/// Names of two letters: aa, ab and so on.
+fn two_letters(number: usize) -> String {
+    let letter = |number: usize| char::from(b"abcdefghijklmnopqrstuvwxyz"[number % 26]);
+    format!("{}{}", letter(number / 26), letter(number))
+}
+
+/// A phrase looks at a limited number of words. If the ones of hidden documents
+/// counted, a user could test whether such a document has a word.
+#[test]
+fn a_phrase_tells_nothing_about_hidden_documents() {
+    let own: Vec<_> = (0..511)
+        .map(|number| format!("kvartz{number:03}"))
+        .collect();
+    let numbers: Vec<_> = (0..600)
+        .map(|number| format!("inv{}", two_letters(number)))
+        .collect();
+    let numbers = numbers.join(" ");
+    for (hidden, is_apart) in [
+        ("nothing here", false),
+        ("a letter about kvartz", false),
+        ("a letter about kvatz", true),
+        (&*numbers, false),
+        (&*numbers, true),
+    ] {
+        let mut index = tolerant([
+            entry(1, "Own", &own.join(" ")),
+            entry(2, "Marker", "kvartz999x marker"),
+            entry(3, "Mine", "the invoicing number"),
+        ]);
+        if is_apart {
+            // In a part of the index of its own.
+            index.put([entry(9, "Hidden", hidden)]);
+        } else {
+            index = tolerant([
+                entry(1, "Own", &own.join(" ")),
+                entry(2, "Marker", "kvartz999x marker"),
+                entry(3, "Mine", "the invoicing number"),
+                entry(9, "Hidden", hidden),
+            ]);
+        }
+        for (query, expected) in [("\"kvartz marker\"", 2), ("\"inv number\"", 3)] {
+            let hits = index.among(&index.read(query).unwrap(), &[1, 2, 3]);
+            let ids: Vec<_> = hits.iter().map(|hit| hit.id).collect();
+            assert_eq!(ids, [expected], "{query} {is_apart} {}", &hidden[..12]);
+        }
+    }
+}
+
+/// Scores and relations too are the same as in an index without all documents
+/// that the user cannot see, and without what somebody changed or deleted.
+#[test]
+fn other_documents_change_no_number() {
+    let near = |number: usize| format!("kvartz{}", two_letters(number));
+    let visible: Vec<_> = (0..620)
+        .map(|number| {
+            let id = i64::try_from(number).unwrap() + 1;
+            let many = "kvartz marker ".repeat(usize::from(number % 90 == 0));
+            let text = format!("{many}{} marker letter{}", near(number), number % 7);
+            entry(id, &near(number * 7 % 676), &text)
+        })
+        .collect();
+    let seen: Vec<_> = visible.iter().map(|entry| entry.id).collect();
+    let alone = tolerant(visible.iter().cloned());
+
+    let mut among_others = tolerant([]);
+    for (number, part) in (0..).zip(visible.chunks(70)) {
+        // An older state of these documents, with words that are gone now.
+        among_others.put(
+            part.iter()
+                .map(|one| entry(one.id, "kvartz", "kvatz marker letters")),
+        );
+        among_others.put(part.iter().cloned());
+        let hidden = |id: i64| Entry {
+            tags: vec![1],
+            ..entry(
+                1000 + 100 * number + id,
+                "kvartz marker",
+                "kvartz kvart marker lette",
+            )
+        };
+        among_others.put((0..40).map(hidden));
+        for id in 0..20 {
+            among_others.writer.remove(1000 + 100 * number + id);
+        }
+        among_others.writer.commit().unwrap();
+        among_others.writer.tidy().unwrap();
+    }
+    for query in [
+        "kvartz",
+        "kvarzt",
+        "\"kvartz marker\"",
+        "\"kvarzt markre\"~3",
+        "kvartz OR lettre1",
+        "kvartz lettre1 ANDMAYBE marker",
+        "title:\"kvartz\" OR \"markr lettre1\"",
+        "(kvartz markre) NOT letter2",
+        "kvartz tag:tax",
+    ] {
+        let search = alone.read(query).unwrap();
+        let expected = alone.among(&search, &seen);
+        let found = among_others.among(&search, &seen);
+        assert_eq!(found, expected, "{query}");
+        assert_eq!(found.is_empty(), query.contains("tag:"), "{query}");
+    }
+}
+
+/// How the documents are spread over the files of the index depends on all of
+/// them, so it must not count either.
+#[test]
+fn the_limit_of_a_phrase_is_for_the_whole_index() {
+    let near = |number: usize| format!("kvartz{}", two_letters(number));
+    let texts = (0..620).map(|number| {
+        let id = i64::try_from(number).unwrap() + 1;
+        entry(id, "", &format!("{} marker", near(number)))
+    });
+    let texts: Vec<_> = texts.collect();
+    let query = "\"kvartz marker\"";
+    // Without word forms, because they would make some of the words shorter.
+    let tolerant = || {
+        let mut index = index(None);
+        index.is_tolerant = true;
+        index
+    };
+    let mut together = tolerant();
+    together.put(texts.iter().cloned());
+    let found = sorted(together.query(query));
+    // The nearest ones are the shortest, and the first ones in the alphabet.
+    assert_eq!(found, (1..=512).collect::<Vec<_>>());
+    let mut apart = tolerant();
+    for part in texts.rchunks(100) {
+        apart.put(part.iter().cloned());
+    }
+    assert_eq!(sorted(apart.query(query)), found);
+}
+
+#[test]
 fn a_weak_match_has_a_relation_to_the_best_one() {
     let others = (10..60).map(|id| entry(id, "Other", "nothing to see"));
     let index = tolerant(others.chain([

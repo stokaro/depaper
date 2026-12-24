@@ -214,7 +214,7 @@ impl Index {
             until,
         };
         let space = Space::new(searcher.segment_readers(), around, is_allowed)?;
-        let (found, scores) = space.find(&search.node)?;
+        let (found, scores) = space.find(search)?;
         let best = found.iter().map(|position| scores[position]);
         let best = best.fold(0.0, f32::max);
         let hits = space.ids(&found)?.into_iter();

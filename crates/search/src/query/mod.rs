@@ -204,6 +204,9 @@ pub enum Within {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Search {
     pub(crate) node: Node,
+    /// The same without typing errors, if the search tolerates any. These
+    /// documents are better than all others.
+    pub(crate) exact: Option<Node>,
     pub(crate) language: Option<Language>,
 }
 
@@ -212,18 +215,21 @@ impl Search {
     pub fn of_words(text: &str, within: Within) -> Self {
         Self {
             node: Node::Simple(Simple::read(text, within)),
+            exact: None,
             language: None,
         }
     }
 
     /// Reads the query language. The error has a text for each problem.
     pub fn of_query(text: &str, context: &Context) -> Result<Self, Vec<Text>> {
-        let mut node = reader::read(text, context)?;
-        if context.is_tolerant {
-            node = node.tolerate_errors();
-        }
+        let node = reader::read(text, context)?;
+        let (node, exact) = match context.is_tolerant {
+            true => (node.clone().tolerate_errors(), Some(node)),
+            false => (node, None),
+        };
         Ok(Self {
             node,
+            exact,
             language: context.language,
         })
     }
@@ -248,8 +254,17 @@ impl Search {
     /// The scores stay.
     #[must_use]
     pub fn among(self, other: Self) -> Self {
+        let require = |one, other| Node::Require(Box::new([one, other]));
+        let exact = match (self.exact, other.exact) {
+            (None, None) => None,
+            (one, two) => Some(require(
+                one.unwrap_or_else(|| self.node.clone()),
+                two.unwrap_or_else(|| other.node.clone()),
+            )),
+        };
         Self {
-            node: Node::Require(Box::new([self.node, other.node])),
+            node: require(self.node, other.node),
+            exact,
             language: other.language,
         }
     }
