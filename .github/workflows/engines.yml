@@ -39,9 +39,9 @@ jobs:
       image: rust:1.100.1-trixie
       # For the test of a full disk.
       options: --tmpfs /small-disk:size=30m,mode=1777
-    # The slowest job needs about 10 minutes. The limit is only there to end a
-    # job that hangs, so it has room for a slow runner and an empty cache.
-    timeout-minutes: 30
+    # The slowest job took 20 minutes with an empty cache, and some runners need half
+    # as much time again. The limit is only there to end a job that hangs.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
