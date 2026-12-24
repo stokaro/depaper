@@ -43,6 +43,10 @@ const MISSING: [(&str, &str); 10] = [
 ];
 const RATEX: &str = include_str!("licenses/ratex.txt");
 
+/// Packages that perhaps have code of another project and do not say so.
+/// `origins.md` has the reasons.
+const PERHAPS: [(&str, &str); 1] = [("heic-rs", include_str!("licenses/HM.txt"))];
+
 /// Writes the texts for `depaper`, or for the packages in `programs`: each one
 /// is the folder of a package, or `<folder>:<features>`.
 pub fn write(root: &Path, file: &Path, programs: &[&str]) -> Result<()> {
@@ -192,8 +196,7 @@ impl Package<'_> {
             found = texts_in(folder)?;
         }
         if found.is_empty() {
-            let name = self.title.split(' ').next();
-            let text = MISSING.iter().find(|(package, _)| Some(*package) == name);
+            let text = MISSING.iter().find(|(package, _)| *package == self.name);
             found.extend(text.map(|(_, text)| (*text).to_owned()));
         }
         // Here the projects of ArtCraft keep the fonts that they build in.
@@ -201,6 +204,8 @@ impl Package<'_> {
         if is_from_git && fonts.is_dir() {
             found.extend(texts_in(&fonts)?);
         }
+        let perhaps = PERHAPS.iter().filter(|(package, _)| *package == self.name);
+        found.extend(perhaps.map(|(_, text)| (*text).to_owned()));
         Ok(found)
     }
 }

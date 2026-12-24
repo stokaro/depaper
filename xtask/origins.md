@@ -22,7 +22,29 @@ These are in `READ`.
 | `libc` 0.2.191 | `src/new/glibc/sysdeps/unix/linux/bits/statvfs.rs:16` and 40 | The name of a field in a header of the system. |
 | `libc` 0.2.191 | `src/unix/linux_like/mod.rs:1727` | How the numbers of `ioctl` calls are made. That is the interface of Linux. |
 
-`heic-rs` 0.1.4 and `craft-heif` at c09cc994 have no such comment. The notice of `heic-rs` says that it was written from the specification, without code from decoders under the GPL or LGPL. Its tables name the tables and clauses of the specification. Other decoders appear only as programs whose pictures the tests compare.
+### The decoder for HEIC pictures
+
+`heic-rs` 0.1.4 and `craft-heif` at c09cc994 have no such comment. The notice of `heic-rs` says that it was written from the text of the specification. It names `rust_h265` and `scuffle-h265` as "consulted for cross-checking header syntax only, with no code copied". Because `rust_h265` has code from FFmpeg, `src/hevc` of `heic-rs` was compared on 2026-12-24 with `rust_h265` 0.5.0, and with the sources of FFmpeg 7.1 (LGPL), libde265 1.0.15 (LGPL) and HM 16.20 (BSD), the reference program of the standard.
+
+Long parts that are the same are tables and formulas of the specification. The code of `heic-rs` for reference picture sets and for the inverse transform is written in another way than the one of `rust_h265`. These traits of `heic-rs` are also in other programs:
+
+| Trait of `heic-rs` | FFmpeg | libde265 | HM |
+| --- | --- | --- | --- |
+| `cabac/engine.rs`: the value is shifted by 7 bits, and the missing bits count from -8 | another way (7.1) | the same | the same |
+| `decode/residual_ctx.rs`, `read_remaining`: the border `prefix < 3` | the same (4.4, 6.1, 7.0, 7.1, 8.0 and master) | `prefix <= 3` | the same, with a constant for the 3 |
+| the same function: `+ 3 - 1` in the formula | the same (4.4 to 8.0) | the same | the same, with the constant |
+| the same function: a variable of its own for `prefix - 3` | the same | no | only in the branch for extended precision |
+| `decode/residual_levels.rs`: the steps of `c1` | the same steps, and the condition in the same order. The name is `greater1_ctx`. | written in another way | the same name and steps, and the condition in another order |
+
+`rust_h265` has the border, the variable and the steps of FFmpeg too.
+
+Differences to FFmpeg: the table `SIG_PATTERN` in `residual_ctx.rs` begins with 2, as the formula of the specification gives it, and the one of FFmpeg has 1 there. `read_remaining` stops after 24 bits of the prefix, FFmpeg 7.1 after 31 and libde265 after 64.
+
+None of this proves that code was copied from one of these programs, and none of it proves the opposite. In the other files of the list below no more such places were found. The first version of this comparison had a wrong border for FFmpeg, and a review found it. So the table has what was seen, and it can be incomplete.
+
+The notice of HM is among the license texts of the image, from [`src/licenses/HM.txt`](src/licenses/HM.txt), because that costs nothing.
+
+Read line by line: `cabac/{ctx,engine,tables}`, `decode/{ctu,tu,mode,refs,recon,residual,residual_ctx,residual_levels,sao_syn,sets,slice_data,state,geom}`, `filter/{mod,deblock,deblock_chroma,sao}`, `intra/{pred,smooth}`, `transform/{dct,dct_matrix,dequant}`, `ps/{rps,scaling,vui}` and `scan`. Compared only by names and by parts that are the same: `bits`, `nal`, `slice`, `picture`, `frame`, `error`, `transform/extent`, `decode/mod`, `intra/mod` and `ps/{sps,sps_parse,pps,ptl,vps}`. Not compared: the code outside `src/hevc`, and the tests.
 
 ## In other parts
 

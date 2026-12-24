@@ -469,7 +469,7 @@ This is a technical summary and not legal advice.
 | `fax`, `tiff`, `ruzstd` | 0.3.0, 0.11.3, 0.9.1 | MIT | linked |
 | `lzma-rust2` | 0.27.0 | Apache-2.0 | linked |
 | `image`, `read-fonts`, `weezl` | 0.25.10, 0.47.0, 0.1.12 | MIT or Apache-2.0 | linked |
-| `craft-heif`, `heic-rs` | commit c09cc994 of craft-libs, 0.1.4 | MIT or Apache-2.0 | linked, read HEIC pictures |
+| `craft-heif`, `heic-rs` | commit c09cc994 of craft-libs, 0.1.4 | MIT or Apache-2.0 | linked, read HEIC pictures. The BSD notice of HM is with them, see [`xtask/origins.md`](../../xtask/origins.md#the-decoder-for-heic-pictures). |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |
 | `ab_glyph` | 0.2.33 | Apache-2.0 | linked, draws the thumbnails of texts |

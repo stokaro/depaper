@@ -49,6 +49,8 @@ A file whose text is lost without a report must not enter the archive as if it w
 - `missing` has one line for each part that the converter left out: a picture that cannot be read, a letter without a font, pages after the limit.
 - The import of #116 also compares the words of the text with the words on the pages, and names those that no page has.
 
+One loss has no report yet: WordCraft leaves out a text box inside five or more others, and a table inside ten or more others. The words of the table are still in the text, so the comparison finds them. Those of the text box are not. [#295](https://github.com/stokaro/depaper/issues/295) has this case.
+
 ## The twelve types
 
 Measured with invented files that LibreOffice 26.8 wrote, about 700 to 1,100 words each for texts and tables, on a machine with 6 processors that did other work too. The times are the median of five runs of a process of its own. "Lost" counts the words of the file that the PDF does not have.
@@ -174,7 +176,7 @@ Depaper still removes scripts, forms and addresses itself, and the drawing runs 
 
 ## HEIC pictures
 
-Issue: [#304](https://github.com/stokaro/depaper/issues/304). Depaper read these pictures with `heif-oxide` 0.4.0 and its decoder `rust_h265` 0.5.0. The comments of `rust_h265` say that parts are ported from FFmpeg, which is under the LGPL. [`xtask/origins.md`](../../xtask/origins.md) has the places. `craft-heif` with the decoder `heic-rs` 0.1.4 takes its place. Neither has such a comment, `heic-rs` says that it was written from the specification, and both forbid `unsafe`.
+Issue: [#304](https://github.com/stokaro/depaper/issues/304). Depaper read these pictures with `heif-oxide` 0.4.0 and its decoder `rust_h265` 0.5.0. The comments of `rust_h265` say that parts are ported from FFmpeg, which is under the LGPL. [`xtask/origins.md`](../../xtask/origins.md) has the places. `craft-heif` with the decoder `heic-rs` 0.1.4 takes its place. Neither has such a comment, `heic-rs` says that it was written from the specification, and both forbid `unsafe`. The decoder was also compared with the sources of FFmpeg, libde265 and HM, the reference program of the standard. `origins.md` has the result.
 
 Compared with the pictures of libheif:
 
@@ -187,6 +189,20 @@ Compared with the pictures of libheif:
 | 48 megapixels in 192 tiles | 0.72 s, 437 MB | 0.73 s, 567 MB |
 
 The three files less have several layers for 3D pictures. The reason names that and asks for another format. A picture of 48 megapixels goes through the whole import with the limit of 1 GB. Depaper now also uses the color profile in the file, which phones write for their wide colors.
+
+The test files of Nokia have only one of the three forms in which HEIC stores colors. 120 invented pictures of each form were compared with those of libheif too:
+
+| Form | Who writes it | Before | Now |
+| --- | --- | --- | --- |
+| 4:2:0, one color for four pixels | phones | 93 right, 27 with colors that differ more | all right |
+| 4:2:2, one color for two pixels | some cameras of Canon and Sony | refused | refused |
+| 4:4:4, a color for each pixel | programs, when somebody asks for full colors or for no loss | all right | 39 right, 81 refused, none wrong |
+
+So pictures with full colors are a loss. `heic-rs` 0.1.4 also has a wrong table for 4:2:2, and reads a part of these pictures with wrong colors and without an error. Depaper asks for the form first and refuses 4:2:2 before anything is decoded.
+
+`heic-rs` 0.1.5 repairs both forms, but `craft-heif` asks for exactly 0.1.4, also in its newest commit. With only this number changed in a private copy, all pictures of the three forms were right. [#311](https://github.com/stokaro/depaper/issues/311) is the issue for it.
+
+`heic-rs` 0.1.5 and 0.2.0 were also tried without `craft-heif`. They mirror pictures around the wrong axis, which makes 4 of the 8 orientations wrong. Depaper would also need its own limits for hostile files, which `craft-heif` has. So `craft-heif` stays.
 
 ## Page operations
 
