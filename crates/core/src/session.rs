@@ -14,6 +14,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use ring::hmac;
 
 use crate::access::column;
+use crate::object::repeated;
 use crate::random::{hexadecimal, random_text};
 use crate::{Actor, Archive, Error, PasswordOnly, now, second_factor};
 
@@ -86,11 +87,21 @@ impl Archive {
         code: &str,
         age: Duration,
     ) -> Result<CodeCheck, Error> {
+        repeated(|| self.try_to_finish(key, code, age)).await
+    }
+
+    async fn try_to_finish(
+        &self,
+        key: &str,
+        code: &str,
+        age: Duration,
+    ) -> Result<CodeCheck, Error> {
         let mut transaction = self.database().begin().await?;
         let Some(user) = self.waiting(&mut transaction, key).await? else {
             return Ok(CodeCheck::Over);
         };
-        if lock_account(&mut transaction, user).await?.is_none() {
+        let lock = LockType::Share;
+        if lock_account(&mut transaction, user, lock).await?.is_none() {
             return Ok(CodeCheck::Over);
         }
         // Another request could end this sign-in before the lock. The row can be
@@ -134,11 +145,20 @@ impl Archive {
         age: Duration,
         purpose: Purpose<'_>,
     ) -> Result<Option<String>, Error> {
+        repeated(|| self.try_to_start(actor, age, purpose)).await
+    }
+
+    async fn try_to_start(
+        &self,
+        actor: &Actor,
+        age: Duration,
+        purpose: Purpose<'_>,
+    ) -> Result<Option<String>, Error> {
         let Some((user, checked)) = actor.account() else {
             return Ok(None);
         };
         let mut transaction = self.database().begin().await?;
-        let current = lock_account(&mut transaction, user).await?;
+        let current = lock_account(&mut transaction, user, LockType::Share).await?;
         if current.is_none_or(|current| current != checked) {
             return Ok(None);
         }
@@ -294,16 +314,23 @@ pub(crate) async fn users(
 
 /// The hash of the password of an active account. Until the end of the
 /// transaction, a change of the account waits, or we wait for it.
+///
+/// Every new row that refers to the user, for example a document, holds a shared
+/// lock on the account. `LockType::Share` goes together with it, so a sign-in
+/// does not wait for an import. A transaction that writes the account needs
+/// `LockType::Update` from its beginning: two of them with a shared lock would
+/// wait for each other.
 pub(crate) async fn lock_account(
     connection: &mut Connection,
     user: i64,
+    lock: LockType,
 ) -> Result<Option<String>, Error> {
     let account = Query::select()
         .column(Alias::new("password_hash"))
         .from(Alias::new("depaper_users"))
         .and_where(Expr::col(Alias::new("id")).eq(user))
         .and_where(Expr::col(Alias::new("is_active")).eq(true))
-        .lock(LockType::Update)
+        .lock(lock)
         .take();
     let account = connection.fetch_optional::<(String,)>(&account).await?;
     Ok(account.map(|(hash,)| hash))

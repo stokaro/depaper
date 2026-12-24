@@ -51,7 +51,8 @@ impl Archive {
         let user = actor.user_id().ok_or(Error::NotFound)?;
         let mut transaction = self.database().begin().await?;
         // Two requests at the same moment take turns.
-        if lock_account(&mut transaction, user).await?.is_none() {
+        let lock = LockType::Update;
+        if lock_account(&mut transaction, user, lock).await?.is_none() {
             return Err(Error::NotFound);
         }
         if is_required(&mut transaction, user).await? {

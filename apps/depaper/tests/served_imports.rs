@@ -15,7 +15,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use common::{TestDatabase, random_password};
-use depaper_database::{DatabaseSettings, System};
+use depaper_database::sea_query::{Expr, Query};
+use depaper_database::{Database, DatabaseSettings, System};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use program::{Server, exchange, failure, open, program, send_and_leave};
@@ -169,6 +170,16 @@ impl Client {
         name: &str,
         content: &[u8],
     ) -> std::io::Result<(u16, Vec<u8>)> {
+        self.send_to(UPLOAD, key, name, content)
+    }
+
+    fn send_to(
+        &self,
+        line: &str,
+        key: Option<&str>,
+        name: &str,
+        content: &[u8],
+    ) -> std::io::Result<(u16, Vec<u8>)> {
         let mut form = format!(
             "--part\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{name}\"\r\n\r\n"
         )
@@ -180,7 +191,7 @@ impl Client {
             ("Content-Type", "multipart/form-data; boundary=part"),
         ];
         headers.extend(key.map(|key| ("Idempotency-Key", key)));
-        exchange(&self.address, UPLOAD, &headers, &form)
+        exchange(&self.address, line, &headers, &form)
     }
 
     /// Asks for the record of a task as an app does it, until the task ends.
@@ -204,7 +215,9 @@ impl Client {
     }
 }
 
-const SOON: Duration = Duration::from_secs(30);
+/// The limit of a test that waits for an event. An import can need more than 30
+/// seconds when the disk is busy.
+const SOON: Duration = Duration::from_secs(120);
 
 on_every_system! {
     async fn a_client_follows_an_upload_to_the_document(database: TestDatabase) {
@@ -848,7 +861,7 @@ async fn the_work_of_a_silent_server_goes_on(system: System) {
     // Most of an import with so much text is one transaction.
     let start = Instant::now();
     while !ada.tasks().iter().any(|task| task["status"] == "started") {
-        assert!(start.elapsed() < SOON);
+        assert!(start.elapsed() < SOON, "{:?}", ada.tasks());
     }
     silent.signal("-STOP");
     // This process is only stopped and keeps its locks on files. Those of a
@@ -895,4 +908,105 @@ async fn the_work_of_a_silent_server_goes_on_with_postgres() {
 #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
 async fn the_work_of_a_silent_server_goes_on_with_mariadb() {
     the_work_of_a_silent_server_goes_on(System::MariaDb).await;
+}
+
+/// Makes the database stop in each change of a document near its end, but not
+/// for this one. A server can hang there.
+async fn stop_in_changes(database: &TestDatabase, except: i64) {
+    let sleep = match &database.settings {
+        DatabaseSettings::MariaDb(server) => ["INSERT", "UPDATE"]
+            .map(|event| {
+                // As the user of the server, who can see only the own statements.
+                format!(
+                    "CREATE DEFINER = {} TRIGGER stop_{event} AFTER {event} \
+                     ON depaper_search_stamps FOR EACH ROW \
+                     DO SLEEP(IF(NEW.document_id <> {except}, 2, 0))",
+                    server.user
+                )
+            })
+            .join("; "),
+        _ => format!(
+            "CREATE FUNCTION stop() RETURNS TRIGGER LANGUAGE plpgsql AS \
+             'BEGIN IF NEW.document_id <> {except} THEN PERFORM pg_sleep(2); END IF; RETURN NEW; END'; \
+             CREATE TRIGGER stop AFTER INSERT OR UPDATE ON depaper_search_stamps \
+             FOR EACH ROW EXECUTE FUNCTION stop()"
+        ),
+    };
+    database.run_sql(&sleep).await;
+}
+
+/// Waits until a change is at the place of `stop_in_changes`.
+async fn wait_for_the_stop(database: &TestDatabase) {
+    let stopped = Expr::cust(match database.settings.system() {
+        System::Postgres => {
+            "(SELECT COUNT(*) FROM pg_stat_activity \
+              WHERE datname = current_database() AND wait_event = 'PgSleep')"
+        }
+        _ => {
+            "(SELECT COUNT(*) FROM information_schema.processlist \
+              WHERE db = DATABASE() AND state = 'User sleep')"
+        }
+    });
+    let stopped = Query::select().expr(stopped).take();
+    let database = Database::connect(&database.settings).await.unwrap();
+    let mut connection = database.connection().await.unwrap();
+    let start = Instant::now();
+    while connection.fetch_one::<(i64,)>(&stopped).await.unwrap() != (1,) {
+        assert!(start.elapsed() < SOON);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Most of the work can go on beside a server that hangs in the last transaction
+/// of an import. The database keeps the locks of this transaction for a minute.
+async fn a_silent_server_holds_up_little(system: System, is_version: bool) {
+    let database = TestDatabase::create(system).await;
+    let mut installation = Installation::new(&database.settings);
+    let mut silent = installation.start();
+    let ada = installation.client(&silent);
+    let [first, second] = ["first.txt", "second.txt"].map(|name| {
+        let task = ada.upload(name, name.as_bytes()).unwrap();
+        ada.end_of(&task, SOON)["related_document"]
+            .as_i64()
+            .unwrap()
+    });
+    stop_in_changes(&database, second).await;
+    let line = match is_version {
+        true => format!("POST /api/documents/{first}/update_version/"),
+        false => UPLOAD.into(),
+    };
+    let (status, _) = ada.send_to(&line, None, "next.txt", b"next").unwrap();
+    assert_eq!(status, 200);
+    wait_for_the_stop(&database).await;
+    silent.signal("-STOP");
+    // The lock of a computer that is gone is free.
+    let lock = installation.folder.path().join("media/media.lock");
+    if lock.exists() {
+        fs::remove_file(&lock).unwrap();
+    }
+
+    let server = installation.start();
+    let address = server.wait_for("listening on ");
+    let start = Instant::now();
+    // The same user signs in again.
+    Client::sign_in(&address, "ada", &installation.password);
+    let time = start.elapsed();
+    // A request that waits for the locks needs about 50 seconds.
+    assert!(time < Duration::from_secs(30), "{time:?}");
+    silent.signal("-KILL");
+    silent.wait_for_end();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_silent_server_holds_up_little_with_postgres() {
+    a_silent_server_holds_up_little(System::Postgres, false).await;
+    a_silent_server_holds_up_little(System::Postgres, true).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_silent_server_holds_up_little_with_mariadb() {
+    a_silent_server_holds_up_little(System::MariaDb, false).await;
+    a_silent_server_holds_up_little(System::MariaDb, true).await;
 }

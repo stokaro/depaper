@@ -3,10 +3,11 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
-use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Query};
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, LockType, OnConflict, Query};
 use depaper_database::{Connection, FromRow, folded};
 use tokio::time::{Instant, timeout_at};
 
+use crate::object::repeated;
 use crate::password::{self, Check, OLD_FORM, Stored};
 use crate::random::random_text;
 use crate::session::lock_account;
@@ -206,11 +207,15 @@ impl Archive {
     /// new password can remove the token, and the old one must not bring it
     /// back.
     pub async fn token_for(&self, actor: &Actor) -> Result<Option<String>, Error> {
+        repeated(|| self.try_token_for(actor)).await
+    }
+
+    async fn try_token_for(&self, actor: &Actor) -> Result<Option<String>, Error> {
         let Some((user, checked)) = actor.account() else {
             return Ok(None);
         };
         let mut transaction = self.database().begin().await?;
-        let current = lock_account(&mut transaction, user).await?;
+        let current = lock_account(&mut transaction, user, LockType::Share).await?;
         if current.is_none_or(|current| current != checked) {
             return Ok(None);
         }
