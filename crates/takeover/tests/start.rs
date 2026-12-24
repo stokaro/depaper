@@ -7,13 +7,13 @@ use std::io::{BufRead, BufReader, Write};
 use std::iter::successors;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, fs};
 
 use common::{Installation, Log, TestDatabase, open_sqlite};
 use depaper_database::{Database, DatabaseSettings, System, Takeover, installation};
-use depaper_takeover::{Confirmed, ignore, take_over};
+use depaper_takeover::{Confirmed, check, ignore, take_over};
 use sqlx::Connection;
 
 /// The names of the migrations of v2.20.15, in their order.
@@ -484,17 +484,24 @@ async fn an_idle_old_container_with_postgresql_stops_the_start() {
     a_running_program_stops_the_start(System::Postgres, SCHEDULE).await;
 }
 
-async fn a_running_program_stops_the_start(system: System, file: &str) {
-    let old = Installation::old(system).await;
+/// Another program that has the file open.
+fn open_in_another_program(file: &Path) -> Child {
     let mut other = Command::new(env::current_exe().unwrap())
         .args(["--exact", "other_program", "--nocapture"])
-        .env("DEPAPER_TEST_OPEN", old.places.data_directory.join(file))
+        .env("DEPAPER_TEST_OPEN", file)
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     let output = BufReader::new(other.stdout.take().unwrap());
     let mut lines = output.lines().map(Result::unwrap);
     assert!(lines.any(|line| line.contains("ready")));
+    other
+}
+
+async fn a_running_program_stops_the_start(system: System, file: &str) {
+    let old = Installation::old(system).await;
+    let path = old.places.data_directory.join(file);
+    let mut other = open_in_another_program(&path);
     old.start_fails(&["another program", file]).await;
     // A start waits a short time for the end of the old container.
     let (started, ()) = tokio::join!(old.start(), async {
@@ -502,7 +509,23 @@ async fn a_running_program_stops_the_start(system: System, file: &str) {
         other.kill().unwrap();
         other.wait().unwrap();
     });
-    started.unwrap();
+    started.unwrap().close().await;
+
+    // Somebody started the old container again after the takeover. Depaper does
+    // not need the old database anymore, so a backup may read it.
+    let mut other = open_in_another_program(&path);
+    if file == SCHEDULE {
+        let content = old.content().await;
+        old.start_fails(&["another program", file, "paperless-ngx"])
+            .await;
+        let error = check(&old.places).await.unwrap_err().to_string();
+        assert!(error.contains(file), "{error}");
+        assert!(old.content().await == content);
+    } else {
+        old.start().await.unwrap().close().await;
+    }
+    other.kill().unwrap();
+    other.wait().unwrap();
 }
 
 /// The reference was killed, so its last changes are only in the write-ahead

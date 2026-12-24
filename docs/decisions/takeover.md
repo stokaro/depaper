@@ -121,4 +121,4 @@ A database of a real installation has other sizes. The check of the free space o
 ## What this makes harder
 
 - The first start takes time and space for the second copy. The log shows the progress.
-- Changes that the reference writes after the takeover are not seen. The two programs must not run on the same data at the same time.
+- Changes that the reference writes after the takeover are not seen. The two programs must not run on the same data at the same time. Each start and each command of Depaper looks for the lock of the old container on `celerybeat-schedule.db` in the data directory, and stops with a message. It does not notice an old container on another computer, one that starts later, or one with another data directory.

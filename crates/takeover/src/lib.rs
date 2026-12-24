@@ -19,7 +19,7 @@ use depaper_database::{
     settle_encryption,
 };
 
-use check::{OldDatabase, place, wait_until_unused};
+use check::{OldDatabase, place, wait_until_stopped, wait_until_unused};
 pub use error::Error;
 use error::{IGNORE, TAKE_OVER};
 use portion::Writer;
@@ -50,6 +50,7 @@ impl Places {
 /// at all, so it can run while nobody knows yet whether the folders are right.
 pub async fn check(places: &Places) -> Result<(), Error> {
     let places = &places.settled().await?;
+    wait_until_stopped(places).await?;
     loop {
         // Another start of Depaper can take the old data over at this moment.
         let lock = SetupLock::acquire_existing(&places.database).await?;
@@ -91,6 +92,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
         }));
     }
     let places = &places.settled().await?;
+    wait_until_stopped(places).await?;
     let mut lock = SetupLock::acquire(&places.database).await?;
     let old = match find_archives(places).await? {
         Archives::Old(old) => Some(old.check(places).await?),

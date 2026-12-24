@@ -14,10 +14,13 @@ use crate::{Error, Places, files, versions};
 const WAIT: Duration = Duration::from_secs(10);
 
 /// Files in the data directory that a running paperless-ngx locks: the first one
-/// while it applies its migrations, the second one all the time, and the third
-/// one while a request or a task uses the database. We saw this from outside, on
-/// v3.6.3 with SQLite.
-const OPEN_WHILE_RUNNING: [&str; 3] = ["migration_lock", "celerybeat-schedule.db", "db.sqlite3"];
+/// while it applies its migrations, and the second one all the time. We saw this
+/// from outside, on v3.6.3 with SQLite.
+const OPEN_WHILE_RUNNING: [&str; 2] = ["migration_lock", "celerybeat-schedule.db"];
+
+/// This one is locked while a request or a task uses it. Another start of
+/// Depaper can read it too, and a backup.
+const OLD_DATABASE: &str = "db.sqlite3";
 
 /// The objects that an administrator can give another owner in v3.6.3. Without
 /// an owner, everyone could see them, so the takeover does not decide.
@@ -56,7 +59,7 @@ pub struct OldDatabase {
 fn old_settings(places: &Places) -> DatabaseSettings {
     match &places.database {
         DatabaseSettings::Sqlite { timeout, .. } => DatabaseSettings::Sqlite {
-            file: places.data_directory.join("db.sqlite3"),
+            file: places.data_directory.join(OLD_DATABASE),
             timeout: *timeout,
         },
         server => server.clone(),
@@ -73,8 +76,19 @@ pub fn place(places: &Places) -> String {
 ///
 /// A container on another computer is not noticed.
 pub async fn wait_until_unused(places: &Places) -> Result<(), Error> {
+    wait_until_stopped(places).await?;
+    wait_for(places, &[OLD_DATABASE]).await
+}
+
+/// The same for a start that does not read the old database. The two programs
+/// would still change the same files.
+pub async fn wait_until_stopped(places: &Places) -> Result<(), Error> {
+    wait_for(places, &OPEN_WHILE_RUNNING).await
+}
+
+async fn wait_for(places: &Places, names: &[&str]) -> Result<(), Error> {
     let end = Instant::now() + WAIT;
-    for name in OPEN_WHILE_RUNNING {
+    for name in names {
         let path = places.data_directory.join(name);
         while files::is_in_use(&path).await? {
             if Instant::now() > end {
