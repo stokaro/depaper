@@ -233,6 +233,7 @@ queries:
     - query=[kl]ettle
     - query=[!kl]arden
     - query=[!g]arden
+    - query=[!garden]
     - query=*:*
     # The operators && and ||.
     - query=garden %26%26 water
@@ -311,6 +312,13 @@ queries:
     - {ask: "query=-created:2005", from: 2005-01-01, to: 2005-12-31}
     - {ask: 'query=created:"march 2005"', from: 2005-03-01, to: 2005-03-31}
     - {ask: "query=created:['2004-12' to '2005-02']", from: 2004-12-01, to: 2005-02-28}
+    - {ask: 'query=created:"2005 mar 14"', from: 2005-03-14, to: 2005-03-14}
+    - {ask: "query=created:march,2005", from: 2005-03-01, to: 2005-03-31}
+    - {ask: "query=created:[sept 2005 to 2006-02]", from: 2005-09-01, to: 2006-02-28}
+    # A start without a year is before the end.
+    - {ask: "query=created:[march to august 2005]", from: 2005-03-01, to: 2005-08-31}
+    - {ask: "query=created:[november to 2006-02]", from: 2005-11-01, to: 2006-02-28}
+    - {ask: "query=created:[3 dec to feb 4, 2006]", from: 2005-12-03, to: 2006-02-04}
     - {ask: "query=created:today", from: 0, to: 0}
     - {ask: "query=created:now", from: 0, to: 0}
     - {ask: "query=created:midnight", from: 0, to: 0}
