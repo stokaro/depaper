@@ -81,12 +81,19 @@ const count = (page: Page) => page.locator('h1 + [role=status]');
 const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-/** Goes on with Tab until this control has the focus. */
+/** Goes on with Tab until this control has the focus. At the end of the page, it goes back with Shift. */
 async function tabTo(page: Page, control: Locator): Promise<void> {
   await expect(control).toBeVisible();
-  for (let step = 0; step < 150; step += 1) {
+  let key = 'Tab';
+  for (let step = 0; step < 300; step += 1) {
     if (await control.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press('Tab');
+    const before = await page.evaluateHandle(() => document.activeElement);
+    await page.keyboard.press(key);
+    // Firefox leaves the page after the last control, and does not come back to the first one.
+    const isAtEnd = await before.evaluate(
+      (last) => document.activeElement === last || document.activeElement === document.body,
+    );
+    if (isAtEnd && step > 0) key = 'Shift+Tab';
   }
   throw new Error(`Tab does not lead to ${control}`);
 }

@@ -14,12 +14,12 @@ const openList = async (page: Page, address = sixty) => {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 };
 const keysIn = async (page: Page, group: string) => {
-  const part = page
-    .getByRole('dialog', { name: 'Keyboard' })
-    .locator('section')
-    .filter({
-      has: page.getByRole('heading', { name: group, exact: true }),
-    });
+  const dialog = page.getByRole('dialog', { name: 'Keyboard' });
+  // The browser loads it when it opens for the first time.
+  await expect(dialog).toBeVisible();
+  const part = dialog.locator('section').filter({
+    has: page.getByRole('heading', { name: group, exact: true }),
+  });
   return part
     .locator('dt')
     .evaluateAll((terms) =>
@@ -159,12 +159,18 @@ test('who types on while the next document opens does not leave it', async ({ pa
   const second = first + 10;
   await page.goto(`documents?id__in=${first},${second}`);
   await expect(page.locator('[data-document]')).toHaveCount(2);
-  await page.locator('[data-document]').first().getByRole('link').first().click();
+  const [open, next] = await shownDocuments(page);
+  await page.locator(`[data-document="${open}"]`).getByRole('link').first().click();
+  // The next document comes while the user types.
+  await page.route(`**/api/documents/${next}/`, async (route) => {
+    await new Promise((done) => setTimeout(done, 1000));
+    await route.continue();
+  });
   await page.getByRole('textbox', { name: 'Title' }).fill('Saved');
   await page.keyboard.press(`${await modKey(page)}+Shift+s`);
-  await page.keyboard.type('and hands do this', { delay: 100 });
-  await page.waitForTimeout(300);
-  await expect(page).toHaveURL(new RegExp(`/documents/(?:${first}|${second})/details$`));
+  await expect(page.getByText(/^Saved: /)).toBeVisible();
+  await page.keyboard.type('and hands do this and that', { delay: 100 });
+  await expect(page).toHaveURL(new RegExp(`/documents/${next}/details$`));
   await expect(heading(page)).not.toHaveText('Saved');
   // After a moment, a letter is a key again.
   await page.waitForTimeout(700);

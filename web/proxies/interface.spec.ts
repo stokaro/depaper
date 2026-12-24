@@ -65,14 +65,12 @@ for (const { name, base } of places) {
       await expect(page.getByRole('dialog', { name: 'Sprache und Datum' })).toBeVisible();
       await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).click();
       // The server itself writes this text.
-      const message = async () => {
-        const answer = await page.evaluate(async (address) => {
-          const { headers, status } = await fetch(address);
-          return { status, language: headers.get('content-language') };
+      const messageLanguage = () =>
+        page.evaluate(async (address) => {
+          const { headers } = await fetch(address);
+          return headers.get('content-language');
         }, `${base}/api/documents/999999999/`);
-        return answer;
-      };
-      await expect.poll(message).toMatchObject({ language: 'de-de' });
+      await expect.poll(messageLanguage).toBe('de');
       await page.reload();
       await expect(heading(page)).toHaveText('Übersicht');
       await page
@@ -81,7 +79,8 @@ for (const { name, base } of places) {
         .click();
       await page.getByRole('menuitem', { name: 'Abmelden' }).click();
       await expect(page.locator('html')).toHaveAttribute('lang', /^de/);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/abgemeldet/i);
+      await expect(page.getByText('Sie sind abgemeldet.')).toBeVisible();
+      await expect(heading(page)).toHaveText('Anmelden');
     });
 
     test('preferences keep the keys of other clients and the changes of another tab', async ({
