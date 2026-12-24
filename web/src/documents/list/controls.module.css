@@ -54,6 +54,13 @@
   color: var(--on-press);
 }
 
+@media (forced-colors: active) {
+  .form[data-selected] {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 .form[data-focus-visible] {
   z-index: 1;
 }

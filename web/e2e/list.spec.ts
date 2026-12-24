@@ -110,6 +110,23 @@ test.describe('the table', () => {
   });
 });
 
+for (const form of ['table', 'smallCards'] as const) {
+  test(`the user can scroll to the last document in a small window (${form})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await showAs(page, form);
+    await page.goto('documents');
+    const rows = page.locator('[data-document]');
+    await expect(rows).toHaveCount(50);
+    await expect(rows.last()).not.toBeInViewport();
+    // A script can scroll everything, and a user only what the page lets scroll.
+    await page.mouse.move(200, 700);
+    await expect(async () => {
+      await page.mouse.wheel(0, 5000);
+      await expect(rows.last()).toBeInViewport({ timeout: 200 });
+    }).toPass();
+  });
+}
+
 test('a tag has an edge in every color, and its name stays readable in the table', async ({
   page,
   request,

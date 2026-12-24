@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import type { Selection } from 'react-aria-components';
 import type { Document } from '../../api/client.ts';
 import { matchingIds } from '../../api/queries.ts';
@@ -7,12 +7,12 @@ import { type Chosen, countOf, everything, isChosen, nothing, SelectionStore } f
 
 const store = new SelectionStore(matchingIds);
 
-/** The answer that the list shows. While the next one is on its way, there is none. */
-interface Answer {
+/** What the list shows. While the next answer is on its way, these are the documents of the one before. */
+interface Shown {
   documents: Document[];
   count: number;
-  /** What the list has asked for, with its page and its order. */
-  question: string;
+  /** What the list has asked for, with its page and its order. It is missing until the answer is here. */
+  question: string | undefined;
   time: number;
 }
 
@@ -33,18 +33,20 @@ export interface DocumentSelection {
 }
 
 /** The documents that the user has chosen in the list. They stay while the user is somewhere else. */
-export function useSelection(filters: Filters, answer: Answer | undefined): DocumentSelection {
+export function useSelection(filters: Filters, shown: Shown | undefined): DocumentSelection {
   const { chosen, state, error } = useSyncExternalStore(store.subscribe, store.current);
-  const { documents = [], count: total = 0, question, time } = answer ?? {};
+  const { documents = [], count: total = 0, question, time } = shown ?? {};
+  // Before the browser draws, so that nobody sees the old choice as a ready one for the new filter.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the question has the filters in it
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (question !== undefined && time !== undefined) store.follow(filters, question, time);
   }, [question, time]);
 
   const onPage = documents.filter(({ id }) => isChosen(chosen, id));
-  // The set of React Aria knows where the last range has begun. So it gets its own one back.
+  // The set of React Aria knows where the last range has begun. So it gets its own one back. An empty one could
+  // come from another page, and a range from there cannot reach this page.
   const [last, setLast] = useState<ReadonlySet<string | number>>(new Set());
-  const isLast = last.size === onPage.length && onPage.every(({ id }) => last.has(id));
+  const isLast = onPage.length > 0 && last.size === onPage.length && onPage.every(({ id }) => last.has(id));
   const onKeys = (keys: Selection) => {
     if (keys !== 'all') setLast(keys);
     const wanted = documents.map(({ id }) => [id, keys === 'all' || keys.has(id)] as const);
@@ -53,7 +55,7 @@ export function useSelection(filters: Filters, answer: Answer | undefined): Docu
   return {
     chosen,
     count: countOf(chosen, total),
-    isReady: state === 'ready' && !!answer,
+    isReady: state === 'ready' && question !== undefined,
     error,
     retry: () => void store.compare(),
     keys: isLast ? (last as Set<number>) : new Set(onPage.map(({ id }) => id)),

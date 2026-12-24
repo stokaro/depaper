@@ -77,6 +77,9 @@
   .page {
     grid-template-rows: auto auto;
     align-content: start;
+    /* Without it, the list would end at the edge of the window, and nobody could scroll to the rest. */
+    height: max-content;
+    min-height: 100%;
   }
 
   .area {

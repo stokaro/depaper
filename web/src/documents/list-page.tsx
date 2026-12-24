@@ -105,14 +105,12 @@ export function DocumentListPage() {
   useEffect(forgetOpened, []);
   const selection = useSelection(
     filters,
-    data && !list.isPlaceholderData
-      ? {
-          documents: data.results,
-          count: data.count,
-          question: JSON.stringify([filters, ordering, page, pageSize]),
-          time: list.dataUpdatedAt,
-        }
-      : undefined,
+    data && {
+      documents: data.results,
+      count: data.count,
+      question: list.isPlaceholderData ? undefined : JSON.stringify([filters, ordering, page, pageSize]),
+      time: list.dataUpdatedAt,
+    },
   );
   const isBack = useRef(false);
   const showAgain = (row: HTMLElement | null) => {
@@ -221,7 +219,10 @@ export function DocumentListPage() {
       <header className={styles.top}>
         <div className={styles.heading}>
           <h1>{text('title-documents')}</h1>
-          <p role="status">{status()}</p>
+          {/* A screen reader waits with the number until it is the right one. */}
+          <p role="status" aria-busy={!selection.isReady && !list.isError}>
+            {status()}
+          </p>
           <div className={styles.tools}>
             {data && <Pager page={page} pages={pages} onPage={goTo} />}
             <SortMenu
