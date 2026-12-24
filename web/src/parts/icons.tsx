@@ -259,6 +259,12 @@ export const PrivateIcon = () => (
     <path d="M3.5 7.5h9v6h-9zM5.5 7.25V5a2.5 2.5 0 0 1 5 0v2.25" />
   </Icon>
 );
+/** The sign before a number. */
+export const NumberIcon = () => (
+  <Icon>
+    <path d="M6.5 2.5l-1.5 11M11 2.5l-1.5 11M3 6h10.5M2.5 10H13" />
+  </Icon>
+);
 export const FolderIcon = () => (
   <Icon>
     <path d="M2 3.5h4.5L8 5.25h6v7.25H2z" />

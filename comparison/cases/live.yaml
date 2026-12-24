@@ -13,7 +13,7 @@
       name: {document.live: "[data.status=SUCCESS].data.document_id"}
     - heard: stranger
     - DELETE /api/documents/{document.live}/
-    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}}
 
 - case: a connection without a session
   version: 10
@@ -43,7 +43,7 @@
     # Nothing should follow the end.
     - heard: admin
     - DELETE /api/documents/{document.first}/
-    - {request: POST /api/trash/, json: {documents: ["{document.first}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.first}"], action: empty}}
 
 - case: a file of an unknown type
   version: 10
@@ -75,7 +75,7 @@
       until: {data.status: [SUCCESS, FAILED]}
       name: {document.dated: "[data.status=SUCCESS].data.document_id"}
     - DELETE /api/documents/{document.dated}/
-    - {request: POST /api/trash/, json: {documents: ["{document.dated}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.dated}"], action: empty}}
 
 # Somebody who may add documents, but not see them.
 - case: a sender who sees no documents
@@ -93,7 +93,7 @@
     - heard: stranger
       until: {data.status: [SUCCESS, FAILED]}
     - DELETE /api/documents/{document.blind}/
-    - {request: POST /api/trash/, json: {documents: ["{document.blind}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.blind}"], action: empty}}
     - {request: "PATCH /api/users/{user.stranger}/", json: {user_permissions: []}, only: [user_permissions]}
 
 # Who hears of a change: at first only the owner, then also the users with a
@@ -123,7 +123,7 @@
     - heard: viewer
     - heard: stranger
     - DELETE /api/documents/{document.live}/
-    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}}
 
 - case: a deletion
   version: 10
@@ -140,7 +140,7 @@
     - DELETE /api/documents/{document.live}/
     - {heard: admin, until: {type: [documents_deleted]}}
     - heard: viewer
-    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}}
 
 # The document is private, so the viewer cannot see it.
 - case: a deletion of a list of documents
@@ -156,4 +156,4 @@
     - {request: POST /api/documents/delete/, json: {documents: ["{document.listed}"]}, name: {task.deletion: task_id}}
     - {request: "GET /api/tasks/?task_id={task.deletion}", until: {"results[0].status": [success, failure]}, only: ["results[].status"]}
     - heard: viewer
-    - {request: POST /api/trash/, json: {documents: ["{document.listed}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.listed}"], action: empty}}

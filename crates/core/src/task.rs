@@ -23,6 +23,8 @@ const FILES: &str = "depaper_document_files";
 /// The words in place of a message that names a document.
 const HIDDEN: &str = "You cannot see the document that this task is about.";
 const DUPLICATE: &str = "The archive has this file already.";
+const IN_TRASH: &str = " Its document was in the trash. Restore it there, or empty the trash and \
+                        send the file again.";
 
 /// One task, without the parts that this reader may not see. A task that is
 /// about a document tells its number, title and file name only to somebody who
@@ -193,6 +195,9 @@ impl TaskRecord {
             // Nobody has looked whether the reader can see this one.
             self.input.remove("document_id");
         }
+        if self.shows_duplicate {
+            self.tell_about_the_trash();
+        }
         if self.shows_document && self.shows_duplicate {
             return;
         }
@@ -228,6 +233,20 @@ impl TaskRecord {
             }
         }
         self.result.take_if(|result| result.is_empty());
+    }
+
+    /// The user can do something about a duplicate in the trash. The stored
+    /// words do not say it, because filters look at them for every reader.
+    fn tell_about_the_trash(&mut self) {
+        let Some(result) = &mut self.result else {
+            return;
+        };
+        if result.get("duplicate_in_trash") != Some(&Value::Bool(true)) {
+            return;
+        }
+        if let Some(Value::String(message)) = result.get_mut("error_message") {
+            message.push_str(IN_TRASH);
+        }
     }
 
     /// The file of an import.

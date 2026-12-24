@@ -1,13 +1,15 @@
+import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useHref } from 'react-router';
-import type { Document, Name } from '../api/client.ts';
+import { api, body, type Document, type Name } from '../api/client.ts';
+import { notify } from '../notices/store.ts';
 import { may, type Right } from '../pages/table.ts';
 import { ActionButton, IconButton, IconLink } from '../parts/button.tsx';
 import { ChoiceField, isMissing, TagsField, type Typed } from '../parts/choice-fields.tsx';
 import { DateField } from '../parts/date-field.tsx';
 import { LongTextField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
-import { FilterIcon, PlusIcon } from '../parts/icons.tsx';
-import { Failure, Message } from '../parts/message.tsx';
+import { FilterIcon, NumberIcon, PlusIcon } from '../parts/icons.tsx';
+import { Failure, Message, useFailureText } from '../parts/message.tsx';
 import type { Preference, PreferenceValue } from '../preferences/table.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
@@ -121,6 +123,25 @@ function Line({
   );
 }
 
+/** Fills in the number for the next paper original. The user can still change it, and saves it. */
+function NextNumber({ onNumber }: { onNumber: (next: number) => void }) {
+  const { text } = useLanguage();
+  const failureText = useFailureText();
+  const ask = useMutation({
+    mutationFn: async () => body(await api.GET('/api/documents/next_asn/')),
+    onSuccess: onNumber,
+    onError: (error) => notify({ kind: 'alarm', text: failureText(error) }),
+  });
+  return (
+    <IconButton
+      label={text('next-serial')}
+      icon={<NumberIcon />}
+      isDisabled={ask.isPending}
+      onPress={() => ask.mutate()}
+    />
+  );
+}
+
 export function DetailsSection({ form, names, mayChange }: FormProps) {
   const { text } = useLanguage();
   const myself = useMyself();
@@ -202,7 +223,10 @@ export function DetailsSection({ form, names, mayChange }: FormProps) {
         <TextInputField {...field('title')} />
       </Line>
       {shows('archive_serial_number') && (
-        <Line {...line('archive_serial_number')}>
+        <Line
+          {...line('archive_serial_number')}
+          controls={mayChange && <NextNumber onNumber={(next) => change('archive_serial_number', next)} />}
+        >
           <WholeNumberField {...field('archive_serial_number')} hint={text('field-serial-hint')} />
         </Line>
       )}

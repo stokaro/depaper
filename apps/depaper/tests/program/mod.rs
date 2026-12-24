@@ -243,7 +243,8 @@ pub fn exchange(
     let head = String::from_utf8(answer).unwrap().to_lowercase();
     let length = head.split_once("content-length: ").map(|(_, rest)| rest);
     let length = length.and_then(|rest| rest.lines().next()?.parse().ok());
-    if length != Some(content.len()) {
+    // An answer without content has no length.
+    if length.unwrap_or(0) != content.len() {
         return Err(cut());
     }
     let status = head.split(' ').nth(1).unwrap().parse().unwrap();

@@ -267,11 +267,23 @@ pub(crate) async fn remove(
     kind: &'static str,
     object: i64,
 ) -> Result<(), Error> {
+    remove_all(connection, kind, &[object]).await
+}
+
+/// The same for several objects of one kind.
+pub(crate) async fn remove_all(
+    connection: &mut Connection,
+    kind: &'static str,
+    objects: &[i64],
+) -> Result<(), Error> {
     for table in [USERS, GROUPS] {
+        let these = connection
+            .system()
+            .id_in_set(Expr::col(Alias::new("object_id")), objects);
         let delete = Query::delete()
             .from_table(Alias::new(table.name))
             .and_where(Expr::col(Alias::new("object_kind")).eq(kind))
-            .and_where(Expr::col(Alias::new("object_id")).eq(object))
+            .and_where(these)
             .take();
         connection.execute(&delete).await?;
     }

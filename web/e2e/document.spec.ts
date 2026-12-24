@@ -169,7 +169,22 @@ test.describe('a document', () => {
     await expect(serial).toHaveAccessibleDescription(/has this number already/);
     await expect(page.getByRole('alert')).toContainText(/at the field: \W*Archive serial number/);
     await expect(serial).toHaveValue(taken);
-    await serial.fill(String(900000 + id));
+
+    // The next number of the server helps, but another test can take it at the same moment.
+    const control = page.getByRole('button', { name: 'Fill in the next free number' });
+    await page.route('**/api/documents/next_asn/', (route) => route.abort());
+    await control.click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await expect(serial).toHaveValue(taken);
+    await page.unroute('**/api/documents/next_asn/');
+    await page.route('**/api/documents/next_asn/', async (route) => {
+      expect(await (await route.fetch()).json()).toBeGreaterThan(Number(taken));
+      await route.fulfill({ json: 900_000 + id });
+    });
+    const changes = sentChanges(page);
+    await control.click();
+    await expect(serial).toHaveValue(String(900_000 + id));
+    expect(changes).toEqual([]);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     await expect(serial).not.toHaveAccessibleDescription(/has this number already/);

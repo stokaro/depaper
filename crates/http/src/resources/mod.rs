@@ -12,6 +12,7 @@ mod storage_paths;
 mod tags;
 mod tasks;
 mod token;
+mod trash;
 mod ui_settings;
 mod upload;
 mod users;
@@ -33,6 +34,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .chain(configuration::endpoints())
         .fold(Api::new(state), Api::endpoint)
         .endpoint(token::endpoint())
+        .endpoint(trash::endpoint())
         .endpoint(ui_settings::endpoint())
         .endpoint(upload::endpoint())
         .resource::<Correspondent>()

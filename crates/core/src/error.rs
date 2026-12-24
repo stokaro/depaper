@@ -62,6 +62,10 @@ pub enum Error {
     )]
     MediaMissing { path: PathBuf },
 
+    /// Nobody knows which files an old installation still needs.
+    #[error("cannot ask the old database for its files: {0}")]
+    OldFilesUnknown(String),
+
     /// The programs that read documents do not work.
     #[error("cannot examine the file: {0}")]
     Processing(#[source] depaper_processing::Error),

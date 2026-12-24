@@ -328,13 +328,13 @@ pub(super) async fn hold(
     // for each other. The database stops one of them, and it runs again.
     loop {
         let mut needed: BTreeSet<_> = new_fields.iter().copied().collect();
-        needed.extend(ids_of(connection, (VALUES, "field_id"), documents).await?);
+        needed.extend(ids_of(connection, FIELDS_OF, documents).await?);
         let needed: Vec<_> = needed.difference(&known).copied().collect();
         fields.extend(hold_fields(connection, &needed).await?);
         known.extend(needed);
 
         let mut needed: BTreeSet<_> = documents.iter().copied().collect();
-        needed.extend(ids_of(connection, (LINKS, "linked_document_id"), documents).await?);
+        needed.extend(ids_of(connection, LINKED_BY, documents).await?);
         needed.extend(linked.by(&fields));
         let needed: Vec<_> = needed.difference(&held).copied().collect();
         if needed.is_empty() {
@@ -345,13 +345,76 @@ pub(super) async fn hold(
     }
 }
 
+/// Like [`hold`], for documents that go for good. It also locks the documents
+/// that link to them: an old installation can have a link with one end only. The
+/// result has all fields with such a link.
+pub(crate) async fn hold_all_ends(
+    connection: &mut Connection,
+    documents: &[i64],
+) -> Result<BTreeMap<i64, Definition>, Error> {
+    let mut fields = BTreeMap::new();
+    let (mut known, mut held) = (BTreeSet::new(), BTreeSet::new());
+    loop {
+        let mut needed: BTreeSet<_> = ids_of(connection, FIELDS_OF, documents).await?;
+        needed.extend(ids_of(connection, FIELDS_LINKING_TO, documents).await?);
+        let needed: Vec<_> = needed.difference(&known).copied().collect();
+        fields.extend(hold_fields(connection, &needed).await?);
+        known.extend(needed);
+
+        let mut needed: BTreeSet<_> = documents.iter().copied().collect();
+        needed.extend(ids_of(connection, LINKED_BY, documents).await?);
+        needed.extend(ids_of(connection, LINKING_TO, documents).await?);
+        let needed: Vec<_> = needed.difference(&held).copied().collect();
+        if needed.is_empty() {
+            return Ok(fields);
+        }
+        lock_these(connection, &needed).await?;
+        held.extend(needed);
+    }
+}
+
+/// The other documents lose their links to these ones, which go for good.
+/// Everybody can see that they changed. The caller has locked all of them, see
+/// [`hold_all_ends`].
+pub(crate) async fn remove_links_to(
+    change: &mut Change<'_>,
+    documents: &[i64],
+    fields: &BTreeMap<i64, Definition>,
+) -> Result<(), Error> {
+    let system = change.connection.system();
+    let column = |name| Expr::col(Alias::new(name));
+    let links = Query::select()
+        .columns(["document_id", "field_id", "linked_document_id"].map(Alias::new))
+        .from(Alias::new(LINKS))
+        .and_where(system.id_in_set(column("linked_document_id"), documents))
+        .and_where(system.id_in_set(column("document_id"), documents).not())
+        .take();
+    let links: Vec<(i64, i64, i64)> = change.connection.fetch_all(&links).await?;
+    let mut ends = OtherEnds::default();
+    for (document, field, linked) in links {
+        let is_gone = remove_other_end(change.connection, field, document, linked).await?;
+        if let (true, Some(field)) = (is_gone, fields.get(&field)) {
+            ends.add(document, field, UPDATE);
+        }
+    }
+    ends.finish(change).await
+}
+
+/// The table, the wanted column and the column with the documents, for
+/// [`ids_of`].
+type Ids = [&'static str; 3];
+const FIELDS_OF: Ids = [VALUES, "field_id", "document_id"];
+const FIELDS_LINKING_TO: Ids = [LINKS, "field_id", "linked_document_id"];
+const LINKED_BY: Ids = [LINKS, "linked_document_id", "document_id"];
+const LINKING_TO: Ids = [LINKS, "document_id", "linked_document_id"];
+
 /// The IDs in a column of the rows that belong to these documents.
 async fn ids_of(
     connection: &mut Connection,
-    (table, column): (&'static str, &'static str),
+    [table, column, of]: Ids,
     documents: &[i64],
-) -> Result<Vec<i64>, Error> {
-    let of_documents = Expr::col(Alias::new("document_id"));
+) -> Result<BTreeSet<i64>, Error> {
+    let of_documents = Expr::col(Alias::new(of));
     let ids = Query::select()
         .distinct()
         .column(Alias::new(column))

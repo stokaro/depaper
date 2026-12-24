@@ -109,7 +109,7 @@
     - {request: "PATCH /api/documents/{document.moved}/", json: {storage_path: null}, only: [title, storage_path]}
     - files: media/documents/originals
     - DELETE /api/documents/{document.moved}/
-    - {request: POST /api/trash/, json: {documents: ["{document.moved}"], action: empty}, clean_up: true}
+    - {request: POST /api/trash/, json: {documents: ["{document.moved}"], action: empty}}
     - DELETE /api/storage_paths/{storage_path.moves}/
 - case: deleted document
   version: 10

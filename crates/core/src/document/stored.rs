@@ -4,7 +4,9 @@
 use std::fs::Metadata;
 
 use depaper_database::FromRow;
-use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Query};
+use depaper_database::sea_query::{
+    Alias, Condition, Expr, ExprTrait, OnConflict, Query, SelectStatement,
+};
 use depaper_storage::{
     Error as StorageError, Folder, Identity, LoadedFile, MediaStore, default_name, extension,
     thumbnail_name,
@@ -16,7 +18,7 @@ use super::parts::FILES;
 use crate::access::column;
 use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Right};
 
-const IDENTITIES: &str = "depaper_file_identities";
+pub(crate) const IDENTITIES: &str = "depaper_file_identities";
 
 /// In bytes, because file systems count them.
 const LONGEST_FILE_NAME: usize = 255;
@@ -99,8 +101,8 @@ impl StoredVersion {
     }
 
     fn location(&self, folder: Folder, name: String) -> Location {
-        let mut lost = self.lost_files.iter().flat_map(|names| names.split(','));
-        match lost.any(|part| part == part_in(folder)) {
+        let lost = self.lost_files.as_deref().unwrap_or_default();
+        match is_lost(lost, folder) {
             true => Location::Lost,
             false => Location::At(folder, name),
         }
@@ -187,6 +189,11 @@ fn part_in(folder: Folder) -> &'static str {
     }
 }
 
+/// Whether the notes about lost files name the one in this folder.
+pub(crate) fn is_lost(lost_files: &str, folder: Folder) -> bool {
+    lost_files.split(',').any(|part| part == part_in(folder))
+}
+
 /// The date, the correspondent and the title, without the characters that a
 /// file system does not allow.
 pub(super) fn file_name(
@@ -230,6 +237,20 @@ fn hidden_names(reader: &Actor) -> Condition {
         related.any(related.id().is_not_null().and(is_hidden))
     });
     hidden.into_iter().fold(Condition::any(), Condition::add)
+}
+
+/// Finds a row if this installation has taken an old database over, or began
+/// beside one. The start writes the second column as soon as it sees one.
+pub(crate) fn old_data() -> SelectStatement {
+    Query::select()
+        .expr(Expr::val(1))
+        .from(Alias::new("depaper_installation"))
+        .cond_where(
+            Condition::any()
+                .add(Expr::col(Alias::new("takeover")).is_in(["finished", "declined"]))
+                .add(Expr::col(Alias::new("old_installation_seen")).is_not_null()),
+        )
+        .take()
 }
 
 impl Archive {
@@ -335,17 +356,7 @@ impl Archive {
             )
             .take();
         let has_hidden_name = Expr::case(hidden_names(actor), true).finally(false);
-        // The start writes the second column as soon as it sees an old database.
-        let old_data = Query::select()
-            .expr(Expr::val(1))
-            .from(Alias::new("depaper_installation"))
-            .cond_where(
-                Condition::any()
-                    .add(Expr::col(Alias::new("takeover")).is_in(["finished", "declined"]))
-                    .add(Expr::col(Alias::new("old_installation_seen")).is_not_null()),
-            )
-            .take();
-        let has_notes = Expr::case(Expr::exists(old_data), true).finally(false);
+        let has_notes = Expr::case(Expr::exists(old_data()), true).finally(false);
         found
             .expr_as(has_notes, Alias::new("has_notes"))
             .expr_as(correspondent, Alias::new("correspondent_name"))

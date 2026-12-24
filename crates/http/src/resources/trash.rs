@@ -1,0 +1,127 @@
+//! The trash. `docs/trash.md` explains who sees what in it, and what happens
+//! when a document goes for good.
+
+use axum::Json;
+use depaper_core::{Action, Document, Kind, Right, TrashOrder, TrashSelection};
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::api::{
+    Body, Call, Endpoint, Failure, Fields, Input, PageOf, Parameter, Permission, Resource, Target,
+    Version, common_parameters, page, page_size,
+};
+
+#[derive(Clone, Copy)]
+enum TrashAction {
+    Restore,
+    Empty,
+}
+
+struct TrashInput {
+    action: TrashAction,
+    /// Nothing means everything that the user sees in the trash.
+    documents: Option<Vec<i64>>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "TrashResult")]
+struct TrashResultJson {
+    /// `OK`
+    result: &'static str,
+    /// The IDs that were restored, or that are gone now
+    doc_ids: Vec<i64>,
+}
+
+pub(super) fn endpoint() -> Endpoint<Call> {
+    let right = |action| Right::To(action, Kind::Document);
+    let permission = Permission::GetOr(right(Action::View), right(Action::Delete));
+    let mut parameters = vec![
+        Parameter::text("page", "A number from 1, or `last`"),
+        Parameter::number("page_size", "Entries on one page, 25 without it"),
+        Parameter::text(
+            "ordering",
+            "One or more of deleted_at, with commas. A minus in front reverses the order. Without \
+             it, the newest document comes first.",
+        ),
+    ];
+    parameters.extend(common_parameters::<Document>(Target::List));
+    Endpoint::new("trash/", permission)
+        .get("list", list)
+        .parameters(parameters)
+        .post("create", act)
+}
+
+async fn list(call: Call) -> Result<Json<PageOf<Document>>, Failure> {
+    let query = &call.request.query;
+    let mut orders = query.get("ordering").unwrap_or_default().split(',');
+    let order = orders.find_map(|name| match name.trim() {
+        "deleted_at" => Some(TrashOrder::FirstDeleted),
+        "-deleted_at" => Some(TrashOrder::LastDeleted),
+        _ => None,
+    });
+    let selection = TrashSelection {
+        order: order.unwrap_or_default(),
+        page: page(query)?,
+        page_size: page_size(query),
+        with_all_ids: call.request.version < Version::V10,
+        with_grants: query.is_on("full_perms"),
+        details: Document::details(query, Target::List)?,
+    };
+    let entries = call.request.state.trash.list(&call.actor, selection);
+    let mut entries = entries.await?;
+    // As in v3.6.3. Both come back with the document.
+    for entry in &mut entries.objects {
+        entry.object.notes.clear();
+        entry.object.custom_fields.clear();
+    }
+    PageOf::new(entries, &call).map(Json)
+}
+
+async fn act(call: Call, body: Body<TrashInput>) -> Result<Json<TrashResultJson>, Failure> {
+    let input = body.read(&call.request).await?;
+    let trash = &call.request.state.trash;
+    let documents = input.documents;
+    let doc_ids = match input.action {
+        TrashAction::Restore => {
+            // The body has them, see `TrashInput::read`.
+            let documents = documents.unwrap_or_default();
+            trash.restore(&call.actor, &documents).await?;
+            documents
+        }
+        TrashAction::Empty => trash.empty(&call.actor, documents.as_deref()).await?,
+    };
+    Ok(Json(TrashResultJson {
+        result: "OK",
+        doc_ids,
+    }))
+}
+
+impl Input for TrashInput {
+    fn name() -> String {
+        "Trash".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        let words = [
+            ("restore", TrashAction::Restore),
+            ("empty", TrashAction::Empty),
+        ];
+        let action = fields.field("action").required().word(&words);
+        let documents = fields.field("documents").about(
+            "The IDs of entries in the trash. `restore` needs them. Without them, `empty` removes \
+             everything that you see in the trash.",
+        );
+        let documents = match action {
+            Some(TrashAction::Restore) => documents.required(),
+            _ => documents,
+        };
+        let documents = documents.ids();
+        // `document` in place of `documents` would empty the whole trash.
+        fields.refuse_others();
+        Self {
+            // With another word, nobody uses the input.
+            action: action.unwrap_or(TrashAction::Restore),
+            documents,
+        }
+    }
+}

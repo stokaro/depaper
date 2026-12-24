@@ -438,6 +438,7 @@ custom-field-value =
 link-to-itself = A document cannot have a link to itself.
 custom-fields-form = Send a list of IDs, or an object with a value for each ID.
 documents-not-unique = One of these documents does not exist, or it is there more than once.
+not-in-trash = One of these documents is not in the trash, or it is in the list more than once. A version whose document is in the trash too comes back or goes together with that document.
 # `documents` and `all` are names of fields.
 documents-or-all = Name the `documents`, or set `all` to true.
 excluded-without-all = `excluded_documents` works only together with `all`.

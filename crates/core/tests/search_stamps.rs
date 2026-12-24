@@ -4,6 +4,8 @@
 //! is in one of the lists.
 
 mod common;
+#[path = "common/files.rs"]
+mod files;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -19,6 +21,7 @@ use depaper_core::{
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
+use files::Files;
 use serde_json::json;
 
 /// The tables that `search::entries` reads, and the documents of a row.
@@ -91,6 +94,7 @@ const OTHER_TABLES: &[&str] = &[
     "depaper_tags",
     "depaper_tasks",
     "depaper_unfinished_imports",
+    "depaper_unfinished_removals",
     "depaper_upload_keys",
     "depaper_user_email_addresses",
     "depaper_user_groups",
@@ -141,6 +145,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::list_found",
     "Archive::listen",
     "Archive::new_password_links",
+    "Archive::next_serial_number",
     "Archive::note_check",
     "Archive::open",
     "Archive::own_account",
@@ -182,22 +187,31 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Journal::read",
     "Keeper::step",
     "Listener::next",
+    "Match::is_still_there",
     "Match::step",
+    "Note::save",
     "Note::write",
+    "OldFiles::new",
     "Passwords::check",
     "Passwords::hash",
     "Queue::slot",
     "Received::write",
+    "Trash::count_old",
+    "Trash::finish",
+    "Trash::list",
     "Tree::read",
     "Turns::take",
 ];
 
 /// These work with every type that has `Editable`.
 const FOR_EACH_TYPE: [&str; 3] = ["Archive::create", "Opened::save", "Archive::delete"];
-const FOR_DOCUMENTS: [&str; 3] = [
+const FOR_DOCUMENTS: [&str; 6] = [
     "Opened::change",
     "Archive::change_documents",
     "Archive::move_to_trash",
+    "Trash::restore",
+    "Trash::empty",
+    "Trash::empty_old",
 ];
 
 fn source_files(folder: &Path, files: &mut Vec<PathBuf>) {
@@ -504,6 +518,8 @@ async fn every_change_of_a_document_has_a_stamp() {
         name: Some(name.into()),
         ..Default::default()
     };
+    let files = Files::new();
+    let trash = files.trash(&test.archive);
     // The documents that each function changes.
     let (no_document, first, both) = (&[][..], &[one][..], &[one, other][..]);
     let steps = [
@@ -612,6 +628,30 @@ async fn every_change_of_a_document_has_a_stamp() {
             "Archive::move_to_trash",
             Box::pin(async { test.archive.move_to_trash(&test.system, one).await.unwrap() }),
             first,
+        ),
+        (
+            "Trash::restore",
+            Box::pin(async { trash.restore(&test.system, &[one]).await.unwrap() }),
+            first,
+        ),
+        (
+            "Trash::empty",
+            Box::pin(async {
+                test.archive.move_to_trash(&test.system, one).await.unwrap();
+                trash.empty(&test.system, None).await.unwrap();
+            }),
+            first,
+        ),
+        (
+            "Trash::empty_old",
+            Box::pin(async {
+                test.archive
+                    .move_to_trash(&test.system, other)
+                    .await
+                    .unwrap();
+                trash.empty_old(0).await.unwrap();
+            }),
+            &[other],
         ),
     ];
     let mut names = BTreeSet::new();

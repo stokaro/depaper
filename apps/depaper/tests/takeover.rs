@@ -320,6 +320,7 @@ fn is_known(path: &str) -> bool {
         "storage_paths",
         "tags",
         "tasks",
+        "trash",
         "ui_settings",
         "users",
     ];
@@ -359,6 +360,24 @@ fn compare_configurations(content: &mut Value, expected: &mut Value) {
         let logo = fields["app_logo"].as_str().unwrap();
         let (_, path) = logo.split_once("/logo/").unwrap();
         fields["app_logo"] = path.into();
+    }
+}
+
+/// The takeover leaves out the tags of an added version and the time of its last
+/// change. Both belong to the document (#5).
+fn forget_values_of_versions(path: &str, expected: &mut Value, content: &Value) {
+    if !path.starts_with("/api/trash/") {
+        return;
+    }
+    let entries = expected["results"].as_array_mut().unwrap();
+    for (entry, own) in entries
+        .iter_mut()
+        .zip(content["results"].as_array().unwrap())
+    {
+        if !entry["root_document"].is_null() {
+            entry["tags"] = json!([]);
+            entry["modified"] = own["modified"].clone();
+        }
     }
 }
 
@@ -458,6 +477,7 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
                 if path.starts_with("/api/config/") {
                     compare_configurations(&mut content, &mut expected);
                 }
+                forget_values_of_versions(path, &mut expected, &content);
                 assert_eq!(content, expected, "{request}");
             }
             compared += 1;
@@ -685,6 +705,57 @@ on_both_systems! {
         }
         server.signal("-TERM");
         assert!(server.wait_for_end().success());
+    }
+
+    /// Somebody who goes back to v3.6.3 finds every file, also those of the
+    /// documents that Depaper has removed for good.
+    async fn a_removed_document_keeps_the_files_that_the_old_program_needs(old: Installation) {
+        let (_, admin) = give_credentials(&old, 2).await;
+        let (old_file, new_file) = (old.original("1999/A text.txt"), old.original("New.txt"));
+        let thumbnail = old.places.media_directory.join("documents/thumbnails/0000003.webp");
+        fs::create_dir_all(thumbnail.parent().unwrap()).unwrap();
+        fs::write(&thumbnail, "page of anna").unwrap();
+        let mut server = serve(&old);
+        let address = server.wait_for("listening on ");
+        fs::write(&new_file, "new").unwrap();
+        let send = |method: &str, path: &str, json: &Value| {
+            let headers = [("Authorization", &*admin), ("Content-Type", "application/json")];
+            let line = format!("{method} {path}");
+            exchange(&address, &line, &headers, json.to_string().as_bytes()).unwrap().0
+        };
+        assert_eq!(send("DELETE", "/api/documents/3/", &json!({})), 204);
+        let empty = json!({ "action": "empty", "documents": [3] });
+        assert_eq!(send("POST", "/api/trash/", &empty), 200);
+        server.wait_for("A text.txt\" belongs to a removed document, but the old database still names it");
+        assert!(old_file.exists());
+        assert_eq!(old.rows("id", "depaper_documents WHERE id = 3").await, [""; 0]);
+        let report = || {
+            let output = program(&old, &["old-database", "report"]).output().unwrap();
+            assert!(output.status.success(), "{}", log(&output));
+            String::from_utf8(output.stdout).unwrap()
+        };
+        assert!(thumbnail.exists());
+        let lines = [&old_file, &thumbnail].map(|file| format!("  3: {file:?}\n"));
+        for line in &lines {
+            assert!(report().contains(line), "{}", report());
+        }
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        old.run_old("ALTER TABLE documents_document RENAME TO away").await;
+        let mut server = serve(&old);
+        server.wait_for("listening on ");
+        let start = Instant::now();
+        while old_file.exists() || thumbnail.exists() {
+            assert!(start.elapsed() < Duration::from_secs(30));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(new_file.exists());
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+        for line in &lines {
+            assert!(!report().contains(line), "{}", report());
+        }
     }
 
     /// Somebody downloads the documents there that are missing here, and needs

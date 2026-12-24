@@ -116,9 +116,6 @@ fn check(
     let mut used = Vec::new();
     for (index, (step, outcome)) in case.steps.iter().zip(outcomes).enumerate() {
         used.push(report::Use::new(step, outcome.operation));
-        if outcome.is_cleaned_up {
-            continue;
-        }
         let step = step.title();
         let reference = recorded.map(|answers| answers.get(index));
         match (outcome.answer, reference) {

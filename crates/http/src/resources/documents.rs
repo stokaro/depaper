@@ -55,7 +55,8 @@ pub(crate) struct DocumentJson {
     mime_type: String,
     /// Null for a file without pages
     page_count: Option<i32>,
-    /// Null, because only main documents have an address
+    /// Null, because only main documents have an address. In the trash, a version
+    /// that was deleted alone has the ID of its document here.
     root_document: Option<i64>,
     /// Missing with `permissions`
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -159,7 +160,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 7] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 8] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -175,7 +176,8 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 7] {
     let root = Endpoint::new("documents/{id}/root/", permission).get("retrieve", root);
     let [download, preview, thumbnail] = files::endpoints();
     let counts = selection::endpoint();
-    [list, one, root, download, preview, thumbnail, counts]
+    let next = Endpoint::new("documents/next_asn/", permission).get("next_asn_retrieve", next);
+    [list, one, next, root, download, preview, thumbnail, counts]
 }
 
 async fn update(
@@ -200,6 +202,11 @@ async fn trash(call: Call) -> Result<Deleted, Failure> {
     let archive = &call.request.state.archive;
     archive.move_to_trash(&call.actor, id).await?;
     Ok(Deleted)
+}
+
+async fn next(call: Call) -> Result<Json<i64>, Failure> {
+    let archive = &call.request.state.archive;
+    Ok(Json(archive.next_serial_number(&call.actor).await?))
 }
 
 async fn root(call: Call) -> Result<Json<RootJson>, Failure> {
@@ -266,7 +273,9 @@ impl Resource for Document {
 
     fn json(self, call: &Call) -> Result<DocumentJson, Failure> {
         let has_permissions = call.is_change() || call.request.query.is_on("full_perms");
-        let first = self.first_file();
+        let deleted = self.deleted_version.as_ref();
+        let root_document = deleted.map(|version| version.document_id);
+        let first = deleted.or_else(|| self.first_file());
         let archived = first.is_some_and(|file| file.archive_path.is_some());
         let archived_file_name = archived.then(|| self.file_name("pdf"));
         let created = self.created.to_string();
@@ -289,7 +298,7 @@ impl Resource for Document {
             deleted_at: self.deleted_at.map(|time| call.local_time(time)),
             archive_serial_number: self.archive_serial_number,
             page_count: self.page_count,
-            root_document: None,
+            root_document,
             is_shared_by_requester: (!has_permissions).then_some(self.is_shared_by_reader),
             notes: self
                 .notes
@@ -309,7 +318,7 @@ impl Resource for Document {
             versions: self
                 .versions
                 .into_iter()
-                .map(|version| VersionJson::new(version, id, call))
+                .map(|version| VersionJson::new(version, root_document.unwrap_or(id), call))
                 .collect(),
             search_hit: self.hit.map(search::HitJson::from),
         })

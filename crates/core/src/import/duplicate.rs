@@ -3,6 +3,7 @@ use depaper_database::{Connection, FromRow};
 use depaper_storage::{Folder, MediaStore, default_name, extension};
 
 use crate::access::column;
+use crate::label::lock_these;
 use crate::{Access, Action, Actor, Error, ImportStep, Kind, Right};
 
 const FILES: &str = "depaper_document_files";
@@ -81,6 +82,19 @@ pub(super) async fn find(connection: &mut Connection, checksum: &str) -> Result<
 }
 
 impl Match {
+    /// Whether nobody has removed the version for good. Nobody can do it then
+    /// until the end of the transaction.
+    pub async fn is_still_there(&self, connection: &mut Connection) -> Result<bool, Error> {
+        lock_these(connection, &[self.id]).await?;
+        let version = Query::select()
+            .expr(column(FILES, "id"))
+            .from(Alias::new(FILES))
+            .and_where(column(FILES, "id").eq(self.file_id))
+            .take();
+        let version: Option<(i64,)> = connection.fetch_optional(&version).await?;
+        Ok(version.is_some())
+    }
+
     /// Where the file with the content should be.
     fn place(&self) -> Option<(Folder, String)> {
         if !self.is_original {

@@ -174,8 +174,8 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_SCRATCH_DIR"),
     not_needed("PAPERLESS_STATICDIR"),
     planned("PAPERLESS_MODEL_FILE", 104),
-    planned("PAPERLESS_EMPTY_TRASH_DIR", 141),
-    planned("PAPERLESS_TRASH_DIR", 141),
+    used("PAPERLESS_EMPTY_TRASH_DIR"),
+    used("PAPERLESS_TRASH_DIR"),
     planned("PAPERLESS_FILENAME_FORMAT", 138),
     planned("PAPERLESS_FILENAME_FORMAT_REMOVE_NONE", 139).checked::<bool>(),
     not_needed("PAPERLESS_NLTK_DIR"),
@@ -243,7 +243,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_TRAIN_TASK_CRON", 104).checked::<Schedule>(),
     planned("PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON", 206).checked::<Schedule>(),
     planned("PAPERLESS_SANITY_TASK_CRON", 146).checked::<Schedule>(),
-    planned("PAPERLESS_EMPTY_TRASH_TASK_CRON", 86).checked::<Schedule>(),
+    used("PAPERLESS_EMPTY_TRASH_TASK_CRON"),
     planned("PAPERLESS_SHARE_LINK_BUNDLE_CLEANUP_CRON", 188).checked::<Schedule>(),
     planned("PAPERLESS_LLM_INDEX_TASK_CRON", 211).checked::<Schedule>(),
     // The search index of Depaper needs no regular care.
@@ -321,7 +321,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_SEARCH_LANGUAGE"),
     used("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD"),
     // Trash and history
-    planned("PAPERLESS_EMPTY_TRASH_DELAY", 86).checked::<i64>(),
+    used("PAPERLESS_EMPTY_TRASH_DELAY"),
     used("PAPERLESS_AUDIT_LOG_ENABLED"),
     // Mail
     used("PAPERLESS_EMAIL_HOST"),

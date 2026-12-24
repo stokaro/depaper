@@ -100,11 +100,6 @@ pub struct Step {
     pub until: Option<BTreeMap<String, Vec<Value>>>,
     /// Compares the words of messages too.
     pub exact_text: bool,
-    /// Only removes what the case made, so it is not compared as long as
-    /// Depaper does not have the endpoint. It changes no answer of the
-    /// reference, so the checksum of the case does not have it.
-    #[serde(skip_serializing)]
-    pub clean_up: bool,
 }
 
 /// The requests that change nothing.

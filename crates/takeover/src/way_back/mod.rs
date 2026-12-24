@@ -13,6 +13,7 @@ mod disk;
 mod first;
 mod hints;
 mod notes;
+mod removed;
 mod report;
 mod versions;
 mod write;
@@ -33,6 +34,7 @@ use report::Loss;
 use versions::{FILES, Stored, Version};
 
 pub use first::note_files;
+pub use removed::named_files;
 pub use report::report;
 
 const INSTALLATION: &str = "depaper_installation";

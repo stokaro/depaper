@@ -24,6 +24,7 @@ use check::{OldDatabase, place, wait_until_stopped, wait_until_unused};
 pub use error::Error;
 use error::{IGNORE, TAKE_OVER};
 use portion::Writer;
+pub use way_back::named_files;
 
 /// Where an installation has its data. The old and the new one use the same
 /// places.

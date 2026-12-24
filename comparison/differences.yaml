@@ -1032,6 +1032,27 @@
   depaper: {detail: <text>}
   issue: 251
   reason: The second document does not exist, so it cannot be deleted.
+- case: documents-upload/sent again with the same key
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 251
+  reason: The second document does not exist, so nobody can remove it from the trash.
+- case: documents-upload/sent again with the same key
+  field: body.doc_ids
+  reference: ["{document.second}"]
+  issue: 251
+  reason: The second document does not exist, so nobody can remove it from the trash.
+- case: documents-upload/sent again with the same key
+  field: body.result
+  reference: OK
+  issue: 251
+  reason: The second document does not exist, so nobody can remove it from the trash.
+- case: documents-upload/sent again with the same key
+  field: body.documents
+  depaper: [<text>]
+  issue: 251
+  reason: The second document does not exist, so nobody can remove it from the trash.
 - case: 'documents-upload/values that are refused: POST /api/documents/post_document/ {"document":"@empty","file_size":"4711"}'
   field: body.document
   reference: [<text>]
@@ -1280,3 +1301,63 @@
   depaper: application/json
   issue: 25
   reason: An error of the API is always JSON.
+- case: "trash/requests that are refused: *as editor"
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "trash/requests that are refused: *as editor"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "trash/a field with a wrong name: *"
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 86
+  reason: Without a list of documents, everything in the trash goes for good. So Depaper refuses a field that it does not know. The reference ignores a wrong name such as document, and empties the trash.
+- case: "trash/a field with a wrong name: *"
+  field: body.doc_ids
+  reference: []
+  issue: 86
+  reason: Without a list of documents, everything in the trash goes for good. So Depaper refuses a field that it does not know. The reference ignores a wrong name such as document, and empties the trash.
+- case: "trash/a field with a wrong name: *"
+  field: body.result
+  reference: OK
+  issue: 86
+  reason: Without a list of documents, everything in the trash goes for good. So Depaper refuses a field that it does not know. The reference ignores a wrong name such as document, and empties the trash.
+- case: "trash/a field with a wrong name: POST /api/trash/ {\"action\":\"empty\",\"document\"*"
+  field: body.document
+  depaper: <text>
+  issue: 86
+  reason: Without a list of documents, everything in the trash goes for good. So Depaper refuses a field that it does not know. The reference ignores a wrong name such as document, and empties the trash.
+- case: "trash/a field with a wrong name: POST /api/trash/ {\"action\":\"empty\",\"documents[]\"*"
+  field: body.*
+  depaper: <text>
+  issue: 86
+  reason: Without a list of documents, everything in the trash goes for good. So Depaper refuses a field that it does not know. The reference ignores a wrong name such as document, and empties the trash.
+- case: trash/values of a document in the trash
+  field: body
+  reference: 103
+  depaper: 4101
+  issue: 84
+  reason: The suggestion for the next archive serial number also counts the trash. A document there keeps its number, so the reference can suggest a number that it refuses then.
+- case: trash/link to a removed document
+  field: body.custom_fields[0].value[0]
+  reference: "{document.end}"
+  depaper: "{document.contract}"
+  issue: 86
+  reason: When a document is removed for good, the links to it in other documents go too. The reference keeps them, and they lead to nothing.
+- case: trash/link to a removed document
+  field: body.custom_fields[0].value[1]
+  reference: "{document.contract}"
+  issue: 86
+  reason: When a document is removed for good, the links to it in other documents go too. The reference keeps them, and they lead to nothing.
+- case: trash/link to a removed document
+  field: body.custom_fields[3].value[0]
+  reference: "{document.begin}"
+  issue: 86
+  reason: When a document is removed for good, the links to it in other documents go too. The reference keeps them, and they lead to nothing.

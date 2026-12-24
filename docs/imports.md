@@ -53,6 +53,8 @@ Depaper compares the SHA-256 checksum with the originals and archive files of al
 - By default, the file becomes a second document. Both list each other in `duplicate_documents`, and the log has a warning.
 - With `PAPERLESS_CONSUMER_DELETE_DUPLICATES=true`, the import fails, the file is deleted, and the task names the document that has the file already. This is also right for uploads at the same moment: one of them becomes the document. The task does not show the number and the title of a document that its reader cannot see.
 
+**With this setting, the only copy can be in the [trash](trash.md).** Then the new file is deleted, and the old one goes too when somebody empties the trash or after 30 days. A reader who may see the document finds a sentence about it in the task, and `duplicate_in_trash` is `true`. Restore the document, or empty the trash and send the file again. If the document goes for good while the import runs, the file becomes a new document, and nothing is lost.
+
 ### Send a file again
 
 A client that loses the connection during an upload does not know whether the server has the file. It can send the file again without a second document, when it gave the file a key the first time:

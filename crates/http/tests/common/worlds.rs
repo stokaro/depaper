@@ -35,8 +35,8 @@ pub const REFERRED: i64 = 601;
 const OF_CLERKS: i64 = 511;
 
 /// Tables without objects that somebody can hide. The accounts come from the
-/// server itself, and the notes of unfinished imports are only for the server.
-const SKIPPED: [&str; 18] = [
+/// server itself, and the notes about unfinished work are only for the server.
+const SKIPPED: [&str; 19] = [
     "depaper_api_tokens",
     "depaper_configuration",
     "depaper_group_permissions",
@@ -48,6 +48,7 @@ const SKIPPED: [&str; 18] = [
     "depaper_sessions",
     "depaper_social_accounts",
     "depaper_unfinished_imports",
+    "depaper_unfinished_removals",
     "depaper_user_email_addresses",
     "depaper_user_groups",
     "depaper_user_permissions",

@@ -19,7 +19,9 @@ Never run paperless-ngx and Depaper at the same time on the same data. Each star
 
 `docker ps` on each computer that can reach the data shows it for sure.
 
-Do not change files in the media folder by hand after the takeover. Depaper cannot tell your new file from one of another program, and does not show it. Upload it as a new document. You can move or copy the whole folder.
+**A document that you remove for good keeps its files.** The old tables still name them, and paperless-ngx would miss them after a way back. So the document is gone from Depaper, but its files stay in the media folder until the old data is gone. The same happens to documents that have been in the trash for 30 days. `depaper old-database report` lists these files. After you have removed the old tables or the old database file, the next start of Depaper deletes them. If a document must be gone at once, delete the files in this list by hand, and remember that the old database and your backups have its text too. [The trash](trash.md#beside-an-old-installation) has the details.
+
+Do not change other files in the media folder by hand after the takeover. Depaper cannot tell your new file from one of another program, and does not show it. Upload it as a new document. You can move or copy the whole folder.
 
 ## Versions
 

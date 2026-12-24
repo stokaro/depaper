@@ -26,8 +26,9 @@ pub(crate) struct Values {
     repeated: Option<BTreeMap<String, Vec<Value>>>,
     /// The field with the file. The file itself is on the disk.
     file: Option<&'static str>,
-    /// The files that a form had with it, by the names of their fields.
-    small_files: BTreeMap<String, SmallFile>,
+    /// The files that a form had with it, by the names of their fields. It is
+    /// nothing if nobody has chosen a file.
+    small_files: BTreeMap<String, Option<SmallFile>>,
 }
 
 /// A file in the memory, for a field that takes only small ones.
@@ -130,7 +131,12 @@ impl Values {
     }
 
     pub fn take_small_file(&mut self, name: &str) -> Option<SmallFile> {
-        self.small_files.remove(name)
+        self.small_files.remove(name).flatten()
+    }
+
+    /// The fields that came as a file, also without a chosen one.
+    pub fn small_file_names(&self) -> impl Iterator<Item = &String> {
+        self.small_files.keys()
     }
 
     pub fn is_form(&self) -> bool {
@@ -163,7 +169,7 @@ impl From<Map<String, Value>> for Values {
     }
 }
 
-type Parts = (Vec<(String, String)>, BTreeMap<String, SmallFile>);
+type Parts = (Vec<(String, String)>, BTreeMap<String, Option<SmallFile>>);
 
 /// The parts that are texts, and the ones that are files.
 async fn parts(content_type: &str, bytes: Bytes) -> Result<Parts, multer::Error> {
@@ -172,16 +178,17 @@ async fn parts(content_type: &str, bytes: Bytes) -> Result<Parts, multer::Error>
     let mut parts = multer::Multipart::new(content, boundary);
     let (mut pairs, mut files) = (Vec::new(), BTreeMap::new());
     while let Some(part) = parts.next_field().await? {
-        let Some(field) = part.name().map(str::to_owned) else {
-            continue;
-        };
+        // Without a name, it is a field that nobody knows.
+        let field = part.name().unwrap_or_default().to_owned();
         match part.file_name().map(str::to_owned) {
             None => pairs.push((field, part.text().await?)),
             Some(name) => {
                 let content = part.bytes().await?;
                 // A browser sends this if nobody has chosen a file.
-                if !(name.is_empty() && content.is_empty()) {
-                    files.insert(field, SmallFile { name, content });
+                if name.is_empty() && content.is_empty() {
+                    files.entry(field).or_default();
+                } else {
+                    files.insert(field, Some(SmallFile { name, content }));
                 }
             }
         }

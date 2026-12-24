@@ -9,11 +9,13 @@ mod program;
 use std::fs;
 use std::io::Write;
 use std::net::TcpStream;
+use std::path::Path;
 use std::process::Command;
 
 use common::{TestDatabase, ptah_program, random_password, reveals};
 use depaper_database::sea_query::{Expr, ExprTrait, Query};
 use depaper_database::{Database, DatabaseSettings, Password, ServerSettings, SetupLock, System};
+use depaper_storage::{Folder, MediaStore};
 use program::{Server, basic, exchange, failure, get, get_with, post, program, send_headers};
 use serde_json::{Value, json};
 
@@ -111,7 +113,11 @@ on_every_system! {
         test.run_sql("UPDATE depaper_job_runs SET due_at = due_at - 2 * 86400000000").await;
         let mut server = Server::run(&mut serve);
         assert_eq!(server.wait_for("removed the sessions that are over "), "count=2");
-        let time = Query::select().column("due_at").from("depaper_job_runs").take();
+        let time = Query::select()
+            .column("due_at")
+            .from("depaper_job_runs")
+            .and_where(Expr::col("job").eq("session_cleanup"))
+            .take();
         let database = Database::connect(&test.settings).await.unwrap();
         let (time,): (i64,) = database.connection().await.unwrap().fetch_one(&time).await.unwrap();
         assert_eq!(time % 86_400_000_000, (21 * 60 + 10) * 60_000_000);
@@ -123,6 +129,94 @@ on_every_system! {
         let server = Server::run(&mut serve);
         server.wait_for("the last run of a regular job lies in the future");
     }
+}
+
+/// Nobody waits a day here. Instead, two documents have been in the trash for two
+/// days, and the job was due while the server was off. One of them has a file of
+/// somebody else at its place.
+#[tokio::test]
+async fn the_schedule_empties_the_trash() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let mut serve = program("serve", &test.settings);
+    let (media, folder) = (
+        test.directory.path().join("media"),
+        test.directory.path().join("removed"),
+    );
+    for folder in [&media, &folder] {
+        fs::create_dir(folder).unwrap();
+    }
+    serve
+        .env("PAPERLESS_MEDIA_ROOT", &media)
+        .env("PAPERLESS_EMPTY_TRASH_DIR", &folder)
+        .env("PAPERLESS_EMPTY_TRASH_DELAY", "0");
+    let mut server = Server::run(&mut serve);
+    server.wait_for("listening on ");
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+
+    let store = MediaStore::open(&media).unwrap();
+    let ages = [(1, "48"), (2, "12"), (3, "NULL"), (4, "48")].map(|(id, hours)| {
+        let name = format!("{id:07}.txt");
+        let path = store.folder(Folder::Originals).join(&name);
+        fs::write(path, format!("text {id}")).unwrap();
+        let checksum = store.checksum(Folder::Originals, &name).unwrap().sha256;
+        format!("({id}, {hours}, '{checksum}')")
+    });
+    let ages = ages.join(", ");
+    let originals = media.join("documents/originals");
+    fs::write(originals.join("0000004.txt"), "of another archive").unwrap();
+    let deleted = "(CAST(strftime('%s', 'now') AS INTEGER) - hours * 3600) * 1000000";
+    test.run_sql(&format!(
+        "PRAGMA foreign_keys = OFF;
+         BEGIN;
+         WITH ages (n, hours, checksum) AS (VALUES {ages})
+         INSERT INTO depaper_documents (id, title, title_fold, title_sort, created, added_at, \
+         modified_at, current_file_id, last_version_number, deleted_at) \
+         SELECT n, 'Letter', 'letter', 'letter', '2024-03-31', 5, 5, n, 0, {deleted} FROM ages;
+         WITH ages (n, hours, checksum) AS (VALUES {ages})
+         INSERT INTO depaper_document_files (id, document_id, version_number, added_at, \
+         mime_type, checksum) SELECT n, n, 0, 5, 'text/plain', checksum FROM ages;
+         UPDATE depaper_installation SET last_document_id = 4;
+         UPDATE depaper_job_runs SET due_at = due_at - 2 * 86400000000;
+         COMMIT;"
+    ))
+    .await;
+    let mut server = Server::run(&mut serve);
+    let announced = server.wait_for("the schedule removes ");
+    assert!(
+        announced.contains("PAPERLESS_EMPTY_TRASH_TASK_CRON=disable stops it"),
+        "{announced}"
+    );
+    let (log, _) = server.read_until("removed 2 documents from the trash after 1 day");
+    assert_eq!(log.matches("is not the file of the removed").count(), 1);
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+
+    let names = |folder: &Path| {
+        let files = fs::read_dir(folder).unwrap();
+        let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+        let mut names: Vec<_> = names.collect();
+        names.sort();
+        names
+    };
+    let there = ["0000002.txt", "0000003.txt", "0000004.txt"];
+    assert_eq!(names(&originals), there);
+    assert_eq!(names(&folder), ["0000001.txt"]);
+    let database = Database::connect(&test.settings).await.unwrap();
+    let task = Query::select()
+        .columns(["kind", "trigger_source", "status", "result"])
+        .from("depaper_tasks")
+        .take();
+    let mut connection = database.connection().await.unwrap();
+    let tasks: Vec<(String, String, String, String)> = connection.fetch_all(&task).await.unwrap();
+    let [(kind, source, status, result)] = &tasks[..] else {
+        panic!("{tasks:?}");
+    };
+    assert_eq!(
+        [kind, source, status],
+        ["empty_trash", "scheduled", "success"]
+    );
+    assert_eq!(result, r#"{"deleted_count":2}"#);
 }
 
 #[tokio::test]

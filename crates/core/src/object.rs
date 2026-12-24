@@ -23,7 +23,7 @@ use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right, workfl
 const MANY_FILTERS: usize = 10;
 
 /// A page with more documents is slow.
-const LARGE_PAGE: u64 = 1000;
+pub(crate) const LARGE_PAGE: u64 = 1000;
 
 /// How often a change runs again after a conflict with another one.
 const REPETITIONS: usize = 5;

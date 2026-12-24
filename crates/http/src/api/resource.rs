@@ -121,17 +121,11 @@ pub(crate) async fn page_of<T: Resource>(call: &Call) -> Result<PageOf<T>, Failu
 /// What the client asks for with the parameters of a list.
 pub(crate) fn list_selection<T: Resource>(call: &Call) -> Result<Selection<T>, Failure> {
     let query = &call.request.query;
-    let page_size = query
-        .get("page_size")
-        .and_then(|size| size.trim().parse().ok());
     Ok(Selection {
         filters: Filters::read(&call.request, T::filters)?,
         order: order(query),
         page: page(query)?,
-        page_size: match page_size {
-            None | Some(0) => PAGE_SIZE,
-            Some(size) => Ord::min(size, LARGEST_PAGE),
-        },
+        page_size: page_size(query),
         with_all_ids: call.request.version < Version::V10,
         with_grants: query.is_on("full_perms"),
         details: T::details(query, Target::List)?,
@@ -216,7 +210,15 @@ async fn may_change<T: Resource>(call: Call) -> Result<bool, Failure> {
     }
 }
 
-fn page(query: &Query) -> Result<Page, Failure> {
+pub(crate) fn page_size(query: &Query) -> u64 {
+    let size = query.get("page_size");
+    match size.and_then(|size| size.trim().parse().ok()) {
+        None | Some(0) => PAGE_SIZE,
+        Some(size) => Ord::min(size, LARGEST_PAGE),
+    }
+}
+
+pub(crate) fn page(query: &Query) -> Result<Page, Failure> {
     match query.get("page").map(str::trim) {
         None | Some("") => Ok(Page::Number(1)),
         Some("last") => Ok(Page::Last),

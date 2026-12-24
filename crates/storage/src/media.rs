@@ -15,7 +15,7 @@ pub struct LoadedFile {
 
 /// The folders of the media folder. Each has its own names, and a name never
 /// leads out of its folder.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Folder {
     Originals,
     ArchiveFiles,
@@ -24,7 +24,8 @@ pub enum Folder {
     /// After a way back, it gives numbers of Depaper to other documents. So the
     /// two programs never write into one folder.
     Thumbnails,
-    /// The thumbnails of paperless-ngx. Depaper only reads them.
+    /// The thumbnails of paperless-ngx. Depaper only reads them, and deletes the
+    /// one of a document that goes for good.
     OldThumbnails,
     ShareLinkBundles,
     Logo,
@@ -94,6 +95,21 @@ impl MediaStore {
 
     pub fn folder(&self, folder: Folder) -> PathBuf {
         self.root.join(folder.path())
+    }
+
+    /// Whether anything is in the folders of the documents. The place of a
+    /// volume that is not mounted has nothing.
+    pub fn has_documents(&self) -> bool {
+        let folders = [
+            Folder::Originals,
+            Folder::ArchiveFiles,
+            Folder::Thumbnails,
+            Folder::OldThumbnails,
+        ];
+        folders.into_iter().any(|folder| {
+            let entries = fs::read_dir(self.folder(folder));
+            entries.is_ok_and(|mut entries| entries.next().is_some())
+        })
     }
 
     /// Opens a file for reading by its name in the database.

@@ -895,7 +895,7 @@
     ]
   },
   "documents-upload/sent again with the same key": {
-    "checksum": "09c46e0392caab5b",
+    "checksum": "8f3d253182a7770c",
     "results": [
       {
         "for": [
@@ -1023,7 +1023,21 @@
             },
             "body": {
               "doc_ids": [
-                "{document.first}",
+                "{document.first}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
                 "{document.second}"
               ],
               "result": "OK"

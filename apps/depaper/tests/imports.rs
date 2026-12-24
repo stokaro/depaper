@@ -16,11 +16,12 @@ use std::time::Duration;
 
 use common::{TestDatabase, named, owned_by};
 use depaper_core::{
-    Actor, Correspondent, Date, Error, ImportValues, Month, SharingInput, Tag, TagInput, User,
-    UserInput,
+    Actor, Correspondent, Date, Error, ImportValues, Month, SharingInput, Tag, TagInput, Trash,
+    User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
+use depaper_storage::{Folder, MediaStore};
 use importer::{Importer, upload};
 use serde_json::{Value, json};
 
@@ -374,6 +375,47 @@ on_every_system! {
         assert_eq!(importer.files("data"), [""; 0]);
         assert_eq!(importer.document_ids().await.len(), 2);
         assert_eq!(importer.files("media").len(), 4);
+
+        for document in [first, second] {
+            importer.test.archive.move_to_trash(&Actor::system(), document).await.unwrap();
+        }
+        let path = importer.file("e.txt", b"text");
+        let fifth = importer.end_of(&working.consume(&path).await).await;
+        assert_eq!(fifth.result["duplicate_of"], second);
+        assert_eq!(fifth.result["duplicate_in_trash"], true);
+        assert!(!path.exists());
+        working.stop().await;
+    }
+
+    /// Somebody downloads the archive file of a document, and uploads it again.
+    async fn the_archive_file_of_a_document_is_a_duplicate(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.deletes_duplicates = true;
+        let working = importer.start().await;
+        let import = async |name: &str, content: &str| {
+            let path = importer.file(name, content.as_bytes());
+            importer.end_of(&working.consume(&path).await).await
+        };
+        let document = import("a.txt", "text").await.result["document_id"].as_i64().unwrap();
+        // No engine makes the archive file here.
+        let name = format!("{document:07}.pdf");
+        fs::write(importer.path("media/documents/archive").join(&name), "readable").unwrap();
+        let media = MediaStore::open(&importer.path("media")).unwrap();
+        let checksum = media.checksum(Folder::ArchiveFiles, &name).unwrap().sha256;
+        let update = Query::update()
+            .table(Alias::new("depaper_document_files"))
+            .value(Alias::new("archive_path"), name)
+            .value(Alias::new("archive_checksum"), checksum)
+            .and_where(Expr::col(Alias::new("id")).eq(document))
+            .take();
+        importer.test.database.connection().await.unwrap().execute(&update).await.unwrap();
+
+        let refused = import("download.txt", "readable").await;
+        assert_eq!(refused.status, "failure");
+        assert_eq!(refused.result["duplicate_of"], document);
+        // One other byte, and it is another file.
+        assert_eq!(import("other.txt", "readable.").await.status, "success");
+        assert_eq!(importer.document_ids().await.len(), 2);
         working.stop().await;
     }
 
@@ -406,6 +448,100 @@ on_every_system! {
         // This one is there, so the setting counts again.
         assert_eq!(import("d.txt", "text").await, None);
         assert_eq!(importer.document_ids().await.len(), 4);
+        working.stop().await;
+    }
+
+    /// Somebody empties the trash while the same file arrives again. Then the
+    /// file that arrived is the only copy.
+    async fn a_duplicate_of_a_removed_document_is_kept(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.deletes_duplicates = true;
+        let working = importer.start().await;
+        let system = Actor::system();
+        let archive = importer.test.archive.clone();
+        let media = MediaStore::open(&importer.path("media")).unwrap();
+        let trash = Trash::new(archive.clone(), media, None, None);
+        let import = async |name: &str, content: &str| {
+            let path = importer.file(name, content.as_bytes());
+            importer.end_of(&working.consume(&path).await).await
+        };
+        // Without any original, the media folder would count as missing.
+        import("other.txt", "other").await;
+        let in_trash = async |content: &str| {
+            let id = import("a.txt", content).await.result["document_id"].as_i64().unwrap();
+            archive.move_to_trash(&system, id).await.unwrap();
+            id
+        };
+
+        let finished_at = async |task: &str| {
+            let read = Query::select()
+                .column(Alias::new("finished_at"))
+                .from(Alias::new("depaper_tasks"))
+                .and_where(Expr::col(Alias::new("task_id")).eq(task))
+                .take();
+            let mut connection = importer.test.database.connection().await.unwrap();
+            let (time,): (i64,) = connection.fetch_one(&read).await.unwrap();
+            time
+        };
+        let (mut kept, mut refused) = (0, 0);
+        for round in 0..24_u64 {
+            let content = format!("text {round}");
+            let id = in_trash(&content).await;
+            let path = importer.file("b.txt", content.as_bytes());
+            let after = |rounds: u64| tokio::time::sleep(Duration::from_millis(5 * rounds));
+            let (emptied_at, task) = tokio::join!(
+                async {
+                    after(round.saturating_sub(12)).await;
+                    trash.empty(&system, Some(&[id])).await.unwrap();
+                    jiff::Timestamp::now().as_microsecond()
+                },
+                async {
+                    after(12_u64.saturating_sub(round)).await;
+                    working.consume(&path).await
+                }
+            );
+            let end = importer.end_of(&task).await;
+            if end.status == "success" {
+                let new = end.result["document_id"].as_i64().unwrap();
+                let stored = importer.path("media/documents/originals").join(format!("{new:07}.txt"));
+                assert_eq!(std::fs::read(stored).unwrap(), content.as_bytes());
+                kept += 1;
+            } else {
+                // The file was only a second copy at that moment.
+                assert!(finished_at(&task).await <= emptied_at, "{}", end.message());
+                refused += 1;
+            }
+            assert!(importer.is_tidy().await);
+        }
+        println!("{kept} files were kept, and {refused} were refused");
+        assert!(kept > 0);
+
+        // The import has seen the document already, and waits for it behind the
+        // emptying. Writers on SQLite have no order.
+        if importer.test.database.system() != System::Sqlite {
+            let id = in_trash("the last text").await;
+            let mut first = importer.test.database.begin().await.unwrap();
+            let lock = Query::select()
+                .column(Alias::new("id"))
+                .from(Alias::new("depaper_documents"))
+                .and_where(Expr::col(Alias::new("id")).eq(id))
+                .lock(LockType::Update)
+                .take();
+            first.fetch_all::<(i64,)>(&lock).await.unwrap();
+            let emptying = trash.clone();
+            let emptying = tokio::spawn(async move {
+                emptying.empty(&Actor::system(), Some(&[id])).await.unwrap()
+            });
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let path = importer.file("b.txt", b"the last text");
+            let task = working.consume(&path).await;
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            assert_eq!(importer.record(&task).await.status, "started");
+            first.commit().await.unwrap();
+            assert_eq!(emptying.await.unwrap(), [id]);
+            let end = importer.end_of(&task).await;
+            assert_eq!(end.status, "success", "{}", end.result);
+        }
         working.stop().await;
     }
 

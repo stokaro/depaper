@@ -189,6 +189,8 @@ One task of the server keeps the index in step:
 - Every two seconds, and whenever a search needs it, it looks for new stamps and times. It reads these documents and writes their entries.
 - At the start and every five minutes, it compares all documents. This finds what the stamps cannot show, for example an older copy of the database. For 100,000 documents, it takes a fraction of a second.
 
+The files of the index keep the words of an entry that is gone until the server writes this part of the index again. It does so when a fifth of the entries of a part are gone. When a document or a version is [removed for good](trash.md#what-goes-and-what-stays), the comparison of all documents finds this out, and the server writes each part again that has old entries. So the words are gone from the disk after about five minutes. The file `cleaned` in the index says up to which removal this is done, so a stop of the server does not end the work.
+
 A change never waits for the index and never fails because of it. The search waits: it looks for new stamps and times, and if there are any, it waits up to five seconds for the task. So a user finds his own change at once. If the time is over, or while many documents are missing, the answer has the documents that are there and a text in the field `search_warning`. A [selection](documents.md#a-selection) for an operation is refused then with the status 503, because nobody would see the warning.
 
 Two servers can use one database, each with an index of its own. If they share the folder, one of them writes, and the others use its files. Their clocks may differ by a few minutes.

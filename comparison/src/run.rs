@@ -154,8 +154,6 @@ pub struct Outcome {
     pub answer: Result<Answer, String>,
     /// The fields of `only` that a good answer does not have.
     pub missing: Vec<String>,
-    /// The step only removes something, and `stand_in.rs` did it.
-    pub is_cleaned_up: bool,
 }
 
 impl Server {
@@ -262,7 +260,6 @@ impl Server {
             live: BTreeMap::new(),
             today: [rules::today(), rules::today()],
             is_data: keep,
-            is_replaced: false,
         };
         let outcomes = case
             .steps
@@ -308,8 +305,6 @@ struct Scene<'a> {
     today: [String; 2],
     /// Whether the case creates synthetic data.
     is_data: bool,
-    /// Whether the stand-in did the work of the current step.
-    is_replaced: bool,
 }
 
 impl Scene<'_> {
@@ -325,7 +320,6 @@ impl Scene<'_> {
             },
         };
         let mut missing = Vec::new();
-        self.is_replaced = false;
         let answer = self
             .answer(step, variant, label, &operation)
             .and_then(|mut answer| {
@@ -339,7 +333,6 @@ impl Scene<'_> {
             operation,
             answer: answer.map_err(|error| format!("{error:#}")),
             missing,
-            is_cleaned_up: step.clean_up && self.is_replaced,
         }
     }
 
@@ -395,8 +388,8 @@ impl Scene<'_> {
             raw
         } else {
             let raw = self.request(step, variant, label)?;
-            if (self.is_data || step.clean_up) && matches!(raw.status, 404 | 405) {
-                self.is_replaced = self.stand_in(step, variant)?;
+            if self.is_data && matches!(raw.status, 404 | 405) {
+                self.stand_in(step, variant)?;
             }
             raw
         };
@@ -487,12 +480,10 @@ impl Scene<'_> {
         }
     }
 
-    /// A case that creates data still fails. Only the next ones get what they
-    /// need. The result tells whether there is something in place of the
-    /// endpoint.
-    fn stand_in(&mut self, step: &Step, variant: &Variant) -> Result<bool> {
+    /// The case still fails. Only the next ones get what they need.
+    fn stand_in(&mut self, step: &Step, variant: &Variant) -> Result<()> {
         let Some(host) = self.host else {
-            return Ok(false);
+            return Ok(());
         };
         let request = step.request.as_deref().unwrap_or_default();
         let (method, address) = request.split_once(' ').context("a request has a method")?;
@@ -511,7 +502,7 @@ impl Scene<'_> {
         if let Some(answer) = &answer {
             self.keep_names(step, &json_answer(answer)?)?;
         }
-        Ok(answer.is_some())
+        Ok(())
     }
 
     fn body(&self, step: &Step) -> Result<Body> {

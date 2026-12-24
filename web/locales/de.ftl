@@ -434,6 +434,7 @@ document-sections = Bereiche des Dokuments
 field-title = Titel
 field-serial = Archivnummer
 field-serial-hint = Die Nummer auf dem Etikett des Papieroriginals.
+next-serial = Nächste freie Nummer eintragen
 field-created = Datum
 field-correspondent = Korrespondent
 field-type = Dokumentart

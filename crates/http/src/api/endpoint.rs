@@ -34,6 +34,8 @@ pub enum Permission {
     /// The first or the second right, for all methods. A refusal names the
     /// second one.
     Either(Right, Right),
+    /// The first right for `GET`, and the second one for all other methods.
+    GetOr(Right, Right),
     /// Every user who is signed in.
     SignedIn,
 }
@@ -90,6 +92,10 @@ impl Caller for Call {
             Permission::Either(first, _) if self.actor.may(first) => return Ok(()),
             Permission::Either(_, second) => second,
             Permission::Always(right) => right,
+            Permission::GetOr(right, other) => match self.request.parts.method {
+                Method::GET | Method::HEAD => right,
+                _ => other,
+            },
             Permission::ByMethod(kind) => match action(&self.request.parts.method) {
                 Some(action) => Right::To(action, kind),
                 // The answer is 405.

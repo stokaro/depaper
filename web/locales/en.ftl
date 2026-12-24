@@ -515,6 +515,7 @@ document-sections = Sections of the document
 field-title = Title
 field-serial = Archive serial number
 field-serial-hint = The number on the label of the paper original.
+next-serial = Fill in the next free number
 field-created = Date
 field-correspondent = Correspondent
 field-type = Document type

@@ -218,6 +218,76 @@ fn many_changes_of_one_document_need_little_space() {
     assert!(size < 100_000, "{size}");
 }
 
+/// All words of the index, also those of entries that are gone, and the number
+/// of files that only say which entries are gone.
+fn words_on_the_disk(index: &TestIndex) -> (BTreeSet<String>, usize) {
+    let engine = tantivy::Index::open_in_dir(index.folder.path()).unwrap();
+    let mut words = BTreeSet::new();
+    for part in engine.reader().unwrap().searcher().segment_readers() {
+        for (field, entry) in engine.schema().fields() {
+            if !entry.is_indexed() || !entry.field_type().is_str() {
+                continue;
+            }
+            let part = part.inverted_index(field).unwrap();
+            let mut terms = part.terms().stream().unwrap();
+            while terms.advance() {
+                words.insert(String::from_utf8_lossy(terms.key()).into_owned());
+            }
+        }
+    }
+    let marks = files(index).into_iter();
+    let marks = marks.filter(|file| file.extension().is_some_and(|name| name == "del"));
+    (words, marks.count())
+}
+
+/// Somebody who removes a document for good does not expect its words on the
+/// disk.
+#[test]
+fn a_clean_index_has_no_text_of_removed_entries() {
+    let mut index = index(ENGLISH);
+    let content = |id| match id {
+        7 => "The secret word is zyzzogeton".to_owned(),
+        _ => format!("content {id}"),
+    };
+    index.put((1..=50).map(|id| entry(id, "title", &content(id))));
+    let has_word = |index: &TestIndex| {
+        let (words, _) = words_on_the_disk(index);
+        words.iter().any(|word| word.contains("zyzzogeton"))
+    };
+    let finish = |index: &mut TestIndex| {
+        while index.writer.tidy().unwrap() {
+            std::thread::yield_now();
+        }
+    };
+    index.writer.remove(7);
+    index.writer.commit().unwrap();
+    finish(&mut index);
+    // One of fifty entries is too little for the usual work.
+    assert!(has_word(&index));
+    assert_eq!(words_on_the_disk(&index).1, 1);
+    assert_eq!(index.index.cleaned_until(), 0);
+
+    index.writer.clean(12);
+    finish(&mut index);
+    assert!(!has_word(&index));
+    assert_eq!(words_on_the_disk(&index).1, 0);
+    assert_eq!(index.index.cleaned_until(), 12);
+    assert_eq!(index.query("title").len(), 49);
+    assert!(index.index.damaged_files().unwrap().is_empty());
+    // The files of the old parts are gone too.
+    let parts: BTreeSet<_> = files(&index)
+        .iter()
+        .filter(|file| file.extension().is_some_and(|name| name == "term"))
+        .map(|file| file.file_stem().unwrap().to_owned())
+        .collect();
+    assert_eq!(parts.len(), 1);
+
+    // Without anything to do, only the value changes.
+    index.writer.clean(13);
+    assert!(!index.writer.tidy().unwrap());
+    assert_eq!(index.index.cleaned_until(), 13);
+}
+
 /// `/dev/full` is a disk without space, but the engine needs a folder. A file
 /// that cannot grow is the next best thing, so the folder loses its rights.
 #[cfg(unix)]

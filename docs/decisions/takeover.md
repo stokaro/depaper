@@ -95,7 +95,8 @@ The old tables stay untouched without a time limit. A user goes back by changing
 - The reference then shows the state of the moment of the takeover.
 - Everybody signs in with the password of that moment. A password that was changed in Depaper is unknown there.
 - Documents, tags and settings that were added in Depaper are missing there. Files of new documents remain in the media directory, and the reference does not know them. It gives their numbers to its own new documents.
-- Files that Depaper renamed or deleted after the takeover are missing for the reference. This also happens without an action of the user, when the trash is emptied by the schedule.
+- Files that Depaper renames after the takeover will be missing for the reference. No function does this yet ([#140](https://github.com/stokaro/depaper/issues/140)).
+- A document that was removed for good in Depaper is still there, with its files. Depaper keeps each file that the old database names, see [removed documents](#removed-documents).
 
 So the way back is complete only as long as nothing changed in Depaper. The migration guide tells users to make a backup before the switch and to test before they add documents. An export of Depaper is no way back, see [exports.md](exports.md).
 
@@ -110,7 +111,7 @@ After a way back, a user can return to Depaper. Then the two programs have two l
 | Originals and archive files with a name from a filename format | It renames its files when a title or another value changes, and gives a free name to the next document. So the path of a document from the takeover can be the one of a private document of somebody else. | Depaper sends only a file that it knows, see below. |
 | Versions | They are files with a number of their own, like documents. | The same as for documents. |
 | Interrupted imports | It can use a name that a killed import of Depaper wanted. | A note says which file belongs to the import, and not only its name. Depaper deletes no other file, and none that the old database names. |
-| Trash | When v3.6.3 empties it, the files of its own documents go. It can give their names to documents that it still has. | A document that was deleted there is still in Depaper, without its files. The final deletion in Depaper is [#86](https://github.com/stokaro/depaper/issues/86). It must ask the old database first, and keep a file at a place that belongs to another document there. |
+| Trash | When v3.6.3 empties it, the files of its own documents go. It can give their names to documents that it still has. | A document that was deleted there is still in Depaper, without its files. When Depaper empties its own trash, it keeps each file that the old database names, see [removed documents](#removed-documents). |
 | Logo | It takes another name if a file with this name is there. A new logo deletes its last one. | A new logo never replaces a file. Depaper deletes only a logo that it stored itself, and only if the file is still the one that it noted. The logo of the takeover stays, also if nobody uses it anymore. |
 | Share links and packed files | The name of a ZIP file is the random address of its link, so no other link gets it. The administrator can delete a link or its file there. | Not built yet ([#96](https://github.com/stokaro/depaper/issues/96), [#188](https://github.com/stokaro/depaper/issues/188)). A link that was deleted there will still be valid in Depaper. Delete it in both. |
 | Search index | `index` in the data directory | `depaper-search` in the data directory. Each program finds only its own documents. |
@@ -159,7 +160,7 @@ A long comparison says at its beginning how many files it looks at, and how far 
 
 The path that v3.6.3 gives to a document can contain a title that the readers in Depaper do not know. So a download never has such a path as its name, also not with `follow_formatting`.
 
-**Before Depaper moves, replaces or deletes a file** of a document from the takeover, it must ask the old database whether another document has this path now. No function does this yet. It is a part of [#86](https://github.com/stokaro/depaper/issues/86) and [#140](https://github.com/stokaro/depaper/issues/140). The clean-up after an interrupted import asks already.
+**Before Depaper moves, replaces or deletes a file** of a document from the takeover, it must ask the old database whether another document has this path now. The [trash](#removed-documents) and the clean-up after an interrupted import do this. The move to a new name ([#140](https://github.com/stokaro/depaper/issues/140)) will need it too.
 
 **Without the old database.** An administrator can remove the old data after the takeover. The database can also be damaged, locked or changed. Then nobody can say where a file is now, and the first start without it looks at every file. A file that v3.6.3 renamed counts as lost. The log says that the old data is gone, or why Depaper cannot read it, and what follows from it. When the old data is readable again, the next start finds the renamed files. If the old data is gone, later starts look only at files that were lost before.
 
@@ -207,6 +208,30 @@ The second way also ends the loss of files, because the documents are those of v
 - A file that somebody changed by hand before the takeover is known by its number, size and time only, because the checksum in the old database is another one. Depaper sends it until somebody copies the media directory. Then it is lost.
 - Some network file systems give a file another number after a restart, or each time. Then Depaper reads a file again at the first request, or at each one.
 - An installation that a development version of Depaper made has no notes about its thumbnails and about archive files without a checksum. After a takeover, or beside an old installation, they count as lost until [#118](https://github.com/stokaro/depaper/issues/118) can make them again. A second takeover brings those of v3.6.3 back.
+
+### Removed documents
+
+[The trash](../trash.md) is the only function that deletes an original. A user empties it, or the schedule does it after 30 days, without any action. The way back to v3.6.3 must not get worse by this. So these are the rules after a takeover, and beside an old installation:
+
+1. **A file that the old database names stays where it is.** It does not matter which document of the old database names it, and it is not moved into the folder for removed originals either. This counts for originals, archive files and the thumbnails in `documents/thumbnails`. A thumbnail belongs to the document of the old database with the same number.
+2. **Another file at the place stays too.** Depaper deletes only the file that it knows, by its number, size and time or by its checksum, as for a [download](#files-that-both-programs-name). A file that nobody knows stays for good, and the log has its path. This is the rule of [every installation](../trash.md#only-the-known-file-goes), also of one without an old database.
+3. **If nobody can read the old database, every file stays**, until somebody can.
+
+The document is gone from Depaper in each case: its row, its text, its notes, its history and its entry in the search index. The API gives the usual answer, because its contract has no field for a file that stays. The old tables have the document with its text anyway, so the file is not the only thing that is left.
+
+The files wait for the end of the old data. The note in `depaper_unfinished_removals` stays with them. It has only what the work needs: the folder, the path, the number, the size and the time of each file and its checksum. The path of an installation with a filename format can contain a title. When an administrator has removed the old tables or the old `db.sqlite3`, the next start of the server or the next run of the schedule deletes the files, and the notes go with them.
+
+`depaper old-database report` lists the files that wait, and each run says in the log how many documents they belong to. An administrator who has to destroy a document at once does this: remove the old data, and with it the way back, or delete the files by hand that the report names. A missing file is no problem for the next run.
+
+What this does not cover: if v3.6.3 has renamed a file of the document since the takeover, the old database names the new path and Depaper the old one. The start [finds this out](#files-that-both-programs-name) and uses the new path. If the document goes for good before the next start, the file at the new path stays, and nobody deletes it later. Too much is left then, and never too little.
+
+Other ways that we did not take:
+
+- To delete the files and to warn before. The schedule has nobody who reads a warning, and a user who empties the trash is often not the administrator who may need the way back.
+- To move the files into a folder beside the media folder. v3.6.3 would not find them there, and somebody would have to put them back by hand.
+- To refuse to empty the trash as long as there is an old database. Then the trash only grows, and a user cannot remove a document from the archive at all.
+
+The owner asked on 2026-12-24 to work through the backlog. This part follows the recommendation of [#141](https://github.com/stokaro/depaper/issues/141) and the rules of this record, and the owner gives feedback after a test of the whole result.
 
 ## Versions
 
