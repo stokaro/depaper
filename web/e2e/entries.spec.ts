@@ -134,7 +134,7 @@ test.describe('a date', () => {
     page,
     request,
   }) => {
-    const id = ownDocument(93);
+    const id = ownDocument(100);
     await change(request, id, { created: '2020-01-06' });
     // The texts stay English, so only the dates are German.
     await asUser(page, { settings: { date_display: { date_locale: 'de-de' } } });

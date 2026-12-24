@@ -188,6 +188,8 @@ test.describe('a document', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'Your entries are still here.' })).toBeVisible();
     await expect(title).toHaveValue('Filed without a network');
     await page.unroute('**/api/documents/*/');
+    // The line about the server goes away, and the button moves up.
+    await expect(page.getByText('Depaper tries again by itself.')).toHaveCount(0);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     expect(await (await request.get(`api/documents/${id}/`)).json()).toMatchObject({

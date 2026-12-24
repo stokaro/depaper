@@ -269,7 +269,7 @@ test.describe('the form of the list', () => {
 
 test.describe('a card', () => {
   test('filters by a tag with one click, and gives all back with the next', async ({ page, request }) => {
-    const [one = 0, other = 0] = [ownDocument(1), ownDocument(2)];
+    const [one = 0, other = 0] = [ownDocument(103), ownDocument(104)];
     const tag = await ownTag(request, [one, other]);
     await page.goto(`documents?tags__id__all=${tag}`);
     const tags = card(page, one).getByRole('button', { name: /^Test / });
@@ -284,7 +284,7 @@ test.describe('a card', () => {
   });
 
   test('counts the tags that the user may not see', async ({ page, request }) => {
-    const id = ownDocument(3);
+    const id = ownDocument(105);
     const tag = await ownTag(request, [id]);
     await request.patch(`api/documents/${id}/`, { data: { tags: [tag, 998, 999] } });
     await page.goto(`documents?tags__id__all=${tag}`);
@@ -517,7 +517,7 @@ test.describe('the answers of the server', () => {
   });
 
   test('bring a change of somebody else without a reload', async ({ page, request }) => {
-    const [one, other] = [ownDocument(4), ownDocument(5)];
+    const [one, other] = [ownDocument(106), ownDocument(107)];
     const tag = await ownTag(request, [one]);
     await page.goto(`documents?tags__id__all=${tag}`);
     await expect.poll(() => shownDocuments(page)).toEqual([one]);
@@ -528,7 +528,7 @@ test.describe('the answers of the server', () => {
 });
 
 test('titles of every kind fit into the list', async ({ page, request }) => {
-  const [long, wide, right] = [ownDocument(6), ownDocument(7), ownDocument(8)];
+  const [long, wide, right] = [ownDocument(108), ownDocument(109), ownDocument(110)];
   const tag = await ownTag(request, [long, wide, right]);
   const titles = {
     [long]: 'A long title with many words '.repeat(8).trim(),
