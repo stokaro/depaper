@@ -677,6 +677,9 @@ impl Reader {
         if let Some(around) = ended.around {
             self.lists.paragraph = around;
         }
+        if ended.is_number && !before.is_number {
+            self.lists.paragraph.is_number_empty = !self.is_number_begun;
+        }
         match ended.place {
             Place::Fonts => self.end_font(),
             Place::Styles => self.end_style(),
@@ -968,10 +971,11 @@ impl Reader {
             self.lists.end_cell();
         }
         let is_before_number = name == "tab" && self.now.is_number && !self.is_number_begun;
-        if self.starts_place(name)
-            || self.shape(name, number)
-            || !is_before_number && self.letter_of(name)
-        {
+        if self.starts_place(name) || self.shape(name, number) {
+            return;
+        }
+        if !is_before_number && self.letter_of(name) {
+            self.is_number_begun = true;
             return;
         }
         let is_on = number != Some(0);
@@ -1801,9 +1805,109 @@ mod tests {
                 2,
             ),
             ("\\pard{\\*\\pn\\pnlvlcont}One\\par", 0),
+            // The saved number is empty.
+            ("\\pard{\\listtext\\tab}\\ls1 One\\par", 1),
+            ("\\pard{\\listtext\\tab}\\ls9 One\\par", 1),
+            ("\\pard{\\listtext\\tab}\\ls2 One\\par", 0),
+            ("\\pard{\\listtext\\tab}\\ls0 One\\par", 0),
+            ("\\pard{\\listtext\\bullet\\tab}\\ls1 One\\par", 0),
+            (
+                "\\pard{\\pntext\\tab}{\\*\\pn\\pnlvlbody\\pndec}One\\par",
+                1,
+            ),
         ] {
             assert_eq!(listed(body).1, expected, "{body}");
         }
+    }
+
+    #[test]
+    fn only_a_level_that_word_craft_knows_is_without_a_line() {
+        let own = "{\\leveltext\\leveltemplateid7\\'02\\'01.;}";
+        // The first level, the second one, and what the list says of both.
+        for (first, second, list, number) in [
+            ("", own, "", Some("1.")),
+            (
+                "",
+                "\\levelnfcn4{\\leveltext\\'03(\\'01);}",
+                "",
+                Some("(a)"),
+            ),
+            (
+                "",
+                "{\\leveltext\\'05\\'a7 \\'00.\\'01;}\\levellegal0\\levelnorestart0\\levelold0\\caps0",
+                "\\listsimple0\\listhybrid{\\listname ;}",
+                Some("\u{a7} 1.1"),
+            ),
+            // Other signs than WordCraft shows.
+            ("", "{\\leveltext\\'03\\'00-\\'01;}", "", None),
+            ("", "{\\leveltext\\'02\\'00.;}", "", None),
+            ("", "{\\leveltext\\'04Note;}", "", None),
+            ("", "{\\leveltext\\'0aParagraph\\'01;}", "", None),
+            ("", "{\\leveltext\\'02\\'01%;}", "", None),
+            ("", "", "", None),
+            // Another count, in this level or in the one that it shows.
+            ("", &format!("{own}\\levelnorestart1"), "", None),
+            ("", &format!("{own}\\levelstartat-1"), "", None),
+            ("", &format!("{own}\\levelnfc4\\caps"), "", None),
+            ("", &format!("{own}\\levelnfc60"), "", None),
+            ("", &format!("{own}\\levelnew"), "", None),
+            ("", "{\\leveltext\\'03\\'00.\\'01;}\\levellegal1", "", None),
+            ("\\levelnew2", "{\\leveltext\\'03\\'00.\\'01;}", "", None),
+            ("\\levelnfc23", "{\\leveltext\\'03\\'00.\\'01;}", "", None),
+            ("\\levelnew2", own, "", Some("1.")),
+            ("", own, "\\listrestarthdn1", None),
+            ("", own, "\\liststyleid9", None),
+        ] {
+            let file = format!(
+                "{{\\rtf1{{\\*\\listtable{{\\list{{\\listlevel\\levelnfc0{{\\leveltext\\'01\\'00;}}{first}}}\
+                 {{\\listlevel\\levelnfc0{second}}}{list}\\listid1}}}}\
+                 {{\\*\\listoverridetable{{\\listoverride\\listid1\\ls1}}}}\\pard\\ls1\\ilvl1 One\\par}}"
+            );
+            let open = read(file.as_bytes()).counts.open_numbers;
+            assert_eq!(open, u64::from(number.is_none()), "{first} {second} {list}");
+            if let Some(number) = number {
+                assert_eq!(label(&file), number, "{second}");
+            }
+        }
+        // Without levels, or with less than the entry needs.
+        for list in ["", "{\\listlevel\\levelnfc0{\\leveltext\\'01\\'00;}}"] {
+            let file = format!(
+                "{{\\rtf1{{\\*\\listtable{{\\list{list}\\listid1}}}}\
+                 {{\\*\\listoverridetable{{\\listoverride\\listid1\\ls1}}}}\\pard\\ls1\\ilvl1 One\\par}}"
+            );
+            assert_eq!(read(file.as_bytes()).counts.open_numbers, 1, "{list}");
+        }
+    }
+
+    /// The number that WordCraft shows for the first paragraph.
+    fn label(file: &str) -> String {
+        let document = shown(file);
+        let mut paragraphs = document.body.iter().filter_map(|block| block.as_para());
+        let entry = paragraphs.next().unwrap().props.numbering.unwrap();
+        let mut counters = wordcraft_doc::numbering::Counters::default();
+        let label = counters.next_label(&document.numbering, entry.num, entry.level);
+        label.unwrap().0
+    }
+
+    #[test]
+    fn a_level_without_a_sign_shows_nothing() {
+        let file = |body: &str| {
+            format!(
+                "{{\\rtf1{{\\*\\listtable{{\\list{{\\listlevel\\levelnfc0{{\\leveltext\\'00;}}}}\
+                 {{\\listlevel\\levelnfc0{{\\leveltext\\'03\\'00.\\'01;}}}}\\listid1}}}}\
+                 {{\\*\\listoverridetable{{\\listoverride\\listid1\\ls1}}}}{body}}}"
+            )
+        };
+        let one = file("\\pard\\ls1 One\\par");
+        let paragraph = shown(&one)
+            .body
+            .iter()
+            .find_map(|block| block.as_para().cloned());
+        assert!(paragraph.unwrap().props.numbering.is_none());
+        assert_eq!(read(one.as_bytes()).counts, Counts::default());
+        // WordCraft does not count the first two.
+        let next = file("\\pard\\ls1 One\\par Two\\par\\pard\\ls1\\ilvl1 Three\\par");
+        assert_eq!(read(next.as_bytes()).counts.open_numbers, 1);
     }
 
     /// Red at the left and blue at the right, 10 points wide and 4 high.

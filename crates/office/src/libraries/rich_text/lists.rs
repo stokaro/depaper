@@ -22,6 +22,19 @@ pub const NOTHING: &str = "\\depapernone ";
 const INDENT: i32 = 720;
 const HANGING: i32 = -360;
 
+const MOST_LEVELS: usize = 9;
+
+/// The kinds of a number. WordCraft knows those up to the last one.
+const LAST_KIND: i32 = 0x27;
+const BULLET: i32 = 23;
+const NO_NUMBER: i32 = 255;
+
+/// The highest first number that WordCraft knows.
+const LAST_START: i32 = 32_767;
+
+/// The bytes that WordCraft shows before and behind a number.
+const MOST_AROUND: usize = 8;
+
 /// The settings of a paragraph that decide about its number.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Entry {
@@ -42,8 +55,9 @@ impl Entry {
 /// What has come before the end of the paragraph that is read now.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Paragraph {
-    /// Whether the file has its number as text.
+    /// Whether the file has its number as text, and whether nothing is in this text.
     pub has_number: bool,
+    pub is_number_empty: bool,
     /// Whether the looks of the letters begin new in it.
     pub is_plain: bool,
     pub has_words: bool,
@@ -51,25 +65,99 @@ pub struct Paragraph {
     before: Option<i32>,
 }
 
-/// The levels of a list, one bit for each.
+/// What a level shows before the text.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Sign {
+    Nothing,
+    /// The numbers of so many levels, up to this one, with points between them.
+    Numbers(usize),
+    /// WordCraft shows something else.
+    Other,
+}
+
+impl Sign {
+    /// The first letter is the length, and the low ones stand for the numbers of the
+    /// levels.
+    fn new(sign: &str, level: usize) -> Option<Self> {
+        let mut letters = sign.chars();
+        let length = letters.next()? as usize;
+        if length == 0 {
+            return Some(Self::Nothing);
+        }
+        let letters: Vec<char> = letters.take(length).collect();
+        let is_number = |letter: &char| (*letter as usize) < MOST_LEVELS;
+        let first = letters.iter().position(is_number);
+        let last = letters.iter().rposition(is_number);
+        let (Some(first), Some(last)) = (first, last) else {
+            return Some(Self::Other);
+        };
+        let fits = |around: &[char]| {
+            let is_known = |letter: &char| !letter.is_control() && *letter != '%';
+            let bytes: usize = around.iter().map(|letter| letter.len_utf8()).sum();
+            bytes <= MOST_AROUND && around.iter().all(is_known)
+        };
+        let numbers: String = letters[first..=last].iter().collect();
+        let known = (0..=level).find(|start| {
+            let levels = (*start..=level).map(|level| char::from(level as u8).to_string());
+            levels.collect::<Vec<_>>().join(".") == numbers
+        });
+        let known = known.filter(|_| fits(&letters[..first]) && fits(&letters[last + 1..]));
+        Some(known.map_or(Self::Other, |start| Self::Numbers(level + 1 - start)))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Level {
+    kind: i32,
+    sign: Option<Sign>,
+    /// Whether the file says something about its numbers that WordCraft does not know.
+    is_open: bool,
+    first: Option<i32>,
+    all: Option<i32>,
+}
+
+impl Level {
+    fn is_silent(&self) -> bool {
+        self.kind == NO_NUMBER || self.sign == Some(Sign::Nothing)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Levels {
-    now: u16,
-    without_number: u16,
-    /// Those of them that have a word as their sign.
-    with_word: u16,
-    bullets: u16,
-    /// WordCraft does not count them in the way of the file.
-    others: u16,
-    indents: [(Option<i32>, Option<i32>); 9],
+    count: usize,
+    all: [Level; MOST_LEVELS],
+    /// The same as in [`Level`], for the whole list.
+    is_open: bool,
 }
 
 impl Levels {
+    fn last(&mut self) -> Option<&mut Level> {
+        self.all[..self.count].last_mut()
+    }
+
+    /// Nothing if the file does not say how it is.
+    fn level(&self, level: i32) -> Option<&Level> {
+        let level = self.all[..self.count].get(usize::try_from(level).ok()?);
+        level.filter(|_| !self.is_open)
+    }
+
+    /// Whether WordCraft shows the numbers of a level in the way of the file. All that
+    /// is not known here is wrong.
+    fn is_counted(&self, level: i32) -> bool {
+        let Some(Sign::Numbers(shown)) = self.level(level).and_then(|level| level.sign) else {
+            return false;
+        };
+        let end = level as usize + 1;
+        self.all[end - shown..end].iter().all(|level| {
+            !level.is_open && (0..=LAST_KIND).contains(&level.kind) && level.kind != BULLET
+        })
+    }
+
     fn indent(&self, level: i32) -> String {
-        let level = level.clamp(0, 8);
-        let (first, all) = self.indents[level as usize];
-        let first = first.unwrap_or(HANGING);
-        let all = all.unwrap_or(INDENT * (level + 1));
+        let level = level.clamp(0, MOST_LEVELS as i32 - 1);
+        let own = self.all[level as usize];
+        let first = own.first.unwrap_or(HANGING);
+        let all = own.all.unwrap_or(INDENT * (level + 1));
         format!("\\fi{first}\\li{all} ")
     }
 }
@@ -102,28 +190,10 @@ pub struct Lists {
 
 impl Lists {
     pub fn part(&mut self, name: &str, number: Option<i32>) {
-        /// The last kind of a number that WordCraft knows.
-        const KINDS: i32 = 0x27;
-        const BULLET: i32 = 23;
-        const NO_NUMBER: i32 = 255;
         let (list, levels) = &mut self.now;
         match name {
             "list" | "listoverride" => *levels = Levels::default(),
-            "listlevel" => levels.now = if levels.now == 0 { 1 } else { levels.now << 1 },
-            "levelnfc" => match number.unwrap_or_default() {
-                NO_NUMBER => levels.without_number |= levels.now,
-                BULLET => levels.bullets |= levels.now,
-                0..=KINDS => {}
-                _ => levels.others |= levels.now,
-            },
-            // The list begins at another number, or looks different.
-            "listoverridestartat" | "listoverrideformat" => levels.others = u16::MAX,
-            "fi" | "li" => {
-                let level = levels.now.checked_ilog2().unwrap_or_default() as usize;
-                if let Some((first, all)) = levels.indents.get_mut(level) {
-                    *(if name == "fi" { first } else { all }) = number;
-                }
-            }
+            "listlevel" => levels.count = (levels.count + 1).min(MOST_LEVELS),
             "listid" => {
                 *list = number.unwrap_or_default();
                 if self.all.len() < MOST_LISTS {
@@ -132,19 +202,51 @@ impl Lists {
             }
             "ls" if self.numbers.len() < MOST_LISTS => {
                 let mut known = self.all.get(list).copied().unwrap_or_default();
-                known.others |= levels.others;
+                known.is_open |= levels.is_open;
+                for (known, own) in known.all.iter_mut().zip(&levels.all) {
+                    known.is_open |= own.is_open;
+                }
                 self.numbers
                     .insert(number.unwrap_or_default(), (*list, known));
             }
-            _ => {}
+            // How the numbers look, and what only the program needs.
+            "ls" | "listtemplateid" | "listsimple" | "listhybrid" | "listname"
+            | "liststylename" | "listpicture" | "listoverridecount" | "lfolevel" | "leveljc"
+            | "leveljcn" | "levelfollow" | "levelspace" | "levelindent" | "leveltemplateid"
+            | "levelnumbers" => {}
+            // Another first number in one of the levels.
+            "listoverridestartat" => {
+                for level in &mut levels.all {
+                    level.is_open = true;
+                }
+            }
+            _ => {
+                let is_on = number != Some(0);
+                let is_of_list = name.starts_with("list") || name.starts_with("lfo");
+                levels.is_open |= is_on && is_of_list;
+                let Some(level) = levels.last() else { return };
+                match name {
+                    "levelnfc" | "levelnfcn" => level.kind = number.unwrap_or_default(),
+                    "levelstartat" => {
+                        let start = number.unwrap_or_default();
+                        level.is_open |= !(0..=LAST_START).contains(&start);
+                    }
+                    "fi" => level.first = number,
+                    "li" => level.all = number,
+                    // They make another number of a letter, or hide it.
+                    "caps" | "v" => level.is_open |= is_on,
+                    _ => level.is_open |= is_on && name.starts_with("level"),
+                }
+            }
         }
     }
 
-    /// The sign of the level that is read now. Its first letter is the length.
+    /// The sign of the level that is read now.
     pub fn sign(&mut self, sign: &str) {
-        if sign.chars().next().is_some_and(|length| length != '\0') {
-            let levels = &mut self.now.1;
-            levels.with_word |= levels.now;
+        let levels = &mut self.now.1;
+        let place = levels.count.saturating_sub(1);
+        if let Some(level) = levels.last() {
+            level.sign = Sign::new(sign, place);
         }
     }
 
@@ -153,23 +255,30 @@ impl Lists {
         let paragraph = std::mem::take(&mut self.paragraph);
         let has_number = paragraph.has_number;
         let has_words = has_words || paragraph.has_words;
+        let lacks_number = !has_number || paragraph.is_number_empty;
         let Some((number, start, end)) = entry.list else {
-            let is_open = entry.is_described && !has_number && has_words;
-            self.open += u64::from(is_open);
+            self.open += u64::from(entry.is_described && lacks_number && has_words);
             return false;
         };
         let known = self.numbers.get(&number).copied();
         let (list, levels) = known.unwrap_or_default();
-        let level = u32::try_from(entry.level).unwrap_or_default();
-        let level = 1_u16.checked_shl(level).unwrap_or_default();
+        let level = levels.level(entry.level);
         let word = self.words.entry(start).or_default();
         word.end = end;
-        // The number 0 is no list. For a level without a number, WordCraft shows a
-        // bullet. Often it is the one of a heading, and LibreOffice writes each
-        // heading as such a list.
-        if !has_number && (number == 0 || levels.without_number & level != 0) {
+        // The number 0 is no list.
+        let is_silent = number == 0 || level.is_some_and(Level::is_silent);
+        let is_bullet = level.is_some_and(|level| level.kind == BULLET);
+        // For a level without a number, WordCraft shows a bullet. Often it is the one
+        // of a heading, and LibreOffice writes each heading as such a list.
+        if !has_number && is_silent {
             word.change.get_or_insert_with(|| NOTHING.into());
-            return number != 0 && levels.with_word & level != 0;
+            let level = level.filter(|_| number != 0);
+            if level.is_some_and(|level| level.kind != NO_NUMBER) {
+                // It has a number that WordCraft does not count now.
+                self.begun.insert(list);
+            }
+            let sign = level.and_then(|level| level.sign);
+            return sign.is_some_and(|sign| sign != Sign::Nothing);
         }
         let is_first = self.begun.insert(list);
         if has_number {
@@ -177,12 +286,12 @@ impl Lists {
                 true => NOTHING.into(),
                 false => levels.indent(entry.level),
             });
+            self.open += u64::from(lacks_number && has_words && !is_silent && !is_bullet);
             return false;
         }
         self.paragraph.before = Some(list);
         let is_next = paragraph.before.map_or(is_first, |before| before == list);
-        let is_right = levels.bullets & level != 0
-            || (is_next && known.is_some() && levels.others & level == 0);
+        let is_right = is_bullet || is_next && levels.is_counted(entry.level);
         if has_words && is_right {
             word.counted += 1;
         } else if has_words {
