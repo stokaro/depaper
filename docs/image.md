@@ -56,7 +56,7 @@ services:
 
 The names in `PAPERLESS_OCR_LANGUAGES` are separated by spaces and have hyphens, as in the packages of Debian. `PAPERLESS_OCR_LANGUAGE` has the names of Tesseract, for example `chi_tra`. [`languages.txt`](../apps/depaper/src/languages.txt) lists both. The log names what is not in this list, and the start goes on.
 
-The data comes from [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0), as in the image, and Depaper compares each file with a fixed checksum, also at each start. It stays in the folder `tessdata` of the data folder. So this works without root, the next container does not need the network, and a language stays there when you take it out of the setting. If a file cannot be downloaded, the start ends with a message. `curl` does the download, so `https_proxy` works.
+The data comes from [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0), as in the image, and Depaper compares each file with a fixed checksum, also at each start. It stays in the folder `tessdata` of the data folder. So this works without root, the next container does not need the network, and a language stays there when you take it out of the setting. If a download fails, the start tries it again for two minutes, with a line in the log each time, and then ends with a message. `curl` does the download, so `https_proxy` works.
 
 Some proxies of companies open the encrypted connections and need a certificate authority of their own. Give the container a file with its certificate. It takes the place of the usual list for this download, and the user of the server must be able to read it:
 
