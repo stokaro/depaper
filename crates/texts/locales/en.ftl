@@ -542,6 +542,12 @@ old-results =
         [one] The result of a formula can be wrong. The file says that it has to be calculated again, and Depaper shows the saved one.
        *[other] The results of { $count } formulas can be wrong. The file says that they have to be calculated again, and Depaper shows the saved ones.
     }
+# It can also be right, for example in a form that nobody has filled in yet.
+empty-results =
+    { $count ->
+        [one] The result of the only formula is 0 or empty. If this is wrong, the program that wrote the file did not calculate it.
+       *[other] The results of all { $count } formulas are 0 or empty. If this is wrong, the program that wrote the file did not calculate them.
+    }
 missing-sheets =
     { $count ->
         [one] A sheet that is no table is left out, for example a sheet with only a chart.
@@ -554,6 +560,20 @@ missing-cells =
     }
 missing-controls = The form fields and the embedded objects of the table are left out.
 missing-header-pictures = The pictures in the headers and footers of the table are left out.
+missing-charts =
+    { $count ->
+        [one] A chart is not on the pages. Its title and its names are in the text.
+       *[other] { $count } charts are not on the pages. Their titles and names are in the text.
+    }
+# Lines, arrows and other things that somebody drew on a table.
+missing-shapes =
+    { $count ->
+        [one] A drawn shape is not on the pages.
+       *[other] { $count } drawn shapes are not on the pages.
+    }
+# "Conditional formatting" in Excel, for example a red cell for a number below 0.
+missing-rules = Colors that depend on the values of the cells are left out.
+missing-macros = The file has macros. Depaper does not run them, and they are only in the original.
 missing-parts =
     { $count ->
         [one] A part of the file is damaged, and what stands after the damage can be missing. Compare the pages with the original.

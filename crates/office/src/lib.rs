@@ -92,6 +92,11 @@ pub enum Missing {
     OldResults {
         count: u64,
     },
+    /// All formulas of the file have the result 0 or an empty text. Programs that
+    /// do not calculate write that, and it can be right too.
+    EmptyResults {
+        count: u64,
+    },
     /// Sheets that are no tables, for example one with only a chart.
     OtherSheets {
         count: u64,
@@ -104,6 +109,18 @@ pub enum Missing {
     Controls,
     /// Pictures in the headers and footers of a table.
     HeaderPictures,
+    /// Charts whose names are only in the text.
+    Charts {
+        count: u64,
+    },
+    /// Lines, arrows and other drawn things without a picture.
+    Shapes {
+        count: u64,
+    },
+    /// Colors and other looks that depend on the values of the cells.
+    Rules,
+    /// Programs in the file. Depaper never runs them.
+    Macros,
     /// The pages end after this number.
     LastPagesOnlyInText {
         most: u64,
@@ -189,6 +206,10 @@ impl fmt::Display for Missing {
                 let count = counted(*count, "formula");
                 write!(out, "with a result that the file calls old: {count}")
             }
+            Self::EmptyResults { count } => {
+                let count = counted(*count, "formula");
+                write!(out, "with 0 or nothing as each result in the file: {count}")
+            }
             Self::OtherSheets { count } => {
                 let count = counted(*count, "sheet");
                 write!(out, "left out, because they are no tables: {count}")
@@ -203,6 +224,16 @@ impl fmt::Display for Missing {
             Self::HeaderPictures => {
                 out.write_str("the pictures in headers and footers of the table are left out")
             }
+            Self::Charts { count } => {
+                write!(out, "not on the pages: {}", counted(*count, "chart"))
+            }
+            Self::Shapes { count } => {
+                write!(out, "not on the pages: {}", counted(*count, "shape"))
+            }
+            Self::Rules => {
+                out.write_str("the colors that depend on the values of the cells are left out")
+            }
+            Self::Macros => out.write_str("the file has macros, and Depaper does not run them"),
             Self::LastPagesOnlyInText { most } => {
                 write!(out, "the pages after page {most} are only in the text")
             }

@@ -11,7 +11,7 @@ Approval: the owner decided on 2026-12-24 that the ArtCraft libraries take the p
 | Work | Part | Decision |
 | --- | --- | --- |
 | Word and OpenDocument texts, RTF | WordCraft | use now |
-| Excel and OpenDocument tables | GridCraft, with an own page output | use now |
+| Excel and OpenDocument tables | GridCraft, with an own page output, and an own reader for a part of `xls` | use now |
 | PowerPoint | DeckCraft | use now |
 | OpenDocument presentations and drawings | nothing is good enough | refused until a reader exists ([#299](https://github.com/stokaro/depaper/issues/299), [#300](https://github.com/stokaro/depaper/issues/300)) |
 | The HTML part of a mail (#117) | WordCraft | use with #117, see [mail](#the-html-part-of-a-mail) |
@@ -31,7 +31,7 @@ Projects outside of ArtCraft that the issue named:
 | [DiaCraft](https://github.com/intergrado/diacraft) | do not use now | It drew an `odg` file without a lost word, with its own changed copy of craft-libs. [#300](https://github.com/stokaro/depaper/issues/300) has the details. |
 | [`litchi`](https://github.com/DevExzh/litchi) | do not use | It reads files and draws no pages. It was not built. |
 
-The import takes `docx`, `doc`, `odt`, `xlsx`, `pptx`, `ppsx` and `ppt`. It refuses the other types with the reason "not yet" until the issue of the type is closed, see [what is missing](#what-is-missing). [imports.md](../imports.md#office-files) describes what a person sees.
+The import takes `docx`, `doc`, `odt`, `xlsx`, `xls`, `pptx`, `ppsx` and `ppt`. It refuses the other types with the reason "not yet" until the issue of the type is closed, see [what is missing](#what-is-missing). [imports.md](../imports.md#office-files) describes what a person sees.
 
 ### The boundary
 
@@ -61,7 +61,7 @@ A file whose text is lost without a report must not enter the archive as if it w
 - A type that is not good enough is refused with a reason.
 - `missing` has one line for each kind of thing that the converter left out: pictures that cannot be read, letters without a font, pages after the limit. A line has the number of all, and at most 50 names.
 - The text of a file has a limit of 64 MB, and a file above it is refused. A property of a file is cut after 10,000 bytes, and a file has at most 200 of them.
-- `depaper-processing` compares the words of the text with the words on the pages, in both directions. For `docx`, `odt`, `pptx`, `ppsx` and `ppt` it also reads the words of the file itself, without the libraries, and looks for them in the text and on the pages. In the files of Apache POI, this found four `ppt` files that lose words, one of them 27. `xlsx` files have no such comparison, see [what the tables lose](#tables). Words that are not there have a line with their number and the first 50 of them.
+- `depaper-processing` compares the words of the text with the words on the pages, in both directions. For `docx`, `odt`, `pptx`, `ppsx` and `ppt` it also reads the words of the file itself, without the libraries, and looks for them in the text and on the pages. In the files of Apache POI, this found four `ppt` files that lose words, one of them 27. `xlsx` and `xls` files have no such comparison, see [what the tables lose](#tables). Words that are not there have a line with their number and the first 50 of them.
 - WordCraft reads text boxes that stand inside each other only to the fourth level, and draws tables inside each other only to the ninth. Both cases have a line.
 - An `odt` file can have a table of LibreOffice Calc inside of it, with its picture in a format that only LibreOffice reads. WordCraft draws an empty grid there. The file has a line with the name of the object, and one with its words.
 - A Word file can take in other files (`w:altChunk`). Word files, web pages, plain texts and web archives come into the document. An RTF file comes in without its pictures. It has a line, and so do a web page with a picture from outside, a damaged file and another format. A web archive that names a picture without having it gets no line.
@@ -81,6 +81,30 @@ If the pages have words and the text has less than a tenth of all words, the doc
 
 A file is refused if most of its text did not arrive: at least 100 different words are neither in the text nor on a page, and these are more than half of all words. No file of [the measurement](#real-files) reaches these numbers. The worst is `KEY02.pptx`, which loses 55 of 69 words. The next one loses 27 of 609. Below 100 words, the line in the report is enough.
 
+### Tables of Excel 97 to 2003
+
+GridCraft reads the cells of an `xls` file, and leaves out what stands around them. It says so only for a part of it: the size of the paper, headers, footers, comments and links were lost without a word. So the crate [`depaper-old-sheets`](../../crates/old-sheets) reads the file a second time, and `depaper-office` puts what it finds into the model of GridCraft before the pages are drawn. The crate knows nothing about GridCraft, Depaper or documents.
+
+| Part | What happens |
+| --- | --- |
+| Size and direction of the paper, edges, scale, order of the pages, page breaks | on the pages |
+| Headers and footers | on the pages, and in the text. A picture in them is missing and has a line. |
+| Comments | in the text with their authors |
+| Pictures in PNG, JPEG and BMP, text boxes, rectangles, triangles, ellipses and lines | on the pages, and the words of the shapes also in the text. A damaged picture has a line. |
+| Links | on the pages, but only to `http`, `https` and `mailto` addresses |
+| Charts | not on the pages ([#348](https://github.com/stokaro/depaper/issues/348)). Their words are in the text, and they have a line. |
+| Pictures in other formats, for example WMF and EMF, other shapes, buttons and lists, files of other programs, colors that depend on values, macros | missing, with one line for each kind |
+| A shape that is filled with a picture, a pattern, a texture or several colors | without this area, and its text is black. A picture has a line. |
+| The reading of Japanese words that Excel keeps beside a cell | missing without a line, because neither Excel nor LibreOffice prints it |
+
+Excel does not allow each name for a sheet, for example not `2012/13`, but other programs write such names. GridCraft refuses the whole file then. So it gets the same sheets under other names, and the pages and the text have the real ones.
+
+It is written from the open specifications of Microsoft, MS-XLS, MS-ODRAW and MS-OSHARED. Four open pull requests of craft-libs, 5087, 5174, 5182 and 5186, close a part of these gaps. They were read, and none of their code is here. They change the reader for the cells itself, so each update of the libraries would need them again. None of them has text boxes or the words of charts.
+
+**The width of a column.** A file counts it in digits of its usual font. GridCraft takes 7 points of a screen for each digit, which is right for one font on a screen. On paper the digits of this font are wider, so a number that just fits in Excel became `####`. Depaper now measures the digit of the usual font of the file and changes the widths before the pages are made. This holds for `xlsx` too, see [the numbers](#tables). A picture or a chart that ends in a cell becomes wider with the columns. One with a size of its own keeps it.
+
+**What the author cut away or hid.** Excel keeps the whole picture in the file when somebody cuts a part away. That part can be the one that nobody should see, so it is not on the pages, for `xls` and `xlsx`. The original file still has it. The rest is a new picture with as many points as the page shows, and a photo stays a JPEG with a quality of 90. So a table with cut photos needs no more memory than the same table with whole ones. All new pictures of a file together can have 128 MB, and a picture that has no room left is missing, with a line. A form such as `;;;` hides the value of a cell. The page does not show it, and the text has it, as it has the comments and the hidden sheets. A hidden 0 is not in the text, because many tables hide each 0 in this way.
+
 ### Results of formulas
 
 Depaper shows the results that a file has and calculates nothing, because a wrong sum is worse than a missing one. GridCraft can calculate, and [#330](https://github.com/stokaro/depaper/issues/330) is about using it.
@@ -89,6 +113,8 @@ Depaper shows the results that a file has and calculates nothing, because a wron
 | --- | --- | --- |
 | a formula without a result, as `openpyxl` writes it | calculates | an empty cell, and a line with the number of these formulas |
 | 0 as the result of each formula, and the request to calculate when the file is opened, as XlsxWriter writes it | shows the 0 | shows the 0, and has a line that the results can be wrong |
+| `xls` with 0 as the result of each formula, as the Perl module `Spreadsheet::WriteExcel` writes it | calculates | shows the 0, and has a line that the results can be wrong |
+| 0 or an empty text as the result of each formula, and no such request, as `xlwt` writes it into an `xls` | calculates | shows what the file has, and has a line that the results can be right or wrong |
 
 LibreOffice ran in the container of Gotenberg 8.38, with its usual settings.
 
@@ -105,7 +131,7 @@ Measured with invented files that LibreOffice 26.8 wrote, about 700 to 1,100 wor
 | `odt` | WordCraft | 0.03 s, 47 MB | 3 (4) | 0 of 1,119 | good enough |
 | `rtf` | WordCraft | 0.04 s, 45 MB | 4 (4) | 0 of 1,119 | pictures and metadata are missing |
 | `xlsx` | GridCraft | 0.04 s, 36 MB | 6 (5) | 2 of 708, at the edge of the page as in LibreOffice | good enough |
-| `xls` | GridCraft | 0.02 s, 35 MB | 6 (5) | 4 of 708 | header, footer, paper size, comments and charts are missing |
+| `xls` | GridCraft | 0.02 s, 35 MB | 6 (5) | 4 of 708 | header, footer, paper size, comments and charts were missing. See [the tables](#tables) for today. |
 | `ods` | GridCraft | 0.03 s, 34 MB | 7 (5) | 374 of 708 | formats and widths are missing |
 | `pptx`, `ppsx` | DeckCraft | 0.13 s, 98 MB | 3 (3) | 0 of 89 | notes in plain text boxes are missing |
 | `ppt` | DeckCraft | 0.14 s, 100 MB | 3 (3) | 0 of 89 | date fields and some line breaks are missing |
@@ -158,11 +184,33 @@ The words of the 334 converted `xlsx` files were read from their XML and looked 
 | Charts | 9 | They are on the pages. The search does not find some of their words in 5 files, which have a line. |
 | Headers and footers | 31 | nothing |
 
-236 of the 334 files have no line at all. 320 have a date of creation.
+242 of the 334 files have no line at all. Two have pictures in WMF or EMF, which GridCraft cannot draw, and these have a line. 320 have a date of creation.
 
-A number that is wider than its column is `####` on the page, as in Excel, and the text has the number. With Liberation Sans in place of Calibri, 25 files had 1,867 such cells. With Carlito, 17 files have 1,309. Nobody has looked at these files in Excel, so it is not known which of them are too narrow there too. Two differences remain ([#297](https://github.com/stokaro/depaper/issues/297)): a date with the name of a month in another language has the English name, and GridCraft makes a column a little narrower than LibreOffice.
+The 419 `xls` files were compared with the text of Tika 3.3.1 and with the PDFs of Gotenberg 8.38, the two services that v3.6.3 uses:
 
-For tables, the PDF has at least 99% of the words of 197 of 247 `xlsx` and 189 of 305 `xls` files. The largest losses are pages after the limit of 2,000, which the report names, and header, footer, comments and charts of `xls` files. Many small ones are words that the edge of a cell cuts at another letter than in LibreOffice.
+| `xls` files | Number |
+| --- | --- |
+| became a PDF | 392 |
+| refused: damaged | 14 |
+| refused: from before Excel 97 | 9 |
+| refused: with a password | 4 |
+| without any line | 218 of 392 |
+| with words of Tika that Depaper has nowhere, and without a line | 0 |
+| the same size of paper as with Gotenberg | 388 of 392 |
+| the same number of pages as with Gotenberg | 302 of 392, and 341 with a difference of at most one page or 10% |
+
+The third row from the end leaves out what is no word of the document: the codes of headers (`&L`, `&P`), the values behind a rounded number or a date, and the readings of Japanese words. A program also looked for words on the first 15 pages of each file that no person can see, for example black letters on a black box, and that Gotenberg shows. It found some in 14 files. The edge of a page or of a cell cuts them off, one or two letters earlier than in LibreOffice, or the file gives letters and cell nearly the same color.
+
+A number that is wider than its column is `####` on the page, as in Excel, and the text has the number. These are the numbers of such cells in the files that LibreOffice reads too:
+
+| Files | Before | With the width of the real digit | LibreOffice |
+| --- | --- | --- | --- |
+| `xlsx` | 1,203 | 103 | 90 |
+| `xls` | 1,757 | 708 | 678 |
+
+One difference remains: a date with the name of a month in another language has the English name ([#350](https://github.com/stokaro/depaper/issues/350)).
+
+For `xlsx`, the PDF has at least 99% of the words of 197 of 247 files. The largest losses are pages after the limit of 2,000, which the report names. Many small ones are words that the edge of a cell cuts at another letter than in LibreOffice.
 
 ### What is missing
 
@@ -171,7 +219,9 @@ The issues are in the order of their use:
 | Issue | Types | Where the change belongs |
 | --- | --- | --- |
 | [#295](https://github.com/stokaro/depaper/issues/295) comments, date fields and notes | `doc`, `ppt`, notes of all slides | WordCraft, DeckCraft |
-| [#297](https://github.com/stokaro/depaper/issues/297) headers, comments, charts; names of months, words of text boxes and charts | `xls`; `xlsx` | GridCraft |
+| [#350](https://github.com/stokaro/depaper/issues/350) words of text boxes and charts, names of months | `xlsx` | GridCraft |
+| [#348](https://github.com/stokaro/depaper/issues/348) charts, drawings and colors on the pages | `xls` | Depaper |
+| [#349](https://github.com/stokaro/depaper/issues/349) Excel 5 and 95 | `xls` | craft-libs |
 | [#296](https://github.com/stokaro/depaper/issues/296) pictures, lists, metadata | `rtf` | craft-libs, WordCraft |
 | [#298](https://github.com/stokaro/depaper/issues/298) formats and widths | `ods` | GridCraft |
 | [#299](https://github.com/stokaro/depaper/issues/299) a reader | `odp` | DeckCraft |

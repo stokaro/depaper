@@ -421,6 +421,11 @@ old-results =
         [one] Das Ergebnis einer Formel kann falsch sein. Laut der Datei muss es neu berechnet werden, und Depaper zeigt das gespeicherte.
        *[other] Die Ergebnisse von { $count } Formeln können falsch sein. Laut der Datei müssen sie neu berechnet werden, und Depaper zeigt die gespeicherten.
     }
+empty-results =
+    { $count ->
+        [one] Das Ergebnis der einzigen Formel ist 0 oder leer. Wenn das falsch ist, hat das Programm, das die Datei geschrieben hat, sie nicht berechnet.
+       *[other] Die Ergebnisse aller { $count } Formeln sind 0 oder leer. Wenn das falsch ist, hat das Programm, das die Datei geschrieben hat, sie nicht berechnet.
+    }
 missing-sheets =
     { $count ->
         [one] Ein Blatt, das keine Tabelle ist, fehlt, zum Beispiel ein Blatt nur mit einem Diagramm.
@@ -433,6 +438,18 @@ missing-cells =
     }
 missing-controls = Die Formularfelder und die eingebetteten Objekte der Tabelle fehlen.
 missing-header-pictures = Die Bilder in den Kopf- und Fußzeilen der Tabelle fehlen.
+missing-charts =
+    { $count ->
+        [one] Ein Diagramm fehlt auf den Seiten. Sein Titel und seine Namen stehen im Text.
+       *[other] { $count } Diagramme fehlen auf den Seiten. Ihre Titel und Namen stehen im Text.
+    }
+missing-shapes =
+    { $count ->
+        [one] Eine gezeichnete Form fehlt auf den Seiten.
+       *[other] { $count } gezeichnete Formen fehlen auf den Seiten.
+    }
+missing-rules = Farben, die von den Werten der Zellen abhängen, fehlen.
+missing-macros = Die Datei enthält Makros. Depaper führt sie nicht aus, und sie sind nur im Original.
 missing-parts =
     { $count ->
         [one] Ein Teil der Datei ist beschädigt, und was hinter der beschädigten Stelle steht, kann fehlen. Vergleichen Sie die Seiten mit dem Original.

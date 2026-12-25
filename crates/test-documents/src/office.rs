@@ -74,41 +74,87 @@ pub fn pack_with_types_last(parts: &Parts) -> Vec<u8> {
 /// with a password has this form too, with the stream `EncryptedPackage`.
 #[must_use]
 pub fn compound_file(stream: &str, start: &[u8]) -> Vec<u8> {
+    compound_files(&[(stream, start)])
+}
+
+/// The same with several streams. A name that ends with `/` is an empty folder.
+///
+/// # Panics
+///
+/// The streams have more than 7 MB together.
+#[must_use]
+pub fn compound_files(streams: &[(&str, &[u8])]) -> Vec<u8> {
     const SECTOR: usize = 512;
     const NONE: u32 = 0xffff_ffff;
     const LAST: u32 = 0xffff_fffe;
     const TABLE: u32 = 0xffff_fffd;
+    const NUMBERS: usize = SECTOR / 4;
     let numbers =
         |numbers: &[u32]| -> Vec<u8> { numbers.iter().flat_map(|it| it.to_le_bytes()).collect() };
+    let mut streams = streams.to_vec();
+    // The order of the entries is a part of the format.
+    streams.sort_by_key(|(name, _)| (name.encode_utf16().count(), name.to_uppercase()));
+    let entry = |name: &str, kind: u8, links: [u32; 3], start: u32, length: u32| {
+        let mut entry: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let size = if name.is_empty() { 0 } else { entry.len() + 2 };
+        entry.resize(64, 0);
+        entry.extend([size as u8, 0, kind, 1]);
+        entry.extend(numbers(&links));
+        entry.resize(116, 0);
+        entry.extend(numbers(&[start, length, 0]));
+        entry
+    };
+    // A number for each sector says which one comes next. First the directory.
+    let mut table = Vec::new();
+    let add = |table: &mut Vec<u32>, count: usize| {
+        let start = table.len() as u32;
+        table.extend((1..count as u32).map(|index| start + index));
+        table.push(LAST);
+        start
+    };
+    add(&mut table, (streams.len() + 1).div_ceil(4));
+    let mut directory = entry("Root Entry", 5, [NONE, NONE, 1], LAST, 0);
+    let mut contents = Vec::new();
+    for (index, (name, start)) in streams.iter().enumerate() {
+        let next = if index + 1 < streams.len() {
+            index as u32 + 2
+        } else {
+            NONE
+        };
+        if let Some(folder) = name.strip_suffix('/') {
+            directory.extend(entry(folder, 1, [NONE, next, NONE], 0, 0));
+            continue;
+        }
+        let mut content = start.to_vec();
+        // Shorter streams have a form of their own.
+        content.resize(content.len().max(8 * SECTOR), 0);
+        let length = content.len();
+        content.resize(length.next_multiple_of(SECTOR), 0);
+        let start = add(&mut table, content.len() / SECTOR);
+        directory.extend(entry(name, 2, [NONE, next, NONE], start, length as u32));
+        contents.extend(content);
+    }
+    while !directory.len().is_multiple_of(SECTOR) {
+        directory.extend(entry("", 0, [NONE; 3], 0, 0));
+    }
+    // The table itself comes last, and has a number for each of its sectors too.
+    let start = table.len() as u32;
+    let mut count = 1;
+    while table.len() + count > count * NUMBERS {
+        count += 1;
+    }
+    assert!(count <= 109, "the streams are too long");
+    table.extend(vec![TABLE; count]);
+    table.resize(count * NUMBERS, NONE);
     let mut header = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec();
     header.resize(24, 0);
     // The versions, the order of the bytes, and the sizes of the sectors.
     header.extend([0x3e, 0, 3, 0, 0xfe, 0xff, 9, 0, 6, 0]);
     header.resize(44, 0);
-    header.extend(numbers(&[1, 1, 0, 4096, LAST, 0, LAST, 0, 0]));
+    header.extend(numbers(&[count as u32, 0, 0, 4096, LAST, 0, LAST, 0]));
+    header.extend((start..).take(count).flat_map(u32::to_le_bytes));
     header.resize(SECTOR, 0xff);
-    // The table is sector 0, the directory sector 1, and the stream has eight.
-    let mut table = numbers(&[TABLE, LAST, 3, 4, 5, 6, 7, 8, 9, LAST]);
-    table.resize(SECTOR, 0xff);
-    let entry = |name: &str, kind: u8, child: u32, start: u32, length: u32| {
-        let mut entry: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let size = if name.is_empty() { 0 } else { entry.len() + 2 };
-        entry.resize(64, 0);
-        entry.extend([size as u8, 0, kind, 1]);
-        entry.extend(numbers(&[NONE, NONE, child]));
-        entry.resize(116, 0);
-        entry.extend(numbers(&[start, length, 0]));
-        entry
-    };
-    let mut content = start.to_vec();
-    content.resize(8 * SECTOR, 0);
-    let directory = [
-        entry("Root Entry", 5, 1, LAST, 0),
-        entry(stream, 2, NONE, 2, 4096),
-        entry("", 0, NONE, 0, 0),
-        entry("", 0, NONE, 0, 0),
-    ];
-    [header, table, directory.concat(), content].concat()
+    [header, directory, contents, numbers(&table)].concat()
 }
 
 const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
@@ -187,7 +233,7 @@ fn frame(main: &str, types: &[(&str, &str)], title: &str) -> Parts {
 }
 
 /// A red square of 8 x 8 pixels.
-fn picture() -> Vec<u8> {
+pub(crate) fn picture() -> Vec<u8> {
     let mut file = Vec::new();
     let mut encoder = png::Encoder::new(&mut file, 8, 8);
     encoder.set_color(png::ColorType::Rgb);

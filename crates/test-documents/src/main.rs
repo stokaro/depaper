@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::path::PathBuf;
 
-use depaper_test_documents::office;
+use depaper_test_documents::{office, old_sheet};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
@@ -27,6 +27,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     ] {
         std::fs::write(folder.join(name), office::pack(&document.parts))?;
     }
+    std::fs::write(folder.join("table.xls"), old_sheet::table().content)?;
     println!("{} documents in {}", documents.len(), folder.display());
     Ok(())
 }

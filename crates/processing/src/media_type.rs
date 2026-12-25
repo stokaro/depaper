@@ -81,7 +81,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
             &["docx"],
             Office,
         ),
-        ("application/vnd.ms-excel", &["xls"], OfficeLater),
+        ("application/vnd.ms-excel", &["xls"], Office),
         (
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             &["xlsx"],

@@ -1,20 +1,33 @@
 //! Spreadsheets.
 
+use std::collections::HashMap;
+
+use gridcraft_core::{CellRef, Value};
 use gridcraft_engine::cmd::print::{
     HfContext, MAX_PAGES, PrintOptions, expand_header_footer, layouts, render_pdf,
 };
 use gridcraft_engine::display::cell_text;
-use gridcraft_model::{Sheet, Visibility, Workbook};
-use gridcraft_pdf::letters_without_font;
+use gridcraft_model::{Anchor, AnchorMode, Chart, ShapeKind, Sheet, StyleId, Visibility, Workbook};
+use gridcraft_pdf::{Font, letters_without_font, text_width};
 use gridcraft_xlsx::Format;
 
-use super::{cells, unreadable};
+use super::cells::{self, Span};
+use super::{old_sheets, unreadable};
 use crate::{Converted, Error, Kind, Missing, Names, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     match gridcraft_xlsx::sniff(content) {
         Format::Encrypted => return Err(Error::Password),
         Format::LegacyBinary => return Err(unreadable("it has no workbook")),
+        Format::Xls => {}
+        // GridCraft takes a file without a known form for a list of values.
+        _ if kind == Kind::Xls => {
+            return Err(match content {
+                // The first record of Excel 2, 3 and 4.
+                [0x09, 0 | 2 | 4, ..] => Error::TooOld,
+                _ => unreadable("it has no workbook"),
+            });
+        }
         _ => {}
     }
     let name = match kind {
@@ -22,14 +35,33 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         Kind::Xls => "file.xls",
         _ => "file.xlsx",
     };
+    // GridCraft refuses a file with names of sheets that Excel does not allow.
+    let renamed = (kind == Kind::Xls).then(|| depaper_old_sheets::with_allowed_names(content));
+    let renamed = renamed.flatten();
     // It keeps the results that the formulas have in the file.
-    let (mut workbook, lost) = gridcraft_engine::io::open_bytes(name, content).map_err(refused)?;
-    let mut missing = if kind == Kind::Xlsx {
-        cells::complete(content, &mut workbook)
-    } else {
-        Vec::new()
+    let (mut workbook, lost) =
+        gridcraft_engine::io::open_bytes(name, renamed.as_deref().unwrap_or(content))
+            .map_err(refused)?;
+    drop(renamed);
+    let mut sentences = lost;
+    // Texts that no page has.
+    let mut texts = Vec::new();
+    let mut spans = None;
+    let mut missing = match kind {
+        Kind::Xlsx => {
+            let (missing, found) = cells::complete(content, &mut workbook);
+            spans = Some(found);
+            missing
+        }
+        Kind::Xls => {
+            sentences.retain(|sentence| !old_sheets::is_known(sentence));
+            let rest = old_sheets::complete(content, &mut workbook);
+            texts = rest.texts;
+            rest.missing
+        }
+        _ => Vec::new(),
     };
-    missing.extend(lost.iter().filter_map(|sentence| loss(sentence)));
+    missing.extend(sentences.iter().filter_map(|sentence| loss(sentence)));
     // GridCraft can save them, so it does not say that no page has them.
     if workbook
         .sheets
@@ -38,6 +70,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     {
         missing.push(Missing::Controls);
     }
+    widen(&mut workbook, spans.as_deref());
     let options = PrintOptions {
         all_sheets: true,
         ..PrintOptions::default()
@@ -49,7 +82,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         let most = MAX_PAGES as u64;
         missing.push(Missing::LastPagesOnlyInText { most });
     }
-    let text = self::text(&workbook, false);
+    let text = self::text(&workbook, Some(&texts));
     let letters = letters_without_font(&text);
     if !letters.is_empty() {
         missing.push(Missing::Letters(Names {
@@ -70,11 +103,74 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     }
     Ok(Converted {
         text,
-        shown: self::text(&workbook, true),
+        shown: self::text(&workbook, None),
         source: None,
         pdf: pdf.bytes,
         missing,
     })
+}
+
+/// A file counts the width of a column in digits of its usual font. GridCraft takes
+/// 7 points of a screen for each digit, as Excel does on a screen with the usual
+/// font. On paper a digit is wider, and a number that just fits would become `####`.
+///
+/// `spans` has the places of the pictures that begin in one cell and end in another
+/// one. Their width follows the columns, and the others have a size of their own.
+/// Without `spans`, all pictures lie on parts of cells.
+fn widen(workbook: &mut Workbook, spans: Option<&[Vec<Span>]>) {
+    let scale = widening(workbook);
+    let columns = |sheet: &Sheet| {
+        let mut columns = Sheet::new("");
+        columns.default_col_width = sheet.default_col_width;
+        columns.cols = sheet.cols.clone();
+        columns
+    };
+    for index in 0..workbook.sheets.len() {
+        let Some(sheet) = workbook.sheet_mut(index) else {
+            continue;
+        };
+        let old = columns(sheet);
+        sheet.default_col_width *= scale;
+        let widths = sheet.cols.values_mut().filter_map(|it| it.size.as_mut());
+        widths.for_each(|width| *width *= scale);
+        let new = columns(sheet);
+        let widths: Option<HashMap<_, _>> = spans.map(|spans| {
+            let spans = spans.get(index).into_iter().flatten();
+            let widths = spans.map(|span| (span.anchor(&old), span.anchor(&new).width));
+            widths.map(|(old, width)| (key(&old), width)).collect()
+        });
+        let charts = sheet.charts.iter_mut().map(|chart| &mut chart.anchor);
+        let images = sheet.images.iter_mut().map(|image| &mut image.anchor);
+        let shapes = sheet.shapes.iter_mut().map(|shape| &mut shape.anchor);
+        for anchor in charts.chain(images).chain(shapes) {
+            let Some(widths) = &widths else {
+                anchor.dx *= scale;
+                anchor.width *= scale;
+                continue;
+            };
+            if let Some(width) = widths.get(&key(anchor)) {
+                anchor.width = *width;
+            } else if anchor.mode == AnchorMode::Absolute {
+                let left = old.col_left(anchor.cell.col) + f64::from(anchor.dx);
+                anchor.cell.col = new.col_at(left);
+                anchor.dx = (left - new.col_left(anchor.cell.col)) as f32;
+            }
+        }
+    }
+}
+
+/// How much wider the columns become.
+pub fn widening(workbook: &Workbook) -> f32 {
+    let font = &workbook.styles.get(StyleId::default()).font;
+    let regular = Font::styled(Font::family_for(&font.name), false, false);
+    let digit = text_width(regular, font.size.clamp(1.0, 409.0), "0") * 96.0 / 72.0;
+    (digit / 7.0).clamp(0.5, 5.0)
+}
+
+/// Two pictures with the same place have the same corners.
+fn key(anchor: &Anchor) -> (CellRef, [u32; 3]) {
+    let numbers = [anchor.dx, anchor.dy, anchor.width];
+    (anchor.cell, numbers.map(f32::to_bits))
 }
 
 /// GridCraft tells its own users in sentences what it did not read, and some have
@@ -112,6 +208,9 @@ fn loss(sentence: &str) -> Option<Missing> {
     {
         return Some(Missing::HeaderPictures);
     }
+    if sentence.contains("conditional formatting in .xls files was not imported") {
+        return Some(Missing::Rules);
+    }
     let is_known = NO_LOSS.iter().any(|words| sentence.contains(words));
     (!is_known).then_some(Missing::Other)
 }
@@ -130,11 +229,19 @@ fn refused(error: impl std::fmt::Display) -> Error {
     unreadable(own.map_or(reason.as_str(), |(_, rest)| rest))
 }
 
-/// Row by row, with a tab between the cells. `only_shown` leaves out what no page
-/// has: hidden sheets, comments and the names of the sheets.
-fn text(workbook: &Workbook, only_shown: bool) -> String {
+/// Row by row, with a tab between the cells. `hidden` has texts that no page has,
+/// with the numbers of their sheets. Without it, the hidden sheets, the comments
+/// and the names of the sheets are left out too.
+fn text(workbook: &Workbook, hidden: Option<&[(usize, String)]>) -> String {
+    let only_shown = hidden.is_none();
+    let hidden = |number: usize| {
+        let texts = hidden.unwrap_or_default().iter();
+        texts
+            .filter(move |text| text.0 == number)
+            .map(|text| &text.1)
+    };
     let mut text = String::new();
-    for sheet in &workbook.sheets {
+    for (number, sheet) in workbook.sheets.iter().enumerate() {
         if only_shown && sheet.visibility != Visibility::Visible {
             continue;
         }
@@ -146,14 +253,22 @@ fn text(workbook: &Workbook, only_shown: bool) -> String {
             text += &line;
         }
         let mut row = None;
-        for (place, _) in sheet.cells.iter() {
-            let cell = cell_text(workbook, sheet, place);
-            if cell.is_empty() {
+        for (place, cell) in sheet.cells.iter() {
+            let mut shown = cell_text(workbook, sheet, place);
+            // The form of a cell can hide its value. Many tables hide only each 0.
+            if shown.is_empty() && !only_shown && cell.value != Value::Number(0.0) {
+                shown = cell.value.to_text().unwrap_or_default();
+            }
+            if shown.is_empty() {
                 continue;
             }
             text.push(if row == Some(place.row) { '\t' } else { '\n' });
             row = Some(place.row);
-            text += &cell;
+            text += &shown;
+        }
+        for words in on_the_cells(sheet).chain(hidden(number).cloned()) {
+            text.push('\n');
+            text += &words;
         }
         for comment in sheet.comments.values().filter(|_| !only_shown) {
             let threads = comment.other_threads.iter();
@@ -169,8 +284,24 @@ fn text(workbook: &Workbook, only_shown: bool) -> String {
         }
         text += "\n\n";
     }
+    for words in hidden(workbook.sheets.len()) {
+        text += words;
+        text += "\n\n";
+    }
     text.truncate(text.trim_end().len());
     text
+}
+
+/// The words of shapes and charts.
+fn on_the_cells(sheet: &Sheet) -> impl Iterator<Item = String> {
+    // The text of the others is a name or a formula, and no page shows it.
+    let is_text = |kind| !matches!(kind, ShapeKind::Icon | ShapeKind::Ink | ShapeKind::Equation);
+    let shapes = sheet.shapes.iter().filter(move |shape| is_text(shape.kind));
+    let shapes = shapes.map(|shape| shape.text.clone());
+    let titles = |chart: &Chart| [&chart.title, &chart.x_title, &chart.y_title].map(Clone::clone);
+    let charts = sheet.charts.iter().flat_map(titles).flatten();
+    let texts = shapes.chain(charts);
+    texts.filter(|text| !text.trim().is_empty())
 }
 
 /// Without the numbers of the pages and other values that change.
@@ -203,7 +334,74 @@ fn headers_and_footers(sheet: &Sheet) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use gridcraft_model::Image;
+
     use super::*;
+
+    /// The picture after its table got wider columns than 100 points, and the width
+    /// of a column.
+    fn widened(anchor: Anchor, spans: Option<&[Vec<Span>]>) -> (Anchor, f32) {
+        let mut workbook = Workbook::default();
+        let sheet = workbook.sheet_mut(0).unwrap();
+        sheet.default_col_width = 100.0;
+        sheet.images.push(Image {
+            id: 1,
+            anchor,
+            data: Default::default(),
+            mime: "image/png".into(),
+            alt: String::new(),
+        });
+        widen(&mut workbook, spans);
+        let sheet = workbook.sheet(0).unwrap();
+        assert!(sheet.default_col_width > 101.0);
+        (sheet.images[0].anchor, sheet.default_col_width)
+    }
+
+    #[test]
+    fn only_a_picture_that_ends_in_a_cell_becomes_wider_with_the_columns() {
+        let anchor = Anchor {
+            cell: CellRef::new(4, 3),
+            dx: 10.0,
+            dy: 5.0,
+            width: 210.0,
+            height: 100.0,
+            // The usual setting of a picture in Excel.
+            mode: AnchorMode::MoveOnly,
+        };
+        let span = Span {
+            start: anchor.cell,
+            right: 10.0,
+            down: 5.0,
+            last_column: 5,
+            last_right: 20.0,
+        };
+        let (spanned, column) = widened(anchor, Some(&[vec![span]]));
+        let width = 2.0 * column + 10.0;
+        assert_eq!(spanned, Anchor { width, ..anchor });
+
+        // Its size is in the file.
+        assert_eq!(widened(anchor, Some(&[])).0, anchor);
+
+        // An old table counts in parts of cells.
+        let (old, column) = widened(anchor, None);
+        let (dx, width) = (0.1 * column, 2.1 * column);
+        assert!((old.dx - dx).abs() < 0.01 && (old.width - width).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_picture_at_a_fixed_place_stays_there() {
+        let anchor = Anchor {
+            cell: CellRef::new(0, 3),
+            dx: 1.0,
+            width: 200.0,
+            height: 100.0,
+            mode: AnchorMode::Absolute,
+            ..Anchor::default()
+        };
+        let (fixed, column) = widened(anchor, Some(&[]));
+        assert_eq!((fixed.cell.col, fixed.width), (2, 200.0));
+        assert!((fixed.dx + 2.0 * column - 301.0).abs() < 0.01, "{fixed:?}");
+    }
 
     /// A sentence can have the name of a sheet, and the log and the record of the
     /// import get only what comes out here.

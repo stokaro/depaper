@@ -8,8 +8,9 @@ use depaper_processing::{
     Error, FileError, Missing, Names, OfficeFile, Output, Property, Source, Stop,
 };
 use depaper_test_documents::office::{
-    self, OfficeDocument, Parts, compound_file, pack, pack_with_types_last,
+    self, OfficeDocument, Parts, compound_file, compound_files, pack, pack_with_types_last,
 };
+use depaper_test_documents::old_sheet::{self, Shape, record};
 
 #[cfg(target_os = "linux")]
 use crate::access::stand_in;
@@ -25,8 +26,12 @@ const PPT: &str = "application/vnd.ms-powerpoint";
 const WRITTEN: &str = "2013-12-23T10:15:00Z";
 
 fn convert(folder: &Path, name: &str, media_type: &str, document: &OfficeDocument) -> OfficeFile {
+    convert_file(folder, name, media_type, &pack(&document.parts))
+}
+
+fn convert_file(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> OfficeFile {
     let file = folder.join(name);
-    std::fs::write(&file, pack(&document.parts)).unwrap();
+    std::fs::write(&file, content).unwrap();
     // The type comes from the content, as in an import.
     let identified = PROCESSING.identify(&file, name, true, &Stop::default());
     assert_eq!(identified.unwrap().media_type, media_type);
@@ -187,6 +192,35 @@ fn a_table_loses_nothing_and_keeps_its_stored_results() {
     assert_archive_has(&office, &table.shown, 2);
 }
 
+#[test]
+fn an_old_table_loses_nothing_and_keeps_its_stored_results() {
+    let table = old_sheet::table();
+    let folder = folder("office-old-table");
+    let office = convert_file(&folder, "table.xls", XLS, &table.content);
+    let all = [table.shown.clone(), table.hidden].concat();
+    assert_eq!(lost(&all, &office.text), [""; 0]);
+    let expected = [
+        Missing::Charts { count: 1 },
+        Missing::CommentsOnlyInText,
+        Missing::HiddenSheetsOnlyInText,
+    ];
+    assert_eq!(office.missing, expected);
+    assert_eq!(office.created.as_deref(), Some(WRITTEN));
+    assert_properties(folder.join("table.xls"), XLS, "Synthetic table");
+    let seen = see(&office.pdf);
+    assert_eq!(seen.pages.len(), 2);
+    for page in &seen.pages {
+        // A4 in points.
+        let size = [page.width, page.height].map(f64::round);
+        assert_eq!(size, [595.0, 842.0]);
+    }
+    assert_eq!(lost(&table.shown, &seen.text), [""; 0]);
+    assert_eq!(unseen(&office.pdf), [""; 0]);
+    assert_eq!(missing_fonts(&office.pdf), [""; 0]);
+    assert_eq!(pictures(&office.pdf), 1);
+    assert_archive_has(&office, &table.shown, 2);
+}
+
 /// Replaces something in one part.
 fn changed(document: &OfficeDocument, name: &str, old: &str, new: &str) -> Vec<u8> {
     let mut parts = document.parts.clone();
@@ -229,6 +263,7 @@ fn office(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> Office
 #[test]
 fn a_table_says_what_its_formulas_lack() {
     const BOOK: &str = "xl/workbook.xml";
+    const SHEET: &str = "xl/worksheets/sheet1.xml";
     let folder = folder("office-formulas");
     let cells = "<row r=\"20\"><c r=\"A20\"><f>1+1</f></c><c r=\"B20\"><f>1+2</f></c>\
                  <c r=\"C20\" t=\"str\"><f>\"\"</f><v></v></c></row>\
@@ -237,12 +272,7 @@ fn a_table_says_what_its_formulas_lack() {
                  <row r=\"22\"><c r=\"A22\" t=\"str\"><v>Arrayword</v></c>\
                  <c r=\"B22\" t=\"e\"><v>#DIV/0!</v></c></row></sheetData>";
     let mut parts = office::xlsx().parts;
-    change(
-        &mut parts,
-        "xl/worksheets/sheet1.xml",
-        "</sheetData>",
-        cells,
-    );
+    change(&mut parts, SHEET, "</sheetData>", cells);
     let table = office(&folder, "table.xlsx", XLSX, &pack(&parts));
     assert!(
         table.missing.contains(&Missing::Formulas { count: 2 }),
@@ -264,6 +294,12 @@ fn a_table_says_what_its_formulas_lack() {
         "{:?}",
         table.missing
     );
+
+    let mut parts = office::xlsx().parts;
+    change(&mut parts, SHEET, "<v>4711</v>", "<v>0</v>");
+    let table = office(&folder, "zero.xlsx", XLSX, &pack(&parts));
+    let line = Missing::EmptyResults { count: 1 };
+    assert!(table.missing.contains(&line), "{:?}", table.missing);
 }
 
 #[test]
@@ -313,6 +349,481 @@ fn a_button_of_a_table_has_a_line() {
     assert!(!see(&table.pdf).text.contains("Buttonword"));
     let missing = table.missing;
     assert!(missing.contains(&Missing::Controls), "{missing:?}");
+}
+
+fn old_sheet_with(records: &[Vec<u8>]) -> old_sheet::Sheet {
+    let cells = [old_sheet::number(0, 0, 15, 4711.0), records.concat()];
+    old_sheet::Sheet {
+        name: "First".into(),
+        records: cells.concat(),
+        ..old_sheet::Sheet::default()
+    }
+}
+
+/// An old table with one sheet, and with the pictures that its shapes name.
+fn old_table(pictures: &[(u16, u16, Vec<u8>)], records: &[Vec<u8>]) -> Vec<u8> {
+    let globals = [old_sheet::globals(&[]), old_sheet::pictures(pictures)];
+    let sheets = [old_sheet_with(records)];
+    old_sheet::file(&old_sheet::workbook(&globals.concat(), &sheets))
+}
+
+fn shape(object: u16, form: u16) -> Shape {
+    Shape {
+        object,
+        form,
+        cells: [1, 1, 3, 6],
+        ..Shape::default()
+    }
+}
+
+/// The reader of the cells is silent about these parts.
+#[test]
+fn each_part_that_an_old_table_loses_has_a_line() {
+    let folder = folder("office-old-parts");
+    let one = |shape: Shape| old_table(&[], &[old_sheet::shapes(&[shape])]);
+    let words = |shape: Shape| Shape {
+        text: "Shapeword",
+        ..shape
+    };
+    let picture = |kind: u16| {
+        let shape = Shape {
+            settings: vec![(0x4104, 1)],
+            ..shape(old_sheet::PICTURE, 75)
+        };
+        let content = b"no picture".to_vec();
+        old_table(&[(0x3d4, kind, content)], &[old_sheet::shapes(&[shape])])
+    };
+    let place = |name: &str| {
+        Missing::Pictures(Names {
+            count: 1,
+            names: vec![name.into()],
+        })
+    };
+    let second = |sheet: old_sheet::Sheet| {
+        let sheets = [old_sheet_with(&[]), sheet];
+        old_sheet::file(&old_sheet::workbook(&old_sheet::globals(&[]), &sheets))
+    };
+    let chart = old_sheet::Sheet {
+        name: "Chart".into(),
+        kind: 2,
+        is_hidden: false,
+        records: old_sheet::name_in_chart("Shapeword"),
+    };
+    let macros = old_sheet::Sheet {
+        name: "Macro".into(),
+        kind: 1,
+        ..old_sheet::Sheet::default()
+    };
+    let with_macros = {
+        let globals = old_sheet::globals(&[]);
+        let records = old_sheet::workbook(&globals, &[old_sheet_with(&[])]);
+        compound_files(&[("Workbook", &records), ("_VBA_PROJECT_CUR/", b"")])
+    };
+    let button = words(shape(old_sheet::BUTTON, 201));
+    // A star.
+    let star = words(shape(0x1e, 12));
+    let on_a_chart = Shape {
+        chart: old_sheet::chart(&["Shapeword"]),
+        ..shape(old_sheet::CHART, 201)
+    };
+    let hidden = Shape {
+        settings: vec![(0x03bf, 0x0002_0002)],
+        ..words(shape(old_sheet::TEXT_BOX, 202))
+    };
+    let header = old_table(&[], &[record(0x0866, &[0; 14])]);
+    // Another program calculates the results when it opens the file.
+    let formula = |result: [u8; 8]| old_sheet::formula(1, 0, result, &[0x1e, 1, 0]);
+    let old = [record(0x005e, &[0; 2]), formula(7f64.to_le_bytes())];
+    let mut one_old = formula(7f64.to_le_bytes());
+    // The settings of the formula, behind the head of the record.
+    one_old[4 + 14] = 3;
+    // The programs that write these never calculate, and do not say so.
+    let empty = formula([3, 0, 0, 0, 0, 0, 0xff, 0xff]);
+    // The text of the result should follow, and does not.
+    let no_text = formula(old_sheet::TEXT_BEHIND);
+    let good = [
+        formula([0; 8]),
+        empty.clone(),
+        old_sheet::formula(2, 0, 7f64.to_le_bytes(), &[0x1e, 7, 0]),
+    ];
+    let lines = [
+        ("button", true, one(button), vec![Missing::Controls]),
+        ("star", true, one(star), vec![Missing::Shapes { count: 1 }]),
+        (
+            "chart",
+            true,
+            one(on_a_chart),
+            vec![Missing::Charts { count: 1 }],
+        ),
+        ("hidden", true, one(hidden), vec![]),
+        ("drawing", false, picture(0xf01b), vec![place("First!B2")]),
+        ("broken", false, picture(0xf01e), vec![place("First!B2")]),
+        (
+            "sheet",
+            true,
+            second(chart),
+            vec![Missing::Charts { count: 1 }],
+        ),
+        ("macro", false, second(macros), vec![Missing::Macros]),
+        ("macros", false, with_macros, vec![Missing::Macros]),
+        ("header", false, header, vec![Missing::HeaderPictures]),
+        (
+            "old",
+            false,
+            old_table(&[], &old),
+            vec![Missing::OldResults { count: 1 }],
+        ),
+        (
+            "one-old",
+            false,
+            old_table(&[], &[one_old]),
+            vec![Missing::OldResults { count: 1 }],
+        ),
+        (
+            "zero",
+            false,
+            old_table(&[], &[formula([0; 8]), empty.clone()]),
+            vec![Missing::EmptyResults { count: 2 }],
+        ),
+        (
+            "no-text",
+            false,
+            old_table(&[], &[no_text]),
+            vec![Missing::Formulas { count: 1 }],
+        ),
+        ("good", false, old_table(&[], &good), vec![]),
+    ];
+    // Black, if the kind of the area is one color.
+    let filled = |form, kind| Shape {
+        settings: vec![(0x0180, kind), (0x0181, 0)],
+        font: old_sheet::WHITE,
+        ..words(shape(old_sheet::TEXT_BOX, form))
+    };
+    // Without the dark area, white letters would not be seen.
+    let shapes = Missing::Shapes { count: 1 };
+    let lines = lines.into_iter().chain([
+        ("white", true, one(filled(202, 0)), vec![]),
+        ("white-star", true, one(filled(12, 0)), vec![shapes]),
+        ("white-pattern", true, one(filled(202, 1)), vec![]),
+        (
+            "white-photo",
+            true,
+            one(filled(202, 3)),
+            vec![place("First!B2")],
+        ),
+        ("white-colors", true, one(filled(202, 7)), vec![]),
+    ]);
+    for (name, has_words, content, expected) in lines {
+        let table = office(&folder, &format!("{name}.xls"), XLS, &content);
+        assert_eq!(unseen(&table.pdf), [""; 0], "{name}");
+        // The words of a hidden shape are somewhere, and that is a line too.
+        let only_in_text = |missing: &Missing| matches!(missing, Missing::WordsOnlyInText(_));
+        let mut missing = table.missing;
+        missing.retain(|missing| !only_in_text(missing));
+        assert_eq!(missing, expected, "{name}");
+        assert_eq!(table.text.contains("Shapeword"), has_words, "{name}");
+        assert!(table.text.contains("4711"), "{name}");
+    }
+}
+
+/// The words of each page, from the left to the right and then down.
+fn words(office: &OfficeFile) -> Vec<Vec<String>> {
+    let pages = see(&office.pdf).pages.into_iter();
+    let words = pages.map(|page| page.words.into_iter().map(|word| word.text).collect());
+    words.collect()
+}
+
+#[test]
+fn an_old_table_has_the_pages_of_its_author() {
+    let folder = folder("office-old-pages");
+    let number = |row, column, value| old_sheet::number(row, column, 15, value);
+    // The usual font of this file is large. As wide as Excel makes a column for ten
+    // digits.
+    let wide = [0, 0, 10 * 256 + 182, 15, 0, 0];
+    let rows = old_sheet_with(&[
+        old_sheet::page(9, "&COddword", ""),
+        old_sheet::landscape(),
+        old_sheet::other_headers("&CEvenword", "&CFirstword"),
+        old_sheet::breaks(&[10, 20], &[]),
+        record(0x007d, &old_sheet::numbers(&wide)),
+        number(10, 0, 1_234_567_890.0),
+        number(20, 0, 4_713.0),
+        old_sheet::rule(),
+    ]);
+    let columns = old_sheet::Sheet {
+        name: "Second".into(),
+        records: [
+            old_sheet::page(9, "", ""),
+            old_sheet::breaks(&[], &[2]),
+            number(0, 0, 4_714.0),
+            number(0, 2, 4_715.0),
+        ]
+        .concat(),
+        ..old_sheet::Sheet::default()
+    };
+    let records = old_sheet::workbook(&old_sheet::globals(&[]), &[rows, columns]);
+    let table = office(&folder, "table.xls", XLS, &old_sheet::file(&records));
+    assert_eq!(table.missing, [Missing::Rules]);
+    let expected = [
+        ["Firstword", "4711"].as_slice(),
+        &["Evenword", "1234567890"],
+        &["Oddword", "4713"],
+        &["4714"],
+        &["4715"],
+    ];
+    assert_eq!(words(&table), expected);
+    let pages = see(&table.pdf).pages;
+    let is_wide: Vec<_> = pages.iter().map(|page| page.width > page.height).collect();
+    assert_eq!(is_wide, [true, true, true, false, false]);
+}
+
+#[test]
+fn the_shapes_of_a_group_have_their_own_places() {
+    let folder = folder("office-old-group");
+    let part = |text, part| Shape {
+        text,
+        part: Some(part),
+        ..shape(old_sheet::TEXT_BOX, 202)
+    };
+    let group = Shape {
+        group: Some((2, [0, 0, 1_000, 1_000])),
+        cells: [1, 1, 5, 11],
+        ..shape(0, 0)
+    };
+    let shapes = old_sheet::shapes(&[
+        group,
+        part("Upperword", [0, 0, 500, 200]),
+        part("Lowerword", [500, 800, 1_000, 1_000]),
+        Shape {
+            cells: [1, 12, 5, 17],
+            text: "Lastword",
+            ..shape(old_sheet::TEXT_BOX, 202)
+        },
+    ]);
+    let table = office(&folder, "table.xls", XLS, &old_table(&[], &[shapes]));
+    assert_eq!(table.missing, []);
+    let pages = see(&table.pdf).pages;
+    let place = |text: &str| {
+        let word = pages[0].words.iter().find(|word| word.text == text);
+        word.map(|word| (word.left, word.top)).expect(text)
+    };
+    let [upper, lower, last] = ["Upperword", "Lowerword", "Lastword"].map(place);
+    // The group is as wide as the shape below it.
+    assert!((upper.0 - last.0).abs() < 1.0, "{upper:?} {last:?}");
+    assert!(lower.0 > upper.0 + 40.0, "{upper:?} {lower:?}");
+    assert!(lower.1 > upper.1 + 40.0, "{upper:?} {lower:?}");
+    assert!(last.1 > lower.1 + 40.0, "{lower:?} {last:?}");
+}
+
+/// Red at the left and blue at the right.
+fn two_colors() -> Vec<u8> {
+    let color = |x, _| image::Rgb(if x < 20 { [255, 0, 0] } else { [0, 0, 255] });
+    let mut png = std::io::Cursor::new(Vec::new());
+    let picture = image::RgbImage::from_fn(40, 20, color);
+    picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
+}
+
+/// Whether the pages have red and blue.
+fn colors(file: &Path) -> [bool; 2] {
+    let pages = draw(file, 100, false);
+    let points = || pages.iter().flat_map(|page| page.pixels.as_chunks::<3>().0);
+    let has = |color: [u8; 3]| points().any(|point| *point == color);
+    [has([255, 0, 0]), has([0, 0, 255])]
+}
+
+/// An XLSX file with a picture. `cut` stands behind its content.
+fn table_with_picture(picture: Vec<u8>, cut: &str) -> Vec<u8> {
+    table_with_pictures(picture, cut, 1)
+}
+
+/// The same picture `count` times, one below the other.
+fn table_with_pictures(picture: Vec<u8>, cut: &str, count: usize) -> Vec<u8> {
+    const DRAWING: &str = "xl/drawings/drawing9.xml";
+    const SHEET: &str = "xl/worksheets/sheet1.xml";
+    let places = (0..count).map(|number| 9 + 4 * number);
+    let pictures = places.map(|row| {
+        format!(
+            "<xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff>\
+             <xdr:row>{row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>\
+             <xdr:ext cx=\"1000000\" cy=\"500000\"/><xdr:pic><xdr:nvPicPr>\
+             <xdr:cNvPr id=\"2\" name=\"Picture\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill>\
+             <a:blip r:embed=\"rId1\"/>{cut}<a:stretch/></xdr:blipFill><xdr:spPr/></xdr:pic>\
+             <xdr:clientData/></xdr:oneCellAnchor>"
+        )
+    });
+    let pictures: String = pictures.collect();
+    let drawing = format!(
+        "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/\
+         spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
+         xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\
+         {pictures}</xdr:wsDr>"
+    );
+    let links = "<Relationships \
+                 xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+                 </Relationships>";
+    let mut parts = office::xlsx().parts;
+    let media_type = "application/vnd.openxmlformats-officedocument.drawing+xml";
+    let link = [SHEET, "rId99", "drawing", media_type];
+    add(&mut parts, DRAWING, drawing.into(), link);
+    parts.push(("xl/drawings/_rels/drawing9.xml.rels".into(), links.into()));
+    let link = [DRAWING, "rId1", "image", "image/png"];
+    add(&mut parts, "xl/media/picture.png", picture, link);
+    let end = "<drawing r:id=\"rId99\"/></worksheet>";
+    change(&mut parts, SHEET, "</worksheet>", end);
+    pack(&parts)
+}
+
+/// It can be the part that nobody should see.
+#[test]
+fn a_page_does_not_show_what_was_cut_from_a_picture() {
+    let folder = folder("office-cut");
+    let old = |cut: u32| {
+        let settings = vec![(0x4104, 1), (0x0102, cut)];
+        let shape = Shape {
+            settings,
+            ..shape(old_sheet::PICTURE, 75)
+        };
+        old_table(
+            &[(0x6e0, 0xf01e, two_colors())],
+            &[old_sheet::shapes(&[shape])],
+        )
+    };
+    let cut = "<a:srcRect l=\"50000\"/>";
+    for (name, media_type, content, expected) in [
+        ("whole.xls", XLS, old(0), [true, true]),
+        ("cut.xls", XLS, old(0x8000), [false, true]),
+        (
+            "whole.xlsx",
+            XLSX,
+            table_with_picture(two_colors(), ""),
+            [true, true],
+        ),
+        (
+            "cut.xlsx",
+            XLSX,
+            table_with_picture(two_colors(), cut),
+            [false, true],
+        ),
+    ] {
+        let table = office(&folder, name, media_type, &content);
+        assert_eq!(colors(&table.pdf), expected, "{name}");
+    }
+}
+
+/// Photos of a phone are large. Only the points that the pages show stay in the
+/// memory, and never the points of all photos.
+#[test]
+fn photos_that_somebody_cut_need_little_memory() {
+    let folder = folder("office-photos");
+    let mut random = Random(7);
+    let photo = image::RgbImage::from_fn(1_600, 1_200, |_, _| {
+        image::Rgb([0; 3].map(|_: u8| random.below(256) as u8))
+    });
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    photo.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+    let cut = "<a:srcRect l=\"5000\" t=\"5000\"/>";
+    let content = table_with_pictures(jpeg.into_inner(), cut, 40);
+    let file = folder.join("photos.xlsx");
+    std::fs::write(&file, content).unwrap();
+    let processing = processing(|_, limits| limits.memory = 256 << 20);
+    let missing = processing
+        .office(&file, XLSX, &Stop::default())
+        .unwrap()
+        .missing;
+    let is_lost = |missing: &Missing| matches!(missing, Missing::Pictures(_));
+    assert!(!missing.iter().any(is_lost), "{missing:?}");
+}
+
+#[test]
+fn a_damaged_picture_of_a_table_has_a_line() {
+    let folder = folder("office-damaged-picture");
+    let mut half = two_colors();
+    half.truncate(half.len() / 2);
+    let shape = Shape {
+        settings: vec![(0x4104, 1)],
+        ..shape(old_sheet::PICTURE, 75)
+    };
+    let shapes = old_sheet::shapes(&[shape]);
+    let old = old_table(&[(0x6e0, 0xf01e, half.clone())], &[shapes]);
+    let new = table_with_picture(half, "");
+    for (name, media_type, content, place) in [
+        ("table.xls", XLS, old, "First!B2"),
+        ("table.xlsx", XLSX, new, "First!B10"),
+    ] {
+        let missing = office(&folder, name, media_type, &content).missing;
+        let line = Missing::Pictures(Names {
+            count: 1,
+            names: vec![place.into()],
+        });
+        assert!(missing.contains(&line), "{name}: {missing:?}");
+    }
+}
+
+/// Excel shows it only in the line for formulas, and the text has it as it has a
+/// hidden word.
+#[test]
+fn a_number_that_its_form_hides_is_in_the_text() {
+    let folder = folder("office-hidden-number");
+    let form = [old_sheet::numbers(&[165]), old_sheet::text(";;;")].concat();
+    let look = [0, 165, 1, 0x20, 0, 0, 0, 0, 0, 0x20c0];
+    let globals = [
+        old_sheet::globals(&[]),
+        record(0x041e, &form),
+        record(0x00e0, &old_sheet::numbers(&look)),
+    ];
+    let cells = [(1, 90_210.5), (2, 0.0)].map(|(row, value)| old_sheet::number(row, 0, 17, value));
+    let sheets = [old_sheet_with(&cells)];
+    let records = old_sheet::workbook(&globals.concat(), &sheets);
+    let table = office(&folder, "table.xls", XLS, &old_sheet::file(&records));
+    assert_eq!(table.text, "First\n4711\n90210.5");
+    assert_eq!(words(&table), [["4711"]]);
+}
+
+/// Other programs write them.
+#[test]
+fn a_sheet_can_have_a_name_that_excel_does_not_allow() {
+    let folder = folder("office-old-names");
+    let long = "A name with more than 31 letters, and a comma";
+    let names = ["Blatt/1", long, "", "Twice", "twice", "Sheet1"];
+    let sheet = |name: &str| {
+        let mut sheet = old_sheet_with(&[old_sheet::page(9, "&C&A", "")]);
+        sheet.name = name.into();
+        sheet
+    };
+    let records = old_sheet::workbook(&old_sheet::globals(&[]), &names.map(sheet));
+    let table = office(&folder, "table.xls", XLS, &old_sheet::file(&records));
+    assert_eq!(table.missing, []);
+    let expected = names.map(|name| match name {
+        "" => "\n4711".into(),
+        _ => format!("{name}\n{name}\n4711"),
+    });
+    assert_eq!(table.text, expected.join("\n\n"));
+    assert_eq!(words(&table)[0], ["Blatt/1", "4711"]);
+}
+
+/// A table is imported completely, or the person reads the reason.
+#[test]
+fn an_old_table_that_is_not_complete_is_refused() {
+    let folder = folder("office-old-damage");
+    let globals = old_sheet::globals(&[]);
+    let mut sheets = [old_sheet_with(&[]), old_sheet_with(&[])];
+    sheets[1].name = "Second".into();
+    let whole = old_sheet::workbook(&globals, &sheets);
+    let last = whole.len() - sheets[1].records.len() - 24;
+    let mut without_a_sheet = whole.clone();
+    without_a_sheet[last..].fill(0);
+    let cuts = [whole.len() - 4, last + 30, last].map(|end| whole[..end].to_vec());
+    for (number, records) in cuts.into_iter().chain([without_a_sheet]).enumerate() {
+        let file = folder.join(format!("{number}.xls"));
+        std::fs::write(&file, old_sheet::file(&records)).unwrap();
+        let error = PROCESSING.office(&file, XLS, &Stop::default()).err();
+        let is_refused = matches!(
+            error,
+            Some(Error::File(FileError::OfficeNotReadable { .. }))
+        );
+        assert!(is_refused, "{number}: {error:?}");
+    }
 }
 
 /// The libraries read such a part up to the damage, or not at all, and say
@@ -600,6 +1111,110 @@ fn traps(secret: &Path) -> Vec<Trap> {
     traps
 }
 
+/// The same for a file from before 2007.
+fn old_traps(secret: &Path) -> Vec<Trap> {
+    let table = old_sheet::table().content;
+    let globals = old_sheet::all_globals();
+    let with = |records: Vec<u8>| old_table(&[], &[records]);
+    let picture = |instance: u16, kind: u16, content: Vec<u8>| {
+        let shape = Shape {
+            settings: vec![(0x4104, 1)],
+            ..shape(old_sheet::PICTURE, 75)
+        };
+        old_table(&[(instance, kind, content)], &[old_sheet::shapes(&[shape])])
+    };
+    // The width and the height stand in the first part of both kinds of pictures.
+    let mut wide = Vec::from(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR");
+    wide.extend([0, 1, 0, 0, 0, 1, 0, 0, 8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    let mut bitmap = [40_u32, 0x7fff_ffff, 0x7fff_ffff, 0x0018_0001]
+        .map(u32::to_le_bytes)
+        .concat();
+    bitmap.extend([0; 24]);
+    let box_ = Shape {
+        text: "Boxword",
+        ..shape(old_sheet::TEXT_BOX, 202)
+    };
+    // A document of Word has only one name for many files, and a table has a list.
+    let address = secret.to_str().unwrap();
+    let link = [
+        old_sheet::link(0, 0, address),
+        old_sheet::link(1, 0, "http://127.0.0.1:9/page"),
+    ];
+    let other_book = [
+        old_sheet::numbers(&[1]),
+        old_sheet::text(&format!("\u{1}{address}")),
+        old_sheet::text("Sheet1"),
+    ];
+    let mut book = globals.clone();
+    book.extend(record(0x01ae, &other_book.concat()));
+    book.extend(record(0x0017, &old_sheet::numbers(&[1, 0, 0, 0])));
+    let outside = [0x3a, 0, 0, 0, 0, 0, 0];
+    let formula = old_sheet::formula(1, 1, 7.0_f64.to_le_bytes(), &outside);
+    let book = old_sheet::workbook(&book, &[old_sheet_with(&[formula])]);
+    // Three million empty cells.
+    let many_cells = |kind: u16| {
+        let rows = (0..12_000).flat_map(|row| {
+            let cells = [vec![row, 0], vec![15; 256], vec![255]].concat();
+            record(kind, &old_sheet::numbers(&cells))
+        });
+        with(rows.collect())
+    };
+    // Each cell of the whole sheet belongs to a formula with one result.
+    let whole = [
+        &old_sheet::numbers(&[0, u16::MAX])[..],
+        &[0, 255],
+        &[0; 8],
+        &[1, 0, 0x1d, 1],
+    ];
+    let merged = old_sheet::numbers(&[1, 0, u16::MAX, 0, 255]);
+    let break_ = |row: u16| old_sheet::numbers(&[row, 0, 255]);
+    let breaks: Vec<_> = (1..1_300).map(break_).collect();
+    let breaks = [old_sheet::numbers(&[1_299]), breaks.concat()].concat();
+    vec![
+        ("old-half", XLS, table[..table.len() / 2].to_vec()),
+        ("old-start", XLS, table[..600].to_vec()),
+        ("old-link", XLS, with(link.concat())),
+        ("old-other-book", XLS, old_sheet::file(&book)),
+        ("old-wide-picture", XLS, picture(0x6e0, 0xf01e, wide)),
+        ("old-wide-bitmap", XLS, picture(0x7a8, 0xf01f, bitmap)),
+        (
+            "old-many-boxes",
+            XLS,
+            with(old_sheet::shapes(&vec![box_; 20_000])),
+        ),
+        ("old-many-cells", XLS, many_cells(0x00be)),
+        (
+            "old-whole-formula",
+            XLS,
+            with(record(0x0221, &whole.concat())),
+        ),
+        (
+            "old-many-merged-cells",
+            XLS,
+            with(record(0x00e5, &merged).repeat(50_000)),
+        ),
+        ("old-many-breaks", XLS, with(record(0x001b, &breaks))),
+        (
+            "old-far-cell",
+            XLS,
+            with(old_sheet::number(u16::MAX, 255, 15, 1.0)),
+        ),
+        (
+            "old-long-header",
+            XLS,
+            with(old_sheet::page(9, &"&P".repeat(30_000), "")),
+        ),
+        (
+            "old-wide-columns",
+            XLS,
+            with(record(
+                0x007d,
+                &old_sheet::numbers(&[0, 255, u16::MAX, 15, 0, 0]),
+            )),
+        ),
+    ]
+}
+
 /// A file that was converted.
 struct Good {
     name: String,
@@ -656,10 +1271,8 @@ fn a_hostile_office_file_ends_only_its_own_call() {
     let folder = folder("hostile-office");
     let secret = folder.join("secret.txt");
     std::fs::write(&secret, "Secretword").unwrap();
-    let files = traps(&secret);
-    let files = files
-        .into_iter()
-        .map(|(name, kind, file)| (name.into(), kind, file));
+    let files = traps(&secret).into_iter().chain(old_traps(&secret));
+    let files = files.map(|(name, kind, file)| (name.into(), kind, file));
     let good = check(&folder, files.collect());
     for Good {
         name, pdf, text, ..
@@ -677,6 +1290,8 @@ fn a_hostile_office_file_ends_only_its_own_call() {
         "large-slide",
         "nested-groups",
         "far-cell",
+        "old-wide-picture",
+        "old-wide-bitmap",
     ] {
         let file = good.iter().find(|file| file.name == name).expect(name);
         assert!(!file.missing.is_empty(), "{name}");
@@ -1243,6 +1858,7 @@ fn a_file_with_a_password_and_an_old_file_have_reasons_of_their_own() {
     }
     for (name, media_type, content) in [
         ("95.xls", XLS, compound_file("Book", start_of_95)),
+        ("4.xls", XLS, b"\x09\x04\x06\0\0\0\x10\0\0\0".to_vec()),
         ("2.doc", DOC, b"\xdb\xa5\x2d\0\x31\x40\x09\x04".to_vec()),
         (
             "95.doc",

@@ -2,8 +2,10 @@
 
 mod cells;
 mod inserted;
+mod old_sheets;
 mod old_slides;
 mod package;
+mod pictures;
 mod properties;
 mod recognize;
 mod sheet;
