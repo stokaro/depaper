@@ -9,15 +9,14 @@ mod log;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{NewDocument, NewFile, Test, TestDatabase};
-use depaper_core::{Document, Error, FilePlace, OldFiles, Trash};
-use depaper_database::sea_query::{Alias, Query};
-use depaper_database::{System, folded_path};
+use depaper_core::{Document, Error, OldFiles, Trash};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::{PathColumn, System};
 use depaper_storage::{Folder, Identity};
-use files::Files;
+use files::{Files, OldDatabase};
 use log::Log;
 use serde_json::{Value, json};
 use tokio::time::timeout;
@@ -108,32 +107,6 @@ impl Archive {
 
     fn identity(&self, path: &str) -> Identity {
         self.files.media.identity(Folder::Originals, path).unwrap()
-    }
-}
-
-/// An old database that names the files in the list. Without a list, nobody can
-/// read it.
-#[derive(Clone, Default)]
-struct OldDatabase(Arc<Mutex<Option<Vec<FilePlace>>>>);
-
-impl OldDatabase {
-    fn names(&self, files: &[(Folder, &str)]) {
-        let files = files.iter().map(|(folder, path)| (*folder, (*path).into()));
-        *self.0.lock().unwrap() = Some(files.collect());
-    }
-
-    fn question(&self) -> OldFiles {
-        let old = self.clone();
-        let form = |file: &FilePlace| (file.0, folded_path(&file.1));
-        OldFiles::new(move |files| {
-            let named = old.0.lock().unwrap().clone();
-            async move {
-                let asked: Vec<_> = files.iter().map(form).collect();
-                let mut named = named.ok_or("it is locked")?;
-                named.retain(|file| asked.contains(&form(file)));
-                Ok(named)
-            }
-        })
     }
 }
 
@@ -687,6 +660,41 @@ async fn a_file_that_another_document_has_now_stays() {
     assert_eq!(archive.files.stored(), before);
     assert!(archive.notes().await.is_empty());
     assert!(archive.get(document).await.is_ok());
+}
+
+/// `Rent.pdf` and `rent.pdf` can be one file. If one of them is missing, nobody
+/// can say it.
+#[tokio::test]
+async fn a_file_in_doubt_waits_until_that_is_clear() {
+    let archive = Archive::new().await;
+    let gone = archive.document("rent.pdf").await;
+    let there = archive.document("There.pdf").await;
+    let name = async |path: &str| {
+        let values = PathColumn::Original.values(Some(path)).into_iter();
+        let update = Query::update()
+            .table(Alias::new("depaper_document_files"))
+            .values(values.map(|(column, value)| (Alias::new(column), value.into())))
+            .and_where(Expr::col(Alias::new("id")).eq(there))
+            .take();
+        let mut connection = archive.test.database.connection().await.unwrap();
+        connection.execute(&update).await.unwrap();
+    };
+    name("Rent.pdf").await;
+    archive.delete(gone).await;
+    let trash = archive.files.trash(&archive.test.archive);
+    let log = Log::start();
+    archive.empty(&trash).await;
+    assert_eq!(log.lines("almost the same name").len(), 1);
+    let original = archive.files.path(Folder::Originals, "rent.pdf");
+    assert!(original.exists());
+    let notes = archive.notes().await;
+    assert_eq!(notes[0].1["files"].as_array().unwrap().len(), 1);
+
+    name("There.pdf").await;
+    trash.finish().await;
+    assert!(!original.exists());
+    assert_eq!(archive.files.stored(), stored(there, "There.pdf"));
+    assert!(archive.notes().await.is_empty());
 }
 
 #[tokio::test]

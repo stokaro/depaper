@@ -111,6 +111,19 @@ impl Client {
         }
     }
 
+    pub fn change(&self, path: &str, change: &Value) -> Value {
+        let headers = [
+            ("Authorization", &*self.token),
+            ("Content-Type", "application/json"),
+        ];
+        let line = format!("PATCH {path}");
+        let change = change.to_string();
+        let answer = exchange(&self.address, &line, &headers, change.as_bytes());
+        let (status, answer) = answer.unwrap();
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&answer));
+        serde_json::from_slice(&answer).unwrap()
+    }
+
     pub fn create(&self, path: &str, object: &Value) {
         let headers = [
             ("Authorization", &*self.token),

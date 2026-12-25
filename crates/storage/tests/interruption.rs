@@ -40,7 +40,9 @@ fn change_name(store: &MediaStore, lock: &MediaLock, id: usize) {
     }
     let path = |name: &str| store.folder(Folder::Originals).join(name);
     let known = Identity::of(&fs::metadata(path(&first)).unwrap());
-    let added = lock.add_name(Folder::Originals, &first, &second).unwrap();
+    let added = lock
+        .add_name(Folder::Originals, &first, &second, true)
+        .unwrap();
     assert_eq!(added, SecondName::Linked);
     let first = (&*first, Extra::Known(&known));
     let removed = lock.remove_name(Folder::Originals, first, (&second, &known));

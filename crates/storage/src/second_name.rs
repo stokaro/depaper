@@ -33,9 +33,10 @@ pub enum SecondName {
 pub enum Extra<'a> {
     /// The caller has seen this file.
     Known(&'a Identity),
-    /// Another name of the kept file, or a copy of it with this checksum. This
-    /// is for the time after an interruption, when nobody has seen the copy.
-    Copy(&'a str),
+    /// Another name of the kept file, or a copy of it. Then both are read and
+    /// compared. This is for the time after an interruption, when nobody knows
+    /// how far the work was.
+    Copy,
 }
 
 /// What [`MediaLock::remove_name`] found.
@@ -52,11 +53,18 @@ pub enum NameRemoved {
 
 impl MediaLock {
     /// Gives a stored file a second name in the same folder. The first one
-    /// stays. It never replaces a file, and never takes one over.
+    /// stays. It never replaces a file, and never takes one over. If the new name
+    /// is on another disk, the file is copied, or refused without `may_copy`.
     ///
     /// When this returns, the new name is durable. After an error, there is only
     /// the old one. An interruption can leave both, and a complete copy.
-    pub fn add_name(&self, folder: Folder, from: &str, to: &str) -> Result<SecondName, Error> {
+    pub fn add_name(
+        &self,
+        folder: Folder,
+        from: &str,
+        to: &str,
+        may_copy: bool,
+    ) -> Result<SecondName, Error> {
         let root = self.media.folder(folder);
         let from = Place::new(&root, from)?;
         let to = Place::new(&root, to)?;
@@ -65,7 +73,7 @@ impl MediaLock {
         let file = from.stat(&from_folder)?;
         let added = to
             .create_folder()
-            .and_then(|to_folder| add(&from, &from_folder, &file, &to, &to_folder));
+            .and_then(|to_folder| add(&from, &from_folder, &file, &to, &to_folder, may_copy));
         if !matches!(added, Ok(SecondName::Linked | SecondName::Copied(..))) {
             to.remove_empty_folders();
         }
@@ -114,8 +122,8 @@ impl MediaLock {
         } else {
             match expected {
                 Extra::Known(identity) => Identity::of_stat(&file) == *identity,
-                Extra::Copy(sha256) => {
-                    looks_like_copy(&file, &kept_file) && content(&name)?.sha256 == sha256
+                Extra::Copy => {
+                    looks_like_copy(&file, &kept_file) && content(&name)? == content(&kept)?
                 }
             }
         };
@@ -136,6 +144,7 @@ fn add(
     file: &Stat,
     to: &Place,
     to_folder: &File,
+    may_copy: bool,
 ) -> Result<SecondName, Error> {
     match linkat(from_folder, from.file, to_folder, to.file, AtFlags::empty()) {
         Ok(()) => {
@@ -166,6 +175,7 @@ fn add(
         }
         Err(Errno::NOENT) => Err(Error::Missing { path: from.path() }),
         // A folder below the root can be another disk.
+        Err(Errno::XDEV) if !may_copy => Ok(SecondName::Refused),
         Err(Errno::XDEV) => {
             let (stored, metadata) = copy_file(from, to)?;
             Ok(SecondName::Copied(stored, Identity::of(&metadata)))

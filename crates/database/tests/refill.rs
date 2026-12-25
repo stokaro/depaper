@@ -66,7 +66,7 @@ on_every_system! {
             "CREATE TABLE documents_tag (id INTEGER); INSERT INTO documents_tag VALUES (1);
              INSERT INTO depaper_users VALUES (1, 'a', 'a', 'a', '', '', '', '', TRUE, TRUE, TRUE, FALSE, 0, NULL);
              INSERT INTO depaper_custom_fields VALUES (1, 'a', 'a', 'a', 'string', NULL, 0);
-             INSERT INTO depaper_documents VALUES (1, 'a', 'a', 'a', '2020-01-01', 0, 0, NULL, NULL, NULL, NULL, 1, NULL, 1, 0);
+             INSERT INTO depaper_documents VALUES (1, 'a', 'a', 'a', '2020-01-01', 0, 0, NULL, NULL, NULL, NULL, 1, NULL, 1, 0, NULL, NULL);
              INSERT INTO depaper_document_files (id, document_id, version_number, added_at, mime_type, checksum) VALUES (1, 1, 0, 0, 'a', 'a');
              INSERT INTO depaper_tags (id, name, name_sort, name_fold, color, is_inbox_tag, parent_id, match_text, match_algorithm, match_ignores_case, owner_id)
              VALUES (1, 'a', 'a', 'a', '', FALSE, NULL, '', 0, TRUE, 1), (2, 'b', 'b', 'b', '', FALSE, 1, '', 0, TRUE, 1)",

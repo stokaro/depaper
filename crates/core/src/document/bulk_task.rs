@@ -153,10 +153,12 @@ pub(crate) async fn run(archive: &Archive, task: &Running) -> Result<Outcome, Fa
     let failure = match persist(archive, task, method, TRIES, attempt).await {
         Ok(Attempt::Done) => {
             archive.ring();
+            archive.follow_names_later();
             return Ok(outcome(&assignment));
         }
         // The answer to an earlier commit can be lost.
         Ok(Attempt::Lost) if has_succeeded(archive, task).await => {
+            archive.follow_names_later();
             return Ok(outcome(&assignment));
         }
         Ok(Attempt::Lost) | Err(GaveUp::Stopped) => {

@@ -1,6 +1,6 @@
 //! Writes what a look at the files has found.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, OnConflict, Query};
 use depaper_database::{Connection, Database, PathColumn, Transaction, path_key};
@@ -8,7 +8,7 @@ use depaper_storage::{Folder, MediaStore, default_name, extension};
 
 use super::STEP;
 use super::disk::{Check, Found};
-use super::versions::{FILES, IDENTITIES, Part, names};
+use super::versions::{FILES, IDENTITIES, MOVES, OldName, OtherNames, Part, names};
 use crate::Error;
 
 /// The columns of the original and of the archive file.
@@ -55,8 +55,11 @@ impl Check {
                 moved_to,
                 identity,
                 checksum,
+                old_name,
                 ..
-            }) => moved_to.is_some() || identity.is_some() || checksum.is_some(),
+            }) => {
+                moved_to.is_some() || identity.is_some() || checksum.is_some() || old_name.is_some()
+            }
             _ => false,
         };
         self.is_lost() != self.stored.version.is_lost || self.results.iter().any(is_new)
@@ -78,6 +81,20 @@ impl Check {
         };
         let identity = found.or(self.stored.identities[slot].as_ref());
         identity.map(|identity| identity.as_str())
+    }
+
+    /// The names that paperless-ngx has given to files with two names.
+    fn new_old_names(&self) -> impl Iterator<Item = OldName> {
+        Part::WITH_PATH.into_iter().filter_map(|part| {
+            let Some(Found::There { old_name, .. }) = &self.results[part as usize] else {
+                return None;
+            };
+            Some(OldName {
+                version: self.id(),
+                part: part.name().into(),
+                path: old_name.clone()?,
+            })
+        })
     }
 
     /// The checksum that nobody had before.
@@ -107,6 +124,7 @@ pub async fn write(database: &Database, media: &MediaStore, checks: &[Check]) ->
     }
     for step in checks.chunks(STEP) {
         write_notes(&mut transaction, step, &given_up).await?;
+        write_old_names(&mut transaction, step).await?;
     }
     transaction.commit().await?;
     Ok(())
@@ -282,6 +300,39 @@ async fn write_version(
     }
     change.and_where(Expr::col(Alias::new("id")).eq(id));
     connection.execute(&change).await?;
+    Ok(())
+}
+
+/// Adds the new names of paperless-ngx to those that Depaper has left to it.
+/// Without the old data, nobody needs them anymore, and the server removes them.
+async fn write_old_names(connection: &mut Connection, checks: &[Check]) -> Result<(), Error> {
+    let mut new: BTreeMap<i64, Vec<OldName>> = BTreeMap::new();
+    for check in checks {
+        for name in check.new_old_names() {
+            let document = check.stored.version.document_id;
+            new.entry(document).or_default().push(name);
+        }
+    }
+    if new.is_empty() {
+        return Ok(());
+    }
+    let documents: Vec<_> = new.keys().copied().collect();
+    let mut old = OtherNames::read(connection, &documents).await?;
+    let update = OnConflict::column(Alias::new("document_id"))
+        .update_column(Alias::new("old_names"))
+        .to_owned();
+    let mut write = Query::insert()
+        .into_table(Alias::new(MOVES))
+        .columns(["document_id", "waits", "old_names"].map(Alias::new))
+        .on_conflict(update)
+        .take();
+    for (document, new) in new {
+        let mut names = old.remove(&document).unwrap_or_default().old;
+        names.extend(new);
+        let names = serde_json::to_string(&names).expect("names are JSON");
+        write.values_panic([document.into(), false.into(), names.into()]);
+    }
+    connection.execute(&write).await?;
     Ok(())
 }
 

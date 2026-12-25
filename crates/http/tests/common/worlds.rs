@@ -36,7 +36,7 @@ const OF_CLERKS: i64 = 511;
 
 /// Tables without objects that somebody can hide. The accounts come from the
 /// server itself, and the notes about unfinished work are only for the server.
-const SKIPPED: [&str; 20] = [
+const SKIPPED: [&str; 21] = [
     "depaper_api_tokens",
     "depaper_configuration",
     "depaper_folder_files",
@@ -49,6 +49,7 @@ const SKIPPED: [&str; 20] = [
     "depaper_sessions",
     "depaper_social_accounts",
     "depaper_unfinished_imports",
+    "depaper_unfinished_moves",
     "depaper_unfinished_removals",
     "depaper_user_email_addresses",
     "depaper_user_groups",

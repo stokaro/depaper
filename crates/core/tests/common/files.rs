@@ -4,10 +4,11 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
-use depaper_core::{Archive, OldFiles, Trash};
+use depaper_core::{Archive, FilePlace, OldFiles, Trash};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Database, PathColumn};
+use depaper_database::{Database, PathColumn, folded_path};
 use depaper_storage::{Folder, MediaStore};
 use tempfile::TempDir;
 
@@ -27,6 +28,16 @@ impl Files {
         Self { folder, media }
     }
 
+    /// The media folder is at another place, for example on a disk that cannot
+    /// do everything.
+    pub fn with_media(media: &Path) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        fs::create_dir(folder.path().join("trash")).unwrap();
+        std::os::unix::fs::symlink(media, folder.path().join("media")).unwrap();
+        let media = MediaStore::open(media).unwrap();
+        Self { folder, media }
+    }
+
     /// A trash that deletes the originals.
     pub fn trash(&self, archive: &Archive) -> Trash {
         Trash::new(archive.clone(), self.media.clone(), None, None)
@@ -40,6 +51,11 @@ impl Files {
 
     pub fn trash_beside(&self, archive: &Archive, old_files: OldFiles) -> Trash {
         Trash::new(archive.clone(), self.media.clone(), None, Some(old_files))
+    }
+
+    /// The folder with the media folder in it.
+    pub fn root(&self) -> &Path {
+        self.folder.path()
     }
 
     pub fn folder(&self) -> PathBuf {
@@ -77,22 +93,26 @@ impl Files {
         original: &str,
         content: &str,
     ) {
+        self.write(Folder::Originals, original, content);
+        self.give_known(database, version, original).await;
+    }
+
+    /// The same with an original that is there already.
+    pub async fn give_known(&self, database: &Database, version: i64, original: &str) {
         let archive = format!("{version:07}.pdf");
         let thumbnail = format!("{version:07}.webp");
-        let mut noted = Vec::new();
         for (folder, name) in [
-            (Folder::Originals, original),
             (Folder::ArchiveFiles, &archive),
             (Folder::Thumbnails, &thumbnail),
         ] {
-            let other = format!("{folder:?} of {version}");
-            let content = match folder {
-                Folder::Originals => content,
-                _ => &other,
-            };
-            self.write(folder, name, content);
-            noted.push(self.media.read_identity(folder, name).unwrap());
+            self.write(folder, name, &format!("{folder:?} of {version}"));
         }
+        let noted = [
+            (Folder::Originals, original),
+            (Folder::ArchiveFiles, &archive),
+            (Folder::Thumbnails, &thumbnail),
+        ];
+        let noted = noted.map(|(folder, name)| self.media.read_identity(folder, name).unwrap());
         let mut connection = database.connection().await.unwrap();
         let paths = [
             PathColumn::Original.values(Some(original)),
@@ -131,6 +151,37 @@ impl Files {
             (name, content)
         };
         names.map(read).collect()
+    }
+}
+
+/// An old database that names the files in the list. Without a list, nobody can
+/// read it.
+#[derive(Clone, Default)]
+pub struct OldDatabase(Arc<Mutex<Option<Vec<FilePlace>>>>);
+
+impl OldDatabase {
+    pub fn names(&self, files: &[(Folder, &str)]) {
+        let files = files.iter().map(|(folder, path)| (*folder, (*path).into()));
+        *self.0.lock().unwrap() = Some(files.collect());
+    }
+
+    /// Nobody can read it anymore.
+    pub fn close(&self) {
+        *self.0.lock().unwrap() = None;
+    }
+
+    pub fn question(&self) -> OldFiles {
+        let old = self.clone();
+        let form = |file: &FilePlace| (file.0, folded_path(&file.1));
+        OldFiles::new(move |files| {
+            let named = old.0.lock().unwrap().clone();
+            async move {
+                let asked: Vec<_> = files.iter().map(form).collect();
+                let mut named = named.ok_or("it is locked")?;
+                named.retain(|file| asked.contains(&form(file)));
+                Ok(named)
+            }
+        })
     }
 }
 

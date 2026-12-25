@@ -1,12 +1,15 @@
 //! The files of a document for its reader: the download, the preview and the
 //! thumbnail.
 
+use std::fs::Metadata;
 use std::path::Path;
 
 use axum::extract;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
-use depaper_core::{Action, FileCheck, Kind, Location, Right, StoredVersion};
+use depaper_core::{
+    Action, FileCheck, Kind, Location, NotOpened, OpenedFile, Right, StoredVersion,
+};
 use depaper_storage::{Error, Folder, Refusal};
 
 use crate::api::{
@@ -81,38 +84,60 @@ async fn version(call: &Call) -> Result<StoredVersion, Failure> {
     Ok(archive.stored_version(&call.actor, id, version).await?)
 }
 
+/// Opens the original or the archive file, also while it gets another name. The
+/// version has the present names afterward.
+pub(super) async fn open(
+    call: &Call,
+    version: &mut StoredVersion,
+    folder: Folder,
+) -> Result<OpenedFile, Failure> {
+    let state = &call.request.state;
+    let opened = state
+        .archive
+        .open_version(&call.actor, &state.media, version, folder);
+    let opened = opened.await.map_err(|reason| match reason {
+        NotOpened::Lost => lost(version),
+        NotOpened::Storage(error) => missing(version, &error),
+        NotOpened::Archive(error) => error.into(),
+    })?;
+    note(call, version, folder, &opened.path, &opened.check).await;
+    if opened.check == FileCheck::Other {
+        let path = state.media.folder(folder).join(&opened.path);
+        return Err(another(version, folder, &path, opened.metadata.len()));
+    }
+    Ok(opened)
+}
+
 async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
-    let version = version(&call).await?;
+    let mut version = version(&call).await?;
     let query = &call.request.query;
     // Only this spelling counts, as in the reference.
     let wants_original = query.get("original") == Some("true");
-    let archive = version.archive().filter(|_| !wants_original);
-    let (location, media_type, checksum) = match archive {
-        Some(archive) => (
-            archive,
+    let folder = match version.archive() {
+        Some(_) if !wants_original => Folder::ArchiveFiles,
+        _ => Folder::Originals,
+    };
+    let opened = open(&call, &mut version, folder).await?;
+    let (media_type, checksum) = match folder {
+        // An archive file without a checksum comes from an old database.
+        Folder::ArchiveFiles => (
             "application/pdf",
-            // An archive file without a checksum comes from an old database.
             version.archive_checksum.as_deref().unwrap_or("archive"),
         ),
-        None => (version.original(), &*version.mime_type, &*version.checksum),
-    };
-    let Location::At(folder, path) = location else {
-        return Err(lost(&version));
+        _ => (&*version.mime_type, &*version.checksum),
     };
     let wants_path = query.get("follow_formatting");
     let wants_path = wants_path.is_some_and(|value| {
         !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
     });
     let name = match wants_path && !version.has_hidden_name() {
-        true => path.clone(),
+        true => opened.path,
         false => {
-            let extension = Path::new(&path).extension().unwrap_or_default();
+            let extension = Path::new(&opened.path).extension().unwrap_or_default();
             version.file_name(&extension.to_string_lossy())
         }
     };
-    let file = StoredName {
-        folder,
-        path: path.clone(),
+    let file = ToSend {
         media_type: match (usage, media_type) {
             // A browser would save a table and not show it.
             (Use::Show, "text/csv" | "application/csv") => "text/plain",
@@ -123,7 +148,7 @@ async fn send(call: Call, usage: Use) -> Result<FileAnswer, Failure> {
         // A download is for a disk and not for a cache.
         is_kept: usage == Use::Show,
     };
-    file.send(&call, &version).await
+    Ok(file.send(&call, &version, Content::Open(opened.file), opened.metadata))
 }
 
 async fn send_thumbnail(call: Call) -> Result<FileAnswer, Failure> {
@@ -131,23 +156,30 @@ async fn send_thumbnail(call: Call) -> Result<FileAnswer, Failure> {
     let Location::At(folder, path) = version.thumbnail() else {
         return Err(lost(&version));
     };
+    // Paperless-ngx writes over a thumbnail in place.
+    let (media, name) = (call.request.state.media.clone(), path.clone());
+    let loaded = blocking(move || media.load(folder, &name)).await;
+    let loaded = loaded.map_err(|error| missing(&version, &error))?;
+    let check = version.check_loaded(folder, &loaded);
+    note(&call, &version, folder, &path, &check).await;
+    if check == FileCheck::Other {
+        let path = call.request.state.media.folder(folder).join(&path);
+        return Err(another(&version, folder, &path, loaded.metadata.len()));
+    }
     let disposition = format!("inline; filename=\"{path}\"");
-    let file = StoredName {
-        folder,
-        path,
+    let file = ToSend {
         media_type: "image/webp",
         disposition: HeaderValue::from_str(&disposition)
             .unwrap_or(HeaderValue::from_static("inline")),
         checksum: &version.checksum,
         is_kept: true,
     };
-    file.send(&call, &version).await
+    let content = Content::Loaded(loaded.content.into());
+    Ok(file.send(&call, &version, content, loaded.metadata))
 }
 
-/// A file that is not open yet.
-struct StoredName<'a> {
-    folder: Folder,
-    path: String,
+/// How a client gets a file.
+struct ToSend<'a> {
     media_type: &'a str,
     disposition: HeaderValue,
     /// Of the content. A thumbnail has the one of the original.
@@ -156,58 +188,31 @@ struct StoredName<'a> {
     is_kept: bool,
 }
 
-impl StoredName<'_> {
-    async fn send(self, call: &Call, version: &StoredVersion) -> Result<FileAnswer, Failure> {
-        let state = &call.request.state;
-        let media = state.media.clone();
-        let (known, folder) = (version.clone(), self.folder);
-        let path = media.folder(folder).join(&self.path);
-        let self_path = self.path.clone();
-        let opened = blocking(move || {
-            // Paperless-ngx writes over a thumbnail in place. The originals can
-            // be too large for the memory.
-            if matches!(folder, Folder::Thumbnails | Folder::OldThumbnails) {
-                let file = media.load(folder, &self.path)?;
-                let check = known.check_loaded(folder, &file);
-                return Ok((check, Content::Loaded(file.content.into()), file.metadata));
-            }
-            let file = media.open_file(self.folder, &self.path)?;
-            let metadata = file.metadata().map_err(|source| Error::Io {
-                path: self.path.clone().into(),
-                source,
-            })?;
-            let check = known.check(&media, self.folder, &self.path, &metadata)?;
-            Ok((check, Content::Open(file), metadata))
-        });
-        let (check, content, metadata) = opened.await.map_err(|error| missing(version, &error))?;
-        note(call, version, folder, &self_path, &check).await;
-        if check == FileCheck::Other {
-            return Err(another(version, folder, &path, metadata.len()));
-        }
+impl ToSend<'_> {
+    fn send(
+        self,
+        call: &Call,
+        version: &StoredVersion,
+        content: Content,
+        metadata: Metadata,
+    ) -> FileAnswer {
         let mark = mark_of(self.checksum, &metadata);
         let validators = self
             .is_kept
             .then(|| Validators::new(&mark, &metadata, version.modified_at));
-        let file = StoredFile {
+        call.request.send(StoredFile {
             content,
             metadata,
             media_type: self.media_type.to_owned(),
             disposition: self.disposition,
             mark: Some(mark),
             validators,
-        };
-        Ok(call.request.send(file))
+        })
     }
 }
 
 /// Notes what a look at a file has found.
-pub(super) async fn note(
-    call: &Call,
-    version: &StoredVersion,
-    folder: Folder,
-    path: &str,
-    check: &FileCheck,
-) {
+async fn note(call: &Call, version: &StoredVersion, folder: Folder, path: &str, check: &FileCheck) {
     let state = &call.request.state;
     if let Err(error) = state.archive.note_check(version, folder, check).await {
         let path = state.media.folder(folder).join(path);
@@ -219,7 +224,7 @@ pub(super) async fn note(
 }
 
 /// The client learns what happened, and only the log has the place of the file.
-pub(super) fn missing(version: &StoredVersion, error: &Error) -> Failure {
+fn missing(version: &StoredVersion, error: &Error) -> Failure {
     let (document, id) = (version.document_id, version.id);
     let text = escaped(error.to_string());
     tracing::error!("cannot send the file {id} of the document {document}: {text}");
@@ -241,7 +246,7 @@ pub(super) fn missing(version: &StoredVersion, error: &Error) -> Failure {
 
 /// Another file is at the place of this one. The client does not learn that
 /// there is something.
-pub(super) fn another(version: &StoredVersion, folder: Folder, path: &Path, size: u64) -> Failure {
+fn another(version: &StoredVersion, folder: Folder, path: &Path, size: u64) -> Failure {
     let path = escaped(path.display().to_string());
     let reason = match size {
         0 => "has no content",
@@ -267,7 +272,7 @@ pub(super) fn another(version: &StoredVersion, folder: Folder, path: &Path, size
 }
 
 /// An earlier look did not find the file.
-pub(super) fn lost(version: &StoredVersion) -> Failure {
+fn lost(version: &StoredVersion) -> Failure {
     tracing::error!(
         "cannot send the file {} of the document {}: it is lost. \"depaper old-database report\" \
          says where it must be. Put it back and start Depaper again",

@@ -21,7 +21,7 @@ use depaper_database::{Database, DatabaseSettings, System};
 use installation::{Client, Installation, SOON, UPLOAD};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use program::{exchange, failure, open, send_and_leave};
+use program::{exchange, failure, open, program, send_and_leave};
 use serde_json::{Value, json};
 
 on_every_system! {
@@ -91,6 +91,64 @@ on_every_system! {
         }
         assert_eq!(ada.json("/api/documents/", &[])["count"], 3);
         assert_eq!(installation.media().len(), 6);
+    }
+
+    async fn the_files_follow_a_change_and_the_command(database: TestDatabase) {
+        const FORMAT: &str = "PAPERLESS_FILENAME_FORMAT";
+        let mut installation = Installation::new(&database.settings);
+        installation.command.env(FORMAT, "{{ title }}");
+        let mut server = installation.start();
+        let ada = installation.client(&server);
+        let mut ids = Vec::new();
+        for name in ["Rent.txt", "Letter.txt"] {
+            let task = ada.upload(name, name.as_bytes()).unwrap();
+            ids.push(ada.end_of(&task, SOON)["related_document"].as_i64().unwrap());
+        }
+        let check = |ada: &Client, id: i64, name: &str, content: &str| {
+            let metadata = ada.json(&format!("/api/documents/{id}/metadata/"), &[]);
+            assert_eq!(metadata["media_filename"], name);
+            assert_eq!(metadata["original_size"], content.len());
+            let file = ada.get(&format!("/api/documents/{id}/download/"), &[]);
+            assert_eq!(file, (200, content.as_bytes().to_vec()));
+        };
+        let path = format!("/api/documents/{}/", ids[0]);
+        let changed = ada.change(&path, &json!({ "title": "New" }));
+        assert_eq!(changed["archived_file_name"], Value::Null);
+        assert_eq!(changed["modified"], ada.json(&path, &[])["modified"]);
+        check(&ada, ids[0], "New.txt", "Rent.txt");
+        check(&ada, ids[1], "Letter.txt", "Letter.txt");
+
+        // The command runs beside the server.
+        for moved in [2, 0] {
+            let mut command = program("document_renamer", &database.settings);
+            for (name, value) in installation.command.get_envs() {
+                command.env(name, value.unwrap());
+            }
+            command.env(FORMAT, "{{ created_year }}/{{ title }}").arg("--no-progress-bar");
+            let output = command.output().unwrap();
+            let text = String::from_utf8(output.stderr).unwrap();
+            assert!(output.status.success(), "{text}");
+            let expected = format!("looked at 2 documents; {moved} of them got new names");
+            assert!(text.contains(&expected), "{text}");
+            assert!(!text.contains("are done"), "{text}");
+        }
+        let year = ada.json(&path, &[])["created"].as_str().unwrap()[..4].to_owned();
+        check(&ada, ids[0], &format!("{year}/New.txt"), "Rent.txt");
+        check(&ada, ids[1], &format!("{year}/Letter.txt"), "Letter.txt");
+
+        // The server was killed after a change, and the next one moves the file.
+        let marked = "INSERT INTO depaper_unfinished_moves (document_id, mark) SELECT id, 1 FROM depaper_documents";
+        database.run_sql(marked).await;
+        server.signal("-KILL");
+        server.wait_for_end();
+        let server = installation.start();
+        let ada = installation.client(&server);
+        let start = Instant::now();
+        while ada.json(&format!("/api/documents/{}/metadata/", ids[1]), &[])["media_filename"] != "Letter.txt" {
+            assert!(start.elapsed() < SOON);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        check(&ada, ids[1], "Letter.txt", "Letter.txt");
     }
 
     async fn days_follow_the_time_zone_of_the_installation(database: TestDatabase) {

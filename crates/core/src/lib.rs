@@ -22,6 +22,7 @@ mod import;
 mod label;
 mod live;
 mod media;
+mod moves;
 mod object;
 mod pages;
 mod password;
@@ -62,8 +63,8 @@ pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{
     Barcode, BulkEdit, BulkInput, CustomValue, Document, DocumentCounts, DocumentDetails,
     DocumentInput, DocumentSelection, Duplicate, FieldValue, FileCheck, FileFacts, FileNames,
-    Location, Note, NoteAuthor, NoteFormat, NoteInput, Offsets, Related, StoredVersion, Text,
-    TimeOf, Version,
+    Location, NotOpened, Note, NoteAuthor, NoteFormat, NoteInput, Offsets, OpenedFile, Related,
+    StoredVersion, Text, TimeOf, Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};
@@ -78,6 +79,7 @@ pub use live::{
     Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, Listener, ListenerEnd,
     LiveMessage,
 };
+pub use moves::{Moves, Renamed};
 pub use object::{
     Change, Column, Editable, Filter, Found, List, Object, Opened, Order, Page, Reading, Selection,
     TextMatch, Written,

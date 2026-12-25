@@ -304,7 +304,7 @@ fn a_disk_without_links_refuses_a_second_name_and_a_move_works() {
         media.put(folder, name, name.as_bytes());
     }
     let lock = media.store.lock(LIMIT).unwrap();
-    let added = lock.add_name(folder, "a.pdf", "new/a.pdf").unwrap();
+    let added = lock.add_name(folder, "a.pdf", "new/a.pdf", true).unwrap();
     assert_eq!(added, SecondName::Refused);
     let originals = media.store.folder(folder);
     assert_eq!(names(&originals), ["a.pdf", "b.pdf"]);
@@ -341,7 +341,7 @@ fn a_file_of_another_user_refuses_a_second_name_and_a_move_works() {
         ("a.txt", SecondName::Refused),
         ("own.txt", SecondName::Linked),
     ] {
-        let added = lock.add_name(folder, name, "new/a.txt").unwrap();
+        let added = lock.add_name(folder, name, "new/a.txt", true).unwrap();
         assert_eq!(added, expected, "{name}");
         if added == SecondName::Linked {
             lock.delete(folder, "new/a.txt").unwrap();

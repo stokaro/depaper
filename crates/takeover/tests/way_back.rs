@@ -197,6 +197,84 @@ on_both_systems! {
         assert_eq!(log.lines("renamed"), [""; 0]);
     }
 
+    /// Depaper gives a file a second name, and paperless-ngx keeps the first one.
+    async fn a_file_keeps_the_name_that_depaper_has_given(old: Installation) {
+        add_other_files(&old).await;
+        correct_checksums(&old).await;
+        start(&old).await;
+        let new = file(&old, "originals", "2024/New.txt");
+        fs::create_dir_all(new.parent().unwrap()).unwrap();
+        fs::hard_link(old.original(TEXT), &new).unwrap();
+        let moved = "UPDATE depaper_document_files SET original_path = '2024/New.txt', \
+                     original_path_key = NULL WHERE id = 3";
+        old.test.run_sql(moved).await;
+        let note = |paths: &[&str]| {
+            let names = paths.iter().map(|path| format!(
+                r#"{{"version":3,"part":"original","path":"{path}"}}"#
+            ));
+            format!("[{}]", names.collect::<Vec<_>>().join(","))
+        };
+        old.test.run_sql(&format!(
+            "INSERT INTO depaper_unfinished_moves (document_id, old_names) VALUES (3, '{}')",
+            note(&[TEXT])
+        )).await;
+        let names = async || old.rows("old_names", "depaper_unfinished_moves").await;
+        let expected = paths(&old).await;
+        assert!(expected[2].contains("2024/New.txt"));
+        let text = report(&old.places).await.unwrap();
+        let line = format!("  3: {:?} is now {new:?}\n", old.original(TEXT));
+        assert!(text.contains(&line), "{text}");
+
+        // A restored backup has two files in place of the two names.
+        for is_restored in [false, true] {
+            if is_restored {
+                copy_media(&old);
+            }
+            let log = start(&old).await;
+            assert_eq!(log.lines("renamed"), [""; 0]);
+            assert_eq!(paths(&old).await, expected);
+            assert_eq!(names().await, [note(&[TEXT])]);
+        }
+
+        // After a way back, paperless-ngx renames its file.
+        fs::remove_file(old.original(TEXT)).unwrap();
+        fs::hard_link(&new, old.original(TEXT)).unwrap();
+        rename(&old, 3, TEXT, "Later.txt").await;
+        for _ in 0..2 {
+            start(&old).await;
+            assert_eq!(paths(&old).await, expected);
+            assert_eq!(names().await, [note(&[TEXT, "Later.txt"])]);
+        }
+        assert_eq!(lost(&old).await, [""; 0]);
+        let followed = "depaper_document_files WHERE has_followed_path";
+        assert_eq!(old.rows("id", followed).await, [""; 0]);
+
+        // Without the data of Depaper, nobody would know the new name.
+        assert!(new.exists());
+        let confirmed = Confirmed { delete_depaper_data: true, delete_changes_since_takeover: true };
+        take_over(&old.places, confirmed).await.unwrap();
+        assert!(!new.exists() && old.original("Later.txt").exists());
+    }
+
+    /// Depaper was stopped while a file had only its new name.
+    async fn a_file_on_its_way_is_not_lost(old: Installation) {
+        add_other_files(&old).await;
+        correct_checksums(&old).await;
+        start(&old).await;
+        old.run_old("ALTER TABLE documents_document RENAME TO away").await;
+        fs::rename(old.original(TEXT), old.original("New.txt")).unwrap();
+        old.test.run_sql(&format!(
+            r#"INSERT INTO depaper_unfinished_moves (document_id, note) VALUES (3, '{{"files":[
+               {{"version":3,"part":"original","from":"{TEXT}","to":"New.txt","identity":"1"}}]}}')"#
+        )).await;
+        start(&old).await;
+        assert_eq!(lost(&old).await, [""; 0]);
+        old.test.run_sql("DELETE FROM depaper_unfinished_moves").await;
+        old.test.run_sql("UPDATE depaper_installation SET old_installation_seen = ''").await;
+        start(&old).await;
+        assert_eq!(lost(&old).await, ["3|original"]);
+    }
+
     /// The file at the old place belongs to somebody else now.
     async fn a_place_with_another_document_is_not_used(old: Installation) {
         add_other_files(&old).await;

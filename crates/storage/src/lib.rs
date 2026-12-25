@@ -90,7 +90,7 @@ mod write;
 pub use checksum::StoredFile;
 pub use error::{Error, Refusal};
 pub use identity::Identity;
-pub use lock::{LOCK as MEDIA_LOCK, LOCK_LIMIT, MediaLock};
+pub use lock::{LOCK as MEDIA_LOCK, LOCK_LIMIT, LOCK_RETRY, MediaLock};
 pub use marker::ARCHIVE_MARKER;
 pub use media::{Folder, LoadedFile, MediaStore};
 pub use names::{bundle_name, default_name, extension, thumbnail_name};

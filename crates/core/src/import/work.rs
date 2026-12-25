@@ -1325,6 +1325,7 @@ impl Imports {
         is_unclear.store(true, Ordering::Relaxed);
         transaction.commit().await?;
         archive.ring();
+        archive.follow_names_later();
         Ok(())
     }
 

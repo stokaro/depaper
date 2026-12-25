@@ -31,7 +31,7 @@ fn both_names_lead_to_the_file_until_one_goes() {
     media.put(FOLDER, "old/deep/a.pdf", b"content");
     let known = identity(&media, "old/deep/a.pdf");
     let lock = start(&media);
-    let added = lock.add_name(FOLDER, "old/deep/a.pdf", "new/a.pdf");
+    let added = lock.add_name(FOLDER, "old/deep/a.pdf", "new/a.pdf", true);
     assert_eq!(added.unwrap(), SecondName::Linked);
     for name in ["old/deep/a.pdf", "new/a.pdf"] {
         assert_eq!(media.read(FOLDER, name).unwrap(), b"content");
@@ -54,10 +54,10 @@ fn the_new_name_can_go_again() {
     let before = tree(&media.store.folder(FOLDER));
     let known = identity(&media, "old/a.pdf");
     let lock = start(&media);
-    lock.add_name(FOLDER, "old/a.pdf", "new/deep/a.pdf")
+    lock.add_name(FOLDER, "old/a.pdf", "new/deep/a.pdf", true)
         .unwrap();
     // After an interruption, nobody knows whether this is a link or a copy.
-    let new = ("new/deep/a.pdf", Extra::Copy("unknown"));
+    let new = ("new/deep/a.pdf", Extra::Copy);
     let removed = lock.remove_name(FOLDER, new, ("old/a.pdf", &known));
     assert_eq!(removed.unwrap(), NameRemoved::Yes);
     assert_eq!(content(tree(&media.store.folder(FOLDER))), content(before));
@@ -86,16 +86,16 @@ fn a_taken_name_stays_with_its_file() {
         "link.pdf",
         "backup.pdf",
     ] {
-        match lock.add_name(FOLDER, "old/a.pdf", name) {
+        match lock.add_name(FOLDER, "old/a.pdf", name, true) {
             Err(Error::AlreadyExists { path }) => assert_eq!(path, media.path(FOLDER, name)),
             other => panic!("{name}: {other:?}"),
         }
     }
-    match lock.add_name(FOLDER, "old/a.pdf", "other.pdf/a.pdf") {
+    match lock.add_name(FOLDER, "old/a.pdf", "other.pdf/a.pdf", true) {
         Err(Error::NotAFolder { .. }) => {}
         other => panic!("{other:?}"),
     }
-    match lock.add_name(FOLDER, "missing.pdf", "new/a.pdf") {
+    match lock.add_name(FOLDER, "missing.pdf", "new/a.pdf", true) {
         Err(Error::Missing { path }) => assert_eq!(path, media.path(FOLDER, "missing.pdf")),
         other => panic!("{other:?}"),
     }
@@ -109,7 +109,7 @@ fn only_the_known_file_goes_and_only_beside_the_kept_one() {
     media.put(FOLDER, "old.pdf", b"content");
     let known = identity(&media, "old.pdf");
     let lock = start(&media);
-    lock.add_name(FOLDER, "old.pdf", "new.pdf").unwrap();
+    lock.add_name(FOLDER, "old.pdf", "new.pdf", true).unwrap();
 
     // Somebody replaces the file at the old name.
     fs::remove_file(media.path(FOLDER, "old.pdf")).unwrap();
@@ -145,7 +145,6 @@ fn a_copy_is_recognized_by_its_time_and_its_content() {
     put("own.pdf", b"content", time + Duration::from_secs(60));
     put("damaged.pdf", b"CONTENT", time);
     let known = identity(&media, "old.pdf");
-    let sha256 = media.store.checksum(FOLDER, "old.pdf").unwrap().sha256;
     let lock = start(&media);
     for (name, expected) in [
         ("copy.pdf", NameRemoved::Yes),
@@ -154,7 +153,7 @@ fn a_copy_is_recognized_by_its_time_and_its_content() {
         ("missing.pdf", NameRemoved::WasMissing),
         ("old.pdf", NameRemoved::SameName),
     ] {
-        let extra = (name, Extra::Copy(&sha256));
+        let extra = (name, Extra::Copy);
         let removed = lock.remove_name(FOLDER, extra, ("old.pdf", &known));
         assert_eq!(removed.unwrap(), expected, "{name}");
     }
@@ -176,7 +175,7 @@ fn two_spellings_of_one_name_never_lose_the_file() {
         let known = identity(&media, old);
         let lock = start(&media);
         let extra = (old, Extra::Known(&known));
-        match lock.add_name(FOLDER, old, new).unwrap() {
+        match lock.add_name(FOLDER, old, new, true).unwrap() {
             SecondName::Linked => {
                 let removed = lock.remove_name(FOLDER, extra, (new, &known));
                 assert_eq!(removed.unwrap(), NameRemoved::Yes);
@@ -203,14 +202,14 @@ fn nothing_outside_the_folder_gets_a_name_or_loses_one() {
     let lock = start(&media);
     for name in ["../../../outside.pdf", "/outside.pdf", "", "x/.."] {
         for (from, to) in [(name, "new.pdf"), ("a.pdf", name)] {
-            let added = lock.add_name(FOLDER, from, to);
+            let added = lock.add_name(FOLDER, from, to, true);
             assert!(matches!(added, Err(Error::NameRefused { .. })), "{added:?}");
         }
-        let removed = lock.remove_name(FOLDER, (name, Extra::Copy("")), ("a.pdf", &known));
+        let removed = lock.remove_name(FOLDER, (name, Extra::Copy), ("a.pdf", &known));
         assert!(matches!(removed, Err(Error::NameRefused { .. })));
     }
     let unfinished = format!(".depaper-tmp-{}", "0".repeat(32));
-    let added = lock.add_name(FOLDER, "a.pdf", &unfinished);
+    let added = lock.add_name(FOLDER, "a.pdf", &unfinished, true);
     assert!(matches!(added, Err(Error::NameRefused { .. })), "{added:?}");
     assert_eq!(originals(&media), ["a.pdf"]);
     assert_eq!(fs::read(&outside).unwrap(), b"secret");

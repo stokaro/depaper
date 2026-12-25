@@ -3,18 +3,19 @@
 //! names. Here is what needs the database and the folder: the data of a
 //! document, the template that counts, and a name that nothing else has.
 
-use std::collections::{BTreeMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Connection, Database};
+use depaper_database::{Connection, Database, folded_path};
 use depaper_file_names::{self as file_names, CustomField, Label, Refusal, Runner, check_length};
-use depaper_storage::{Error as StorageError, Folder, default_name, extension};
+use depaper_storage::{Error as StorageError, Folder, MediaLock, default_name, extension};
 use jiff::{Timestamp, civil, tz::TimeZone};
 
 use super::creation::{NewDocument, inbox_tags_for};
 use super::custom_field::{Definition, read_fields};
-use super::holders::Question;
+use super::holders::{Holder, Question};
 use super::parts::{CustomValue, texts};
 use super::{Document, DocumentDetails, Text};
 use crate::access::unknown;
@@ -22,7 +23,7 @@ use crate::import::blocking;
 use crate::object::{one, visible};
 use crate::tree::Tree;
 use crate::{
-    Action, Actor, Archive, Date, Error, Found, Imports, Kind, Problems, Reading, Right,
+    Action, Actor, Archive, Date, Error, FilePlace, Found, Imports, Kind, Problems, Reading, Right,
     SharingDetails, now, reasons,
 };
 
@@ -156,6 +157,34 @@ impl Naming {
         })
     }
 
+    /// For the files that a document has already.
+    pub async fn of_stored(
+        archive: &Archive,
+        rules: &FileNames,
+        time_zone: &TimeZone,
+        document: i64,
+    ) -> Result<Self, Error> {
+        let actor = Actor::system();
+        let template = Template::OfDocument(rules.template.as_deref());
+        let (template, values) = data(archive, &actor, time_zone, document, template).await?;
+        Ok(Self {
+            template,
+            removes_missing: rules.removes_missing,
+            values,
+            version: None,
+        })
+    }
+
+    /// The names of all versions follow from the one of the document, or from
+    /// its number if the template does not give one.
+    pub fn of_number(&self, wanted: Option<&str>, version: i32) -> String {
+        let suffix = suffix(Some(version).filter(|number| *number > 0));
+        match wanted {
+            Some(name) => format!("{name}{suffix}"),
+            None => default_name(self.values.id, &suffix),
+        }
+    }
+
     fn needs_content(&self) -> bool {
         let template = self.template.as_deref();
         template.is_some_and(file_names::needs_content)
@@ -179,19 +208,20 @@ impl Naming {
             return Ok(None);
         };
         let name = runner.name(template, &self.values, self.removes_missing)?;
-        Ok(Some(name + &self.suffix()))
+        Ok(Some(name + &suffix(self.version)))
     }
 
     /// The name without a template, also without an extension.
     pub fn default(&self) -> String {
-        default_name(self.values.id, &self.suffix())
+        default_name(self.values.id, &suffix(self.version))
     }
+}
 
-    fn suffix(&self) -> String {
-        // The first file counts as the version 1 there.
-        let version = self.version.map(|number| format!("_v{}", number + 1));
-        version.unwrap_or_default()
-    }
+/// What comes behind the name of a version that is not the first file.
+fn suffix(version: Option<i32>) -> String {
+    // The first file counts as the version 1 there.
+    let version = version.map(|number| format!("_v{}", number + 1));
+    version.unwrap_or_default()
 }
 
 /// Which template counts for a document.
@@ -389,6 +419,8 @@ pub(crate) enum NoName {
     Name(#[from] Refusal),
     #[error(transparent)]
     Storage(#[from] StorageError),
+    #[error("{0}")]
+    Folder(String),
     #[error("cannot ask the old database for its files: {0}")]
     OldFiles(String),
 }
@@ -491,6 +523,244 @@ impl Question<'_> {
             }
         }
         Ok(Ok(names))
+    }
+}
+
+/// A stored file that perhaps gets another name.
+#[derive(Clone, Debug)]
+pub(crate) struct NamedFile {
+    /// The version that has the file.
+    pub version: i64,
+    pub folder: Folder,
+    /// The name that it has now.
+    pub path: String,
+    /// The name that it should have, without an extension.
+    pub base: String,
+    pub extension: String,
+}
+
+/// The answer for one file.
+#[derive(Debug)]
+pub(crate) enum NewName {
+    /// It has the best name already.
+    Same,
+    Free(String),
+    None(NoName),
+}
+
+/// The name in the series `base`, `base_01`, `base_02` and so on.
+fn numbered(base: &str, number: u32, extension: &str) -> String {
+    match number {
+        0 => format!("{base}{extension}"),
+        _ => format!("{base}_{number:02}{extension}"),
+    }
+}
+
+/// The number of a name in the series `base`, `base_01`, `base_02` and so on.
+fn number_in_series(path: &str, base: &str, extension: &str) -> Option<u32> {
+    let rest = path.strip_prefix(base)?.strip_suffix(extension)?;
+    if rest.is_empty() {
+        return Some(0);
+    }
+    let number = rest.strip_prefix('_')?.parse().ok()?;
+    (number > 0 && rest == format!("_{number:02}")).then_some(number)
+}
+
+impl NamedFile {
+    pub fn has_plain_name(&self) -> bool {
+        self.number() == Some(0)
+    }
+
+    pub fn plain_name(&self) -> String {
+        numbered(&self.base, 0, &self.extension)
+    }
+
+    /// The number of its present name in the series. The first name has 0.
+    pub fn number(&self) -> Option<u32> {
+        number_in_series(&self.path, &self.base, &self.extension)
+    }
+
+    /// The number after this answer.
+    pub fn number_after(&self, new: &NewName) -> Option<u32> {
+        match new {
+            NewName::Free(name) => number_in_series(name, &self.base, &self.extension),
+            NewName::Same | NewName::None(_) => self.number(),
+        }
+    }
+
+    /// The number and the name in the series if the present name differs from it
+    /// only in its spelling, and the folder takes both for one. Then the folder
+    /// says that the new name is taken, by this very file.
+    fn other_spelling(&self, lock: &MediaLock) -> Option<(u32, String)> {
+        if self.number().is_some() {
+            return None;
+        }
+        let number = number_in_series(
+            &folded_path(&self.path),
+            &folded_path(&self.base),
+            &folded_path(&self.extension),
+        )?;
+        let name = numbered(&self.base, number, &self.extension);
+        self.can_be_spelled(lock, &name).then_some((number, name))
+    }
+
+    /// Whether the folder has nothing but this file under another spelling of
+    /// its name.
+    fn can_be_spelled(&self, lock: &MediaLock, name: &str) -> bool {
+        let media = lock.media();
+        let folder = |path: &str| path.rfind('/').map(|end| path[..end].to_owned());
+        match media.open_file(self.folder, name) {
+            Ok(_) => {
+                let one = media.identity(self.folder, name);
+                one.is_some()
+                    && one == media.identity(self.folder, &self.path)
+                    && !lock
+                        .tells_apart(self.folder, name, &self.path)
+                        .unwrap_or(true)
+            }
+            Err(StorageError::OtherUnicodeForm { .. }) => folder(name) == folder(&self.path),
+            Err(_) => false,
+        }
+    }
+}
+
+/// A file of a series that has no answer yet: its index, and the number that a
+/// new one must be lower than.
+type Open = (usize, u32);
+
+/// The first number of each series that is perhaps free. Every lower one was
+/// taken when somebody looked. A caller with many files keeps this for all of
+/// them: thousands of files can differ only in their number.
+pub(crate) type Taken = HashMap<(Folder, String, String), u32>;
+
+impl Question<'_> {
+    /// Looks for better names for all of these files at once: free on the disk,
+    /// and known to nobody but the file itself. No two of them get the same one.
+    /// The second value says who knows the places in `also`, so that nobody has
+    /// to ask twice.
+    pub async fn better_names(
+        &self,
+        database: &Database,
+        files: Vec<NamedFile>,
+        also: Vec<FilePlace>,
+        taken: &mut Taken,
+    ) -> Result<(Vec<NewName>, Vec<(Holder, FilePlace)>), Error> {
+        let files = Arc::new(files);
+        let (lock, these) = (Arc::clone(self.lock), Arc::clone(&files));
+        let spelled = blocking(move || {
+            let spelled = these.iter().map(|file| file.other_spelling(&lock));
+            spelled.collect::<Vec<_>>()
+        });
+        let mut spelled = spelled.await;
+        let names = files.iter().zip(&spelled);
+        let mut places: Vec<_> = names
+            .filter_map(|(file, spelled)| Some((file.folder, spelled.as_ref()?.1.clone())))
+            .collect();
+        places.extend(also);
+        let holders = self.holders(database, &places).await?;
+        let is_of_others = |file: &NamedFile, holders: &[(Holder, FilePlace)], name: &str| {
+            holders.iter().any(|(holder, (folder, held))| {
+                *folder == file.folder && held == name && *holder != Holder::Version(file.version)
+            })
+        };
+        for (file, name) in files.iter().zip(&mut spelled) {
+            name.take_if(|(_, name)| is_of_others(file, &holders, name));
+        }
+
+        let mut answers: Vec<Option<NewName>> = Vec::with_capacity(files.len());
+        let mut series: BTreeMap<_, Vec<Open>> = BTreeMap::new();
+        for (index, file) in files.iter().enumerate() {
+            let spelled = spelled[index].as_ref().map(|(number, _)| *number);
+            let limit = file.number().or(spelled).unwrap_or(u32::MAX);
+            answers.push(match check_length(&file.plain_name()) {
+                _ if file.has_plain_name() => Some(NewName::Same),
+                Err(refusal) => Some(NewName::None(refusal.into())),
+                Ok(()) => None,
+            });
+            if answers[index].is_none() {
+                let is_archive = file.folder == Folder::ArchiveFiles;
+                let key = (&*file.base, &*file.extension, is_archive);
+                series.entry(key).or_default().push((index, limit));
+            }
+        }
+        for open in series.into_values() {
+            self.number_series(database, &files, open, taken, &mut answers)
+                .await?;
+        }
+        let answers = answers.into_iter().zip(spelled);
+        let answers = answers.map(|(answer, spelled)| match (answer, spelled) {
+            (None, Some((_, name))) => NewName::Free(name),
+            (answer, _) => answer.unwrap_or(NewName::Same),
+        });
+        Ok((answers.collect(), holders))
+    }
+
+    /// Gives the files of one series the free numbers. A file without an answer
+    /// has no better name.
+    async fn number_series(
+        &self,
+        database: &Database,
+        files: &[NamedFile],
+        mut open: Vec<Open>,
+        taken: &mut Taken,
+        answers: &mut [Option<NewName>],
+    ) -> Result<(), Error> {
+        let Some(NamedFile {
+            folder,
+            base,
+            extension,
+            ..
+        }) = open.first().map(|(index, _)| &files[*index])
+        else {
+            return Ok(());
+        };
+        let folder = *folder;
+        // The last one fills a gap. Otherwise its neighbor does, and leaves the
+        // next gap, until every file has moved.
+        open.sort_by_key(|(_, limit)| Reverse(*limit));
+        let key = (folder, base.clone(), extension.clone());
+        let next = taken.entry(key).or_default();
+        let mut count = open.len();
+        loop {
+            open.retain(|(_, limit)| *limit > *next);
+            if open.is_empty() {
+                return Ok(());
+            }
+            let (lock, from) = (Arc::clone(self.lock), *next);
+            let (base, extension) = (base.clone(), extension.clone());
+            let free =
+                blocking(move || lock.free_names(folder, &base, &extension, from, count)).await;
+            let free = match free {
+                Ok(free) => free,
+                Err(error) => {
+                    // Each file gets the reason, and an error has no copy.
+                    let reason = reasons(&error);
+                    for (index, _) in open {
+                        answers[index] = Some(NewName::None(NoName::Folder(reason.clone())));
+                    }
+                    return Ok(());
+                }
+            };
+            let places = free.iter().map(|(_, name)| (folder, name.clone()));
+            let holders = self.holders(database, &places.collect::<Vec<_>>()).await?;
+            let held: HashSet<_> = holders.iter().map(|(_, (_, name))| name).collect();
+            for (number, name) in &free {
+                *next = number + 1;
+                open.retain(|(_, limit)| limit > number);
+                if open.is_empty() {
+                    return Ok(());
+                }
+                if held.contains(name) {
+                    continue;
+                }
+                let (index, _) = open.remove(0);
+                answers[index] = Some(match check_length(name) {
+                    Ok(()) => NewName::Free(name.clone()),
+                    Err(refusal) => NewName::None(refusal.into()),
+                });
+            }
+            count = (count * 4).min(1000);
+        }
     }
 }
 

@@ -1,0 +1,1232 @@
+//! The files of a document follow its data. The tests are here and not beside
+//! the code, because a template needs a program that is its own child process.
+
+#[path = "../../../crates/core/tests/common/mod.rs"]
+mod common;
+#[path = "../../../crates/core/tests/common/files.rs"]
+mod files;
+mod importer;
+#[path = "../../../crates/core/tests/common/log.rs"]
+mod log;
+#[path = "../../../crates/core/tests/common/many.rs"]
+mod many;
+
+use std::fs;
+use std::io::Read;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use common::{NewDocument, NewFile, Test, TestDatabase, named};
+use depaper_core::{
+    BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document, DocumentDetails,
+    DocumentInput, Error, FileCheck, FileNames, Moves, NotOpened, Renamed, SharingInput,
+    StoredVersion,
+};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::{PathColumn, System};
+use depaper_storage::Folder;
+use files::{Files, OldDatabase};
+use importer::{programs, settings};
+use log::Log;
+use serde_json::json;
+use tokio::task::JoinHandle;
+
+const FORMAT: &str = "{{ created_year }}/{{ correspondent }}/{{ title }}";
+
+struct World {
+    test: Test,
+    files: Files,
+    moves: Moves,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl World {
+    /// An archive with a worker.
+    async fn new(database: TestDatabase, template: &str) -> Self {
+        Self::beside(database, template, None).await
+    }
+
+    async fn beside(database: TestDatabase, template: &str, old: Option<&OldDatabase>) -> Self {
+        let mut world = Self::without_worker(database, template, old).await;
+        world.start();
+        world
+    }
+
+    async fn without_worker(
+        database: TestDatabase,
+        template: &str,
+        old: Option<&OldDatabase>,
+    ) -> Self {
+        Self::with_files(database, template, old, Files::new()).await
+    }
+
+    async fn with_files(
+        database: TestDatabase,
+        template: &str,
+        old: Option<&OldDatabase>,
+        files: Files,
+    ) -> Self {
+        let test = Test::new(database).await;
+        if old.is_some() {
+            test.sql("UPDATE depaper_installation SET takeover = 'finished'")
+                .await;
+        }
+        for name in ["data", "scratch"] {
+            fs::create_dir(files.root().join(name)).unwrap();
+        }
+        let moves = moves(&test, &files, template, old);
+        Self {
+            test,
+            files,
+            moves,
+            worker: None,
+        }
+    }
+
+    fn start(&mut self) {
+        let moves = self.moves.clone();
+        self.worker = Some(tokio::spawn(async move { moves.run().await }));
+    }
+
+    /// The same archive with another template and without a worker, as for a
+    /// command.
+    fn with_template(&self, template: &str) -> Moves {
+        moves(&self.test, &self.files, template, None)
+    }
+
+    async fn add(&self, title: &str, path: &str) -> i64 {
+        self.insert(&NewDocument::titled(title), path).await
+    }
+
+    async fn insert(&self, document: &NewDocument, path: &str) -> i64 {
+        let id = document.insert(&self.test.database).await;
+        self.files.give(&self.test.database, id, path).await;
+        id
+    }
+
+    async fn add_version(&self, document: i64, path: &str) -> i64 {
+        let version = NewFile::default();
+        let version = version.insert_version(&self.test.database, document).await;
+        self.files.give(&self.test.database, version, path).await;
+        version
+    }
+
+    async fn change(&self, id: i64, input: DocumentInput) -> Result<Document, Error> {
+        let archive = &self.test.archive;
+        let document = archive.open::<Document>(&self.test.system, id).await?;
+        let details = (DocumentDetails::all(), false);
+        let sharing = SharingInput::default();
+        let changed = document.change(&input, &sharing, details);
+        Ok(changed.await?.shown().unwrap().object)
+    }
+
+    async fn rename(&self, id: i64, title: &str) -> Document {
+        let input = DocumentInput {
+            title: Some(title.into()),
+            ..Default::default()
+        };
+        self.change(id, input).await.unwrap()
+    }
+
+    /// The paths of a version in the database, and the contents there.
+    async fn paths(&self, version: i64) -> (String, String) {
+        let paths = Query::select()
+            .columns(["original_path", "archive_path"].map(Alias::new))
+            .from(Alias::new("depaper_document_files"))
+            .and_where(Expr::col(Alias::new("id")).eq(version))
+            .take();
+        let mut connection = self.test.database.connection().await.unwrap();
+        connection.fetch_one(&paths).await.unwrap()
+    }
+
+    /// The paths of a version, whose files must be there and be the right ones.
+    async fn right(&self, version: i64) -> (String, String) {
+        let (original, archive) = self.paths(version).await;
+        for (folder, path) in [
+            (Folder::Originals, &original),
+            (Folder::ArchiveFiles, &archive),
+        ] {
+            let content = fs::read_to_string(self.files.path(folder, path));
+            let content = content.unwrap_or_else(|error| panic!("{path}: {error}"));
+            assert_eq!(content, format!("{folder:?} of {version}"), "{path}");
+        }
+        (original, archive)
+    }
+
+    async fn stored_version(&self, id: i64) -> StoredVersion {
+        let (archive, system) = (&self.test.archive, &self.test.system);
+        archive.stored_version(system, id, None).await.unwrap()
+    }
+
+    /// Opens both files of a version like the server, and checks their contents.
+    async fn read(&self, version: &mut StoredVersion) {
+        let (archive, system) = (&self.test.archive, &self.test.system);
+        for folder in [Folder::Originals, Folder::ArchiveFiles] {
+            let opened = archive.open_version(system, &self.files.media, version, folder);
+            let mut opened = opened.await.unwrap();
+            assert_ne!(opened.check, FileCheck::Other);
+            let mut content = String::new();
+            opened.file.read_to_string(&mut content).unwrap();
+            assert_eq!(content, format!("{folder:?} of {}", version.id));
+        }
+    }
+
+    /// The time of the last change in the database.
+    async fn modified_at(&self, id: i64) -> i64 {
+        let time = Query::select()
+            .column(Alias::new("modified_at"))
+            .from(Alias::new("depaper_documents"))
+            .and_where(Expr::col(Alias::new("id")).eq(id))
+            .take();
+        let mut connection = self.test.database.connection().await.unwrap();
+        let (time,): (i64,) = connection.fetch_one(&time).await.unwrap();
+        time
+    }
+
+    /// How many documents have something left to do.
+    async fn open(&self) -> i64 {
+        let count = Query::select()
+            .expr(Expr::col(Alias::new("document_id")).count())
+            .from(Alias::new("depaper_unfinished_moves"))
+            .take();
+        let mut connection = self.test.database.connection().await.unwrap();
+        let (count,): (i64,) = connection.fetch_one(&count).await.unwrap();
+        count
+    }
+
+    /// Everything in the folders except for the thumbnails.
+    fn stored(&self) -> Vec<String> {
+        let mut stored = self.files.stored();
+        stored.retain(|name| !name.starts_with("depaper-thumbnails/"));
+        stored
+    }
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        if let Some(worker) = &self.worker {
+            worker.abort();
+        }
+    }
+}
+
+fn moves(test: &Test, files: &Files, template: &str, old: Option<&OldDatabase>) -> Moves {
+    let mut settings = settings();
+    settings.names = FileNames {
+        template: Some(template.into()).filter(|text: &String| !text.is_empty()),
+        removes_missing: false,
+    };
+    settings.old_files = old.map(OldDatabase::question);
+    let time = Duration::from_secs(60);
+    let archive = test.archive.clone();
+    let imports = importer::open(archive, files.root(), &programs(), &settings, time);
+    Moves::new(imports)
+}
+
+fn both(name: &str) -> (String, String) {
+    (format!("{name}.pdf"), format!("{name}.pdf"))
+}
+
+async fn sqlite() -> TestDatabase {
+    TestDatabase::create(System::Sqlite).await
+}
+
+on_every_system! {
+    async fn the_files_have_the_new_name_when_the_change_returns(database: TestDatabase) {
+        let world = World::new(database, FORMAT).await;
+        let bank = world.test.create::<Correspondent>(named("Bank")).await.object.label.id;
+        let id = world.add("Rent", "2024/none/Rent.pdf").await;
+        let version = world.add_version(id, "2024/none/Rent_v2.pdf").await;
+        let other = world.add("Other", "2024/none/Other.pdf").await;
+        let input = DocumentInput { correspondent_id: Some(Some(bank)), ..Default::default() };
+        let changed = world.change(id, input).await.unwrap();
+        assert_eq!(world.right(id).await, both("2024/Bank/Rent"));
+        assert_eq!(world.right(version).await, both("2024/Bank/Rent_v2"));
+        assert_eq!(changed.modified_at, world.modified_at(id).await);
+        assert_eq!(changed.first_file().unwrap().archive_path.as_deref(), Some("2024/Bank/Rent.pdf"));
+        assert_eq!(world.open().await, 0);
+
+        // The other document is not touched, and its folder stays.
+        assert_eq!(world.paths(other).await, ("2024/none/Other.pdf".into(), format!("{other:07}.pdf")));
+        assert_eq!(world.stored(), [
+            format!("archive/{other:07}.pdf"),
+            "archive/2024/Bank/Rent.pdf".into(),
+            "archive/2024/Bank/Rent_v2.pdf".into(),
+            "originals/2024/Bank/Rent.pdf".into(),
+            "originals/2024/Bank/Rent_v2.pdf".into(),
+            "originals/2024/none/Other.pdf".into(),
+        ]);
+        world.rename(other, "Third").await;
+        assert_eq!(world.right(other).await, both("2024/none/Third"));
+        common::check_path_keys(&world.test.database).await;
+
+        // Nothing is written if the names stay.
+        let input = DocumentInput { archive_serial_number: Some(Some(5)), ..Default::default() };
+        world.change(id, input).await.unwrap();
+        let moved = "depaper_documents WHERE moved_at IS NOT NULL";
+        assert_eq!(count(&world, moved).await, 2);
+        let now = "depaper_documents WHERE moved_at = modified_at";
+        assert_eq!(count(&world, now).await, 1);
+    }
+
+    /// Two documents want the same two names, so one often gets the name that the
+    /// other one just had.
+    async fn a_reader_beside_moving_files_gets_the_right_ones(database: TestDatabase) {
+        let world = World::new(database, "{{ title }}").await;
+        // As if they came from before Depaper noted what it sees.
+        let ids = [world.add("A", "A.pdf").await, world.add("B", "B.pdf").await];
+        world.test.sql("DELETE FROM depaper_file_identities").await;
+        let end = Instant::now() + Duration::from_secs(4);
+        let rename = async |id: i64| {
+            let mut moves = 0;
+            while Instant::now() < end {
+                for title in ["B", "A"] {
+                    world.rename(id, title).await;
+                    moves += 1;
+                }
+            }
+            moves
+        };
+        let read = async |id: i64| {
+            let mut reads = 0;
+            while Instant::now() < end {
+                let mut version = world.stored_version(id).await;
+                tokio::time::sleep(Duration::from_millis(reads % 20)).await;
+                world.read(&mut version).await;
+                reads += 1;
+            }
+            reads
+        };
+        let (first, second, reads, more) =
+            tokio::join!(rename(ids[0]), rename(ids[1]), read(ids[0]), read(ids[1]));
+        assert!(first > 5 && second > 5 && reads > 20 && more > 20, "{first} {second} {reads} {more}");
+    }
+
+    async fn many_documents_move_after_one_request(database: TestDatabase) {
+        let world = World::new(database, "{{ correspondent }} {{ tag_list }}/{{ title }}").await;
+        let tag = world.test.tag("Paid", None).await;
+        let mut ids = Vec::new();
+        for number in 0..30 {
+            // All of them want the same name.
+            ids.push(world.add("Same", &format!("a/{number}.pdf")).await);
+        }
+        let user = many::administrator(&world.test).await;
+        let change = async |input: BulkInput| {
+            many::change_documents(&world.test, &user, &ids, &input).await.unwrap().unwrap();
+            until("all marks are gone", async || world.open().await == 0).await;
+        };
+        change(BulkInput { add_tags: vec![tag], ..Default::default() }).await;
+        let mut paths = Vec::new();
+        for id in &ids {
+            paths.push(world.right(*id).await.0);
+        }
+        let expected = (1..30).map(|number| format!("none Paid/Same_{number:02}.pdf"));
+        let expected: Vec<_> = ["none Paid/Same.pdf".to_owned()].into_iter().chain(expected).collect();
+        assert_eq!(paths, expected);
+        assert_eq!(world.stored().len(), 60);
+        assert_eq!(world.open().await, 0);
+
+        // The first name becomes free, and the next change takes it.
+        let last = ids[29];
+        world.rename(ids[0], "Another").await;
+        assert_eq!(world.right(last).await.0, "none Paid/Same_29.pdf");
+        world.rename(last, "Same").await;
+        assert_eq!(world.right(last).await, both("none Paid/Same"));
+
+        // The same for something that a document has only one of.
+        let bank = world.test.create::<Correspondent>(named("Bank")).await.object.label.id;
+        change(BulkInput { correspondent_id: Some(Some(bank)), ..Default::default() }).await;
+        for id in &ids {
+            assert!(world.right(*id).await.0.starts_with("Bank Paid/"), "{id}");
+        }
+    }
+
+    async fn documents_in_the_trash_keep_their_names(database: TestDatabase) {
+        let world = World::new(database, "{{ title }}").await;
+        let id = world.add("Rent", "Old.pdf").await;
+        let version = world.add_version(id, "Old_v2.pdf").await;
+        let (archive, system) = (&world.test.archive, &world.test.system);
+        archive.move_to_trash(system, id).await.unwrap();
+        let all = world.with_template("{{ title }}").rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(all, Renamed::default());
+        assert_eq!(world.paths(id).await.0, "Old.pdf");
+        let trash = world.files.trash(archive);
+        trash.restore(system, &[id]).await.unwrap();
+        assert_eq!(world.right(id).await, both("Rent"));
+        assert_eq!(world.right(version).await, both("Rent_v2"));
+
+        archive.move_version_to_trash(system, id, version).await.unwrap();
+        world.rename(id, "New").await;
+        assert_eq!(world.right(version).await, both("Rent_v2"));
+        trash.restore(system, &[version]).await.unwrap();
+        assert_eq!(world.right(version).await, both("New_v2"));
+        assert_eq!(world.open().await, 0);
+    }
+
+    async fn the_command_moves_everything_once(database: TestDatabase) {
+        let world = World::without_worker(database, "{{ title }}", None).await;
+        let mut ids = Vec::new();
+        for number in 0..250 {
+            let title = format!("Rent {}", number % 50);
+            ids.push(world.add(&title, &format!("{number}.pdf")).await);
+        }
+        let mut shown = Vec::new();
+        let renamed = world.moves.rename_all(|done, all| shown.push((done, all))).await.unwrap();
+        assert_eq!(renamed, Renamed { documents: 250, moved: 250, failed: 0, waiting: 0 });
+        assert_eq!(shown, [(0, 250), (200, 250), (250, 250)]);
+        for (number, id) in ids.iter().enumerate() {
+            let same = number / 50;
+            let suffix = if same == 0 { String::new() } else { format!("_{same:02}") };
+            assert_eq!(world.right(*id).await, both(&format!("Rent {}{suffix}", number % 50)));
+        }
+        // The search and the open pages learn about the new time.
+        assert_eq!(count(&world, "depaper_search_stamps").await, 250);
+        assert!(count(&world, "depaper_live_events").await > 0);
+        // The history has no entry for a move, as in v3.6.3.
+        assert_eq!(count(&world, "depaper_history_entries").await, 0);
+        world.test.sql("DELETE FROM depaper_search_stamps").await;
+        world.test.sql("DELETE FROM depaper_live_events").await;
+        let before = world.modified_at(ids[100]).await;
+        let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(renamed, Renamed { documents: 250, ..Default::default() });
+        assert_eq!(world.modified_at(ids[100]).await, before);
+        assert_eq!(world.open().await, 0);
+        for table in ["depaper_search_stamps", "depaper_live_events"] {
+            assert_eq!(count(&world, table).await, 0, "{table}");
+        }
+
+        // The last file fills a gap, and all others stay where they are.
+        world.test.sql("UPDATE depaper_documents SET title = 'Same'").await;
+        let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!((renamed.moved, renamed.failed), (250, 0));
+        let (gap, last) = (world.right(ids[10]).await, world.right(ids[249]).await);
+        assert_eq!((&gap, &last), (&both("Same_10"), &both("Same_249")));
+        world.rename(ids[10], "Another").await;
+        let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!((renamed.moved, renamed.failed), (2, 0));
+        assert_eq!(world.right(ids[249]).await, gap);
+        let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(renamed.moved, 0);
+        for (number, id) in ids.iter().enumerate() {
+            let title = format!("UPDATE depaper_documents SET title = 'Rent {}' WHERE id = {id}", number % 50);
+            world.test.sql(&title).await;
+        }
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+
+        // Two documents change their names with each other, and a number that
+        // nobody needs anymore goes.
+        world.test.sql("UPDATE depaper_documents SET title = 'x' WHERE title = 'Rent 1'").await;
+        world.test.sql("UPDATE depaper_documents SET title = 'Rent 1' WHERE title = 'Rent 2'").await;
+        world.test.sql("UPDATE depaper_documents SET title = 'Rent 2' WHERE title = 'x'").await;
+        let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!((renamed.moved, renamed.failed), (10, 0));
+        for title in ["Rent 1", "Rent 2"] {
+            let paths = world.files.stored();
+            for suffix in ["", "_01", "_02", "_03", "_04"] {
+                let name = format!("originals/{title}{suffix}.pdf");
+                assert!(paths.contains(&name), "{name}");
+            }
+        }
+        let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(renamed.moved, 0);
+        for id in ids {
+            world.right(id).await;
+        }
+        // Without a template, they get their numbers again.
+        let renamed = world.with_template("").rename_all(|_, _| ()).await.unwrap();
+        assert_eq!((renamed.moved, renamed.failed), (250, 0));
+        assert_eq!(world.right(9).await, both("0000009"));
+    }
+
+    /// The error never passes. So the others get their names, and the log has one
+    /// line for each bad document.
+    async fn a_document_that_the_database_refuses_does_not_stop_the_others(
+        database: TestDatabase
+    ) {
+        let log = Log::start();
+        let mut world = World::without_worker(database, "new/{{ title }}", None).await;
+        let mut ids = Vec::new();
+        for number in 0..30 {
+            ids.push(world.add(&format!("Rent {number}"), &format!("old/{number}.pdf")).await);
+        }
+        let marks = "INSERT INTO depaper_unfinished_moves (document_id, mark, waits)";
+        world.test.sql(&format!("{marks} SELECT id, 1, FALSE FROM depaper_documents")).await;
+        // Of the second one, the database does not even take that it keeps its
+        // names.
+        let (bad, worse, table) = (ids[2], ids[7], "depaper_document_files");
+        let has_new_path = "NEW.original_path <> OLD.original_path";
+        refuse(&world, table, &format!("NEW.id = {worse} OR (NEW.id = {bad} AND {has_new_path})")).await;
+
+        world.start();
+        until("the others have their names", async || world.open().await == 1).await;
+        let check = async |folder: &str| {
+            for (number, id) in ids.iter().enumerate() {
+                let original = world.right(*id).await.0;
+                let is_bad = [bad, worse].contains(id);
+                let expected = match is_bad {
+                    true => format!("old/{number}.pdf"),
+                    false => format!("{folder}/Rent {number}.pdf"),
+                };
+                assert_eq!(original, expected);
+            }
+            assert_eq!(world.stored().len(), 60);
+        };
+        check("new").await;
+        // Perhaps the path has the name of a label that is private.
+        assert!(world.stored_version(bad).await.has_hidden_name());
+        look_again(&world).await;
+        world.rename(ids[3], "Rent 3").await;
+        for id in [bad, worse] {
+            let reason = format!("the files of the document {id} keep their names, and the server");
+            assert_eq!(log.lines(&reason).len(), 1, "{:?}", log.lines(""));
+        }
+
+        let command = world.with_template("again/{{ title }}");
+        let renamed = command.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(renamed, Renamed { documents: 30, moved: 28, failed: 2, waiting: 0 });
+        check("again").await;
+
+        refuse_nothing(&world, table).await;
+        for (id, title) in [(bad, "Bad"), (worse, "Worse")] {
+            world.rename(id, title).await;
+            assert_eq!(world.right(id).await, both(&format!("new/{title}")));
+            assert!(!world.stored_version(id).await.has_hidden_name());
+        }
+        assert_eq!(world.open().await, 0);
+    }
+
+    async fn a_renamed_choice_moves_the_documents_that_have_it(database: TestDatabase) {
+        let world = World::new(database, "{{ custom_fields.State.value }}/{{ title }}").await;
+        let choices = |label: &str| Some(json!({ "select_options": [{ "label": label, "id": "a" }] }));
+        let input = CustomFieldInput {
+            name: Some("State".into()),
+            data_type: Some(DataType::Select),
+            extra_data: choices("Open"),
+        };
+        let field = world.test.create::<CustomField>(input).await.object.id;
+        let (one, other) = (world.add("One", "1.pdf").await, world.add("Other", "2.pdf").await);
+        let input = DocumentInput {
+            custom_fields: Some(vec![(field, json!("a"))]),
+            ..Default::default()
+        };
+        world.change(one, input).await.unwrap();
+        assert_eq!(world.right(one).await, both("Open/One"));
+        let input = CustomFieldInput { extra_data: choices("Paid"), ..Default::default() };
+        world.test.change::<CustomField>(field, input).await;
+        until("the file has the new choice", async || {
+            world.paths(one).await == both("Paid/One") && world.open().await == 0
+        })
+        .await;
+        world.right(one).await;
+        assert_eq!(world.paths(other).await.0, "2.pdf");
+    }
+}
+
+/// From now on, the database refuses each change of a row that fits, with an
+/// error that never passes.
+async fn refuse(world: &World, table: &str, rows: &str) {
+    let sql = match world.test.database.system() {
+        System::Sqlite => format!(
+            "CREATE TRIGGER refused BEFORE UPDATE ON {table} WHEN {rows}
+             BEGIN SELECT RAISE(ABORT, 'refused'); END"
+        ),
+        System::Postgres => format!(
+            "CREATE OR REPLACE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql
+             AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+             CREATE TRIGGER refused BEFORE UPDATE ON {table} FOR EACH ROW
+             WHEN ({rows}) EXECUTE FUNCTION refuse()"
+        ),
+        System::MariaDb => format!(
+            "CREATE TRIGGER refused BEFORE UPDATE ON {table} FOR EACH ROW
+             IF {rows} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused'; END IF"
+        ),
+    };
+    world.test.sql(&sql).await;
+}
+
+async fn refuse_nothing(world: &World, table: &str) {
+    let table = match world.test.database.system() {
+        System::Postgres => format!(" ON {table}"),
+        System::Sqlite | System::MariaDb => String::new(),
+    };
+    world
+        .test
+        .sql(&format!("DROP TRIGGER refused{table}"))
+        .await;
+}
+
+/// Lets the worker look for all marks.
+async fn look_again(world: &World) {
+    let label = world.test.create::<Correspondent>(named("Any")).await;
+    let id = label.object.label.id;
+    let input = named("Another");
+    world.test.change::<Correspondent>(id, input).await;
+}
+
+/// Nobody can move any file now, and that passes.
+#[tokio::test]
+async fn a_folder_that_nobody_can_lock_only_lets_the_moves_wait() {
+    let log = Log::start();
+    let world = World::new(sqlite().await, "{{ title }}").await;
+    let (one, other) = (
+        world.add("One", "1.pdf").await,
+        world.add("Other", "2.pdf").await,
+    );
+    let lock = world.files.root().join("media/media.lock");
+    let _ = fs::remove_file(&lock);
+    fs::create_dir(&lock).unwrap();
+    let start = Instant::now();
+    for id in [one, other] {
+        world.rename(id, &format!("New {id}")).await;
+        assert_eq!(world.right(id).await.0, format!("{id}.pdf"));
+    }
+    // Nobody waits for something that does not come.
+    assert!(start.elapsed() < Duration::from_secs(4));
+    assert_eq!(world.open().await, 2);
+    let reason = "the files of changed documents keep their names for now";
+    assert_eq!(log.lines(reason).len(), 2, "{:?}", log.lines(""));
+
+    fs::remove_dir(&lock).unwrap();
+    look_again(&world).await;
+    until("all marks are gone", async || world.open().await == 0).await;
+    for id in [one, other] {
+        assert_eq!(world.right(id).await, both(&format!("New {id}")));
+    }
+}
+
+/// The start of a server ends the other moves.
+#[tokio::test]
+async fn a_note_that_cannot_end_does_not_stop_the_others() {
+    let log = Log::start();
+    let mut world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+    let bad = stopped_at(&world, Stop::Links).await;
+    let good = world.add("Good", "good.pdf").await;
+    world.rename(good, "Better").await;
+    let folder = Folder::Originals;
+    let (identity, checksum) = world.files.media.read_identity(folder, "good.pdf").unwrap();
+    let [old, new] = ["good.pdf", "better.pdf"].map(|path| world.files.path(folder, path));
+    fs::hard_link(old, &new).unwrap();
+    let note = json!({ "files": [{
+        "version": good, "part": "original", "from": "good.pdf", "to": "better.pdf",
+        "identity": identity.as_str(), "checksum": checksum,
+    }] });
+    let rows = format!("depaper_unfinished_moves SET note = '{note}' WHERE document_id = {good}");
+    world.test.sql(&format!("UPDATE {rows}")).await;
+
+    let table = "depaper_unfinished_moves";
+    refuse(&world, table, &format!("NEW.document_id = {bad}")).await;
+    world.moves.repair().await.unwrap();
+    assert!(!new.exists());
+    let notes = format!("{table} WHERE note IS NOT NULL");
+    assert_eq!(count(&world, &notes).await, 1);
+    let reason = |id: i64| format!("the last move of the files of the document {id}");
+    assert_eq!(log.lines(&reason(bad)).len(), 1, "{:?}", log.lines(""));
+    assert!(log.lines(&reason(good)).is_empty());
+
+    // The marks of the others count, and nobody looks at the bad one again.
+    world.start();
+    until("the good one has its name", async || {
+        world.paths(good).await.0 == "2024/Better.pdf"
+    })
+    .await;
+    look_again(&world).await;
+    world.rename(good, "Best").await;
+    assert_eq!(world.right(good).await, both("2024/Best"));
+    assert_eq!(world.open().await, 1);
+    assert_eq!(log.lines(&format!("document {bad},")).len(), 1);
+    world.right(bad).await;
+
+    refuse_nothing(&world, table).await;
+    world.rename(bad, "Repaired").await;
+    assert_eq!(world.right(bad).await, both("2024/Repaired"));
+    assert_eq!(world.open().await, 0);
+    assert_eq!(world.stored().len(), 4);
+}
+
+async fn count(world: &World, rows: &str) -> i64 {
+    let rows = Expr::cust(format!("(SELECT COUNT(*) FROM {rows})"));
+    let rows = Query::select().expr(rows).take();
+    let mut connection = world.test.database.connection().await.unwrap();
+    let (count,): (i64,) = connection.fetch_one(&rows).await.unwrap();
+    count
+}
+
+async fn until(what: &str, mut is_there: impl AsyncFnMut() -> bool) {
+    let start = Instant::now();
+    while !is_there().await {
+        assert!(start.elapsed() < Duration::from_secs(30), "{what}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_file_that_cannot_move_keeps_its_name() {
+    let log = Log::start();
+    let world = World::new(sqlite().await, FORMAT).await;
+    let id = world.add("Rent", "2024/none/Rent.pdf").await;
+    let old = world.paths(id).await;
+    // A file is where the folder should be.
+    world.files.write(Folder::Originals, "2025", "of the user");
+    let input = DocumentInput {
+        created: depaper_core::Date::from_calendar_date(2025, depaper_core::Month::May, 1).ok(),
+        ..Default::default()
+    };
+    let changed = world.change(id, input).await.unwrap();
+    assert_eq!(changed.created.year(), 2025);
+    assert_eq!(world.right(id).await, old);
+    assert_eq!(world.open().await, 0);
+    let reason = format!("the files of the document {id} keep their names: ");
+    assert_eq!(log.lines(&reason).len(), 1, "{:?}", log.lines(""));
+    fs::remove_file(world.files.path(Folder::Originals, "2025")).unwrap();
+    world.rename(id, "Rent").await;
+    assert_eq!(world.right(id).await, both("2025/none/Rent"));
+
+    // The name is too long for the disk, but not for the title.
+    let long = "ä".repeat(127);
+    world.rename(id, &long).await;
+    assert_eq!(world.right(id).await, both("2025/none/Rent"));
+    assert_eq!(log.lines(&reason).len(), 2);
+}
+
+/// As in v3.6.3. A name that is too long is the exception.
+#[tokio::test]
+async fn a_text_that_is_no_name_gives_the_default_name() {
+    let log = Log::start();
+    let template = "{% if title == 'Long' %}{{ 'ab/' * 400 }}{% else %}\
+                    {{ 6 // (title | length) }}/{{ title }}{% endif %}";
+    let world = World::new(sqlite().await, template).await;
+    let id = world.add("Rent", "Rent.pdf").await;
+    let version = world.add_version(id, "Rent_v2.pdf").await;
+    let default = both(&format!("{id:07}"));
+    for title in ["..", ""] {
+        world.rename(id, "Rent").await;
+        assert_eq!(world.right(id).await, both("1/Rent"));
+        world.rename(id, title).await;
+        assert_eq!(world.right(id).await, default, "{title:?}");
+        let second = both(&format!("{id:07}_v2"));
+        assert_eq!(world.right(version).await, second, "{title:?}");
+        assert!(!world.stored_version(id).await.has_hidden_name());
+        assert_eq!(world.open().await, 0);
+    }
+    let reason = format!("no name for the files of the document {id}, so they get their default");
+    assert_eq!(log.lines(&reason).len(), 2, "{:?}", log.lines(""));
+
+    world.rename(id, "Rent").await;
+    world.rename(id, "Long").await;
+    assert_eq!(world.right(id).await, both("1/Rent"));
+    let reason = format!("the files of the document {id} keep their names: ");
+    assert_eq!(log.lines(&reason).len(), 1);
+
+    world.rename(id, "..").await;
+    let command = world.with_template(template);
+    let renamed = command.rename_all(|_, _| ()).await.unwrap();
+    let nothing = Renamed {
+        documents: 1,
+        ..Default::default()
+    };
+    assert_eq!(renamed, nothing);
+}
+
+#[tokio::test]
+async fn a_missing_file_can_come_back_at_the_new_place() {
+    let log = Log::start();
+    let world = World::new(sqlite().await, "{{ title }}").await;
+    let id = world.add("Rent", "Rent.pdf").await;
+    world.rename(id, "Rent").await;
+    let archive = world.right(id).await.1;
+    let original = world.files.path(Folder::Originals, "Rent.pdf");
+    let content = fs::read(&original).unwrap();
+    fs::remove_file(&original).unwrap();
+    world.rename(id, "New").await;
+    // Both files move, or none.
+    assert_eq!(world.paths(id).await, ("Rent.pdf".into(), archive));
+    let missing = log.lines("Rent.pdf\" is missing");
+    assert_eq!(missing.len(), 1, "{:?}", log.lines(""));
+
+    // Another file at the new place is not the right one.
+    let new = world.files.path(Folder::Originals, "New.pdf");
+    fs::write(&new, "something else").unwrap();
+    world.rename(id, "New").await;
+    assert_eq!(world.paths(id).await.0, "Rent.pdf");
+    fs::write(&new, content).unwrap();
+    world.rename(id, "New").await;
+    assert_eq!(world.right(id).await, both("New"));
+    assert_eq!(world.stored(), ["archive/New.pdf", "originals/New.pdf"]);
+}
+
+#[tokio::test]
+async fn only_the_archive_file_is_missing() {
+    let world = World::without_worker(sqlite().await, "{{ title }}", None).await;
+    let id = world.add("Rent", "a.pdf").await;
+    let paths = world.paths(id).await;
+    fs::remove_file(world.files.path(Folder::ArchiveFiles, &paths.1)).unwrap();
+    let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+    assert_eq!(
+        renamed,
+        Renamed {
+            documents: 1,
+            failed: 1,
+            ..Default::default()
+        }
+    );
+    assert_eq!(world.paths(id).await, paths);
+    assert_eq!(world.stored(), ["archive/", "originals/a.pdf"]);
+}
+
+#[tokio::test]
+async fn a_client_can_save_what_it_has_read_before_the_move() {
+    let world = World::without_worker(sqlite().await, "{{ title }}", None).await;
+    let id = world.add("Rent", "Rent.pdf").await;
+    let seen = world.rename(id, "New").await.modified_at;
+    let since = |time, title: &str| DocumentInput {
+        title: Some(title.into()),
+        unchanged_since: Some(time),
+        ..Default::default()
+    };
+    // Two moves in a row, and nothing else.
+    world.moves.rename_all(|_, _| ()).await.unwrap();
+    let first = world.modified_at(id).await;
+    let other = world.with_template("{{ title }}-{{ doc_pk }}");
+    other.rename_all(|_, _| ()).await.unwrap();
+    assert!(seen < first && first < world.modified_at(id).await);
+    for time in [seen, first] {
+        let changed = world.change(id, since(time, "Another")).await;
+        assert!(changed.is_ok(), "{changed:?}");
+        // A change is not a move.
+        let refused = world.change(id, since(time, "Third")).await;
+        assert!(
+            matches!(refused, Err(Error::ChangedMeanwhile)),
+            "{refused:?}"
+        );
+        let back = "UPDATE depaper_documents SET modified_at = moved_at";
+        world.test.sql(back).await;
+    }
+    let refused = world.change(id, since(seen - 1, "Third")).await;
+    assert!(
+        matches!(refused, Err(Error::ChangedMeanwhile)),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_change_does_not_wait_long_for_the_folder() {
+    let world = World::new(sqlite().await, "{{ title }}").await;
+    let id = world.add("Rent", "Rent.pdf").await;
+    let lock = world.files.media.lock(Duration::from_secs(10)).unwrap();
+    let start = Instant::now();
+    let changed = world.rename(id, "New").await;
+    let took = start.elapsed().as_secs_f64();
+    assert!((4.9..8.0).contains(&took), "{took}");
+    assert_eq!(changed.title, "New");
+    assert_eq!(world.paths(id).await.0, "Rent.pdf");
+    drop(lock);
+    until("the file has the new name", async || {
+        world.paths(id).await == both("New")
+    })
+    .await;
+    world.right(id).await;
+}
+
+#[tokio::test]
+async fn a_file_of_the_old_database_keeps_its_name_too() {
+    let old = OldDatabase::default();
+    let world = World::beside(sqlite().await, "{{ title }}", Some(&old)).await;
+    let id = world.add("Rent", "Rent.pdf").await;
+    let archive = world.paths(id).await.1;
+    old.names(&[
+        (Folder::Originals, "Rent.pdf"),
+        (Folder::ArchiveFiles, &archive),
+    ]);
+    world.rename(id, "New").await;
+    assert_eq!(world.right(id).await, both("New"));
+    let expected = [
+        format!("archive/{archive}"),
+        "archive/New.pdf".into(),
+        "originals/New.pdf".into(),
+        "originals/Rent.pdf".into(),
+    ];
+    assert_eq!(world.stored(), expected);
+    // The next name is only one of Depaper.
+    world.rename(id, "Third").await;
+    assert_eq!(world.right(id).await, both("Third"));
+    assert_eq!(world.stored().len(), 4);
+    // The old name has this very file.
+    world.rename(id, "Rent").await;
+    let (original, _) = world.right(id).await;
+    assert_eq!(original, "Rent.pdf");
+    assert_eq!(world.stored().len(), 3);
+    world.rename(id, "Last").await;
+    assert_eq!(world.stored().len(), 4);
+
+    // Nobody can ask, so nothing moves and nothing goes.
+    old.close();
+    world.rename(id, "Unknown").await;
+    assert_eq!(world.right(id).await, both("Last"));
+    assert_eq!(world.open().await, 1);
+    old.names(&[]);
+    let renamed = moves(&world.test, &world.files, "{{ title }}", Some(&old));
+    let renamed = renamed.rename_all(|_, _| ()).await.unwrap();
+    assert_eq!((renamed.moved, renamed.failed, renamed.waiting), (1, 0, 0));
+    assert_eq!(world.right(id).await, both("Unknown"));
+    assert_eq!(
+        world.stored(),
+        ["archive/Unknown.pdf", "originals/Unknown.pdf"]
+    );
+    assert_eq!(world.open().await, 0);
+}
+
+/// Where a server can stop while it moves an original and its archive file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stop {
+    Noted,
+    /// Only the original has its second name.
+    FirstLink,
+    Links,
+    /// The new names are on another disk.
+    Copies,
+    /// The files cannot have two names.
+    Renamed,
+    Final,
+    FinalCopies,
+    FirstGone,
+    AllGone,
+}
+
+impl Stop {
+    const ALL: [Self; 9] = [
+        Self::Noted,
+        Self::FirstLink,
+        Self::Links,
+        Self::Copies,
+        Self::Renamed,
+        Self::Final,
+        Self::FinalCopies,
+        Self::FirstGone,
+        Self::AllGone,
+    ];
+
+    fn is_final(self) -> bool {
+        use Stop::{AllGone, Final, FinalCopies, FirstGone};
+        [Final, FinalCopies, FirstGone, AllGone].contains(&self)
+    }
+}
+
+/// The state that a server leaves when it stops there. The document is called
+/// `New`, and its original is still `a.pdf` for everybody who does not know the
+/// note.
+async fn stopped_at(world: &World, stop: Stop) -> i64 {
+    let id = world.add("Rent", "2023/a.pdf").await;
+    world.rename(id, "New").await;
+    let archive = world.paths(id).await.1;
+    let parts = [
+        (Folder::Originals, "original", "2023/a.pdf"),
+        (Folder::ArchiveFiles, "archive", &*archive),
+    ];
+    let mut files = Vec::new();
+    for (index, (folder, part, from)) in parts.into_iter().enumerate() {
+        let (identity, checksum) = world.files.media.read_identity(folder, from).unwrap();
+        files.push(json!({
+            "version": id,
+            "part": part,
+            "from": from,
+            "to": "2024/New.pdf",
+            "identity": identity.as_str(),
+            "checksum": checksum,
+        }));
+        let [old, new] = [from, "2024/New.pdf"].map(|path| world.files.path(folder, path));
+        if stop == Stop::Noted || (stop == Stop::FirstLink && index == 1) {
+            continue;
+        }
+        fs::create_dir_all(new.parent().unwrap()).unwrap();
+        match stop {
+            Stop::Copies | Stop::FinalCopies => {
+                fs::copy(&old, &new).unwrap();
+                let time = fs::metadata(&old).unwrap().modified().unwrap();
+                fs::File::options()
+                    .write(true)
+                    .open(&new)
+                    .unwrap()
+                    .set_modified(time)
+                    .unwrap();
+            }
+            _ => fs::hard_link(&old, &new).unwrap(),
+        }
+        if matches!(stop, Stop::Renamed | Stop::AllGone) || (stop == Stop::FirstGone && index == 0)
+        {
+            fs::remove_file(old).unwrap();
+        }
+    }
+    let note = json!({ "files": files }).to_string();
+    let mut connection = world.test.database.connection().await.unwrap();
+    let update = Query::update()
+        .table(Alias::new("depaper_unfinished_moves"))
+        .value(Alias::new("note"), note)
+        .take();
+    connection.execute(&update).await.unwrap();
+    if stop.is_final() {
+        drop(connection);
+        finish(world).await;
+    }
+    id
+}
+
+/// The database has the new names.
+async fn finish(world: &World) {
+    let paths = [PathColumn::Original, PathColumn::Archive];
+    let paths = paths.map(|column| column.values(Some("2024/New.pdf")));
+    let paths = paths.into_iter().flatten();
+    let update = Query::update()
+        .table(Alias::new("depaper_document_files"))
+        .values(paths.map(|(column, value)| (Alias::new(column), value.into())))
+        .take();
+    let mut connection = world.test.database.connection().await.unwrap();
+    connection.execute(&update).await.unwrap();
+    drop(connection);
+    let marks = "UPDATE depaper_unfinished_moves SET mark = NULL";
+    world.test.sql(marks).await;
+}
+
+#[tokio::test]
+async fn the_next_start_ends_a_move_that_stopped_anywhere() {
+    for stop in Stop::ALL {
+        let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+        let id = stopped_at(&world, stop).await;
+        for _ in 0..2 {
+            world.moves.repair().await.unwrap();
+            let (original, archive) = world.right(id).await;
+            assert_eq!(original == "2024/New.pdf", stop.is_final(), "{stop:?}");
+            // Nothing has two names, and no folder is empty.
+            let expected = [
+                format!("archive/{archive}"),
+                format!("originals/{original}"),
+            ];
+            assert_eq!(world.stored(), expected, "{stop:?}");
+            assert_eq!(world.open().await, i64::from(!stop.is_final()), "{stop:?}");
+        }
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(world.right(id).await, both("2024/New"), "{stop:?}");
+        let expected = ["archive/2024/New.pdf", "originals/2024/New.pdf"];
+        assert_eq!(world.stored(), expected, "{stop:?}");
+        assert_eq!(world.open().await, 0, "{stop:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_removal_takes_all_names_of_a_move_that_stopped() {
+    for stop in Stop::ALL {
+        let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+        let id = stopped_at(&world, stop).await;
+        let (archive, system) = (&world.test.archive, &world.test.system);
+        archive.move_to_trash(system, id).await.unwrap();
+        let trash = world.files.trash_with_folder(archive);
+        assert_eq!(trash.empty(system, None).await.unwrap(), [id], "{stop:?}");
+        assert_eq!(world.stored(), ["archive/", "originals/"], "{stop:?}");
+        let set_aside = world.files.set_aside();
+        assert_eq!(set_aside.len(), 1, "{stop:?} {set_aside:?}");
+        assert_eq!(set_aside[0].1, format!("{:?} of {id}", Folder::Originals));
+        assert_eq!(world.open().await, 0, "{stop:?}");
+        assert_eq!(count(&world, "depaper_unfinished_removals").await, 0);
+    }
+}
+
+/// On some disks, `A.pdf` and `a.pdf` are one file. As long as another document
+/// has one of them without a file, nobody can say which disk this is.
+#[tokio::test]
+async fn an_old_name_in_doubt_stays_known() {
+    let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+    let id = stopped_at(&world, Stop::Final).await;
+    let database = &world.test.database;
+    let other = NewDocument::titled("Other").insert(database).await;
+    world.files.give(database, other, "2023/A.pdf").await;
+    fs::remove_file(world.files.path(Folder::Originals, "2023/A.pdf")).unwrap();
+    // On a disk that does not tell them apart, this was the old name too.
+    let old = world.files.path(Folder::Originals, "2023/a.pdf");
+    if !old.exists() {
+        fs::hard_link(world.files.path(Folder::Originals, "2024/New.pdf"), &old).unwrap();
+    }
+    let has_old_name = || {
+        let stored = world.stored();
+        stored.contains(&"originals/2023/a.pdf".to_owned())
+    };
+    for _ in 0..2 {
+        world.moves.repair().await.unwrap();
+        assert_eq!(world.right(id).await, both("2024/New"));
+        assert!(has_old_name());
+        assert_eq!(world.open().await, 1);
+    }
+    let remove = format!("DELETE FROM depaper_documents WHERE id = {other}");
+    world.test.sql(&remove).await;
+    world.moves.rename_all(|_, _| ()).await.unwrap();
+    assert!(!has_old_name());
+    assert_eq!(world.open().await, 0);
+}
+
+#[tokio::test]
+async fn a_reader_finds_the_files_of_a_move_that_stopped() {
+    for stop in Stop::ALL {
+        let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+        let id = stopped_at(&world, stop).await;
+        // As if they came from before Depaper noted what it sees.
+        for has_identities in [true, false] {
+            if !has_identities {
+                world.test.sql("DELETE FROM depaper_file_identities").await;
+            }
+            world.read(&mut world.stored_version(id).await).await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_reader_with_an_old_answer_gets_the_right_file() {
+    for has_old_data in [false, true] {
+        let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+        if has_old_data {
+            let taken = "UPDATE depaper_installation SET takeover = 'finished'";
+            world.test.sql(taken).await;
+        }
+        let id = stopped_at(&world, Stop::Noted).await;
+        let mut before = world.stored_version(id).await;
+        let last = Path::new(&before.shown_archive().unwrap()).to_owned();
+        for (folder, old) in [
+            (Folder::Originals, "2023/a.pdf".as_ref()),
+            (Folder::ArchiveFiles, &*last),
+        ] {
+            let [old, new] = [old, "2024/New.pdf".as_ref()]
+                .map(|path: &Path| world.files.path(folder, path.to_str().unwrap()));
+            fs::create_dir_all(new.parent().unwrap()).unwrap();
+            fs::rename(&old, new).unwrap();
+            fs::write(&old, "of somebody else").unwrap();
+        }
+        finish(&world).await;
+        world.read(&mut before).await;
+        assert_eq!(before.shown_original(), "2024/New.pdf");
+        assert_eq!(before.shown_archive().as_deref(), Some("2024/New.pdf"));
+    }
+}
+
+/// A file that is not there is an error, also while its move is noted.
+#[tokio::test]
+async fn a_reader_does_not_wait_for_a_file_that_is_missing() {
+    let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+    let id = stopped_at(&world, Stop::Noted).await;
+    fs::remove_file(world.files.path(Folder::Originals, "2023/a.pdf")).unwrap();
+    let mut version = world.stored_version(id).await;
+    let start = Instant::now();
+    for _ in 0..2 {
+        let (archive, system) = (&world.test.archive, &world.test.system);
+        let (media, folder) = (&world.files.media, Folder::Originals);
+        let error = archive
+            .open_version(system, media, &mut version, folder)
+            .await;
+        assert!(matches!(error, Err(NotOpened::Storage(_))), "{error:?}");
+        world.test.sql("DELETE FROM depaper_unfinished_moves").await;
+    }
+    assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+/// The owner of a document learns nothing about a label that is hidden from
+/// them.
+#[tokio::test]
+async fn a_path_with_a_hidden_label_goes_with_the_label() {
+    let world = World::new(sqlite().await, FORMAT).await;
+    let (owner, _) = world.test.user("ada", &["view_document"]).await;
+    let secret = world.test.create::<Correspondent>(named("Secret")).await;
+    let id = world.add("Rent", "2024/none/Rent.pdf").await;
+    let to_owner = format!("UPDATE depaper_documents SET owner_id = {owner} WHERE id = {id}");
+    world.test.sql(&to_owner).await;
+    let owner = world.test.actor(owner).await;
+    let shown = async || {
+        let version = world.test.archive.stored_version(&owner, id, None).await;
+        let version = version.unwrap();
+        (version.shown_original(), version.has_hidden_name())
+    };
+    let label = |correspondent| DocumentInput {
+        correspondent_id: Some(correspondent),
+        ..Default::default()
+    };
+    world
+        .change(id, label(Some(secret.object.label.id)))
+        .await
+        .unwrap();
+    assert_eq!(world.right(id).await, both("2024/Secret/Rent"));
+    assert!(shown().await.1);
+    world.change(id, label(None)).await.unwrap();
+    assert_eq!(world.right(id).await, both("2024/none/Rent"));
+    assert_eq!(shown().await, ("2024/none/Rent.pdf".into(), false));
+}
+
+/// Beside an old installation, on a disk where this original cannot have a
+/// second name.
+async fn files_wait_for_the_end_of_the_old_data(files: Files, original: &str) {
+    let log = Log::start();
+    let old = OldDatabase::default();
+    let world = World::with_files(sqlite().await, "{{ title }}", Some(&old), files).await;
+    let database = &world.test.database;
+    let mut ids = Vec::new();
+    for title in ["Rent", "Letter"] {
+        let id = NewDocument::titled(title).insert(database).await;
+        let path = if title == "Rent" { original } else { "own.txt" };
+        if title != "Rent" {
+            world.files.write(Folder::Originals, path, "of Depaper");
+        }
+        world.files.give_known(database, id, path).await;
+        ids.push(id);
+    }
+    let paths = world.paths(ids[0]).await;
+    old.names(&[
+        (Folder::Originals, original),
+        (Folder::ArchiveFiles, &paths.1),
+    ]);
+    for _ in 0..2 {
+        let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+        // The other document does not wait.
+        assert_eq!((renamed.failed, renamed.waiting), (0, 1));
+        assert_eq!(world.paths(ids[0]).await, paths);
+        assert_eq!(world.paths(ids[1]).await, both("Letter"));
+        assert!(world.files.path(Folder::Originals, original).exists());
+        assert!(world.files.path(Folder::ArchiveFiles, &paths.1).exists());
+    }
+    let waiting = log.lines("cannot have a second name on this disk");
+    assert_eq!(waiting.len(), 1, "{:?}", log.lines(""));
+
+    old.names(&[]);
+    let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+    assert_eq!((renamed.moved, renamed.waiting), (1, 0));
+    assert_eq!(world.paths(ids[0]).await, both("Rent"));
+    assert_eq!(world.open().await, 0);
+    for folder in [Folder::Originals, Folder::ArchiveFiles] {
+        for name in ["Rent.pdf", "Letter.pdf"] {
+            let path = world.files.path(folder, name);
+            // The next test finds the disk as before.
+            if folder == Folder::Originals && name == "Rent.pdf" {
+                fs::rename(path, world.files.path(folder, original)).unwrap();
+            } else {
+                fs::remove_file(path).unwrap();
+            }
+        }
+    }
+    for id in ids {
+        let thumbnail = format!("{id:07}.webp");
+        fs::remove_file(world.files.path(Folder::Thumbnails, &thumbnail)).unwrap();
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs a disk without links, run `tools/test-disks.sh mount`"]
+async fn a_disk_without_links_keeps_the_names_of_the_old_data() {
+    let disk = std::env::temp_dir().join("depaper-test-disks/no-links");
+    assert!(disk.exists(), "run tools/test-disks.sh mount");
+    let folder = tempfile::tempdir_in(disk).unwrap();
+    let files = Files::with_media(folder.path());
+    files.write(Folder::Originals, "a.txt", "content");
+    files_wait_for_the_end_of_the_old_data(files, "a.txt").await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "needs a file of another user, run `tools/test-disks.sh mount`"]
+async fn a_file_of_another_user_keeps_the_name_of_the_old_data() {
+    let media = std::env::temp_dir().join("depaper-test-disks/other-user/media");
+    assert!(media.exists(), "run tools/test-disks.sh mount");
+    files_wait_for_the_end_of_the_old_data(Files::with_media(&media), "a.txt").await;
+}

@@ -28,6 +28,9 @@ pub enum Found {
         /// Only the content says that it is the right one. Another document can
         /// have the same content.
         is_copy: bool,
+        /// The old database names the same file, and Depaper has given it
+        /// another name. paperless-ngx has changed its own name since then.
+        old_name: Option<String>,
     },
     Lost {
         /// There is something at a place where the file can be.
@@ -109,13 +112,21 @@ impl Check {
     fn find(&self, media: &MediaStore, part: Part) -> Found {
         let slot = part as usize;
         let own = self.stored.version.paths[slot].as_ref();
+        let hint = self.hints.get(slot).into_iter().flatten().next();
+        // Depaper has left this name to paperless-ngx, and uses another one.
+        let is_left = hint.is_some_and(|hint| {
+            let mut left = self.stored.old_names.iter();
+            left.any(|name| name.part == part.name() && name.path == *hint)
+        });
         // The path of Depaper can belong to another document with the same
         // content, so the one of the old database comes first.
-        let hint = self.hints.get(slot).into_iter().flatten();
+        let places = match is_left {
+            true => [own, hint],
+            false => [hint, own],
+        };
         let places = || {
-            hint.clone()
-                .chain(own)
-                .map(|path| (path, Some(path) != own))
+            let places = places.into_iter().flatten();
+            places.map(|path| (path, Some(path) != own))
         };
         let known = self.stored.identities[slot].as_ref();
         let checksum = self.stored.checksums[slot].as_ref();
@@ -123,13 +134,22 @@ impl Check {
             // This opens no file. A large archive can be on a slow network
             // disk.
             let folder = self.stored.version.folder(part);
-            let found = places().find(|(path, _)| media.identity(folder, path).as_ref() == known);
-            if let Some((path, is_new)) = found {
+            let is_known = |path: &String| media.identity(folder, path).as_ref() == known;
+            let own = own.filter(|path| is_known(path));
+            let hint = hint.filter(|path| is_known(path));
+            if own.is_some() || hint.is_some() {
+                // With both names, it is one file, and Depaper keeps its own.
+                let hint = hint.cloned();
+                let (moved_to, old_name) = match own {
+                    Some(_) => (None, hint.filter(|_| !is_left)),
+                    None => (hint, None),
+                };
                 return Found::There {
-                    moved_to: is_new.then(|| path.clone()),
+                    moved_to,
                     identity: None,
                     checksum: None,
                     is_copy: false,
+                    old_name,
                 };
             }
         }
@@ -153,9 +173,31 @@ impl Check {
                     is_copy: known != Some(&identity),
                     identity: Some(identity),
                     checksum: checksum.is_none().then_some(content),
+                    old_name: None,
                 };
             }
             has_other = true;
+        }
+        // Depaper was stopped while the file had only its new name. The server
+        // gives the old one back when it has started.
+        let is_mine = |path: &str| match media.read_identity(self.stored.version.folder(part), path)
+        {
+            Ok((identity, content)) => {
+                known == Some(&identity) || checksum.is_some_and(|checksum| *checksum == content)
+            }
+            Err(_) => false,
+        };
+        let mut on_the_way = self.stored.on_the_way.iter();
+        let is_on_the_way = on_the_way
+            .any(|file| file.part == part.name() && Some(&file.from) == own && is_mine(&file.to));
+        if is_on_the_way {
+            return Found::There {
+                moved_to: None,
+                identity: None,
+                checksum: None,
+                is_copy: false,
+                old_name: None,
+            };
         }
         Found::Lost { has_other }
     }

@@ -1,4 +1,4 @@
-h1:uqHEOg7ji7LZZ74zWCNhj1n0N3suTGqGNVD8OR3LlSA=
+h1:FFcZt3c+aWpgS3jMw+F5cQccEAm+Lex4WLVTYfQWxYE=
 0000000001_installation.down.sql h1:gPhj314l7/ScFwPdoTslbKj4X1fxLh4/JAKK1N6bsOM=
 0000000001_installation.up.sql h1:Q10XYma4ijx2PdpFuldZabOWpS6u3G2uno/T1N2PFGQ=
 0000000002_add_archive.down.sql h1:o+wI3bc3vuhKJKB2bSTC5o99ZwlO7CAi1aAQoWW/SFM=
@@ -25,3 +25,5 @@ h1:uqHEOg7ji7LZZ74zWCNhj1n0N3suTGqGNVD8OR3LlSA=
 0000000012_add_path_keys.up.sql h1:MZcuUnuNHl52NXO4f9e08e2qG2Hie1wlenDnYZacU60=
 0000000013_add_folder_files.down.sql h1:6S6reCpeQ7gZPUrY4pyrTLMSQ/tqXG8EH6uUd6r6pB0=
 0000000013_add_folder_files.up.sql h1:LixP1xIDVTB0WtYnor0dyZkOIg8y2ZUmS2iMaBsAARM=
+0000000014_add_unfinished_moves.down.sql h1:l/IGGf5JYc7M6Pb0rujcuT+Y5Ykle62Ze+JGxnRG1Zg=
+0000000014_add_unfinished_moves.up.sql h1:a2Iy143KauP8TB18qfSPbafszU/7LTWupIXRQJnuGNM=

@@ -303,6 +303,10 @@ tables:
       created: { type: DATE, not_null: true }
       added_at: { type: BIGINT, not_null: true }
       modified_at: { type: BIGINT, not_null: true }
+      # The last change was only a new name of the files if moved_at is the same
+      # as modified_at. The last change by somebody is then the other time.
+      moved_at: { type: BIGINT }
+      modified_before_move: { type: BIGINT }
       # Set while the document is in the trash.
       deleted_at: { type: BIGINT }
       correspondent_id: { type: BIGINT, foreign: depaper_correspondents(id), on_delete: SET NULL }
@@ -1030,6 +1034,26 @@ tables:
       # A JSON object with the paths and what tells whether a file is still the
       # right one.
       note: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+
+  # Documents whose files perhaps need another name, and files that are on the
+  # way to one. The first part of a row comes in the transaction of a change, and
+  # the row goes when nothing is left to do.
+  depaper_unfinished_moves:
+    platform: *table
+    columns:
+      document_id: { type: BIGINT, primary: true, platform: { sqlite: { type: INTEGER } } }
+      # A new number with each change. Without it, nobody has to look at the
+      # name. Whoever has looked deletes only the number that was there before.
+      mark: { type: BIGINT }
+      # True if the files can only move when the data of paperless-ngx is gone,
+      # because they cannot have two names.
+      waits: { type: BOOLEAN, not_null: true, default: "false" }
+      # A JSON object with the names of files on the way. It is there only while
+      # somebody works on them, or after an interruption.
+      note: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      # A JSON list of the names that paperless-ngx still needs. They are more
+      # names of files that Depaper has under new ones.
+      old_names: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
 
   # The last time of each regular job that was given out. The process that
   # moves the time forward does the run or gives it to the queue. The first row

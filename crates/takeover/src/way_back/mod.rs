@@ -34,7 +34,7 @@ use report::Loss;
 use versions::{FILES, Stored, Version};
 
 pub use first::note_files;
-pub use removed::named_files;
+pub use removed::{named_files, remove_new_names};
 pub use report::report;
 
 const INSTALLATION: &str = "depaper_installation";
