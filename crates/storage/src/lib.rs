@@ -62,15 +62,18 @@
 //!
 //! # The folders of users
 //!
-//! [`SourceFolder`] opens the consumption folder and what is below it.
+//! [`SourceFolder`] opens the consumption folder and what is below it. A file there
+//! gets a name of Depaper before it is deleted, see [`SourceFolder::remove`].
 
 mod checksum;
 mod error;
 mod identity;
 mod lock;
+mod marker;
 mod media;
 mod names;
 mod place;
+mod removal;
 mod rename;
 mod source;
 mod space;
@@ -80,9 +83,10 @@ mod write;
 pub use checksum::StoredFile;
 pub use error::{Error, Refusal};
 pub use identity::Identity;
-pub use lock::{LOCK_LIMIT, MediaLock};
+pub use lock::{LOCK as MEDIA_LOCK, LOCK_LIMIT, MediaLock};
 pub use media::{Folder, LoadedFile, MediaStore};
 pub use names::{bundle_name, default_name, extension, thumbnail_name};
+pub use removal::{Removed, is_removal_name};
 pub use source::{Entry, SourceFolder};
 pub use space::free_space;
 pub use trash::TrashFolder;

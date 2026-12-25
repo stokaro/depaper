@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use depaper_storage::{Entry, Identity, SourceFolder};
+use depaper_storage::{Entry, Identity, MEDIA_LOCK, SourceFolder, is_removal_name};
 
 use crate::choice::{Choice, Verdict};
 
@@ -19,6 +19,9 @@ pub(crate) struct Look {
     pub strange: Vec<(PathBuf, Strange)>,
     /// The known files that need too many steps, and that are still there.
     pub unclear: HashSet<PathBuf>,
+    /// The files that a server deletes at this moment, or that a stopped one has
+    /// left with a name of Depaper.
+    pub half_deleted: Vec<PathBuf>,
 }
 
 /// A file that nobody has to open.
@@ -43,11 +46,15 @@ pub(crate) enum Strange {
     Link,
     /// A pipe, a socket or a device.
     NoFile,
+    /// A folder of an archive.
+    OfArchive,
     /// The pattern that needs too many steps.
     Unclear(String),
     Unreadable(String),
     /// The archive refuses this one, and perhaps no other.
     Refused(String),
+    /// It has a name of Depaper, and nothing can be done with it.
+    HalfDeleted(String),
 }
 
 /// What is at a name now.
@@ -59,20 +66,30 @@ pub(crate) enum Now {
 }
 
 impl Look {
+    /// `own_folders` are the folders of the archive itself. The settings can lead here
+    /// to them, also with a mount that no path shows.
+    ///
     /// `enter` is called for each folder before its content is read. A file that
     /// comes later is noticed in another way then. `known` are files that need
     /// too many steps, so nobody has to try it again.
     pub fn new(
         root: &Path,
         choice: &Choice,
+        own_folders: &[PathBuf],
         known: &HashSet<PathBuf>,
         mut enter: impl FnMut(&Path),
     ) -> io::Result<Self> {
         let mut look = Self::default();
         let mut open = vec![PathBuf::new()];
+        // Some file systems change the numbers, so each look asks again.
+        let own = own_folders.iter().filter_map(|folder| {
+            let folder = SourceFolder::open(folder, Path::new("")).ok()?;
+            folder.numbers().ok()
+        });
+        let own: HashSet<_> = own.collect();
         while let Some(name) = open.pop() {
             enter(&name);
-            let read = look.read(root, &name, choice, known, &mut open);
+            let read = look.read(root, &name, choice, &own, known, &mut open);
             let Err(error) = read else { continue };
             if name.as_os_str().is_empty() {
                 return Err(error);
@@ -93,20 +110,37 @@ impl Look {
         root: &Path,
         name: &Path,
         choice: &Choice,
+        own: &HashSet<(u64, u64)>,
         known: &HashSet<PathBuf>,
         open: &mut Vec<PathBuf>,
     ) -> io::Result<()> {
         let folder = SourceFolder::open(root, name)?;
+        let numbers = folder.numbers()?;
         let mut seen = SeenFolder {
-            device: folder.device()?,
+            device: numbers.0,
             is_empty: true,
             is_complete: false,
         };
         self.folders.insert(name.into(), seen);
+        // Also the media folder of another installation has this file.
+        let is_of_archive = own.contains(&numbers) || folder.has(MEDIA_LOCK.as_ref())?;
+        if is_of_archive && name.as_os_str().is_empty() {
+            return Err(io::Error::other(
+                "it belongs to an archive; give the consumption folder a place of its own",
+            ));
+        }
+        if is_of_archive {
+            self.strange.push((name.into(), Strange::OfArchive));
+            return Ok(());
+        }
         let mut files = Vec::new();
         folder.each(|entry, kind| {
             seen.is_empty = false;
             let path = name.join(&entry);
+            if is_removal_name(&entry) {
+                self.half_deleted.push(path);
+                return;
+            }
             if kind == Entry::Folder {
                 if choice.takes_folder(&entry) {
                     open.push(path);
@@ -179,7 +213,7 @@ pub(crate) fn look_at(root: &Path, name: &Path) -> io::Result<Now> {
     loop {
         match SourceFolder::open(root, folder) {
             Ok(open) => {
-                let device = open.device()?;
+                let (device, _) = open.numbers()?;
                 let file = name.file_name().unwrap_or(OsStr::new(""));
                 let identity = match is_parent {
                     true => open.identity(file)?,
@@ -246,7 +280,7 @@ mod tests {
         let known = HashSet::new();
         let mut entered = Vec::new();
         let look = |is_recursive, entered: &mut Vec<PathBuf>| {
-            Look::new(root.path(), &choice(is_recursive), &known, |name| {
+            Look::new(root.path(), &choice(is_recursive), &[], &known, |name| {
                 entered.push(name.into());
             })
             .unwrap()
@@ -280,7 +314,35 @@ mod tests {
             assert!(matches!(now, Now::Gone(_)), "{gone}");
         }
         assert!(look_at(&at("missing"), "b.pdf".as_ref()).is_err());
-        assert!(Look::new(&at("missing"), &choice(true), &known, |_| {}).is_err());
+        assert!(Look::new(&at("missing"), &choice(true), &[], &known, |_| {}).is_err());
+    }
+
+    #[test]
+    fn nothing_of_an_archive_is_a_new_document() {
+        let root = tempfile::tempdir().unwrap();
+        let at = |name: &str| root.path().join(name);
+        for folder in ["media/documents/originals", "old/documents", "scans"] {
+            fs::create_dir_all(at(folder)).unwrap();
+            fs::write(at(folder).join("a.pdf"), "a").unwrap();
+        }
+        // The media folder of another installation.
+        fs::write(at("old/media.lock"), "").unwrap();
+        let known = HashSet::new();
+        let look = |folder: &str, own: &[PathBuf], is_recursive| {
+            Look::new(&at(folder), &choice(is_recursive), own, &known, |_| {})
+        };
+        let own = [at("media/documents"), at("missing")];
+        let all = look("", &own, true).unwrap();
+        assert_eq!(names(all.files.keys()), ["scans/a.pdf"]);
+        let strange = all.strange.iter().map(|(name, _)| name);
+        assert_eq!(names(strange), ["media/documents", "old"]);
+        assert!(look("", &own, false).unwrap().strange.is_empty());
+        for (folder, own) in [("old", &[][..]), ("media/documents", &own)] {
+            let error = look(folder, own, false).unwrap_err();
+            assert!(error.to_string().contains("archive"), "{error}");
+        }
+        // Not everything beside the documents belongs to the archive.
+        assert!(look("media", &own, false).is_ok());
     }
 
     #[test]

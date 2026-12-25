@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use depaper_consumption::{Answer, Archive, Choice, Found, Settings, Watcher};
+use depaper_consumption::{Answer, Archive, Choice, Found, Leftover, Settings, Watcher};
+use depaper_storage::{Identity, Removed, SourceFolder};
 use tempfile::TempDir;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
@@ -32,6 +33,12 @@ struct Known {
     has_no_list: bool,
     taken: HashMap<PathBuf, bool>,
     forgotten: Vec<PathBuf>,
+    /// The folder, for a test that finishes deletions.
+    folder: PathBuf,
+    /// Whether the archive has the files whose deletion somebody has begun.
+    has_copies: bool,
+    /// When the watcher has asked for the end of such a deletion.
+    finished: Vec<(Instant, bool)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,6 +83,25 @@ impl Archive for Inbox {
         }
         let taken = known.taken.iter();
         Ok(taken.map(|(name, ended)| (name.clone(), *ended)).collect())
+    }
+
+    async fn finish(&self, name: &Path, is_abandoned: bool) -> Result<Leftover, String> {
+        let mut known = self.0.lock().unwrap();
+        known.finished.push((Instant::now(), is_abandoned));
+        let folder = SourceFolder::open(&known.folder, Path::new("")).unwrap();
+        if folder.is_back(name.as_os_str()).unwrap() {
+            return Ok(Leftover::Gone);
+        }
+        if !is_abandoned {
+            return Ok(Leftover::Waits);
+        }
+        let end = folder.finish(name.as_os_str(), &|| known.has_copies);
+        Ok(match end.unwrap() {
+            Removed::Gone | Removed::Missing => Leftover::Gone,
+            Removed::Replaced(name) | Removed::Unclear(name) | Removed::Needed(name) => {
+                Leftover::Back(name.into())
+            }
+        })
     }
 
     async fn forget(&self, names: &[PathBuf]) -> Result<(), String> {
@@ -137,6 +163,7 @@ fn settings(folder: &Path, interval: Option<u64>) -> Settings {
         choice: Choice::new(["pdf"], &patterns, &["private".into()], true).unwrap(),
         interval: interval.map(Duration::from_secs),
         delay: DELAY,
+        own_folders: Vec::new(),
     }
 }
 
@@ -540,4 +567,106 @@ mod notifications {
         inbox.wait_for(3).await;
         assert_eq!(inbox.names(), ["first.pdf", "a.pdf", "b.pdf"]);
     }
+}
+
+/// Writes a file whose deletion a server has begun, and returns the name.
+fn half_deleted(root: &Path, name: &str, text: &str) -> PathBuf {
+    fs::write(root.join(name), text).unwrap();
+    let identity = Identity::of(&fs::metadata(root.join(name)).unwrap());
+    let own = format!(".depaper_0123abcd_{}_{name}", identity.as_str());
+    fs::rename(root.join(name), root.join(&own)).unwrap();
+    own.into()
+}
+
+fn all_names(root: &Path) -> Vec<String> {
+    let entries = fs::read_dir(root).unwrap();
+    let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    let mut names: Vec<_> = names.collect();
+    names.sort();
+    names
+}
+
+/// A server has stopped in the middle, and perhaps no row says anything about it.
+#[tokio::test(start_paused = true)]
+async fn the_deletion_of_a_stopped_server_gets_its_end() {
+    for (interval, has_copies) in [(Some(3), true), (Some(3), false), (Some(1000), false)] {
+        let (root, inbox) = (folder(), Inbox::default());
+        {
+            let mut known = inbox.0.lock().unwrap();
+            known.folder = root.path().into();
+            known.has_copies = has_copies;
+        }
+        half_deleted(root.path(), "a.pdf", "text");
+        fs::write(root.path().join("b.pdf"), "other").unwrap();
+        let start = Instant::now();
+        let _running = watch(settings(root.path(), interval), &inbox);
+        // Another server can be at work.
+        sleep(Duration::from_secs(25)).await;
+        assert_eq!(inbox.names(), ["b.pdf"]);
+        assert_eq!(all_names(root.path()).len(), 2);
+        sleep(Duration::from_secs(15)).await;
+        let (left, offered) = match has_copies {
+            true => (&["b.pdf"][..], &["b.pdf"][..]),
+            false => (&["a.pdf", "b.pdf"][..], &["b.pdf", "a.pdf"][..]),
+        };
+        assert_eq!(all_names(root.path()), left);
+        assert_eq!(inbox.names(), offered);
+        let finished = inbox.0.lock().unwrap().finished.clone();
+        let end = finished.iter().filter(|(_, is_abandoned)| *is_abandoned);
+        let end: Vec<_> = end.map(|(at, _)| *at - start).collect();
+        assert_eq!(end.len(), 1, "{end:?}");
+        assert!(end[0] >= Duration::from_secs(30), "{end:?}");
+    }
+}
+
+/// A server has stopped after it gave the name back, and before the name of Depaper
+/// was gone.
+#[tokio::test(start_paused = true)]
+async fn a_file_with_two_names_loses_only_the_one_of_depaper() {
+    for has_copies in [true, false] {
+        let (root, inbox) = (folder(), Inbox::default());
+        {
+            let mut known = inbox.0.lock().unwrap();
+            known.folder = root.path().into();
+            known.has_copies = has_copies;
+        }
+        let own = half_deleted(root.path(), "a.pdf", "text");
+        fs::hard_link(root.path().join(own), root.path().join("a.pdf")).unwrap();
+        let _running = watch(settings(root.path(), Some(1000)), &inbox);
+        sleep(Duration::from_secs(1)).await;
+        assert_eq!(all_names(root.path()), ["a.pdf"]);
+        sleep(Duration::from_mins(5)).await;
+        assert_eq!(inbox.names(), ["a.pdf"]);
+        assert_eq!(all_names(root.path()), ["a.pdf"]);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_single_run_gives_a_file_its_name_back() {
+    let (root, inbox) = (folder(), Inbox::default());
+    inbox.0.lock().unwrap().folder = root.path().into();
+    half_deleted(root.path(), "a.pdf", "text");
+    let watcher = Watcher::new(settings(root.path(), None), inbox.clone());
+    assert_eq!(watcher.run_once().await.unwrap(), 1);
+    assert_eq!(inbox.names(), ["a.pdf"]);
+    assert_eq!(all_names(root.path()), ["a.pdf"]);
+}
+
+/// The names that Depaper gives must not wake the watcher again and again.
+#[tokio::test]
+async fn names_of_depaper_are_no_news() {
+    let (root, inbox) = (folder(), Inbox::default());
+    inbox.0.lock().unwrap().folder = root.path().into();
+    let _running = watch(settings(root.path(), None), &inbox);
+    fs::write(root.path().join("b.pdf"), "other").unwrap();
+    inbox.wait_for(1).await;
+    for index in 0..20 {
+        let own = half_deleted(root.path(), &format!("{index}.pdf"), "text");
+        sleep(Duration::from_millis(20)).await;
+        fs::remove_file(root.path().join(own)).unwrap();
+    }
+    sleep(2 * DELAY).await;
+    assert_eq!(inbox.names(), ["b.pdf"]);
+    // Each notice would have been a reason to look at all of them.
+    assert!(inbox.0.lock().unwrap().finished.len() <= 2);
 }

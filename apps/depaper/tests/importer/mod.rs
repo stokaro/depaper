@@ -366,6 +366,17 @@ pub async fn consume(imports: &Imports, path: &Path) -> String {
     }
 }
 
+/// Whether the file goes. The import does not wait for that.
+pub async fn is_gone(path: &Path) -> bool {
+    for _ in 0..1000 {
+        if !path.exists() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    false
+}
+
 /// The file that is at this place now.
 pub fn folder_file(path: &Path) -> FolderFile {
     FolderFile {

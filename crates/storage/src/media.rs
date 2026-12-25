@@ -32,7 +32,7 @@ pub enum Folder {
 }
 
 impl Folder {
-    pub(crate) const ALL: [Self; 6] = [
+    pub const ALL: [Self; 6] = [
         Self::Originals,
         Self::ArchiveFiles,
         Self::Thumbnails,

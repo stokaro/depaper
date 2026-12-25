@@ -1005,14 +1005,16 @@ tables:
       id: { type: BIGSERIAL, primary: true, auto_increment: true }
       # The SHA-256 checksum of `path`. No system has an index for long texts.
       path_key: { type: VARCHAR(64), not_null: true }
+      # The folder that somebody watches. Below it, Depaper follows no links.
+      folder: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
       # The complete path. If it is no text in UTF-8, it has the bytes as
-      # hexadecimal digits behind "hex:".
+      # hexadecimal digits behind "hex:". The same holds for the folder.
       path: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
       # The number, the size and the time of the last change of the file.
       identity: { type: VARCHAR(255), not_null: true }
       # The SHA-256 checksum of the content, when an import has read it.
       checksum: { type: VARCHAR(64) }
-      # waiting, failed, interrupted or stored
+      # waiting, imported, failed, interrupted, stored or kept
       state: { type: VARCHAR(20), not_null: true }
     indexes:
       depaper_folder_files_path_key: { fields: [path_key], unique: true }

@@ -2,6 +2,7 @@
 
 use std::ffi::OsStr;
 
+use depaper_storage::is_removal_name;
 use fancy_regex::Regex;
 
 /// Files that systems and programs put into every folder.
@@ -70,6 +71,9 @@ impl Choice {
 
     /// `name` has no folder.
     pub(crate) fn of_file(&self, name: &OsStr) -> Verdict<'_> {
+        if is_removal_name(name) {
+            return Verdict::Something;
+        }
         let name = name.to_string_lossy();
         if !self.has_ending(&name) || FILES.contains(&&*name) || name.starts_with(COMPANION) {
             return Verdict::Something;
@@ -90,6 +94,12 @@ impl Choice {
             let mut endings = self.endings.iter();
             endings.any(|own| ending.eq_ignore_ascii_case(own))
         })
+    }
+
+    /// Whether the watcher goes down to this folder. `below` is its path below the
+    /// watched one.
+    pub fn leads_to(&self, below: &std::path::Path) -> bool {
+        below.iter().all(|folder| self.takes_folder(folder))
     }
 
     /// Whether a folder with this name is watched. `name` has no other folder.
@@ -125,6 +135,7 @@ mod tests {
             "Thumbs.db",
             ".DS_Store",
             "desktop.ini",
+            ".depaper_0f0f0f0f_7-10-5.000000000_a.pdf",
         ] {
             assert_eq!(choice.of_file(name.as_ref()), Verdict::Something, "{name}");
         }

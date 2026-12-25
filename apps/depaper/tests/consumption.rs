@@ -63,6 +63,20 @@ fn ended(client: &Client, count: usize) -> Vec<Value> {
     }
 }
 
+/// The same without a pause, for a test that wants the next moment.
+fn ended_soon(client: &Client, count: usize) -> Vec<Value> {
+    let start = Instant::now();
+    loop {
+        let tasks = client.tasks();
+        let successes = tasks.iter().filter(|task| task["status"] == "success");
+        if successes.count() >= count {
+            return tasks;
+        }
+        assert!(start.elapsed() < SOON, "{tasks:#?}");
+        sleep(Duration::from_millis(5));
+    }
+}
+
 /// Longer than a watcher needs for a file.
 fn wait_in_vain() {
     sleep(DELAY * 4);
@@ -243,6 +257,33 @@ on_every_system! {
         }
     }
 
+    /// The scanner writes the next paper when the last one is in the archive, and does
+    /// not look whether its file is still there.
+    async fn a_scanner_can_write_one_name_again_and_again(database: TestDatabase) {
+        let (mut installation, folder) = installation(&database);
+        installation.command.env("PAPERLESS_CONSUMER_STABILITY_DELAY", "0.05");
+        let mut server = installation.start();
+        let ada = installation.client(&server);
+        let part = installation.folder.path().join("part");
+        let count = 25;
+        for index in 0..count {
+            fs::write(&part, format!("paper {index}")).unwrap();
+            fs::rename(&part, folder.join("scan.txt")).unwrap();
+            for task in ended_soon(&ada, index + 1) {
+                assert_eq!(task["status"], "success", "{task:#}");
+            }
+        }
+        assert!(is_gone(&folder.join("scan.txt")));
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        let mut papers: Vec<_> = originals(installation.folder.path()).into_values().collect();
+        papers.sort();
+        let mut expected: Vec<_> = (0..count).map(|index| format!("paper {index}").into_bytes()).collect();
+        expected.sort();
+        assert_eq!(papers, expected);
+    }
+
     /// Every file is a document, or it is still there, whenever the server dies.
     async fn a_killed_server_loses_and_doubles_nothing(database: TestDatabase) {
         let (mut installation, folder) = installation(&database);
@@ -378,6 +419,114 @@ async fn a_command_can_do_the_work_of_the_server() {
     assert!(is_gone(&last));
     watcher.signal("-TERM");
     assert!(watcher.wait_for_end().success());
+}
+
+/// The names and the contents of the originals.
+fn originals(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+    let files = fs::read_dir(folder.join("media/documents/originals")).unwrap();
+    let files = files.map(|file| file.unwrap().path());
+    files
+        .map(|path| {
+            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+            (name, fs::read(path).unwrap())
+        })
+        .collect()
+}
+
+/// Depaper deletes what it has imported. So with such a setting, it would delete the
+/// documents of the archive.
+#[tokio::test]
+async fn the_folder_must_not_lead_to_the_archive() {
+    let database = sqlite().await;
+    let (mut installation, folder) = installation(&database);
+    let root = installation.folder.path().to_owned();
+    let mut server = installation.start();
+    let ada = installation.client(&server);
+    for name in ["a.txt", "b.txt"] {
+        ada.upload(name, name.as_bytes()).unwrap();
+    }
+    ended(&ada, 2);
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+    let before = originals(&root);
+    assert_eq!(before.len(), 2);
+
+    let link = root.join("link");
+    std::os::unix::fs::symlink(root.join("media/documents"), &link).unwrap();
+    let mut variables = Vec::new();
+    for (name, value) in installation.command.get_envs() {
+        variables.extend(value.map(|value| (name.to_owned(), value.to_owned())));
+    }
+    let command = |name: &str, consumption: &Path, is_recursive: bool| {
+        let mut command = program(name, &database.settings);
+        command
+            .envs(variables.clone())
+            .env(FOLDER, consumption)
+            .env("PAPERLESS_CONSUMER_RECURSIVE", is_recursive.to_string());
+        command
+    };
+    for (consumption, is_recursive) in [
+        (root.join("media/documents/originals"), false),
+        (root.join("media"), false),
+        (link.join("originals"), false),
+        (root.clone(), true),
+    ] {
+        let log = failure(&mut command("serve", &consumption, is_recursive));
+        for text in [FOLDER, "PAPERLESS_MEDIA_ROOT"] {
+            assert!(log.contains(text), "{consumption:?}: {log}");
+        }
+        let mut consumer = command("document_consumer", &folder, is_recursive);
+        let (code, log) = run(consumer.arg(&consumption).arg("--oneshot"));
+        assert_eq!(code, Some(1), "{consumption:?}: {log}");
+        assert!(log.contains("PAPERLESS_MEDIA_ROOT"), "{log}");
+    }
+
+    // The media folder of an installation that these settings do not know.
+    let other = root.join("other");
+    fs::create_dir_all(other.join("documents/originals")).unwrap();
+    fs::write(other.join("media.lock"), "").unwrap();
+    let foreign = put(
+        &other,
+        "documents/originals/0000001.txt",
+        "of the other one",
+    );
+    let mut consumer = command("document_consumer", &folder, false);
+    let (code, log) = run(consumer
+        .arg(other.join("documents/originals"))
+        .arg("--oneshot"));
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains("media.lock"), "{log}");
+
+    // Without the folders below, this one leads nowhere.
+    let mut above = command("serve", &root, false);
+    let mut server = Server::run(&mut above);
+    let address = server.wait_for("listening on ");
+    assert!(is_gone(&put(&root, "c.txt", "c.txt")));
+    assert!(!address.is_empty());
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+
+    // The other installation comes into the folder while the server runs, or it is
+    // mounted there. Everything beside it is for the archive.
+    let mut server = Server::run(&mut command("serve", &folder, true));
+    server.wait_for("listening on ");
+    fs::rename(&other, folder.join("other")).unwrap();
+    assert!(is_gone(&put(&folder, "new/d.txt", "d.txt")));
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+    let log = server.rest_of_log();
+    let lines = log
+        .lines()
+        .filter(|line| line.contains("belongs to an archive"));
+    assert_eq!(lines.count(), 1, "{log}");
+    let foreign = folder.join(foreign.strip_prefix(&root).unwrap());
+    assert_eq!(fs::read_to_string(foreign).unwrap(), "of the other one");
+
+    let after = originals(&root);
+    assert_eq!(after.len(), 4);
+    for (name, content) in before {
+        assert_eq!(after.get(&name), Some(&content), "{name}");
+    }
 }
 
 /// Depaper leaves some files alone, and says so once and not at each look.

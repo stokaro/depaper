@@ -1,6 +1,7 @@
 CREATE TABLE "depaper_folder_files" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "path_key" TEXT NOT NULL,
+  "folder" TEXT NOT NULL,
   "path" TEXT NOT NULL,
   "identity" TEXT NOT NULL,
   "checksum" TEXT,

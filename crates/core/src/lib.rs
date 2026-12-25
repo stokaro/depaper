@@ -69,8 +69,8 @@ pub use error::{Error, Problem, Problems};
 pub use group::{Group, GroupInput};
 pub use history::{HistoryActor, HistoryEntry, Pruned};
 pub use import::{
-    FolderFile, FolderFiles, Import, ImportSettings, ImportTarget, ImportValues, Imports, Known,
-    MOST_WAITING, Offered, Received,
+    FolderFile, FolderFiles, IMPORT_AREA, Import, ImportSettings, ImportTarget, ImportValues,
+    Imports, Known, Leftover, MOST_WAITING, Offered, Received,
 };
 pub use label::{Label, LabelInput, LabelSelection, ManyChanged, MatchAlgorithm};
 pub use live::{

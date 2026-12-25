@@ -8,6 +8,7 @@
 //! `docs/imports.md` explains the rules and how to add a source.
 
 mod area;
+mod copies;
 mod dates;
 mod duplicate;
 mod folder;
@@ -16,6 +17,7 @@ mod notes;
 mod place;
 mod places_by_id;
 mod progress;
+mod removals;
 mod target;
 mod values;
 mod work;
@@ -34,6 +36,7 @@ use depaper_tasks::{
     Added, Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add,
 };
 use depaper_texts::Text;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 pub(crate) use self::missing::texts as missing_texts;
@@ -43,12 +46,14 @@ use crate::work::Works;
 use crate::{
     Access, Action, Actor, Archive, CustomValue, Error, FileNames, Kind, OldFiles, Problems, Right,
 };
+pub use area::FOLDER as IMPORT_AREA;
 use area::{Area, Incoming, Sum};
-pub use folder::{FolderFiles, Known, Offered};
+pub use folder::{FolderFiles, Known, Leftover, Offered};
 pub(crate) use notes::noted_places;
 pub use place::FolderFile;
 use place::Place;
 use places_by_id::PlacesById;
+use removals::{Removals, Superfluous};
 pub use target::ImportTarget;
 pub use values::ImportValues;
 use values::clean_name;
@@ -135,6 +140,24 @@ struct Inner {
     /// and two servers find out in the last transaction.
     versions: PlacesById,
     tidying: Mutex<()>,
+    looks: place::Looks,
+    /// The way to the workers that delete the files in the folders of users.
+    superfluous: UnboundedSender<Superfluous>,
+    /// The other end, until the queue begins.
+    news: std::sync::Mutex<Option<UnboundedReceiver<Superfluous>>>,
+}
+
+impl Inner {
+    /// Gives a file whose content is stored to the worker of its folder. The row says
+    /// the same, so nothing is lost if nobody listens.
+    fn hand_over(&self, place: &Place, checksum: &str) {
+        if let Place::Folder(file) = place {
+            let _ = self.superfluous.send(Superfluous {
+                file: file.clone(),
+                checksum: checksum.into(),
+            });
+        }
+    }
 }
 
 impl Imports {
@@ -147,6 +170,7 @@ impl Imports {
         processing: Processing,
         settings: ImportSettings,
     ) -> Result<Self, Error> {
+        let (superfluous, news) = unbounded_channel();
         Ok(Self(Arc::new(Inner {
             archive,
             media,
@@ -160,6 +184,9 @@ impl Imports {
             incoming: PlacesById::new(INCOMING_OF_USER),
             versions: PlacesById::new(1),
             tidying: Mutex::new(()),
+            looks: place::Looks::default(),
+            superfluous,
+            news: std::sync::Mutex::new(Some(news)),
         })))
     }
 
@@ -175,7 +202,8 @@ impl Imports {
 
     /// The way for the files of the consumption folder.
     pub fn folder_files(&self) -> FolderFiles {
-        FolderFiles::new(self.0.archive.clone(), self.0.archive.task_bell().clone())
+        let Inner { archive, media, .. } = &*self.0;
+        FolderFiles::new(archive.clone(), media.clone(), archive.task_bell().clone())
     }
 
     pub(crate) fn processing(&self) -> &Processing {
@@ -194,6 +222,16 @@ impl Imports {
         let bell = self.0.archive.task_bell().clone();
         let queue = Queue::open(database, Works::new(self.clone()), jobs, limits, bell).await?;
         self.clean_area().await?;
+        let news = self.0.news.lock().ok().and_then(|mut news| news.take());
+        if let Some(news) = news {
+            let removals = Removals {
+                archive: self.0.archive.clone(),
+                media: self.0.media.clone(),
+                news,
+            };
+            // It ends together with the last user of this value.
+            tokio::spawn(removals.run());
+        }
         Ok(queue)
     }
 

@@ -11,11 +11,13 @@ use std::path::{Path, PathBuf};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow};
 use depaper_processing::type_of_name;
-use depaper_storage::{Identity, SourceFolder};
+use depaper_storage::{Identity, MediaStore, Removed, SourceFolder};
 use depaper_tasks::{Bell, Trigger};
 
 use super::area::{Sum, checksum};
+use super::copies::Copies;
 use super::place::{FolderFile, Place, from_text, shown_name, to_text};
+use super::removals::Superfluous;
 use super::values::clean_name;
 use super::{Described, ImportValues, blocking, write_task};
 use crate::{Actor, Archive, Error};
@@ -28,7 +30,7 @@ pub enum Offered {
     /// Its import waits in the queue. This is the number of the task.
     Taken(String),
     /// Nobody can say it before the import of another file with this name has
-    /// ended.
+    /// ended. Or it is imported, and it is going to be deleted.
     Later,
     /// Depaper has done with this content what it can.
     Known(Known),
@@ -45,21 +47,32 @@ pub enum Known {
     Interrupted,
     /// The archive has it, and Depaper could not delete it.
     Stored,
+    /// It was imported, and Depaper does not delete it, because the archive has no
+    /// copy of its own now.
+    Kept,
 }
 
 /// The words in the database.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum State {
     Waiting,
+    /// The document is stored, and the file is going to be deleted, see
+    /// [`removals`](super::removals).
+    Imported,
     Ended(Known),
 }
 
-const STATES: [(State, &str); 4] = [
+const STATES: [(State, &str); 6] = [
     (State::Waiting, "waiting"),
+    (State::Imported, "imported"),
     (State::Ended(Known::Failed), "failed"),
     (State::Ended(Known::Interrupted), "interrupted"),
     (State::Ended(Known::Stored), "stored"),
+    (State::Ended(Known::Kept), "kept"),
 ];
+
+/// Nobody forgets these files, also when they seem to be gone.
+const OPEN: [State; 2] = [State::Waiting, State::Imported];
 
 impl State {
     fn word(self) -> &'static str {
@@ -89,24 +102,25 @@ enum Step {
     Wait,
     Leave(Known),
     /// Only the content can tell, and it had this checksum.
-    Compare(Known, String),
+    Compare(State, String),
 }
 
 impl Row {
     fn step(&self, now: &Identity, is_first: bool) -> Step {
-        let end = match State::read(&self.state) {
+        let state = State::read(&self.state);
+        let then = Identity::from_text(&self.identity);
+        match state {
             State::Waiting => return Step::Wait,
             State::Ended(Known::Failed) if is_first => return Step::Take,
-            State::Ended(end) => end,
-        };
-        let then = Identity::from_text(&self.identity);
-        if then == *now {
-            return Step::Leave(end);
+            // It is going to be deleted.
+            State::Imported if then == *now => return Step::Wait,
+            State::Ended(end) if then == *now => return Step::Leave(end),
+            State::Imported | State::Ended(_) => {}
         }
         let is_new = is_first && now.is_put_beside(&then);
         match &self.checksum {
             Some(checksum) if now.has_size_of(&then) && !is_new => {
-                Step::Compare(end, checksum.clone())
+                Step::Compare(state, checksum.clone())
             }
             // The last import did not come to its content, or it is another one.
             _ => Step::Take,
@@ -119,14 +133,29 @@ impl Row {
 #[derive(Clone)]
 pub struct FolderFiles {
     archive: Archive,
+    media: MediaStore,
     bell: Bell,
+}
+
+/// What became of a deletion that a stopped server has begun.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Leftover {
+    /// Perhaps the server is at work.
+    Waits,
+    Gone,
+    /// The file has this name below the folder again.
+    Back(PathBuf),
 }
 
 impl FolderFiles {
     /// The bell tells the queue of this process about new tasks. The queue of
     /// another one finds them a little later.
-    pub fn new(archive: Archive, bell: Bell) -> Self {
-        Self { archive, bell }
+    pub fn new(archive: Archive, media: MediaStore, bell: Bell) -> Self {
+        Self {
+            archive,
+            media,
+            bell,
+        }
     }
 
     pub fn archive(&self) -> &Archive {
@@ -158,15 +187,18 @@ impl FolderFiles {
         let known = match step.unwrap_or(Step::Take) {
             Step::Wait => return Ok(Offered::Later),
             Step::Leave(end) => return Ok(Offered::Known(end)),
-            Step::Compare(end, before) => Some((end, before)),
+            Step::Compare(state, before) => Some((state, before)),
             Step::Take => None,
         };
         match (open(file.clone(), known.is_some()).await, known) {
             (Now::Other, _) => return Ok(Offered::HasChanged),
-            (Now::Same(Some(now)), Some((end, before))) if now == before => {
+            (Now::Same(Some(now)), Some((state, before))) if now == before => {
                 // Somebody has only touched it.
                 self.note_identity(row.as_ref(), &file.identity).await?;
-                return Ok(Offered::Known(end));
+                return Ok(match state {
+                    State::Waiting | State::Imported => Offered::Later,
+                    State::Ended(end) => Offered::Known(end),
+                });
             }
             // The import says in its task why nobody can read the file.
             (Now::Same(_) | Now::Unreadable, _) => {}
@@ -220,6 +252,61 @@ impl FolderFiles {
         Ok(())
     }
 
+    /// Finishes the deletion of a file that has a name of Depaper, so `name` is one for
+    /// which [`is_removal_name`](depaper_storage::is_removal_name) is true. Perhaps the
+    /// database knows nothing about it any more, so only the name and the content
+    /// count.
+    ///
+    /// `is_abandoned` says that nobody else works on it, because it had this name for
+    /// some time.
+    pub async fn finish(
+        &self,
+        folder: &Path,
+        name: &Path,
+        is_abandoned: bool,
+    ) -> Result<io::Result<Leftover>, Error> {
+        let (root, own) = (folder.to_owned(), name.to_owned());
+        let look = move || {
+            let (folder, own) = SourceFolder::of_file(&root, &own)?;
+            if folder.is_back(own).unwrap_or_default() {
+                return Ok(Err(Leftover::Gone));
+            }
+            if !is_abandoned {
+                return Ok(Err(Leftover::Waits));
+            }
+            // What nobody can read is not the imported file.
+            let content = folder.open_file(own);
+            let checksum = content.and_then(|mut content| checksum(&mut content, || false));
+            Ok::<_, io::Error>(Ok(checksum.ok()))
+        };
+        let checksum = match blocking(look).await {
+            Ok(Ok(checksum)) => checksum,
+            Ok(Err(leftover)) => return Ok(Ok(leftover)),
+            Err(error) => return Ok(Err(error)),
+        };
+        let copies = match checksum {
+            Some(checksum) => {
+                let mut connection = self.archive.database().connection().await?;
+                Copies::find(&mut connection, &self.media, &checksum).await?
+            }
+            None => Copies::new(&self.media, &[]),
+        };
+        let (root, own) = (folder.to_owned(), name.to_owned());
+        let finish = move || {
+            let (folder, name) = SourceFolder::of_file(&root, &own)?;
+            // Here a document without its file counts too, because this can be its file.
+            let has_copy =
+                || copies.are_there() && copies.are_in(&folder).is_ok_and(|is_in| !is_in);
+            Ok(match folder.finish(name, &has_copy)? {
+                Removed::Gone | Removed::Missing => Leftover::Gone,
+                Removed::Replaced(name) | Removed::Unclear(name) | Removed::Needed(name) => {
+                    Leftover::Back(own.with_file_name(name))
+                }
+            })
+        };
+        Ok(blocking(finish).await)
+    }
+
     /// The names of the files below this folder that Depaper has taken, and
     /// whether the import of each one has ended.
     pub async fn taken(&self, folder: &Path) -> Result<Vec<(PathBuf, bool)>, Error> {
@@ -232,7 +319,7 @@ impl FolderFiles {
         let files = rows.iter().filter_map(|(path, state)| {
             let path = from_text(path)?;
             let name = path.strip_prefix(folder).ok()?;
-            Some((name.to_owned(), State::read(state) != State::Waiting))
+            Some((name.to_owned(), !OPEN.contains(&State::read(state))))
         });
         Ok(files.collect())
     }
@@ -246,7 +333,7 @@ impl FolderFiles {
             let delete = Query::delete()
                 .from_table(Alias::new(TABLE))
                 .and_where(Expr::col(Alias::new("path_key")).is_in(keys))
-                .and_where(Expr::col(Alias::new("state")).ne(State::Waiting.word()))
+                .and_where(Expr::col(Alias::new("state")).is_not_in(OPEN.map(State::word)))
                 .take();
             self.archive
                 .database()
@@ -325,9 +412,10 @@ async fn begin(
     let path = file.path();
     let insert = Query::insert()
         .into_table(Alias::new(TABLE))
-        .columns(["path_key", "path", "identity", "state"].map(Alias::new))
+        .columns(["path_key", "folder", "path", "identity", "state"].map(Alias::new))
         .values_panic([
             key(&path).into(),
+            to_text(&file.folder).into(),
             to_text(&path).into(),
             file.identity.as_str().into(),
             State::Waiting.word().into(),
@@ -375,6 +463,56 @@ pub(super) async fn end(
     change(connection, place, "state", State::Ended(end).word()).await
 }
 
+/// Writes that the archive has the content of this file, so that the file goes.
+/// This belongs into the transaction that stores the document.
+pub(super) async fn note_import(
+    connection: &mut Connection,
+    place: &Place,
+) -> Result<(), depaper_database::Error> {
+    change(connection, Some(place), "state", State::Imported.word()).await
+}
+
+/// The files whose deletion has no end.
+pub(super) async fn imported(
+    connection: &mut Connection,
+) -> Result<Vec<Superfluous>, depaper_database::Error> {
+    let rows = Query::select()
+        .columns(["folder", "path", "identity", "checksum"].map(Alias::new))
+        .from(Alias::new(TABLE))
+        .and_where(Expr::col(Alias::new("state")).eq(State::Imported.word()))
+        .take();
+    let rows: Vec<(String, String, String, Option<String>)> = connection.fetch_all(&rows).await?;
+    let files = rows
+        .into_iter()
+        .filter_map(|(folder, path, identity, checksum)| {
+            let folder = from_text(&folder)?;
+            let name = from_text(&path)?.strip_prefix(&folder).ok()?.to_owned();
+            Some(Superfluous {
+                file: FolderFile {
+                    folder,
+                    name,
+                    identity: Identity::from_text(&identity),
+                },
+                checksum: checksum?,
+            })
+        });
+    Ok(files.collect())
+}
+
+/// Writes what became of the deletion. Without a reason to stay, the file is gone,
+/// or another one has its name.
+pub(super) async fn end_removal(
+    connection: &mut Connection,
+    file: &FolderFile,
+    stays: Option<Known>,
+) -> Result<(), depaper_database::Error> {
+    let place = Place::Folder(file.clone());
+    match stays {
+        Some(reason) => end(connection, Some(&place), reason).await,
+        None => forget(connection, Some(&place)).await,
+    }
+}
+
 /// Forgets a file that is not there any more, or that is another one now.
 pub(super) async fn forget(
     connection: &mut Connection,
@@ -415,8 +553,13 @@ mod tests {
         let put_again = Identity::from_text("8-10-6.000000000");
         // Some network shares give a file a new number now and then.
         let new_number = Identity::from_text("8-10-5.000000000");
-        let compare = |end| Step::Compare(end, SUM.into());
-        for end in [Known::Failed, Known::Interrupted, Known::Stored] {
+        let compare = |end| Step::Compare(State::Ended(end), SUM.into());
+        for end in [
+            Known::Failed,
+            Known::Interrupted,
+            Known::Stored,
+            Known::Kept,
+        ] {
             let ended = row(State::Ended(end), Some(SUM));
             assert_eq!(ended.step(&same, false), Step::Leave(end));
             assert_eq!(ended.step(&touched, false), compare(end));
@@ -430,7 +573,7 @@ mod tests {
         }
         let failed = row(State::Ended(Known::Failed), Some(SUM));
         assert_eq!(failed.step(&same, true), Step::Take);
-        for end in [Known::Interrupted, Known::Stored] {
+        for end in [Known::Interrupted, Known::Stored, Known::Kept] {
             let ended = row(State::Ended(end), Some(SUM));
             assert_eq!(ended.step(&same, true), Step::Leave(end));
             assert_eq!(ended.step(&touched, true), compare(end));
@@ -442,6 +585,12 @@ mod tests {
                 let waiting = row(State::Waiting, None);
                 assert_eq!(waiting.step(now, is_first), Step::Wait);
             }
+            // The file goes, and the scanner can put the next one there at once.
+            let imported = row(State::Imported, Some(SUM));
+            assert_eq!(imported.step(&same, is_first), Step::Wait);
+            assert_eq!(imported.step(&longer, is_first), Step::Take);
+            let compare = Step::Compare(State::Imported, SUM.into());
+            assert_eq!(imported.step(&touched, is_first), compare);
         }
     }
 }

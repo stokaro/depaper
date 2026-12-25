@@ -1,6 +1,7 @@
 CREATE TABLE "depaper_folder_files" (
   "id" BIGSERIAL PRIMARY KEY NOT NULL,
   "path_key" VARCHAR(64) NOT NULL,
+  "folder" TEXT NOT NULL,
   "path" TEXT NOT NULL,
   "identity" VARCHAR(255) NOT NULL,
   "checksum" VARCHAR(64),

@@ -151,7 +151,7 @@ An error can be the answer before the file is complete, for example because it i
 
 ## The consumption folder
 
-Scanners, sync tools and scripts put files into one folder of the server, and Depaper makes a document of each one. When the document is stored, the import deletes the file. In the container, the folder is `/usr/src/paperless/consume`. [settings.md](settings.md#consumption-folder) has the settings.
+Scanners, sync tools and scripts put files into one folder of the server, and Depaper makes a document of each one. When the document is stored, Depaper [deletes the file](#when-depaper-deletes-a-file). In the container, the folder is `/usr/src/paperless/consume`. [settings.md](settings.md#consumption-folder) has the settings.
 
 A file becomes a document when all of this is true:
 
@@ -163,23 +163,53 @@ A file becomes a document when all of this is true:
 
 The document has no owner, so everybody with the permission to view documents sees it. Its task has the source `folder_consume`.
 
+### Where the folder can be
+
+The folder is only for new documents. Depaper deletes what it has imported, so it must never find its own files there. The server and `document_consumer` stop with a message when the folder
+
+- is the media folder, the data folder, the scratch folder or the trash,
+- is in `documents` of the media folder, or in the trash,
+- is above one of these folders and `PAPERLESS_CONSUMER_RECURSIVE` is on. A name in `PAPERLESS_CONSUMER_IGNORE_DIRS` can keep Depaper out of them,
+- is the media folder of another installation, or its `documents`. Depaper knows such a folder by its file `media.lock`.
+
+A mount can hide all of this. So Depaper also looks for its own folders and for `media.lock` each time that it looks at the folder, and leaves them out with everything below. The log says it once.
+
 ### Set up a scanner
 
 1. Give the scanner a user that may write to the folder and to nothing else, for example over SMB, FTP or SFTP.
 2. The user of the server needs the right to read the files and to delete them. For the second one, it needs the right to write to the *folder*. In the container, this is the user 1000, or the one in `USERMAP_UID`. A start as root corrects the owners of files that are there already.
-3. If the scanner makes long pauses between two pages, set `PAPERLESS_CONSUMER_STABILITY_DELAY` to more seconds than its longest pause. Otherwise the first pages become a document. A scanner that writes to a name like `scan.tmp` and renames the file at the end needs no longer time.
-4. The scanner can use the same name each time, but not before the file is gone. If it writes over a file that waits for its import, only the new content becomes a document. A name with a number or with the time is safer.
+3. If the scanner makes long pauses between two pages, set `PAPERLESS_CONSUMER_STABILITY_DELAY` to more seconds than its longest pause. Otherwise the first pages become a document, and what the scanner writes after that into the same open file is lost. A scanner that writes to a name like `scan.tmp` and renames the file at the end needs no longer time.
+4. The scanner can use the same name each time. If it replaces a file that still waits for its import, only the new content becomes a document. A name with a number or with the time is safer.
 5. To sort documents by folders, turn on `PAPERLESS_CONSUMER_RECURSIVE` and `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`. A file in `Bills/2024` gets the tags `Bills` and `2024`. A tag with this name is used in upper or lower case, first one without an owner. If there is none, Depaper creates one without an owner. The folders stay when they are empty. If a folder has a name that no tag can have, for example with more than 128 characters, the document comes without this tag, and the log says so.
 
 ### How Depaper finds the files
 
 Linux tells Depaper about each change in the folder. Such a notification is only a hint: Depaper always looks at the folder itself, and it looks at everything every five minutes, so a lost notification costs time and not a file.
 
-Some changes give no notification, because they happen on another computer. If the folder is on NFS, SMB or another network file system, or on a shared folder of Docker Desktop, Depaper sees this and looks at everything every 30 seconds. `PAPERLESS_CONSUMER_POLLING_INTERVAL` sets another time, and turns the notifications off. Depaper compares a file only with what it was at the last look, so the clock of the share does not matter.
+Some changes give no notification, because they happen on another computer. If the folder is on NFS, SMB or another network file system, or on a shared folder of Docker Desktop, Depaper sees this and looks at everything every 45 seconds. `PAPERLESS_CONSUMER_POLLING_INTERVAL` sets another time, and turns the notifications off. Depaper compares a file only with what it was at the last look, so the clock of the share does not matter.
 
-Linux limits how many folders one user can watch. If there are more, the log names the limit, and Depaper looks every 30 seconds instead. `sysctl fs.inotify.max_user_watches` shows and changes the limit on the host.
+An SMB share needs more care. Linux keeps the content of a folder there for 30 to 60 seconds, and each look in this time makes it longer. This matters for files that did not come through SMB, for example those that a program on the NAS itself, FTP or NFS has written. With 45 seconds, Depaper finds such a file at the second look at the latest, so after 90 seconds. With 30 seconds or less, it can miss the file for ever. If you want a shorter interval, mount the share with the option `nohandlecache`.
+
+Linux limits how many folders one user can watch. If there are more, the log names the limit, and Depaper looks every 45 seconds instead. `sysctl fs.inotify.max_user_watches` shows and changes the limit on the host.
 
 If the folder disappears while the server runs, for example because a share is gone, the log says it once, and Depaper goes on when the folder is back.
+
+A share can also hang, so that nobody gets an answer. Then the watcher waits, and the files that are imported stay until the share answers. Uploads and all other work go on. An import that reads from the share at this moment ends at its time limit, `PAPERLESS_WORKER_TIMEOUT`, and until then it has its place in the queue.
+
+### When Depaper deletes a file
+
+Depaper deletes a file in this folder only if it has just made certain that this file is the imported one, and that the archive has its own copy. The same holds for a duplicate that `PAPERLESS_CONSUMER_DELETE_DUPLICATES` refuses.
+
+- **The file.** A scanner can put its next paper under the same name at any moment, and a share can show the old file for a second after that. So Depaper first renames the file to a name like `.depaper_1f3a5c7e_…_scan.pdf`. Then it opens the file with this name, and deletes it if it is the imported one. Another file gets its name back, and it becomes a document. If the name is taken by then, the file gets a name like `scan-1.pdf`, and the log says so.
+- **The copy.** The stored file must be there after the file in the folder has lost its name. Depaper also puts an empty file beside the stored one for a moment. If this one appears in the consumption folder, the two folders are the same one, and the file stays.
+
+The deletion happens beside the queue, a moment after the task has ended. If it is not possible now, the file stays and Depaper tries it again, at last every five minutes. Without the right to write to the folder it does not try again.
+
+If a server stops in the middle, a file with a name of Depaper is left. The next watcher sees this, waits 30 seconds, and deletes the file if the archive has its content. Otherwise it gives the name back.
+
+One case is left: a program that has the file open since before the rename, and writes between the last look and the deletion, loses what it writes. These are some thousandths of a second.
+
+A new file under the old name at each of these moments is part of the tests. On an SMB share, a scanner that replaced its files all the time lost none in five runs with 160 files each. NFS has no result, because the mounts of the test broke. If you use a scanner over NFS, let it give each file another name.
 
 ### When a file stays in the folder
 
@@ -189,6 +219,8 @@ If the folder disappears while the server runs, for example because a share is g
 | The server ended three times during the import. | Perhaps the file is the reason. A start does not try it again. Take it out of the folder and put it back while the server runs. |
 | The file is in the archive, and Depaper could not delete it. | Delete it yourself, and give the server the right to write to the folder. Depaper does not import the file again. |
 | The file is a link, or no regular file. | Put the file itself there. For a folder on another disk, use a mount. |
+| The file was imported, and the archive has no copy of it now. | Somebody has deleted the document for good before the file was gone. Depaper does not import the file again by itself. Delete the file, or take it out of the folder and put it back while the server runs. |
+| The file or the folder belongs to an archive. | Depaper leaves it alone. Give the consumption folder [a place of its own](#where-the-folder-can-be). |
 | The archive does not take the file, with a reason. | Depaper tries it again, after some time only every five minutes. All other files go on. The reason comes from the database, so look at its log too. |
 | A pattern needs too many steps for the name. | Write the pattern in a simpler way, or rename the file. Depaper does not guess whether you want this file. |
 
@@ -196,7 +228,7 @@ If the log says nothing, look at the ending of the name and at the list above.
 
 ### Several watchers
 
-`document_consumer <folder>` watches another folder by hand, see [commands.md](commands.md). The database notes each file, so only one of several watchers takes it, and the import of the server deletes it. The note has the full path of the file. So these rules hold for several servers with one database, and for a command in another container:
+`document_consumer <folder>` watches another folder by hand, see [commands.md](commands.md). The database notes each file, so only one of several watchers takes it, and the server that has imported it deletes it. The note has the full path of the file. So these rules hold for several servers with one database, and for a command in another container:
 
 - The folder must have the same path everywhere. If two servers see one folder at different paths, Depaper cannot know that it is the same file, and one file can become two documents.
 - Two different folders must not have the same path. Each server would take the files of the other one for gone.
@@ -316,7 +348,7 @@ let task_id = imports.add(&Actor::system(), import).await?;
 ```
 
 - **`Imports::receive`** gives a place in the data folder. Nothing remains if the source stops before `add`.
-- **A file that belongs to a user** stays where it is. [`FolderFiles::offer`](../crates/core/src/import/folder.rs) writes the task and a [note about the file](database-tables.md#main-choices) in one transaction, so nobody takes it twice. It opens the file before that and compares it with what the watcher saw, because a share can show the size and the time of some seconds ago. The import reads the file once into a private copy, so a program that writes at this moment cannot change the document. It deletes the file only after a success or for a refused duplicate, and only if it is still the file that somebody offered. `depaper-consumption` finds the files. It never opens, changes or deletes one.
+- **A file that belongs to a user** stays where it is. [`FolderFiles::offer`](../crates/core/src/import/folder.rs) writes the task and a [note about the file](database-tables.md#main-choices) in one transaction, so nobody takes it twice. It opens the file before that and compares it with what the watcher saw, because a share can show the size and the time of some seconds ago. The import reads the file once into a private copy, so a program that writes at this moment cannot change the document. The transaction that stores the document gives the row the state `imported`, and then [a worker of its own](../crates/core/src/import/removals.rs) for each folder deletes the file. So a share that hangs stops no import. `SourceFolder::remove` in [`crates/storage`](../crates/storage/src/removal.rs) is the only function that deletes a file there. `depaper-consumption` finds the files. It never opens, changes or deletes one.
 - **The actor** is who acts. `add` needs the permission to add documents, and the actor must see each object in the values. The mail fetcher is `Actor::system()`.
 - **`owner_id` in the values** is who gets the document and the task. It is not the actor: a mail rule can give its documents to a user.
 - **An error of `add`** means that there is no task, and the file is where it was. Only the upload checks the type of the file at this moment, so that the sender gets an answer. For other sources, the task fails later and has the reason.

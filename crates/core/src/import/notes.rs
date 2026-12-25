@@ -17,7 +17,7 @@ use depaper_tasks::Status;
 use serde_json::{Value, json};
 
 use super::area::Area;
-use super::place::Place;
+use super::place::{FolderFile, Place};
 use crate::FilePlace;
 
 const TABLE: &str = "depaper_unfinished_imports";
@@ -103,21 +103,12 @@ pub(super) struct Note {
     pub source: Place,
     /// Which file was at the place of the source.
     pub identity: Identity,
-    /// Nobody needs the source any more.
+    /// Nobody needs the source any more. This deletes only the copy of an upload. A file
+    /// in the folder of a user goes another way, see
+    /// [`removals`](super::removals).
     pub delete_source: bool,
     /// Files without a document.
     pub files: StoredFiles,
-}
-
-/// What became of a note.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Followed {
-    /// Something is left to do.
-    Later,
-    Done {
-        /// Whether the source is certainly not the imported file any more.
-        frees_name: bool,
-    },
 }
 
 #[derive(FromRow)]
@@ -184,11 +175,25 @@ impl Note {
         Ok(())
     }
 
-    /// Does what the note says.
+    /// Whether somebody has to look into the folder of a user before
+    /// [`Self::follow`].
+    pub fn asks_folder(&self) -> Option<&FolderFile> {
+        match &self.source {
+            Place::Folder(file) if !self.delete_source && !self.files.is_empty() => Some(file),
+            _ => None,
+        }
+    }
+
+    /// Does what the note says, and returns whether nothing is left to do.
     ///
     /// The files go only while their source is there. Without it, one of them
     /// can be the last copy: the database is perhaps an old backup, and does
-    /// not know the document yet.
+    /// not know the document yet. `has_source` is the answer for
+    /// [`Self::asks_folder`], if somebody knows it. Such a folder can be a share
+    /// that hangs, so nobody looks there while others wait for the lock.
+    ///
+    /// The archive has the content of a superfluous file, so its folder does not
+    /// matter.
     ///
     /// `known` has the names that something else knows, see
     /// [`holders`](crate::document::holders).
@@ -198,15 +203,25 @@ impl Note {
         lock: &MediaLock,
         area: &Area,
         known: &HashSet<FilePlace>,
-    ) -> Followed {
+        has_source: Option<bool>,
+    ) -> bool {
         let place = self.source.path(area);
         let place = escaped(place.display());
-        let has_source = match self.source.is_there(area, &self.identity) {
-            Ok(has_source) => has_source,
-            Err(error) => {
-                tracing::warn!("cannot look for {place} after its import: {error}");
-                return Followed::Later;
-            }
+        let has_source = match &self.source {
+            // No other file can have this name.
+            Place::Area(name) => match area.open_file(name) {
+                Ok(_) => true,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+                Err(error) => {
+                    tracing::warn!("cannot look for {place} after its import: {error}");
+                    return false;
+                }
+            },
+            Place::Folder(_) => match (self.asks_folder(), has_source) {
+                (None, _) => true,
+                (_, Some(has_source)) => has_source,
+                (_, None) => return false,
+            },
         };
         let mut is_done = true;
         for file in &self.files {
@@ -225,24 +240,19 @@ impl Note {
                 is_done = false;
             }
         }
-        if !is_done {
-            return Followed::Later;
+        let Place::Area(name) = &self.source else {
+            return is_done;
+        };
+        if !self.delete_source || !is_done {
+            return is_done;
         }
-        if !self.delete_source {
-            return Followed::Done { frees_name: false };
-        }
-        match self.source.delete(area, &self.identity) {
-            Ok(frees_name) => Followed::Done { frees_name },
+        match area.delete(name) {
+            Ok(()) => true,
             Err(error) => {
                 tracing::error!("cannot delete {place} after its import: {error}");
-                match error.kind() {
-                    // Nobody can delete a file in a folder without the right to
-                    // write, however often it tries.
-                    io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
-                        Followed::Done { frees_name: false }
-                    }
-                    _ => Followed::Later,
-                }
+                // Nobody can delete a file in a folder without the right to
+                // write, however often it tries.
+                error.kind() == io::ErrorKind::PermissionDenied
             }
         }
     }
@@ -359,16 +369,23 @@ mod tests {
         assert_eq!(Note::read("{}"), None);
     }
 
-    /// Follows a note about the file `12.pdf`, and returns whether the source
-    /// and the stored file are still there. `is_replaced` puts the file of
-    /// another program at the place of the stored one.
+    /// Where the source of a note was, and whether it is there now.
+    #[derive(Clone, Copy)]
+    enum Source {
+        Area(bool),
+        /// In the folder of a user. Perhaps nobody knows whether it is there.
+        Folder(Option<bool>),
+    }
+
+    /// Follows a note about the file `12.pdf`. The result says whether nothing is
+    /// left to do, and whether the source and the stored file are still there.
+    /// `is_replaced` puts the file of another program at the place of the stored one.
     fn follow(
-        source: Option<&str>,
-        is_other: bool,
+        source: Source,
         delete_source: bool,
         is_replaced: bool,
         known: &[&str],
-    ) -> (bool, bool) {
+    ) -> (bool, bool, bool) {
         let folder = tempfile::tempdir().unwrap();
         let media = MediaStore::open(folder.path()).unwrap();
         let area = Area::open(folder.path()).unwrap();
@@ -387,57 +404,74 @@ mod tests {
         } else {
             prepared.keep(&lock).unwrap();
         }
-        let path = folder.path().join("letter.pdf");
-        std::fs::write(&path, "text").unwrap();
-        let identity = Identity::of(&std::fs::symlink_metadata(&path).unwrap());
-        if source.is_none() || is_other {
-            std::fs::remove_file(&path).unwrap();
-        }
-        if is_other {
-            std::fs::write(&path, "another text").unwrap();
+        let identity = Identity::from_text("1-2-3.4");
+        let (place, is_there, has_source) = match source {
+            Source::Area(is_there) => (Place::Area("0f".into()), is_there, None),
+            Source::Folder(is_there) => {
+                let file = FolderFile {
+                    folder: folder.path().into(),
+                    name: "letter.pdf".into(),
+                    identity: identity.clone(),
+                };
+                (Place::Folder(file), true, is_there)
+            }
+        };
+        let path = place.path(&area);
+        if is_there {
+            std::fs::write(&path, "text").unwrap();
         }
         let note = Note {
-            source: Place::Folder(FolderFile {
-                folder: folder.path().into(),
-                name: "letter.pdf".into(),
-                identity: identity.clone(),
-            }),
+            source: place,
             identity,
             delete_source,
             files: vec![own],
         };
         let known = known.iter().map(|name| (Folder::Originals, (*name).into()));
         let known = known.collect();
-        for _ in 0..2 {
-            let followed = note.follow(&media, &lock, &area, &known);
-            assert_ne!(followed, Followed::Later);
+        let is_done = note.follow(&media, &lock, &area, &known, has_source);
+        // Nothing changes when a server has stopped before it deleted the note.
+        if is_done && !matches!(source, Source::Area(_)) {
+            assert!(note.follow(&media, &lock, &area, &known, has_source));
         }
         let stored = media.open_file(Folder::Originals, "12.pdf");
-        (path.exists(), stored.is_ok())
+        (is_done, path.exists(), stored.is_ok())
     }
 
     #[test]
     fn a_file_without_a_document_goes_only_while_its_source_is_there() {
-        let follow = |source, is_other, delete| follow(source, is_other, delete, false, &[]);
-        assert_eq!(follow(Some("the same"), false, false), (true, false));
-        assert_eq!(follow(Some("the same"), false, true), (false, false));
-        assert_eq!(follow(None, false, true), (false, true));
-        assert_eq!(follow(Some("another"), true, true), (true, true));
+        let follow = |source, delete| follow(source, delete, false, &[]);
+        assert_eq!(follow(Source::Area(true), false), (true, true, false));
+        assert_eq!(follow(Source::Area(true), true), (true, false, false));
+        assert_eq!(follow(Source::Area(false), true), (true, false, true));
+        let folder = |is_there| Source::Folder(Some(is_there));
+        assert_eq!(follow(folder(true), false), (true, true, false));
+        assert_eq!(follow(folder(false), false), (true, true, true));
+        // The share does not answer.
+        assert_eq!(follow(Source::Folder(None), false), (false, true, true));
+    }
+
+    /// Another worker deletes such a file, see [`removals`](super::super::removals).
+    #[test]
+    fn a_note_deletes_nothing_in_the_folder_of_a_user() {
+        for is_there in [None, Some(true), Some(false)] {
+            let followed = follow(Source::Folder(is_there), true, false, &[]);
+            assert_eq!(followed, (true, true, false));
+        }
     }
 
     #[test]
     fn the_file_of_another_program_with_the_same_name_stays() {
-        let follow = |source, delete| follow(source, false, delete, true, &[]);
-        assert_eq!(follow(Some("the same"), false), (true, true));
-        assert_eq!(follow(Some("the same"), true), (false, true));
-        assert_eq!(follow(None, true), (false, true));
+        let follow = |source, delete| follow(source, delete, true, &[]);
+        assert_eq!(follow(Source::Area(true), false), (true, true, true));
+        assert_eq!(follow(Source::Area(true), true), (true, false, true));
+        assert_eq!(follow(Source::Area(false), true), (true, false, true));
     }
 
     /// The number of a file, its size and its time can come again.
     #[test]
     fn a_file_with_a_name_that_something_else_knows_stays() {
-        let follow = |known| follow(Some("the same"), false, true, false, known);
-        assert_eq!(follow(&["12.pdf"]), (false, true));
-        assert_eq!(follow(&["13.pdf"]), (false, false));
+        let follow = |known| follow(Source::Area(true), true, false, known);
+        assert_eq!(follow(&["12.pdf"]), (true, false, true));
+        assert_eq!(follow(&["13.pdf"]), (true, false, false));
     }
 }

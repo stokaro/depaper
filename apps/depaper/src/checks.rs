@@ -12,7 +12,7 @@ use rustix::io::Errno;
 
 use crate::container::{self, Owner, Step};
 use crate::imports::{self, Engines};
-use crate::{consumption, places, web_files};
+use crate::{consumption, own_folders, places, web_files};
 
 /// What the log says before the program goes on, or ends.
 #[derive(Default)]
@@ -62,7 +62,17 @@ pub fn installation(
     let engines = imports::check(settings, is_container, folders, findings);
     // Each command says the same as the server, so that nobody has to find out
     // which one is right.
-    findings.keep(consumption::choice(settings));
+    if let Some(choice) = findings.keep(consumption::choice(settings))
+        && settings.consumption.is_on
+    {
+        let folder = &settings.directories.consumption;
+        findings.keep(own_folders::check(
+            settings,
+            &choice,
+            consumption::FOLDER,
+            folder,
+        ));
+    }
     let mut web = None;
     if is_server {
         findings.keep(settings.secret_key());

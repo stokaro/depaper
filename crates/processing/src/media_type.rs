@@ -63,7 +63,11 @@ const TYPES: &[(&str, &[&str], Processor)] = {
     use Processor::{Depaper, Mail, Office, OfficeLater};
     &[
         (PDF, &["pdf"], Depaper(Source::Pdf)),
-        ("image/jpeg", &["jpg", "jpeg"], Depaper(Source::Picture)),
+        (
+            "image/jpeg",
+            &["jpg", "jpeg", "jpe", "jfif"],
+            Depaper(Source::Picture),
+        ),
         ("image/png", &["png"], Depaper(Source::Picture)),
         ("image/tiff", &["tif", "tiff"], Depaper(Source::Picture)),
         ("image/gif", &["gif"], Depaper(Source::Picture)),
@@ -71,7 +75,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
         ("image/webp", &["webp"], Depaper(Source::Picture)),
         #[cfg(feature = "heic")]
         ("image/heic", &["heic"], Depaper(Source::Picture)),
-        (PLAIN_TEXT, &["txt"], Depaper(Source::Text)),
+        (PLAIN_TEXT, &["txt", "text"], Depaper(Source::Text)),
         ("text/csv", &["csv"], Depaper(Source::Text)),
         ("application/csv", &["csv"], Depaper(Source::Text)),
         ("message/rfc822", &["eml"], Mail),
@@ -282,6 +286,8 @@ mod tests {
     fn an_ending_has_a_type() {
         assert_eq!(type_of_name("a.PDF"), PDF);
         assert_eq!(type_of_name("a.b.csv"), "text/csv");
+        assert_eq!(type_of_name("photo.JFIF"), "image/jpeg");
+        assert_eq!(type_of_name("notes.text"), PLAIN_TEXT);
         assert_eq!(type_of_name("pdf"), UNKNOWN);
         assert_eq!(type_of_name("a."), UNKNOWN);
     }

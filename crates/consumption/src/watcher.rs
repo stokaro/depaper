@@ -21,8 +21,11 @@ use crate::notices::{Notice, Notices, is_silent};
 /// compares it with what the archive knows.
 const COMPARISON: Duration = Duration::from_mins(5);
 
-/// How often it looks if the system cannot tell it about changes.
-const WITHOUT_NOTICES: Duration = Duration::from_secs(30);
+/// How often it looks if the system cannot tell it about changes. Linux keeps the
+/// content of a folder on an SMB share for 30 to 60 seconds, and each look before
+/// the end of this time makes it longer. With this pause, every second look at the
+/// latest sees what is there. With 30 seconds, perhaps none does.
+const WITHOUT_NOTICES: Duration = Duration::from_secs(45);
 
 /// How long it waits after an error of the archive or of the folder.
 const PAUSE: Duration = Duration::from_secs(10);
@@ -35,6 +38,10 @@ const REFUSAL: Duration = Duration::from_secs(1);
 /// after a refusal. The next time is longer, because thousands of imports can
 /// wait after a restart, and a refusal can have a reason that never passes.
 const TURN: Duration = Duration::from_secs(5);
+
+/// How long a file keeps a name of Depaper before the watcher takes it for the
+/// rest of a stopped server. A running one needs some milliseconds.
+const ABANDONED: Duration = Duration::from_secs(30);
 
 /// How many times longer than a look the pause after it is.
 const SHARE_OF_LOOKS: u32 = 10;
@@ -55,6 +62,9 @@ pub struct Settings {
     pub interval: Option<Duration>,
     /// How long nobody may change a file before its import.
     pub delay: Duration,
+    /// The folders of the archive itself. If one of them is in the folder, nothing
+    /// from there is a new document.
+    pub own_folders: Vec<PathBuf>,
 }
 
 /// A file that is complete.
@@ -79,6 +89,16 @@ pub enum Answer {
     Refused(String),
 }
 
+/// What became of a deletion that a stopped server has begun.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Leftover {
+    /// Perhaps the server is at work.
+    Waits,
+    Gone,
+    /// The file has this name below the folder again.
+    Back(PathBuf),
+}
+
 /// Gets the files. An error means that the archive does nothing at the moment.
 /// It has the reason for the log, and the watcher tries it again.
 pub trait Archive: Send + Sync {
@@ -93,6 +113,15 @@ pub trait Archive: Send + Sync {
     /// The names of the files that the archive has taken, and whether the import
     /// of each one has ended.
     fn taken(&self) -> impl Future<Output = Result<Vec<(PathBuf, bool)>, String>> + Send;
+
+    /// Finishes the deletion of a file that has a name of Depaper. `is_abandoned` says
+    /// that it had this name for some time, so that no server is at work any more.
+    /// After an error, the watcher tries it again.
+    fn finish(
+        &self,
+        name: &Path,
+        is_abandoned: bool,
+    ) -> impl Future<Output = Result<Leftover, String>> + Send;
 
     /// These files are gone. The next one with such a name is a new one.
     fn forget(&self, names: &[PathBuf]) -> impl Future<Output = Result<(), String>> + Send;
@@ -116,6 +145,8 @@ pub struct Watcher<A> {
     unclear: HashSet<PathBuf>,
     /// These wait until the archive forgets them.
     gone: Vec<PathBuf>,
+    /// The files with a name of Depaper, and when the watcher saw each one first.
+    half_deleted: HashMap<PathBuf, Instant>,
     notices: Option<Notices>,
     next_look: Instant,
     /// Before then, no news about folders is a reason for a look.
@@ -158,6 +189,7 @@ impl<A: Archive> Watcher<A> {
             told: HashSet::new(),
             unclear: HashSet::new(),
             gone: Vec::new(),
+            half_deleted: HashMap::new(),
             notices: None,
             next_look: now,
             earliest_look: now,
@@ -222,9 +254,13 @@ impl<A: Archive> Watcher<A> {
                     file.state = State::Offered;
                 }
             }
-            match self.next_offer() {
+            let next_look = (!self.half_deleted.is_empty()).then_some(self.next_look);
+            match self.next_offer().into_iter().chain(next_look).min() {
                 Some(next) if next <= end => sleep_until(next).await,
                 _ => break,
+            }
+            if next_look.is_some_and(|next| next <= Instant::now()) {
+                self.look().await?;
             }
         }
         let (taken, left): (Vec<_>, Vec<_>) = self
@@ -254,11 +290,17 @@ impl<A: Archive> Watcher<A> {
         let mut plan = self.notices.as_ref().map(Notices::plan);
         let work = move || {
             let root = &settings.folder;
-            let look = Look::new(root, &settings.choice, &known, |folder| {
-                if let Some(plan) = &mut plan {
-                    plan.watch(root, folder);
-                }
-            });
+            let look = Look::new(
+                root,
+                &settings.choice,
+                &settings.own_folders,
+                &known,
+                |folder| {
+                    if let Some(plan) = &mut plan {
+                        plan.watch(root, folder);
+                    }
+                },
+            );
             (look, known, plan, is_silent(root))
         };
         let (look, known, plan, is_silent) = blocking(work).await;
@@ -282,7 +324,7 @@ impl<A: Archive> Watcher<A> {
         // A look at very many files takes its time.
         self.earliest_look = end + (end - start) * SHARE_OF_LOOKS;
         self.next_look = self.earliest_look.max(end + interval);
-        let look = match look {
+        let mut look = match look {
             Ok(look) => look,
             Err(source) => {
                 let folder = self.settings.folder.clone();
@@ -300,6 +342,8 @@ impl<A: Archive> Watcher<A> {
             tracing::info!("the consumption folder is back");
         }
         self.take_over(&look, start);
+        let half_deleted = std::mem::take(&mut look.half_deleted);
+        self.finish_deletions(half_deleted, start).await;
         if !std::mem::replace(&mut self.has_looked, true) {
             let count = look.files.len();
             if count > 0 {
@@ -333,10 +377,59 @@ impl<A: Archive> Watcher<A> {
         self.unclear.clone_from(&look.unclear);
         let strange: HashSet<_> = look.strange.iter().map(|(name, _)| name).collect();
         self.told.retain(|name| {
-            look.files.contains_key(name) || look.unclear.contains(name) || strange.contains(name)
+            look.files.contains_key(name)
+                || look.unclear.contains(name)
+                || strange.contains(name)
+                || look.half_deleted.contains(name)
         });
         for (name, strange) in &look.strange {
             self.tell(name, strange);
+        }
+    }
+
+    /// Finishes what a stopped server has begun. The files were there at the look
+    /// that began at `now`.
+    async fn finish_deletions(&mut self, found: Vec<PathBuf>, now: Instant) {
+        self.half_deleted.retain(|name, _| found.contains(name));
+        for name in found {
+            let since = *self.half_deleted.entry(name.clone()).or_insert(now);
+            let end = since + ABANDONED;
+            let next = match self.archive.finish(&name, end <= now).await {
+                Ok(Leftover::Waits) => end,
+                Ok(leftover) => {
+                    self.half_deleted.remove(&name);
+                    self.explain_leftover(&name, leftover).await;
+                    continue;
+                }
+                Err(reason) => {
+                    self.tell(&name, &Strange::HalfDeleted(reason));
+                    now + WITHOUT_NOTICES
+                }
+            };
+            self.next_look = self.next_look.min(next.max(self.earliest_look));
+        }
+    }
+
+    async fn explain_leftover(&mut self, name: &Path, leftover: Leftover) {
+        let path = escaped(self.settings.folder.join(name).display());
+        let Leftover::Back(back) = leftover else {
+            return tracing::info!(
+                "deleted {path}, because a server stopped between the import of this file and its \
+                 deletion"
+            );
+        };
+        tracing::info!(
+            "a server stopped before it deleted {path}; it is not certain that the archive has this \
+             file, so it has the name {} again",
+            escaped(back.display())
+        );
+        if !self.is_watched(&back) {
+            return;
+        }
+        let (root, file) = (self.settings.folder.clone(), back.clone());
+        // Otherwise the next look finds it.
+        if let Ok(Now::There(seen)) = blocking(move || look_at(&root, &file)).await {
+            self.see(&back, seen, Instant::now(), true);
         }
     }
 
@@ -611,12 +704,20 @@ impl<A: Archive> Watcher<A> {
             Strange::NoFile => {
                 tracing::warn!("{path} is not a regular file, so it is not imported");
             }
+            Strange::OfArchive => tracing::error!(
+                "{path} belongs to an archive, so Depaper imports nothing from there and from the \
+                 folders below; give the consumption folder a place of its own"
+            ),
             Strange::Unclear(pattern) => tracing::warn!(
                 "{path} is not imported, because the pattern {pattern:?} in \
                  PAPERLESS_CONSUMER_IGNORE_PATTERNS needs too many steps for its name; write the \
                  pattern in a simpler way, or give the file another name"
             ),
             Strange::Unreadable(reason) => tracing::warn!("cannot read {path}: {reason}"),
+            Strange::HalfDeleted(reason) => tracing::error!(
+                "a server stopped before it deleted {path}, and Depaper can neither delete the file \
+                 now nor give it its name back: {reason}; the old name is at the end of this one"
+            ),
             Strange::Refused(reason) => tracing::error!(
                 "{path} waits, because the archive does not take it: {}; Depaper tries it again \
                  now and then, and goes on with the other files",
@@ -669,6 +770,10 @@ mod tests {
             unreachable!()
         }
 
+        async fn finish(&self, _: &Path, _: bool) -> Result<Leftover, String> {
+            unreachable!()
+        }
+
         async fn forget(&self, _: &[PathBuf]) -> Result<(), String> {
             unreachable!()
         }
@@ -683,6 +788,7 @@ mod tests {
             choice: Choice::new(["pdf"], &[], &[], false).unwrap(),
             interval: None,
             delay: Duration::ZERO,
+            own_folders: Vec::new(),
         };
         let mut watcher = Watcher::new(settings, Nobody);
         let (name, share, now) = (Path::new("a.pdf"), 7, Instant::now());

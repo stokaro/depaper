@@ -6,15 +6,16 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, bail};
 use clap::Args;
 use depaper_config::Settings;
-use depaper_consumption::{Answer, Choice, Found, Settings as Rules, Watcher};
+use depaper_consumption::{Answer, Choice, Found, Leftover, Settings as Rules, Watcher};
 use depaper_core::{
-    Actor, Archive, Error, FolderFile, FolderFiles, ImportValues, Known, Offered, counted, escaped,
-    reasons,
+    Actor, Archive, Error, FolderFile, FolderFiles, ImportValues, Known, Leftover as End, Offered,
+    counted, escaped, reasons,
 };
+use depaper_storage::MediaStore;
 use depaper_tasks::Bell;
 
-use crate::checks;
 use crate::commands::{Maintenance, Work};
+use crate::{checks, own_folders};
 
 pub const FOLDER: &str = "PAPERLESS_CONSUMPTION_DIR";
 
@@ -55,22 +56,24 @@ pub fn watcher(settings: &Settings, files: FolderFiles) -> anyhow::Result<Option
         );
         return Ok(None);
     }
-    Ok(Some(new(settings, folder.clone(), files)?))
+    let choice = choice(settings)?;
+    Ok(Some(new(settings, folder.clone(), choice, files)))
 }
 
-fn new(settings: &Settings, folder: PathBuf, files: FolderFiles) -> anyhow::Result<Watcher<Inbox>> {
+fn new(settings: &Settings, folder: PathBuf, choice: Choice, files: FolderFiles) -> Watcher<Inbox> {
     let rules = Rules {
         folder: folder.clone(),
-        choice: choice(settings)?,
+        choice,
         interval: settings.consumption.interval,
         delay: settings.consumption.delay,
+        own_folders: own_folders::paths(settings),
     };
     let inbox = Inbox {
         files,
         folder,
         makes_tags_of_folders: settings.consumption.makes_tags_of_folders,
     };
-    Ok(Watcher::new(rules, inbox))
+    Watcher::new(rules, inbox)
 }
 
 /// Whether every other file would get the same error now. Otherwise only one file
@@ -130,6 +133,11 @@ impl depaper_consumption::Archive for Inbox {
                         "{shown} is in the archive already, and Depaper could not delete it; delete it \
                          yourself, and give Depaper the right to write to its folder"
                     ),
+                    Known::Kept => tracing::warn!(
+                        "{shown} was imported, and the archive had no copy of its own when Depaper \
+                         wanted to delete it, so the file stays and is not imported again; to \
+                         import it, take it out of the folder and put it back while Depaper runs"
+                    ),
                 }
                 Answer::Taken
             }
@@ -139,6 +147,18 @@ impl depaper_consumption::Archive for Inbox {
     async fn taken(&self) -> Result<Vec<(PathBuf, bool)>, String> {
         let taken = self.files.taken(&self.folder).await;
         taken.map_err(|error| reasons(&error))
+    }
+
+    async fn finish(&self, name: &Path, is_abandoned: bool) -> Result<Leftover, String> {
+        let finished = self.files.finish(&self.folder, name, is_abandoned).await;
+        match finished.map_err(|error| reasons(&error))? {
+            Ok(leftover) => Ok(match leftover {
+                End::Waits => Leftover::Waits,
+                End::Gone => Leftover::Gone,
+                End::Back(name) => Leftover::Back(name),
+            }),
+            Err(error) => Err(error.to_string()),
+        }
     }
 
     async fn forget(&self, names: &[PathBuf]) -> Result<(), String> {
@@ -200,8 +220,11 @@ impl Maintenance for Consumer {
         if !folder.is_dir() {
             bail!("{folder:?} is not a folder");
         }
-        let files = FolderFiles::new(Archive::clone(work.archive), Bell::default());
-        let watcher = new(work.settings, folder, files)?;
+        let choice = choice(work.settings)?;
+        own_folders::check(work.settings, &choice, "document_consumer", &folder)?;
+        let media = MediaStore::find(&work.settings.directories.media)?;
+        let files = FolderFiles::new(Archive::clone(work.archive), media, Bell::default());
+        let watcher = new(work.settings, folder, choice, files);
         if self.oneshot {
             let once = async { Ok(watcher.run_once().await?) };
             let left = "the files that were not given to the server stay in the folder";

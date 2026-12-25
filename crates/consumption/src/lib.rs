@@ -7,7 +7,7 @@
 //! clock of the server: the clock of a network share can be wrong.
 //!
 //! This crate reads names, sizes and times. It never opens, changes or deletes a
-//! file. The import does that, see `docs/imports.md`.
+//! file. The archive does that, see `docs/imports.md`.
 
 mod choice;
 mod look;
@@ -19,4 +19,4 @@ mod notices;
 mod watcher;
 
 pub use choice::{Choice, WrongPattern};
-pub use watcher::{Answer, Archive, Away, Found, Settings, Watcher};
+pub use watcher::{Answer, Archive, Away, Found, Leftover, Settings, Watcher};

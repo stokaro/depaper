@@ -9,9 +9,10 @@ use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path};
 
-use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, fstat, openat, statat, unlinkat};
+use rustix::fs::{AtFlags, CWD, Dir, FileType, Mode, OFlags, fstat, openat, statat};
 use rustix::io::Errno;
 
 use crate::Identity;
@@ -29,7 +30,7 @@ pub enum Entry {
 
 /// An open folder of a user.
 #[derive(Debug)]
-pub struct SourceFolder(File);
+pub struct SourceFolder(pub(crate) File);
 
 impl SourceFolder {
     /// Opens a folder below the root, or the root itself with an empty name.
@@ -52,13 +53,12 @@ impl SourceFolder {
         Ok((Self::open(root, folder)?, file))
     }
 
-    /// The number of the device. It is another one when a disk or a share comes
-    /// or goes.
-    pub fn device(&self) -> io::Result<u64> {
-        let stat = fstat(&self.0)?;
-        #[allow(clippy::unnecessary_cast, reason = "the type depends on the system")]
-        #[allow(clippy::cast_sign_loss, reason = "it is only compared")]
-        Ok(stat.st_dev as u64)
+    /// The number of the device and the one of the folder there. The first one is
+    /// another one when a disk or a share comes or goes. A folder has the same two
+    /// numbers behind a bind mount, but not on two network shares.
+    pub fn numbers(&self) -> io::Result<(u64, u64)> {
+        let folder = self.0.metadata()?;
+        Ok((folder.dev(), folder.ino()))
     }
 
     /// Calls `found` for each entry.
@@ -101,6 +101,15 @@ impl SourceFolder {
         }
     }
 
+    /// Whether anything has this name.
+    pub fn has(&self, name: &OsStr) -> io::Result<bool> {
+        match statat(&self.0, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(_) => Ok(true),
+            Err(Errno::NOENT) => Ok(false),
+            Err(errno) => Err(errno.into()),
+        }
+    }
+
     /// Opens a regular file for reading.
     pub fn open_file(&self, file: &OsStr) -> io::Result<File> {
         let file =
@@ -113,10 +122,6 @@ impl SourceFolder {
         }
         Ok(file.into())
     }
-
-    pub fn delete(&self, file: &OsStr) -> io::Result<()> {
-        Ok(unlinkat(&self.0, file, AtFlags::empty())?)
-    }
 }
 
 #[cfg(test)]
@@ -125,6 +130,7 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
+    use crate::Removed;
 
     #[test]
     fn no_link_leads_out_of_the_root() {
@@ -154,8 +160,13 @@ mod tests {
         assert_eq!(folder.identity(name).unwrap(), None);
         let error = folder.open_file(name).unwrap_err();
         assert_eq!(error.to_string(), "it is a link");
-        folder.delete(name).unwrap();
+        let secret = Identity::of(&fs::metadata(at("other/sub/secret.pdf")).unwrap());
+        assert_eq!(
+            folder.remove(name, &secret, &|| true).unwrap(),
+            Removed::Missing
+        );
         assert!(at("other/sub/secret.pdf").exists());
+        assert!(fs::symlink_metadata(at("consume/secret.pdf")).is_ok());
     }
 
     #[test]

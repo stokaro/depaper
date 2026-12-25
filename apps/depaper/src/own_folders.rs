@@ -1,0 +1,223 @@
+//! The folders of Depaper itself. The consumption folder must not lead there,
+//! because Depaper deletes what it has imported.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::bail;
+use depaper_config::Settings;
+use depaper_consumption::Choice;
+use depaper_core::IMPORT_AREA;
+use depaper_storage::{Folder, MEDIA_LOCK};
+
+/// A folder of Depaper.
+struct OwnFolder {
+    setting: &'static str,
+    path: PathBuf,
+    /// Whether everything below it belongs to Depaper too. In the others, a user can
+    /// have a folder of their own.
+    is_closed: bool,
+}
+
+fn all(settings: &Settings) -> Vec<OwnFolder> {
+    let folders = &settings.directories;
+    let own = |setting, path: &Path, is_closed| OwnFolder {
+        setting,
+        path: path.into(),
+        is_closed,
+    };
+    let (data, media) = ("PAPERLESS_DATA_DIR", "PAPERLESS_MEDIA_ROOT");
+    let mut all = vec![
+        own(media, &folders.media, false),
+        own(media, &folders.media.join("documents"), true),
+        own(data, &folders.data, false),
+        own(data, &folders.data.join(IMPORT_AREA), true),
+        own("PAPERLESS_SCRATCH_DIR", &folders.scratch, false),
+    ];
+    all.extend(Folder::ALL.map(|one| own(media, &folders.media.join(one.path()), true)));
+    if let Some(trash) = &folders.trash {
+        let mut names = folders.needed.iter().filter(|(_, path)| path == trash);
+        let name = names.find(|(name, _)| name.contains("TRASH"));
+        let name = name.map_or("PAPERLESS_TRASH_DIR", |(name, _)| *name);
+        all.push(own(name, trash, true));
+    }
+    all
+}
+
+/// For the watcher, which compares the folders themselves. No path shows a mount.
+pub fn paths(settings: &Settings) -> Vec<PathBuf> {
+    all(settings).into_iter().map(|own| own.path).collect()
+}
+
+/// Fails if the watcher could reach a file of the archive. `source` says who has
+/// named `folder`.
+pub fn check(
+    settings: &Settings,
+    choice: &Choice,
+    source: &str,
+    folder: &Path,
+) -> anyhow::Result<()> {
+    let real = resolved(folder);
+    for own in all(settings) {
+        let own_real = resolved(&own.path);
+        let is_inside = real == own_real || own.is_closed && real.starts_with(&own_real);
+        let is_above = own_real
+            .strip_prefix(&real)
+            .is_ok_and(|below| choice.leads_to(below));
+        if !is_inside && !is_above {
+            continue;
+        }
+        let (setting, path) = (own.setting, &own.path);
+        let or = match is_inside {
+            true => "",
+            false => ", or turn PAPERLESS_CONSUMER_RECURSIVE off",
+        };
+        bail!(
+            "{source} names the folder {folder:?}, and from there Depaper would take files of \
+             its own folder {path:?} ({setting}) for new documents and delete them; name a \
+             folder that is only for new documents{or}"
+        );
+    }
+    if let Some(media) = media_folder_around(&real) {
+        bail!(
+            "{source} names the folder {folder:?}, and {media:?} is the media folder of an \
+             archive, because it has the file {MEDIA_LOCK}; Depaper would delete the documents of \
+             this archive after their import; copy them to another folder, and name that one"
+        );
+    }
+    Ok(())
+}
+
+/// The media folder of any archive, if this is a place for its documents.
+fn media_folder_around(folder: &Path) -> Option<&Path> {
+    folder.ancestors().find(|place| {
+        let below = folder.strip_prefix(place).unwrap_or(folder);
+        let is_of_documents = below == Path::new("") || below.starts_with("documents");
+        is_of_documents && place.join(MEDIA_LOCK).exists()
+    })
+}
+
+/// The path without links. The last parts of it can be missing.
+fn resolved(path: &Path) -> PathBuf {
+    for place in path.ancestors() {
+        if let Ok(real) = place.canonicalize() {
+            let missing = path.strip_prefix(place).unwrap_or(Path::new(""));
+            return match missing.as_os_str().is_empty() {
+                true => real,
+                false => real.join(missing),
+            };
+        }
+    }
+    path.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    use depaper_config::{Environment, Files};
+
+    use super::*;
+
+    /// The folders `media`, `data`, `scratch` and `trash` in a new place, and the
+    /// answer for one of the names there.
+    struct Place {
+        root: tempfile::TempDir,
+        settings: Settings,
+    }
+
+    impl Place {
+        fn new() -> Self {
+            let root = tempfile::tempdir().unwrap();
+            let at = |name: &str| root.path().join(name).display().to_string();
+            for name in ["media/documents/originals/2024", "data", "scratch", "trash"] {
+                fs::create_dir_all(at(name)).unwrap();
+            }
+            let variables = [
+                ("PAPERLESS_MEDIA_ROOT", at("media")),
+                ("PAPERLESS_DATA_DIR", at("data")),
+                ("PAPERLESS_SCRATCH_DIR", at("scratch")),
+                ("PAPERLESS_EMPTY_TRASH_DIR", at("trash")),
+            ];
+            let variables = variables.map(|(name, value)| (name.into(), value.into()));
+            let settings = Environment::new(variables).load(Files::None).usable;
+            Self { root, settings }
+        }
+
+        fn check(&self, folder: &str, is_recursive: bool) -> Result<(), String> {
+            let choice = Choice::new(["pdf"], &[], &["private".into()], is_recursive).unwrap();
+            let folder = self.root.path().join(folder);
+            let checked = check(&self.settings, &choice, "TEST_DIR", &folder);
+            checked.map_err(|error| error.to_string())
+        }
+    }
+
+    #[test]
+    fn no_folder_of_the_archive_is_for_new_documents() {
+        let place = Place::new();
+        let at = |name: &str| place.root.path().join(name);
+        symlink("media/documents/originals", at("link")).unwrap();
+        symlink("media", at("old-media")).unwrap();
+        for (folder, setting) in [
+            ("media", "PAPERLESS_MEDIA_ROOT"),
+            ("media/documents", "PAPERLESS_MEDIA_ROOT"),
+            ("media/documents/originals/2024", "PAPERLESS_MEDIA_ROOT"),
+            ("media/documents/new", "PAPERLESS_MEDIA_ROOT"),
+            ("media/logo", "PAPERLESS_MEDIA_ROOT"),
+            ("link", "PAPERLESS_MEDIA_ROOT"),
+            ("link/2024", "PAPERLESS_MEDIA_ROOT"),
+            ("old-media/documents/archive", "PAPERLESS_MEDIA_ROOT"),
+            ("trash/../media", "PAPERLESS_MEDIA_ROOT"),
+            ("data", "PAPERLESS_DATA_DIR"),
+            ("data/depaper-imports", "PAPERLESS_DATA_DIR"),
+            ("scratch", "PAPERLESS_SCRATCH_DIR"),
+            ("trash", "PAPERLESS_EMPTY_TRASH_DIR"),
+            ("trash/2024", "PAPERLESS_EMPTY_TRASH_DIR"),
+        ] {
+            for is_recursive in [false, true] {
+                let error = place.check(folder, is_recursive).unwrap_err();
+                assert!(error.contains(setting), "{folder}: {error}");
+                assert!(error.contains("TEST_DIR"), "{folder}: {error}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_folder_beside_or_above_the_archive_can_be_right() {
+        let place = Place::new();
+        for folder in ["consume", "media/consume", "data/consume", "scratch/new"] {
+            for is_recursive in [false, true] {
+                assert_eq!(place.check(folder, is_recursive), Ok(()), "{folder}");
+            }
+        }
+        // Without the folders below, nothing leads to the archive.
+        assert_eq!(place.check("", false), Ok(()));
+        let error = place.check("", true).unwrap_err();
+        assert!(error.contains("PAPERLESS_CONSUMER_RECURSIVE"), "{error}");
+    }
+
+    #[test]
+    fn an_ignored_folder_leads_nowhere() {
+        let mut place = Place::new();
+        let root = place.root.path().join("private");
+        let folders = &mut place.settings.directories;
+        (folders.media, folders.data) = (root.join("media"), root.join("data"));
+        (folders.scratch, folders.trash) = (root.join("scratch"), None);
+        assert_eq!(place.check("", true), Ok(()));
+        assert!(place.check("private", true).is_err());
+    }
+
+    #[test]
+    fn the_media_folder_of_another_installation_is_known_by_its_file() {
+        let place = Place::new();
+        let other = place.root.path().join("other");
+        fs::create_dir_all(other.join("documents/originals")).unwrap();
+        assert_eq!(place.check("other", false), Ok(()));
+        fs::write(other.join(MEDIA_LOCK), "").unwrap();
+        for folder in ["other", "other/documents", "other/documents/originals"] {
+            let error = place.check(folder, false).unwrap_err();
+            assert!(error.contains(MEDIA_LOCK), "{folder}: {error}");
+        }
+        assert_eq!(place.check("other/consume", true), Ok(()));
+    }
+}

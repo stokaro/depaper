@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS `depaper_folder_files` (
   `id` BIGINT PRIMARY KEY AUTO_INCREMENT,
   `path_key` VARCHAR(64) NOT NULL,
+  `folder` LONGTEXT NOT NULL,
   `path` LONGTEXT NOT NULL,
   `identity` VARCHAR(255) NOT NULL,
   `checksum` VARCHAR(64),

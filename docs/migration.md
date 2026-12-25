@@ -104,6 +104,9 @@ These things are different:
 - Files that are there at the start wait for the stability delay like all others. v3.6.3 imports them at once, also when somebody still writes to them.
 - `PAPERLESS_CONSUMER_IGNORE_DIRS` counts only for folders below the consumption folder. In v3.6.3, a folder above it with such a name hides everything.
 - Depaper follows no links in the folder.
+- Depaper does not start if the consumption folder can lead to its own files, for example if it is above the media folder and `PAPERLESS_CONSUMER_RECURSIVE` is on. v3.6.3 starts with such settings. [imports.md](imports.md#where-the-folder-can-be) has the rules.
+- `document_consumer` refuses the media folder of another installation, because it would empty this archive: it deletes each file after its import. Copy the originals to another folder and name that one.
+- Some files that v3.6.3 takes stay in the folder without a message: those that end in `.srt`, `.bat`, `.c`, `.h`, `.ksh` and `.pl`.
 - A pattern with a mistake in `PAPERLESS_CONSUMER_IGNORE_PATTERNS` stops the start. v3.6.3 starts, and imports nothing from the folder.
 
 The patterns work as in the matching rules of tags and correspondents, with lookahead, lookbehind and backreferences. Most patterns from paperless-ngx mean the same. Python, the language of paperless-ngx, reads these in another way:

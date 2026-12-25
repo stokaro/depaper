@@ -175,8 +175,12 @@ impl Plan {
             Ok(number) => {
                 self.folders.insert(number, name.into());
             }
-            // The look at the folder says what is wrong with it.
-            Err(Errno::NOENT | Errno::NOTDIR | Errno::LOOP | Errno::ACCESS) => {}
+            // The look at the folder says what is wrong with it. The system takes no
+            // path of more than 4,096 bytes, and one such folder must not turn off
+            // the others. The next look at everything finds its files.
+            Err(
+                Errno::NOENT | Errno::NOTDIR | Errno::LOOP | Errno::ACCESS | Errno::NAMETOOLONG,
+            ) => {}
             Err(problem) => self.problem = Some(problem),
         }
     }

@@ -20,6 +20,10 @@ use crate::{Error, Folder, MediaLock, Refusal, StoredFile};
 
 const TEMPORARY: &str = ".depaper-tmp-";
 
+pub(crate) fn temporary_name() -> String {
+    format!("{TEMPORARY}{}", Uuid::new_v4().simple())
+}
+
 /// Whether a file name, without its folder, belongs to an unfinished file of
 /// Depaper. Such a file is not a document.
 pub fn is_temporary_name(name: &str) -> bool {
@@ -266,7 +270,7 @@ impl PreparedFile {
         modified: Option<SystemTime>,
     ) -> Result<Self, Error> {
         let failed = |source| Error::at(place.path(), source);
-        let temporary = format!("{TEMPORARY}{}", Uuid::new_v4().simple());
+        let temporary = temporary_name();
         let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
         // The mask of the process applies, so that the files are as readable
         // for backups as those of the existing installation.

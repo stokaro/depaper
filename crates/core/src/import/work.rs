@@ -1,6 +1,6 @@
 //! The work of one import, from the file to the document.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
@@ -25,10 +25,11 @@ use depaper_texts::Text;
 use tokio::time::timeout;
 
 use super::area::{FOLDER, Incoming, checksum};
+use super::copies::Copies;
 use super::dates;
 use super::duplicate::{self, Match};
 use super::folder::{self, Known};
-use super::notes::{self, Followed, Note, OwnFile, StoredFiles};
+use super::notes::{self, Note, OwnFile, StoredFiles};
 use super::place::Place;
 use super::target::{ImportTarget, sender};
 use super::values::title;
@@ -55,6 +56,18 @@ const TRIES: Tries = Tries {
 /// How long a stopped import tries to delete its files.
 const LONGEST_DISCARD: Duration = Duration::from_secs(2);
 
+/// How long an import that has to stop waits for the folder of a user.
+const LAST_WORDS: Duration = Duration::from_secs(1);
+
+/// Why nobody can say whose file it is.
+#[derive(Debug, thiserror::Error)]
+enum SourceTrouble {
+    #[error(transparent)]
+    Source(#[from] io::Error),
+    #[error(transparent)]
+    Archive(#[from] depaper_storage::Error),
+}
+
 /// How many numbers an import skips because the media folder has files with
 /// them. The database can be older than the media folder.
 const MOST_SKIPPED: usize = 100_000;
@@ -78,9 +91,9 @@ enum End {
 enum Fate {
     /// It stays, and the record says where.
     Stays,
-    /// The archive has a file with the same content. The transaction with the
-    /// failure looks whether this is still true.
-    Goes(Identity, Box<Match>),
+    /// The archive has a file with the same content, which has this checksum. The
+    /// transaction with the failure looks whether this is still true.
+    Goes(Identity, String, Box<Match>),
     /// It is not there.
     IsMissing,
     /// A file in the folder of a user is another one now. The watcher takes that
@@ -493,7 +506,7 @@ impl Imports {
 
     /// Reads the file once, and makes a private copy of one that belongs to a
     /// user. A file that changes at this moment is not ready.
-    async fn open_source(&self, task: &Task, name: &str, stop: &Stop) -> Result<Opened, End> {
+    async fn open_source(&self, task: &Running, name: &str, stop: &Stop) -> Result<Opened, End> {
         let place = task.private_input.as_deref().and_then(Place::read);
         let Some(place) = place else {
             let message = "The record of this import does not say where the file is.";
@@ -501,7 +514,7 @@ impl Imports {
         };
         let path = place.path(&self.0.area);
         let (area, stop) = (self.0.area.clone(), stop.clone());
-        let opened = blocking(move || -> io::Result<Opened> {
+        let opened = self.in_folder(task, move || -> io::Result<Opened> {
             let (mut file, path) = match &place {
                 Place::Area(name) => (area.open_file(name)?, area.path(name)),
                 Place::Folder(file) => {
@@ -537,7 +550,7 @@ impl Imports {
             }
             Ok(opened)
         });
-        match opened.await {
+        match opened.await? {
             Ok(opened) => Ok(opened),
             Err(error) if error.kind() == ErrorKind::Interrupted => Err(End::Stopped),
             Err(error) => {
@@ -585,10 +598,12 @@ impl Imports {
             let mut connection = database.connection().await?;
             duplicate::find(&mut connection, &file.checksum).await
         });
+        let found = found.await?;
+        self.refuse_own_file(task, name, file, &found).await?;
         let checksum = file.checksum.clone();
         let has_content =
             move |found: &Match, media: &MediaStore| found.has_content(media, &checksum);
-        let (found, lost) = self.first_with(found.await?, has_content).await;
+        let (found, lost) = self.first_with(found, has_content).await;
         let Some(found) = found else {
             return Ok(lost);
         };
@@ -601,6 +616,64 @@ impl Imports {
             "the archive has this file already, and gets it once more"
         );
         Ok(lost)
+    }
+
+    /// The settings can lead the consumption folder to the files of the archive. Then
+    /// this file is the one that a document has, and no copy of it.
+    async fn refuse_own_file(
+        &self,
+        task: &Running,
+        name: &str,
+        file: &Opened,
+        found: &[Match],
+    ) -> Result<(), End> {
+        let Place::Folder(source) = &file.place else {
+            return Ok(());
+        };
+        if found.is_empty() {
+            return Ok(());
+        }
+        let (source, copies) = (source.clone(), Copies::new(&self.0.media, found));
+        let path = escaped(source.path().display());
+        let look = move || match SourceFolder::of_file(&source.folder, &source.name) {
+            Ok((folder, _)) => Ok(copies.only_present().are_in(&folder)?),
+            Err(error) => Err(error.into()),
+        };
+        let is_ours: Result<bool, SourceTrouble> = self.in_folder(task, look).await?;
+        let message = match is_ours {
+            Ok(false) => return Ok(()),
+            Ok(true) => {
+                tracing::error!(
+                    "{path} is a file of the archive itself, so Depaper does not import it; the \
+                     consumption folder leads into the media folder, so give it another place"
+                );
+                "This is a file of the archive itself, and Depaper leaves it alone. The \
+                 consumption folder leads into the media folder."
+            }
+            Err(error) => {
+                tracing::error!("cannot tell whether {path} is a file of the archive: {error}");
+                "Depaper cannot tell whether this is a file of the archive itself. The log of the \
+                 server has the reason."
+            }
+        };
+        Err(broken(name, message))
+    }
+
+    /// Does something in the folder of a user. A share can hang for hours, and then the
+    /// import ends without an answer when it has to stop.
+    async fn in_folder<T: Send + 'static>(
+        &self,
+        task: &Running,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, End> {
+        let too_late = async {
+            task.stopped().await;
+            sleep(LAST_WORDS).await;
+        };
+        tokio::select! {
+            result = blocking(work) => Ok(result),
+            () = too_late => Err(End::Stopped),
+        }
     }
 
     /// The first match whose file is in order, and the versions before it.
@@ -1126,6 +1199,7 @@ impl Imports {
         match committed? {
             Ok(()) => {
                 traces.files.clear();
+                self.0.hand_over(&file.place, &file.checksum);
                 Ok(true)
             }
             Err(Refused::NumberOfVersion) => Ok(false),
@@ -1198,11 +1272,20 @@ impl Imports {
                 new.id
             }
         };
-        let note = Note {
-            delete_source: true,
-            ..Note::new(file.place.clone(), file.identity.clone())
-        };
-        note.write(&mut transaction, task.id).await?;
+        match &file.place {
+            Place::Area(_) => {
+                let note = Note {
+                    delete_source: true,
+                    ..Note::new(file.place.clone(), file.identity.clone())
+                };
+                note.write(&mut transaction, task.id).await?;
+            }
+            // The stored files belong to the document now.
+            Place::Folder(_) => {
+                notes::delete(&mut transaction, task.id).await?;
+                folder::note_import(&mut transaction, &file.place).await?;
+            }
+        }
         task.succeed(&mut transaction, outcome).await?;
         progress::end(&mut transaction, task, ImportStep::Finished, Some(id)).await?;
         is_unclear.store(true, Ordering::Relaxed);
@@ -1223,24 +1306,36 @@ impl Imports {
         let place = task.private_input.as_deref().and_then(Place::read);
         let stays = matches!(fate, Fate::Stays);
         let source = match fate {
-            Fate::Goes(identity, found) => place.clone().map(|place| (place, identity, found)),
+            Fate::Goes(identity, checksum, found) => place
+                .clone()
+                .map(|place| (place, identity, checksum, found)),
             Fate::Stays | Fate::IsMissing | Fate::HasChanged => None,
         };
         let database = self.0.archive.database();
         let name = file_name(task);
         let end = self.persist(task, &name, || async {
             let mut transaction = database.begin().await?;
-            if let Some((place, identity, found)) = source.clone() {
+            if let Some((place, identity, _, found)) = source.clone() {
                 if !found.is_still_there(&mut transaction).await? {
                     return Ok(End::IsNew);
                 }
                 // An attempt that has stored files has a note already.
                 let note = notes::of_task(&mut transaction, task.id).await?;
-                let note = Note {
-                    delete_source: true,
-                    ..note.unwrap_or_else(|| Note::new(place, identity))
+                let note = match place {
+                    Place::Area(_) => Some(note.unwrap_or_else(|| Note::new(place, identity))),
+                    Place::Folder(_) => {
+                        folder::note_import(&mut transaction, &place).await?;
+                        note
+                    }
                 };
-                note.write(&mut transaction, task.id).await?;
+                if let Some(note) = note {
+                    let delete_source = true;
+                    let note = Note {
+                        delete_source,
+                        ..note
+                    };
+                    note.write(&mut transaction, task.id).await?;
+                }
             } else if stays {
                 folder::end(&mut transaction, place.as_ref(), Known::Failed).await?;
             } else {
@@ -1254,6 +1349,9 @@ impl Imports {
             progress::end(&mut transaction, task, step, None).await?;
             transaction.commit().await?;
             self.0.archive.ring();
+            if let Some((place, _, checksum, _)) = &source {
+                self.0.hand_over(place, checksum);
+            }
             Ok(End::Failed(failure.clone(), Fate::Stays, step))
         });
         Err(end.await?)
@@ -1287,11 +1385,21 @@ impl Imports {
 
     async fn try_to_tidy_up(&self, stop: &Stop) -> Result<(), Error> {
         let database = self.0.archive.database();
-        if notes::of_ended(&mut database.connection().await?)
-            .await?
-            .is_empty()
-        {
+        let ended = notes::of_ended(&mut database.connection().await?).await?;
+        if ended.is_empty() {
             return Ok(());
+        }
+        let mut sources = HashMap::new();
+        for (task, note) in &ended {
+            if let Some(file) = note.asks_folder() {
+                sources.extend(
+                    self.0
+                        .looks
+                        .find(file)
+                        .await
+                        .map(|is_there| (*task, is_there)),
+                );
+            }
         }
         let Ok(lock) = self.lock_media("", stop).await else {
             return Ok(());
@@ -1315,22 +1423,15 @@ impl Imports {
                 Err(error) => return Err(error),
             };
             let (imports, lock) = (self.clone(), Arc::clone(&lock));
-            let source = note.delete_source.then(|| note.source.clone());
+            let has_source = sources.get(&task).copied();
             let followed = blocking(move || {
                 let Inner { media, area, .. } = &*imports.0;
-                note.follow(media, &lock, area, &known)
+                note.follow(media, &lock, area, &known, has_source)
             });
-            let Followed::Done { frees_name } = followed.await else {
+            if !followed.await {
                 continue;
-            };
-            let mut transaction = database.begin().await?;
-            notes::delete(&mut transaction, task).await?;
-            // Until now, the import of this file had no end.
-            match frees_name {
-                true => folder::forget(&mut transaction, source.as_ref()).await?,
-                false => folder::end(&mut transaction, source.as_ref(), Known::Stored).await?,
             }
-            transaction.commit().await?;
+            notes::delete(&mut database.writer().await?, task).await?;
         }
         Ok(())
     }
@@ -1667,7 +1768,8 @@ fn refused(name: &str, file: &Opened, found: &Match, step: ImportStep) -> End {
     let failure = failure("ConsumerError", name, "The archive has this file already.")
         .with("duplicate_of", found.id)
         .with("duplicate_in_trash", found.is_in_trash);
-    let fate = Fate::Goes(file.identity.clone(), Box::new(found.clone()));
+    let found = Box::new(found.clone());
+    let fate = Fate::Goes(file.identity.clone(), file.checksum.clone(), found);
     End::Failed(failure, fate, step)
 }
 

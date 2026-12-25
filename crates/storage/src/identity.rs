@@ -5,7 +5,7 @@ use rustix::fs::Stat;
 
 /// Tells whether a file is still the one that Depaper saw before. Another
 /// program or a user can put another one with the same name there at any time.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Identity(String);
 
 impl Identity {

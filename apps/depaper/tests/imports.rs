@@ -22,7 +22,7 @@ use depaper_core::{
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
 use depaper_database::{PathColumn, System};
 use depaper_storage::{Folder, MediaStore};
-use importer::{Importer, upload};
+use importer::{Importer, is_gone, upload};
 use serde_json::{Value, json};
 
 const UPLOADER: [&str; 5] = [
@@ -225,7 +225,7 @@ on_every_system! {
         importer.settings.time_zone = depaper_config::TimeZone::fixed(jiff::tz::offset(10));
         let working = importer.start().await;
         let path = importer.file("2020 Letter.of.May.md", b"text");
-        let companion = importer.file("._2020 Letter.of.May.md", b"");
+        let companion = importer.file("._2020 Letter.of.May.md", b"\0\x05\x16\x07more");
         // 2020-05-31 20:00 in UTC is the next day in the zone of the server.
         let changed = std::time::UNIX_EPOCH + Duration::from_secs(1_590_955_200);
         fs::File::options().write(true).open(&path).unwrap().set_modified(changed).unwrap();
@@ -239,7 +239,7 @@ on_every_system! {
         assert_eq!(document.created, day(2020, Month::June, 1));
         assert_eq!(importer.test.owners("depaper_documents").await, [None]);
         assert!(importer.is_tidy().await);
-        assert!(!path.exists() && !companion.exists());
+        assert!(is_gone(&path).await && is_gone(&companion).await);
         assert_eq!(importer.files("data"), [""; 0]);
         // The number of the next document is a new one.
         let path = importer.file("b.txt", b"another text");
@@ -366,7 +366,7 @@ on_every_system! {
         let message = third.result["error_message"].as_str().unwrap();
         assert!(message.starts_with("c.txt: "), "{message}");
         assert!(importer.is_tidy().await);
-        assert!(!path.exists(), "the setting says that a duplicate is deleted");
+        assert!(is_gone(&path).await, "the setting says that a duplicate is deleted");
         let fourth = working.upload(&actor, "d.txt", b"text", owned()).await.unwrap();
         let fourth = importer.end_of(&fourth).await;
         assert_eq!(fourth.result["duplicate_of"], second);
@@ -383,7 +383,7 @@ on_every_system! {
         let fifth = importer.end_of(&working.consume(&path).await).await;
         assert_eq!(fifth.result["duplicate_of"], second);
         assert_eq!(fifth.result["duplicate_in_trash"], true);
-        assert!(!path.exists());
+        assert!(is_gone(&path).await);
         working.stop().await;
     }
 
@@ -431,7 +431,7 @@ on_every_system! {
             let path = importer.file(name, content.as_bytes());
             let end = importer.end_of(&working.consume(&path).await).await;
             assert!(importer.is_tidy().await);
-            assert!(!path.exists());
+            assert!(is_gone(&path).await);
             end.result["document_id"].as_i64()
         };
         // Without any original, the media folder would count as missing.
@@ -604,7 +604,7 @@ on_every_system! {
         assert_eq!(record.status, "success", "{record:?}");
         assert!(importer.is_tidy().await);
         assert_eq!(importer.files("media").len(), 2);
-        assert!(!path.exists());
+        assert!(is_gone(&path).await);
         working.stop().await;
         // The next start does not touch the file either.
         let working = importer.start().await;

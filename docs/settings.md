@@ -337,10 +337,10 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 
 | Setting | Meaning |
 | --- | --- |
-| `PAPERLESS_CONSUMPTION_DIR` | The folder. In the container it is `/usr/src/paperless/consume`. |
+| `PAPERLESS_CONSUMPTION_DIR` | The folder. In the container it is `/usr/src/paperless/consume`. It must not [lead to files of the archive](imports.md#where-the-folder-can-be). |
 | `PAPERLESS_CONSUMER_DISABLE` | `true` leaves all files in the folder alone. The folder does not need to exist then. |
 | `PAPERLESS_CONSUMER_STABILITY_DELAY` | Seconds without a change until a file counts as complete, 5 by default. `0.5` is possible. |
-| `PAPERLESS_CONSUMER_POLLING_INTERVAL` | Seconds between two looks at the whole folder. By default, and with 0, the system tells Depaper about changes. Use it for a share where the usual 30 seconds are too long or too short. |
+| `PAPERLESS_CONSUMER_POLLING_INTERVAL` | Seconds between two looks at the whole folder. By default, and with 0, the system tells Depaper about changes. Use it for a share where the usual 45 seconds are too long or too short. An SMB share with less than 45 seconds needs [a mount option](imports.md#how-depaper-finds-the-files). |
 | `PAPERLESS_CONSUMER_RECURSIVE` | `true` takes files from all folders below it too. |
 | `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` | `true` gives each document the names of its folders as tags. It needs the setting before. |
 | `PAPERLESS_CONSUMER_IGNORE_PATTERNS` | A JSON array of [regular expressions](migration.md#the-consumption-folder), for example `["^draft-", "\\.part\\.pdf$"]`. Depaper leaves a file alone if one of them fits a part of its name. Folders are not in the name. |

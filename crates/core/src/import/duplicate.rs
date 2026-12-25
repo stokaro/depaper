@@ -96,7 +96,7 @@ impl Match {
     }
 
     /// Where the file with the content should be.
-    fn place(&self) -> Option<(Folder, String)> {
+    pub fn place(&self) -> Option<(Folder, String)> {
         if !self.is_original {
             return Some((Folder::ArchiveFiles, self.archive_path.clone()?));
         }

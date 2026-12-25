@@ -22,7 +22,7 @@ pub(crate) fn rename_new(from_folder: &File, from: &str, to_folder: &File, to: &
     check_and_rename(from_folder, from, to_folder, to)
 }
 
-fn is_unsupported(errno: Errno) -> bool {
+pub(crate) fn is_unsupported(errno: Errno) -> bool {
     [Errno::INVAL, Errno::NOSYS, Errno::NOTSUP, Errno::OPNOTSUPP].contains(&errno)
 }
 
