@@ -62,21 +62,24 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      # ci.yml says why the cache has no folder `git`, and why a new one begins empty.
+      - run: tools/install-engine-packages.sh
+      # Without zstd, the cache is packed with gzip and has almost twice the size.
+      - run: apt-get install --yes --quiet --no-install-recommends cmake zstd
+      # ci.yml says why the cache has no folder `git` and not all of `registry`, and
+      # why a new one begins empty.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cache
         with:
           # The script for Tesseract builds only if the versions in it changed.
           path: &cached |
             /opt/tesseract
-            /usr/local/cargo/registry
+            /usr/local/cargo/registry/cache
+            /usr/local/cargo/registry/index
             target/debug
           key: engines-${{ runner.arch }}-${{ hashFiles('.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', 'tools/install-tesseract.sh') }}
           restore-keys: engines-${{ runner.arch }}-
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: rm -rf /usr/local/cargo/registry target/debug
-      - run: tools/install-engine-packages.sh
-      - run: apt-get install --yes --quiet --no-install-recommends cmake
       - run: tools/install-tesseract.sh /opt/tesseract
       - run: echo /opt/tesseract >> "$GITHUB_PATH"
       - run: cargo xtask ${{ matrix.command }}
@@ -84,6 +87,8 @@ jobs:
         run: cargo clean --workspace
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        env:
+          ZSTD_CLEVEL: "9"
         with:
           path: *cached
           key: ${{ steps.cache.outputs.cache-primary-key }}

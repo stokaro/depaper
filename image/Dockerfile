@@ -205,6 +205,31 @@ RUN set -eu; \
         echo "grep 0.2.0 https://github.com/uutils/grep"; \
     } >/versions
 
+# Two programs in Go. The release of Ptah has its own license, but not those of its
+# 180 modules.
+FROM ${GO} AS go-tools
+WORKDIR /build
+COPY tools/go-licenses.sh tools/install-ptah.sh ./
+RUN set -eu; \
+    licenses=/out/usr/share/licenses/depaper/ptah; \
+    mkdir -p /out/usr/local/lib/depaper $licenses; \
+    ./install-ptah.sh ptah; \
+    ./go-licenses.sh ptah/ptah $licenses/modules.txt; \
+    mv ptah/ptah /out/usr/local/lib/depaper/; \
+    mv ptah/ptah.LICENSE $licenses/LICENSE; \
+    echo "ptah $(sed -n 's/^version=//p' install-ptah.sh)" \
+        "https://github.com/stokaro/ptah" >/versions
+ADD --checksum=sha256:207a2045e890d3ca3326027c5f585733085960b401a49dbc00e3bb628c054cf8 \
+    https://github.com/tianon/gosu/archive/refs/tags/1.20.tar.gz gosu.tar.gz
+RUN set -eu; \
+    licenses=/out/usr/share/licenses/depaper/gosu; \
+    mkdir -p source /out/usr/bin $licenses; \
+    tar --extract --file gosu.tar.gz --directory source --strip-components 1; \
+    (cd source && CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o /out/usr/bin/gosu .); \
+    ./go-licenses.sh /out/usr/bin/gosu $licenses/modules.txt; \
+    mv source/LICENSE $licenses/; \
+    echo "gosu 1.20 https://github.com/tianon/gosu" >>/versions
+
 # The result of the stages above. They change rarely and need the most time, so CI
 # keeps this stage between its runs.
 FROM scratch AS tools
@@ -218,6 +243,8 @@ COPY --from=rust-tools /out /image
 COPY --from=rust-tools /versions /build/versions/rust-tools
 # The sources of the tools in Rust, with their licenses.
 COPY --from=rust-tools /usr/local/cargo/registry /usr/local/cargo/registry
+COPY --from=go-tools /out /image
+COPY --from=go-tools /versions /build/versions/go-tools
 
 FROM ${NODE} AS web
 WORKDIR /build/web
@@ -256,7 +283,7 @@ RUN set -eu; \
 
 FROM ${RUST} AS compiler
 WORKDIR /build
-RUN apk add --no-cache curl g++ make
+RUN apk add --no-cache curl g++ git make
 # PDFium is a library of its own, and only a program that is not static can load
 # it. The library of the compiler for errors goes into the program all the same:
 # the linker finds these lines in place of the shared file.
@@ -264,21 +291,31 @@ RUN mkdir /link && echo 'INPUT(-lgcc_eh -lgcc)' >/link/libgcc_s.so
 ENV RUSTFLAGS="-C target-feature=-crt-static -L native=/link"
 COPY rust-toolchain.toml ./
 RUN rustup toolchain install
+COPY image/dependencies.sh /
+
+# CI puts the last result of the stage `dependencies` in the place of this one. Then
+# Cargo compiles only what has changed since. docs/image.md says why a release is
+# always built without it. The file has no use of its own: Docker takes the copies of
+# an empty stage and of a full one as the same step, so a build without an older state
+# would get the result of the one before it.
+FROM scratch AS older
+COPY rust-toolchain.toml /older
 
 FROM compiler AS compiled
+COPY --from=older / /
 COPY --from=manifests /build ./
-RUN cargo build --release --locked --package depaper && cargo clean --release --workspace
+RUN /dependencies.sh build
 
 # The dependencies need more time than the server itself, so CI keeps this stage too.
 FROM scratch AS dependencies
 COPY --from=compiled /build/target /build/target
-# Without the folder `git`: the repository of ArcForge has 900 MB of pictures.
+COPY --from=compiled /usr/local/cargo/git /usr/local/cargo/git
 COPY --from=compiled /usr/local/cargo/registry /usr/local/cargo/registry
 
 FROM compiler AS program
 COPY --from=dependencies / /
-COPY tools/install-pdfium.sh tools/install-ptah.sh tools/
-RUN tools/install-ptah.sh /out/ptah && tools/install-pdfium.sh /out/pdfium
+COPY tools/install-pdfium.sh tools/
+RUN tools/install-pdfium.sh /out/pdfium
 COPY Cargo.toml Cargo.lock LICENSE ./
 COPY .cargo .cargo
 COPY comparison comparison
@@ -287,13 +324,11 @@ COPY apps apps
 COPY crates crates
 # The pages of the server have the colors of the interface.
 COPY web/src/styles/tokens.css web/src/styles/
-RUN cargo build --release --locked --package depaper
+RUN /dependencies.sh times && cargo build --release --locked --package depaper
 RUN cargo run --locked --package xtask -- licenses /out/licenses/rust.txt
 RUN set -eu; \
     mkdir /out/program; \
-    mv target/release/depaper /out/ptah/ptah /out/pdfium/libpdfium.so /out/program/; \
-    mkdir /out/licenses/ptah; \
-    mv /out/ptah/ptah.LICENSE /out/licenses/ptah/LICENSE; \
+    mv target/release/depaper /out/pdfium/libpdfium.so /out/program/; \
     mv /out/pdfium/pdfium.LICENSES /out/licenses/pdfium; \
     cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" \
         /out/licenses/rust-library.html; \
@@ -304,26 +339,9 @@ RUN set -eu; \
     { \
         echo "depaper $(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)" \
             "https://github.com/stokaro/depaper"; \
-        echo "ptah $(sed -n 's/^version=//p' tools/install-ptah.sh)" \
-            "https://github.com/stokaro/ptah"; \
         echo "pdfium $(sed -n 's/^version=//p' tools/install-pdfium.sh)" \
             "https://github.com/bblanchon/pdfium-binaries"; \
     } >/versions
-
-FROM ${GO} AS go-tools
-WORKDIR /build
-COPY tools/go-licenses.sh ./
-# The release of Ptah has its own license, but not those of its 180 modules.
-COPY --from=program /out/program/ptah ./
-RUN ./go-licenses.sh ptah ptah.txt
-ADD --checksum=sha256:207a2045e890d3ca3326027c5f585733085960b401a49dbc00e3bb628c054cf8 \
-    https://github.com/tianon/gosu/archive/refs/tags/1.20.tar.gz gosu.tar.gz
-RUN set -eu; \
-    mkdir source; \
-    tar --extract --file gosu.tar.gz --directory source --strip-components 1; \
-    (cd source && CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o ../gosu .); \
-    ./go-licenses.sh gosu gosu.txt; \
-    echo "gosu 1.20 https://github.com/tianon/gosu" >/versions
 
 # Files that are the same on each platform.
 FROM ${DEBIAN} AS data
@@ -393,11 +411,6 @@ COPY --from=program /out/program /image/usr/local/lib/depaper
 COPY --from=program /out/licenses /image/usr/share/licenses/depaper
 COPY --from=program /versions versions/program
 COPY --from=web /build/web/dist /image/usr/local/lib/depaper/web
-COPY --from=go-tools /build/gosu /image/usr/bin/
-COPY --from=go-tools /build/ptah.txt /image/usr/share/licenses/depaper/ptah/modules.txt
-COPY --from=go-tools /build/gosu.txt /image/usr/share/licenses/depaper/gosu/modules.txt
-COPY --from=go-tools /build/source/LICENSE /image/usr/share/licenses/depaper/gosu/
-COPY --from=go-tools /versions versions/go-tools
 COPY image/licenses /image/usr/share/licenses/depaper
 COPY image/apt-get.sh /image/usr/bin/apt-get
 COPY image/assemble.sh image/license-texts.txt image/parts.txt ./

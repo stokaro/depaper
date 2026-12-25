@@ -20,7 +20,7 @@ docker run --detach --name depaper --publish 8000:8000 \
 
 Keep the secret key: sessions and API tokens for other programs depend on it. The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind.
 
-On amd64, a download has 166 MB, and the image on Debian needs about 40 MB more. `docker images` shows 613 MB, because Docker with its new storage counts the packed and the unpacked layers together. About 160 MB of the unpacked files are Depaper itself, half of it for [office files](imports.md#office-files), and about 150 MB are Ptah. [#301](https://github.com/stokaro/depaper/issues/301) is about a smaller program.
+On amd64, a download has 166 MB, and the image on Debian needs about 40 MB more. `docker images` shows 613 MB, because Docker with its new storage counts the packed and the unpacked layers together. About 160 MB of the unpacked files are Depaper itself, half of it for [office files](imports.md#office-files), and about 150 MB are Ptah. [#339](https://github.com/stokaro/depaper/issues/339) is about a smaller program.
 
 ## What stays the same
 
@@ -56,7 +56,7 @@ services:
 
 The names in `PAPERLESS_OCR_LANGUAGES` are separated by spaces and have hyphens, as in the packages of Debian. `PAPERLESS_OCR_LANGUAGE` has the names of Tesseract, for example `chi_tra`. [`languages.txt`](../apps/depaper/src/languages.txt) lists both. The log names what is not in this list, and the start goes on.
 
-The data comes from [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0), as in the image, and Depaper compares each file with a fixed checksum, also at each start. It stays in the folder `tessdata` of the data folder. So this works without root, the next container does not need the network, and a language stays there when you take it out of the setting. If a file cannot be downloaded, the start ends with a message. `curl` does the download, so `https_proxy` works.
+The data comes from [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0), as in the image, and Depaper compares each file with a fixed checksum, also at each start. It stays in the folder `tessdata` of the data folder. So this works without root, the next container does not need the network, and a language stays there when you take it out of the setting. If a download fails, the start tries it again for two minutes, with a line in the log each time, and then ends with a message. `curl` does the download, so `https_proxy` works.
 
 Some proxies of companies open the encrypted connections and need a certificate authority of their own. Give the container a file with its certificate. It takes the place of the usual list for this download, and the user of the server must be able to read it:
 
@@ -345,3 +345,28 @@ Tesseract 5.5.6 in this image reads some scans differently than 5.5.0, the versi
 ## Tests
 
 `image/test/run.sh` tests a built image, also on another Docker host. It uploads the invented documents of [`crates/test-documents`](../crates/test-documents/README.md), which this command writes: `cargo run -p depaper-test-documents -- target/test-documents`. CI builds and tests the image on amd64 and arm64 for each pull request. It publishes nothing.
+
+### The caches of CI
+
+A build of the image without a cache compiles about 1,000 packages of other projects, which takes half an hour or more. So `main` keeps three things for the next runs:
+
+| What | When it is made again |
+| --- | --- |
+| The tools of the image, from Tesseract to Ptah and its license texts | after a change of their versions or of `image/Dockerfile`, and each week |
+| The compiled packages of other projects, the stage `dependencies` | after a change of `Cargo.lock`, a `Cargo.toml`, `image/Dockerfile` or a package of others that Depaper has changed. The build then goes on from the last state, and Cargo compiles only what is different. After a change of the image with the compilers or of their stage in `image/Dockerfile`, it begins without an older state, and each week `main` does so too. |
+| The test documents | after a change in `crates/test-documents` |
+
+[`image/dependencies.sh`](../image/dependencies.sh) compiles the packages and removes what the build does not use, so nothing of an older version stays. It also protects the packages in `[patch]`, whose files are in this repository. Cargo sees a change only by the time of a file. The script gives an old time only to a file with exactly the content that was compiled, so a changed one is always compiled again.
+
+Cargo does not see a new compiler for C, which some packages need, for example SQLite. That is why the name of a state has the image with the compilers in it. The packages that `apk add` installs beside it can change without a new line in `image/Dockerfile`. Then only the new state of the next week has them.
+
+To build on top of an older state yourself, keep the stage as a folder and put it in the place of the stage `older`:
+
+```sh
+docker buildx build --file image/Dockerfile --target dependencies \
+    --output type=oci,dest=target/older,tar=false .
+docker buildx build --file image/Dockerfile \
+    --build-context older=oci-layout://$PWD/target/older --tag depaper .
+```
+
+**A release is always built without these caches, and with `--no-cache`.** They come from another run, and nobody can see from the finished image what was in them. A build without a cache is the only one where each part comes from the sources that this repository names. The two ways should give the same program, and this is only for tests.

@@ -37,16 +37,19 @@ jobs:
           persist-credentials: false
       # rustup reads the version and the components from rust-toolchain.toml.
       - run: rustup toolchain install
-      # GitHub keeps 10 GB of caches for all branches. So all jobs that compile
-      # tests or the server use one cache, and only `check (q-z)` on main writes it.
-      # It has no folder `git`: the repository of ArcForge has 900 MB of pictures,
-      # and Cargo keeps them twice. A new clone compiles nothing again.
+      # GitHub keeps 10 GB of caches for all branches, which is enough for two
+      # complete sets. So all jobs that compile tests or the server use one cache,
+      # and only `check (q-z)` on main writes it. It has no folder `git`: the
+      # repository of ArcForge has 900 MB of pictures, and Cargo keeps them twice.
+      # `registry/src` is not there either, because Cargo unpacks `registry/cache`
+      # again. Neither of the two compiles anything again.
       - &cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cache
         with:
           path: &cached |
-            ~/.cargo/registry
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
             target/debug
           key: tests-${{ hashFiles('.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml') }}
           restore-keys: tests-
@@ -65,6 +68,8 @@ jobs:
           cargo clean --workspace
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        env:
+          ZSTD_CLEVEL: "9"
         with:
           path: *cached
           key: ${{ steps.cache.outputs.cache-primary-key }}
@@ -152,30 +157,46 @@ jobs:
           persist-credentials: false
       # The tools in the image change rarely, and their build takes 15 minutes.
       # Each week builds them again, because the base images change too.
-      - run: echo "week=$(date +%G-%V)" >>"$GITHUB_OUTPUT"
-        id: date
+      - run: |
+          echo "week=$(date +%G-%V)" >>"$GITHUB_OUTPUT"
+          # Cargo sees a new compiler for Rust, but not a new one for C.
+          compiler=$({
+            sed -n '/^ARG RUST=/p; /AS compiler$/,/^$/p' image/Dockerfile
+            cat rust-toolchain.toml
+          } | sha256sum | cut -c 1-16)
+          echo "state=image-dependencies-${{ matrix.platform }}-$compiler" >>"$GITHUB_OUTPUT"
+        id: names
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: tools
         with:
           path: target/image-tools
-          key: image-tools-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/shells/**', 'tools/install-tesseract.sh') }}
+          key: image-tools-${{ matrix.platform }}-${{ steps.names.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/shells/**', 'tools/go-licenses.sh', 'tools/install-ptah.sh', 'tools/install-tesseract.sh') }}
       # The dependencies of the server are large, so only main writes them. After a
-      # change of a file in the key, Docker still takes what fits.
+      # change of a file in the key, the build goes on from an older state of the same
+      # compilers. In each week, main begins once without any. This takes the new
+      # base images and packages of Alpine, and it shows what does not build any more.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: dependencies
         with:
           path: target/image-dependencies
-          key: image-dependencies-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', 'crates/last-font/src/**', 'crates/sheet-pdf/src/**') }}
-          restore-keys: image-dependencies-${{ matrix.platform }}-
+          key: ${{ steps.names.outputs.state }}-${{ steps.names.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/dependencies.sh', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'crates/last-font/src/**', 'crates/sheet-pdf/src/**', 'crates/processing/fonts/**') }}
+          restore-keys: |
+            ${{ steps.names.outputs.state }}-${{ steps.names.outputs.week }}-
+            ${{ github.ref != 'refs/heads/main' && format('{0}-', steps.names.outputs.state) || '' }}
       # The builder of Docker itself cannot read or write such a folder.
       - run: docker buildx create --name image
+      # A state that fits is the stage `dependencies` itself. An older one is where
+      # the build of this stage begins.
+      - if: hashFiles('target/image-dependencies/index.json') != ''
+        run: echo "OLDER=--build-context $STAGE=oci-layout://$PWD/target/image-dependencies" >>"$GITHUB_ENV"
+        env:
+          STAGE: ${{ steps.dependencies.outputs.cache-hit == 'true' && 'dependencies' || 'older' }}
       # GitHub sometimes answers a download with 503 for a minute. The builder has
       # the finished steps, so the second try goes on where the first one ended.
       - run: |
           build() {
             docker buildx build --builder image --file image/Dockerfile \
-              --cache-from type=local,src=target/image-tools \
-              --cache-from type=local,src=target/image-dependencies \
+              --cache-from type=local,src=target/image-tools $OLDER \
               --load --tag depaper:test . 2>&1 | tee "$RUNNER_TEMP/build.log"
           }
           build || {
@@ -190,16 +211,30 @@ jobs:
           --cache-to type=local,dest=target/image-tools --output type=cacheonly .
       - if: github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true'
         run: |
+          docker buildx build --builder image --file image/Dockerfile --target dependencies $OLDER \
+            --output type=oci,dest=target/new-dependencies,tar=false,compression=uncompressed .
           rm -rf target/image-dependencies
-          docker buildx build --builder image --file image/Dockerfile --target dependencies \
-            --cache-to type=local,dest=target/image-dependencies --output type=cacheonly .
+          mv target/new-dependencies target/image-dependencies
+      # Docker packs each layer alone. The cache packs all of them together and finds
+      # what is there several times, which makes it 40% smaller.
       - if: github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        env:
+          ZSTD_CLEVEL: "9"
         with:
           path: target/image-dependencies
           key: ${{ steps.dependencies.outputs.cache-primary-key }}
-      - run: rustup toolchain install
-      - run: cargo run --locked -p depaper-test-documents -- target/test-documents
+      # Their program has to be compiled first. The files are the same for both
+      # platforms, and only this folder changes them.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: documents
+        with:
+          path: target/test-documents
+          key: test-documents-${{ hashFiles('crates/test-documents/**') }}
+      - if: steps.documents.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install
+          cargo run --locked -p depaper-test-documents -- target/test-documents
       - run: image/test/run.sh depaper:test
 
   dependencies:

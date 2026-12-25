@@ -8,7 +8,8 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail, ensure};
 use depaper_config::Settings;
@@ -121,7 +122,8 @@ pub fn install(settings: &Settings) -> anyhow::Result<()> {
             language.name,
             language.size as f64 / 1e6
         );
-        get(&language, &format!("{SOURCE}/{file}"), &folder.join(&file)).with_context(|| {
+        let address = format!("{SOURCE}/{file}");
+        get(&language, &address, &folder.join(&file), &TRIES).with_context(|| {
             format!(
                 "cannot get the language {} of PAPERLESS_OCR_LANGUAGES. Start the container again \
                  when the network works, or take the language out of the setting",
@@ -156,8 +158,26 @@ fn remove_old_parts(folder: &Path) {
     }
 }
 
+/// How a download goes on after a failure.
+struct Tries {
+    /// What curl may use, in its own words.
+    protocols: &'static str,
+    /// Each pause is twice as long as the one before, up to half a minute.
+    first_pause: Duration,
+    /// Counted from the first failure.
+    limit: Duration,
+}
+
+/// GitHub sometimes answers with 503 for a minute. The health check of the image
+/// waits for ten minutes.
+const TRIES: Tries = Tries {
+    protocols: "=https",
+    first_pause: Duration::from_secs(1),
+    limit: Duration::from_secs(120),
+};
+
 /// Downloads to another name first, so a file with the right name is complete.
-fn get(language: &Language, address: &str, file: &Path) -> anyhow::Result<()> {
+fn get(language: &Language, address: &str, file: &Path, tries: &Tries) -> anyhow::Result<()> {
     let folder = file.parent().context("the file has no folder")?;
     let failed = || format!("cannot write to {folder:?}");
     fs::create_dir_all(folder).with_context(failed)?;
@@ -165,19 +185,20 @@ fn get(language: &Language, address: &str, file: &Path) -> anyhow::Result<()> {
         .prefix(PART)
         .tempfile_in(folder)
         .with_context(failed)?;
-    let output = Command::new("curl")
-        .args(["--fail", "--silent", "--show-error", "--location"])
-        .args(["--proto", "=https", "--connect-timeout", "20"])
-        .args(["--retry", "3", "--retry-all-errors", "--max-time", "900"])
-        .args(["--max-filesize", &language.size.to_string()])
-        .arg("--output")
-        .arg(part.path())
-        .arg(address)
-        .stdin(Stdio::null())
-        .output()
-        .context("cannot start curl")?;
-    if !output.status.success() {
-        bail!("{}", reason(&String::from_utf8_lossy(&output.stderr)));
+    let mut pause = tries.first_pause;
+    let mut first_failure = None;
+    while let Err(reason) = download(language, address, part.path(), tries)? {
+        let first_failure = first_failure.get_or_insert_with(Instant::now);
+        if first_failure.elapsed() >= tries.limit {
+            bail!("{reason}");
+        }
+        tracing::warn!(
+            "cannot get the language {} yet, the next try is in {} s: {reason}",
+            language.name,
+            pause.as_secs()
+        );
+        thread::sleep(pause);
+        pause = (2 * pause).min(Duration::from_secs(30));
     }
     ensure!(
         checksum(part.path())? == language.checksum,
@@ -190,7 +211,32 @@ fn get(language: &Language, address: &str, file: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// curl can write a line for each try, and advice after the reason.
+/// Tries it once. The inner error is the reason that curl gives.
+fn download(
+    language: &Language,
+    address: &str,
+    file: &Path,
+    tries: &Tries,
+) -> anyhow::Result<Result<(), String>> {
+    let output = Command::new("curl")
+        .args(["--fail", "--silent", "--show-error", "--location"])
+        .args(["--proto", tries.protocols, "--connect-timeout", "20"])
+        .args(["--max-time", "900"])
+        .args(["--max-filesize", &language.size.to_string()])
+        .arg("--output")
+        .arg(file)
+        .arg(address)
+        .stdin(Stdio::null())
+        .output()
+        .context("cannot start curl")?;
+    let messages = String::from_utf8_lossy(&output.stderr);
+    let is_there = output.status.success();
+    Ok(is_there
+        .then_some(())
+        .ok_or_else(|| reason(&messages).into()))
+}
+
+/// curl can write advice after the reason.
 fn reason(messages: &str) -> &str {
     let mut lines = messages.lines().rev();
     let last = lines.clone().next();
@@ -220,6 +266,10 @@ fn checksum(file: &Path) -> io::Result<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::SystemTime;
 
     use super::*;
@@ -263,6 +313,71 @@ mod tests {
         left.sort();
         assert_eq!(left, [".part-young", "pol.traineddata"]);
         remove_old_parts(&folder.path().join("missing"));
+    }
+
+    const CONTENT: &str = "data of a language";
+
+    /// A server that answers with 503 for some time, and its number of answers.
+    fn server(failures: usize) -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}/file", listener.local_addr().unwrap());
+        let answers = Arc::new(AtomicUsize::new(0));
+        let count = answers.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let request = BufReader::new(&stream).lines().map(Result::unwrap);
+                assert!(request.take_while(|line| !line.is_empty()).count() > 1);
+                let state = match count.fetch_add(1, Ordering::SeqCst) {
+                    before if before < failures => "503 Service Unavailable",
+                    _ => "200 OK",
+                };
+                let length = CONTENT.len();
+                write!(
+                    stream,
+                    "HTTP/1.1 {state}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{CONTENT}"
+                )
+                .unwrap();
+            }
+        });
+        (address, answers)
+    }
+
+    fn get_from(address: &str, file: &Path, limit: Duration) -> anyhow::Result<()> {
+        let language = Language {
+            name: "test",
+            code: "test",
+            size: CONTENT.len() as u64,
+            checksum: "e3b062acd819165f61484c9fc0a1091b1007b8213384b76af95e29d00c6f1e87",
+        };
+        let tries = Tries {
+            protocols: "=http",
+            first_pause: Duration::from_millis(5),
+            limit,
+        };
+        get(&language, address, file, &tries)
+    }
+
+    #[test]
+    fn a_short_failure_of_the_network_stops_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("test.traineddata");
+        let (address, answers) = server(5);
+        get_from(&address, &file, Duration::from_secs(60)).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), CONTENT);
+        assert_eq!(answers.load(Ordering::SeqCst), 6);
+    }
+
+    #[test]
+    fn a_long_failure_ends_with_its_reason() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("test.traineddata");
+        let (address, answers) = server(usize::MAX);
+        let error = get_from(&address, &file, Duration::from_millis(50)).unwrap_err();
+        assert!(error.to_string().contains("503"), "{error}");
+        assert!(answers.load(Ordering::SeqCst) > 1);
+        // Also no part of it.
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
     }
 
     #[test]

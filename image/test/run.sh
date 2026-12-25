@@ -75,7 +75,8 @@ log() { # name
 
 healthy() { # name
     local status
-    for _ in $(seq 120); do
+    # The download of a language alone can wait two minutes for its server.
+    for _ in $(seq 300); do
         status=$(docker inspect --format '{{.State.Status}} {{.State.Health.Status}}' "$run-$1")
         case $status in
         "running healthy") return ;;
@@ -846,6 +847,8 @@ test_adds_languages() {
     volume added-media
     local settings=(--volume "$run-added:$home/data" --volume "$run-added-media:$home/media"
         --env PAPERLESS_OCR_LANGUAGE=ces --env PAPERLESS_OCR_MODE=force) text name
+    # It gives up after two minutes, and the other containers do their work meanwhile.
+    start without-network --network none --env PAPERLESS_OCR_LANGUAGES=pol
     # Docker gives an empty volume the owner of the folder in the image.
     for name in added added-media; do
         shell $name 'touch /files/file; chown -R 1234:2345 /files'
@@ -869,8 +872,8 @@ test_adds_languages() {
     healthy added
     if log added | grep --quiet "getting the data"; then fail "the download runs again"; fi
 
-    start without-network --network none --env PAPERLESS_OCR_LANGUAGES=pol
     equal "the exit code" 1 "$(docker wait "$run-without-network")"
+    contains "$(log without-network)" "cannot get the language pol yet, the next try is in 1 s: curl: (6)"
     contains "$(log without-network)" "cannot get the language pol of PAPERLESS_OCR_LANGUAGES"
 }
 
