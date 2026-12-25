@@ -254,17 +254,17 @@ For `xlsx`, the PDF has at least 99% of the words of 197 of 247 files. The large
 | `rtf` files | Number |
 | --- | --- |
 | became a PDF | 681 of 681 |
-| without any line | 574 of 681 |
-| with a line about something that is lost | 60 of 681 |
+| without any line | 583 of 681 |
+| with a line about something that is lost | 64 of 681 |
 | the same number of pages as with Gotenberg | 635 of 665, and 656 with a difference of at most one page or 10% |
 | the same size of paper as with Gotenberg | 648 of 665 |
-| without a lost word of the pages of Gotenberg | 594 of 665 |
+| without a lost word of the pages of Gotenberg | 586 of 665 |
 
-Gotenberg made no PDF of 16 files. The other 71 of the last row were looked at one by one. 16 are damaged on purpose, and both programs show other noise. In most of the others, the words are there in another form: a formula in one line, a list with another sign, a tab stop without its dots, a word divided at another place. Some have a line, for example for deleted text, or for a field that LibreOffice calculates. A few old lists have no numbers ([#359](https://github.com/stokaro/depaper/issues/359)).
+Gotenberg made no PDF of 16 files. The other 79 of the last row were looked at one by one. 16 are damaged on purpose, and both programs show other noise. In 9 files about lists, somebody changed the kind of the numbers by hand, and not the numbers that the file saves as text. Depaper shows the saved ones. In most of the others, the words are there in another form: a formula in one line, a list with another sign, a tab stop without its dots, a word divided at another place. Some have a line, for example for deleted text, or for a field that LibreOffice calculates. A few lists without saved numbers have a missing or wrong one, with a line ([#359](https://github.com/stokaro/depaper/issues/359)).
 
 The words of Tika 3.3.1 were compared too. Apart from the damaged files, Depaper does not have the names that Tika gives to pictures (`file_0.png`), the entries for an index, the words of embedded files, and pairs of words that Tika joins where a note begins.
 
-The slowest file needs 0.7 seconds, and half of the files less than 0.05 seconds.
+The slowest file needs 0.8 seconds, and half of the files less than 0.05 seconds.
 
 ### What is missing
 
