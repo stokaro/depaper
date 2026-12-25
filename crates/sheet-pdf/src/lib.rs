@@ -15,7 +15,7 @@ mod font;
 mod line;
 mod page;
 
-pub use document::{Info, MAX_DOC_IMAGE_BYTES, PdfDoc};
+pub use document::{Info, MAX_DOC_IMAGE_BYTES, PdfDoc, has_left_out_pictures};
 pub use font::{Family, Font};
 pub use line::{
     TextDirection, letters_without_font, text_width, text_width_with_direction, width_is_char_sum,

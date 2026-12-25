@@ -52,16 +52,23 @@ pub(crate) struct Images {
     known: HashSet<Image>,
     /// How many bytes more they may have.
     pub room: u64,
+    /// GridCraft asks for the room before each picture that it draws.
+    asked: u64,
+    drawn: u64,
 }
 
 impl Images {
-    #[expect(
-        clippy::mutable_key_type,
-        reason = "krilla compares pictures by a checksum that never changes"
-    )]
     pub fn new(room: u64) -> Arc<Mutex<Self>> {
-        let known = HashSet::new();
-        Arc::new(Mutex::new(Self { known, room }))
+        Arc::new(Mutex::new(Self {
+            known: HashSet::new(),
+            room,
+            asked: 0,
+            drawn: 0,
+        }))
+    }
+
+    pub fn has_left_out(&self) -> bool {
+        self.asked > self.drawn
     }
 }
 
@@ -237,7 +244,8 @@ impl Page {
 
     /// How many bytes of pictures the file may still get.
     pub fn image_room(&self) -> u64 {
-        let images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
+        images.asked += 1;
         images.room
     }
 
@@ -259,6 +267,7 @@ impl Page {
                 image
             }
         };
+        images.drawn += 1;
         drop(images);
         self.steps.push(Step::Image(place, image));
     }

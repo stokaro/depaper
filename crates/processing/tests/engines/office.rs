@@ -689,11 +689,11 @@ fn colors(file: &Path) -> [bool; 2] {
 
 /// An XLSX file with a picture. `cut` stands behind its content.
 fn table_with_picture(picture: Vec<u8>, cut: &str) -> Vec<u8> {
-    table_with_pictures(picture, cut, 1)
+    pack(&parts_with_pictures(picture, cut, 1))
 }
 
 /// The same picture `count` times, one below the other.
-fn table_with_pictures(picture: Vec<u8>, cut: &str, count: usize) -> Vec<u8> {
+fn parts_with_pictures(picture: Vec<u8>, cut: &str, count: usize) -> Parts {
     const DRAWING: &str = "xl/drawings/drawing9.xml";
     const SHEET: &str = "xl/worksheets/sheet1.xml";
     let places = (0..count).map(|number| 9 + 4 * number);
@@ -726,7 +726,7 @@ fn table_with_pictures(picture: Vec<u8>, cut: &str, count: usize) -> Vec<u8> {
     add(&mut parts, "xl/media/picture.png", picture, link);
     let end = "<drawing r:id=\"rId99\"/></worksheet>";
     change(&mut parts, SHEET, "</worksheet>", end);
-    pack(&parts)
+    parts
 }
 
 /// It can be the part that nobody should see.
@@ -778,7 +778,7 @@ fn photos_that_somebody_cut_need_little_memory() {
     let mut jpeg = std::io::Cursor::new(Vec::new());
     photo.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
     let cut = "<a:srcRect l=\"5000\" t=\"5000\"/>";
-    let content = table_with_pictures(jpeg.into_inner(), cut, 40);
+    let content = pack(&parts_with_pictures(jpeg.into_inner(), cut, 40));
     let file = folder.join("photos.xlsx");
     std::fs::write(&file, content).unwrap();
     let processing = processing(|_, limits| limits.memory = 256 << 20);
@@ -788,6 +788,34 @@ fn photos_that_somebody_cut_need_little_memory() {
         .missing;
     let is_lost = |missing: &Missing| matches!(missing, Missing::Pictures(_));
     assert!(!missing.iter().any(is_lost), "{missing:?}");
+}
+
+/// The library says nothing about them.
+#[test]
+fn a_picture_that_the_library_leaves_out_has_a_line() {
+    let folder = folder("office-left-out");
+    // A shape in cell C30 with a photo as its area.
+    let shape = "<xdr:oneCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff>\
+                 <xdr:row>29</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>\
+                 <xdr:ext cx=\"900000\" cy=\"900000\"/><xdr:sp><xdr:nvSpPr>\
+                 <xdr:cNvPr id=\"3\" name=\"Shape\"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>\
+                 <a:prstGeom prst=\"rect\"/><a:blipFill><a:blip r:embed=\"rId1\"/></a:blipFill>\
+                 </xdr:spPr></xdr:sp><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>";
+    for (name, from, to, place) in [
+        ("whole", "r:embed=", "r:embed=", None),
+        // The file has only the address of the picture.
+        ("linked", "r:embed=", "r:link=", Some("First!B10")),
+        ("area", "</xdr:wsDr>", shape, Some("First!C30")),
+    ] {
+        let mut parts = parts_with_pictures(two_colors(), "", 1);
+        change(&mut parts, "xl/drawings/drawing9.xml", from, to);
+        let table = office(&folder, &format!("{name}.xlsx"), XLSX, &pack(&parts));
+        let names = table.missing.iter().find_map(|missing| match missing {
+            Missing::Pictures(names) => Some(names.names.clone()),
+            _ => None,
+        });
+        assert_eq!(names, place.map(|place| vec![place.into()]), "{name}");
+    }
 }
 
 #[test]

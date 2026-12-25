@@ -8,11 +8,11 @@ use gridcraft_engine::cmd::print::{
 };
 use gridcraft_engine::display::cell_text;
 use gridcraft_model::{Anchor, AnchorMode, Chart, ShapeKind, Sheet, StyleId, Visibility, Workbook};
-use gridcraft_pdf::{Font, letters_without_font, text_width};
+use gridcraft_pdf::{Font, has_left_out_pictures, letters_without_font, text_width};
 use gridcraft_xlsx::Format;
 
 use super::cells::{self, Span};
-use super::{old_sheets, unreadable};
+use super::{old_sheets, pictures, unreadable};
 use crate::{Converted, Error, Kind, Missing, Names, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
@@ -76,7 +76,13 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         ..PrintOptions::default()
     };
     let pages = layouts(&workbook, &options);
+    let places = pictures::take_away_the_last(&mut workbook, &pages, pictures::MOST_ON_PAGES);
+    add_pictures(&mut missing, places);
     let pdf = render_pdf(&workbook, &pages, "", "").map_err(unreadable)?;
+    if has_left_out_pictures() {
+        // For example a damaged picture inside of a cell.
+        missing.push(Missing::Other);
+    }
     if pdf.pages >= MAX_PAGES {
         // GridCraft stops there without a word.
         let most = MAX_PAGES as u64;
@@ -156,6 +162,25 @@ fn widen(workbook: &mut Workbook, spans: Option<&[Vec<Span>]>) {
                 anchor.dx = (left - new.col_left(anchor.cell.col)) as f32;
             }
         }
+    }
+}
+
+/// Adds to the line about pictures.
+fn add_pictures(missing: &mut Vec<Missing>, places: Vec<String>) {
+    if places.is_empty() {
+        return;
+    }
+    let count = places.len() as u64;
+    let known = missing.iter_mut().find_map(|missing| match missing {
+        Missing::Pictures(names) => Some(names),
+        _ => None,
+    });
+    if let Some(known) = known {
+        known.count += count;
+        known.names.extend(places);
+    } else {
+        let names = places;
+        missing.push(Missing::Pictures(Names { count, names }));
     }
 }
 
@@ -414,5 +439,19 @@ mod tests {
         assert_eq!(about(controls), Some(Missing::Controls));
         assert_eq!(about("something new"), Some(Missing::Other));
         assert_eq!(loss("links to external workbooks were kept"), None);
+    }
+
+    #[test]
+    fn all_pictures_have_one_line() {
+        let names =
+            |names: &[&str]| -> Vec<String> { names.iter().map(|name| (*name).into()).collect() };
+        let mut missing = vec![Missing::Rules];
+        add_pictures(&mut missing, Vec::new());
+        assert_eq!(missing, [Missing::Rules]);
+        add_pictures(&mut missing, names(&["First!B2"]));
+        add_pictures(&mut missing, names(&["First!B9", "Second!A1"]));
+        let names = names(&["First!B2", "First!B9", "Second!A1"]);
+        let line = Missing::Pictures(Names { count: 3, names });
+        assert_eq!(missing, [Missing::Rules, line]);
     }
 }

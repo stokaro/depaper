@@ -1,5 +1,6 @@
 //! Writes the noted pages as a PDF file.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -22,11 +23,22 @@ use crate::line::Line;
 use crate::page::{Images, Page, Shape, Step, Stroke, Target};
 use crate::{Error, Rect, Rgb};
 
-/// How many bytes of pictures one file gets at most.
-pub const MAX_DOC_IMAGE_BYTES: u64 = 512 << 20;
+/// How many bytes of pictures one file gets at most. GridCraft says nothing about a
+/// picture above it.
+pub const MAX_DOC_IMAGE_BYTES: u64 = 576 << 20;
 
 /// The smallest and the largest side of a page that readers must support.
 const SIDES: (f32, f32) = (3.0, 14_400.0);
+
+thread_local! {
+    static LEFT_OUT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the last file of this thread lacks a picture, because GridCraft could not
+/// read it or had no room left. GridCraft makes the file, and does not say it.
+pub fn has_left_out_pictures() -> bool {
+    LEFT_OUT.get()
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Info {
@@ -87,6 +99,9 @@ impl PdfDoc {
     }
 
     pub fn finish(mut self) -> Result<Vec<u8>, Error> {
+        let images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
+        LEFT_OUT.set(images.has_left_out());
+        drop(images);
         if self.pages.is_empty() {
             self.add_page(595.0, 842.0);
         }
@@ -316,5 +331,29 @@ fn stroke(line: Stroke) -> KrillaStroke {
             offset: 0.0,
         }),
         ..KrillaStroke::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_without_room_is_noticed() {
+        let place = Rect::new(10.0, 10.0, 50.0, 50.0);
+        let mut file = PdfDoc::new();
+        // Room for two of them.
+        file.set_image_budget(35);
+        for (color, is_drawn) in [(1, true), (2, true), (1, true), (3, false)] {
+            let page = file.add_page(100.0, 100.0);
+            // As GridCraft does it.
+            if page.image_room() >= 16 || is_drawn {
+                page.image_rgba(place, &[color; 16], [2, 2]);
+            }
+        }
+        file.finish().unwrap();
+        assert!(has_left_out_pictures());
+        PdfDoc::new().finish().unwrap();
+        assert!(!has_left_out_pictures());
     }
 }

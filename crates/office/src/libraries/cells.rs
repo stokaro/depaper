@@ -171,7 +171,7 @@ fn read(content: &[u8], workbook: &mut Workbook) -> Result<Found, Error> {
         };
         let drawing = package.drawing(&part).ok().flatten();
         found.spans.resize_with(number, Vec::new);
-        let mut cuts = Vec::new();
+        let (mut cuts, mut places) = (Vec::new(), Vec::new());
         if let Some((_, drawing, links)) = drawing {
             let others = in_two_forms(&drawing);
             let objects: Vec<_> = drawing.anchors().into_iter().chain(&others).collect();
@@ -180,15 +180,18 @@ fn read(content: &[u8], workbook: &mut Workbook) -> Result<Found, Error> {
                 let link = links.by_id(id).filter(|link| !link.external);
                 link.is_some_and(|link| package.opc().has(&link.target))
             };
-            cuts = self::cuts(&objects, is_there);
+            (cuts, places) = self::cuts(&objects, is_there);
         }
         found.unreadable += part.dropped_cells;
         found.is_damaged |= part.damaged.is_some();
         let Some(sheet) = workbook.sheet_mut(number) else {
             continue;
         };
-        let places = check(sheet, cuts, &mut pictures).into_iter();
-        let places = places.map(|cell| format!("{}!{cell}", sheet.name));
+        places.extend(check(sheet, cuts, &mut pictures));
+        let places = places.into_iter().map(|cell| match cell.as_str() {
+            "" => sheet.name.clone(),
+            cell => format!("{}!{cell}", sheet.name),
+        });
         found.pictures.extend(places);
         for (place, value) in lost {
             sheet.set_value(place, value);
@@ -224,10 +227,18 @@ fn spans(objects: &[&Object]) -> Vec<Span> {
     spans.collect()
 }
 
-/// What the author cut away from each picture, in the order of GridCraft.
-fn cuts(objects: &[&Object], mut is_there: impl FnMut(&str) -> bool) -> Vec<Cut> {
-    let mut cuts = Vec::new();
+/// What the author cut away from each picture, in the order of GridCraft. Also the
+/// places of the pictures that GridCraft leaves out without a word: the file has
+/// only the address of the picture, or the picture is the area of a shape.
+fn cuts(objects: &[&Object], mut is_there: impl FnMut(&str) -> bool) -> (Vec<Cut>, Vec<String>) {
+    let (mut cuts, mut left_out) = (Vec::new(), Vec::new());
     for object in objects {
+        let place = match &object.placement {
+            Placement::TwoCell { from, .. } | Placement::OneCell { from, .. } => {
+                CellRef::new(from.row, from.col).a1()
+            }
+            Placement::Absolute { .. } => String::new(),
+        };
         let object = &object.object;
         let forms = if object.name == TWO_FORMS {
             let first = object.child("mc:Choice");
@@ -238,11 +249,19 @@ fn cuts(objects: &[&Object], mut is_there: impl FnMut(&str) -> bool) -> Vec<Cut>
         } else {
             vec![object]
         };
-        for picture in forms.into_iter().filter(|form| form.name == "xdr:pic") {
-            let Some(fill) = picture.child("xdr:blipFill") else {
+        for form in forms {
+            if form.name == "xdr:sp" {
+                let area = form.child("xdr:spPr");
+                let is_picture = area.is_some_and(|area| area.child("a:blipFill").is_some());
+                left_out.extend(is_picture.then(|| place.clone()));
+                continue;
+            }
+            let Some(fill) = form.child("xdr:blipFill") else {
                 continue;
             };
             let Some(id) = fill.child_attr("a:blip", "r:embed") else {
+                let address = fill.child_attr("a:blip", "r:link");
+                left_out.extend(address.map(|_| place.clone()));
                 continue;
             };
             if !is_there(id) {
@@ -262,7 +281,7 @@ fn cuts(objects: &[&Object], mut is_there: impl FnMut(&str) -> bool) -> Vec<Cut>
             cuts.push(["l", "t", "r", "b"].map(|side| part(side).unwrap_or_default()));
         }
     }
-    cuts
+    (cuts, left_out)
 }
 
 /// Cuts the pictures of a sheet, and takes away those that nobody can draw. Says
