@@ -30,7 +30,7 @@ const MOST_AWAITED: usize = 200;
 const LOOK_AGAIN: Duration = Duration::from_hours(1);
 
 /// How long the server waits after a problem that no document is the reason of.
-/// The pause doubles each time, up to [`LOOK_AGAIN`].
+/// The pause doubles after each look that fails, up to [`LOOK_AGAIN`].
 const FIRST_PAUSE: Duration = Duration::from_mins(1);
 
 /// How long the process for the templates stays without work.
@@ -59,6 +59,65 @@ struct Request {
     taken: Taken,
     /// Gets the moved ones at the end.
     done: Option<oneshot::Sender<Vec<i64>>>,
+}
+
+/// When the server looks for all marks.
+struct Look {
+    at: Instant,
+    /// The time until the next look, if one fails.
+    pause: Duration,
+    /// Nobody could move a file. So marks wait that no request has.
+    has_failed: bool,
+    /// The open requests have the documents of a look.
+    is_open: bool,
+}
+
+impl Look {
+    fn new(now: Instant) -> Self {
+        Self {
+            at: now,
+            pause: FIRST_PAUSE,
+            has_failed: false,
+            is_open: false,
+        }
+    }
+
+    /// Whether it is time for a look.
+    fn begin(&mut self, now: Instant) -> bool {
+        self.is_open |= now >= self.at;
+        if now >= self.at {
+            self.at = now + LOOK_AGAIN;
+            return true;
+        }
+        false
+    }
+
+    /// No document is left, so an earlier problem is over too.
+    fn find_nothing(&mut self) {
+        *self = Self {
+            at: self.at,
+            ..Self::new(self.at)
+        };
+    }
+
+    /// Nobody can move a file now. Only a look makes the pause longer. A user who
+    /// changes many documents in this time must not wait longer because of that.
+    fn fail(&mut self, now: Instant) {
+        let was_open = std::mem::take(&mut self.is_open);
+        if !std::mem::replace(&mut self.has_failed, true) || was_open {
+            self.at = self.at.min(now + self.pause);
+            self.pause = (self.pause * 2).min(LOOK_AGAIN);
+        }
+    }
+
+    /// The files of some documents have their names, so the problem is over. The
+    /// others do not wait for the end of the pause.
+    fn succeed(&mut self, now: Instant) {
+        if std::mem::take(&mut self.has_failed) && !self.is_open {
+            self.at = now;
+        }
+        self.pause = FIRST_PAUSE;
+    }
 }
 
 /// What the clones of an archive share about the names of files.
@@ -170,15 +229,17 @@ impl Moves {
             return;
         }
         let mut open: Vec<Request> = Vec::new();
-        let (mut look_at, mut pause) = (Instant::now(), FIRST_PAUSE);
+        let mut look = Look::new(Instant::now());
         loop {
             while let Ok(work) = receiver.try_recv() {
-                take(work, &mut open, &mut look_at);
+                take(work, &mut open, &mut look);
             }
-            if Instant::now() >= look_at {
-                look_at = Instant::now() + LOOK_AGAIN;
+            if look.begin(Instant::now()) {
                 match self.0.look_for_work().await {
                     Ok(found) => {
+                        if found.is_none() {
+                            look.find_nothing();
+                        }
                         // It also has what is left of the last look.
                         open.retain(|request| request.done.is_some());
                         open.extend(found);
@@ -189,8 +250,7 @@ impl Moves {
                              it again later: {}",
                             reasons(&error)
                         );
-                        look_at = Instant::now() + pause;
-                        pause = (pause * 2).min(LOOK_AGAIN);
+                        look.fail(Instant::now());
                     }
                 }
             }
@@ -202,17 +262,17 @@ impl Moves {
                 tokio::select! {
                     work = receiver.recv() => {
                         if let Some(work) = work {
-                            take(work, &mut open, &mut look_at);
+                            take(work, &mut open, &mut look);
                         }
                     }
-                    () = sleep_until(look_at.min(idle)) => {
+                    () = sleep_until(look.at.min(idle)) => {
                         self.0.turn.lock().await.runner = None;
                     }
                 }
                 continue;
             };
             match self.0.follow(&mut open[next]).await {
-                Ok(()) => pause = FIRST_PAUSE,
+                Ok(()) => look.succeed(Instant::now()),
                 Err(error) => {
                     tracing::error!(
                         "the files of changed documents keep their names for now, and the server \
@@ -224,8 +284,7 @@ impl Moves {
                     for request in &mut open {
                         request.documents.clear();
                     }
-                    look_at = look_at.min(Instant::now() + pause);
-                    pause = (pause * 2).min(LOOK_AGAIN);
+                    look.fail(Instant::now());
                 }
             }
             let ended = open.extract_if(.., |request| request.documents.is_empty());
@@ -297,10 +356,10 @@ impl Moves {
     }
 }
 
-fn take(work: Work, open: &mut Vec<Request>, look_at: &mut Instant) {
+fn take(work: Work, open: &mut Vec<Request>, look: &mut Look) {
     match work {
         Work::These(request) => open.push(request),
-        Work::Look => *look_at = Instant::now(),
+        Work::Look => look.at = Instant::now(),
     }
 }
 
@@ -492,5 +551,61 @@ impl Inner {
             .take();
         let documents: Vec<(i64,)> = self.connection().await?.fetch_all(&documents).await?;
         Ok(documents.into_iter().map(|(id,)| id).collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MINUTE: Duration = Duration::from_mins(1);
+
+    #[test]
+    fn only_a_look_makes_the_pause_longer() {
+        let start = Instant::now();
+        let mut look = Look::new(start);
+        assert!(look.begin(start) && !look.begin(start));
+        look.succeed(start);
+        assert_eq!(look.at, start + LOOK_AGAIN);
+
+        // The disk is away, and a user changes eight documents.
+        for second in 0..8 {
+            look.fail(start + Duration::from_secs(second));
+            assert_eq!(look.at, start + MINUTE);
+        }
+        let mut now = start;
+        for minutes in [1, 2, 4, 8, 16, 32, 60, 60] {
+            now += MINUTE * minutes;
+            assert_eq!(look.at, now);
+            assert!(look.begin(now));
+            look.fail(now);
+            // One more change, while the next look is far away.
+            look.fail(now + MINUTE / 2);
+        }
+    }
+
+    #[test]
+    fn the_first_success_brings_the_next_look() {
+        let start = Instant::now();
+        let mut look = Look::new(start);
+        for _ in 0..5 {
+            look.at = start;
+            look.begin(start);
+            look.fail(start);
+        }
+        assert_eq!(look.at, start + 16 * MINUTE);
+        look.succeed(start + MINUTE);
+        assert!(look.begin(start + MINUTE));
+        // This look has all the others.
+        look.succeed(start + MINUTE);
+        look.succeed(start + MINUTE);
+        assert_eq!(look.at, start + MINUTE + LOOK_AGAIN);
+        look.fail(start + 2 * MINUTE);
+        assert_eq!(look.at, start + 3 * MINUTE);
+        // The next one finds that somebody else has moved them.
+        assert!(look.begin(start + 3 * MINUTE));
+        look.find_nothing();
+        look.fail(start + 10 * MINUTE);
+        assert_eq!(look.at, start + 11 * MINUTE);
     }
 }

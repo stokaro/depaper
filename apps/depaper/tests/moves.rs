@@ -554,10 +554,12 @@ async fn a_folder_that_nobody_can_lock_only_lets_the_moves_wait() {
     let reason = "the files of changed documents keep their names for now";
     assert_eq!(log.lines(reason).len(), 2, "{:?}", log.lines(""));
 
+    // The first success brings the others along.
     fs::remove_dir(&lock).unwrap();
-    look_again(&world).await;
+    let last = world.add("Last", "3.pdf").await;
+    world.rename(last, &format!("New {last}")).await;
     until("all marks are gone", async || world.open().await == 0).await;
-    for id in [one, other] {
+    for id in [one, other, last] {
         assert_eq!(world.right(id).await, both(&format!("New {id}")));
     }
 }
@@ -832,6 +834,10 @@ async fn a_change_without_the_folder_moves_the_files_later() {
             assert_eq!(missing.len(), 3, "{missing:?}");
         }
         away.come_back();
+        if !has_others {
+            world.rename(other, "Another").await;
+            until("all marks are gone", async || world.open().await == 0).await;
+        }
         // The last look perhaps still works, and then the next one counts.
         until("all marks are gone", async || {
             an_hour_later().await;

@@ -56,13 +56,14 @@ A folder that is empty afterward goes away. Folders with anything else inside st
 
 A title such as `..`, or a mistake in the template, gives the files their default name, as for a new document. In the following cases, the files stay where they are. The change is saved in any case. The files keep their old names, the log has the document and the reason, and the next change of the document or the command tries it again. If a file is missing, the server also looks again every hour, because it can come back. The document works as before. Its details do not show the path until then, because the old name can have a text that somebody has removed.
 
-- A file is not at its place, or it is [another file](trash.md#only-the-known-file-goes). Depaper does not move what it does not know. But if the right file is at the new place already, for example because somebody has moved it by hand, only the database changes.
+- A file is not at its place. But if the right file is at the new place already, for example because somebody has moved it by hand, only the database changes.
+- The old data of paperless-ngx is there, and the file has another content than the one that Depaper knows. It can belong to a document of paperless-ngx. Without old data, nobody else gives files these names. So a file that somebody has replaced by hand moves with its new content.
 - Depaper has no permission for the folder, or the name is too long. This includes the limit of 1,024 characters.
 - The process for the templates does not start, or needs too much time or memory. The template can be a good one.
 - A file at the new place appeared a moment ago. No file is ever replaced.
 - The database refuses something about this document. The server goes on with the other documents.
 
-If nobody can move a file now, for example because the database is away, its disk is full, another program holds the lock of the media folder, or the disk or network share of this folder is away or cannot be written, all marks stay. The server tries it again after a minute. Then the pauses double, up to an hour.
+If nobody can move a file now, for example because the database is away, its disk is full, another program holds the lock of the media folder, or the disk or network share of this folder is away or cannot be written, all marks stay. The server tries it again after a minute. Then the pauses double, up to an hour. Changes of more documents in this time do not make the pauses longer. When the files of one document could move, the server looks at all others at once.
 
 ### All documents at once
 
