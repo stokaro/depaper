@@ -23,7 +23,8 @@ const isBlank = (line: string) => line.trim() === '';
 const indentOf = (line: string) => line.length - line.trimStart().length;
 
 const quote = /^ {0,3}> ?/;
-const fence = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
+/** The signs have to end where the pattern says. Else it would try each shorter number of them. */
+const fence = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))([^`]*)$/;
 const heading = /^ {0,3}(#{1,6}) +[^ #]/;
 const underline = /^ {0,3}(=+|-+) *$/;
 const marker = /^( {0,3})([-+*]|(\d{1,9})[.)])( +|$)/;

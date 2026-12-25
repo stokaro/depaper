@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Inline, readInline } from './markdown-inline.ts';
+import { type Inline, Line, readInline } from './markdown-inline.ts';
 
 const marks = { strong: 'B', emphasis: 'I', deleted: 'S' } as const;
 
@@ -144,6 +144,12 @@ describe('a long text', () => {
   const depth = (parts: readonly Inline[]): number =>
     Math.max(0, ...parts.map((part) => ('parts' in part ? depth(part.parts) + 1 : 0)));
 
+  function isReadQuickly(text: string) {
+    const line = new Line(text);
+    expect(depth(line.read())).toBeLessThan(10);
+    expect(line.steps).toBeLessThan(150 * text.length);
+  }
+
   it.each([
     '*',
     '**a ',
@@ -168,12 +174,23 @@ describe('a long text', () => {
     '*a **b ',
     'b** a* ',
     '[a"',
-  ])('of %j is read quickly', (piece) => {
-    const text = piece.repeat(Math.ceil(100_000 / piece.length));
-    const begin = performance.now();
-    const parts = readInline(text);
-    expect(performance.now() - begin).toBeLessThan(2000);
-    expect(depth(parts)).toBeLessThan(12);
+    '[](',
+    '[](a) ',
+    'https://[',
+    `${'https://['.repeat(220)} `,
+    '[*a*](https://example.test) ',
+  ])('of %j is read quickly', (piece) => isReadQuickly(piece.repeat(Math.ceil(100_000 / piece.length))));
+
+  it.each([
+    ['an opening that is far away', `a*b${' _x'.repeat(14_000)}${' b**'.repeat(14_000)}`],
+    ['styles that end in another order', `${'*a _b '.repeat(8000)}${'c_ d* '.repeat(8000)}`],
+    ['styles that are too deep', `${'*a **b '.repeat(8000)}${'b** a* '.repeat(8000)}`],
+  ])('with %s is read quickly', (_, text) => isReadQuickly(text));
+
+  it('counts the styles in a link too', () => {
+    const inside = `${'*a **b '.repeat(4)}c${'** *'.repeat(4).trimEnd()}`;
+    const text = `${'*a **b '.repeat(4)}[${inside}](https://example.test)${'** *'.repeat(4).trimEnd()}`;
+    expect(depth(readInline(text))).toBeLessThan(10);
   });
 
   it('keeps all words of styles that are too deep', () => {

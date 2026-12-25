@@ -12,8 +12,11 @@ type Style = 'strong' | 'emphasis' | 'deleted';
 /** No real text needs more styles inside of each other, and a browser needs much memory for each of them. */
 const deepest = 8;
 
-/** The search for the end of an address stops here. A text with many open brackets would take too long. */
+/** The search for the end of an address stops here. */
 const longestAddress = 2048;
+
+/** It also stops here. So no sign of a text such as `[]([](` is read more than about thirty times. */
+const mostBrackets = 32;
 
 /** What each number of signs means. */
 const styles: Readonly<Record<string, readonly [one: Style | undefined, two: Style]>> = {
@@ -30,7 +33,7 @@ const isWord = (sign: string | undefined) => !isSpace(sign) && !isPunctuation(si
 
 const words = /[^\\`*_~[\]!<\nhH]+/y;
 const signs = /([`*_~])\1*/y;
-const bareAddress = /https?:\/\/[^\s<>]+/iy;
+const bareAddress = /https?:\/\/[^\s<>]{1,2048}(?![^\s<>])/iy;
 const boxedAddress = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy;
 const linkTitle = /[ \n]{1,9}(?:"[^"]{0,500}"|'[^']{0,500}')/y;
 
@@ -50,22 +53,6 @@ function withoutSigns(address: string): string {
     else if (!'.,:;!?\'"*_~'.includes(last)) break;
   }
   return address.slice(0, end);
-}
-
-/** Reads `(address "title")`, and says where it ends. */
-function readTarget(text: string, at: number): { address: string; end: number } | undefined {
-  if (text[at] !== '(') return undefined;
-  const from = at + 1;
-  let end = from;
-  for (let open = 0; end - from <= longestAddress; end += 1) {
-    const sign = text[end];
-    if (isSpace(sign) || (sign === ')' && open === 0)) break;
-    open += sign === '(' ? 1 : sign === ')' ? -1 : 0;
-  }
-  const given = text.slice(from, end);
-  const address = given.startsWith('<') && given.endsWith('>') ? given.slice(1, -1) : given;
-  end += matchAt(linkTitle, text, end)?.[0].length ?? 0;
-  return text[end] === ')' ? { address, end: end + 1 } : undefined;
 }
 
 /** A link inside of a link would be two targets for one press. */
@@ -104,12 +91,15 @@ interface Opening {
   place: number;
 }
 
-class Line {
+/** Reads one line. {@link readInline} is the way to use it. */
+export class Line {
+  /** How often it has looked at a sign or a part. This has to grow with the length, and not with its square. */
+  steps = 0;
   private readonly parts: Inline[] = [];
   private readonly depths = new WeakMap<Inline, number>();
   private readonly openings: Opening[] = [];
-  /** How many of them there are with each sign. */
-  private readonly waiting = new Map<string, number>();
+  /** The places in this list of those with each sign, so that nobody has to search for the last one. */
+  private readonly waiting = new Map<string, number[]>();
   /** The brackets that can still begin a link. */
   private brackets: { place: number; openings: number }[] = [];
   private readonly codeEnds = new Map<number, number[]>();
@@ -132,6 +122,7 @@ class Line {
   }
 
   private step() {
+    this.steps += 1;
     const { text, at } = this;
     const sign = text[at] ?? '';
     const next = text[at + 1];
@@ -159,6 +150,7 @@ class Line {
       case 'h':
       case 'H': {
         const found = isWord(text[at - 1]) ? undefined : matchAt(bareAddress, text, at)?.[0];
+        this.steps += found?.length ?? 0;
         return this.address(found && withoutSigns(found), 0);
       }
       default:
@@ -202,41 +194,63 @@ class Line {
     this.take(signs);
   }
 
+  /** Reads `(address "title")`, and says where it ends. */
+  private target(at: number): { address: string; end: number } | undefined {
+    const { text } = this;
+    if (text[at] !== '(') return undefined;
+    const from = at + 1;
+    let end = from;
+    let open = 0;
+    for (; end - from <= longestAddress && open <= mostBrackets; end += 1) {
+      const sign = text[end];
+      if (isSpace(sign) || (sign === ')' && open === 0)) break;
+      open += sign === '(' ? 1 : sign === ')' ? -1 : 0;
+    }
+    this.steps += end - from;
+    if (open > 0) return undefined;
+    const given = text.slice(from, end);
+    const address = given.startsWith('<') && given.endsWith('>') ? given.slice(1, -1) : given;
+    end += matchAt(linkTitle, text, end)?.[0].length ?? 0;
+    return text[end] === ')' ? { address, end: end + 1 } : undefined;
+  }
+
   private link() {
     const bracket = this.brackets.pop();
-    const target = bracket && readTarget(this.text, this.at + 1);
+    const target = bracket && this.target(this.at + 1);
     const address = target && readAddress(target.address);
     if (!bracket || !target || !address) return this.take(']');
     this.forget(bracket.openings);
-    const inside = joined(withoutLinks(this.parts.splice(bracket.place + 1)));
+    const found = this.parts.splice(bracket.place + 1);
+    const inside = joined(withoutLinks(found));
     this.parts.pop();
     const parts: Inline[] = inside.length ? inside : [{ kind: 'text', text: target.address }];
-    this.wrap({ kind: 'link', address, parts });
+    this.wrap({ kind: 'link', address, parts }, this.depthOf(found));
     // Brackets around a link are a text.
     this.brackets = [];
     this.at = target.end;
   }
 
-  /** Adds something with other parts in it. */
-  private wrap(part: Extract<Inline, { parts: Inline[] }>) {
-    this.depths.set(part, this.depthOf(part.parts) + 1);
+  /** Adds something with other parts in it, which have this depth. */
+  private wrap(part: Extract<Inline, { parts: Inline[] }>, depth: number) {
+    this.depths.set(part, depth + 1);
     this.parts.push(part);
   }
 
   private depthOf(parts: readonly Inline[]): number {
+    this.steps += parts.length;
     return parts.reduce((most, part) => Math.max(most, this.depths.get(part) ?? 0), 0);
   }
 
   /** The openings from this one on stay a text. */
   private forget(from: number) {
-    for (const { sign } of this.openings.splice(from)) {
-      this.waiting.set(sign, (this.waiting.get(sign) ?? 0) - 1);
-    }
+    for (const { sign } of this.openings.splice(from)) this.waiting.get(sign)?.pop();
   }
 
   private open(opening: Opening) {
+    const places = this.waiting.get(opening.sign);
+    if (places) places.push(this.openings.length);
+    else this.waiting.set(opening.sign, [this.openings.length]);
     this.openings.push(opening);
-    this.waiting.set(opening.sign, (this.waiting.get(opening.sign) ?? 0) + 1);
     this.parts.push({ kind: 'text', text: opening.sign.repeat(opening.count) });
   }
 
@@ -259,8 +273,8 @@ class Line {
   /** Ends as many styles as these signs can, and returns how many signs are left. */
   private close(sign: string, count: number, opens: boolean): number {
     let left = count;
-    while (left > 0 && this.waiting.get(sign)) {
-      const index = this.openings.findLastIndex((opening) => opening.sign === sign);
+    while (left > 0) {
+      const index = this.waiting.get(sign)?.at(-1) ?? -1;
       const opening = this.openings[index];
       if (!opening) break;
       // The rule of three from CommonMark, for signs that could be both.
@@ -269,12 +283,18 @@ class Line {
       const size = opening.count >= 2 && left >= 2 ? 2 : 1;
       const kind = styles[sign]?.[size - 1];
       this.forget(index);
-      if (!kind || this.depthOf(this.parts.slice(opening.place + 1)) >= deepest) break;
+      if (!kind) break;
+      const depth = this.depthOf(this.parts.slice(opening.place + 1));
+      if (depth >= deepest) {
+        // All the others would have the same parts in them.
+        this.forget(0);
+        break;
+      }
       const parts = joined(this.parts.splice(opening.place + 1));
       this.parts.pop();
       while ((this.brackets.at(-1)?.place ?? -1) > opening.place) this.brackets.pop();
       if (opening.count > size) this.open({ ...opening, count: opening.count - size });
-      this.wrap({ kind, parts });
+      this.wrap({ kind, parts }, depth);
       left -= size;
     }
     return left;

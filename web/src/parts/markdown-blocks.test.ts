@@ -136,6 +136,7 @@ describe('a long text', () => {
     ['one long line', 'a'.repeat(100_000)],
     ['many spaces', ' '.repeat(100_000)],
     ['many fences', '```\n'.repeat(25_000)],
+    ['a long line that is nearly a fence', `${'~'.repeat(200_000)}\``],
     ['numbers and quotes', '1. > '.repeat(20_000)],
   ])('with %s is read quickly', (_, text) => {
     const begin = performance.now();
