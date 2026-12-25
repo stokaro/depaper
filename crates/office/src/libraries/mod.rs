@@ -8,6 +8,7 @@ mod package;
 mod pictures;
 mod properties;
 mod recognize;
+mod rich_text;
 mod sheet;
 mod slides;
 mod source;

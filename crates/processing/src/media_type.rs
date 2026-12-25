@@ -118,7 +118,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
             &["odg"],
             OfficeLater,
         ),
-        ("text/rtf", &["rtf"], OfficeLater),
+        ("text/rtf", &["rtf"], Office),
     ]
 };
 

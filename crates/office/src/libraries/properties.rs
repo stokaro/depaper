@@ -10,6 +10,7 @@ use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 
 use super::package::Package;
+use super::rich_text;
 use super::source::letter;
 use crate::Property;
 
@@ -20,9 +21,9 @@ const LONGEST_PART: u64 = 1 << 20;
 const MOST: usize = 200;
 const LONGEST_VALUE: usize = 10_000;
 
-const CREATED: &str = "dcterms:created";
-const MODIFIED: &str = "dcterms:modified";
-const PAGES: [&str; 2] = ["meta:page-count", "xmpTPg:NPages"];
+pub const CREATED: &str = "dcterms:created";
+pub const MODIFIED: &str = "dcterms:modified";
+pub const PAGES: [&str; 2] = ["meta:page-count", "xmpTPg:NPages"];
 
 /// The properties of a file in one of the formats of `Kind`. The list is empty
 /// if there are none, or if they are damaged.
@@ -30,18 +31,26 @@ pub fn read(file: &Path) -> Vec<Property> {
     let mut list = List::default();
     if let Some(package) = Package::open(file) {
         of_package(&package, &mut list);
-    } else if let Ok(content) = std::fs::read(file)
-        && let Ok(compound) = CompoundFile::open(&content)
-    {
+    } else if let Ok(content) = std::fs::read(file) {
+        of_file(&content, &mut list);
+    }
+    list.finished()
+}
+
+fn of_file(content: &[u8], list: &mut List) {
+    if craft_rtf::is_rtf(content) {
+        for (key, value) in rich_text::read(content).properties {
+            list.add(key, &value);
+        }
+    } else if let Ok(compound) = CompoundFile::open(content) {
         for (stream, keys) in [
             ("\u{5}SummaryInformation", &SUMMARY[..]),
             ("\u{5}DocumentSummaryInformation", &DOCUMENT_SUMMARY[..]),
         ] {
             let content = compound.read_path(stream).unwrap_or_default();
-            of_stream(&content, keys, &mut list);
+            of_stream(&content, keys, list);
         }
     }
-    list.finished()
 }
 
 /// The properties in the order of the file. Two values with one key are one text.

@@ -2,19 +2,22 @@
 
 use std::path::Path;
 
-use wordcraft_doc::{Document, StoryRef};
+use wordcraft_doc::{Document, InlineObject, StoryRef};
 use wordcraft_docbin::DocbinError;
 use wordcraft_docx::{AltChunk, ReadOptions};
 use wordcraft_layout::{LayoutCache, StrictOutput};
 use wordcraft_pdf::PdfOptions;
 
 use super::inserted::Inserted;
+use super::rich_text::{self, RichText};
 use super::unreadable;
 use crate::{Converted, Error, Kind, Missing, Names, Result};
 
 pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
     let inserted = Inserted::default();
-    let document = read(content, kind, &inserted)?;
+    let rich_text = (kind == Kind::Rtf).then(|| rich_text::read(content));
+    let changed = rich_text.as_ref().map(|it| it.for_word_craft(content));
+    let document = read(changed.as_deref().unwrap_or(content), kind, &inserted)?;
     let options = PdfOptions::default();
     let layout = wordcraft_layout::layout(
         &document,
@@ -41,12 +44,15 @@ pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
         let count = inserted.incomplete(file);
         missing.extend((count > 0).then_some(Missing::InsertedFiles { count }));
     }
+    if let Some(rich_text) = &rich_text {
+        lost_from(rich_text, &document, &mut missing);
+    }
     let parts = [shown.as_str(), &comments];
     let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
     Ok(Converted {
         text: parts.join("\n\n"),
         shown,
-        source: None,
+        source: rich_text.map(|rich_text| rich_text.text),
         missing,
         pdf,
     })
@@ -100,7 +106,7 @@ fn refused(content: &[u8], error: &DocbinError) -> Error {
 
 /// A list of shown stories has the text, then headers, footers, notes and text
 /// boxes.
-fn joined(document: &Document, stories: Vec<StoryRef>) -> String {
+pub fn joined(document: &Document, stories: Vec<StoryRef>) -> String {
     let parts = stories.into_iter().map(|part| {
         let text = document.shown_final_text(part);
         // Signs for a break of a page or a column, and for an object.
@@ -160,4 +166,38 @@ fn missing(
         missing.push(Missing::DeletedText);
     }
     missing
+}
+
+/// WordCraft leaves out what it does not know in a Rich Text file without a word,
+/// so the numbers of things in the file count.
+fn lost_from(rich_text: &RichText, document: &Document, missing: &mut Vec<Missing>) {
+    let (mut pictures, mut shapes) = (0_u64, 0_u64);
+    // All objects in the parts that a reader sees come by here.
+    document.shown_stories_with_text_boxes(|object| {
+        pictures += u64::from(matches!(object, InlineObject::Image { .. }));
+        shapes += u64::from(matches!(object, InlineObject::Shape { .. }));
+        object.text_boxes()
+    });
+    let own = &rich_text.counts;
+    // Some shapes have a picture of them for old programs, which is on the page.
+    let copies = pictures.saturating_sub(own.pictures);
+    let lost = own.pictures.saturating_sub(pictures) + own.objects;
+    let known = missing.iter_mut().find_map(|part| match part {
+        Missing::Pictures(pictures) => Some(pictures),
+        _ => None,
+    });
+    match known {
+        Some(pictures) => pictures.count += lost,
+        None if lost > 0 => missing.push(Missing::Pictures(Names {
+            count: lost,
+            names: Vec::new(),
+        })),
+        None => {}
+    }
+    let count = own.shapes.saturating_sub(shapes + copies);
+    missing.extend((count > 0).then_some(Missing::Shapes { count }));
+    missing.extend((!rich_text.is_whole).then_some(Missing::DamagedParts { count: 1 }));
+    if own.open_places > 0 && !missing.contains(&Missing::Other) {
+        missing.push(Missing::Other);
+    }
 }
