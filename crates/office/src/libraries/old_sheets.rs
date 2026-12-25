@@ -15,9 +15,10 @@ use gridcraft_model::{
     ShapeFormat, ShapeKind, ShapeTextAlign, ShapeTextAnchor, Sheet, Workbook,
 };
 use image::codecs::bmp::BmpDecoder;
-use image::{DynamicImage, ImageDecoder};
+use image::{DynamicImage, ImageDecoder, ImageFormat};
 
-use super::pictures::{self, Cut};
+use super::pictures::{self, Cut, Pictures};
+use super::sheet::widening;
 use crate::{Missing, Names};
 
 /// A link can be for a whole column.
@@ -108,6 +109,7 @@ pub fn complete(content: &[u8], workbook: &mut Workbook) -> Rest {
         return rest;
     };
     let mut lost = Lost::default();
+    let mut pictures = Pictures::new(widening(workbook));
     let last = workbook.sheets.len();
     let mut names = Vec::new();
     for sheet in &book.sheets {
@@ -133,7 +135,7 @@ pub fn complete(content: &[u8], workbook: &mut Workbook) -> Rest {
             continue;
         };
         names.push((index, sheet.name.as_str()));
-        let (texts, less) = add(sheet, &book, own);
+        let (texts, less) = add(sheet, &book, own, &mut pictures);
         rest.texts
             .extend(texts.into_iter().map(|text| (index, text)));
         lost.charts += less.charts;
@@ -210,7 +212,12 @@ fn formulas(book: &Book) -> Formulas {
     formulas
 }
 
-fn add(sheet: &old::Sheet, book: &Book, own: &mut Sheet) -> (Vec<String>, Lost) {
+fn add(
+    sheet: &old::Sheet,
+    book: &Book,
+    own: &mut Sheet,
+    pictures: &mut Pictures,
+) -> (Vec<String>, Lost) {
     print(&sheet.page, &mut own.print);
     widths(sheet, own);
     for (cell, value) in &sheet.results {
@@ -251,7 +258,7 @@ fn add(sheet: &old::Sheet, book: &Book, own: &mut Sheet) -> (Vec<String>, Lost) 
             // Nobody sees it in Excel, but it can have words.
             false
         } else if let Some(place) = anchor {
-            draw(shape, grid.anchor(&place), book, own, &mut lost)
+            draw(shape, grid.anchor(&place), book, own, &mut lost, pictures)
         } else {
             match shape.form {
                 Form::Group => {}
@@ -269,9 +276,17 @@ fn add(sheet: &old::Sheet, book: &Book, own: &mut Sheet) -> (Vec<String>, Lost) 
 }
 
 /// The result says whether the text of the shape is on the page.
-fn draw(shape: &Shape, anchor: Anchor, book: &Book, own: &mut Sheet, lost: &mut Lost) -> bool {
+fn draw(
+    shape: &Shape,
+    anchor: Anchor,
+    book: &Book,
+    own: &mut Sheet,
+    lost: &mut Lost,
+    pictures: &mut Pictures,
+) -> bool {
     if let Some(picture) = &shape.picture {
-        if let Some((mime, data)) = drawable(picture, shape.cut) {
+        let most = pictures.size(&anchor, &own.print);
+        if let Some((mime, data)) = drawable(picture, shape.cut, most, pictures) {
             own.images.push(Image {
                 id: own.images.len() as u32 + 1,
                 anchor,
@@ -321,6 +336,15 @@ fn draw(shape: &Shape, anchor: Anchor, book: &Book, own: &mut Sheet, lost: &mut 
         Some(color) => model::Color::Rgb(rgb(color, &book.palette)),
         None => model::Color::Auto,
     };
+    let (fill, is_fill_drawn) = match shape.fill {
+        Fill::None => (None, true),
+        Fill::Color(color) => (Some(color), true),
+        Fill::Picture => {
+            lost.pictures.push(anchor.cell.a1());
+            (None, false)
+        }
+        Fill::Other => (None, false),
+    };
     let letters = &shape.letters;
     let format = ShapeFormat {
         no_fill: fill.is_none() || is_bare,
@@ -336,15 +360,6 @@ fn draw(shape: &Shape, anchor: Anchor, book: &Book, own: &mut Sheet, lost: &mut 
             .map(|color| model::Color::Rgb(rgb(color, &book.palette))),
         align: Some(match letters.side {
             2 => ShapeTextAlign::Center,
-    let (fill, is_fill_drawn) = match shape.fill {
-        Fill::None => (None, true),
-        Fill::Color(color) => (Some(color), true),
-        Fill::Picture => {
-            lost.pictures.push(anchor.cell.a1());
-            (None, false)
-        }
-        Fill::Other => (None, false),
-    };
             3 => ShapeTextAlign::Right,
             _ => ShapeTextAlign::Left,
         }),
@@ -370,7 +385,12 @@ fn draw(shape: &Shape, anchor: Anchor, book: &Book, own: &mut Sheet, lost: &mut 
 }
 
 /// A picture that GridCraft can draw, with its type.
-fn drawable(picture: &Picture, cut: Cut) -> Option<(&'static str, Arc<Vec<u8>>)> {
+fn drawable(
+    picture: &Picture,
+    cut: Cut,
+    most: [u32; 2],
+    pictures: &mut Pictures,
+) -> Option<(&'static str, Arc<Vec<u8>>)> {
     let content = &picture.content;
     let mime = match picture.format {
         Format::Png => "image/png",
@@ -379,11 +399,12 @@ fn drawable(picture: &Picture, cut: Cut) -> Option<(&'static str, Arc<Vec<u8>>)>
             let decoder = BmpDecoder::new_without_file_header(Cursor::new(content)).ok()?;
             pictures::is_small(decoder.dimensions()).then_some(())?;
             let picture = DynamicImage::from_decoder(decoder).ok()?;
-            return Some(("image/png", pictures::png(&picture, cut)?));
+            let picture = pictures.rest(&picture, ImageFormat::Png, cut, most)?;
+            return Some(("image/png", picture));
         }
         Format::Tiff | Format::Other => return None,
     };
-    let content = pictures::shown(Arc::new(content.to_vec()), cut)?;
+    let content = pictures.shown(Arc::new(content.to_vec()), cut, most)?;
     Some((mime, content))
 }
 

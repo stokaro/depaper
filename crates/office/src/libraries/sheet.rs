@@ -118,10 +118,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
 /// one. Their width follows the columns, and the others have a size of their own.
 /// Without `spans`, all pictures lie on parts of cells.
 fn widen(workbook: &mut Workbook, spans: Option<&[Vec<Span>]>) {
-    let font = &workbook.styles.get(StyleId::default()).font;
-    let regular = Font::styled(Font::family_for(&font.name), false, false);
-    let digit = text_width(regular, font.size.clamp(1.0, 409.0), "0") * 96.0 / 72.0;
-    let scale = (digit / 7.0).clamp(0.5, 5.0);
+    let scale = widening(workbook);
     let columns = |sheet: &Sheet| {
         let mut columns = Sheet::new("");
         columns.default_col_width = sheet.default_col_width;
@@ -160,6 +157,14 @@ fn widen(workbook: &mut Workbook, spans: Option<&[Vec<Span>]>) {
             }
         }
     }
+}
+
+/// How much wider the columns become.
+pub fn widening(workbook: &Workbook) -> f32 {
+    let font = &workbook.styles.get(StyleId::default()).font;
+    let regular = Font::styled(Font::family_for(&font.name), false, false);
+    let digit = text_width(regular, font.size.clamp(1.0, 409.0), "0") * 96.0 / 72.0;
+    (digit / 7.0).clamp(0.5, 5.0)
 }
 
 /// Two pictures with the same place have the same corners.

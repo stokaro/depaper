@@ -634,18 +634,30 @@ fn colors(file: &Path) -> [bool; 2] {
 
 /// An XLSX file with a picture. `cut` stands behind its content.
 fn table_with_picture(picture: Vec<u8>, cut: &str) -> Vec<u8> {
+    table_with_pictures(picture, cut, 1)
+}
+
+/// The same picture `count` times, one below the other.
+fn table_with_pictures(picture: Vec<u8>, cut: &str, count: usize) -> Vec<u8> {
     const DRAWING: &str = "xl/drawings/drawing9.xml";
     const SHEET: &str = "xl/worksheets/sheet1.xml";
+    let places = (0..count).map(|number| 9 + 4 * number);
+    let pictures = places.map(|row| {
+        format!(
+            "<xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff>\
+             <xdr:row>{row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>\
+             <xdr:ext cx=\"1000000\" cy=\"500000\"/><xdr:pic><xdr:nvPicPr>\
+             <xdr:cNvPr id=\"2\" name=\"Picture\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill>\
+             <a:blip r:embed=\"rId1\"/>{cut}<a:stretch/></xdr:blipFill><xdr:spPr/></xdr:pic>\
+             <xdr:clientData/></xdr:oneCellAnchor>"
+        )
+    });
+    let pictures: String = pictures.collect();
     let drawing = format!(
         "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/\
          spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
          xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\
-         <xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff>\
-         <xdr:row>9</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>\
-         <xdr:ext cx=\"1000000\" cy=\"500000\"/><xdr:pic><xdr:nvPicPr>\
-         <xdr:cNvPr id=\"2\" name=\"Picture\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill>\
-         <a:blip r:embed=\"rId1\"/>{cut}<a:stretch/></xdr:blipFill><xdr:spPr/></xdr:pic>\
-         <xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>"
+         {pictures}</xdr:wsDr>"
     );
     let links = "<Relationships \
                  xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
@@ -697,6 +709,30 @@ fn a_page_does_not_show_what_was_cut_from_a_picture() {
         let table = office(&folder, name, media_type, &content);
         assert_eq!(colors(&table.pdf), expected, "{name}");
     }
+}
+
+/// Photos of a phone are large. Only the points that the pages show stay in the
+/// memory, and never the points of all photos.
+#[test]
+fn photos_that_somebody_cut_need_little_memory() {
+    let folder = folder("office-photos");
+    let mut random = Random(7);
+    let photo = image::RgbImage::from_fn(1_600, 1_200, |_, _| {
+        image::Rgb([0; 3].map(|_: u8| random.below(256) as u8))
+    });
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    photo.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+    let cut = "<a:srcRect l=\"5000\" t=\"5000\"/>";
+    let content = table_with_pictures(jpeg.into_inner(), cut, 40);
+    let file = folder.join("photos.xlsx");
+    std::fs::write(&file, content).unwrap();
+    let processing = processing(|_, limits| limits.memory = 256 << 20);
+    let missing = processing
+        .office(&file, XLSX, &Stop::default())
+        .unwrap()
+        .missing;
+    let is_lost = |missing: &Missing| matches!(missing, Missing::Pictures(_));
+    assert!(!missing.iter().any(is_lost), "{missing:?}");
 }
 
 #[test]

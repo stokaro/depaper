@@ -14,7 +14,8 @@ use craft_xlsx::{
 use gridcraft_core::{CellRef, MAX_COLS, MAX_ROWS, Value};
 use gridcraft_model::{Anchor, Sheet, Workbook};
 
-use super::pictures::{self, Cut};
+use super::pictures::{Cut, Pictures};
+use super::sheet::widening;
 use crate::{Missing, Names};
 
 /// GridCraft keeps an empty sheet in place of one with too many cells.
@@ -118,6 +119,7 @@ fn read(content: &[u8], workbook: &mut Workbook) -> Result<Found, Error> {
             _ => found.other_sheets += 1,
         }
     }
+    let mut pictures = Pictures::new(widening(workbook));
     let mut left = MOST_RESTORED;
     // GridCraft makes one sheet of each table, in this order.
     let tables = list.sheets.iter().filter(|sheet| is_table(&sheet.kind));
@@ -185,7 +187,7 @@ fn read(content: &[u8], workbook: &mut Workbook) -> Result<Found, Error> {
         let Some(sheet) = workbook.sheet_mut(number) else {
             continue;
         };
-        let places = check(sheet, cuts).into_iter();
+        let places = check(sheet, cuts, &mut pictures).into_iter();
         let places = places.map(|cell| format!("{}!{cell}", sheet.name));
         found.pictures.extend(places);
         for (place, value) in lost {
@@ -265,7 +267,7 @@ fn cuts(objects: &[&Object], mut is_there: impl FnMut(&str) -> bool) -> Vec<Cut>
 
 /// Cuts the pictures of a sheet, and takes away those that nobody can draw. Says
 /// where they were.
-fn check(sheet: &mut Sheet, mut cuts: Vec<Cut>) -> Vec<String> {
+fn check(sheet: &mut Sheet, mut cuts: Vec<Cut>, pictures: &mut Pictures) -> Vec<String> {
     if cuts.len() != sheet.images.len() {
         // Nobody knows which picture has the cut.
         let is_cut = cuts.iter().any(|cut| *cut != Cut::default());
@@ -275,7 +277,9 @@ fn check(sheet: &mut Sheet, mut cuts: Vec<Cut>) -> Vec<String> {
     let mut lost = Vec::new();
     sheet.images.retain_mut(|image| {
         let cut = cuts.next().unwrap_or_default();
-        let shown = pictures::shown(image.data.clone(), cut);
+        let most = pictures.size(&image.anchor, &sheet.print);
+        // The whole picture goes before the next one comes.
+        let shown = pictures.shown(std::mem::take(&mut image.data), cut, most);
         let is_shown = shown.is_some();
         match shown {
             Some(data) => image.data = data,
