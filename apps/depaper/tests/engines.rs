@@ -25,8 +25,8 @@ use depaper_core::{
 use depaper_database::System;
 use depaper_processing::{ArchiveFiles, Languages, Pages};
 use depaper_storage::Folder;
-use depaper_test_documents::create;
 use depaper_test_documents::office::{self, OfficeDocument, pack};
+use depaper_test_documents::{create, old_sheet};
 use image::GrayImage;
 use importer::{Importer, Record, Working};
 use serde_json::{Value, json};
@@ -941,33 +941,45 @@ const WRITTEN: &str = "2013-12-23";
 #[tokio::test(flavor = "multi_thread")]
 async fn an_office_file_gets_its_text_its_pages_and_its_day() {
     LazyLock::force(&LOG);
-    let mut importer = importer().await;
+    let (mut importer, keeper) = searching_importer().await;
     // The browser cannot show the original, so this setting does not count.
     importer.settings.processing.archive_files = ArchiveFiles::Never;
     let working = importer.start().await;
-    for (name, extension, office, pages) in [
-        ("a letter.docx", "docx", office::docx(), 2),
-        ("a table.xlsx", "xlsx", office::xlsx(), 2),
-        ("a talk.pptx", "pptx", office::pptx(), 2),
+    let packed = |office: OfficeDocument| {
+        let words = [office.shown, office.hidden].concat();
+        (pack(&office.parts), words)
+    };
+    let old = old_sheet::table();
+    let old = (old.content, [old.shown, old.hidden].concat());
+    for (name, extension, (content, words)) in [
+        ("a letter.docx", "docx", packed(office::docx())),
+        ("a table.xlsx", "xlsx", packed(office::xlsx())),
+        ("an old table.xls", "xls", old),
+        ("a talk.pptx", "pptx", packed(office::pptx())),
     ] {
-        let OfficeDocument {
-            parts,
-            shown,
-            hidden,
-        } = office;
-        let content = pack(&parts);
         let record = import(&importer, &working, name, &content).await;
         assert_eq!(record.status, "success", "{name}: {record:?}");
         let missing = record.result["missing"].as_array().unwrap();
-        let only_in_text = |part: &Value| part["kind"].as_str().unwrap().ends_with("_in_text");
-        assert!(missing.iter().all(only_in_text), "{name}: {missing:?}");
+        // The text has the words of a chart too.
+        let is_in_text = |part: &Value| {
+            let kind = part["kind"].as_str().unwrap();
+            kind.ends_with("_in_text") || kind == "charts"
+        };
+        assert!(missing.iter().all(is_in_text), "{name}: {missing:?}");
         let id = record.result["document_id"].as_i64().unwrap();
         let document = importer.document(&Actor::system(), id).await;
-        for word in shown.iter().chain(&hidden) {
+        for word in &words {
             assert!(document.content.contains(word), "{name}: {word}");
+            let part = (word.to_string(), Within::TitleAndContent);
+            let search = SearchText {
+                words: Some(part),
+                query: None,
+            };
+            let found = found(&importer, &search).await;
+            assert!(found.contains(&id), "{name}: {word}");
         }
         assert_eq!(document.created.to_string(), WRITTEN, "{name}");
-        assert_eq!(document.page_count, Some(pages), "{name}");
+        assert_eq!(document.page_count, Some(2), "{name}");
         assert!(has_archive_file(&document), "{name}");
         assert_eq!(
             stored(&importer, "originals", id, extension).as_ref(),
@@ -982,7 +994,7 @@ async fn an_office_file_gets_its_text_its_pages_and_its_day() {
         // The log can be sent to somebody else.
         let log = log_of(name);
         assert!(log.contains("imported a document"), "{log}");
-        for word in shown.iter().chain(&hidden) {
+        for word in &words {
             assert!(!log.contains(word), "{log}");
         }
     }
@@ -1002,6 +1014,7 @@ async fn an_office_file_gets_its_text_its_pages_and_its_day() {
     assert_eq!(importer.files("data"), [""; 0]);
     assert_eq!(importer.files("scratch"), [""; 0]);
     working.stop().await;
+    keeper.abort();
 }
 
 /// Nobody waits for the answer to a file from a folder, so the task has the

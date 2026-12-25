@@ -1,20 +1,30 @@
 //! Spreadsheets.
 
+use gridcraft_core::Value;
 use gridcraft_engine::cmd::print::{
     HfContext, MAX_PAGES, PrintOptions, expand_header_footer, layouts, render_pdf,
 };
 use gridcraft_engine::display::cell_text;
-use gridcraft_model::{Sheet, Visibility, Workbook};
+use gridcraft_model::{Chart, ShapeKind, Sheet, Visibility, Workbook};
 use gridcraft_pdf::letters_without_font;
 use gridcraft_xlsx::Format;
 
-use super::{cells, unreadable};
+use super::{cells, old_sheets, unreadable};
 use crate::{Converted, Error, Kind, Missing, Names, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     match gridcraft_xlsx::sniff(content) {
         Format::Encrypted => return Err(Error::Password),
         Format::LegacyBinary => return Err(unreadable("it has no workbook")),
+        Format::Xls => {}
+        // GridCraft takes a file without a known form for a list of values.
+        _ if kind == Kind::Xls => {
+            return Err(match content {
+                // The first record of Excel 2, 3 and 4.
+                [0x09, 0 | 2 | 4, ..] => Error::TooOld,
+                _ => unreadable("it has no workbook"),
+            });
+        }
         _ => {}
     }
     let name = match kind {
@@ -24,12 +34,20 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     };
     // It keeps the results that the formulas have in the file.
     let (mut workbook, lost) = gridcraft_engine::io::open_bytes(name, content).map_err(refused)?;
-    let mut missing = if kind == Kind::Xlsx {
-        cells::complete(content, &mut workbook)
-    } else {
-        Vec::new()
+    let mut sentences = lost;
+    // Texts that no page has.
+    let mut texts = Vec::new();
+    let mut missing = match kind {
+        Kind::Xlsx => cells::complete(content, &mut workbook),
+        Kind::Xls => {
+            sentences.retain(|sentence| !old_sheets::is_known(sentence));
+            let rest = old_sheets::complete(content, &mut workbook);
+            texts = rest.texts;
+            rest.missing
+        }
+        _ => Vec::new(),
     };
-    missing.extend(lost.iter().filter_map(|sentence| loss(sentence)));
+    missing.extend(sentences.iter().filter_map(|sentence| loss(sentence)));
     // GridCraft can save them, so it does not say that no page has them.
     if workbook
         .sheets
@@ -49,7 +67,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         let most = MAX_PAGES as u64;
         missing.push(Missing::LastPagesOnlyInText { most });
     }
-    let text = self::text(&workbook, false);
+    let text = self::text(&workbook, Some(&texts));
     let letters = letters_without_font(&text);
     if !letters.is_empty() {
         missing.push(Missing::Letters(Names {
@@ -70,7 +88,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     }
     Ok(Converted {
         text,
-        shown: self::text(&workbook, true),
+        shown: self::text(&workbook, None),
         source: None,
         pdf: pdf.bytes,
         missing,
@@ -112,6 +130,9 @@ fn loss(sentence: &str) -> Option<Missing> {
     {
         return Some(Missing::HeaderPictures);
     }
+    if sentence.contains("conditional formatting in .xls files was not imported") {
+        return Some(Missing::Rules);
+    }
     let is_known = NO_LOSS.iter().any(|words| sentence.contains(words));
     (!is_known).then_some(Missing::Other)
 }
@@ -130,11 +151,19 @@ fn refused(error: impl std::fmt::Display) -> Error {
     unreadable(own.map_or(reason.as_str(), |(_, rest)| rest))
 }
 
-/// Row by row, with a tab between the cells. `only_shown` leaves out what no page
-/// has: hidden sheets, comments and the names of the sheets.
-fn text(workbook: &Workbook, only_shown: bool) -> String {
+/// Row by row, with a tab between the cells. `hidden` has texts that no page has,
+/// with the numbers of their sheets. Without it, the hidden sheets, the comments
+/// and the names of the sheets are left out too.
+fn text(workbook: &Workbook, hidden: Option<&[(usize, String)]>) -> String {
+    let only_shown = hidden.is_none();
+    let hidden = |number: usize| {
+        let texts = hidden.unwrap_or_default().iter();
+        texts
+            .filter(move |text| text.0 == number)
+            .map(|text| &text.1)
+    };
     let mut text = String::new();
-    for sheet in &workbook.sheets {
+    for (number, sheet) in workbook.sheets.iter().enumerate() {
         if only_shown && sheet.visibility != Visibility::Visible {
             continue;
         }
@@ -146,14 +175,25 @@ fn text(workbook: &Workbook, only_shown: bool) -> String {
             text += &line;
         }
         let mut row = None;
-        for (place, _) in sheet.cells.iter() {
-            let cell = cell_text(workbook, sheet, place);
-            if cell.is_empty() {
+        for (place, cell) in sheet.cells.iter() {
+            let mut shown = cell_text(workbook, sheet, place);
+            // The format of a cell can hide its words.
+            if shown.is_empty()
+                && !only_shown
+                && let Value::Text(hidden) = &cell.value
+            {
+                hidden.as_ref().clone_into(&mut shown);
+            }
+            if shown.is_empty() {
                 continue;
             }
             text.push(if row == Some(place.row) { '\t' } else { '\n' });
             row = Some(place.row);
-            text += &cell;
+            text += &shown;
+        }
+        for words in on_the_cells(sheet).chain(hidden(number).cloned()) {
+            text.push('\n');
+            text += &words;
         }
         for comment in sheet.comments.values().filter(|_| !only_shown) {
             let threads = comment.other_threads.iter();
@@ -169,8 +209,24 @@ fn text(workbook: &Workbook, only_shown: bool) -> String {
         }
         text += "\n\n";
     }
+    for words in hidden(workbook.sheets.len()) {
+        text += words;
+        text += "\n\n";
+    }
     text.truncate(text.trim_end().len());
     text
+}
+
+/// The words of shapes and charts.
+fn on_the_cells(sheet: &Sheet) -> impl Iterator<Item = String> {
+    // The text of the others is a name or a formula, and no page shows it.
+    let is_text = |kind| !matches!(kind, ShapeKind::Icon | ShapeKind::Ink | ShapeKind::Equation);
+    let shapes = sheet.shapes.iter().filter(move |shape| is_text(shape.kind));
+    let shapes = shapes.map(|shape| shape.text.clone());
+    let titles = |chart: &Chart| [&chart.title, &chart.x_title, &chart.y_title].map(Clone::clone);
+    let charts = sheet.charts.iter().flat_map(titles).flatten();
+    let texts = shapes.chain(charts);
+    texts.filter(|text| !text.trim().is_empty())
 }
 
 /// Without the numbers of the pages and other values that change.

@@ -38,12 +38,13 @@ Depaper reads these office files itself. It needs no Tika, no Gotenberg and no L
 
 | Files | State |
 | --- | --- |
-| Word: `docx` and `doc`. OpenDocument text: `odt`. Excel: `xlsx`. PowerPoint: `pptx`, `ppsx` and `ppt` | imported |
-| `rtf` ([#296](https://github.com/stokaro/depaper/issues/296)), Excel before 2007: `xls` ([#297](https://github.com/stokaro/depaper/issues/297)), `ods` ([#298](https://github.com/stokaro/depaper/issues/298)), `odp` ([#299](https://github.com/stokaro/depaper/issues/299)), `odg` ([#300](https://github.com/stokaro/depaper/issues/300)) | refused, and the reason says "yet". The [measurements](decisions/office-files.md) show what is missing. |
+| Word: `docx` and `doc`. OpenDocument text: `odt`. Excel: `xlsx`, and `xls` of Excel 97 to 2003. PowerPoint: `pptx`, `ppsx` and `ppt` | imported |
+| `rtf` ([#296](https://github.com/stokaro/depaper/issues/296)), `ods` ([#298](https://github.com/stokaro/depaper/issues/298)), `odp` ([#299](https://github.com/stokaro/depaper/issues/299)), `odg` ([#300](https://github.com/stokaro/depaper/issues/300)) | refused, and the reason says "yet". The [measurements](decisions/office-files.md) show what is missing. |
 | a file with a password, and a file from before Office 97 | refused with this reason |
 
 - The text comes from the file. It has the notes, the comments with their authors, and the hidden slides and sheets too.
 - The pages show the sheets of a table with the size of paper and the area for printing that the file has. `####` stands for a number that is wider than its column, as in Excel. The text has the number.
+- An `xls` file comes without its charts, without drawings in the formats WMF and EMF, and without colors that depend on the values of the cells. The words of the charts are in the text: their titles, and the names of their axes and series. `missing` has a line for each of these parts.
 - The archive file is a PDF with the pages, also with `PAPERLESS_ARCHIVE_FILE_GENERATION=never`, because a browser cannot show the original. `PAPERLESS_OCR_OUTPUT_TYPE` decides its format.
 - The date of the document is the day of creation that the file has. A time without a time zone counts in the one of the server. A date before 1980 is no date.
 - Fields and tables of contents stay as the author saved them.

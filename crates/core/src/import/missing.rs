@@ -44,6 +44,10 @@ fn text(missing: Missing) -> Text {
         Missing::Cells { count } => Text::MissingCells { count },
         Missing::Controls => Text::MissingControls,
         Missing::HeaderPictures => Text::MissingHeaderPictures,
+        Missing::Charts { count } => Text::MissingCharts { count },
+        Missing::Shapes { count } => Text::MissingShapes { count },
+        Missing::Rules => Text::MissingRules,
+        Missing::Macros => Text::MissingMacros,
         Missing::LastPagesOnlyInText { most } => Text::OnlyTextLastPages { most },
         Missing::Words(names) => named(names, |count, names| Text::MissingWords { count, names }),
         Missing::WordsOnlyInText(names) => {
