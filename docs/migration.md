@@ -156,3 +156,19 @@ All notes are there after the takeover, also those of a single version. `PUT` an
 - The history has the same form as after a change of one document, and no entry for a document that had the value already.
 - `run_workflow` answers 400, because Depaper cannot run workflows yet ([#206](https://github.com/stokaro/depaper/issues/206)).
 - The older operations of this path, for example `delete`, `rotate` or `merge`, are not there yet ([#189](https://github.com/stokaro/depaper/issues/189)). They answer 400.
+
+## Changes of pages, and documents that become one
+
+`rotate/`, `edit_pdf/`, `remove_password/`, `merge/` and `merge_as_versions/` below `/api/documents/` work as before for scripts, with these differences:
+
+- The result of the task names what the operation left out. `left_out` has the number and the reason of each document, for example a text file in `merge/`. `without_bookmarks` has the documents whose bookmarks are not in the joined file. v3.6.3 leaves them out without a word.
+- `delete_original` with several new documents: the old one keeps its archive serial number in the trash. v3.6.3 removes it. A single new document gets the number, as before.
+- `delete_original` and `delete_originals` work only after all new documents are stored. If one import fails, all old documents stay. They stay also if somebody has stored another version of one of them meanwhile, because the new documents do not have it. Then the result of the last import has `originals_kept`, with the number and the reason of each document. v3.6.3 has no such field.
+- `edit_pdf/` without a `doc` for a new document in between is an error, for example with only 0 and 2. An empty list in `documents` is 400 there, and not 500.
+- `merge/` with a `metadata_document_id` that is not in `documents` is 400 at once. In v3.6.3 the task fails later.
+- `rotate/`, `edit_pdf/` and `remove_password/` make at most 10,000 new files with one request. For more documents, send several requests.
+- `rotate/` with 0 degrees changes nothing, and makes no version.
+- Spaces at the start and the end belong to the password in `remove_password/`. v3.6.3 cuts them off, so a password with such a space cannot open a file there.
+- `merge_as_versions/` moves the notes to the document that stays. In v3.6.3 they stay with the version, where no page shows them. In both, whoever can see the document that stays can read the notes of the others too.
+- The name of the new file from `merge/` has at most 255 bytes. With very many documents, the last numbers are missing in it.
+- `rotate/` takes `all` only together with `filters`, like `bulk_edit/`.

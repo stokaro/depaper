@@ -505,7 +505,7 @@ Decided: qpdf stays for #92, #93 and #217. `organize` is fast and stable, but it
 
 It is worth another look when it keeps these parts and reports what it cannot keep. The engine would then also work inside a browser.
 
-qpdf has a loss of its own: a merge with `--empty --pages` drops the bookmarks and attached files of the sources (7 of the 65 files, 113 of the 1,017). #93 has to add them, or name them before the merge.
+qpdf has a loss of its own: a merge with `--empty --pages` drops the bookmarks and attached files of the sources (7 of the 65 files, 113 of the 1,017). So #93 begins with the first file and adds the attached files of the others with `--copy-attachments-from`. The bookmarks of the others are missing, and the result of the task names these documents.
 
 ## Work in the browser
 

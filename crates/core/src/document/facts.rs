@@ -34,7 +34,7 @@ pub struct Barcode {
 }
 
 /// Ends the work of a request whose client is gone.
-struct EndOfRequest(Stop);
+pub(crate) struct EndOfRequest(pub Stop);
 
 impl Drop for EndOfRequest {
     fn drop(&mut self) {

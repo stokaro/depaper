@@ -2,8 +2,9 @@ use depaper_tasks::{Task, Trigger};
 use serde_json::{Map, Value, json};
 
 use super::Described;
-use crate::Date;
 use crate::document::custom_field::date;
+use crate::sharing::Holders;
+use crate::{Date, Grants};
 
 /// What the source of a file knows about the new document. Everything is
 /// optional, and a value wins over everything that the import finds itself.
@@ -22,16 +23,19 @@ pub struct ImportValues {
     pub custom_fields: Vec<(i64, Value)>,
     /// Without an owner, everybody can see the document.
     pub owner_id: Option<i64>,
+    /// Who else may see and change the document.
+    pub grants: Grants,
 }
 
 /// The names in the record of a task. They are a part of the API.
 impl ImportValues {
     /// Clients see it as `input_data`.
     pub(super) fn to_input(&self, file: &Described) -> Map<String, Value> {
-        let tags = (!self.tags.is_empty()).then(|| json!(self.tags));
         let fields = self.custom_fields.iter();
         let fields = fields.map(|(id, value)| (id.to_string(), value.clone()));
         let fields: Map<_, _> = fields.collect();
+        let list = |ids: &Vec<i64>| (!ids.is_empty()).then(|| json!(ids));
+        let Grants { view, change } = &self.grants;
         // Nobody has given a name to a file that was in the folder already.
         let name = (file.trigger != Trigger::FolderConsume).then(|| file.name.as_str().into());
         let given = [
@@ -41,13 +45,17 @@ impl ImportValues {
             ("correspondent_id", self.correspondent_id.map(Value::from)),
             ("document_type_id", self.document_type_id.map(Value::from)),
             ("storage_path_id", self.storage_path_id.map(Value::from)),
-            ("tag_ids", tags),
+            ("tag_ids", list(&self.tags)),
             ("asn", self.archive_serial_number.map(Value::from)),
             (
                 "custom_fields",
                 (!fields.is_empty()).then_some(Value::Object(fields)),
             ),
             ("owner_id", self.owner_id.map(Value::from)),
+            ("view_users", list(&view.users)),
+            ("view_groups", list(&view.groups)),
+            ("change_users", list(&change.users)),
+            ("change_groups", list(&change.groups)),
         ];
         let mut overrides = Map::from_iter([
             // Clients of the reference find these two always.
@@ -67,7 +75,10 @@ impl ImportValues {
     pub(super) fn of_task(task: &Task) -> Self {
         let overrides = task.input_value("overrides").unwrap_or_default();
         let number = |name: &str| overrides[name].as_i64();
-        let tags = overrides["tag_ids"].as_array().into_iter().flatten();
+        let list = |name: &str| {
+            let ids = overrides[name].as_array().into_iter().flatten();
+            ids.filter_map(Value::as_i64).collect()
+        };
         let fields = overrides["custom_fields"].as_object().into_iter().flatten();
         let mut custom_fields: Vec<_> = fields
             .filter_map(|(id, value)| Some((id.parse().ok()?, value.clone())))
@@ -80,10 +91,20 @@ impl ImportValues {
             correspondent_id: number("correspondent_id"),
             document_type_id: number("document_type_id"),
             storage_path_id: number("storage_path_id"),
-            tags: tags.filter_map(Value::as_i64).collect(),
+            tags: list("tag_ids"),
             archive_serial_number: number("asn"),
             custom_fields,
             owner_id: number("owner_id"),
+            grants: Grants {
+                view: Holders {
+                    users: list("view_users"),
+                    groups: list("view_groups"),
+                },
+                change: Holders {
+                    users: list("change_users"),
+                    groups: list("change_groups"),
+                },
+            },
         }
     }
 }
@@ -96,7 +117,7 @@ const LONGEST_NAME: usize = 255;
 /// system refuses. Signs that nobody sees go too: one that turns the direction
 /// of the text can show `exe.txt` as `txt.exe`. Nothing is written under this
 /// name.
-pub(super) fn clean_name(name: &str) -> String {
+pub(crate) fn clean_name(name: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
 
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();

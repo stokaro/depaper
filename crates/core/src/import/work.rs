@@ -22,6 +22,7 @@ use depaper_storage::{
 };
 use depaper_tasks::{ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Work};
 use depaper_texts::Text;
+use serde_json::json;
 use tokio::time::{sleep, timeout};
 
 use super::area::{FOLDER, Incoming, checksum};
@@ -29,7 +30,7 @@ use super::copies::Copies;
 use super::dates;
 use super::duplicate::{self, Match};
 use super::folder::{self, Known};
-use super::notes::{self, Note, OwnFile, StoredFiles};
+use super::notes::{self, Left, Note, OwnFile, StoredFiles};
 use super::place::Place;
 use super::target::{ImportTarget, sender};
 use super::values::title;
@@ -40,6 +41,7 @@ use crate::document::holders::{Asker, OldNames, Question};
 use crate::document::naming::{Names, Naming, NoName};
 use crate::document::version::{self, NewVersion, add_version};
 use crate::document::{NumberProblem, problem_of_number};
+use crate::pages::{self, Part, Settled};
 use crate::persistence::{GaveUp, Tries, persist};
 use crate::{Actor, Error, FilePlace, ImportStep, reasons};
 
@@ -168,6 +170,9 @@ impl Work for Imports {
             false => Known::Failed,
         };
         folder::end(connection, place.as_ref(), end).await?;
+        if let Some(part) = pages::part_of(task) {
+            pages::forget(connection, part).await?;
+        }
         progress::end(connection, task, ImportStep::Failed, None).await
     }
 
@@ -334,6 +339,7 @@ impl Imports {
                 archive_serial_number: values.archive_serial_number,
                 tags: values.tags,
                 custom_fields: values.custom_fields,
+                grants: values.grants,
                 file: new_file,
             }),
             ImportTarget::Version { document, label } => New::Version(NewVersion {
@@ -354,6 +360,9 @@ impl Imports {
             return Err(End::Stopped);
         }
         let outcome = loop {
+            if let (Some(part), New::Document(new)) = (pages::part_of(task), &mut new) {
+                new.archive_serial_number = self.number_for(task, &name, part).await?;
+            }
             self.store(task, &name, &contents, &mut new, stop, traces)
                 .await?;
             let outcome = outcome(new.id(), &missing);
@@ -361,7 +370,8 @@ impl Imports {
             if committed.await? {
                 break outcome;
             }
-            // Another server was faster, and its version has the number.
+            // Another server was faster, and its version has the number. Or the
+            // archive serial number of an older document is another one now.
             self.remove_traces(task, &name, stop, traces).await?;
         };
         drop(turn);
@@ -379,6 +389,17 @@ impl Imports {
             }
         }
         Ok(outcome)
+    }
+
+    /// The archive serial number that the new document takes over from an old
+    /// one.
+    async fn number_for(&self, task: &Running, name: &str, part: Part) -> Result<Option<i64>, End> {
+        let database = self.0.archive.database();
+        let number = self.persist(task, name, || async {
+            let mut connection = database.connection().await?;
+            pages::expected_number(&mut connection, part).await
+        });
+        number.await
     }
 
     /// Deletes the files that the import has stored before it began again. The
@@ -1202,7 +1223,7 @@ impl Imports {
                 self.0.hand_over(&file.place, &file.checksum);
                 Ok(true)
             }
-            Err(Refused::NumberOfVersion) => Ok(false),
+            Err(Refused::OtherNames) => Ok(false),
             Err(Refused::Lost) => {
                 // The transaction saw the record, so nothing is unclear now.
                 traces.is_commit_unclear = false;
@@ -1249,8 +1270,21 @@ impl Imports {
                 return Err(Refused::Duplicate(found));
             }
         }
+        let mut outcome = outcome.clone();
         let id = match new {
             New::Document(new) => {
+                if let Some(part) = pages::part_of(task) {
+                    let number = new.archive_serial_number;
+                    match pages::settle(archive, &mut transaction, part, number).await? {
+                        Settled::Done => {}
+                        // The user has these pages twice now, and learns here why.
+                        Settled::Kept(kept) if !kept.is_empty() => {
+                            outcome = outcome.with("originals_kept", json!(kept));
+                        }
+                        Settled::Kept(_) => {}
+                        Settled::OtherNumber => return Err(Refused::OtherNames),
+                    }
+                }
                 let actor = Actor::system();
                 let mut change = archive.change(&mut transaction, &actor);
                 if let Err(problem) = create_document(&mut change, new, owner, &reader).await? {
@@ -1265,7 +1299,7 @@ impl Imports {
                 let mut change = archive.change(&mut transaction, &actor);
                 match add_version(&mut change, new).await {
                     Ok(true) => {}
-                    Ok(false) => return Err(Refused::NumberOfVersion),
+                    Ok(false) => return Err(Refused::OtherNames),
                     Err(Error::NotFound | Error::Forbidden(_)) => return Err(Refused::Version),
                     Err(error) => return Err(error.into()),
                 }
@@ -1286,7 +1320,7 @@ impl Imports {
                 folder::note_import(&mut transaction, &file.place).await?;
             }
         }
-        task.succeed(&mut transaction, outcome).await?;
+        task.succeed(&mut transaction, &outcome).await?;
         progress::end(&mut transaction, task, ImportStep::Finished, Some(id)).await?;
         is_unclear.store(true, Ordering::Relaxed);
         transaction.commit().await?;
@@ -1341,6 +1375,9 @@ impl Imports {
             } else {
                 folder::forget(&mut transaction, place.as_ref()).await?;
             }
+            if let Some(part) = pages::part_of(task) {
+                pages::forget(&mut transaction, part).await?;
+            }
             match task.fail(&mut transaction, &failure).await {
                 Ok(()) => {}
                 Err(depaper_tasks::Error::Lost) => return Ok(End::Stopped),
@@ -1386,11 +1423,22 @@ impl Imports {
     async fn try_to_tidy_up(&self, stop: &Stop) -> Result<(), Error> {
         let database = self.0.archive.database();
         let ended = notes::of_ended(&mut database.connection().await?).await?;
-        if ended.is_empty() {
+        let mut imports = Vec::new();
+        for (task, left) in ended {
+            match left {
+                Left::Import(note) => imports.push((task, note)),
+                Left::Files(names) => {
+                    if self.discard_files(names).await {
+                        notes::delete(&mut database.writer().await?, task).await?;
+                    }
+                }
+            }
+        }
+        if imports.is_empty() {
             return Ok(());
         }
         let mut sources = HashMap::new();
-        for (task, note) in &ended {
+        for (task, note) in &imports {
             if let Some(file) = note.asks_folder() {
                 sources.extend(
                     self.0
@@ -1408,7 +1456,8 @@ impl Imports {
         // Another server can have done the work until now, and the task can run
         // again.
         let ended = notes::of_ended(&mut database.connection().await?).await?;
-        for (task, note) in ended {
+        for (task, left) in ended {
+            let Left::Import(note) = left else { continue };
             let asker = Asker::Import(task);
             let known = match self.known_beside(asker, &lock, &note.files).await {
                 Ok(known) => known,
@@ -1690,8 +1739,9 @@ enum Refused {
     Number(i64, NumberProblem),
     /// The document cannot get a version now.
     Version,
-    /// Another version has the number that is in the names of the files.
-    NumberOfVersion,
+    /// The files need other names: another version has the number that is in
+    /// them, or the archive serial number in them is not the right one now.
+    OtherNames,
     Database(Error),
 }
 

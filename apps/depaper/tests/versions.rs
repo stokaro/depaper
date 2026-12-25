@@ -290,8 +290,12 @@ on_every_system! {
         let before = media(&importer);
         for (round, document) in (1..).zip(&documents) {
             // The import before needs the media folder once more after its end.
+            // It gives the lock back after its note is gone, and can do that
+            // only while this thread is free.
             assert!(importer.is_tidy().await);
-            let lock = store.lock(Duration::from_secs(20)).unwrap();
+            let store = store.clone();
+            let lock = move || store.lock(Duration::from_secs(20)).unwrap();
+            let lock = tokio::task::spawn_blocking(lock).await.unwrap();
             let content = format!("for {document}");
             let task = working.upload(&ada, "new.txt", content.as_bytes(), version_of(*document, None));
             let task = task.await.unwrap();

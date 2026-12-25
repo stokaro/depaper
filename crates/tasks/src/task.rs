@@ -1,4 +1,4 @@
-use depaper_database::sea_query::{Alias, Expr, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use depaper_database::{Connection, Error, folded};
 use serde_json::{Map, Value};
 use sqlx::FromRow;
@@ -47,6 +47,52 @@ pub async fn add(connection: &mut Connection, task: &NewTask) -> Result<Added, E
         attempt: 1,
     };
     row.write(connection).await
+}
+
+/// The part of a record that no client sees. The end of a task takes it away,
+/// except for a failed import, and the work can write something new then.
+pub async fn private_input(connection: &mut Connection, id: i64) -> Result<Option<String>, Error> {
+    read_private_input(connection, id, false).await
+}
+
+/// The same, and nobody else changes the record until the end of the
+/// transaction.
+pub async fn hold_private_input(
+    connection: &mut Connection,
+    id: i64,
+) -> Result<Option<String>, Error> {
+    read_private_input(connection, id, true).await
+}
+
+async fn read_private_input(
+    connection: &mut Connection,
+    id: i64,
+    is_change: bool,
+) -> Result<Option<String>, Error> {
+    let mut row = Query::select()
+        .column(Alias::new("private_input"))
+        .from(Alias::new(TABLE))
+        .and_where(Expr::col(Alias::new("id")).eq(id))
+        .take();
+    if is_change {
+        row.lock(LockType::Update);
+    }
+    let row: Option<(Option<String>,)> = connection.fetch_optional(&row).await?;
+    Ok(row.and_then(|(input,)| input))
+}
+
+pub async fn write_private_input(
+    connection: &mut Connection,
+    id: i64,
+    input: Option<&str>,
+) -> Result<(), Error> {
+    let update = Query::update()
+        .table(Alias::new(TABLE))
+        .value(Alias::new("private_input"), input)
+        .and_where(Expr::col(Alias::new("id")).eq(id))
+        .take();
+    connection.execute(&update).await?;
+    Ok(())
 }
 
 struct Row<'a> {

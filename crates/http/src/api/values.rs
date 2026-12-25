@@ -50,6 +50,26 @@ pub(crate) struct SmallFile {
     pub content: Bytes,
 }
 
+fn content_type(headers: &HeaderMap) -> &str {
+    let content_type = headers.get(CONTENT_TYPE);
+    content_type.map_or("", |value| value.to_str().unwrap_or_default())
+}
+
+/// The media type without its parameters.
+fn essence(content_type: &str) -> &str {
+    content_type.split(';').next().unwrap_or_default().trim()
+}
+
+/// Refuses a form.
+pub(super) fn require_json(headers: &HeaderMap, body: &Body) -> Result<(), Failure> {
+    // Without any content, the type does not matter.
+    if body.is_end_stream() || essence(content_type(headers)).eq_ignore_ascii_case(JSON) {
+        return Ok(());
+    }
+    let detail = Text::ContentTypeOnly { expected: JSON };
+    Err(Failure::Refused(StatusCode::UNSUPPORTED_MEDIA_TYPE, detail))
+}
+
 /// The whole content, if it arrives in time.
 async fn collect(body: Body, largest: usize) -> Result<Bytes, Failure> {
     let start = Instant::now();
@@ -93,9 +113,8 @@ impl Values {
         if body.is_end_stream() {
             return Ok(Self::default());
         }
-        let content_type = headers.get(CONTENT_TYPE);
-        let content_type = content_type.map_or("", |value| value.to_str().unwrap_or_default());
-        let essence = content_type.split(';').next().unwrap_or_default().trim();
+        let content_type = content_type(headers);
+        let essence = essence(content_type);
         let is = |other: &str| essence.eq_ignore_ascii_case(other);
         if !is(JSON) && !is(FORM) && !is(PARTS) {
             let detail = Text::ContentTypes {

@@ -1,11 +1,12 @@
-//! A change of many documents as the server does it: the request, and then its
-//! task in the queue.
+//! Operations on many documents as the server does them: the request, and then
+//! its task in the queue.
+#![allow(dead_code, reason = "not every test file needs everything")]
 
 use std::time::Duration;
 
 use depaper_core::{
     Actor, BulkEdit, BulkInput, DocumentSelection, Error, FileNames, ImportSettings, Imports,
-    Trigger, User, UserInput,
+    Trigger, User, UserInput, VersionMerge,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
@@ -43,11 +44,39 @@ pub async fn change_documents(
         trigger: Trigger::ApiUpload,
     };
     let selection = DocumentSelection::Ids(documents.into());
-    let task = test
-        .archive
-        .start_bulk_edit(actor, &selection, &edit)
-        .await?;
+    let start = async |_: &Imports| {
+        let archive = &test.archive;
+        archive.start_bulk_edit(actor, &selection, &edit).await
+    };
+    run(test, start).await
+}
 
+/// The others become versions of the first one.
+pub async fn join_documents(
+    test: &Test,
+    actor: &Actor,
+    root: i64,
+    others: &[i64],
+    label: Option<&str>,
+) -> Result<Result<(), String>, Error> {
+    let merge = VersionMerge {
+        documents: [&[root], others].concat(),
+        root,
+        label: label.map(String::from),
+        trigger: Trigger::ApiUpload,
+    };
+    run(test, async |imports: &Imports| {
+        imports.start_version_merge(actor, &merge).await
+    })
+    .await
+}
+
+/// Starts an operation, and runs its task. The outer error refuses the request.
+/// The inner one has the words of a task that failed.
+async fn run(
+    test: &Test,
+    start: impl AsyncFnOnce(&Imports) -> Result<String, Error>,
+) -> Result<Result<(), String>, Error> {
     let folder = tempfile::tempdir().unwrap();
     let limits = Limits {
         at_once: 1,
@@ -59,6 +88,7 @@ pub async fn change_documents(
         },
     };
     let imports = imports(test, folder.path());
+    let task = start(&imports).await?;
     let queue = imports.queue(limits, Jobs::default()).await.unwrap();
     let (stop, stopped) = oneshot::channel();
     let end = async {

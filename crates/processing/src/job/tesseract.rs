@@ -160,6 +160,10 @@ impl Scanned<'_> {
                     .map(Answer::Text)
                     .map_err(|error| Error::answer("tesseract", error))
             }
+            // It always says why, but there was no place for it.
+            1 if ended.messages.trim().is_empty() => {
+                Err(Error::incomplete("tesseract", self.context.folder))
+            }
             1 => Ok(Answer::Refused),
             code => Err(Error::answer("tesseract", format!("exit code {code}"))),
         }

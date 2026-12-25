@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use depaper_processing::{Error, InstallationError, Source, Stop};
+use depaper_processing::{Error, InstallationError, Preview, Source, Stop};
 
 use crate::common::*;
 
@@ -318,45 +318,110 @@ fn a_file_that_grows_too_large_ends_the_call() {
 
 /// A folder on the small disk, for one test at a time, because one of them
 /// fills the disk. The folder goes before the lock.
-fn on_the_small_disk() -> (MutexGuard<'static, ()>, tempfile::TempDir) {
+pub fn on_the_small_disk() -> (MutexGuard<'static, ()>, tempfile::TempDir) {
     static ALONE: Mutex<()> = Mutex::new(());
     let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let disk = std::env::var_os("DEPAPER_SMALL_DISK").expect("DEPAPER_SMALL_DISK is a folder");
     (alone, tempfile::tempdir_in(disk).unwrap())
 }
 
-/// `DEPAPER_SMALL_DISK` is a folder on a disk with at most 200 MB, where the
-/// test writes until it is full.
+/// Leaves so many kilobytes free on the small disk. `DEPAPER_SMALL_DISK` is a
+/// folder on a disk with at most 200 MB.
+pub fn fill(place: &Path, free: u64) {
+    let block = vec![0; 1 << 10];
+    let mut file = std::fs::File::create(place.join("filler")).unwrap();
+    let mut size = 0;
+    while std::io::Write::write_all(&mut file, &block).is_ok() {
+        size += block.len() as u64;
+        assert!(size < 200 << 20, "the disk is too large");
+    }
+    file.set_len(size.saturating_sub(free << 10)).unwrap();
+}
+
+/// A result on a nearly full disk is a whole one, or there is none.
 #[test]
 #[ignore = "needs a small disk, set DEPAPER_SMALL_DISK"]
 fn a_full_disk_is_the_reason_and_not_the_file() {
     let (_alone, place) = on_the_small_disk();
-    let filler = place.path().join("filler");
     let processing = processing(|_, limits| limits.folder = place.path().join("work"));
+    let stop = Stop::default();
+    let names = ["scan-long.pdf", "damaged-end.pdf", "pages.tif"];
+    let whole = names.map(|name| {
+        let file = &sample(name).file;
+        let processed = PROCESSING.process(file, source(name), &settings(always), &stop);
+        let processed = processed.unwrap();
+        let archive = processed.archive.expect("the settings want one");
+        (processed.text, std::fs::read(archive).unwrap())
+    });
     let mut failed = 0;
-    for free in [0, 100, 1000, 3000, 10_000] {
-        let block = vec![0; 1 << 10];
-        let mut file = std::fs::File::create(&filler).unwrap();
-        let mut size = 0;
-        while std::io::Write::write_all(&mut file, &block).is_ok() {
-            size += block.len() as u64;
-            assert!(size < 200 << 20, "the disk is too large");
-        }
-        file.set_len(size.saturating_sub(free << 10)).unwrap();
-        for name in ["scan-long.pdf", "damaged-end.pdf", "pages.tif"] {
-            let (file, stop) = (&sample(name).file, Stop::default());
-            let processed = processing.process(file, source(name), &settings(always), &stop);
-            if let Err(error) = processed {
-                failed += 1;
-                let message = error.to_string();
-                assert!(
-                    message.contains("space left"),
-                    "{name}, {free} kB: {message}"
-                );
+    for free in [0, 100, 300, 600, 1000, 1500, 2000, 3000, 5000, 10_000] {
+        fill(place.path(), free);
+        for (name, (text, archive)) in names.iter().zip(&whole) {
+            let file = &sample(name).file;
+            match processing.process(file, source(name), &settings(always), &stop) {
+                Ok(processed) => {
+                    assert_eq!(&processed.text, text, "{name}, {free} kB");
+                    let file = processed.archive.expect("the settings want one");
+                    let file = std::fs::read(file).unwrap();
+                    assert!(file == *archive, "{name}, {free} kB: another archive file");
+                }
+                Err(error) => {
+                    failed += 1;
+                    let message = error.to_string();
+                    let is_said = message.contains("space left");
+                    assert!(is_said, "{name}, {free} kB: {message}");
+                }
             }
         }
     }
     assert!(failed >= 5, "{failed}");
+}
+
+/// The last part of a small picture is written at the end.
+#[test]
+#[ignore = "needs a small disk, set DEPAPER_SMALL_DISK"]
+fn a_preview_on_a_full_disk_is_whole_or_there_is_none() {
+    let (_alone, place) = on_the_small_disk();
+    let processing = processing(|_, limits| limits.folder = place.path().join("work"));
+    let file = &sample("named-greek.pdf").file;
+    let picture = |processing: &depaper_processing::Processing| {
+        let wanted = Preview {
+            page: 0,
+            width: 300,
+            height: 300,
+            pixels: None,
+        };
+        processing.picture(file, Source::Pdf, wanted, &Stop::default())
+    };
+    let whole = picture(&PROCESSING).unwrap().webp;
+    let is_there = |free| {
+        fill(place.path(), free);
+        match picture(&processing) {
+            Ok(picture) => {
+                assert!(picture.webp == whole, "{free} kB: another picture");
+                true
+            }
+            Err(error) => {
+                let message = error.to_string();
+                assert!(message.contains("space left"), "{free} kB: {message}");
+                false
+            }
+        }
+    };
+    let (mut too_little, mut enough) = (0, 8192);
+    assert!(!is_there(too_little) && is_there(enough));
+    while enough - too_little > 4 {
+        let free = u64::midpoint(too_little, enough);
+        *(if is_there(free) {
+            &mut enough
+        } else {
+            &mut too_little
+        }) = free;
+    }
+    // The end of the picture is the last thing that needs space.
+    for free in too_little.saturating_sub(20)..enough + 8 {
+        is_there(free);
+    }
 }
 
 /// The question whether an empty page is a damage only explains something.

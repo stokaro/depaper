@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -44,6 +44,9 @@ pub struct Call<'a> {
     pub program: &'a Path,
     pub arguments: Vec<OsString>,
     pub environment: Vec<(&'static str, OsString)>,
+    /// What the program reads from its standard input, for example a password.
+    /// Everybody on the computer can see arguments, and nobody sees this.
+    pub input: Vec<u8>,
     /// The working directory. Output goes there too.
     pub folder: &'a Path,
     pub bounds: Bounds,
@@ -81,7 +84,7 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
     if left.is_zero() {
         return Err(too_long(None));
     }
-    let output = OutputFile::new(folder, "out");
+    let output = Output::create(folder)?;
     let messages = OutputFile::new(folder, "messages");
     let mut command = Command::new(call.own);
     command
@@ -99,26 +102,38 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
         .env("MALLOC_ARENA_MAX", "2")
         .envs(call.environment)
         .current_dir(folder)
-        .stdin(Stdio::null())
-        .stdout(output.create()?)
+        .stdin(match call.input.is_empty() {
+            true => Stdio::null(),
+            false => Stdio::piped(),
+        })
+        .stdout(output.file.try_clone()?)
         .stderr(messages.create()?);
     if call.leads_group {
         command.process_group(0);
     }
-    let child = command.spawn().map_err(|error| {
+    let mut child = command.spawn().map_err(|error| {
         let reason = error.to_string();
         Error::NotStarted {
             program: name.into(),
             reason,
         }
     })?;
+    let input = child.stdin.take();
     let mut child = Running::new(child, call.leads_group);
+    if let Some(mut input) = input {
+        // A pipe takes only a part before the program reads it. This thread ends
+        // with the program at the latest. A program that has not read everything
+        // says why.
+        let write = move || _ = input.write_all(&call.input);
+        std::thread::Builder::new().spawn(write)?;
+    }
     let mut pause = Duration::from_millis(1);
     let mut watch = Watch::default();
     while !child.has_ended()? {
         if stop.is_stopped() {
             return Err(Error::Canceled);
         }
+        output.check(name)?;
         let left = call.end.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(too_long(watch.result(&child)));
@@ -400,8 +415,57 @@ fn is_running(group: Pid) -> bool {
     })
 }
 
-/// A file for the output of a program. A file needs no thread that reads, and
-/// the limit for written files holds for it too.
+/// The output of a program. A file needs no thread that reads, and the limit for
+/// written files holds for it too.
+///
+/// Linux keeps this one in the memory. Many programs do not notice that a disk is
+/// full, and end as if they had written everything.
+struct Output {
+    file: File,
+    /// The name, if the file is on a disk.
+    _named: Option<OutputFile>,
+}
+
+impl Output {
+    fn create(folder: &Path) -> io::Result<Self> {
+        #[cfg(target_os = "linux")]
+        if let Ok(file) =
+            rustix::fs::memfd_create("depaper-output", rustix::fs::MemfdFlags::CLOEXEC)
+        {
+            return Ok(Self {
+                file: file.into(),
+                _named: None,
+            });
+        }
+        let named = OutputFile::new(folder, "out");
+        Ok(Self {
+            file: named.create()?,
+            _named: Some(named),
+        })
+    }
+
+    /// Ends a program that writes and writes, before the memory is full.
+    fn check(&self, name: &str) -> Result<()> {
+        if self.file.metadata()?.len() <= MOST_OUTPUT {
+            return Ok(());
+        }
+        Err(Error::Answer {
+            program: name.into(),
+            reason: "it is too long".into(),
+        })
+    }
+
+    fn bytes(mut self, name: &str) -> Result<Vec<u8>> {
+        self.check(name)?;
+        let mut data = Vec::new();
+        self.file.rewind()?;
+        self.file.read_to_end(&mut data)?;
+        Ok(data)
+    }
+}
+
+/// A file with the messages of a program. Without a place for them, the program
+/// goes on.
 struct OutputFile(PathBuf);
 
 impl OutputFile {
@@ -414,21 +478,9 @@ impl OutputFile {
     }
 
     fn create(&self) -> io::Result<File> {
-        File::options().write(true).create_new(true).open(&self.0)
-    }
-
-    fn bytes(&self, name: &str) -> Result<Vec<u8>> {
-        let mut data = Vec::new();
-        File::open(&self.0)?
-            .take(MOST_OUTPUT + 1)
-            .read_to_end(&mut data)?;
-        if data.len() as u64 > MOST_OUTPUT {
-            return Err(Error::Answer {
-                program: name.into(),
-                reason: "it is too long".into(),
-            });
-        }
-        Ok(data)
+        let mut options = File::options();
+        options.read(true).write(true).create_new(true);
+        options.open(&self.0)
     }
 
     fn text(&self) -> io::Result<String> {
@@ -467,8 +519,6 @@ pub fn plain(text: &str) -> String {
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use std::io::Write;
-
     use super::*;
 
     fn start(line: &str, leads_group: bool) -> Running {

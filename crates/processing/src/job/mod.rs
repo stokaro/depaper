@@ -38,7 +38,7 @@ mod pieces;
 mod profile;
 mod properties;
 mod public_lists;
-mod qpdf;
+pub mod qpdf;
 mod scan;
 mod source;
 mod svg;
@@ -203,7 +203,7 @@ pub fn run() -> ExitCode {
     let answer = answer.unwrap_or_else(|_| Err(FileError::Defect.into()));
     let answer = answer
         .map_err(not_the_file_if_memory_was_short)
-        .map_err(not_the_file_if_the_disk_is_full);
+        .map_err(|error| error.unless_full(Path::new(".")));
     let written = write(Path::new(ANSWER), &answer).or_else(|error| {
         if !is_full(Path::new(".")) {
             return Err(error);
@@ -218,19 +218,6 @@ pub fn run() -> ExitCode {
             eprintln!("{error}");
             ExitCode::FAILURE
         }
-    }
-}
-
-/// A program that cannot write its result often calls the file damaged.
-fn not_the_file_if_the_disk_is_full(error: Error) -> Error {
-    let can_be_the_reason = matches!(
-        error,
-        Error::Installation(_) | Error::File(FileError::Damaged { .. } | FileError::Defect)
-    );
-    if can_be_the_reason && is_full(Path::new(".")) {
-        Error::no_space()
-    } else {
-        error
     }
 }
 
@@ -343,11 +330,13 @@ fn work() -> Result<Answer> {
                 }
             };
             let (width, height) = (picture.width(), picture.height());
-            let file = std::io::BufWriter::new(File::create(PICTURE)?);
-            let encoder = image::codecs::webp::WebPEncoder::new_lossless(file);
+            let mut file = std::io::BufWriter::new(File::create(PICTURE)?);
+            let encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut file);
             let pixels = picture.rgb();
             let written = pixels.write_with_encoder(encoder);
             written.map_err(|error| Error::answer("the WebP writer", error))?;
+            // The end of the picture would be lost in silence otherwise.
+            std::io::Write::flush(&mut file)?;
             Ok(Answer::Picture(width, height))
         }
         Task::Properties => properties::read(&context, input).map(Answer::Properties),

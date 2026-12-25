@@ -1,7 +1,9 @@
 //! The entrance: what the rest of Depaper calls.
 
 use std::cell::Cell;
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::Once;
 use std::time::{Duration, Instant};
 
 use depaper_office::{Missing, Recognized};
@@ -24,6 +26,7 @@ pub(crate) const MOST_TEXT: u64 = 64 << 20;
 
 /// The name of the own child process in messages.
 const DEPAPER: &str = "Depaper";
+pub(crate) const QPDF: &str = "qpdf";
 /// For a logo in the format SVG, whose user waits for the answer. A usual one
 /// needs less than a second.
 const DRAWING_TIME: Duration = Duration::from_secs(10);
@@ -94,7 +97,7 @@ impl Default for Limits {
 /// private folder, which is gone when the call ends, also after an error.
 #[derive(Debug)]
 pub struct Processing {
-    programs: Programs,
+    pub(crate) programs: Programs,
     limits: Limits,
     gate: Gate,
     short_gate: Gate,
@@ -670,10 +673,21 @@ impl Processing {
                 Some(Processor::Office | Processor::OfficeLater) => Task::OfficeProperties,
                 _ => return Ok(Vec::new()),
             };
-            let folder = self.folder()?;
-            match self.work(file, folder.path(), task, 1, end, stop)? {
-                Answer::Properties(properties) => Ok(properties),
-                _ => Err(unexpected()),
+            let read = |file: &Path, task| {
+                let folder = self.folder()?;
+                match self.work(file, folder.path(), task, 1, end, stop)? {
+                    Answer::Properties(properties) => Ok(properties),
+                    _ => Err(unexpected()),
+                }
+            };
+            match read(file, task) {
+                Err(Error::Installation(InstallationError::NoAccess { program, .. }))
+                    if program == QPDF =>
+                {
+                    let folder = self.folder()?;
+                    read(&copy_for_qpdf(file, folder.path(), 0)?, Task::Properties)
+                }
+                properties => properties,
             }
         };
         Ok(files.iter().map(read).collect())
@@ -688,6 +702,7 @@ impl Processing {
             "tesseract",
             program,
             vec!["--list-langs".into()],
+            Vec::new(),
             folder.path(),
             self.short_end(),
             1,
@@ -731,11 +746,24 @@ impl Processing {
             .collect())
     }
 
-    fn short_end(&self) -> Instant {
+    pub(crate) fn short_end(&self) -> Instant {
         Instant::now() + self.limits.short_time
     }
 
-    fn folder(&self) -> Result<PrivateFolder> {
+    /// The end for a work that has the time of one document.
+    pub(crate) fn usual_end(&self) -> Instant {
+        Instant::now() + self.limits.time
+    }
+
+    pub(crate) fn place(&self, stop: &Stop) -> Result<Places<'_>> {
+        enter(&self.gate, 1, stop)
+    }
+
+    pub(crate) fn short_place(&self, stop: &Stop) -> Result<Places<'_>> {
+        enter(&self.short_gate, 1, stop)
+    }
+
+    pub(crate) fn folder(&self) -> Result<PrivateFolder> {
         Ok(PrivateFolder::create(&self.limits.folder)?)
     }
 
@@ -750,7 +778,7 @@ impl Processing {
         let arguments = ["--brief", "--mime", "--dereference"].map(Into::into);
         let arguments = arguments.into_iter().chain([file.into()]).collect();
         let program = &self.programs.file;
-        let ended = self.run("file", program, arguments, folder, end, 1, stop)?;
+        let ended = self.run("file", program, arguments, Vec::new(), folder, end, 1, stop)?;
         let ended = not_silent(ended, folder)?;
         let answer = String::from_utf8_lossy(&ended.output);
         let answer = answer.trim();
@@ -804,7 +832,16 @@ impl Processing {
             request.write(folder)?;
             let arguments = [child::CHILD_PROCESS, DOCUMENT].map(Into::into).to_vec();
             let own = &self.programs.own;
-            let ended = self.run(DEPAPER, own, arguments, folder, end, threads, stop)?;
+            let ended = self.run(
+                DEPAPER,
+                own,
+                arguments,
+                Vec::new(),
+                folder,
+                end,
+                threads,
+                stop,
+            )?;
             if ended.code != 0 {
                 if is_full(folder) {
                     return Err(Error::no_space());
@@ -831,11 +868,12 @@ impl Processing {
     }
 
     #[expect(clippy::too_many_arguments, reason = "each caller has other values")]
-    fn run(
+    pub(crate) fn run(
         &self,
         name: &str,
         program: &Path,
         arguments: Vec<std::ffi::OsString>,
+        input: Vec<u8>,
         folder: &Path,
         end: Instant,
         threads: u64,
@@ -856,6 +894,7 @@ impl Processing {
             program,
             arguments,
             environment,
+            input,
             folder,
             bounds: self.bounds(),
             end,
@@ -947,6 +986,25 @@ fn not_silent(ended: Ended, folder: &Path) -> Result<Ended> {
         return Err(Error::no_space());
     }
     Ok(ended)
+}
+
+/// A copy of a stored file in a private folder, after qpdf could not open the
+/// file. The system can have a profile that keeps qpdf out of the archive, as the
+/// one of Ubuntu does. A second name for the file would change what the system
+/// says about it.
+pub(crate) fn copy_for_qpdf(file: &Path, folder: &Path, index: usize) -> Result<PathBuf> {
+    static SAID: Once = Once::new();
+    let mut opened = File::open(file).map_err(|error| cannot_read(&error))?;
+    SAID.call_once(|| {
+        tracing::warn!(
+            "qpdf cannot open the stored file {file:?}, and Depaper can. The reason can be the \
+             permissions of the file, or a security profile of the system for qpdf. qpdf gets a \
+             copy of each such file now; docs/imports.md explains how to avoid this"
+        );
+    });
+    let copy = folder.join(format!("stored-{index}.pdf"));
+    std::io::copy(&mut opened, &mut File::create(&copy)?)?;
+    Ok(copy)
 }
 
 /// An unreadable file is not a damaged one.

@@ -203,12 +203,14 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Imports::receive",
     "Imports::reset_configuration",
     "Imports::start_job",
+    "Imports::start_page_edit",
     "Imports::try_file_name",
     "Journal::open",
     "Journal::read",
     "Keeper::step",
     "Listener::next",
     "Looks::find",
+    "Made::add",
     "Match::is_still_there",
     "Match::step",
     "Naming::of_new",
@@ -223,6 +225,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Question::holders",
     "Received::write",
     "Removals::run",
+    "Settlement::write",
     "Trash::count_old",
     "Trash::finish",
     "Trash::list",
@@ -232,7 +235,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
 
 /// These work with every type that has `Editable`.
 const FOR_EACH_TYPE: [&str; 3] = ["Archive::create", "Opened::save", "Archive::delete"];
-const FOR_DOCUMENTS: [&str; 11] = [
+const FOR_DOCUMENTS: [&str; 12] = [
+    "Imports::start_version_merge",
     "Archive::add_note",
     "Archive::delete_note",
     "Opened::change",
@@ -531,6 +535,8 @@ async fn every_change_of_a_document_has_a_stamp() {
     };
     let links = test.create::<CustomField>(links).await.object.id;
     let done = test.tag("Done", None).await;
+    let main = document(test, NewDocument::default(), author).await;
+    let scan = document(test, NewDocument::default(), author).await;
     watch(test).await;
 
     let label = named;
@@ -707,6 +713,14 @@ async fn every_change_of_a_document_has_a_stamp() {
                 assert_eq!(newest.await.unwrap(), one);
             }),
             first,
+        ),
+        (
+            "Imports::start_version_merge",
+            Box::pin(async {
+                let joined = many::join_documents(test, administrator, main, &[scan], None).await;
+                joined.unwrap().unwrap();
+            }),
+            &[main, scan],
         ),
         (
             "Archive::move_to_trash",

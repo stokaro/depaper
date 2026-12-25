@@ -201,7 +201,7 @@ pub(crate) async fn add_version(change: &mut Change<'_>, new: &NewVersion) -> Re
 /// What every change of a version or a note needs: the entry of the history, the
 /// time of the change, the message to the open browsers and the search. The
 /// entry belongs to the second number, which is the document or a version.
-pub(super) async fn finish(
+pub(crate) async fn finish(
     change: &mut Change<'_>,
     (document, file): (i64, i64),
     changes: &Value,

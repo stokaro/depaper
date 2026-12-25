@@ -6,6 +6,9 @@
 mod common;
 mod importer;
 #[allow(dead_code)]
+mod killed;
+mod page_edits;
+#[allow(dead_code)]
 mod program;
 mod signed;
 
@@ -23,7 +26,7 @@ use depaper_core::{
     SearchIndex, SearchOrder, SearchText, Within,
 };
 use depaper_database::System;
-use depaper_processing::{ArchiveFiles, Languages, Pages};
+use depaper_processing::{ArchiveFiles, Languages, Pages, Programs};
 use depaper_storage::Folder;
 use depaper_test_documents::office::{self, OfficeDocument, pack};
 use depaper_test_documents::{create, old_sheet, open, rich_text};
@@ -34,8 +37,18 @@ use serde_json::{Value, json};
 const PDF: &str = "application/pdf";
 
 async fn importer() -> Importer {
-    let mut importer = Importer::new(TestDatabase::create(System::Sqlite).await).await;
-    importer.programs.pdfium = std::env::var_os("DEPAPER_PDFIUM").map_or_else(
+    with_engines(Importer::new(TestDatabase::create(System::Sqlite).await).await)
+}
+
+fn with_engines(importer: Importer) -> Importer {
+    Importer {
+        programs: programs(),
+        ..importer
+    }
+}
+
+fn programs() -> Programs {
+    let pdfium = std::env::var_os("DEPAPER_PDFIUM").map_or_else(
         || {
             let name = format!("libpdfium{}", std::env::consts::DLL_SUFFIX);
             let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -43,7 +56,16 @@ async fn importer() -> Importer {
         },
         PathBuf::from,
     );
-    importer
+    Programs {
+        pdfium,
+        ..importer::programs()
+    }
+}
+
+/// See `page_edits::kills`. The copy of this program runs only this test.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_of_page_edits() {
+    page_edits::kills::serve().await;
 }
 
 /// The same with a search index. The task keeps the index up to date.

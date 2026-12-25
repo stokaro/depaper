@@ -123,7 +123,7 @@ impl Form {
         let content_type = content_type.map_or("", |value| value.to_str().unwrap_or_default());
         let essence = content_type.split(';').next().unwrap_or_default().trim();
         if !essence.eq_ignore_ascii_case(PARTS) {
-            let detail = Text::ContentTypeParts { parts: PARTS };
+            let detail = Text::ContentTypeOnly { expected: PARTS };
             return Err(Failure::Refused(StatusCode::UNSUPPORTED_MEDIA_TYPE, detail));
         }
         let boundary = multer::parse_boundary(content_type).map_err(|_| incorrect())?;

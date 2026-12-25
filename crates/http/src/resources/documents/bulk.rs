@@ -203,11 +203,20 @@ impl Input for BulkRequest {
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "BulkEditStarted")]
-struct StartedJson {
+pub(super) struct StartedJson {
     /// `OK`
     result: &'static str,
     /// The task that does the work. It is over when the task is
     task_id: String,
+}
+
+impl StartedJson {
+    pub fn new(task_id: String) -> Self {
+        Self {
+            result: "OK",
+            task_id,
+        }
+    }
 }
 
 pub(super) fn endpoint() -> Endpoint<Call> {
@@ -239,8 +248,5 @@ async fn start(call: Call, body: Body<BulkRequest>) -> Result<Json<StartedJson>,
     let task_id = archive
         .start_bulk_edit(&call.actor, &selection, &edit)
         .await?;
-    Ok(Json(StartedJson {
-        result: "OK",
-        task_id,
-    }))
+    Ok(Json(StartedJson::new(task_id)))
 }

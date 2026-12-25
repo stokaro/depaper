@@ -1,11 +1,12 @@
-//! What the queue does for users: the imports, and the changes of many
-//! documents.
+//! What the queue does for users: the imports, the changes of many documents,
+//! and the changes of the pages of PDF files.
 
 use depaper_database::Connection;
 use depaper_tasks::{Cause, Failure, Kind, Outcome, Running, Task, Work};
 
 use crate::Imports;
 use crate::document::bulk_task;
+use crate::pages::{self, Assignment};
 
 /// The work of the queue, without the regular jobs.
 pub struct Works {
@@ -28,14 +29,20 @@ impl Work for Works {
 
     async fn run(&self, task: Running) -> Result<Outcome, Failure> {
         match task.kind {
-            Kind::BulkUpdate => bulk_task::run(self.imports.archive(), &task).await,
+            Kind::BulkUpdate => match Assignment::of(&task) {
+                Some(assignment) => pages::run(&self.imports, &task, &assignment).await,
+                None => bulk_task::run(self.imports.archive(), &task).await,
+            },
             _ => self.imports.run(task).await,
         }
     }
 
     fn explain(&self, task: &Task, cause: Cause) -> Failure {
         match task.kind {
-            Kind::BulkUpdate => bulk_task::explain(task, cause),
+            Kind::BulkUpdate => match Assignment::of(task) {
+                Some(assignment) => pages::explain(task, &assignment, cause),
+                None => bulk_task::explain(task, cause),
+            },
             _ => self.imports.explain(task, cause),
         }
     }
@@ -48,7 +55,10 @@ impl Work for Works {
         was_interrupted: bool,
     ) -> Result<(), depaper_database::Error> {
         match task.kind {
-            Kind::BulkUpdate => bulk_task::failed(connection, task, words).await,
+            Kind::BulkUpdate => match Assignment::of(task) {
+                Some(assignment) => pages::failed(connection, task, &assignment, words).await,
+                None => bulk_task::failed(connection, task, words).await,
+            },
             _ => {
                 let imports = &self.imports;
                 imports

@@ -59,7 +59,7 @@ A picture of an unsupported kind is not a damaged one. The libraries tell the tw
 
 The third kind says nothing about the file. An import must not call a file damaged because qpdf or Tesseract did not start. The exit code shows the difference: qpdf ends with 0, with 3 if it repaired something, and with 2 if it could not read the file. No exit code, or 126 and 127 from a shell, means that it did not run. Two exit codes do not say enough: qpdf also ends with 2 if the system refuses it a file, and Tesseract ends with 1 then, as for a page without readable text. There Depaper looks at the message.
 
-A Linux system can have a security profile for each of these programs. The AppArmor profile of Ubuntu 26.04 lets qpdf open only files of the same user whose names end in `.pdf` or `.json`, below the home folders, `/tmp`, `/var/tmp`, `/mnt` and `/media`. The files of an upload have other names. So qpdf gets the original under the name `original.pdf` in the private folder, as a hard link, or as a copy if a link is not possible. With `PAPERLESS_SCRATCH_DIR` in another place, such a system needs a change of the profile, and the error says so.
+A Linux system can have a security profile for each of these programs. The AppArmor profile of Ubuntu 26.04 lets qpdf open only files of the same user whose names end in `.pdf` or `.json`, below the home folders, `/tmp`, `/var/tmp`, `/mnt` and `/media`. The files of an upload have other names. So qpdf gets the original under the name `original.pdf` in the private folder, as a hard link, or as a copy if a link is not possible. A stored file keeps its name, and qpdf gets a copy in the private folder only if it cannot open the file. With `PAPERLESS_SCRATCH_DIR` in another place, such a system needs a change of the profile, and the error says so.
 
 A signed PDF, or one that needs a password, is not an error. It is stored with what can be read, without an archive file, and the report says why (#115).
 
@@ -68,6 +68,8 @@ If a process needs more than its limit of memory, or if the system stops it, the
 A call that took too long says how much processor time it had, and whether it did nothing at the end. So a process that hangs can be told apart from one on a busy machine.
 
 A full disk is named as such. The programs cannot write their messages then, so Depaper looks at the free space when one of them fails.
+
+An exit code of 0 does not mean that the result is complete. On a full disk, qpdf 12.2.0 writes a part of the file and ends with 0 and no message. A viewer still opens such a file, with fewer pages or with empty ones. So Depaper looks at each new file of qpdf before anybody gets it. The last lines of a PDF say at which byte its table of objects begins. qpdf counts these bytes itself, also the ones that did not reach the disk, so the table is at another place if anything is missing. A change of pages also compares the number of pages. qpdf cannot answer the first question: it says nothing about a file without its last 7 bytes, and it has warnings about complete files that it made of some damaged ones. What a program prints goes to the memory and not to the disk, with a limit of 64 MB.
 
 A drawing in a PDF can contain itself, or thousands of others. PDFium follows them until the memory is gone. If the process ends this way, Depaper cuts these drawings out of a copy and tries once more. The report says in how many places. The limits are 10,000 drawings on a page and a depth of 40.
 

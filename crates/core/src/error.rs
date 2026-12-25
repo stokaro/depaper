@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use depaper_database::{Changes, Meaning, Trouble};
+use depaper_processing::{Error as ProcessingError, InstallationError};
 use depaper_texts::Text;
 
 /// Why the archive did not do what an actor asked for.
@@ -203,7 +204,9 @@ impl Error {
     /// server.
     pub fn is_disk_full(&self) -> bool {
         match self {
-            Self::NoSpace | Self::Storage(depaper_storage::Error::DiskFull { .. }) => true,
+            Self::NoSpace
+            | Self::Storage(depaper_storage::Error::DiskFull { .. })
+            | Self::Processing(ProcessingError::Installation(InstallationError::NoSpace)) => true,
             Self::Database(error) => error.is_disk_full(),
             _ => false,
         }
@@ -292,6 +295,7 @@ mod tests {
         for (error, concerns_all) in [
             (Error::from(crowd), true),
             (Error::NoSpace, true),
+            (Error::Processing(InstallationError::NoSpace.into()), true),
             (Error::from(too_large), false),
             (Error::from(Database::AttemptLost), false),
         ] {

@@ -151,7 +151,7 @@ impl Input for Upload {
                     .field("custom_fields")
                     .json(custom_fields)
                     .unwrap_or_default(),
-                owner_id: None,
+                ..Default::default()
             },
             is_from_browser: fields.field("from_webui").boolean().unwrap_or(false),
         }

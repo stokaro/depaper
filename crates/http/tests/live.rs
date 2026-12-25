@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use common::{Running, Server, TestDatabase, User, insert, random_password};
 use depaper_core::UserInput;
 use depaper_database::System;
+use depaper_tasks::{Jobs, Limits, Patience};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
@@ -245,6 +246,63 @@ async fn a_change_arrives_where_it_may_be_seen() {
     let deleted = json!({ "type": "documents_deleted", "data": { "documents": [id] } });
     assert_eq!(of_anna.message().await, deleted);
     assert_eq!(of_ben.message().await, deleted);
+}
+
+/// Its number leads to nothing afterward, as after a deletion.
+#[tokio::test]
+async fn a_document_that_becomes_a_version_is_gone_for_everybody_who_saw_it() {
+    let server = server().await;
+    let anna = server.user("anna", &WORK).await;
+    let ben = server.user("ben", &WORK).await;
+    let document = common::NewDocument {
+        owner: Some(anna.id),
+        ..Default::default()
+    };
+    let root = document.insert(&server.test.database).await;
+    let scan = document.insert(&server.test.database).await;
+    let share = json!({ "view": { "users": [ben.id], "groups": [] } });
+    let path = format!("/api/documents/{scan}/");
+    anna.send("PATCH", &path, json!({ "set_permissions": share }))
+        .await
+        .ok();
+    let limits = Limits {
+        at_once: 1,
+        time: Duration::from_secs(60),
+        patience: Patience::default(),
+    };
+    let queue = server.imports.queue(limits, Jobs::default()).await.unwrap();
+    let queue = tokio::spawn(queue.run(std::future::pending()));
+    let running = server.run(&[]).await;
+    let mut of_anna = browser(&running, &session(&server, &anna).await).await;
+    let mut of_ben = browser(&running, &session(&server, &ben).await).await;
+
+    let request = json!({ "documents": [root, scan], "root_document_id": root });
+    let merge = "/api/documents/merge_as_versions/";
+    let answer = anna.send("POST", merge, request).await;
+    let task = answer.ok()["task_id"].clone();
+    let deleted = json!({ "type": "documents_deleted", "data": { "documents": [scan] } });
+    // Ben cannot see the other document, so this is their only message.
+    assert_eq!(of_ben.message().await, deleted);
+    let mut messages = Vec::new();
+    for _ in 0..3 {
+        messages.push(of_anna.message().await);
+    }
+    assert!(messages.contains(&deleted), "{messages:?}");
+    let of_type = |name| {
+        messages
+            .iter()
+            .find(|message| message["type"] == name)
+            .unwrap()
+    };
+    assert_eq!(of_type("document_updated")["data"]["document_id"], root);
+    let expected = json!({
+        "task_id": task,
+        "status": "success",
+        "operation": "merge_as_versions",
+        "error": "",
+    });
+    assert_eq!(of_type("bulk_operation_status")["data"], expected);
+    queue.abort();
 }
 
 #[tokio::test]

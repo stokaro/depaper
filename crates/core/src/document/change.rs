@@ -443,6 +443,24 @@ pub(crate) async fn touch(
     Ok(Event::documents_changed(connection, &ids).await?)
 }
 
+/// The caller has locked the documents and checked the rights.
+pub(crate) async fn move_into_trash(
+    connection: &mut Connection,
+    documents: &[i64],
+) -> Result<(), Error> {
+    let id = Expr::col(Alias::new("id"));
+    let update = Query::update()
+        .table(Alias::new(Kind::Document.place().table))
+        .value(Alias::new("deleted_at"), now())
+        .and_where(connection.system().id_in_set(id, documents))
+        .take();
+    connection.execute(&update).await?;
+    let these = these(connection.system(), documents);
+    search::update_later(connection, these).await?;
+    let ids = documents.to_vec();
+    Ok(Event::DocumentsDeleted { ids }.write(connection).await?)
+}
+
 /// How many rows of the table between documents and tags one statement writes.
 const TAGS_AT_ONCE: usize = 5000;
 
@@ -634,16 +652,7 @@ impl Archive {
             actor
                 .require_all(&mut transaction, access, Kind::Document, &[id])
                 .await?;
-            let update = Query::update()
-                .table(Alias::new("depaper_documents"))
-                .value(Alias::new("deleted_at"), now())
-                .and_where(Expr::col(Alias::new("id")).eq(id))
-                .take();
-            transaction.execute(&update).await?;
-            let this = Query::select().expr(Expr::val(id)).take();
-            search::update_later(&mut transaction, this).await?;
-            let deleted = Event::DocumentsDeleted { ids: vec![id] };
-            deleted.write(&mut transaction).await?;
+            move_into_trash(&mut transaction, &[id]).await?;
             Ok(transaction.commit().await?)
         })
         .await?;

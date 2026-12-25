@@ -12,6 +12,7 @@ mod fonts;
 mod hostile;
 mod limits;
 mod office;
+mod page_edits;
 mod pages;
 mod pictures;
 mod properties;

@@ -12,6 +12,7 @@ mod copies;
 mod dates;
 mod duplicate;
 mod folder;
+mod made;
 mod missing;
 mod notes;
 mod place;
@@ -42,21 +43,24 @@ use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 pub(crate) use self::missing::texts as missing_texts;
 use crate::document::custom_field::read_fields;
 use crate::document::version;
+use crate::pages::Assignment;
 use crate::work::Works;
 use crate::{
     Access, Action, Actor, Archive, CustomValue, Error, FileNames, Kind, OldFiles, Problems, Right,
 };
 pub use area::FOLDER as IMPORT_AREA;
-use area::{Area, Incoming, Sum};
+pub(crate) use area::Incoming;
+use area::{Area, Sum};
 pub use folder::{FolderFiles, Known, Leftover, Offered};
-pub(crate) use notes::noted_places;
+pub(crate) use made::{Made, MadeFile, values_like};
+pub(crate) use notes::{noted_places, write_unneeded};
 pub use place::FolderFile;
 use place::Place;
 use places_by_id::PlacesById;
 use removals::{Removals, Superfluous};
 pub use target::ImportTarget;
 pub use values::ImportValues;
-use values::clean_name;
+pub(crate) use values::clean_name;
 
 /// How many imports of one user can wait. Each has a file on the disk.
 pub const MOST_WAITING: i64 = 10_000;
@@ -275,7 +279,7 @@ impl Imports {
             // It needs no space on the disk and no place in the queue.
             Content::Known(Box::new(Sum::new()))
         } else {
-            check_waiting(&mut connection, actor.user_id()).await?;
+            check_waiting(&mut connection, actor.user_id(), 1).await?;
             drop(connection);
             let imports = self.clone();
             let file = self.with_files(move || imports.0.area.create()).await;
@@ -517,6 +521,10 @@ impl Imports {
             .and_where(Expr::col(Alias::new("private_input")).is_not_null())
             .take();
         let tasks: Vec<(String,)> = connection.fetch_all(&tasks).await?;
+        let made = tasks.iter();
+        let made: Vec<_> = made
+            .flat_map(|(text,)| Assignment::stored_files(text))
+            .collect();
         let places = tasks.iter().filter_map(|(place,)| Place::read(place));
         let places = places.chain(notes::sources(&mut connection).await?);
         Ok(places
@@ -524,6 +532,7 @@ impl Imports {
                 Place::Area(name) => Some(name),
                 Place::Folder(_) => None,
             })
+            .chain(made)
             .collect())
     }
 }
@@ -544,8 +553,13 @@ fn refusal_of(media_type: &str, name: &str, office: bool) -> Option<Text> {
     }
 }
 
-/// One user cannot fill the queue for everybody.
-async fn check_waiting(connection: &mut Connection, user: Option<i64>) -> Result<(), Error> {
+/// One user cannot fill the queue for everybody. `new` is the number of files
+/// that a request adds.
+pub(crate) async fn check_waiting(
+    connection: &mut Connection,
+    user: Option<i64>,
+    new: usize,
+) -> Result<(), Error> {
     let Some(user) = user else { return Ok(()) };
     let id = Expr::col(Alias::new("id"));
     let waiting = Query::select()
@@ -555,7 +569,7 @@ async fn check_waiting(connection: &mut Connection, user: Option<i64>) -> Result
         .and_where(Expr::col(Alias::new("status")).eq(Status::Pending.name()))
         .take();
     let (waiting,): (i64,) = connection.fetch_one(&waiting).await?;
-    if waiting >= MOST_WAITING {
+    if waiting.saturating_add_unsigned(new as u64) > MOST_WAITING {
         return Err(Error::TooManyImports);
     }
     Ok(())
@@ -652,13 +666,13 @@ async fn write_task(
     let sender = actor.user_id();
     let (target, owner) = match target {
         ImportTarget::Document(values) => {
-            let values = checked(connection, actor, values).await?;
+            let values = checked(connection, actor, *values).await?;
             let owner = values.owner_id;
-            (ImportTarget::Document(values), owner)
+            (values.into(), owner)
         }
         target @ ImportTarget::Version { .. } => (target, sender),
     };
-    check_waiting(connection, sender).await?;
+    check_waiting(connection, sender, 1).await?;
     let task = NewTask {
         kind: TaskKind::ConsumeFile,
         trigger: file.trigger,

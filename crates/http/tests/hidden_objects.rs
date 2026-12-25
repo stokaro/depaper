@@ -206,13 +206,21 @@ fn lists(schema: &Value) -> Vec<String> {
     lists.cloned().collect()
 }
 
-/// What must be the same. The time of a new object is not.
+/// What must be the same. The time of a new object is not, and neither is the
+/// random number of a new task.
 fn shown(answer: &Answer) -> Value {
-    fn without_new_times(value: &mut Value) {
+    fn without_new_values(value: &mut Value) {
         match value {
             Value::String(text) if is_new_time(text) => *text = "now".into(),
-            Value::Array(items) => items.iter_mut().for_each(without_new_times),
-            Value::Object(fields) => fields.values_mut().for_each(without_new_times),
+            Value::Array(items) => items.iter_mut().for_each(without_new_values),
+            Value::Object(fields) => {
+                if let Some(Value::String(number)) = fields.get_mut("task_id")
+                    && uuid::Uuid::parse_str(number).is_ok()
+                {
+                    *number = "a random number".into();
+                }
+                fields.values_mut().for_each(without_new_values);
+            }
             _ => {}
         }
     }
@@ -220,7 +228,7 @@ fn shown(answer: &Answer) -> Value {
         Value::Null => answer.text.clone().into(),
         json => json.clone(),
     };
-    without_new_times(&mut content);
+    without_new_values(&mut content);
     json!({
         "status": answer.status.as_u16(),
         "allow": answer.header("allow"),

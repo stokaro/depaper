@@ -1,0 +1,138 @@
+# Changes of the pages of PDF files (#92), and ways to join documents (#93). The
+# imports of the new files come after the end of the task, so a case waits until
+# the list has them. The newest version is the first one of a document.
+
+- case: rotate
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.pdf, pages: ["Pages one", "Pages two"]}, title: Pages one}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: two.txt, pages: ["Pages text"]}, title: Pages text}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/rotate/, json: {documents: ["{document.one}", "{document.two}"], degrees: 90, from_webui: true}, name: {task.pages: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.pages}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data", "results[].trigger_source"]}
+    - {request: "GET /api/documents/{document.one}/", until: {"versions[0].is_root": [false]}, only: [title, page_count, "versions[].is_root", "versions[].version_label"]}
+    - {request: "GET /api/documents/{document.two}/", only: [title, "versions[].is_root"]}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: "DELETE /api/documents/{document.two}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}", "{document.two}"], action: empty}}
+
+- case: pages in another order
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.pdf, pages: ["Order one", "Order two", "Order three"]}, title: Order}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.one}"], operations: [{page: 3}, {page: 1, rotate: 90}], update_document: true}, name: {task.pages: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.pages}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/{document.one}/", until: {"versions[0].is_root": [false]}, only: [title, page_count, "versions[].is_root"]}
+    - {request: "GET /api/documents/{document.one}/?version={document.one}", only: [title, page_count]}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}"], action: empty}}
+
+- case: a document becomes two
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.pdf, pages: ["Split one", "Split two", "Split three"]}, title: Split, tags: ["{tag.travel}"], correspondent: "{correspondent.garden}", archive_serial_number: 7001}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.one}"], operations: [{page: 1}, {page: 2, doc: 1}, {page: 3, doc: 1}], delete_original: true}, name: {task.pages: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.pages}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?id__in={document.one}", until: {count: [0]}, only: [count]}
+    - {request: "GET /api/documents/?title__istartswith=split&ordering=id", only: [count, "results[].title", "results[].page_count", "results[].tags", "results[].correspondent", "results[].archive_serial_number", "results[].owner"], name: {document.a: "results[0].id", document.b: "results[1].id"}}
+    - {request: "GET /api/trash/", only: ["results[].title"]}
+    - {request: "DELETE /api/documents/{document.a}/"}
+    - {request: "DELETE /api/documents/{document.b}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.a}", "{document.b}", "{document.one}"], action: empty}}
+
+- case: one new document in place of the old one
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.pdf, pages: ["Replaced one", "Replaced two"]}, title: Replaced, archive_serial_number: 7002}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.one}"], operations: [{page: 2}], delete_original: true}, name: {task.pages: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.pages}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?id__in={document.one}", until: {count: [0]}, only: [count]}
+    - {request: "GET /api/documents/?title__istartswith=replaced", only: [count, "results[].title", "results[].page_count", "results[].archive_serial_number"], name: {document.a: "results[0].id"}}
+    - {request: "DELETE /api/documents/{document.a}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.a}", "{document.one}"], action: empty}}
+
+- case: a file without a password
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.pdf, pages: ["Open one"]}, title: Open}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/remove_password/, json: {documents: ["{document.one}"], password: "{password.unknown}"}, name: {task.pages: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.pages}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?title__istartswith=open&ordering=title", until: {count: [1]}, only: [count, "results[].title", "results[].page_count"]}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}"], action: empty}}
+
+- case: merge
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.pdf, pages: ["Joined one"]}, title: Joined A, archive_serial_number: 7003}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: two.pdf, pages: ["Joined two", "Joined three"]}, title: Joined B, tags: ["{tag.travel}"], archive_serial_number: 7004}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/merge/, json: {documents: ["{document.one}", "{document.two}"], metadata_document_id: "{document.two}"}, name: {task.pages: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.pages}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?title__istartswith=joined&ordering=title", until: {count: [3]}, only: [count, "results[].title", "results[].page_count", "results[].tags", "results[].archive_serial_number"], name: {document.a: "results[2].id"}}
+    - {request: POST /api/documents/merge/, json: {documents: ["{document.one}", "{document.two}"], metadata_document_id: "{document.two}", delete_originals: true}, name: {task.pages: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.pages}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?id__in={document.one},{document.two}", until: {count: [0]}, only: [count]}
+    - {request: "GET /api/documents/?archive_serial_number=7004", only: [count, "results[].title", "results[].page_count", "results[].tags"], name: {document.b: "results[0].id"}}
+    - {request: "GET /api/documents/?archive_serial_number=7003", only: [count]}
+    - {request: "DELETE /api/documents/{document.a}/"}
+    - {request: "DELETE /api/documents/{document.b}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.a}", "{document.b}", "{document.one}", "{document.two}"], action: empty}}
+
+- case: a document becomes a version of another one
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.pdf, pages: ["Version one"]}, title: Version A, tags: ["{tag.travel}"]}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: two.pdf, pages: ["Version two", "Version three"]}, title: Version B}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: three.pdf, pages: ["Version four"]}, title: Version C}, name: {task.upload: $}}
+    - {request: "GET /api/tasks/?task_id={task.upload}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.three: "results[0].related_document_ids[0]"}}
+    - {request: "PATCH /api/documents/{document.two}/", json: {title: Better scan}, only: [title]}
+    - {request: POST /api/documents/merge_as_versions/, json: {documents: ["{document.one}", "{document.two}"], root_document_id: "{document.one}", version_label: better scan}, name: {task.pages: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.pages}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/{document.one}/", only: [title, tags, page_count, "versions[].is_root", "versions[].version_label"]}
+    - {request: "GET /api/documents/{document.two}/"}
+    - {request: "GET /api/documents/{document.two}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    # A document with versions cannot become one.
+    - {request: POST /api/documents/merge_as_versions/, json: {documents: ["{document.one}", "{document.three}"], root_document_id: "{document.three}"}}
+    - {request: POST /api/documents/merge_as_versions/, json: {documents: ["{document.one}", "{document.three}"], root_document_id: "{document.one}"}, name: {task.pages: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.pages}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/{document.one}/", only: ["versions[].is_root", "versions[].version_label"]}
+    - {request: "GET /api/documents/{document.one}/history/", only: ["[0].action", "[0].actor.username"]}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}"], action: empty}}
+
+- case: refused changes of pages
+  version: 10
+  each:
+    - {request: POST /api/documents/rotate/, json: {documents: ["{document.manual}"]}}
+    - {request: POST /api/documents/rotate/, json: {documents: ["{document.manual}"], degrees: 45}}
+    - {request: POST /api/documents/rotate/, json: {documents: ["{document.manual}"], degrees: 90.5}}
+    - {request: POST /api/documents/rotate/, json: {documents: ["{document.manual}"], degrees: null}}
+    - {request: POST /api/documents/rotate/, json: {documents: ["{document.manual}", "{document.manual}"], degrees: 90}}
+    - {request: POST /api/documents/rotate/, json: {documents: [4711], degrees: 90}}
+    - {request: POST /api/documents/rotate/, json: {documents: ["{document.manual}"], degrees: 90, source_mode: newest}}
+    - {request: POST /api/documents/rotate/, multipart: {documents: "{document.manual}", degrees: "90"}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.manual}"]}}
+    - {request: POST /api/documents/edit_pdf/, json: {operations: [{page: 1}]}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.manual}"], operations: []}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.manual}"], operations: [{rotate: 90}]}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.manual}"], operations: [{page: 0}]}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.manual}"], operations: [{page: 4711}]}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.manual}"], operations: [{page: 1, doc: 4711}]}}
+    - {request: POST /api/documents/edit_pdf/, json: {documents: ["{document.manual}", "{document.recipe}"], operations: [{page: 1}]}}
+    - {request: POST /api/documents/remove_password/, json: {documents: ["{document.manual}"]}}
+    - {request: POST /api/documents/remove_password/, json: {documents: ["{document.manual}"], password: ""}}
+    - {request: POST /api/documents/merge/, json: {}}
+    - {request: POST /api/documents/merge/, json: {documents: ["{document.manual}"], metadata_document_id: "{document.recipe}"}}
+    - {request: POST /api/documents/merge/, json: {documents: ["{document.manual}"], delete_originals: perhaps}}
+    - {request: POST /api/documents/merge_as_versions/, json: {}}
+    - {request: POST /api/documents/merge_as_versions/, json: {documents: ["{document.manual}"], root_document_id: "{document.manual}"}}
+    - {request: POST /api/documents/merge_as_versions/, json: {documents: ["{document.manual}", "{document.recipe}"], root_document_id: 4711}}

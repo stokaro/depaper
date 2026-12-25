@@ -123,6 +123,14 @@ impl Area {
         }
     }
 
+    /// Deletes a file that no task has, under both names.
+    pub fn discard(&self, name: &str) -> io::Result<()> {
+        match fs::remove_file(self.unfinished(name)) {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+            _ => self.delete(name),
+        }
+    }
+
     /// What is in the area. The files that a dead server was writing are locked
     /// now, so nobody finishes them any more.
     pub fn contents(&self) -> io::Result<Contents> {
@@ -268,6 +276,11 @@ impl Incoming {
     /// committed. The next start finds out.
     pub fn leave(&mut self) {
         self.is_kept = true;
+    }
+
+    /// Deletes the file, also after `leave`.
+    pub fn take_back(mut self) {
+        self.is_kept = false;
     }
 }
 

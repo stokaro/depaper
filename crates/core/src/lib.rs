@@ -23,6 +23,7 @@ mod label;
 mod live;
 mod media;
 mod object;
+mod pages;
 mod password;
 mod persistence;
 mod preferences;
@@ -80,6 +81,9 @@ pub use live::{
 pub use object::{
     Change, Column, Editable, Filter, Found, List, Object, Opened, Order, Page, Reading, Selection,
     TextMatch, Written,
+};
+pub use pages::{
+    FilePassword, Merge, PageChoice, PageEdit, PageOutput, PageRequest, SourceMode, VersionMerge,
 };
 pub use password::problem as password_problem;
 pub use preferences::Appearance;

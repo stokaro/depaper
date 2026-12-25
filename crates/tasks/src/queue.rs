@@ -552,19 +552,19 @@ impl<W: Work> Supervisor<W> {
     }
 
     async fn finish(&self, start: Instant, end: Result<Result<Outcome, Failure>, JoinError>) {
-        let (end, has_defect) = match end {
-            Ok(end) => (end, false),
+        let end = match end {
+            Ok(end) => end,
             Err(error) => {
                 tracing::error!(
                     task = self.running.task_id,
                     "a task ended with a defect: {}",
                     escaped(error)
                 );
-                (Err(self.work.explain(&self.running, Cause::Defect)), true)
+                Err(self.work.explain(&self.running, Cause::Defect))
             }
         };
-        self.write(&end).await;
-        if has_defect {
+        let is_written = self.write(&end).await;
+        if is_written && end.is_err() {
             self.work.clean_up();
         }
         log_end(&self.running, start, &end);

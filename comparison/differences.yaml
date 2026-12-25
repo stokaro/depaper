@@ -2014,3 +2014,34 @@
   reference: {deleted_at: "<time in UTC of this case>", id: "{document.second}", title: shared-again}
   issue: 160
   reason: A document in the trash is only there for its owner. v3.6.3 still shows its title to everybody with whom the owner had shared it, although they get 404 for it.
+- case: documents-pages/rotate
+  field: 'body["results[].result_data"][0].left_out'
+  depaper: [{document_id: "{document.two}", reason: not_a_pdf}]
+  issue: 92
+  reason: The result of a change of pages names the documents that were left out, with the reason.
+- case: documents-pages/a file without a password
+  field: 'body["results[].result_data"][0].left_out'
+  depaper: [{document_id: "{document.one}", reason: no_password}]
+  issue: 92
+  reason: The result of a change of pages names the documents that were left out, with the reason.
+- case: 'documents-pages/refused changes of pages: POST /api/documents/merge/ *"metadata_document_id"*'
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 93
+  reason: A document outside of the selection cannot give its values to the joined one. The reference accepts the request, and its task fails later. Depaper refuses it at once.
+- case: 'documents-pages/refused changes of pages: POST /api/documents/merge/ *"metadata_document_id"*'
+  field: body.result
+  reference: OK
+  issue: 93
+  reason: A document outside of the selection cannot give its values to the joined one. The reference accepts the request, and its task fails later. Depaper refuses it at once.
+- case: 'documents-pages/refused changes of pages: POST /api/documents/merge/ *"metadata_document_id"*'
+  field: body.task_id
+  reference: "<uuid>"
+  issue: 93
+  reason: A document outside of the selection cannot give its values to the joined one. The reference accepts the request, and its task fails later. Depaper refuses it at once.
+- case: 'documents-pages/refused changes of pages: POST /api/documents/merge/ *"metadata_document_id"*'
+  field: body.metadata_document_id
+  depaper: ["<text>"]
+  issue: 93
+  reason: A document outside of the selection cannot give its values to the joined one. The reference accepts the request, and its task fails later. Depaper refuses it at once.
