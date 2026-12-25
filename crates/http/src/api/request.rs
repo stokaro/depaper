@@ -18,7 +18,7 @@ use super::{Failure, Version};
 use crate::State;
 use crate::address::Visit;
 use crate::connections::Connection;
-use crate::texts::Text;
+use crate::texts::{self, Language, Text};
 
 /// A request to a path of the API.
 pub struct ApiRequest {
@@ -53,6 +53,11 @@ impl Call {
 
     pub(crate) fn headers(&self) -> &HeaderMap {
         &self.request.parts.headers
+    }
+
+    /// The language for texts inside of an answer that has other data.
+    pub(crate) fn language(&self) -> &'static Language {
+        texts::language(&self.request.state.cookies, self.headers())
     }
 
     /// A point in time, given in microseconds since 1970, with the offset of

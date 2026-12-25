@@ -16,8 +16,9 @@ const USAGE: &str = "\
 Usage: depaper-processing <folder> <settings> <file>...
 
 It writes text.txt, report.txt, result.json and archive.pdf, if there is one,
-into a folder for each file. For an office file, office.pdf has its pages. The settings are a JSON object with the fields of
-the type `Settings` that differ from the defaults, for example
+into a folder for each file. For an office file, office.pdf has its pages. The
+settings are a JSON object with the fields of the type `Settings` that differ
+from the defaults, for example
 {\"mode\":\"Redo\",\"archive_files\":\"Always\"}.";
 
 fn main() -> ExitCode {
@@ -91,13 +92,14 @@ fn process(
     let identified = processing.identify(file, &name, true, &stop)?;
     let source = match identified.processor {
         Processor::Depaper(source) => source,
-        Processor::Office => {
+        // `Processing::process_office` has the same text, and its archive file.
+        Processor::Office | Processor::OfficeLater => {
             let office = processing.office(file, &identified.media_type, &stop)?;
             std::fs::write(folder.join("text.txt"), &office.text)?;
             std::fs::copy(&office.pdf, folder.join("office.pdf"))?;
             return Ok(json!({
                 "media_type": identified.media_type,
-                "metadata": office.metadata,
+                "created": office.created,
                 "missing": office.missing,
             }));
         }

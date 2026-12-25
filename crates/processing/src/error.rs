@@ -23,6 +23,8 @@ pub enum Error {
 pub enum FileError {
     #[error("Depaper cannot process files of the type {media_type}")]
     Unsupported { media_type: String },
+    #[error("Depaper cannot import files of the type {media_type} yet")]
+    NotYet { media_type: String },
     /// The file can be fine. Other programs may show it.
     #[error(
         "Depaper does not support this kind of picture: {reason}. Save it in another format, \
@@ -42,6 +44,29 @@ pub enum FileError {
          save it in a newer format, for example DOCX, XLSX or PPTX, and import it again"
     )]
     OfficeTooOld,
+    #[error(
+        "the conversion of this office file did not end within {seconds} seconds, which is the \
+         limit for office files"
+    )]
+    OfficeTooSlow { seconds: u64 },
+    #[error(
+        "this office file needs more than {megabytes} MB of memory, which is the limit for the \
+         conversion of one file"
+    )]
+    OfficeTooLarge { megabytes: u64 },
+    /// Nobody can say from outside which of the two it was. So another attempt can
+    /// have another result here.
+    #[error(
+        "the system stopped the conversion of this office file; either the file needs too much \
+         memory, or the computer had too little of it at this moment, and then another attempt \
+         can succeed"
+    )]
+    OfficeKilled,
+    #[error(
+        "Depaper does not import this office file, because most of its text would be missing: \
+         {words} words are neither in the text nor on the pages"
+    )]
+    OfficeTextLost { words: u64 },
     /// The file is damaged, or it is of a version that Depaper does not know.
     #[error("Depaper cannot read this office file: {reason}")]
     OfficeNotReadable { reason: String },
@@ -96,6 +121,13 @@ pub enum InstallationError {
     NotStarted { program: String, reason: String },
     #[error("{program} was stopped by the system: {reason}")]
     Stopped { program: String, reason: String },
+    /// Signal 9. Nobody can say from outside who sent it, and the system does so
+    /// when the computer has no memory left.
+    #[error(
+        "{program} was stopped by the system: the memory was probably full (signal 9). Give \
+         Depaper more memory, or set PAPERLESS_THREADS_PER_WORKER to a smaller number"
+    )]
+    Killed { program: String },
     #[error("{program} needed more than its limit of {megabytes} MB of memory")]
     OutOfMemory { program: String, megabytes: u64 },
     #[error("{program} took too long and was stopped after {seconds} seconds{}", work(*.worked, *.was_idle))]

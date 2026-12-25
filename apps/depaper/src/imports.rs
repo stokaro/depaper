@@ -79,6 +79,7 @@ pub fn check(
             deletes_duplicates: settings.import.deletes_duplicates,
             largest_upload: settings.import.largest_upload,
             thumbnails,
+            takes_office_files: settings.import.takes_office_files,
         },
     })
 }

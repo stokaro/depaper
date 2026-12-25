@@ -403,6 +403,36 @@ fn a_message_broker_is_not_needed() {
     assert_eq!(load_text(&[]).notes, [""; 0]);
 }
 
+/// The two services of an old compose file can be there or not.
+#[test]
+fn office_files_need_no_other_service() {
+    let password = random_password();
+    let address = format!("http://user:{password}@tika:9998");
+    let loaded = load_text(&[
+        ("PAPERLESS_TIKA_ENABLED", "1"),
+        ("PAPERLESS_TIKA_ENDPOINT", &address),
+        ("PAPERLESS_TIKA_GOTENBERG_ENDPOINT", &address),
+    ]);
+    assert!(loaded.settings.unwrap().import.takes_office_files);
+    assert_eq!(loaded.warnings, [""; 0]);
+    let [note] = &loaded.notes[..] else {
+        panic!("{:?}", loaded.notes)
+    };
+    assert!(
+        note.starts_with("Depaper reads office files itself"),
+        "{note}"
+    );
+    assert!(
+        note.contains(": PAPERLESS_TIKA_ENDPOINT, PAPERLESS_TIKA_GOTENBERG_ENDPOINT;"),
+        "{note}"
+    );
+    assert!(!note.contains(&password), "{note}");
+
+    assert!(settings(&[]).import.takes_office_files);
+    let off = settings(&[("PAPERLESS_TIKA_ENABLED", "false")]);
+    assert!(!off.import.takes_office_files);
+}
+
 /// The program brings its web interface. The folder belongs to the old
 /// installation, and nothing reads or changes it.
 #[test]

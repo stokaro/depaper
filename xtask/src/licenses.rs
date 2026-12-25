@@ -29,8 +29,9 @@ const NAMES: [&str; 7] = [
 const CODE: [&str; 7] = [".C", ".H", ".JSON", ".PM", ".PY", ".RS", ".TOML"];
 
 /// Packages without a text, and the texts from the repositories of their projects.
-const MISSING: [(&str, &str); 10] = [
-    ("blake2b_simd", include_str!("licenses/blake2b_simd.txt")),
+const MISSING: [(&str, &str); 11] = [
+    ("blake2b_simd", BLAKE2),
+    ("blake2s_simd", BLAKE2),
     ("difflib", include_str!("licenses/difflib.txt")),
     ("ratex-font", RATEX),
     ("ratex-layout", RATEX),
@@ -41,6 +42,7 @@ const MISSING: [(&str, &str); 10] = [
     ("whatlang", include_str!("licenses/whatlang.txt")),
     ("wuff", include_str!("licenses/wuff.txt")),
 ];
+const BLAKE2: &str = include_str!("licenses/blake2_simd.txt");
 const RATEX: &str = include_str!("licenses/ratex.txt");
 
 /// Packages that perhaps have code of another project and do not say so.
@@ -226,10 +228,15 @@ fn texts_in(folder: &Path) -> Result<Vec<String>> {
     }
     let mut texts = BTreeMap::new();
     for file in files {
-        let text = String::from_utf8_lossy(&fs::read(&file)?).replace("\r\n", "\n");
-        texts.insert(file, text);
+        texts.extend(as_text(&fs::read(&file)?).map(|text| (file, text)));
     }
     Ok(texts.into_values().collect())
+}
+
+/// Nothing for a packed file, which a project can have beside its texts.
+fn as_text(content: &[u8]) -> Option<String> {
+    let is_text = !content.contains(&0);
+    is_text.then(|| String::from_utf8_lossy(content).replace("\r\n", "\n"))
 }
 
 fn all_files(folder: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
@@ -335,5 +342,11 @@ mod tests {
                 .any(|text| text.contains("SIL OPEN FONT LICENSE"))
         );
         assert!(texts_in(&folder).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_packed_file_is_not_a_license_text() {
+        assert_eq!(as_text(b"\x1f\x8b\x08\0\0\0"), None);
+        assert_eq!(as_text(b"MIT\r\nLicense").as_deref(), Some("MIT\nLicense"));
     }
 }

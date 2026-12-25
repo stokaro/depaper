@@ -252,7 +252,7 @@ impl Values {
     /// about names without an effect.
     pub fn check_names(&mut self) {
         let (mut unknown, mut planned) = (vec![], vec![]);
-        let (mut of_broker, mut not_needed) = (vec![], vec![]);
+        let (mut of_broker, mut of_converter, mut not_needed) = (vec![], vec![], vec![]);
         for (name, text) in &self.values {
             let Some(setting) = names::find(name) else {
                 if name.starts_with("PAPERLESS_") && !names::is_from_kubernetes(name) {
@@ -265,6 +265,7 @@ impl Values {
                 State::Planned(_) => planned.push(setting.name),
                 State::NotNeeded => not_needed.push(setting.name),
                 State::OfBroker => of_broker.push(setting.name),
+                State::OfConverter => of_converter.push(setting.name),
                 State::Replaced(advice) => {
                     self.warnings
                         .push(format!("{name} has no effect, {advice}"));
@@ -301,6 +302,14 @@ impl Values {
                  have no effect: {}; if no other program uses the broker, you can remove its \
                  service and the settings",
                 of_broker.join(", ")
+            ));
+        }
+        if !of_converter.is_empty() {
+            self.notes.push(format!(
+                "Depaper reads office files itself and connects to neither Tika nor Gotenberg, so \
+                 these settings have no effect: {}; if no other program uses the two services, you \
+                 can remove them and the settings",
+                of_converter.join(", ")
             ));
         }
         if !not_needed.is_empty() {

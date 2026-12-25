@@ -51,7 +51,7 @@ docker run --rm -it -v "$PWD":/work -w /work \
     sh -c 'tools/install-engine-packages.sh && CARGO_TARGET_DIR=/tmp/target cargo xtask check --engines'
 ```
 
-The small disk is for the test of a full disk, which does not run without `DEPAPER_SMALL_DISK`. The command downloads the pinned versions of PDFium and [veraPDF](https://verapdf.org/). `cargo xtask corpus 2` converts the public test files of veraPDF to PDF/A-2 in the same way. CI runs both when a crate, the program or one of these tools changes, because an import uses nearly all of them. `cargo xtask check --office` tests the conversion of office files in the same container. Its libraries take minutes to build, and no other check builds them.
+The small disk is for the test of a full disk, which does not run without `DEPAPER_SMALL_DISK`. The command downloads the pinned versions of PDFium and [veraPDF](https://verapdf.org/). `cargo xtask corpus 2` converts the public test files of veraPDF to PDF/A-2 in the same way. CI runs both when a crate, the program or one of these tools changes, because an import uses nearly all of them.
 
 Run the tests as a normal user, because `root` ignores the rights of files.
 

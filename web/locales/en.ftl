@@ -275,6 +275,8 @@ upload-step-handed-over = The server has it. You may not see how it goes on.
 upload-step-done = Done
 upload-step-failed = Failed
 upload-copy = The archive already has a document with the same content.
+# The heading of a list, for example with words that are on no page.
+upload-missing = The document does not have everything of this file
 upload-duplicate = The archive already has this file.
 upload-duplicate-in-trash = This file is already in the trash. Restore it there, or empty the trash and send it again.
 upload-refused = The server did not accept this file.

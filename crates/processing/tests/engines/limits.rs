@@ -92,7 +92,7 @@ fn short_calls_do_not_wait_for_a_long_one() {
         let stop = Stop::default();
         let small = &sample("text-51-letters.pdf").file;
         assert_eq!(
-            processing.media_type(small, &stop).unwrap(),
+            processing.media_type(small, "small", false, &stop).unwrap(),
             "application/pdf"
         );
         assert_eq!(processing.facts(small, &stop).unwrap().pages.len(), 1);
@@ -126,15 +126,14 @@ fn a_picture_does_not_wait_for_properties() {
         programs.qpdf = slow;
         limits.short_at_once = 1;
     });
-    let (file, small) = (
-        &sample("text-properties.pdf").file,
-        &sample("text.pdf").file,
-    );
+    let file = sample("text-properties.pdf").file.clone();
+    let files = [(file, "application/pdf".to_owned())];
+    let small = &sample("text.pdf").file;
     let (stop, ended) = (Stop::default(), AtomicUsize::new(0));
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
-                let read = processing.properties(std::slice::from_ref(file), &stop);
+                let read = processing.properties(&files, &stop);
                 assert!(read.is_ok_and(|read| read[0].is_err()) || stop.is_stopped());
                 ended.fetch_add(1, Ordering::SeqCst);
             });
@@ -199,7 +198,7 @@ fn the_type_of_a_file_does_not_wait_for_pictures() {
                 .unwrap();
         });
         let kind = waiting(&|| {
-            let kind = processing.media_type(file, &own).unwrap();
+            let kind = processing.media_type(file, "file", false, &own).unwrap();
             assert_eq!(kind, "application/pdf");
         });
         let repair = waiting(&|| {

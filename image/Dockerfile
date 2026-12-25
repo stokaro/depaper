@@ -230,7 +230,9 @@ RUN pnpm build
 
 # Only what names the dependencies of the server, with empty programs. While this
 # stays the same, the stage `dependencies` does not run again. A test or an example
-# that a manifest names would need its file, so the copies do not name any.
+# that a manifest names would need its file, so the copies do not name any. Two
+# packages take the place of a foreign one, see `[patch]` in Cargo.toml. Other
+# dependencies need these two with their content, and one of them needs a font.
 FROM ${ALPINE} AS manifests
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
@@ -241,8 +243,9 @@ COPY apps apps
 COPY crates crates
 RUN set -eu; \
     for manifest in $(find */ -name Cargo.toml); do \
+        case "$manifest" in crates/last-font/* | crates/sheet-pdf/*) continue ;; esac; \
         cd "/build/${manifest%/*}"; \
-        find . -mindepth 1 -maxdepth 1 ! -name Cargo.toml -exec rm -rf {} +; \
+        find . -mindepth 1 -maxdepth 1 ! -name Cargo.toml ! -name fonts -exec rm -rf {} +; \
         awk '/^\[/ { named = /^\[\[(bin|bench|example|test)\]\]/ } !named' Cargo.toml >new; \
         mv new Cargo.toml; \
         mkdir src; \
@@ -325,20 +328,32 @@ FROM ${DEBIAN} AS data
 WORKDIR /build
 RUN set -eu; \
     apt-get update --quiet; \
-    apt-get download --quiet fonts-droid-fallback fonts-liberation; \
+    apt-get download --quiet fonts-crosextra-caladea fonts-crosextra-carlito \
+        fonts-droid-fallback fonts-liberation; \
     for package in *.deb; do dpkg-deb --extract "$package" .; done; \
-    mkdir -p /out/usr/local/share/fonts/droid /out/usr/local/share/fonts/liberation \
+    mkdir -p /out/usr/local/share/fonts/caladea /out/usr/local/share/fonts/carlito \
+        /out/usr/local/share/fonts/droid /out/usr/local/share/fonts/liberation \
         /out/usr/share/licenses/depaper/fonts; \
+    mv usr/share/fonts/truetype/crosextra/Caladea-*.ttf /out/usr/local/share/fonts/caladea/; \
+    mv usr/share/fonts/truetype/crosextra/Carlito-*.ttf /out/usr/local/share/fonts/carlito/; \
     mv usr/share/fonts/truetype/liberation/*.ttf /out/usr/local/share/fonts/liberation/; \
     mv usr/share/fonts-droid-fallback/truetype/DroidSansFallback.ttf \
         usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf \
         /out/usr/local/share/fonts/droid/; \
+    cp usr/share/doc/fonts-crosextra-caladea/copyright \
+        /out/usr/share/licenses/depaper/fonts/font-caladea.txt; \
+    cp usr/share/doc/fonts-crosextra-carlito/copyright \
+        /out/usr/share/licenses/depaper/fonts/font-carlito.txt; \
     cp usr/share/doc/fonts-droid-fallback/copyright \
         /out/usr/share/licenses/depaper/fonts/font-droid.txt; \
     cp usr/share/doc/fonts-liberation/copyright \
         /out/usr/share/licenses/depaper/fonts/font-liberation.txt; \
     version() { dpkg-deb --field "$1"_*.deb Version; }; \
     { \
+        echo "font-caladea $(version fonts-crosextra-caladea)" \
+            "https://github.com/huertatipografica/Caladea"; \
+        echo "font-carlito $(version fonts-crosextra-carlito)" \
+            "https://github.com/googlefonts/carlito"; \
         echo "font-droid $(version fonts-droid-fallback)" \
             "https://packages.debian.org/trixie/fonts-droid-fallback"; \
         echo "font-liberation $(version fonts-liberation)" \

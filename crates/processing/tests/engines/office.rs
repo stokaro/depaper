@@ -4,15 +4,25 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use depaper_processing::{Error, FileError, InstallationError, OfficeFile, Output, Source, Stop};
-use depaper_test_documents::office::{self, OfficeDocument, Parts, pack};
+use depaper_processing::{
+    Error, FileError, Missing, Names, OfficeFile, Output, Property, Source, Stop,
+};
+use depaper_test_documents::office::{
+    self, OfficeDocument, Parts, compound_file, pack, pack_with_types_last,
+};
 
+#[cfg(target_os = "linux")]
+use crate::access::stand_in;
 use crate::common::*;
 use crate::hostile::{Random, is_expected};
 
 const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const DOC: &str = "application/msword";
+const XLS: &str = "application/vnd.ms-excel";
+const PPT: &str = "application/vnd.ms-powerpoint";
+const WRITTEN: &str = "2013-12-23T10:15:00Z";
 
 fn convert(folder: &Path, name: &str, media_type: &str, document: &OfficeDocument) -> OfficeFile {
     let file = folder.join(name);
@@ -56,9 +66,14 @@ fn unseen(file: &Path) -> Vec<String> {
     unseen
 }
 
+/// A table with a line for each font.
+fn fonts(file: &Path) -> String {
+    String::from_utf8(run("pdffonts", &[file.to_str().unwrap()])).unwrap()
+}
+
 /// The names of fonts that a file uses and does not contain.
 fn missing_fonts(file: &Path) -> Vec<String> {
-    let list = String::from_utf8(run("pdffonts", &[file.to_str().unwrap()])).unwrap();
+    let list = fonts(file);
     let fonts = list.lines().skip(2).filter(|line| {
         let columns: Vec<_> = line.split_whitespace().rev().collect();
         // From the right: two numbers of the object, unicode, subset, embedded.
@@ -72,10 +87,25 @@ fn pictures(file: &Path) -> usize {
     list.lines().skip(2).count()
 }
 
-fn assert_metadata(office: &OfficeFile, title: &str) {
-    let metadata = &office.metadata;
-    let found = [&metadata.title, &metadata.author, &metadata.keywords];
-    assert_eq!(found, [title, "Erika Beispiel", "invented"]);
+fn assert_properties(file: PathBuf, media_type: &str, title: &str) {
+    let files = [(file, media_type.to_owned())];
+    let mut read = PROCESSING.properties(&files, &Stop::default()).unwrap();
+    let list = read.remove(0).unwrap();
+    let has_namespace = |found: &Property| !(found.namespace.is_empty() && found.prefix.is_empty());
+    assert!(!list.iter().any(has_namespace), "{list:?}");
+    let found = |key: &str| {
+        let property = list.iter().find(|found| found.key == key);
+        property.map(|property| property.value.as_str())
+    };
+    for (key, value) in [
+        ("dc:title", title),
+        ("dc:creator", "Erika Beispiel"),
+        ("meta:keyword", "invented"),
+        ("dcterms:created", WRITTEN),
+        ("dcterms:modified", "2014-01-07T08:30:00Z"),
+    ] {
+        assert_eq!(found(key), Some(value), "{key}");
+    }
 }
 
 /// The PDF goes the same way as every other one, and nothing gets lost there.
@@ -106,9 +136,9 @@ fn a_letter_loses_nothing() {
     let office = convert(&folder, "letter.docx", DOCX, &letter);
     let all = [letter.shown.clone(), letter.hidden].concat();
     assert_eq!(lost(&all, &office.text), [""; 0]);
-    assert_eq!(office.missing, [""; 0]);
-    assert_metadata(&office, "Synthetic letter");
-    assert_eq!(office.metadata.created, "2013-12-23T10:15:00Z");
+    assert_eq!(office.missing, [Missing::CommentsOnlyInText]);
+    assert_eq!(office.created.as_deref(), Some(WRITTEN));
+    assert_properties(folder.join("letter.docx"), DOCX, "Synthetic letter");
     let seen = see(&office.pdf);
     assert_eq!(seen.pages.len(), 2);
     assert_eq!(lost(&letter.shown, &seen.text), [""; 0]);
@@ -125,8 +155,10 @@ fn a_talk_loses_nothing() {
     let office = convert(&folder, "talk.pptx", PPTX, &talk);
     let all = [talk.shown.clone(), talk.hidden].concat();
     assert_eq!(lost(&all, &office.text), [""; 0]);
-    assert_eq!(office.missing, [""; 0]);
-    assert_metadata(&office, "Synthetic talk");
+    let only_in_text = [Missing::NotesOnlyInText, Missing::HiddenSlidesOnlyInText];
+    assert_eq!(office.missing, only_in_text);
+    assert_eq!(office.created.as_deref(), Some(WRITTEN));
+    assert_properties(folder.join("talk.pptx"), PPTX, "Synthetic talk");
     let seen = see(&office.pdf);
     // The third slide is hidden.
     assert_eq!(seen.pages.len(), 2);
@@ -143,8 +175,10 @@ fn a_table_loses_nothing_and_keeps_its_stored_results() {
     let office = convert(&folder, "table.xlsx", XLSX, &table);
     let all = [table.shown.clone(), table.hidden].concat();
     assert_eq!(lost(&all, &office.text), [""; 0]);
-    assert_eq!(office.missing, [""; 0]);
-    assert_metadata(&office, "Synthetic table");
+    let only_in_text = [Missing::CommentsOnlyInText, Missing::HiddenSheetsOnlyInText];
+    assert_eq!(office.missing, only_in_text);
+    assert_eq!(office.created.as_deref(), Some(WRITTEN));
+    assert_properties(folder.join("table.xlsx"), XLSX, "Synthetic table");
     let seen = see(&office.pdf);
     assert_eq!(seen.pages.len(), 2);
     assert_eq!(lost(&table.shown, &seen.text), [""; 0]);
@@ -156,21 +190,338 @@ fn a_table_loses_nothing_and_keeps_its_stored_results() {
 /// Replaces something in one part.
 fn changed(document: &OfficeDocument, name: &str, old: &str, new: &str) -> Vec<u8> {
     let mut parts = document.parts.clone();
+    change(&mut parts, name, old, new);
+    pack(&parts)
+}
+
+fn change(parts: &mut Parts, name: &str, old: &str, new: &str) {
     let (_, content) = parts.iter_mut().find(|(part, _)| part == name).expect(name);
     let text = std::str::from_utf8(content).unwrap();
     assert!(text.contains(old), "{name} has no {old}");
     *content = text.replacen(old, new, 1).into_bytes();
-    pack(&parts)
+}
+
+/// Adds a part, a link to it, and its type.
+fn add(parts: &mut Parts, name: &str, content: Vec<u8>, link: [&str; 4]) {
+    let [owner, id, kind, media_type] = link;
+    let (folder, file) = owner.rsplit_once('/').unwrap();
+    let types = format!("<Override PartName=\"/{name}\" ContentType=\"{media_type}\"/></Types>");
+    change(parts, "[Content_Types].xml", "</Types>", &types);
+    let link = format!(
+        "<Relationship Id=\"{id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/\
+         2006/relationships/{kind}\" Target=\"/{name}\"/></Relationships>"
+    );
+    let links = format!("{folder}/_rels/{file}.rels");
+    change(parts, &links, "</Relationships>", &link);
+    parts.push((name.into(), content));
+}
+
+fn office(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> OfficeFile {
+    let file = folder.join(name);
+    std::fs::write(&file, content).unwrap();
+    PROCESSING
+        .office(&file, media_type, &Stop::default())
+        .unwrap()
+}
+
+/// Depaper does not calculate. So the document has the results of the file, and
+/// says which of them are missing or old.
+#[test]
+fn a_table_says_what_its_formulas_lack() {
+    const BOOK: &str = "xl/workbook.xml";
+    let folder = folder("office-formulas");
+    let cells = "<row r=\"20\"><c r=\"A20\"><f>1+1</f></c><c r=\"B20\"><f>1+2</f></c>\
+                 <c r=\"C20\" t=\"str\"><f>\"\"</f><v></v></c></row>\
+                 <row r=\"21\"><c r=\"A21\"><f t=\"array\" ref=\"A21:B22\">C1:D2</f><v>7001</v></c>\
+                 <c r=\"B21\"><v>7002</v></c></row>\
+                 <row r=\"22\"><c r=\"A22\" t=\"str\"><v>Arrayword</v></c>\
+                 <c r=\"B22\" t=\"e\"><v>#DIV/0!</v></c></row></sheetData>";
+    let mut parts = office::xlsx().parts;
+    change(
+        &mut parts,
+        "xl/worksheets/sheet1.xml",
+        "</sheetData>",
+        cells,
+    );
+    let table = office(&folder, "table.xlsx", XLSX, &pack(&parts));
+    assert!(
+        table.missing.contains(&Missing::Formulas { count: 2 }),
+        "{:?}",
+        table.missing
+    );
+    let results = ["7001", "7002", "Arrayword", "#DIV/0!", "4711"];
+    assert_eq!(lost(&results, &table.text), [""; 0]);
+    assert_eq!(lost(&results, &see(&table.pdf).text), [""; 0]);
+    let is_old = |missing: &Missing| matches!(missing, Missing::OldResults { .. });
+    assert!(!table.missing.iter().any(is_old));
+
+    let settings = "<calcPr calcId=\"124519\" fullCalcOnLoad=\"1\"/></workbook>";
+    change(&mut parts, BOOK, "</workbook>", settings);
+    let table = office(&folder, "old.xlsx", XLSX, &pack(&parts));
+    // The two that have one, and the empty text.
+    assert!(
+        table.missing.contains(&Missing::OldResults { count: 3 }),
+        "{:?}",
+        table.missing
+    );
+}
+
+#[test]
+fn a_sheet_that_is_only_a_chart_has_a_line() {
+    let folder = folder("office-chart-sheet");
+    let mut parts = office::xlsx().parts;
+    let chart = "<chartsheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\
+                 <sheetViews><sheetView workbookViewId=\"0\"/></sheetViews></chartsheet>";
+    add(
+        &mut parts,
+        "xl/chartsheets/sheet1.xml",
+        chart.into(),
+        [
+            "xl/workbook.xml",
+            "rId90",
+            "chartsheet",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml",
+        ],
+    );
+    let sheet = "<sheet name=\"Salaries\" sheetId=\"90\" r:id=\"rId90\"/></sheets>";
+    change(&mut parts, "xl/workbook.xml", "</sheets>", sheet);
+    let table = office(&folder, "table.xlsx", XLSX, &pack(&parts));
+    let expected = [
+        Missing::OtherSheets { count: 1 },
+        Missing::CommentsOnlyInText,
+        Missing::HiddenSheetsOnlyInText,
+    ];
+    assert_eq!(table.missing, expected);
+}
+
+/// No page has them, and the library does not say so.
+#[test]
+fn a_button_of_a_table_has_a_line() {
+    const SHEET: &str = "xl/worksheets/sheet1.xml";
+    let folder = folder("office-button");
+    let button = "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" \
+                  xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><v:shape id=\"_x0000_s1025\">\
+                  <v:textbox><div>Buttonword</div></v:textbox><x:ClientData ObjectType=\"Button\">\
+                  <x:Anchor>1, 0, 6, 0, 3, 0, 7, 0</x:Anchor></x:ClientData></v:shape></xml>";
+    let mut parts = office::xlsx().parts;
+    let media_type = "application/vnd.openxmlformats-officedocument.vmlDrawing";
+    let link = [SHEET, "rId90", "vmlDrawing", media_type];
+    add(&mut parts, "xl/drawings/button.vml", button.into(), link);
+    let end = "<legacyDrawing r:id=\"rId90\"/></worksheet>";
+    change(&mut parts, SHEET, "</worksheet>", end);
+    let table = office(&folder, "table.xlsx", XLSX, &pack(&parts));
+    assert!(!see(&table.pdf).text.contains("Buttonword"));
+    let missing = table.missing;
+    assert!(missing.contains(&Missing::Controls), "{missing:?}");
+}
+
+/// The libraries read such a part up to the damage, or not at all, and say
+/// nothing.
+#[test]
+fn a_damaged_part_of_a_file_has_a_line() {
+    let folder = folder("office-damaged-part");
+    let check = |name: &str, media_type: &str, content: &[u8]| {
+        let file = office(&folder, name, media_type, content);
+        let missing = file.missing;
+        let damaged = Missing::DamagedParts { count: 1 };
+        assert!(missing.contains(&damaged), "{name}: {missing:?}");
+        // The word stands before the damage.
+        let is_named = |missing: &Missing| match missing {
+            Missing::Words(words) => words.names.iter().any(|word| word == "Headingword"),
+            _ => false,
+        };
+        let is_there = file.text.contains("Headingword");
+        assert!(
+            is_there || missing.iter().any(is_named),
+            "{name}: {missing:?}"
+        );
+    };
+    let slide = "ppt/slides/slide1.xml";
+    let talk = office::pptx();
+    let cut = |parts: &Parts, name: &str| {
+        let mut parts = parts.clone();
+        let (_, content) = parts.iter_mut().find(|(part, _)| part == name).unwrap();
+        content.truncate(content.len() * 2 / 3);
+        pack(&parts)
+    };
+    check("cut.pptx", PPTX, &cut(&talk.parts, slide));
+    for (name, damage) in [("sign", " & "), ("end", "</a:x>"), ("name", "&nobody;")] {
+        let word = format!("Celltwo{damage}");
+        let talk = changed(&talk, slide, "Celltwo", &word);
+        check(&format!("{name}.pptx"), PPTX, &talk);
+    }
+    let footer = cut(&office::docx().parts, "word/footer1.xml");
+    check("footer.docx", DOCX, &footer);
+
+    // The file itself is right, but ArcForge does not read it.
+    let mut longer = pack(&office::docx().parts);
+    longer.push(b'\n');
+    let letter = office(&folder, "longer.docx", DOCX, &longer);
+    assert!(letter.text.contains("Headingword"));
+    let expected = [Missing::NotCompared, Missing::CommentsOnlyInText];
+    let missing = letter.missing;
+    assert!(
+        expected.iter().all(|it| missing.contains(it)) && missing.len() == 2,
+        "{missing:?}"
+    );
+}
+
+/// Word takes such a file into the letter when it opens it.
+#[test]
+fn a_file_that_is_inserted_into_a_letter_is_not_lost_in_silence() {
+    const DOCUMENT: &str = "word/document.xml";
+    let folder = folder("office-inserted");
+    let inner = changed(&office::docx(), DOCUMENT, "Headingword", "Innerword");
+    let page = "<html><body><p>Pageword</p></body></html>";
+    let with_picture = "<html><body><p>Photoword</p><img src=\"https://example.org/a.png\">\
+                        </body></html>";
+    let mail = "MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"b\"\r\n\r\n--b\r\n\
+                Content-Type: text/html; charset=\"utf-8\"\r\n\r\n<html><body><p>Mailword</p></body>\
+                </html>\r\n--b--\r\n";
+    let rich = r"{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0 Richword\par}";
+    let files: [(&str, &str, &[u8], &str, u64); 8] = [
+        ("a.docx", DOCX, &inner, "Innerword", 0),
+        ("b.htm", "text/html", page.as_bytes(), "Pageword", 0),
+        ("c.txt", "text/plain", b"Plainword", "Plainword", 0),
+        ("d.mht", "message/rfc822", mail.as_bytes(), "Mailword", 0),
+        // Its pictures would be lost without a sign.
+        ("e.rtf", "application/rtf", rich.as_bytes(), "Richword", 1),
+        (
+            "f.htm",
+            "text/html",
+            with_picture.as_bytes(),
+            "Photoword",
+            1,
+        ),
+        ("g.docx", DOCX, b"PK\x03\x04 is no package", "", 1),
+        ("h.bin", "application/octet-stream", b"\x01\x02", "", 1),
+    ];
+    for (file, media_type, content, word, incomplete) in files {
+        let mut parts = office::docx().parts;
+        let name = format!("word/{file}");
+        let link = [DOCUMENT, "rId90", "aFChunk", media_type];
+        add(&mut parts, &name, content.into(), link);
+        let place = "<w:altChunk r:id=\"rId90\"/><w:sectPr>";
+        change(&mut parts, DOCUMENT, "<w:sectPr>", place);
+        let letter = office(&folder, &format!("{file}.docx"), DOCX, &pack(&parts));
+        assert!(letter.text.contains(word), "{file}: {}", letter.text);
+        assert!(see(&letter.pdf).text.contains(word), "{file}");
+        let counts = letter.missing.iter().filter_map(|missing| match missing {
+            Missing::InsertedFiles { count } => Some(*count),
+            _ => None,
+        });
+        assert_eq!(
+            counts.sum::<u64>(),
+            incomplete,
+            "{file}: {:?}",
+            letter.missing
+        );
+    }
+
+    // A header has a list of links of its own. The file does not have the first of
+    // these parts, and the second is damaged.
+    const HEADER: &str = "word/header1.xml";
+    let mut parts = office::docx().parts;
+    let names = "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+    let kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk";
+    let links = format!(
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+         <Relationship Id=\"rId1\" Type=\"{kind}\" Target=\"nowhere.docx\"/></Relationships>"
+    );
+    parts.push(("word/_rels/header1.xml.rels".into(), links.into_bytes()));
+    let damaged = b"PK\x03\x04 is no package";
+    let link = [HEADER, "rId2", "aFChunk", DOCX];
+    add(&mut parts, "word/inner.docx", damaged.to_vec(), link);
+    let chunks = format!("<w:altChunk {names} r:id=\"rId1\"/><w:altChunk {names} r:id=\"rId2\"/>");
+    change(&mut parts, HEADER, "</w:hdr>", &(chunks + "</w:hdr>"));
+    let letter = office(&folder, "header.docx", DOCX, &pack(&parts));
+    assert!(letter.text.contains("Headerword"));
+    let expected = Missing::InsertedFiles { count: 2 };
+    assert!(letter.missing.contains(&expected), "{:?}", letter.missing);
 }
 
 fn levels(open: &str, close: &str, depth: usize) -> String {
     open.repeat(depth) + &close.repeat(depth)
 }
 
+const LETTER: &str = "word/document.xml";
+
+fn with_entity(letter: &OfficeDocument, start: &str) -> Vec<u8> {
+    let mut document = letter.clone();
+    let mut parts = document.parts.iter_mut();
+    let (_, content) = parts.find(|(name, _)| name == LETTER).unwrap();
+    let text = String::from_utf8(std::mem::take(content)).unwrap();
+    let text = text.replacen("<w:document", &format!("{start}<w:document"), 1);
+    *content = text.replacen("Headingword", "&i;", 1).into_bytes();
+    pack(&document.parts)
+}
+
+fn with_formula(table: &OfficeDocument, formula: &str) -> Vec<u8> {
+    changed(
+        table,
+        "xl/worksheets/sheet1.xml",
+        "<f>1+1</f><v>4711</v>",
+        &format!("<f>{formula}</f>"),
+    )
+}
+
+/// A name for the messages of a test, the type, and the content.
+type Trap = (&'static str, &'static str, Vec<u8>);
+
+/// Office files that name something outside of them: a file, a server or a
+/// program.
+fn lures(secret: &Path) -> Vec<Trap> {
+    let letter = office::docx();
+    let entity = format!(
+        "<!DOCTYPE x [<!ENTITY i SYSTEM \"file://{}\">]>",
+        secret.display()
+    );
+    let picture = |target: &str| {
+        let link = "Target=\"media/image1.png\"";
+        let new = format!("Target=\"{target}\" TargetMode=\"External\"");
+        changed(&letter, "word/_rels/document.xml.rels", link, &new)
+    };
+    let field = |code: &str| {
+        let old = " DATE \\@ &quot;yyyy-MM-dd&quot; ";
+        changed(&letter, LETTER, old, code)
+    };
+    vec![
+        ("entity-of-a-file", DOCX, with_entity(&letter, &entity)),
+        (
+            "picture-of-the-system",
+            DOCX,
+            picture(&format!("file://{}", secret.display())),
+        ),
+        (
+            "picture-of-the-network",
+            DOCX,
+            picture("http://127.0.0.1:9/picture.png"),
+        ),
+        (
+            "field-with-a-file",
+            DOCX,
+            field(&format!(" INCLUDETEXT &quot;{}&quot; ", secret.display())),
+        ),
+        (
+            "field-with-a-program",
+            DOCX,
+            field(" DDEAUTO c:\\\\windows\\\\system32\\\\cmd.exe &quot;/k&quot; "),
+        ),
+        (
+            "formula-with-an-address",
+            XLSX,
+            with_formula(
+                &office::xlsx(),
+                "WEBSERVICE(&quot;http://127.0.0.1:9/&quot;)",
+            ),
+        ),
+    ]
+}
+
 /// Office files with one trap each.
-fn traps(secret: &Path) -> Vec<(&'static str, &'static str, Vec<u8>)> {
+fn traps(secret: &Path) -> Vec<Trap> {
     let (letter, table, talk) = (office::docx(), office::xlsx(), office::pptx());
-    let body = "word/document.xml";
+    let body = LETTER;
     let sheet = "xl/worksheets/sheet1.xml";
     let slide = "ppt/slides/slide1.xml";
     let good = pack(&letter.parts);
@@ -179,31 +530,6 @@ fn traps(secret: &Path) -> Vec<(&'static str, &'static str, Vec<u8>)> {
         <!ENTITY d \"&c;&c;&c;&c;&c;&c;&c;&c;&c;&c;\"><!ENTITY e \"&d;&d;&d;&d;&d;&d;&d;&d;&d;&d;\">\
         <!ENTITY f \"&e;&e;&e;&e;&e;&e;&e;&e;&e;&e;\"><!ENTITY g \"&f;&f;&f;&f;&f;&f;&f;&f;&f;&f;\">\
         <!ENTITY h \"&g;&g;&g;&g;&g;&g;&g;&g;&g;&g;\"><!ENTITY i \"&h;&h;&h;&h;&h;&h;&h;&h;&h;&h;\">]>";
-    let outside = format!(
-        "<!DOCTYPE x [<!ENTITY i SYSTEM \"file://{}\">]>",
-        secret.display()
-    );
-    let with_entity = |start: &str| {
-        let mut document = letter.clone();
-        let (_, content) = document
-            .parts
-            .iter_mut()
-            .find(|(name, _)| name == body)
-            .unwrap();
-        let text = String::from_utf8(std::mem::take(content)).unwrap();
-        let text = text.replacen("<w:document", &format!("{start}<w:document"), 1);
-        *content = text.replacen("Headingword", "&i;", 1).into_bytes();
-        pack(&document.parts)
-    };
-    let picture = |target: &str| {
-        let link = "Target=\"media/image1.png\"";
-        let new = format!("Target=\"{target}\" TargetMode=\"External\"");
-        changed(&letter, "word/_rels/document.xml.rels", link, &new)
-    };
-    let field = |code: &str| {
-        let old = " DATE \\@ &quot;yyyy-MM-dd&quot; ";
-        changed(&letter, body, old, code)
-    };
     let large = |mut document: OfficeDocument, name: &str, end: &str| {
         let (_, content) = document
             .parts
@@ -248,25 +574,13 @@ fn traps(secret: &Path) -> Vec<(&'static str, &'static str, Vec<u8>)> {
     );
     let end = "<w:sectPr>";
     let far = "<row r=\"1048576\"><c r=\"XFD1048576\" t=\"inlineStr\"><is><t>Farword</t></is></c></row></sheetData>";
-    let formula = |formula: &str| {
-        changed(
-            &table,
-            sheet,
-            "<f>1+1</f><v>4711</v>",
-            &format!("<f>{formula}</f>"),
-        )
-    };
-    vec![
+    let mut traps = lures(secret);
+    traps.extend([
         ("empty-zip", DOCX, pack(&vec![("empty".into(), Vec::new())])),
         ("no-end", DOCX, good[..good.len() / 2].to_vec()),
         ("only-the-start", DOCX, good[..100].to_vec()),
         ("another-type", XLSX, good.clone()),
-        ("many-entities", DOCX, with_entity(entities)),
-        ("entity-of-a-file", DOCX, with_entity(&outside)),
-        ("picture-of-the-system", DOCX, picture(&format!("file://{}", secret.display()))),
-        ("picture-of-the-network", DOCX, picture("http://127.0.0.1:9/picture.png")),
-        ("field-with-a-file", DOCX, field(&format!(" INCLUDETEXT &quot;{}&quot; ", secret.display()))),
-        ("field-with-a-program", DOCX, field(" DDEAUTO c:\\\\windows\\\\system32\\\\cmd.exe &quot;/k&quot; ")),
+        ("many-entities", DOCX, with_entity(&letter, entities)),
         ("name-outside", DOCX, climbing),
         ("wide-picture", DOCX, wide),
         ("large-letter", DOCX, large(letter.clone(), body, "</w:body>")),
@@ -278,12 +592,12 @@ fn traps(secret: &Path) -> Vec<(&'static str, &'static str, Vec<u8>)> {
         ("huge-slide", PPTX, changed(&talk, "ppt/presentation.xml", "cx=\"9144000\" cy=\"5143500\"", "cx=\"2147483647\" cy=\"2147483647\"")),
         ("many-boxes", PPTX, changed(&talk, slide, "</p:spTree>", &("<p:sp><p:nvSpPr><p:cNvPr id=\"9\" name=\"\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"9000000\" cy=\"5000000\"/></a:xfrm><a:prstGeom prst=\"ellipse\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"00FF00\"><a:alpha val=\"1000\"/></a:srgbClr></a:solidFill></p:spPr></p:sp>".repeat(50_000) + "</p:spTree>"))),
         ("far-cell", XLSX, changed(&table, sheet, "</sheetData>", far)),
-        ("nested-formula", XLSX, formula(&levels("(1+", ")", 50_000))),
-        ("formula-of-itself", XLSX, formula("SUM(B1:B1048576)*B3")),
-        ("large-formula", XLSX, formula("REPT(REPT(&quot;x&quot;,32767),32767)&amp;SEQUENCE(1048576,16384)")),
-        ("formula-with-an-address", XLSX, formula("WEBSERVICE(&quot;http://127.0.0.1:9/&quot;)")),
+        ("nested-formula", XLSX, with_formula(&table, &levels("(1+", ")", 50_000))),
+        ("formula-of-itself", XLSX, with_formula(&table, "SUM(B1:B1048576)*B3")),
+        ("large-formula", XLSX, with_formula(&table, "REPT(REPT(&quot;x&quot;,32767),32767)&amp;SEQUENCE(1048576,16384)")),
         ("many-merged-cells", XLSX, changed(&table, sheet, "<pageSetup", &format!("<mergeCells>{}</mergeCells><pageSetup", "<mergeCell ref=\"A1:XFD1048576\"/>".repeat(100_000)))),
-    ]
+    ]);
+    traps
 }
 
 /// A file that was converted.
@@ -291,7 +605,7 @@ struct Good {
     name: String,
     pdf: PathBuf,
     text: String,
-    missing: Vec<String>,
+    missing: Vec<Missing>,
 }
 
 /// Converts the files with small limits, and says what came out.
@@ -377,9 +691,206 @@ fn a_hostile_office_file_ends_only_its_own_call() {
     }
 }
 
-/// WordCraft lists 256 pictures and 256 letters, and gives the numbers of all.
+/// A document can name an address, a file or a program. `strace` writes down
+/// what the converter asks from the system.
+#[cfg(target_os = "linux")]
 #[test]
-fn a_long_list_of_missing_parts_says_how_many_more_there_are() {
+fn the_converter_asks_no_server_and_opens_no_other_file() {
+    const NETWORK: [&str; 8] = [
+        "socket",
+        "socketpair",
+        "connect",
+        "bind",
+        "listen",
+        "sendto",
+        "sendmsg",
+        "recvfrom",
+    ];
+    let folder = folder("office-calls");
+    let secret = folder.join("secret.txt");
+    std::fs::write(&secret, "Secretword").unwrap();
+    let mut files = lures(&secret);
+    files.push(("letter", DOCX, pack(&office::docx().parts)));
+    files.push(("talk", PPTX, pack(&office::pptx().parts)));
+    let calls = folder.join("calls");
+    // The first call sets the limits and starts the second one. That one looks
+    // for its parent, so `strace` must not be the parent.
+    let script = format!(
+        "[ \"$2\" = document ] || exec \"$REAL\" \"$@\"\n\
+         exec strace -DD -f -q -e trace=%network,%file -o '{}' \"$REAL\" \"$@\"",
+        calls.display()
+    );
+    let real = env!("CARGO_BIN_EXE_depaper-processing");
+    let own = stand_in(&folder, "own", Path::new(real), &script);
+    let mut programs = vec![real.to_owned(), own.display().to_string()];
+    let processing = processing(|all, _| {
+        all.own = own;
+        // `strace` shows the place of a program, and not its short name.
+        let place = String::from_utf8(run("which", &["qpdf"])).unwrap();
+        all.qpdf = place.trim().into();
+        programs.push(place.trim().into());
+    });
+    let scratch = std::env::temp_dir().join("depaper-work-");
+    let scratch = scratch.to_string_lossy();
+    for (name, media_type, content) in files {
+        let file = folder.join(name);
+        std::fs::write(&file, content).unwrap();
+        let result = processing.office(&file, media_type, &Stop::default());
+        if let Err(error) = &result {
+            assert!(is_expected(error), "{name}: {error}");
+        }
+        let calls = finished(&calls);
+        assert!(!calls.contains("secret.txt"), "{name}:\n{calls}");
+        for line in calls.lines() {
+            let call = line
+                .split_once(' ')
+                .map_or("", |(_, call)| call.trim_start());
+            let (kind, rest) = call.split_once('(').unwrap_or_default();
+            // The first text of a call is its path.
+            let path = rest.split('"').nth(1).unwrap_or_default();
+            assert!(!NETWORK.contains(&kind), "{name}: {line}");
+            if kind == "execve" {
+                let is_known = programs.iter().any(|program| program == path);
+                assert!(is_known, "{name}: {line}");
+            }
+            let writes = ["O_WRONLY", "O_RDWR", "O_CREAT"];
+            if path.starts_with('/') && writes.iter().any(|flag| rest.contains(flag)) {
+                let own = [&*scratch, "/dev/null", "/proc/self/"];
+                let is_own = own.iter().any(|own| path.starts_with(own));
+                assert!(is_own, "{name}: {line}");
+            }
+        }
+    }
+}
+
+/// `strace` can end a moment after the program. Each line starts with the number
+/// of a process, and the first process ends last.
+#[cfg(target_os = "linux")]
+fn finished(calls: &Path) -> String {
+    for _ in 0..100 {
+        let calls = std::fs::read_to_string(calls).unwrap_or_default();
+        let first = calls.split_whitespace().next();
+        let is_end = |line: &str| line.split_whitespace().next() == first && line.contains("+++");
+        if first.is_some() && calls.lines().any(is_end) {
+            return calls;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("strace did not end");
+}
+
+/// A letter can have a table of its own program inside of it, with a picture in
+/// a format that only LibreOffice reads.
+#[test]
+fn a_document_inside_of_a_letter_is_not_lost_in_silence() {
+    const ODT: &str = "application/vnd.oasis.opendocument.text";
+    let names = "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" \
+                 xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" \
+                 xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" \
+                 xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" \
+                 xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" \
+                 xmlns:xlink=\"http://www.w3.org/1999/xlink\" office:version=\"1.2\"";
+    let document = |body: &str| {
+        format!(
+            "<office:document-content {names}><office:body>{body}</office:body>\
+             </office:document-content>"
+        )
+    };
+    let letter = document(
+        "<office:text><text:p>Letterword</text:p><text:p><draw:frame svg:width=\"5cm\" \
+         svg:height=\"2cm\"><draw:object xlink:href=\"./Object 1\"/>\
+         <draw:image xlink:href=\"./ObjectReplacements/Object 1\"/></draw:frame></text:p>\
+         </office:text>",
+    );
+    let table = document(
+        "<office:spreadsheet><table:table><table:table-row><table:table-cell>\
+         <text:p>Insideword</text:p></table:table-cell></table:table-row></table:table>\
+         </office:spreadsheet>",
+    );
+    let parts: Parts = vec![
+        ("mimetype".into(), ODT.into()),
+        ("content.xml".into(), letter.into()),
+        ("Object 1/content.xml".into(), table.into()),
+        (
+            "ObjectReplacements/Object 1".into(),
+            b"VCLMTF\x01\0".to_vec(),
+        ),
+    ];
+    let file = folder("object-in-letter").join("letter.odt");
+    std::fs::write(&file, pack(&parts)).unwrap();
+    let office = PROCESSING.office(&file, ODT, &Stop::default()).unwrap();
+    assert!(office.text.contains("Letterword"), "{}", office.text);
+    let one = |name: &str| Names {
+        count: 1,
+        names: vec![name.into()],
+    };
+    let expected = [
+        Missing::Pictures(one("Object 1")),
+        Missing::Words(one("Insideword")),
+    ];
+    assert_eq!(office.missing, expected);
+}
+
+/// Lines and pages end at the same places only with the same widths.
+#[test]
+fn the_usual_fonts_of_office_have_free_ones_in_their_place() {
+    let folder = folder("office-fonts");
+    let bold = "<w:rPr><w:b/></w:rPr>";
+    let cambria = "<w:rPr><w:rFonts w:ascii=\"Cambria\" w:hAnsi=\"Cambria\"/><w:b/></w:rPr>";
+    let letter = changed(&office::docx(), LETTER, bold, cambria);
+    let minor = "<a:minorFont><a:latin typeface=\"Arial\"/>";
+    let calibri = minor.replace("Arial", "Calibri");
+    let talk = changed(&office::pptx(), "ppt/theme/theme1.xml", minor, &calibri);
+    // Its only font is Calibri.
+    let table = pack(&office::xlsx().parts);
+    for (name, media_type, content, font) in [
+        ("letter.docx", DOCX, letter, "Caladea-Bold"),
+        ("table.xlsx", XLSX, table, "Carlito"),
+        ("talk.pptx", PPTX, talk, "Carlito"),
+    ] {
+        let file = folder.join(name);
+        std::fs::write(&file, content).unwrap();
+        let office = PROCESSING.office(&file, media_type, &Stop::default());
+        let fonts = fonts(&office.unwrap().pdf);
+        assert!(fonts.contains(font), "{name}: {fonts}");
+    }
+}
+
+/// They stand in a stream of numbered values, and not in a part with XML.
+#[test]
+fn a_file_from_before_2007_has_its_properties_too() {
+    let words =
+        |words: &[u32]| -> Vec<u8> { words.iter().flat_map(|it| it.to_le_bytes()).collect() };
+    let mut stream = vec![0xfe, 0xff];
+    stream.resize(44, 0);
+    // The place of the set, its size, one value: the title, and its place in
+    // the set.
+    stream.extend(words(&[48, 0, 1, 2, 16]));
+    // A text with its length.
+    stream.extend(words(&[30, 4]));
+    stream.extend(b"Oar\0");
+    let folder = folder("office-properties");
+    let files = [("letter.doc", DOC), ("table.xls", XLS), ("talk.ppt", PPT)];
+    let files = files.map(|(name, media_type)| {
+        let file = folder.join(name);
+        std::fs::write(&file, compound_file("\u{5}SummaryInformation", &stream)).unwrap();
+        (file, media_type.to_owned())
+    });
+    for read in PROCESSING.properties(&files, &Stop::default()).unwrap() {
+        let read = read.unwrap();
+        let read: Vec<_> = read.iter().map(|it| (&*it.key, &*it.value)).collect();
+        assert_eq!(read, [("dc:title", "Oar")]);
+    }
+}
+
+fn names(missing: &[Missing], kind: impl Fn(&Missing) -> Option<&Names>) -> &Names {
+    let found = missing.iter().find_map(kind);
+    found.unwrap_or_else(|| panic!("{missing:?}"))
+}
+
+/// The number is for all of them, and the list is short.
+#[test]
+fn a_long_list_of_missing_parts_says_how_many_there_are() {
     let folder = folder("many-missing");
     let letter = office::docx();
     let body = "word/document.xml";
@@ -402,14 +913,84 @@ fn a_long_list_of_missing_parts_says_how_many_more_there_are() {
     let file = folder.join("many.docx");
     std::fs::write(&file, content).unwrap();
     let office = PROCESSING.office(&file, DOCX, &Stop::default()).unwrap();
-    let is_there = |line: &str| office.missing.iter().any(|other| other == line);
-    let end = &office.missing[office.missing.len() - 1..];
-    assert!(
-        is_there("no font has 44 more letters of the file"),
-        "{end:?}"
+    let letters = names(&office.missing, |missing| match missing {
+        Missing::Letters(names) => Some(names),
+        _ => None,
+    });
+    assert_eq!((letters.count, letters.names.len()), (300, 50));
+    assert_eq!(letters.names[0], "\u{13000}");
+    let pictures = names(&office.missing, |missing| match missing {
+        Missing::Pictures(names) => Some(names),
+        _ => None,
+    });
+    assert_eq!((pictures.count, pictures.names.len()), (300, 50));
+}
+
+/// The body of a letter with one more part at its end.
+fn letter_with(folder: &Path, name: &str, part: &str) -> OfficeFile {
+    let end = "<w:sectPr>";
+    let content = changed(
+        &office::docx(),
+        "word/document.xml",
+        end,
+        &(part.to_owned() + end),
     );
-    assert!(is_there("44 more pictures are left out"), "{end:?}");
-    assert_eq!(office.missing.len(), 2 * (256 + 1));
+    let file = folder.join(name);
+    std::fs::write(&file, content).unwrap();
+    PROCESSING.office(&file, DOCX, &Stop::default()).unwrap()
+}
+
+#[test]
+fn words_that_the_libraries_lose_have_a_name() {
+    let folder = folder("lost-words");
+    let paragraph = |text: &str| format!("<w:p><w:r><w:t>{text}</w:t></w:r></w:p>");
+
+    let mut boxes = paragraph("Deepestword");
+    for number in (1..=5).rev() {
+        boxes = format!(
+            "<w:p><w:r><w:t>Level{number}</w:t></w:r><w:r><w:pict xmlns:v=\"urn:schemas-microsoft-com:vml\">\
+             <v:shape style=\"width:300pt;height:200pt\"><v:textbox><w:txbxContent>{boxes}\
+             </w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>"
+        );
+    }
+    let office = letter_with(&folder, "boxes.docx", &boxes);
+    assert!(office.text.contains("Level4"));
+    assert!(!office.text.contains("Deepestword"));
+    assert!(office.missing.contains(&Missing::DeepTextBoxes));
+    let words = names(&office.missing, |missing| match missing {
+        Missing::Words(names) => Some(names),
+        _ => None,
+    });
+    assert_eq!(words.names, ["Deepestword"]);
+
+    let mut tables = paragraph("Deepestword");
+    for number in (1..=10).rev() {
+        tables = format!(
+            "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"8000\"/></w:tblGrid><w:tr><w:tc>\
+             <w:p><w:r><w:t>Table{number}</w:t></w:r></w:p>{tables}<w:p/></w:tc></w:tr></w:tbl>"
+        );
+    }
+    let office = letter_with(&folder, "tables.docx", &tables);
+    assert!(office.text.contains("Deepestword"));
+    assert!(office.missing.contains(&Missing::DeepTables));
+    let words = names(&office.missing, |missing| match missing {
+        Missing::WordsOnlyInText(names) => Some(names),
+        _ => None,
+    });
+    assert!(words.names.contains(&"Deepestword".into()), "{words:?}");
+}
+
+#[test]
+fn deleted_text_is_not_in_the_document_and_has_a_line() {
+    let deleted = "<w:p><w:r><w:t>Keptword</w:t></w:r><w:del w:id=\"77\" w:author=\"Ada\" \
+                   w:date=\"2013-12-23T10:00:00Z\"><w:r><w:delText>Deletedword</w:delText>\
+                   </w:r></w:del></w:p>";
+    let office = letter_with(&folder("deleted-text"), "letter.docx", deleted);
+    assert!(office.text.contains("Keptword"));
+    assert!(!office.text.contains("Deletedword"));
+    assert!(!see(&office.pdf).text.contains("Deletedword"));
+    let lines = [Missing::DeletedText, Missing::CommentsOnlyInText];
+    assert_eq!(office.missing, lines);
 }
 
 /// Changes a few places in the parts of the files, before they are packed.
@@ -485,13 +1066,29 @@ fn an_office_file_needs_no_more_than_its_limit_of_memory() {
     let error = processing
         .office(&file, PPTX, &Stop::default())
         .unwrap_err();
+    // Without the message of the allocator, the crash itself is the sign.
     let is_right = matches!(
         &error,
-        Error::Installation(
-            InstallationError::OutOfMemory { .. } | InstallationError::Stopped { .. }
+        Error::File(
+            FileError::OfficeTooLarge { megabytes: 24 } | FileError::OfficeNotReadable { .. }
         )
     );
     assert!(is_right || cfg!(not(target_os = "linux")), "{error}");
+}
+
+/// The system does this when the computer has no memory left. Nobody knows then
+/// whether the file or the computer is the reason.
+#[test]
+fn a_conversion_that_somebody_kills_names_both_reasons() {
+    let folder = folder("office-killed");
+    let own = stand_in(&folder, "own", Path::new("/bin/sh"), "kill -9 $$");
+    let processing = processing(|all, _| all.own = own);
+    let file = folder.join("letter.docx");
+    std::fs::write(&file, pack(&office::docx().parts)).unwrap();
+    let error = processing
+        .office(&file, DOCX, &Stop::default())
+        .unwrap_err();
+    assert_eq!(error, Error::File(FileError::OfficeKilled));
 }
 
 #[test]
@@ -509,51 +1106,109 @@ fn other_types_are_refused() {
     );
 }
 
-/// A file of the kind that Office wrote before 2007, with one stream.
-fn compound_file(stream: &str, start: &[u8]) -> Vec<u8> {
-    const SECTOR: usize = 512;
-    const NONE: u32 = 0xffff_ffff;
-    const LAST: u32 = 0xffff_fffe;
-    const TABLE: u32 = 0xffff_fffd;
-    let numbers =
-        |numbers: &[u32]| -> Vec<u8> { numbers.iter().flat_map(|it| it.to_le_bytes()).collect() };
-    let mut header = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec();
-    header.resize(24, 0);
-    // The versions, the order of the bytes, and the sizes of the sectors.
-    header.extend([0x3e, 0, 3, 0, 0xfe, 0xff, 9, 0, 6, 0]);
-    header.resize(44, 0);
-    header.extend(numbers(&[1, 1, 0, 4096, LAST, 0, LAST, 0, 0]));
-    header.resize(SECTOR, 0xff);
-    // The table is sector 0, the directory sector 1, and the stream has eight.
-    let mut table = numbers(&[TABLE, LAST, 3, 4, 5, 6, 7, 8, 9, LAST]);
-    table.resize(SECTOR, 0xff);
-    let entry = |name: &str, kind: u8, child: u32, start: u32, length: u32| {
-        let mut entry: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let size = if name.is_empty() { 0 } else { entry.len() + 2 };
-        entry.resize(64, 0);
-        entry.extend([size as u8, 0, kind, 1]);
-        entry.extend(numbers(&[NONE, NONE, child]));
-        entry.resize(116, 0);
-        entry.extend(numbers(&[start, length, 0]));
-        entry
+/// `file` looks only at the first parts of a package, and Depaper at the list of
+/// all parts.
+#[test]
+fn an_office_file_with_another_order_of_parts_is_recognized() {
+    let folder = folder("order-of-parts");
+    let odt = |media_type: &str| -> Parts {
+        vec![
+            ("META-INF/manifest.xml".into(), b"<manifest/>".to_vec()),
+            ("mimetype".into(), media_type.into()),
+        ]
     };
-    let mut content = start.to_vec();
-    content.resize(8 * SECTOR, 0);
-    let directory = [
-        entry("Root Entry", 5, 1, LAST, 0),
-        entry(stream, 2, NONE, 2, 4096),
-        entry("", 0, NONE, 0, 0),
-        entry("", 0, NONE, 0, 0),
+    let text = "application/vnd.oasis.opendocument.text";
+    let show = "application/vnd.openxmlformats-officedocument.presentationml.slideshow";
+    let ppsx = changed(
+        &office::pptx(),
+        "[Content_Types].xml",
+        "presentation.main+xml",
+        "slideshow.main+xml",
+    );
+    let files = [
+        ("letter.docx", office::docx().parts, DOCX),
+        ("table.xlsx", office::xlsx().parts, XLSX),
+        ("talk.pptx", office::pptx().parts, PPTX),
+        ("letter.odt", odt(text), text),
     ];
-    [header, table, directory.concat(), content].concat()
+    let identify = |file: &Path, office| {
+        // The name says nothing, also not a wrong thing.
+        PROCESSING.identify(file, "upload", office, &Stop::default())
+    };
+    for (name, parts, media_type) in files {
+        let file = folder.join(name);
+        std::fs::write(&file, pack_with_types_last(&parts)).unwrap();
+        let answer = type_of_file(&file);
+        assert!(!answer.contains("officedocument"), "{name}: {answer}");
+        assert_eq!(identify(&file, true).unwrap().media_type, media_type);
+        assert!(identify(&file, false).is_err(), "{name}");
+    }
+    let file = folder.join("show.ppsx");
+    std::fs::write(&file, ppsx).unwrap();
+    let found = identify(&file, true).unwrap().media_type;
+    assert!([show, PPTX].contains(&found.as_str()), "{found}");
+}
+
+#[test]
+fn an_old_office_file_is_recognized_by_its_streams() {
+    let folder = folder("streams");
+    let identify = |name: &str, content: &[u8]| {
+        let file = folder.join(name);
+        std::fs::write(&file, content).unwrap();
+        PROCESSING.identify(&file, name, true, &Stop::default())
+    };
+    for (stream, media_type) in [
+        ("WordDocument", "application/msword"),
+        ("BOOK", "application/vnd.ms-excel"),
+        ("PowerPoint Document", "application/vnd.ms-powerpoint"),
+        ("PP40", "application/vnd.ms-powerpoint"),
+    ] {
+        let identified = identify(stream, &compound_file(stream, b"\x01"));
+        assert_eq!(identified.unwrap().media_type, media_type, "{stream}");
+    }
+    // A person can do something about it, and the type is not the reason.
+    let error = identify("secret.docx", &compound_file("EncryptedPackage", b"")).unwrap_err();
+    assert_eq!(error, FileError::OfficeNeedsPassword.into());
+}
+
+#[test]
+fn another_container_is_no_office_file() {
+    let folder = folder("containers");
+    let zip = |parts: Parts| pack(&parts);
+    let word = format!("<Default ContentType=\"{DOCX}.main+xml\"/>");
+    let mut damaged = pack(&office::docx().parts);
+    damaged.truncate(damaged.len() / 2);
+    for (name, content) in [
+        (
+            "files.zip",
+            zip(vec![("letter.txt".into(), b"Hello".to_vec())]),
+        ),
+        // The list is not at its place.
+        (
+            "inside.zip",
+            zip(vec![("old/[Content_Types].xml".into(), word.into())]),
+        ),
+        (
+            "book.zip",
+            zip(vec![("mimetype".into(), b"application/epub+zip".to_vec())]),
+        ),
+        ("mail.msg", compound_file("__properties_version1.0", b"")),
+        ("start.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec()),
+        ("damaged.zip", damaged[40..].to_vec()),
+    ] {
+        let file = folder.join(name);
+        std::fs::write(&file, content).unwrap();
+        let error = PROCESSING
+            .identify(&file, name, true, &Stop::default())
+            .unwrap_err();
+        let is_refused = matches!(error, Error::File(FileError::Unsupported { .. }));
+        assert!(is_refused, "{name}: {error}");
+    }
 }
 
 /// A person can do something about these files, so the reason is not "damaged".
 #[test]
 fn a_file_with_a_password_and_an_old_file_have_reasons_of_their_own() {
-    const DOC: &str = "application/msword";
-    const XLS: &str = "application/vnd.ms-excel";
-    const PPT: &str = "application/vnd.ms-powerpoint";
     let folder = folder("office-reasons");
     let start_of_97 = b"\x09\x08\x10\0\0\x06\x05\0\xbb\x0d\xcc\x07\0\0\0\0\x06\0\0\0";
     let start_of_95 = b"\x09\x08\x08\0\0\x05\x05\0\xbb\x0d\xcc\x07";
@@ -601,8 +1256,13 @@ fn a_file_with_a_password_and_an_old_file_have_reasons_of_their_own() {
         let is_old = matches!(reason, FileError::OfficeTooOld);
         assert!(is_old, "{name}: {reason}");
     }
-    // Nothing here is for the users of another program.
+    // Nothing here is for the users of another program, and nothing has a word of
+    // the file.
+    let letter = |old: &str, new: &str| changed(&office::docx(), "word/document.xml", old, new);
     for (name, media_type, content) in [
+        ("entity.docx", DOCX, letter("Headingword", "&Mustermann;")),
+        ("end.docx", DOCX, letter("Headingword", "</Mustermann>")),
+        ("root.docx", DOCX, letter("<w:document", "<Mustermann")),
         ("other.xls", XLS, compound_file("WordDocument", b"")),
         ("damaged.xls", XLS, compound_file("Workbook", b"\x01")),
         ("damaged.doc", DOC, compound_file("WordDocument", b"\x01")),
@@ -617,5 +1277,6 @@ fn a_file_with_a_password_and_an_old_file_have_reasons_of_their_own() {
         let text = reason.to_string();
         assert!(is_damaged && !text.contains("GridCraft"), "{name}: {text}");
         assert!(!text.contains("file.xls"), "{name}: {text}");
+        assert!(!text.contains("Mustermann"), "{name}: {text}");
     }
 }

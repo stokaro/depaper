@@ -1,18 +1,21 @@
 //! The entrance: what the rest of Depaper calls.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+use depaper_office::{Missing, Recognized};
 
 use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
 use crate::error::{Error, FileError, InstallationError, Result};
 use crate::folder::{ArchiveFile, PrivateFolder, is_full};
 use crate::job::{self, Answer, Contents, Converted, LogoKind, Property, Request, Task};
-use crate::media_type::{self, Identified, PDF, Source};
+use crate::media_type::{self, Identified, PDF, PLAIN_TEXT, Processor, Source};
 use crate::plain_text;
 use crate::programs::Programs;
 use crate::report::Report;
 use crate::rules::{self, Facts, Protection, Reading};
-use crate::settings::{Languages, Settings};
+use crate::settings::{ArchiveFiles, Languages, Mode, Settings};
 use crate::thumbnail::{self, ThumbnailSettings};
 
 /// The largest text of one document, in bytes. The database and the search
@@ -28,6 +31,19 @@ const DRAWING_TIME: Duration = Duration::from_secs(10);
 /// needs longer only if it has to look through a large damaged file.
 const PROPERTIES_TIME: Duration = Duration::from_secs(5);
 
+/// Nearly all office files need less than a second, and a file can be made so
+/// that its conversion never ends.
+const OFFICE_TIME: Duration = Duration::from_secs(300);
+/// For a look at the parts of an office file. It reads two short lists.
+const LOOK_TIME: Duration = Duration::from_secs(30);
+
+/// The answer of `file`.
+struct Detected {
+    media_type: String,
+    /// The start of the file has only letters, in any encoding.
+    is_text: bool,
+}
+
 /// What the child processes may use.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Limits {
@@ -42,6 +58,8 @@ pub struct Limits {
     pub short_at_once: usize,
     /// For one document. The time in the queue does not count.
     pub time: Duration,
+    /// The same for an office file, if it is shorter.
+    pub office_time: Duration,
     /// For one short call.
     pub short_time: Duration,
     /// For one process, in bytes. Below 1 GB, large pages fail.
@@ -59,6 +77,7 @@ impl Default for Limits {
             at_once: 1,
             short_at_once: 2,
             time: Duration::from_secs(1800),
+            office_time: OFFICE_TIME,
             short_time: Duration::from_secs(300),
             memory: 1 << 30,
             file: 4 << 30,
@@ -86,7 +105,7 @@ pub struct Processing {
 }
 
 /// The result for a document.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Processed {
     /// The text for the search. It can be empty.
     pub text: String,
@@ -98,6 +117,28 @@ pub struct Processed {
     pub archive: Option<ArchiveFile>,
     /// For the log. It contains no text of the document.
     pub report: Report,
+    /// Only for an office file: what the document does not have.
+    pub missing: Vec<Missing>,
+    /// Only for an office file: when it was created, as the file has it.
+    pub created: Option<String>,
+}
+
+/// What is left of the time for one document. Waiting for a place costs nothing.
+struct Clock(Cell<Duration>);
+
+impl Clock {
+    fn new(time: Duration) -> Self {
+        Self(Cell::new(time))
+    }
+
+    /// Gives the work its last moment.
+    fn run<T>(&self, work: impl FnOnce(Instant) -> T) -> T {
+        let start = Instant::now();
+        let left = self.0.get();
+        let result = work(start + left);
+        self.0.set(left.saturating_sub(start.elapsed()));
+        result
+    }
 }
 
 /// A picture of one page, as WebP without loss.
@@ -113,11 +154,11 @@ pub struct PagePicture {
 pub struct OfficeFile {
     /// In reading order, with the parts that the PDF does not show.
     pub text: String,
-    pub metadata: depaper_office::Metadata,
+    /// The day or the time when somebody began to write it, as the file has it.
+    pub created: Option<String>,
     /// The pages as a person sees them. It is no archive file yet.
     pub pdf: ArchiveFile,
-    /// Sentences about parts of the file that are missing in the result.
-    pub missing: Vec<String>,
+    pub missing: Vec<Missing>,
 }
 
 /// A checked logo of an installation.
@@ -156,16 +197,59 @@ impl Processing {
         }
     }
 
-    /// The media type of the content. The name of the file does not matter.
-    pub fn media_type(&self, file: &Path, stop: &Stop) -> Result<String> {
+    /// The media type of the content.
+    ///
+    /// `name` is the one from the upload. It matters only for a text that looks
+    /// like something else, for example like a program: it is a plain text,
+    /// unless its name says something else too.
+    ///
+    /// `office` says whether the installation takes office files. Then Depaper
+    /// looks into a file for which `file` has no clear answer.
+    ///
+    /// # Errors
+    ///
+    /// [`FileError::OfficeNeedsPassword`] if only the password shows the type.
+    pub fn media_type(&self, file: &Path, name: &str, office: bool, stop: &Stop) -> Result<String> {
         let _place = enter(&self.type_gate, 1, stop)?;
-        let folder = self.folder()?;
-        self.detect(file, folder.path(), self.short_end(), stop)
+        let end = self.short_end();
+        let detected = {
+            let folder = self.folder()?;
+            self.detect(file, folder.path(), end, stop)?
+        };
+        let media_type = detected.media_type;
+        if detected.is_text
+            && media_type::can_be_a_guess(&media_type)
+            && media_type::is_name_of_text(name)
+            && plain_text::is_text(file)?
+        {
+            return Ok(PLAIN_TEXT.into());
+        }
+        if office && media_type::is_unclear(&media_type) {
+            let folder = self.folder()?;
+            let end = end.min(Instant::now() + LOOK_TIME);
+            let answer = self.work(file, folder.path(), Task::Recognize, 1, end, stop);
+            let answer = match answer {
+                // Nobody can say what a file is that breaks even this look.
+                Err(error) if is_end_of_depaper(&error) || took_too_long(&error) => {
+                    Answer::Recognized(None)
+                }
+                answer => answer?,
+            };
+            match answer {
+                Answer::Recognized(None) => {}
+                Answer::Recognized(Some(Recognized::Type(media_type))) => return Ok(media_type),
+                Answer::Recognized(Some(Recognized::NeedsPassword)) => {
+                    return Err(FileError::OfficeNeedsPassword.into());
+                }
+                _ => return Err(unexpected()),
+            }
+        }
+        Ok(media_type)
     }
 
     /// Says who processes the file, and with which type it is stored.
     ///
-    /// `name` is the one from the upload. It matters only for a PDF whose start
+    /// `name` matters as in [`Processing::media_type`], and for a PDF whose start
     /// is damaged: its content has no known type. Then the answer is a PDF, if
     /// a repair works. The caller goes on with the file as it is.
     ///
@@ -180,7 +264,7 @@ impl Processing {
         office: bool,
         stop: &Stop,
     ) -> Result<Identified> {
-        let mut media_type = self.media_type(file, stop)?;
+        let mut media_type = self.media_type(file, name, office, stop)?;
         if media_type::can_be_damaged_pdf(&media_type, name) {
             let facts = {
                 let _place = enter(&self.type_gate, 1, stop)?;
@@ -224,48 +308,81 @@ impl Processing {
         settings: &Settings,
         stop: &Stop,
     ) -> Result<Processed> {
-        let mut processed = match source {
-            Source::Pdf => self.pdf(file, settings, stop)?,
-            Source::Picture => self.picture_file(file, settings, stop)?,
+        let clock = Clock::new(self.limits.time);
+        let processed = match source {
+            Source::Pdf => self.pdf(file, settings, &clock, stop)?,
+            Source::Picture => self.picture_file(file, settings, &clock, stop)?,
             // The content is stored as it is, so nothing is cleaned.
             Source::Text => {
                 return Ok(Processed {
                     text: plain_text::read(file)?,
-                    page_count: None,
-                    archive: None,
-                    report: Report::default(),
+                    ..Processed::default()
                 });
             }
         };
-        if processed.text.len() as u64 > MOST_TEXT {
-            return Err(FileError::TextTooLong { limit: MOST_TEXT }.into());
-        }
-        if processed.text.is_empty() {
-            let warning = "the document has no text, so a search finds only its other fields";
-            processed.report.warnings.push(warning.into());
-        }
-        Ok(processed)
+        checked(processed)
     }
 
-    fn pdf(&self, file: &Path, settings: &Settings, stop: &Stop) -> Result<Processed> {
+    /// The same for an office file. It always gets an archive file, because
+    /// nobody can see its pages otherwise. They have their text, so the text
+    /// recognition never runs.
+    pub fn process_office(
+        &self,
+        file: &Path,
+        media_type: &str,
+        settings: &Settings,
+        stop: &Stop,
+    ) -> Result<Processed> {
+        let clock = Clock::new(self.limits.time.min(self.limits.office_time));
+        let office = self.office_until(file, media_type, &clock, stop)?;
+        let settings = Settings {
+            mode: Mode::Off,
+            archive_files: ArchiveFiles::Always,
+            ..settings.clone()
+        };
+        let processed = self.pdf(&office.pdf, &settings, &clock, stop);
+        let processed = processed.map_err(|error| self.too_much_or(error))?;
+        if processed.archive.is_none() {
+            return Err(FileError::Defect.into());
+        }
+        checked(Processed {
+            text: office.text,
+            missing: office.missing,
+            created: office.created,
+            ..processed
+        })
+    }
+
+    fn pdf(
+        &self,
+        file: &Path,
+        settings: &Settings,
+        clock: &Clock,
+        stop: &Stop,
+    ) -> Result<Processed> {
         let facts = {
             let _place = enter(&self.gate, 1, stop)?;
-            self.facts_until(file, self.end(), stop)?
+            clock.run(|end| self.facts_until(file, end, stop))?
         };
         let plan = rules::plan_pdf(&facts, settings);
         let mut processed = match plan.conversion {
-            Some(reading) => {
-                self.converted(file, Source::Pdf, reading, plan.archive, settings, stop)?
-            }
+            Some(reading) => self.converted(
+                file,
+                Source::Pdf,
+                reading,
+                plan.archive,
+                settings,
+                clock,
+                stop,
+            )?,
             None => Processed {
                 // A few letters are not a text, but they are better than none.
                 text: facts.text(),
-                page_count: None,
-                archive: None,
                 report: Report {
                     warnings: facts.warnings.clone(),
                     ..Report::default()
                 },
+                ..Processed::default()
             },
         };
         processed.page_count = Some(facts.pages.len());
@@ -293,19 +410,29 @@ impl Processing {
         Ok(processed)
     }
 
-    fn picture_file(&self, file: &Path, settings: &Settings, stop: &Stop) -> Result<Processed> {
+    fn picture_file(
+        &self,
+        file: &Path,
+        settings: &Settings,
+        clock: &Clock,
+        stop: &Stop,
+    ) -> Result<Processed> {
         let plan = rules::plan_picture(settings);
         let Some(reading) = plan.conversion else {
-            return Ok(Processed {
-                text: String::new(),
-                page_count: None,
-                archive: None,
-                report: Report::default(),
-            });
+            return Ok(Processed::default());
         };
-        self.converted(file, Source::Picture, reading, plan.archive, settings, stop)
+        self.converted(
+            file,
+            Source::Picture,
+            reading,
+            plan.archive,
+            settings,
+            clock,
+            stop,
+        )
     }
 
+    #[expect(clippy::too_many_arguments, reason = "each caller has other values")]
     fn converted(
         &self,
         file: &Path,
@@ -313,6 +440,7 @@ impl Processing {
         reading: Reading,
         archive: bool,
         settings: &Settings,
+        clock: &Clock,
         stop: &Stop,
     ) -> Result<Processed> {
         let places = enter(&self.gate, settings.pages_at_once, stop)?;
@@ -328,8 +456,8 @@ impl Processing {
             }),
         };
         let folder = self.folder()?;
-        let end = self.end();
-        let answer = self.work(file, folder.path(), task, at_once as u64, end, stop)?;
+        let threads = at_once as u64;
+        let answer = clock.run(|end| self.work(file, folder.path(), task, threads, end, stop))?;
         let Answer::Converted(Converted {
             pages,
             report,
@@ -349,9 +477,9 @@ impl Processing {
         };
         Ok(Processed {
             text: rules::join(&pages),
-            page_count: None,
             archive,
             report,
+            ..Processed::default()
         })
     }
 
@@ -419,11 +547,45 @@ impl Processing {
         })
     }
 
-    /// Reads an office file and draws it as a PDF.
-    ///
-    /// The import does not use this yet, see #116. `docs/decisions/office-files.md`
-    /// says what is missing for each type.
+    /// Reads an office file of any type that Depaper has a library for, and draws
+    /// it as a PDF. `docs/decisions/office-files.md` says what is missing for each
+    /// type.
     pub fn office(&self, file: &Path, media_type: &str, stop: &Stop) -> Result<OfficeFile> {
+        let clock = Clock::new(self.limits.time.min(self.limits.office_time));
+        self.office_until(file, media_type, &clock, stop)
+    }
+
+    /// The file is the reason if its conversion needs too much, and not the
+    /// server. No setting changes these limits.
+    fn too_much_or(&self, error: Error) -> Error {
+        use InstallationError::{Killed, OutOfMemory, Stopped, TookTooLong};
+        let Error::Installation(reason) = error else {
+            return error;
+        };
+        let too_much = match reason {
+            TookTooLong { .. } => {
+                let seconds = self.limits.time.min(self.limits.office_time).as_secs();
+                FileError::OfficeTooSlow { seconds }
+            }
+            OutOfMemory { megabytes, .. } => FileError::OfficeTooLarge { megabytes },
+            Killed { .. } => FileError::OfficeKilled,
+            // It crashed, or it wrote too much.
+            Stopped { reason, .. } => {
+                let reason = format!("the conversion was stopped: {reason}");
+                FileError::OfficeNotReadable { reason }
+            }
+            reason => return reason.into(),
+        };
+        too_much.into()
+    }
+
+    fn office_until(
+        &self,
+        file: &Path,
+        media_type: &str,
+        clock: &Clock,
+        stop: &Stop,
+    ) -> Result<OfficeFile> {
         let Some(kind) = depaper_office::Kind::of(media_type) else {
             let media_type = media_type.into();
             return Err(FileError::Unsupported { media_type }.into());
@@ -431,10 +593,11 @@ impl Processing {
         let _place = enter(&self.gate, 1, stop)?;
         let folder = self.folder()?;
         let task = Task::Office { kind };
-        let answer = self.work(file, folder.path(), task, 1, self.end(), stop)?;
+        let answer = clock.run(|end| self.work(file, folder.path(), task, 1, end, stop));
+        let answer = answer.map_err(|error| self.too_much_or(error))?;
         let Answer::Office(Contents {
             text,
-            metadata,
+            created,
             missing,
         }) = answer
         else {
@@ -442,7 +605,7 @@ impl Processing {
         };
         Ok(OfficeFile {
             text,
-            metadata,
+            created,
             pdf: ArchiveFile::new(folder, job::OFFICE),
             missing,
         })
@@ -479,18 +642,28 @@ impl Processing {
         })
     }
 
-    /// The properties inside each PDF, in their order. All files of a call share
-    /// one time limit. A file can be a stored one: nothing changes what the
+    /// The properties inside each file, in their order. Next to a file is its
+    /// media type, see [`has_properties`]. All files of a call share one time
+    /// limit. A file can be a stored one: nothing changes what the
     /// system says about it.
     ///
     /// A user can ask for the same slow file again and again. So these calls
     /// have places of their own, and no import waits for them.
-    pub fn properties(&self, files: &[PathBuf], stop: &Stop) -> Result<Vec<Result<Vec<Property>>>> {
+    pub fn properties(
+        &self,
+        files: &[(PathBuf, String)],
+        stop: &Stop,
+    ) -> Result<Vec<Result<Vec<Property>>>> {
         let _place = enter(&self.properties_gate, 1, stop)?;
         let end = self.short_end().min(Instant::now() + PROPERTIES_TIME);
-        let read = |file: &PathBuf| {
+        let read = |(file, media_type): &(PathBuf, String)| {
+            let task = match media_type::processor(media_type, true) {
+                Some(Processor::Depaper(Source::Pdf)) => Task::Properties,
+                Some(Processor::Office | Processor::OfficeLater) => Task::OfficeProperties,
+                _ => return Ok(Vec::new()),
+            };
             let folder = self.folder()?;
-            match self.work(file, folder.path(), Task::Properties, 1, end, stop)? {
+            match self.work(file, folder.path(), task, 1, end, stop)? {
                 Answer::Properties(properties) => Ok(properties),
                 _ => Err(unexpected()),
             }
@@ -550,10 +723,6 @@ impl Processing {
             .collect())
     }
 
-    fn end(&self) -> Instant {
-        Instant::now() + self.limits.time
-    }
-
     fn short_end(&self) -> Instant {
         Instant::now() + self.limits.short_time
     }
@@ -562,7 +731,7 @@ impl Processing {
         Ok(PrivateFolder::create(&self.limits.folder)?)
     }
 
-    fn detect(&self, file: &Path, folder: &Path, end: Instant, stop: &Stop) -> Result<String> {
+    fn detect(&self, file: &Path, folder: &Path, end: Instant, stop: &Stop) -> Result<Detected> {
         let file = std::path::absolute(file)?;
         let size = std::fs::metadata(&file)
             .map_err(|error| cannot_read(&error))?
@@ -570,16 +739,19 @@ impl Processing {
         if size == 0 {
             return Err(FileError::Empty.into());
         }
-        let arguments = ["--brief", "--mime-type", "--dereference"].map(Into::into);
+        let arguments = ["--brief", "--mime", "--dereference"].map(Into::into);
         let arguments = arguments.into_iter().chain([file.into()]).collect();
         let program = &self.programs.file;
         let ended = self.run("file", program, arguments, folder, end, 1, stop)?;
         let ended = not_silent(ended, folder)?;
         let answer = String::from_utf8_lossy(&ended.output);
         let answer = answer.trim();
+        let (media_type, encoding) = answer
+            .split_once("; charset=")
+            .unwrap_or((answer, "binary"));
         // The program also ends with 0 when it cannot read the file, and then
         // its answer is a sentence.
-        let is_type = answer.split_once('/').is_some_and(|(group, kind)| {
+        let is_type = media_type.split_once('/').is_some_and(|(group, kind)| {
             let is_part = |part: &str| {
                 let mut signs = part.bytes();
                 !part.is_empty() && signs.all(|sign| sign.is_ascii_graphic() && sign != b'/')
@@ -587,7 +759,10 @@ impl Processing {
             is_part(group) && is_part(kind)
         });
         if ended.code == 0 && is_type {
-            Ok(answer.into())
+            Ok(Detected {
+                media_type: media_type.into(),
+                is_text: encoding != "binary",
+            })
         } else {
             Err(Error::answer("file", plain(answer)))
         }
@@ -690,6 +865,18 @@ impl Processing {
     }
 }
 
+/// The rules for every document, whatever it was before.
+fn checked(mut processed: Processed) -> Result<Processed> {
+    if processed.text.len() as u64 > MOST_TEXT {
+        return Err(FileError::TextTooLong { limit: MOST_TEXT }.into());
+    }
+    if processed.text.is_empty() {
+        let warning = "the document has no text, so a search finds only its other fields";
+        processed.report.warnings.push(warning.into());
+    }
+    Ok(processed)
+}
+
 /// Makes a link in `to` for each file in `from`, if nothing has its name there.
 fn link_files(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
@@ -717,8 +904,11 @@ fn seconds_until(end: Instant) -> f64 {
 /// Tells whether the child process of Depaper did not come to its end, and not
 /// a program that it started.
 fn is_end_of_depaper(error: &Error) -> bool {
-    use InstallationError::{OutOfMemory, Stopped};
-    let Error::Installation(OutOfMemory { program, .. } | Stopped { program, .. }) = error else {
+    use InstallationError::{Killed, OutOfMemory, Stopped};
+    let Error::Installation(
+        OutOfMemory { program, .. } | Stopped { program, .. } | Killed { program },
+    ) = error
+    else {
         return false;
     };
     program == DEPAPER

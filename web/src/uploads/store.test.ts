@@ -295,6 +295,15 @@ describe('the import', () => {
     expect(finished).toHaveLength(1);
   });
 
+  test('names what the document does not have from its file', async () => {
+    await start('a', 1);
+    documents.set(5, { id: 5, title: 'Bill' });
+    const missing = ['The comments are left out.'];
+    tasks = [task(1, 'a', { status: 'success', result_data: { document_id: 5, missing } })];
+    await store.ask();
+    expect(outcome('a')).toMatchObject({ kind: 'imported', document: { id: 5 }, missing });
+  });
+
   test('has no link when the user may not see the document', async () => {
     await start('a', 1);
     tasks = [task(1, 'a', imported(5))];

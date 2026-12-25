@@ -698,6 +698,10 @@ test_takes_the_place_in_a_compose_file() {
         equal "the import with $name" success "$(imported "compose-$name-1")"
         contains "$(text_of "compose-$name-1" 1)" "Boiler Service"
     done
+    # The settings name Tika and Gotenberg, and none of them is there.
+    upload compose-sqlite-1 "$documents/letter.docx"
+    equal "the import of an office file" "success success" "$(imported compose-sqlite-1)"
+    contains "$(text_of compose-sqlite-1 2)" "Headingword"
     equal "the owners in the volumes" "1001:1001 1001:1001 1001:1001" \
         "$(compose exec --no-TTY sqlite stat --format %u:%g $home/data/depaper.sqlite3 \
             $home/media/documents/originals/0000001.pdf \

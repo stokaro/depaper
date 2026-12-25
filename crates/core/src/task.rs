@@ -10,6 +10,7 @@ use depaper_texts::Text;
 use serde_json::{Map, Value};
 
 use crate::access::column;
+use crate::import::missing_texts;
 use crate::object::Reading;
 use crate::{
     Access, Action, Actor, Archive, Column, Error, Filter, Kind, Object, Order, Problems, Right,
@@ -226,6 +227,8 @@ impl TaskRecord {
             }
             if !self.shows_document {
                 result.remove("document_id");
+                // It has words of the document.
+                result.remove("missing");
             }
             if !self.shows_duplicate {
                 result.remove("duplicate_of");
@@ -252,6 +255,13 @@ impl TaskRecord {
     /// The file of an import.
     pub fn file_name(&self) -> Option<&str> {
         self.input.get("filename")?.as_str()
+    }
+
+    /// What the new document does not have from its file.
+    pub fn missing(&self) -> Vec<Text> {
+        let result = self.result.as_ref();
+        let missing = result.and_then(|result| result.get("missing"));
+        missing.map(missing_texts).unwrap_or_default()
     }
 
     /// Why there is no success.

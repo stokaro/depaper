@@ -373,6 +373,83 @@ other-file-size =
        *[other] Die Datei hat { $bytes } Bytes und nicht { $expected }.
     }
 impossible-file-type = Depaper kann keine Dateien vom Typ { $media_type } importieren.
+file-type-not-yet = Depaper kann Dateien vom Typ { $media_type } noch nicht importieren.
+office-needs-password = Die Datei kann nicht importiert werden: Die Office-Datei braucht ein Passwort. Speichern Sie sie ohne Passwort und senden Sie sie noch einmal.
+
+missing-letters =
+    { $count ->
+        [one] Keine Schrift des Servers hat das Zeichen { $names }. Die Seiten zeigen an seiner Stelle ein leeres Kästchen.
+       *[other] Keine Schrift des Servers hat diese { $count } Zeichen, deshalb zeigen die Seiten an ihrer Stelle leere Kästchen: { $names }
+    }
+missing-pictures =
+    { $count ->
+        [one] Ein Bild fehlt auf den Seiten: { $names }
+       *[other] { $count } Bilder fehlen auf den Seiten: { $names }
+    }
+missing-slides =
+    { $count ->
+        [one] Die Datei nennt eine Folie, die sie nicht enthält.
+       *[other] Die Datei nennt { $count } Folien, die sie nicht enthält.
+    }
+missing-deleted-text = Der Text, der in der Datei als gelöscht markiert ist, fehlt.
+missing-comments = Die Kommentare fehlen.
+missing-text-boxes = Textfelder, die mehr als viermal ineinander liegen, fehlen.
+missing-words =
+    { $count ->
+        [one] Ein Wort der Datei ist weder im Text noch auf einer Seite: { $names }
+       *[other] { $count } Wörter der Datei sind weder im Text noch auf einer Seite: { $names }
+    }
+missing-inserted-files =
+    { $count ->
+        [one] In den Text ist eine Datei mit einem anderen Format eingefügt. Ihr Text oder ihre Bilder sind nicht vollständig.
+       *[other] In den Text sind { $count } Dateien mit einem anderen Format eingefügt. Ihr Text oder ihre Bilder sind nicht vollständig.
+    }
+missing-results =
+    { $count ->
+        [one] Eine Formel hat kein gespeichertes Ergebnis, deshalb ist ihre Zelle leer.
+       *[other] { $count } Formeln haben keine gespeicherten Ergebnisse, deshalb sind ihre Zellen leer.
+    }
+old-results =
+    { $count ->
+        [one] Das Ergebnis einer Formel kann falsch sein. Laut der Datei muss es neu berechnet werden, und Depaper zeigt das gespeicherte.
+       *[other] Die Ergebnisse von { $count } Formeln können falsch sein. Laut der Datei müssen sie neu berechnet werden, und Depaper zeigt die gespeicherten.
+    }
+missing-sheets =
+    { $count ->
+        [one] Ein Blatt, das keine Tabelle ist, fehlt, zum Beispiel ein Blatt nur mit einem Diagramm.
+       *[other] { $count } Blätter, die keine Tabellen sind, fehlen, zum Beispiel Blätter nur mit einem Diagramm.
+    }
+missing-cells =
+    { $count ->
+        [one] Eine Zelle der Tabelle ist beschädigt, und ihr Wert fehlt.
+       *[other] { $count } Zellen der Tabelle sind beschädigt, und ihre Werte fehlen.
+    }
+missing-controls = Die Formularfelder und die eingebetteten Objekte der Tabelle fehlen.
+missing-header-pictures = Die Bilder in den Kopf- und Fußzeilen der Tabelle fehlen.
+missing-parts =
+    { $count ->
+        [one] Ein Teil der Datei ist beschädigt, und was hinter der beschädigten Stelle steht, kann fehlen. Vergleichen Sie die Seiten mit dem Original.
+       *[other] { $count } Teile der Datei sind beschädigt, und was hinter den beschädigten Stellen steht, kann fehlen. Vergleichen Sie die Seiten mit dem Original.
+    }
+missing-not-known = Depaper konnte nicht prüfen, ob das Dokument alle Wörter der Datei hat.
+missing-other = Depaper konnte nicht die ganze Datei lesen, deshalb kann etwas fehlen oder anders aussehen. Vergleichen Sie die Seiten mit dem Original.
+only-text-comments = Die Kommentare stehen nur im Text und nicht auf den Seiten.
+only-text-notes = Die Notizen stehen nur im Text und nicht auf den Seiten.
+only-text-hidden-slides = Die ausgeblendeten Folien stehen nur im Text und nicht auf den Seiten.
+only-text-hidden-sheets = Die ausgeblendeten Tabellenblätter stehen nur im Text und nicht auf den Seiten.
+only-text-tables = Tabellen, die mehr als neunmal ineinander liegen, stehen nur im Text und nicht auf den Seiten.
+only-text-last-pages = Die Tabelle hat mehr als { $most } Seiten. Der Rest steht nur im Text.
+only-text-words =
+    { $count ->
+        [one] Ein Wort des Textes ist auf den Seiten nicht zu finden: { $names }
+       *[other] { $count } Wörter des Textes sind auf den Seiten nicht zu finden: { $names }
+    }
+only-pages-words =
+    { $count ->
+        [one] Ein Wort steht nur auf den Seiten, und die Suche findet es nicht: { $names }
+       *[other] { $count } Wörter stehen nur auf den Seiten, und die Suche findet sie nicht: { $names }
+    }
+
 empty-file = Die Datei kann nicht importiert werden: Sie ist leer.
 unusable-file = Die Datei kann nicht importiert werden: { $reason }.
 path-not-unicode = Der Pfad der Datei ist kein Text in UTF-8.

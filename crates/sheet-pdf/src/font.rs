@@ -1,5 +1,7 @@
 //! The fonts of a sheet. GridCraft knows only the standard fonts of PDF, and
-//! each of them stands here for an installed font with the same widths.
+//! each of them stands here for an installed font with the same widths. It also
+//! asks for a font by the name in the file, so Calibri and Cambria, the usual
+//! fonts of Office since 2007, have their own here.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -23,6 +25,14 @@ pub enum Font {
     CourierBold,
     CourierOblique,
     CourierBoldOblique,
+    Calibri,
+    CalibriBold,
+    CalibriItalic,
+    CalibriBoldItalic,
+    Cambria,
+    CambriaBold,
+    CambriaItalic,
+    CambriaBoldItalic,
     /// Signs of mathematics.
     Symbol,
 }
@@ -33,6 +43,8 @@ pub enum Family {
     Sans,
     Serif,
     Mono,
+    Calibri,
+    Cambria,
 }
 
 impl Font {
@@ -50,6 +62,14 @@ impl Font {
             (Family::Mono, true, false) => Self::CourierBold,
             (Family::Mono, false, true) => Self::CourierOblique,
             (Family::Mono, true, true) => Self::CourierBoldOblique,
+            (Family::Calibri, false, false) => Self::Calibri,
+            (Family::Calibri, true, false) => Self::CalibriBold,
+            (Family::Calibri, false, true) => Self::CalibriItalic,
+            (Family::Calibri, true, true) => Self::CalibriBoldItalic,
+            (Family::Cambria, false, false) => Self::Cambria,
+            (Family::Cambria, true, false) => Self::CambriaBold,
+            (Family::Cambria, false, true) => Self::CambriaItalic,
+            (Family::Cambria, true, true) => Self::CambriaBoldItalic,
         }
     }
 
@@ -59,11 +79,15 @@ impl Font {
         let has = |parts: &[&str]| parts.iter().any(|part| name.contains(part));
         if has(&["courier", "mono", "consolas", "menlo", "typewriter"]) {
             Family::Mono
+        } else if has(&["calibri", "carlito"]) {
+            Family::Calibri
+        } else if has(&["cambria", "caladea"]) {
+            Family::Cambria
         } else if has(&["sans"]) {
             Family::Sans
         } else if has(&[
-            "times", "serif", "roman", "cambria", "georgia", "garamond", "palatino", "bookman",
-            "century", "caladea", "tinos",
+            "times", "serif", "roman", "georgia", "garamond", "palatino", "bookman", "century",
+            "tinos",
         ]) {
             Family::Serif
         } else {
@@ -73,7 +97,13 @@ impl Font {
 
     /// The family, and whether it is bold and italic.
     pub(crate) fn style(self) -> (Family, bool, bool) {
-        for family in [Family::Sans, Family::Serif, Family::Mono] {
+        for family in [
+            Family::Sans,
+            Family::Serif,
+            Family::Mono,
+            Family::Calibri,
+            Family::Cambria,
+        ] {
             for (bold, italic) in [(false, false), (true, false), (false, true), (true, true)] {
                 if Self::styled(family, bold, italic) == self {
                     return (family, bold, italic);
@@ -111,10 +141,13 @@ impl Font {
         let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
         let face = known.entry(self).or_insert_with(|| {
             let (family, bold, italic) = self.style();
-            let names = match family {
-                Family::Sans => ["Liberation Sans", "Arimo", "Arial"],
-                Family::Serif => ["Liberation Serif", "Tinos", "Times New Roman"],
-                Family::Mono => ["Liberation Mono", "Cousine", "Courier New"],
+            let names: &[&str] = match family {
+                Family::Sans => &["Liberation Sans", "Arimo", "Arial"],
+                Family::Serif => &["Liberation Serif", "Tinos", "Times New Roman"],
+                Family::Mono => &["Liberation Mono", "Cousine", "Courier New"],
+                // The last one has other widths, but it is there more often.
+                Family::Calibri => &["Carlito", "Calibri", "Liberation Sans", "Arial"],
+                Family::Cambria => &["Caladea", "Cambria", "Liberation Serif", "Times New Roman"],
             };
             let style = match (bold, italic) {
                 (false, false) => "Regular",
@@ -123,8 +156,8 @@ impl Font {
                 (true, true) => "Bold Italic",
             };
             let fonts = FontDb::global();
-            let is_there = |name: &&str| fonts.has_family(name);
-            fonts.face(names.into_iter().find(is_there).unwrap_or(names[0]), style)
+            let found = names.iter().find(|name| fonts.has_family(name));
+            fonts.face(found.unwrap_or(&names[0]), style)
         });
         face.clone()
     }

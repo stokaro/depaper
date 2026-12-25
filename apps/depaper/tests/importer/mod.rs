@@ -31,6 +31,8 @@ pub struct Importer {
     pub at_once: usize,
     /// The time limit of a task.
     pub time: Duration,
+    /// The time limit of an office file.
+    pub office_time: Duration,
     /// With the folders of a server.
     pub folder: TempDir,
 }
@@ -71,6 +73,7 @@ pub fn settings() -> ImportSettings {
         deletes_duplicates: false,
         largest_upload: None,
         thumbnails: ThumbnailSettings::default(),
+        takes_office_files: true,
     }
 }
 
@@ -86,9 +89,11 @@ pub fn open(
     folder: &Path,
     programs: &Programs,
     settings: &ImportSettings,
+    office_time: Duration,
 ) -> Imports {
     let limits = depaper_processing::Limits {
         folder: folder.join("scratch"),
+        office_time,
         ..Default::default()
     };
     Imports::new(
@@ -113,6 +118,7 @@ impl Importer {
             programs: programs(),
             at_once: 1,
             time: Duration::from_secs(60),
+            office_time: Duration::from_secs(60),
             folder,
         }
     }
@@ -158,7 +164,14 @@ impl Importer {
 
     pub fn imports(&self) -> Imports {
         let archive = self.test.archive.clone();
-        open(archive, self.folder.path(), &self.programs, &self.settings)
+        let folder = self.folder.path();
+        open(
+            archive,
+            folder,
+            &self.programs,
+            &self.settings,
+            self.office_time,
+        )
     }
 
     pub async fn start(&self) -> Working {

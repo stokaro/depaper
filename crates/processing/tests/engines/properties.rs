@@ -14,12 +14,14 @@ use crate::common::{PROCESSING, folder, processing, sample};
 use crate::damage::pages;
 use crate::hostile::{stream, zeros};
 
+const PDF: &str = "application/pdf";
+
 fn read(file: &Path) -> Result<Vec<Property>, Error> {
     read_with(&PROCESSING, file, &Stop::default())
 }
 
 fn read_with(processing: &Processing, file: &Path, stop: &Stop) -> Result<Vec<Property>, Error> {
-    let mut read = processing.properties(&[file.into()], stop)?;
+    let mut read = processing.properties(&[(file.into(), PDF.into())], stop)?;
     read.remove(0)
 }
 
@@ -195,7 +197,7 @@ fn all_files_of_a_document_share_the_time() {
     let files = ["original.pdf", "archive.pdf"].map(|name| {
         let file = folder.join(name);
         std::fs::copy(&sample("text-properties.pdf").file, &file).unwrap();
-        file
+        (file, PDF.to_owned())
     });
     let both = PROCESSING.properties(&files, &Stop::default()).unwrap();
     assert_eq!(both.len(), 2);

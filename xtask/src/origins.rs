@@ -69,11 +69,26 @@ const PROGRAMS: [&str; 29] = [
 
 /// The places that somebody read: the package, and a part of the line. A new
 /// version of the package passes as long as the line stays.
-const READ: [(&str, &str); 4] = [
+const READ: [(&str, &str); 18] = [
+    ("arcforge-core", "wimlib"),
+    ("craft-cms", "`.gpl`"),
+    (
+        "craft-odf",
+        "otherwise the style it is based on would show through",
+    ),
+    ("craft-odf", "never a file or text taken from LibreOffice"),
+    ("craft-odf", "headings and index headings are based on"),
+    ("craft-odf", "is based on the bold"),
+    ("craft-odf", "style based on Heading 2"),
+    ("craft-odf", "A style based on a numbered heading"),
+    ("craft-odf", "derived from the Graphics style"),
+    ("craft-proof", "the upstream file is GPL-licensed"),
+    ("craft-rtf", "Heading 2 is based on Heading"),
     (
         "getrandom",
         "Adapted from Linux's test in arch/x86/kernel/cpu/rdrand.c",
     ),
+    ("gridcraft-engine", "copied from Excel for the web"),
     ("libc", "Mirrors `_STATVFSBUF_F_UNUSED` in the header"),
     (
         "libc",
@@ -83,6 +98,11 @@ const READ: [(&str, &str); 4] = [
         "portable-atomic",
         "Consider atomic operations based on disabling interrupts on single-core",
     ),
+    (
+        "pulldown-cmark",
+        "Its author authorized the use of this GPL code",
+    ),
+    ("subsetter", "based on what ghostscript seems to keep"),
 ];
 
 /// Fails with all places that nobody read.

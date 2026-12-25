@@ -14,7 +14,7 @@
 
 # place | part + libraries inside of it | license
 
-usr/local/lib/depaper/depaper | depaper | 0BSD AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND bzip2-1.0.6 AND CC0-1.0 AND ISC AND MIT AND MIT-0 AND OFL-1.1 AND Unicode-3.0 AND Zlib AND GPL-3.0-or-later WITH GCC-exception-3.1
+usr/local/lib/depaper/depaper | depaper | 0BSD AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND bzip2-1.0.6 AND CC0-1.0 AND IJG AND ISC AND MIT AND MIT-0 AND OFL-1.1 AND Unicode-3.0 AND Zlib AND GPL-3.0-or-later WITH GCC-exception-3.1
 usr/local/lib/depaper/web/ | depaper | MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND ISC AND OFL-1.1
 usr/local/lib/depaper/ptah | ptah | MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND MPL-2.0
 usr/local/lib/depaper/libpdfium.so | pdfium | Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND FTL AND IJG AND LicenseRef-AGG AND MIT AND MIT-Modern-Variant AND Unicode-3.0 AND Zlib AND GPL-3.0-or-later WITH GCC-exception-3.1
@@ -27,6 +27,8 @@ usr/share/tesseract-ocr/5/tessdata/configs/* | tesseract | Apache-2.0
 usr/share/tesseract-ocr/5/tessdata/tessconfigs/* | tesseract | Apache-2.0
 usr/share/tesseract-ocr/5/tessdata/pdf.ttf | tesseract | Apache-2.0
 usr/share/tesseract-ocr/5/tessdata/*.traineddata | language-data | Apache-2.0
+usr/local/share/fonts/caladea/*.ttf | font-caladea | OFL-1.1
+usr/local/share/fonts/carlito/*.ttf | font-carlito | OFL-1.1
 usr/local/share/fonts/liberation/*.ttf | font-liberation | OFL-1.1
 usr/local/share/fonts/droid/*.ttf | font-droid | Apache-2.0
 

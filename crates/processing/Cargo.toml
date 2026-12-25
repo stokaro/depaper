@@ -13,14 +13,12 @@ default = ["heic"]
 # HEIC pictures use HEVC, and patents can matter for whoever publishes a
 # program that decodes it. Without this feature they are an unsupported type.
 heic = ["dep:craft-heif", "dep:heic-rs"]
-# Word files, tables and talks. The import does not use them before #116, so
-# this feature is off, and only `cargo xtask check --office` turns it on.
-office = ["depaper-office/libraries"]
 # The tests that need the engines: `cargo xtask check --engines`.
 engine-tests = []
 
 [dependencies]
 ab_glyph = "0.2.33"
+aho-corasick = "1.1.5"
 craft-heif = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", optional = true }
 depaper-office = { path = "../office" }
 fax = "0.3.0"

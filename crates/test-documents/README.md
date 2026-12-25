@@ -16,7 +16,7 @@ This writes all documents into the folder, and `facts.json` with the expected fa
 - A new document needs a reason: a case that no other document covers.
 - Large files are made when they are needed and are not committed.
 
-`office` has three office files, made part by part in code: a letter as `.docx`, a table as `.xlsx` and a talk as `.pptx`. Each one comes with the list of words that must arrive in the text and on the pages. `pack` makes the file with ArcForge, so that a test can change one part before.
+`office` has three office files, made part by part in code: `letter.docx`, `table.xlsx` and `talk.pptx`. Their bytes differ from run to run, because a ZIP file has the time of its creation. Each one comes with the list of words that must arrive in the text and on the pages. `pack` makes the file with ArcForge, so that a test can change one part before.
 
 The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `named-` has PDFs that name their fonts and do not contain them. `producer-` has files of real programs.
 

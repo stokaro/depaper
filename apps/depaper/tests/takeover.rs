@@ -69,6 +69,8 @@ on_both_systems! {
         let text = log(&output);
         assert!(output.status.success(), "{text}");
         assert!(text.contains("documents 7,") && text.contains("notes 3,"), "{text}");
+        // This installation has no setting for office files.
+        assert!(text.contains("new with Depaper: files of Word,"), "{text}");
         let complete = old.content().await;
 
         // The first run also applied the migrations, so a second one is measured.

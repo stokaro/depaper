@@ -220,6 +220,8 @@ pub struct Import {
     pub time: Option<Duration>,
     /// The most bytes of one upload.
     pub largest_upload: Option<u64>,
+    /// Whether files of Word, PowerPoint and other office programs are imported.
+    pub takes_office_files: bool,
 }
 
 /// How the text of a document is read and how archive files are made.
@@ -600,6 +602,7 @@ impl Import {
             largest_upload: largest
                 .filter(|size| *size > 0)
                 .map(|size| u64::from(size) * MEBIBYTE),
+            takes_office_files: values.get("PAPERLESS_TIKA_ENABLED").unwrap_or(true),
         }
     }
 }

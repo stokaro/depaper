@@ -350,7 +350,7 @@ pub fn is_expected(error: &Error) -> bool {
         Error::Installation(error) => {
             use InstallationError::*;
             match error {
-                Stopped { .. } | OutOfMemory { .. } => true,
+                Stopped { .. } | Killed { .. } | OutOfMemory { .. } => true,
                 // A process that hangs is a mistake too. Little processor time
                 // does not show it, because the machine can be busy.
                 TookTooLong { was_idle, .. } => !was_idle,

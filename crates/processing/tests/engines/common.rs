@@ -70,6 +70,13 @@ pub fn sample(name: &'static str) -> Arc<Sample> {
     samples.entry(name).or_insert_with(make).clone()
 }
 
+/// The type that the program `file` gives.
+pub fn type_of_file(file: &Path) -> String {
+    let arguments = ["--brief", "--mime-type", file.to_str().unwrap()];
+    let answer = String::from_utf8(run("file", &arguments)).unwrap();
+    answer.trim().to_owned()
+}
+
 pub fn source(name: &str) -> Source {
     if name.ends_with(".pdf") {
         Source::Pdf
