@@ -1169,7 +1169,7 @@
             "type": "integer"
           },
           "duplicate_documents": {
-            "description": "Other documents with the same file, also in the trash. Always empty in a\nlist.",
+            "description": "Other documents with the same file that you can see, also those in your\ntrash. Always empty in a list.",
             "items": {
               "$ref": "#/components/schemas/DuplicateDocument"
             },

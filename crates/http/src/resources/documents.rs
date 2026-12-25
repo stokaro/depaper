@@ -72,8 +72,8 @@ pub(crate) struct DocumentJson {
     /// The oldest one first. Empty without the permission to view notes.
     notes: Vec<NoteJson>,
     custom_fields: Vec<FieldValueJson>,
-    /// Other documents with the same file, also in the trash. Always empty in a
-    /// list.
+    /// Other documents with the same file that you can see, also those in your
+    /// trash. Always empty in a list.
     duplicate_documents: Vec<DuplicateJson>,
     /// The newest one first
     versions: Vec<VersionJson>,

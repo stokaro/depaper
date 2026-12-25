@@ -371,8 +371,16 @@ on_every_system! {
         };
         assert_eq!(both(anna).await, [vec![one, hidden], vec![single, versioned]]);
         assert_eq!(both(bert).await, [vec![], vec![one, single, versioned]]);
+        let sharing = format!(
+            "INSERT INTO depaper_object_user_grants (object_kind, object_id, user_id, can_view, \
+             can_change, can_delete) VALUES ('document', {hidden}, {bert}, true, false, false)"
+        );
+        test.sql(&sharing).await;
+        assert_eq!(both(bert).await, [vec![one, hidden], vec![single, versioned]]);
+        // A deleted document is only in the trash of its owner.
         test.archive.move_to_trash(&test.system, hidden).await.unwrap();
         assert_eq!(both(anna).await, [vec![one], vec![single, versioned]]);
+        assert_eq!(both(bert).await, [vec![], vec![one, single, versioned]]);
     }
 
     async fn a_shared_document_has_an_owner_and_a_grant(test: TestDatabase) {

@@ -21,7 +21,7 @@ A document names other objects. What the reader learns about them follows #32:
 - The IDs of a hidden tag, correspondent, type or storage path are there. The names are not. So `correspondent_name` is empty for a hidden correspondent, also in a file name.
 - The path in the media folder can have the names of labels and of the owner in it. So a reader who cannot see one of these names never gets the path, see [Files](#files).
 - Notes need the permission to view notes. The name of an author needs the permission to view users, or it is the reader.
-- A copy of the same file is in `duplicates` only if the reader can see it. The API shows copies only in the answer to `GET` of one document.
+- A copy of the same file is in `duplicates` only if the reader can see it. A copy in the trash is there only for somebody who finds it in their own trash, and not for everybody with whom its owner had shared it. The filter `has_duplicates` follows the same rule. The API shows copies only in the answer to `GET` of one document.
 
 A count of documents, such as `document_count` of a tag, uses `reader.visible(Kind::Document)`. It never counts documents that the reader cannot see, or that are in the trash. A document with several versions counts once.
 

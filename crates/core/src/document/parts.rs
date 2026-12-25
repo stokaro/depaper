@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query, SelectStatement};
+use depaper_database::sea_query::{
+    Alias, Condition, Expr, ExprTrait, Func, Order, Query, SelectStatement,
+};
 use depaper_database::{Connection, FromRow};
 
 use super::{Document, Text};
@@ -462,6 +464,20 @@ impl Archive {
     }
 }
 
+/// The condition for the documents that the reader finds somewhere: among the
+/// others, or in their own trash. Nobody sees the documents of others in the
+/// trash, also not one that its owner had shared.
+pub(super) fn can_be_found(reader: &Actor) -> Condition {
+    let deleted_at = || Kind::Document.column("deleted_at");
+    let with = |state, access| {
+        let allowed = reader.condition(access, Kind::Document);
+        Condition::all().add(state).add(allowed)
+    };
+    Condition::any()
+        .add(with(deleted_at().is_null(), Access::See))
+        .add(with(deleted_at().is_not_null(), Access::Share))
+}
+
 /// Also documents in the trash, because the import refuses their files too.
 async fn duplicates(
     connection: &mut Connection,
@@ -483,7 +499,7 @@ async fn duplicates(
         )
         .and_where(column(FILES, "checksum").in_subquery(checksum))
         .and_where(Kind::Document.column("id").ne(document))
-        .cond_where(reader.condition(Access::See, Kind::Document))
+        .cond_where(can_be_found(reader))
         .order_by_expr(Kind::Document.column("created"), Order::Desc)
         .order_by_expr(Kind::Document.column("id"), Order::Asc)
         .take();

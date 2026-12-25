@@ -13,7 +13,7 @@ use depaper_database::sea_query::{
 use depaper_database::{Connection, DatePart, FromRow, System, folded};
 
 use super::Document;
-use super::parts::{FIELDS, FILES, NOTES, TAGS, VALUES};
+use super::parts::{FIELDS, FILES, NOTES, TAGS, VALUES, can_be_found};
 use crate::access::column;
 use crate::custom_field::choices;
 use crate::object::{Filter, TextMatch};
@@ -395,7 +395,7 @@ impl Document {
     }
 
     /// Whether another document that the reader can see has the same first
-    /// file. It can be in the trash, as in `Document::duplicates`.
+    /// file. It can be in their own trash, as in `Document::duplicates`.
     pub fn has_duplicates(has: bool) -> Filter<Self> {
         let filter = Filter::new(move |reader, system| {
             let duplicates = duplicates(reader);
@@ -487,7 +487,7 @@ fn local_offset(time: &Expr, offsets: &[(i64, i32)]) -> Expr {
 }
 
 /// The IDs of documents whose first file is also the first file of another
-/// document that the reader can see.
+/// document that the reader can find.
 fn duplicates(reader: &Actor) -> SelectStatement {
     let own = Alias::new("own");
     let other = Alias::new("other");
@@ -502,7 +502,7 @@ fn duplicates(reader: &Actor) -> SelectStatement {
         // Only first files have the ID of a document.
         .inner_join(Alias::new(DOCUMENTS), id().eq(of(&other, "id")))
         .and_where(of(&own, "id").ne(of(&other, "id")))
-        .cond_where(reader.condition(Access::See, Kind::Document))
+        .cond_where(can_be_found(reader))
         .take()
 }
 

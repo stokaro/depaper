@@ -1054,8 +1054,8 @@ export interface components {
             /** Format: int64 */
             document_type: number | null;
             /**
-             * @description Other documents with the same file, also in the trash. Always empty in a
-             *     list.
+             * @description Other documents with the same file that you can see, also those in your
+             *     trash. Always empty in a list.
              */
             duplicate_documents: components["schemas"]["DuplicateDocument"][];
             /** Format: int64 */
