@@ -263,10 +263,53 @@
     - DELETE /api/documents/{document.manual}/notes/?id=4711
     - DELETE /api/documents/{document.manual}/notes/
     - DELETE /api/documents/{document.manual}/notes/?id={note.second}
+# An import writes other entries, so only the newest one is compared.
 - case: history
   version: 10
   as: [admin, viewer, stranger]
+  only: ["[0].id", "[0].timestamp", "[0].action", "[0].actor", "[0].changes"]
   each:
     - GET /api/documents/{document.tax}/history/
-    - GET /api/documents/{document.payslip}/history/
     - GET /api/documents/4711/history/
+- case: history of a document of somebody else
+  version: 10
+  as: [viewer, stranger]
+  each:
+    - GET /api/documents/{document.payslip}/history/
+- case: history of changes
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.contract}/", json: {title: Contract}, only: [title]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    # Nothing changes, so there is no new entry.
+    - {request: "PATCH /api/documents/{document.contract}/", as: editor, json: {title: Contract}, only: [title]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "PATCH /api/documents/{document.contract}/", as: editor, json: {title: Rental contract, correspondent: "{correspondent.garden}"}, only: [title, correspondent]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "GET /api/documents/{document.contract}/history/", as: viewer, only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "PATCH /api/documents/{document.contract}/", json: {correspondent: null}, only: [correspondent]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "PATCH /api/documents/{document.contract}/", json: {correspondent: "{correspondent.finch}"}, only: [correspondent]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "PATCH /api/documents/{document.contract}/", json: {created: "2018-06-02"}, only: [created]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "PATCH /api/documents/{document.contract}/", json: {created: "2018-06-01"}, only: [created]}
+    - {request: "PATCH /api/documents/{document.contract}/", json: {tags: ["{tag.inbox}", "{tag.paid}", "{tag.invoice}"]}, only: [tags]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "PATCH /api/documents/{document.contract}/", json: {tags: ["{tag.inbox}", "{tag.paid}"]}, only: [tags]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "PATCH /api/documents/{document.contract}/", json: {custom_fields: [{field: "{custom_field.pages}", value: 3}, {field: "{custom_field.website}", value: "https://example.org/contract"}, {field: "{custom_field.state}", value: "{option.open}"}]}, only: [custom_fields]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "PATCH /api/documents/{document.contract}/", json: {custom_fields: [{field: "{custom_field.pages}", value: 2}, {field: "{custom_field.website}", value: "https://example.org/contract"}, {field: "{custom_field.state}", value: "{option.open}"}]}, only: [custom_fields]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "POST /api/documents/{document.contract}/notes/", as: editor, json: {note: A note in the history}, name: {note.history: "[1].id"}, only: ["[1].note"]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "DELETE /api/documents/{document.contract}/notes/?id={note.history}", only: ["[].note"]}
+    - {request: "GET /api/documents/{document.contract}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+- case: history with a tag that the reader cannot see
+  version: 10
+  steps:
+    - {request: "PATCH /api/documents/{document.tax}/", json: {tags: ["{tag.inbox}", "{tag.paid}", "{tag.private}"]}, only: [tags]}
+    - {request: "GET /api/documents/{document.tax}/history/", only: ["[0].changes"]}
+    - {request: "GET /api/documents/{document.tax}/history/", as: viewer, only: ["[0].changes"]}
+    - {request: "PATCH /api/documents/{document.tax}/", json: {tags: ["{tag.inbox}", "{tag.paid}"]}, only: [tags]}

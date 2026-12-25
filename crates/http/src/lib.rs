@@ -75,7 +75,7 @@ pub struct Settings {
     pub trash_delay: i64,
     /// Whether the regular job removes what is older than that.
     pub empties_trash: bool,
-    pub audit_log: bool,
+    pub keeps_history: bool,
     /// The names of the variables that are set.
     pub variables: Vec<String>,
     pub accounts: Accounts,
@@ -104,7 +104,7 @@ impl Settings {
             update_check: settings.update_check,
             trash_delay: settings.trash_delay,
             empties_trash: matches!(settings.trash_schedule, Schedule::At(_)),
-            audit_log: settings.audit_log,
+            keeps_history: settings.keeps_history,
             variables: settings.variables.clone(),
             accounts: settings.accounts.clone(),
             mail: settings.mail.clone(),

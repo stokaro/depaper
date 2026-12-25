@@ -240,6 +240,7 @@ object-not-allowed = Your rights for this object do not allow this.
 # Two people save the same document at the same moment. This is the answer to the second one.
 changed-meanwhile = Somebody else saved this document in the meantime. Nothing was changed. Read the document again and repeat the change.
 document-hidden = You cannot see this document.
+history-off = This archive keeps no history of changes.
 document-of-list-hidden = You cannot see one of these documents.
 tags-of-others = Below this tag are tags of other users that you cannot delete. Nothing was deleted.
 # Two answers to one change of many objects.

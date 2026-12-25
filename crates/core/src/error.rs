@@ -18,6 +18,10 @@ pub enum Error {
     #[error("the input is wrong: {0}")]
     Invalid(Problems),
 
+    /// The settings turn the history of changes off.
+    #[error("the history of changes is turned off")]
+    NoHistory,
+
     /// Somebody saved the object after the caller read it.
     #[error("the object changed in the meantime")]
     ChangedMeanwhile,

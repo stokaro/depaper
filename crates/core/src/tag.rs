@@ -329,7 +329,7 @@ async fn add_to_documents(change: &mut Change<'_>, tag: i64, added: &[i64]) -> R
             .and_where(Expr::col(Alias::new("tag_id")).eq(tag))
             .and_where(Expr::col(id.clone()).not_in_subquery(have_it))
             .take();
-        let changes = history::tags(true, &[&added.name]);
+        let changes = history::tags(true, &[&added]);
         history::record_for_all(change, documents.clone(), &changes).await?;
         touch(change.connection, documents.clone()).await?;
         let rows = Query::select()

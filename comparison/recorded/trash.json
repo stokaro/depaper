@@ -49,6 +49,216 @@
       }
     ]
   },
+  "trash/a note comes back with its document": {
+    "checksum": "7747b71397f87b71",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "created": "<local time of this case>",
+                "format": "plain",
+                "id": "{note.kept}",
+                "note": "Do not lose this",
+                "user": {
+                  "first_name": "",
+                  "id": "{user.admin}",
+                  "last_name": "",
+                  "username": "admin"
+                }
+              }
+            ]
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, POST, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, POST, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "results[].notes": [
+                [],
+                []
+              ],
+              "results[].title": [
+                "With a note",
+                "Old offer"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.noted}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "created": "<local time of this case>",
+                "format": "plain",
+                "id": "{note.kept}",
+                "note": "Do not lose this",
+                "user": {
+                  "first_name": "",
+                  "id": "{user.admin}",
+                  "last_name": "",
+                  "username": "admin"
+                }
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "notes": [
+                {
+                  "created": "<local time of this case>",
+                  "format": "plain",
+                  "id": "{note.kept}",
+                  "note": "Do not lose this",
+                  "user": {
+                    "first_name": "",
+                    "id": "{user.admin}",
+                    "last_name": "",
+                    "username": "admin"
+                  }
+                }
+              ],
+              "title": "With a note"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.noted}"
+              ],
+              "result": "OK"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, POST, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "trash/an empty list of documents": {
     "checksum": "914768a902e45fb9",
     "results": [

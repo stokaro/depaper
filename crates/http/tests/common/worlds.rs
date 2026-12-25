@@ -71,8 +71,7 @@ const FOR_EVERYBODY: [&str; 6] = [
 
 /// Columns that need a certain form. Add yours if the server cannot read the
 /// row otherwise. The name can have the table in front.
-const VALUES: [(&str, &str); 10] = [
-    ("changes", "'{}'"),
+const VALUES: [(&str, &str); 9] = [
     ("data_type", "'string'"),
     ("file_version", "'original'"),
     ("format", "'plain'"),
@@ -380,6 +379,23 @@ impl Table {
                 // Nobody can share a task. This one belongs to nobody, so the
                 // clerk for tasks sees it too.
                 "owner_id" if id == VISIBLE[0] => return "NULL".into(),
+                _ => {}
+            }
+        }
+        // An entry of the history tells about one hidden tag that is in both worlds,
+        // and about one that is gone in the second world.
+        if self.name == "depaper_history_entries" {
+            match name {
+                "document_id" => return id.to_string(),
+                "changes" => {
+                    let [visible, gone, hidden] = [VISIBLE[0], HIDDEN[0], REFERRED];
+                    return format!(
+                        "'{{\"tags\": {{\"type\": \"m2m\", \"operation\": \"add\", \
+                         \"objects\": [\"{word} {gone}\", \"{word} {hidden}\", \"middle {visible}\"], \
+                         \"ids\": [{gone}, {hidden}, {visible}]}}, \
+                         \"filename\": [\"None\", \"{word}/{id}.txt\"]}}'"
+                    );
+                }
                 _ => {}
             }
         }

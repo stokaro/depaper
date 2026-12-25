@@ -102,7 +102,8 @@ impl Kind {
             Self::Workflow => ("depaper_workflows", Everybody),
             Self::WorkflowAction => ("depaper_workflow_actions", Everybody),
             Self::WorkflowTrigger => ("depaper_workflow_triggers", Everybody),
-            // Only the owner of the document and superusers, see #89.
+            // Only the owner of the document and superusers. `Archive::history`
+            // asks for the document.
             Self::HistoryEntry => ("depaper_history_entries", Unwritten),
             // The owner of the rule, see #124.
             Self::ProcessedMail => ("depaper_processed_mails", Unwritten),

@@ -1481,7 +1481,7 @@
     ]
   },
   "common/pages of each list: GET /api/documents/{document.tax}/history/?page_size=1&page=2": {
-    "checksum": "919f279a871feec1",
+    "checksum": "3aade5fdb6ac4d97",
     "results": [
       {
         "for": [
@@ -1497,15 +1497,13 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "[].action": [
-                "update",
-                "update",
-                "update",
-                "create",
-                "create",
-                "update",
-                "update",
-                "create"
+              "[0].changes": [
+                {
+                  "owner": [
+                    "'{user.admin}'",
+                    "None"
+                  ]
+                }
               ]
             }
           }

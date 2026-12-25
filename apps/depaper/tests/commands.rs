@@ -87,7 +87,7 @@ async fn a_command_that_is_missing_says_so_and_does_nothing() {
         &["document_exporter", "../export", "--zip", "-na"],
         &["document_exporter", "/does/not/exist", "--no-progress-bar"],
         &["document_consumer", "--oneshot"],
-        &["prune_audit_logs"],
+        &["mail_fetcher"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));
         assert_eq!(code, Some(1), "{arguments:?} {text}");
@@ -117,6 +117,7 @@ async fn other_names_and_wrong_options_change_nothing() {
         &["createsuperuser", "--bogus"],
         &["manage_superuser", "--bogus"],
         &["document_index", "reindex", "--bogus"],
+        &["prune_audit_logs", "--bogus"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));
         assert_eq!(code, Some(2), "{arguments:?} {text}");
@@ -134,6 +135,8 @@ async fn a_command_without_a_terminal_writes_plain_lines() {
         &["migrate", "--no-input"],
         &["manage_superuser"],
         &["document_index", "reindex"],
+        &["prune_audit_logs"],
+        &["prune_audit_logs", "--no-progress-bar"],
         &["check"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));
@@ -149,6 +152,33 @@ fn status(address: &str, name: &str, password: &str) -> String {
 }
 
 on_every_system! {
+    async fn the_history_loses_entries_without_an_object(test: TestDatabase) {
+        let (code, text) = output(&mut command(&test, &["migrate"]));
+        assert_eq!(code, Some(0), "{text}");
+        test.run_sql(
+            "INSERT INTO depaper_tags (id, name, name_sort, name_fold, color, is_inbox_tag, \
+             match_text, match_algorithm, match_ignores_case) \
+             VALUES (1, 'a', 'a', 'a', '', FALSE, '', 0, TRUE)"
+        ).await;
+        test.run_sql(
+            "INSERT INTO depaper_history_entries (object_kind, object_id, action, recorded_at, \
+             changes) VALUES ('tag', 1, 'update', 1, '{}'), ('tag', 4711, 'update', 1, '{}'), \
+             ('document', 4712, 'update', 1, '{}')"
+        ).await;
+        // The server runs meanwhile.
+        let mut serve = command(&test, &["serve"]);
+        let server = Server::run(&mut serve);
+        server.wait_for("listening on ");
+        for (lines, gone) in [(vec!["tag 4711", "document 4712"], 2), (vec![], 0)] {
+            let (code, text) = output(&mut command(&test, &["prune_audit_logs"]));
+            assert_eq!(code, Some(0), "{text}");
+            let about = "an entry is gone, because its object does not exist: ";
+            let found: Vec<_> = text.lines().filter_map(|line| line.split_once(about)).collect();
+            assert_eq!(found.iter().map(|(_, object)| *object).collect::<Vec<_>>(), lines, "{text}");
+            assert!(text.contains(&format!("deleted history entries: {gone}")), "{text}");
+        }
+    }
+
     async fn a_user_gets_another_password(test: TestDatabase) {
         let (old, new) = (random_password(), random_password());
         let mut create = command(&test, &["createsuperuser", "--noinput", "--username", "anna"]);

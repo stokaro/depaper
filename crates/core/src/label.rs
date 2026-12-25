@@ -252,7 +252,7 @@ pub(crate) async fn before_deletion(
     lock_documents(change.connection, documents_with(system, kind, &ids)).await?;
     let lost = labels.iter().map(|label| {
         let changes = match kind {
-            Kind::Tag => history::tags(false, &[&label.name]),
+            Kind::Tag => history::tags(false, &[label]),
             _ => json!({ kind.in_words().replace(' ', "_"): [label.id.to_string(), "None"] }),
         };
         (label.id, changes)

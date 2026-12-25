@@ -247,18 +247,30 @@ struct NoteRow {
     last_name: Option<String>,
 }
 
+/// The notes of these documents that belong to no single version.
 async fn notes(
     connection: &mut Connection,
     reader: &Actor,
     documents: &[i64],
 ) -> Result<BTreeMap<i64, Vec<Note>>, Error> {
+    let of_documents = connection
+        .system()
+        .id_in_set(column(NOTES, "document_id"), documents);
+    let is_common = column(NOTES, "file_id").is_null();
+    notes_with(connection, reader, of_documents.and(is_common)).await
+}
+
+/// The notes with this condition, by the ID of their document, the oldest first.
+/// It is empty for a reader who may not see notes.
+pub(super) async fn notes_with(
+    connection: &mut Connection,
+    reader: &Actor,
+    condition: Expr,
+) -> Result<BTreeMap<i64, Vec<Note>>, Error> {
     let mut notes: BTreeMap<_, Vec<_>> = BTreeMap::new();
     if !reader.may(Right::To(Action::View, Kind::Note)) {
         return Ok(notes);
     }
-    let of_documents = connection
-        .system()
-        .id_in_set(column(NOTES, "document_id"), documents);
     let rows = Query::select()
         .exprs(
             [
@@ -277,9 +289,7 @@ async fn notes(
             Alias::new(USERS),
             column(USERS, "id").equals((Alias::new(NOTES), Alias::new("author_id"))),
         )
-        .and_where(of_documents)
-        // The others belong to one version, and do not appear at the document.
-        .and_where(column(NOTES, "file_id").is_null())
+        .and_where(condition)
         .order_by_expr(column(NOTES, "created_at"), Order::Asc)
         .order_by_expr(column(NOTES, "id"), Order::Asc)
         .take();

@@ -241,6 +241,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_history_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/metadata/": {
         parameters: {
             query?: never;
@@ -252,6 +268,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/notes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["documents_notes_list"];
+        put?: never;
+        post: operations["documents_notes_create"];
+        delete: operations["documents_notes_destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1281,6 +1313,31 @@ export interface components {
             name: string;
             permissions: string[];
         };
+        LogEntry: {
+            /** @description `create` or `update` */
+            action: string;
+            /** @description Null for a change by the server, or if the account is gone */
+            actor: components["schemas"]["LogEntryActor"] | (null);
+            /**
+             * @description The name of each changed field. Usually, it has a list with the old and the
+             *     new value. For tags and custom fields it is an object with a `type`. In
+             *     `objects` are the names of the tags that you can see now, and `hidden` is
+             *     the number of the others. Only Depaper has `hidden`.
+             */
+            changes: {
+                [key: string]: unknown;
+            };
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            timestamp: string;
+        };
+        LogEntryActor: {
+            /** Format: int64 */
+            id: number;
+            /** @description Empty without the permission to view users, except for your own changes */
+            username: string;
+        };
         Metadata: {
             archive_checksum: string | null;
             /** @description The path below the folder of the archive files, for the same users */
@@ -1332,6 +1389,11 @@ export interface components {
             secret: string;
             /** @description The secret as an address that an app understands */
             url: string;
+        };
+        NoteCreateRequest: {
+            /** @enum {string} */
+            format?: "plain" | "markdown";
+            note: string;
         };
         NothingRequest: Record<string, never>;
         PaginatedCorrespondentList: {
@@ -3860,6 +3922,46 @@ export interface operations {
             };
         };
     };
+    documents_history_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogEntry"][];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     documents_metadata_retrieve: {
         parameters: {
             query?: {
@@ -3889,6 +3991,135 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_notes_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentNote"][];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_notes_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["NoteCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["NoteCreateRequest"];
+                "multipart/form-data": components["schemas"]["NoteCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentNote"][];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_notes_destroy: {
+        parameters: {
+            query?: {
+                /** @description Required. The ID of the note that goes away */
+                id?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentNote"][];
+                };
             };
             /** @description The request has no success */
             "4XX": {

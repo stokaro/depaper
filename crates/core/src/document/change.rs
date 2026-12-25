@@ -500,8 +500,7 @@ pub(super) async fn change_tags(
             continue;
         }
         let tags = label::read(change.connection, Kind::Tag, &tags).await?;
-        let names: Vec<_> = tags.iter().map(|tag| &*tag.name).collect();
-        let changes = history::tags(are_new, &names);
+        let changes = history::tags(are_new, &tags.iter().collect::<Vec<_>>());
         history::record(change, UPDATE, old.id, old.id, &changes).await?;
     }
     Ok(())

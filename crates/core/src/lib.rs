@@ -59,11 +59,12 @@ pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{
     Barcode, BulkInput, CustomValue, Document, DocumentCounts, DocumentDetails, DocumentInput,
     DocumentSelection, Duplicate, FieldValue, FileCheck, FileFacts, FileNames, Location, Note,
-    NoteAuthor, Offsets, Related, StoredVersion, Text, TimeOf, Version,
+    NoteAuthor, NoteFormat, NoteInput, Offsets, Related, StoredVersion, Text, TimeOf, Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};
 pub use group::{Group, GroupInput};
+pub use history::{HistoryActor, HistoryEntry, Pruned};
 pub use import::{
     Import, ImportFile, ImportSettings, ImportTarget, ImportValues, Imports, MOST_WAITING, Received,
 };

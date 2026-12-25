@@ -82,7 +82,7 @@
     - GET /api/workflow_actions/?page_size=1&page=2
     - GET /api/workflow_triggers/?page_size=1&page=2
     # A plain list, which has no pages.
-    - {request: "GET /api/documents/{document.tax}/history/?page_size=1&page=2", only: ["[].action"]}
+    - {request: "GET /api/documents/{document.tax}/history/?page_size=1&page=2", only: ["[0].changes"]}
 - case: form data
   steps:
     - request: POST /api/correspondents/

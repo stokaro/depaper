@@ -1,5 +1,7 @@
 //! The history, the records of background work and the saved settings.
 
+use std::collections::HashMap;
+
 use depaper_database::{FromRow, folded};
 use serde::de::IgnoredAny;
 use serde_json::{Map, json};
@@ -94,6 +96,7 @@ impl Copy<'_, '_> {
                     let name = field.and_then(|field| known.fields.get(&field));
                     value_change(name.map(|(name, _)| name.as_str()), &entry.description)
                 }
+                "document" => with_tag_ids(entry.changes, &known.tag_names),
                 _ => entry.changes.unwrap_or_else(|| "{}".into()),
             };
             portion.add(
@@ -182,6 +185,30 @@ fn value_change(name: Option<&str>, description: &str) -> String {
         .unwrap_or((name.unwrap_or_default(), description));
     let change = json!({ "type": "custom_field", "field": name, "value": value });
     json!({ "custom_fields": change }).to_string()
+}
+
+/// The changes of a document as they are. Only the names of tags get IDs, because
+/// Depaper asks by the ID whether a reader may see the name. It has to look them
+/// up now: later, somebody could give a tag of their own a name, and see whether
+/// the history has it. A name that no tag has, or more than one, gets no ID, and
+/// then only superusers see it.
+fn with_tag_ids(changes: Option<String>, tags: &HashMap<String, Option<i64>>) -> String {
+    let Some(text) = changes else {
+        return "{}".into();
+    };
+    let mut changes: Map<String, Json> = match text.contains("m2m") {
+        true => serde_json::from_str(&text).unwrap_or_default(),
+        // The spelling of the others stays.
+        false => return text,
+    };
+    let Some(change) = changes.get_mut("tags").and_then(Json::as_object_mut) else {
+        return text;
+    };
+    let names = change.get("objects").and_then(Json::as_array);
+    let id = |name: &Json| *tags.get(name.as_str()?)?;
+    let ids: Vec<Option<i64>> = names.into_iter().flatten().map(id).collect();
+    change.insert("ids".into(), json!(ids));
+    Json::Object(changes).to_string()
 }
 
 /// Whether a text is JSON. It does not have to be one that Rust can hold, such

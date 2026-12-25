@@ -1,6 +1,6 @@
 # From paperless-ngx to Depaper
 
-**This guide is not complete.** It has the versions, the messages about them, and the settings of the broker, Tika and Gotenberg. [#74](https://github.com/stokaro/depaper/issues/74) adds the rest. Depaper is in early development, and there is no release yet, so try it with a copy of your data only.
+**This guide is not complete.** It has the versions, the messages about them, the settings of the broker, Tika and Gotenberg, and the differences in the history and the notes. [#74](https://github.com/stokaro/depaper/issues/74) adds the rest. Depaper is in early development, and there is no release yet, so try it with a copy of your data only.
 
 [The record about the takeover](decisions/takeover.md) explains what Depaper does with an old database and how the way back works.
 
@@ -93,3 +93,18 @@ Depaper reads [office files](imports.md#office-files) itself. The two services a
 `PAPERLESS_TIKA_ENABLED` still has a meaning: `false` refuses office files. If the setting is not there, paperless-ngx refuses them and Depaper imports them. The log of the takeover says so.
 
 Some types that paperless-ngx imports with the two services are not possible yet, for example `xls`. The table in [imports.md](imports.md#office-files) has all of them. The documents that you have keep their text and their archive files.
+
+## The history of documents
+
+Depaper takes the history over and goes on with it. `PAPERLESS_AUDIT_LOG_ENABLED` and the command [`prune_audit_logs`](commands.md) work as before. Some answers are different, also for old entries:
+
+- A name of a tag is there only for somebody who may see the tag now. The others see how many tags are missing. v3.6.3 shows the names to everybody who can read the history. [Who sees what](documents.md#who-sees-what) has the other rules, for example for custom fields and for paths of files. Superusers see everything.
+- If several tags of different owners had the same name, nobody knows which one an old entry means. So only superusers see the name in it.
+- A new entry about a note names the user who wrote or deleted the note.
+- The value of a link has its full text. v3.6.3 shows only `https`.
+
+A script that expects a name in each entry can use the account of a superuser.
+
+## Notes on documents
+
+All notes are there after the takeover, also those of a single version. `PUT` and `PATCH` for notes answer with the status 405 instead of 403, because nobody can change a note.

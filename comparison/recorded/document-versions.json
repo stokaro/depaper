@@ -174,7 +174,7 @@
     ]
   },
   "document-versions/history of versions": {
-    "checksum": "9dd9018b2e36b8ad",
+    "checksum": "b4cd2553352ccce4",
     "results": [
       {
         "for": [
@@ -289,23 +289,6 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "added": "<time in UTC of this case>",
-              "checksum": "5e9d6aa37417268b4dfebb86a726b92e96d36ff8a89bbac2da71258b1a5e88f0",
-              "id": "{document.main}",
-              "is_root": true,
-              "version_index": null,
-              "version_label": "the first"
-            }
-          },
-          {
-            "status": 200,
-            "headers": {
-              "allow": "PATCH, DELETE, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
               "current_version_id": "{document.main}",
               "result": "OK"
             }
@@ -318,230 +301,76 @@
               "x-api-version": "10",
               "x-version": "3.6.3"
             },
-            "body": [
-              {
-                "action": "update",
-                "actor": {
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
                   "id": "{user.admin}",
                   "username": "admin"
-                },
-                "changes": {
+                }
+              ],
+              "[0].changes": [
+                {
                   "Version Deleted": [
                     "None",
                     "{document.second}"
                   ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": {
+                }
+              ],
+              "[1].action": [
+                "update"
+              ],
+              "[1].actor": [
+                {
                   "id": "{user.admin}",
                   "username": "admin"
-                },
-                "changes": {
-                  "Version Label": [
-                    null,
-                    "the first"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "version_label": [
-                    "None",
-                    "the first"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": {
-                  "id": "{user.admin}",
-                  "username": "admin"
-                },
-                "changes": {
+                }
+              ],
+              "[1].changes": [
+                {
                   "Version Label": [
                     "renamed",
                     null
                   ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": {
+                }
+              ],
+              "[2].action": [
+                "update"
+              ],
+              "[2].actor": [
+                {
                   "id": "{user.admin}",
                   "username": "admin"
-                },
-                "changes": {
+                }
+              ],
+              "[2].changes": [
+                {
                   "Version Label": [
                     "signed",
                     "renamed"
                   ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": {
+                }
+              ],
+              "[3].action": [
+                "update"
+              ],
+              "[3].actor": [
+                {
                   "id": "{user.admin}",
                   "username": "admin"
-                },
-                "changes": {
+                }
+              ],
+              "[3].changes": [
+                {
                   "Version Added": [
                     "None",
                     "{document.second}"
                   ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "filename": [
-                    "None",
-                    "0000036.txt"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "tags": {
-                    "objects": [
-                      "Inbox"
-                    ],
-                    "operation": "add",
-                    "type": "m2m"
-                  }
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "created": [
-                    "<today>",
-                    "<today> 19:30:52+05:30"
-                  ],
-                  "owner": [
-                    "None",
-                    "'{user.admin}'"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "create",
-                "actor": null,
-                "changes": {
-                  "added": [
-                    "None",
-                    "<time in a history of this case>"
-                  ],
-                  "barcodes": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "checksum": [
-                    "None",
-                    "5e9d6aa37417268b4dfebb86a726b92e96d36ff8a89bbac2da71258b1a5e88f0"
-                  ],
-                  "content": [
-                    "None",
-                    "A file with a history"
-                  ],
-                  "correspondent": [
-                    "None",
-                    "None"
-                  ],
-                  "created": [
-                    "None",
-                    "<today> 19:30:52+05:30"
-                  ],
-                  "custom_fields": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "deleted_at": [
-                    "None",
-                    "None"
-                  ],
-                  "document_type": [
-                    "None",
-                    "None"
-                  ],
-                  "id": [
-                    "None",
-                    "'{document.main}'"
-                  ],
-                  "mime_type": [
-                    "None",
-                    "text/plain"
-                  ],
-                  "notes": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "original_filename": [
-                    "None",
-                    "history.txt"
-                  ],
-                  "owner": [
-                    "None",
-                    "None"
-                  ],
-                  "restored_at": [
-                    "None",
-                    "None"
-                  ],
-                  "root_document": [
-                    "None",
-                    "None"
-                  ],
-                  "share_links": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "storage_path": [
-                    "None",
-                    "None"
-                  ],
-                  "title": [
-                    "None",
-                    "history"
-                  ],
-                  "versions": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "workflow_runs": [
-                    "None",
-                    "<empty value in a history>"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              }
-            ]
+                }
+              ]
+            }
           },
           {
             "status": 200,
@@ -566,230 +395,70 @@
               "x-api-version": "10",
               "x-version": "3.6.3"
             },
-            "body": [
-              {
-                "action": "update",
-                "actor": {
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
                   "id": "{user.admin}",
                   "username": "admin"
-                },
-                "changes": {
+                }
+              ],
+              "[0].changes": [
+                {
                   "Version Deleted": [
                     "None",
                     "{document.second}"
                   ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": {
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "PATCH, DELETE, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "added": "<time in UTC of this case>",
+              "checksum": "5e9d6aa37417268b4dfebb86a726b92e96d36ff8a89bbac2da71258b1a5e88f0",
+              "id": "{document.main}",
+              "is_root": true,
+              "version_index": null,
+              "version_label": "the first"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
                   "id": "{user.admin}",
                   "username": "admin"
-                },
-                "changes": {
+                }
+              ],
+              "[0].changes": [
+                {
                   "Version Label": [
                     null,
                     "the first"
                   ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "version_label": [
-                    "None",
-                    "the first"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": {
-                  "id": "{user.admin}",
-                  "username": "admin"
-                },
-                "changes": {
-                  "Version Label": [
-                    "renamed",
-                    null
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": {
-                  "id": "{user.admin}",
-                  "username": "admin"
-                },
-                "changes": {
-                  "Version Label": [
-                    "signed",
-                    "renamed"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": {
-                  "id": "{user.admin}",
-                  "username": "admin"
-                },
-                "changes": {
-                  "Version Added": [
-                    "None",
-                    "{document.second}"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "filename": [
-                    "None",
-                    "0000036.txt"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "tags": {
-                    "objects": [
-                      "Inbox"
-                    ],
-                    "operation": "add",
-                    "type": "m2m"
-                  }
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "created": [
-                    "<today>",
-                    "<today> 19:30:52+05:30"
-                  ],
-                  "owner": [
-                    "None",
-                    "'{user.admin}'"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              },
-              {
-                "action": "create",
-                "actor": null,
-                "changes": {
-                  "added": [
-                    "None",
-                    "<time in a history of this case>"
-                  ],
-                  "barcodes": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "checksum": [
-                    "None",
-                    "5e9d6aa37417268b4dfebb86a726b92e96d36ff8a89bbac2da71258b1a5e88f0"
-                  ],
-                  "content": [
-                    "None",
-                    "A file with a history"
-                  ],
-                  "correspondent": [
-                    "None",
-                    "None"
-                  ],
-                  "created": [
-                    "None",
-                    "<today> 19:30:52+05:30"
-                  ],
-                  "custom_fields": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "deleted_at": [
-                    "None",
-                    "None"
-                  ],
-                  "document_type": [
-                    "None",
-                    "None"
-                  ],
-                  "id": [
-                    "None",
-                    "'{document.main}'"
-                  ],
-                  "mime_type": [
-                    "None",
-                    "text/plain"
-                  ],
-                  "notes": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "original_filename": [
-                    "None",
-                    "history.txt"
-                  ],
-                  "owner": [
-                    "None",
-                    "None"
-                  ],
-                  "restored_at": [
-                    "None",
-                    "None"
-                  ],
-                  "root_document": [
-                    "None",
-                    "None"
-                  ],
-                  "share_links": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "storage_path": [
-                    "None",
-                    "None"
-                  ],
-                  "title": [
-                    "None",
-                    "history"
-                  ],
-                  "versions": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "workflow_runs": [
-                    "None",
-                    "<empty value in a history>"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC of this case>"
-              }
-            ]
+                }
+              ]
+            }
           },
           {
             "status": 204,

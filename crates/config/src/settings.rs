@@ -51,8 +51,6 @@ pub struct Settings {
     pub trash_delay: i64,
     /// When the server looks for documents that have been there for so long.
     pub trash_schedule: Schedule,
-    /// Whether the archive keeps the history of documents.
-    pub audit_log: bool,
     pub ocr: Ocr,
     pub import: Import,
     pub connections: Connections,
@@ -293,7 +291,6 @@ impl Settings {
                 .get("PAPERLESS_EMPTY_TRASH_DELAY")
                 .map_or(30, |days: i64| days.max(1)),
             trash_schedule: values.get_or("PAPERLESS_EMPTY_TRASH_TASK_CRON", "0 1 * * *"),
-            audit_log: values.get("PAPERLESS_AUDIT_LOG_ENABLED").unwrap_or(true),
             search_language: values
                 .get_filled("PAPERLESS_SEARCH_LANGUAGE")
                 .or_else(|| Language::of_text_recognition(&ocr.language)),

@@ -521,7 +521,6 @@
     - DELETE /api/documents/{document.digits}/
     - DELETE /api/documents/{document.word}/
     - {request: POST /api/trash/, json: {documents: ["{document.de}", "{document.fr}", "{document.ru}", "{document.zh}", "{document.digits}", "{document.word}"], action: empty}}
-# The API answers with the history when #89 is done.
 - case: history of versions
   version: 10
   steps:
@@ -543,10 +542,12 @@
     - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: renamed}}
     - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: renamed}}
     - {request: "PATCH /api/documents/{document.main}/versions/{document.second}/", json: {version_label: null}}
-    - {request: "PATCH /api/documents/{document.main}/versions/{document.main}/", json: {version_label: the first}}
     - {request: "DELETE /api/documents/{document.main}/versions/{document.second}/"}
-    - {request: "GET /api/documents/{document.main}/history/"}
+    # The older entries are the ones of the import, and each program writes others.
+    - {request: "GET /api/documents/{document.main}/history/", only: ["[0].action", "[0].actor", "[0].changes", "[1].action", "[1].actor", "[1].changes", "[2].action", "[2].actor", "[2].changes", "[3].action", "[3].actor", "[3].changes"]}
     - {request: POST /api/trash/, json: {documents: ["{document.second}"], action: restore}}
-    - {request: "GET /api/documents/{document.main}/history/"}
+    - {request: "GET /api/documents/{document.main}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
+    - {request: "PATCH /api/documents/{document.main}/versions/{document.main}/", json: {version_label: the first}}
+    - {request: "GET /api/documents/{document.main}/history/", only: ["[0].action", "[0].actor", "[0].changes"]}
     - DELETE /api/documents/{document.main}/
     - {request: POST /api/trash/, json: {documents: ["{document.main}"], action: empty}}

@@ -2,7 +2,9 @@
 
 pub(crate) mod files;
 mod filters;
+mod history;
 mod metadata;
+mod notes;
 mod search;
 mod selection;
 mod versions;
@@ -171,7 +173,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 10] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 12] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -196,8 +198,11 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 10] {
     let next = Endpoint::new("documents/next_asn/", permission).get("next_asn_retrieve", next);
     let version = versions::endpoint();
     let metadata = metadata::endpoint();
+    let notes = notes::endpoint();
+    let history = history::endpoint();
     [
-        list, one, next, root, download, preview, thumbnail, counts, version, metadata,
+        list, one, next, root, download, preview, thumbnail, counts, version, metadata, notes,
+        history,
     ]
 }
 

@@ -70,6 +70,29 @@
     - request: PATCH /api/documents/{document.contract}/
       json: {custom_fields: [{field: "{custom_field.website}", value: "https://example.org/contract"}, {field: "{custom_field.pages}", value: 2}, {field: "{custom_field.state}", value: "{option.open}"}]}
       only: [custom_fields]
+- case: a note comes back with its document
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: noted.txt, pages: ["A document with a note"]}, title: With a note}
+      name: {task.noted: $}
+    - request: GET /api/tasks/?task_id={task.noted}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.noted: "results[0].related_document_ids[0]"}
+    - request: POST /api/documents/{document.noted}/notes/
+      json: {note: Do not lose this}
+      name: {note.kept: "[0].id"}
+    - DELETE /api/documents/{document.noted}/
+    - GET /api/documents/{document.noted}/notes/
+    - {request: "POST /api/documents/{document.noted}/notes/", json: {note: Too late}}
+    - {request: GET /api/trash/, only: [count, "results[].title", "results[].notes"]}
+    - {request: POST /api/trash/, json: {documents: ["{document.noted}"], action: restore}}
+    - GET /api/documents/{document.noted}/notes/
+    - {request: "GET /api/documents/{document.noted}/", only: [title, notes]}
+    - DELETE /api/documents/{document.noted}/
+    - {request: POST /api/trash/, json: {documents: ["{document.noted}"], action: empty}}
+    - GET /api/documents/{document.noted}/notes/
 - case: link to a removed document
   version: 10
   steps:

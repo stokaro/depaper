@@ -44,8 +44,19 @@ pub struct HistoryEntry {
 }
 
 impl HistoryEntry {
+    /// The entry in the form of the API, so without the IDs of tags and fields.
+    /// `tests/history.rs` tests what the IDs are for.
     pub fn changes(&self) -> serde_json::Value {
-        serde_json::from_str(&self.changes).unwrap()
+        let mut changes: serde_json::Value = serde_json::from_str(&self.changes).unwrap();
+        for name in ["tags", "custom_fields"] {
+            if let Some(change) = changes
+                .get_mut(name)
+                .and_then(|change| change.as_object_mut())
+            {
+                assert!(change.remove("ids").is_some(), "{change:?}");
+            }
+        }
+        changes
     }
 }
 

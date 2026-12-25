@@ -61,6 +61,10 @@ impl Archive {
         }
     }
 
+    pub(crate) fn keeps_history(&self) -> bool {
+        self.keeps_history
+    }
+
     /// Ties the sessions to the key of the installation, so that another key
     /// ends them. The server needs it. A command that starts no session does
     /// not.

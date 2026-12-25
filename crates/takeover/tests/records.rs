@@ -19,7 +19,9 @@ on_both_systems! {
             UPDATE auditlog_logentry SET object_pk = '70' WHERE id = (SELECT max(auditlog_logentry.id)
                 FROM auditlog_logentry JOIN django_content_type ON content_type_id = django_content_type.id
                 WHERE model = 'document');
-            UPDATE auditlog_logentry SET remote_addr = '192.0.2.7' WHERE object_pk = '3'",
+            UPDATE auditlog_logentry SET remote_addr = '192.0.2.7' WHERE object_pk = '3';
+            UPDATE auditlog_logentry SET changes = '{\"tags\": {\"type\": \"m2m\", \"operation\": \"delete\",
+                \"objects\": [\"bank\", \"Gone\", \"Inbox\"]}}' WHERE id = 45",
         ).await;
         old.start().await.unwrap();
         let time = match old.places.database.system() {
@@ -42,7 +44,33 @@ on_both_systems! {
         let changes = "depaper_history_entries WHERE object_kind = 'document' ORDER BY id";
         let same = "auditlog_logentry JOIN django_content_type AS type \
                     ON type.id = content_type_id WHERE model = 'document' ORDER BY auditlog_logentry.id";
-        assert_eq!(old.rows("changes", changes).await, old.old_rows("changes", same).await);
+        let (new, before) = (old.rows("changes", changes).await, old.old_rows("changes", same).await);
+        let mut ids = Vec::new();
+        assert_eq!(new.len(), before.len());
+        for (new, before) in new.iter().zip(&before) {
+            if !before.contains("m2m") {
+                assert_eq!(new, before);
+                continue;
+            }
+            // The entries about tags have their IDs too.
+            let read = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+            let (mut new, before) = (read(new), read(before));
+            let of_tags = new["tags"].as_object_mut().unwrap();
+            ids.push((of_tags["objects"].to_string(), of_tags.remove("ids").unwrap()));
+            assert_eq!(new, before);
+        }
+        // Two tags have the name "Bank", and another one "bank". No tag has the
+        // name "Gone".
+        for (names, expected) in [
+            (r#"["Inbox"]"#, json!([1])),
+            (r#"["Konto 😀"]"#, json!([4])),
+            (r#"["Bank"]"#, json!([null])),
+            (r#"["bank","Gone","Inbox"]"#, json!([3, null, 1])),
+        ] {
+            let mut found = ids.iter().filter(|(text, _)| text == names).peekable();
+            assert!(found.peek().is_some(), "{names} is not in {ids:?}");
+            assert!(found.all(|(_, ids)| *ids == expected), "{names}: {ids:?}");
+        }
         // The entries about a version belong to the document.
         let version = "depaper_history_entries WHERE object_kind = 'document' AND object_id = 9";
         assert_eq!(old.rows("document_id, action", version).await[0], "1|create");

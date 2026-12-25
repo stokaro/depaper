@@ -26,6 +26,7 @@ use depaper_config::Settings;
 use depaper_core::Archive;
 
 use crate::administrator::{FromSettings, NewPassword, NewSuperuser};
+use crate::history::PruneHistory;
 use crate::search::IndexCommand;
 
 /// All commands with an own name. `check`, `migrate` and `old-database` are in
@@ -49,7 +50,7 @@ const COMMANDS: [Entry; 19] = [
     missing("document_thumbnails", 118),
     missing("invalidate_cachalot", 222),
     missing("mail_fetcher", 125),
-    missing("prune_audit_logs", 89),
+    here::<PruneHistory>(),
 ];
 
 /// A command with its options. The first line of its documentation is the help.

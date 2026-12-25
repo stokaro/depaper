@@ -198,6 +198,8 @@ struct Known {
     files: HashMap<i64, i64>,
     /// When a file came into the trash, alone or with its document.
     trash: HashMap<i64, Trash>,
+    /// The tag with each name, or nothing for a name that several tags have.
+    tag_names: HashMap<String, Option<i64>>,
     /// The name and the type of each custom field.
     fields: HashMap<i64, (String, String)>,
     /// The links between documents, for each document and field. The new table

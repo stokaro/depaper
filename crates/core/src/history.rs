@@ -1,12 +1,27 @@
-//! Who changed what. Each function writes in the transaction of the change.
+//! Who changed what. Each function here writes in the transaction of the change.
+//! `shown.rs` reads the entries, and `pruning.rs` removes old ones.
+
+mod pruning;
+mod shown;
 
 use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, Order, Query, SelectStatement, UnionType,
 };
 use serde_json::{Value, json};
 
+use crate::label::Label;
 use crate::object::Change;
 use crate::{Error, now};
+
+pub use pruning::Pruned;
+pub use shown::{HistoryActor, HistoryEntry};
+
+const ENTRIES: &str = "depaper_history_entries";
+
+/// The key for the IDs of the objects in an entry. The API does not show it. An
+/// entry keeps the names of its time, and the ID says whether a reader may see
+/// them.
+pub const IDS: &str = "ids";
 
 const COLUMNS: [&str; 8] = [
     "object_kind",
@@ -38,7 +53,7 @@ pub(crate) async fn record(
     let mut values = vec!["document".into(), document.into(), file.into()];
     values.extend(circumstances(change, action, changes.to_string().into()));
     let insert = Query::insert()
-        .into_table(Alias::new("depaper_history_entries"))
+        .into_table(Alias::new(ENTRIES))
         .columns(COLUMNS.map(Alias::new))
         .values_panic(values)
         .take();
@@ -119,7 +134,7 @@ pub(crate) async fn record_for_each(
 /// Writes the entries that this query makes. It has all columns.
 async fn insert(change: &mut Change<'_>, entries: SelectStatement) -> Result<(), Error> {
     let insert = Query::insert()
-        .into_table(Alias::new("depaper_history_entries"))
+        .into_table(Alias::new(ENTRIES))
         .columns(COLUMNS.map(Alias::new))
         .select_from(entries)
         .expect("the query has all columns")
@@ -143,12 +158,19 @@ fn circumstances(change: &Change<'_>, action: &'static str, changes: Expr) -> [E
 pub(crate) const NOTHING: &str = "None";
 
 /// The new value of a custom field, also of one that the document lost.
-pub(crate) fn custom_field(name: &str, value: &str) -> Value {
-    json!({ "custom_fields": { "type": "custom_field", "field": name, "value": value } })
+pub(crate) fn custom_field(id: i64, name: &str, value: &str) -> Value {
+    json!({ "custom_fields": {
+        "type": "custom_field",
+        "field": name,
+        "value": value,
+        IDS: [id],
+    } })
 }
 
 /// Tags that a document got or lost.
-pub(crate) fn tags(are_new: bool, names: &[&str]) -> Value {
+pub(crate) fn tags(are_new: bool, tags: &[&Label]) -> Value {
     let operation = if are_new { "add" } else { "delete" };
-    json!({ "tags": { "type": "m2m", "operation": operation, "objects": names } })
+    let names: Vec<_> = tags.iter().map(|tag| &tag.name).collect();
+    let ids: Vec<_> = tags.iter().map(|tag| tag.id).collect();
+    json!({ "tags": { "type": "m2m", "operation": operation, "objects": names, IDS: ids } })
 }

@@ -40,8 +40,8 @@ The last column has the main issues that build on the table.
 | `depaper_document_tags` | Tags of documents | #32, #33 |
 | `depaper_custom_field_values` | The value of a field on a document | #100, #190, #218 |
 | `depaper_document_links` | Links between documents, for fields of the type `documentlink` | #100 |
-| `depaper_notes` | Notes on documents | #88 |
-| `depaper_history_entries` | Who changed what | #89 |
+| `depaper_notes` | Notes on documents | [Notes](documents.md#notes) |
+| `depaper_history_entries` | Who changed what | [History](documents.md#history) |
 | `depaper_search_stamps` | The state of each changed document for the search index, see [search.md](search.md#how-the-index-follows-the-database) | #48 |
 | `depaper_share_links` | Public links to one document | #96 |
 | `depaper_share_link_bundles` | Public links to a ZIP file with several documents | #188 |
@@ -111,6 +111,8 @@ The price is space: the column is as large as the text itself.
 **Objects in filters and actions of workflows are rows with a role.** The role is the name of the field in the API, such as `filter_has_tags`. One index answers the question "which workflow uses this tag", which the server asks before it deletes the tag. It turns the workflow off then. Otherwise the workflow would lose a filter and act on more documents than before.
 
 **The history keeps entries of deleted objects.** So the object and the document have no foreign key. `document_id` is also there for changes of notes and values, because the page of a document shows all of them.
+
+**An entry about tags has their IDs.** The API shows a name only to somebody who may see the tag now, and it does not show the IDs. A tag without an ID counts as private or deleted, also in the entries of a development version that did not write IDs yet. They need no migration.
 
 **JSON is text.** The three systems store and compare JSON in different ways. A query never looks into it. What a filter needs has a column.
 
@@ -185,6 +187,6 @@ The log has a line with the number of rows for each of these cases:
 
 A right to delete one single object stays as it is. Only the administration pages of paperless-ngx could give it, and neither the API nor the interface shows it. So the log names each of them, up to ten, with the user or the group and the object (#27).
 
-JSON and other text stay as they are written, also the order in an object. Only the result of a task is written again if a field had to be removed.
+JSON and other text stay as they are written, also the order in an object. Only two are written again: the result of a task if a field had to be removed, and a history entry about tags, because it gets their IDs. A name that several tags have, or none, gets no ID, and then only superusers see it.
 
-The history of a field value has the full text in Depaper. In v3.6.3, the API answers only `https` for a link and `A` for a value `A ` with a space at the end, while the database has the full value (#89).
+The history of a field value has the full text in Depaper. In v3.6.3, the API answers only `https` for a link and `A` for a value `A ` with a space at the end, while the database has the full value.
