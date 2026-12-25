@@ -555,6 +555,59 @@ async fn a_browser_asks_whether_its_copy_is_current() {
     }
 }
 
+/// A client that loads a file in parts has to know whether all of them belong to
+/// the same file.
+#[tokio::test]
+async fn only_another_content_gives_a_file_another_mark() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let mut new = NewDocument::default();
+    new.file.has_archive_file = true;
+    let id = new.insert(&server.test.database).await;
+    store(&server, "originals/0000001.pdf", "original");
+    store(&server, "archive/0000001.pdf", "archive");
+    let ask = async |name: &str, header: (&str, &str)| {
+        let request = admin.request("GET", &path(id, name));
+        request.header(header.0, header.1).send().await
+    };
+    // The marks of the archive file and of the original.
+    let marks = async || {
+        let mut marks = Vec::new();
+        for query in ["", "?original=true"] {
+            let preview = format!("preview/{query}");
+            let whole = ask(&preview, ("accept", "*/*")).await;
+            let mark = whole.header("depaper-file-mark").to_owned();
+            assert!(!mark.is_empty());
+            let part = ask(&preview, ("range", "bytes=2-4")).await;
+            assert_eq!(part.status, 206);
+            let current = ask(&preview, ("if-none-match", whole.header("etag"))).await;
+            assert_eq!(current.status, 304);
+            let download = ask(&format!("download/{query}"), ("range", "bytes=5-")).await;
+            assert_eq!(download.status, 206);
+            for answer in [part, current, download] {
+                assert_eq!(answer.header("depaper-file-mark"), mark);
+            }
+            marks.push((mark, whole.header("etag").to_owned()));
+        }
+        marks
+    };
+    let first = marks().await;
+    assert_ne!(first[0].0, first[1].0);
+
+    let title = json!({ "title": "Another title" });
+    admin.send("PATCH", &path(id, ""), title).await.ok();
+    let renamed = marks().await;
+    for (before, after) in first.iter().zip(&renamed) {
+        assert_eq!(before.0, after.0);
+        assert_ne!(before.1, after.1);
+    }
+
+    store(&server, "archive/0000001.pdf", "another archive file");
+    let other = marks().await;
+    assert_ne!(renamed[0].0, other[0].0);
+    assert_eq!(renamed[1].0, other[1].0);
+}
+
 #[tokio::test]
 async fn a_client_reads_a_part_of_a_file() {
     let server = server().await;

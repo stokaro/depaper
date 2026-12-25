@@ -191,6 +191,8 @@ test.describe('the menu of the tags', () => {
         ...example,
         id: index + 1,
         name: `Tag number ${index + 1}`,
+        parent: null,
+        children: [],
       }));
       await route.fulfill({ json: { ...answer, count: 5000, next: null, results } });
     });
@@ -238,7 +240,8 @@ test.describe('the other menus', () => {
     await page.goto('documents?tags__id__all=3');
     await listIsReady(page);
     await open(page, 'Document type');
-    await expect(entry(page, new RegExp(`^${types.results[0].name}`))).toContainText(String(count));
+    const { name } = types.results.find(({ id }: { id: number }) => id === 1);
+    await expect(entry(page, new RegExp(`^${name}`))).toContainText(String(count));
   });
 });
 

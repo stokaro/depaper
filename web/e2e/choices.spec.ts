@@ -59,3 +59,79 @@ test('a long name is complete in the choices', async ({ page }) => {
   );
   expect(isCut).toBe(false);
 });
+
+for (const key of ['Enter', 'Tab']) {
+  test(`a name that somebody types before the list has arrived counts after it: ${key}`, async ({ page }) => {
+    let arrive = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    await page.route('**/api/correspondents/*', async (route) => {
+      await waiting;
+      await route.fulfill({
+        json: {
+          count: 2,
+          next: null,
+          previous: null,
+          results: [
+            { id: 901, name: 'Harbor office' },
+            { id: 902, name: 'Lighthouse' },
+          ],
+        },
+      });
+    });
+    await page.goto('documents/12/details');
+    const field = page.getByRole('combobox', { name: 'Correspondent' });
+    // Enter also takes a part of a name. Whoever only goes on needs the whole one.
+    await field.fill(key === 'Enter' ? 'harbor' : 'harbor office');
+    await field.press(key);
+    await expect(field).toHaveValue(/harbor/);
+    arrive();
+    await expect(field).toHaveValue('Harbor office');
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  });
+}
+
+for (const name of ['Correspondent', 'Tags']) {
+  test(`the list closes after a name that counts later: ${name}`, async ({ page }) => {
+    let arrive = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    await page.route(/\/api\/(tags|correspondents)\/\?/, async (route) => {
+      await waiting;
+      await route.fallback();
+    });
+    await page.goto('documents/12/details');
+    const field = page.getByRole('combobox', { name });
+    await field.fill(name === 'Tags' ? 'Applian' : 'Fjord');
+    // The empty list is open already when the user presses Enter.
+    await page.waitForTimeout(300);
+    await field.press('Enter');
+    arrive();
+    if (name === 'Tags') await expect(page.getByText('Appliances').first()).toBeVisible();
+    else await expect(field).toHaveValue('Fjord Bank');
+    // Everything behind an open list is hidden from a screen reader.
+    await expect(field).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  });
+}
+
+test('a part of a name that fits nothing says so when the list arrives', async ({ page }) => {
+  let arrive = () => {};
+  const waiting = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await page.route('**/api/correspondents/*', async (route) => {
+    await waiting;
+    await route.fallback();
+  });
+  await page.goto('documents/12/details');
+  const field = page.getByRole('combobox', { name: 'Correspondent' });
+  await field.fill('nobody at all');
+  await field.press('Enter');
+  await expect(page.getByText('This name is not in the list.')).toHaveCount(0);
+  arrive();
+  await expect(field).toHaveAccessibleDescription('This name is not in the list.');
+  await expect(field).toHaveValue('nobody at all');
+});

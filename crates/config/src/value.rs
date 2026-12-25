@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::net::IpAddr;
+use std::num::NonZeroU32;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -100,6 +101,20 @@ impl Value for Id {
             u32::MAX => Refusal::expected(format!("less than {}", u32::MAX)),
             id => Ok(Self(id)),
         }
+    }
+}
+
+impl Value for NonZeroU32 {
+    fn shown(_: &str) -> Vec<String> {
+        vec![]
+    }
+
+    fn parse(text: &str) -> Result<Self, Refusal> {
+        let number = digits(text).parse();
+        number.or_else(|_| {
+            let most = NonZeroU32::MAX;
+            Refusal::expected(format!("a whole number from 1 to {most}"))
+        })
     }
 }
 

@@ -1,5 +1,6 @@
 //! The paths of the API, one file for each resource.
 
+mod bulk_objects;
 mod configuration;
 mod correspondents;
 mod custom_fields;
@@ -34,6 +35,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .chain(configuration::endpoints())
         .chain(upload::endpoints())
         .fold(Api::new(state), Api::endpoint)
+        .endpoint(bulk_objects::endpoint())
         .endpoint(token::endpoint())
         .endpoint(trash::endpoint())
         .endpoint(ui_settings::endpoint())

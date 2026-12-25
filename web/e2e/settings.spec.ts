@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { trashSettings } from '../dev/trash.ts';
 import { asUser, expect, ownDocument, ownUser, test } from './test.ts';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -533,7 +534,7 @@ test.describe('new objects', () => {
     await expect(saved(page)).toBeVisible();
     const { settings } = await (await page.request.get('api/ui_settings/')).json();
     // The user is the owner without a choice, and the page does not store one.
-    expect(settings).toEqual({ permissions: { default_view_users: [2] } });
+    expect(settings).toEqual({ ...trashSettings, permissions: { default_view_users: [2] } });
 
     await page.goto(`documents/${ownDocument(278)}/details`);
     await button(page, 'New tag').click();
@@ -541,8 +542,10 @@ test.describe('new objects', () => {
     await page.getByRole('dialog', { name: 'New tag' }).getByRole('textbox', { name: 'Name' }).fill(name);
     const creation = page.waitForRequest((request) => /\/api\/tags\/$/.test(request.url()));
     await button(page, 'Create').click();
-    expect((await creation).postDataJSON()).toEqual({
+    const { user } = await (await page.request.get('api/ui_settings/')).json();
+    expect((await creation).postDataJSON()).toMatchObject({
       name,
+      owner: user.id,
       set_permissions: { view: { users: [2], groups: [] }, change: { users: [], groups: [] } },
     });
     await expect(page.getByRole('row', { name })).toBeVisible();
@@ -566,21 +569,27 @@ test.describe('new objects', () => {
       return access;
     };
     await page.goto(`documents/${ownDocument(279)}/details`);
-    await expect((await create()).getByRole('status')).toHaveCount(0);
+    await expect(await create()).not.toContainText(/gets no owner|belongs to somebody else/);
     // Another device takes the access away from one of the two.
     stored.settings = { permissions: { default_view_users: [3] } };
     expect(await sent()).toMatchObject({ set_permissions: { view: { users: [3] } } });
     stored.settings = { permissions: { default_owner: null } };
-    expect(await create().then(sent)).toEqual({ owner: null });
+    const withNobody = await create().then(sent);
+    expect(withNobody.owner).toBe(null);
+    expect(withNobody).not.toHaveProperty('set_permissions');
     await expect(await create()).toContainText('it gets no owner. Everybody');
     await button(page, 'Cancel').click();
     stored.settings = { permissions: { default_owner: 2 } };
-    expect(await create().then(sent)).toEqual({ owner: 2 });
+    const withBert = await create().then(sent);
+    expect(withBert.owner).toBe(2);
+    expect(withBert).not.toHaveProperty('set_permissions');
     await expect(await create()).toContainText('it belongs to somebody else');
     // An administrator deletes the account of this owner. The server then removes the choice.
     stored.settings = { permissions: {} };
-    expect(await sent()).toEqual({});
-    await expect((await create()).getByRole('status')).toHaveCount(0);
+    const withoutChoice = await sent();
+    expect(withoutChoice.owner).toBe(1);
+    expect(withoutChoice).not.toHaveProperty('set_permissions');
+    await expect(await create()).not.toContainText(/gets no owner|belongs to somebody else/);
   });
 
   test('need a name that exists', async ({ page }) => {
@@ -694,5 +703,8 @@ test('a change in another tab appears, and is not undone by a save', async ({ co
   await button(second, 'Save').click();
   await expect(saved(second)).toBeVisible();
   const { settings } = await (await second.request.get('api/ui_settings/')).json();
-  expect(settings).toEqual({ notifications: { consumer_success: false, consumer_failed: false } });
+  expect(settings).toEqual({
+    ...trashSettings,
+    notifications: { consumer_success: false, consumer_failed: false },
+  });
 });

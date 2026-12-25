@@ -6,6 +6,7 @@ import {
   expect,
   type Page,
 } from '@playwright/test';
+import { firstWithTrash, trashSettings } from '../dev/trash.ts';
 import type { components } from '../src/api/schema.ts';
 
 interface Checks {
@@ -165,6 +166,20 @@ export async function ownUser(context: BrowserContext): Promise<void> {
   ]);
 }
 
+/**
+ * Lets this test work with a small archive of its own: 120 documents, and the usual tags, correspondents and
+ * document types. A test that changes a label needs it, because every page shows the labels. `page.request`
+ * works with the same archive.
+ */
+export async function ownArchive(page: Page): Promise<void> {
+  const { testId, project, repeatEachIndex, retry } = test.info();
+  const hash = createHash('sha256').update(`${testId} ${project.name} ${repeatEachIndex} ${retry}`);
+  const url = new URL('/', project.use.baseURL).href;
+  await page
+    .context()
+    .addCookies([{ name: 'test_archive', value: String(hash.digest().readUInt32BE()), url }]);
+}
+
 /** The changes that the page sends, in the order of the requests. */
 export function sentChanges(page: Page): unknown[] {
   const changes: unknown[] = [];
@@ -180,6 +195,8 @@ interface Account {
   first_name?: string;
   permissions?: string[];
   settings?: Record<string, unknown>;
+  /** What the server adds to the preferences in each answer. Nobody stores it. */
+  ofServer?: Record<string, unknown>;
 }
 
 /**
@@ -188,7 +205,7 @@ interface Account {
  * the server of the other tests does not change.
  */
 export async function asUser(page: Page | BrowserContext, account: Account) {
-  const { permissions, settings = {}, ...user } = account;
+  const { permissions, settings = {}, ofServer, ...user } = account;
   const stored = { settings, writes: 0 };
   if (permissions) {
     // The answer about a document says what this user may do with it.
@@ -208,12 +225,37 @@ export async function asUser(page: Page | BrowserContext, account: Account) {
       json: {
         user: { ...answer.user, ...(permissions && { is_staff: false, is_superuser: false }), ...user },
         permissions: permissions ?? answer.permissions,
-        settings: stored.settings,
+        settings: { ...stored.settings, ...ofServer },
       },
     });
   });
   return stored;
 }
+
+/**
+ * Lets the page belong to a user of this test alone, with so many documents in the trash. The first one was
+ * deleted an hour ago, and each next one a day before. Returns the ID of the first, and the next IDs follow.
+ */
+export async function ownTrash(
+  page: Page,
+  count: number,
+  { permissions = trashRights, ofServer = {} }: Pick<Account, 'permissions' | 'ofServer'> = {},
+): Promise<number> {
+  const { testId, project, repeatEachIndex, retry } = test.info();
+  const hash = createHash('sha256').update(`${testId} ${project.name} ${repeatEachIndex} ${retry}`);
+  const id = firstWithTrash + (hash.digest().readUInt32BE() % 1_000_000) * 1000 + count;
+  await asUser(page, { id, permissions, ofServer: { ...trashSettings, ...ofServer } });
+  return id * 1000;
+}
+
+/** What a user needs who works with the trash and with the documents that come back. */
+export const trashRights = [
+  'view_uisettings',
+  'view_document',
+  'delete_document',
+  'view_tag',
+  'view_customfield',
+];
 
 /**
  * Lets the page work without the live connection, as behind some proxies. It asks the server once at the start

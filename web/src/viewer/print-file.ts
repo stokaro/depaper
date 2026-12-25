@@ -1,4 +1,12 @@
-import { displayOf, type FileOf, fetchFile, previewAddress, TextTooLong } from './file.ts';
+import {
+  displayOf,
+  fetchFile,
+  numberOf,
+  previewAddress,
+  type ShownFile,
+  type StoredFile,
+  TextTooLong,
+} from './file.ts';
 import { keepPassword, passwordOf } from './passwords.ts';
 import type { PdfSource } from './pdf-file.ts';
 import { printContent, sheetWith } from './print-area.ts';
@@ -10,14 +18,15 @@ const longestText = 1_000_000;
 export type Question = { isWrong: boolean; answer: (password: string) => void };
 
 interface Work {
-  id: number;
   onQuestion: (question: Question | undefined) => void;
   onPage: (page: number, pages: number) => void;
   signal: AbortSignal;
 }
 
-async function printPages(source: PdfSource, { id, onQuestion, onPage, signal }: Work): Promise<void> {
+async function printPages(file: StoredFile, source: PdfSource, work: Work): Promise<void> {
+  const { onQuestion, onPage, signal } = work;
   const { drawPages } = await import('./print-pages.ts');
+  const id = numberOf(file);
   let given = passwordOf(id);
   const sheets = await drawPages({
     source,
@@ -50,25 +59,25 @@ async function printPages(source: PdfSource, { id, onQuestion, onPage, signal }:
 }
 
 /** Opens the print dialog with the file as the preview shows it. */
-export async function printFile(file: FileOf, work: Work): Promise<void> {
-  const { id, signal } = work;
+export async function printFile(file: ShownFile, work: Work): Promise<void> {
+  const { signal } = work;
   switch (displayOf(file)) {
     case 'pages':
-      return printPages(id, work);
+      return printPages(file, file, work);
     case 'tiff': {
       const [content, { pdfFromTiff }] = await Promise.all([
-        fetchFile(id, signal).then((response) => response.arrayBuffer()),
+        fetchFile(file, signal).then((response) => response.arrayBuffer()),
         import('./tiff.ts'),
       ]);
-      return printPages(pdfFromTiff(new Uint8Array(content)), work);
+      return printPages(file, pdfFromTiff(new Uint8Array(content)), work);
     }
     case 'picture':
       return printContent({
-        content: [sheetWith(previewAddress(id))],
+        content: [sheetWith(previewAddress(file))],
         isWide: ([picture]) => !!picture && picture.naturalWidth > picture.naturalHeight,
       });
     case 'text': {
-      const { content, isCut } = await readText(id, longestText, signal);
+      const { content, isCut } = await readText(file, longestText, signal);
       if (isCut) throw new TextTooLong();
       const text = document.createElement('pre');
       text.textContent = content;

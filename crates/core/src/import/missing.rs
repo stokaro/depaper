@@ -1,0 +1,86 @@
+//! What a document does not have from its file, in the words of the catalog.
+
+use depaper_processing::{Missing, Names};
+use depaper_texts::Text;
+use serde_json::Value;
+
+/// The texts for the list in the record of an import. A later version can have
+/// written a kind that this one does not know, and that one is left out.
+pub fn texts(list: &Value) -> Vec<Text> {
+    let list = list.as_array().into_iter().flatten().cloned();
+    let known = list.filter_map(|part| serde_json::from_value(part).ok());
+    known.map(text).collect()
+}
+
+fn text(missing: Missing) -> Text {
+    let named = |Names { count, names }: Names, text: fn(u64, String) -> Text| {
+        let is_short = names.len() as u64 != count;
+        let mut list = names.join(", ");
+        if is_short {
+            list.push_str(if list.is_empty() { "..." } else { ", ..." });
+        }
+        text(count, list)
+    };
+    match missing {
+        Missing::Letters(names) => {
+            named(names, |count, names| Text::MissingLetters { count, names })
+        }
+        Missing::Pictures(names) => {
+            named(names, |count, names| Text::MissingPictures { count, names })
+        }
+        Missing::Slides { count } => Text::MissingSlides { count },
+        Missing::DeletedText => Text::MissingDeletedText,
+        Missing::CommentsOnlyInText => Text::OnlyTextComments,
+        Missing::NotesOnlyInText => Text::OnlyTextNotes,
+        Missing::HiddenSlidesOnlyInText => Text::OnlyTextHiddenSlides,
+        Missing::HiddenSheetsOnlyInText => Text::OnlyTextHiddenSheets,
+        Missing::Comments => Text::MissingComments,
+        Missing::DeepTextBoxes => Text::MissingTextBoxes,
+        Missing::DeepTables => Text::OnlyTextTables,
+        Missing::InsertedFiles { count } => Text::MissingInsertedFiles { count },
+        Missing::Formulas { count } => Text::MissingResults { count },
+        Missing::OldResults { count } => Text::OldResults { count },
+        Missing::OtherSheets { count } => Text::MissingSheets { count },
+        Missing::Cells { count } => Text::MissingCells { count },
+        Missing::Controls => Text::MissingControls,
+        Missing::HeaderPictures => Text::MissingHeaderPictures,
+        Missing::LastPagesOnlyInText { most } => Text::OnlyTextLastPages { most },
+        Missing::Words(names) => named(names, |count, names| Text::MissingWords { count, names }),
+        Missing::WordsOnlyInText(names) => {
+            named(names, |count, names| Text::OnlyTextWords { count, names })
+        }
+        Missing::WordsOnlyOnPages(names) => {
+            named(names, |count, names| Text::OnlyPagesWords { count, names })
+        }
+        Missing::DamagedParts { count } => Text::MissingParts { count },
+        Missing::NotCompared => Text::MissingNotKnown,
+        Missing::Other => Text::MissingOther,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_shorter_list_says_so() {
+        let words =
+            |count, names: &[&str]| json!([{"kind": "words", "count": count, "names": names}]);
+        let expected = |count, names: &str| {
+            let names = names.to_owned();
+            vec![Text::MissingWords { count, names }]
+        };
+        assert_eq!(texts(&words(2, &["a", "b"])), expected(2, "a, b"));
+        assert_eq!(texts(&words(70, &["a", "b"])), expected(70, "a, b, ..."));
+        assert_eq!(texts(&words(70, &[])), expected(70, "..."));
+    }
+
+    #[test]
+    fn an_unknown_kind_hides_no_other() {
+        let list = json!([{"kind": "smells"}, 7, {"kind": "deleted_text"}]);
+        assert_eq!(texts(&list), [Text::MissingDeletedText]);
+        assert_eq!(texts(&Value::Null), []);
+    }
+}

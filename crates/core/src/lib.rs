@@ -53,7 +53,7 @@ pub use configuration::{CONFIGURATION, ConfigurationInput, Form, NewLogo};
 pub use correspondent::Correspondent;
 pub use custom_field::{CustomField, CustomFieldInput, DataType};
 pub use depaper_database::DatePart;
-pub use depaper_processing::{Error as ProcessingError, Property};
+pub use depaper_processing::{Error as ProcessingError, Property, has_properties};
 pub use depaper_search::{Language, SMALLEST_MEMORY, Within};
 pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{
@@ -67,7 +67,7 @@ pub use group::{Group, GroupInput};
 pub use import::{
     Import, ImportFile, ImportSettings, ImportTarget, ImportValues, Imports, MOST_WAITING, Received,
 };
-pub use label::{Label, LabelInput, MatchAlgorithm};
+pub use label::{Label, LabelInput, LabelSelection, ManyChanged, MatchAlgorithm};
 pub use live::{
     Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, Listener, ListenerEnd,
     LiveMessage,
@@ -86,6 +86,7 @@ pub use search::{
 pub use session::{CodeCheck, SECOND_STEP};
 pub use sharing::{
     Allowed, Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingDetails, SharingInput,
+    SharingWay,
 };
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
 pub use storage_path::StoragePath;

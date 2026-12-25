@@ -27,11 +27,17 @@ describe('a task of the server', () => {
     });
   });
 
+  it('names what the document does not have from its file', () => {
+    const result_data = { document_id: 7, missing: ['The comments are left out.', { kind: 'new' }] };
+    const { missing } = taskFrom(answer({ status: 'success', result_data })).result_data;
+    expect(missing).toEqual(['The comments are left out.']);
+  });
+
   it('can be without a result, without a name, or have strange values', () => {
     const nothing = { duplicate_in_trash: false };
     expect(taskFrom(answer({ result_data: null })).result_data).toEqual(nothing);
     expect(taskFrom(answer({ input_data: {}, result_data: null })).input_data).toEqual({});
-    const strange = { document_id: '7', reason: { a: 1 }, duplicate_in_trash: 'false' };
+    const strange = { document_id: '7', reason: { a: 1 }, duplicate_in_trash: 'false', missing: 'a' };
     expect(taskFrom(answer({ result_data: strange })).result_data).toEqual(nothing);
   });
 });

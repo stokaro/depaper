@@ -1,5 +1,5 @@
-use depaper_database::FromRow;
 use depaper_database::sea_query::{Expr, ExprTrait};
+use depaper_database::{Connection, FromRow};
 use depaper_texts::Text;
 
 use crate::label::{Label, LabelInput};
@@ -72,6 +72,17 @@ impl Editable for Correspondent {
 
     fn values(&self) -> Vec<(&'static str, Expr)> {
         self.label.values()
+    }
+
+    async fn hold_documents(
+        connection: &mut Connection,
+        id: i64,
+        change: Option<(&Self, &Self::Input)>,
+    ) -> Result<(), Error> {
+        match change {
+            Some(_) => Ok(()),
+            None => label::hold_documents(connection, Self::KIND, &[id]).await,
+        }
     }
 
     async fn before_deletion(&self, change: &mut Change<'_>) -> Result<(), Error> {

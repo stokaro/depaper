@@ -275,6 +275,8 @@ upload-step-handed-over = The server has it. You may not see how it goes on.
 upload-step-done = Done
 upload-step-failed = Failed
 upload-copy = The archive already has a document with the same content.
+# The heading of a list, for example with words that are on no page.
+upload-missing = The document does not have everything of this file
 upload-duplicate = The archive already has this file.
 upload-duplicate-in-trash = This file is already in the trash. Restore it there, or empty the trash and send it again.
 upload-refused = The server did not accept this file.
@@ -650,6 +652,317 @@ delete-reason = { $title } goes to the trash.
 delete-entries = The entries on this page that are not saved get lost.
 delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
+open-trash = Open the trash
+
+## Lists and dialogs of tags, correspondents and document types
+
+# Below the title of a list. $kind is tags, correspondents or document_types.
+label-count =
+    { $kind ->
+        [correspondents]
+            { $count ->
+                [one] { $count } correspondent
+               *[other] { $count } correspondents
+            }
+        [document_types]
+            { $count ->
+                [one] { $count } document type
+               *[other] { $count } document types
+            }
+       *[tags]
+            { $count ->
+                [one] { $count } tag
+               *[other] { $count } tags
+            }
+    }
+labels-selected = { $selected } of { $count } selected
+labels-deleting = Deleting
+# The field above a list
+labels-filter = Name contains
+rows-on-page = Rows on a page
+# The name of a group of buttons
+labels-choose = Selection
+# On a button. $count is the number of entries on all pages.
+labels-select-all = Select all ({ $count })
+labels-clear = Clear the selection
+labels-share = Change access
+labels-delete = Delete
+# Somebody has selected entries that belong to others.
+labels-locked =
+    { $count ->
+        [one] { $count } of the selected entries belongs to somebody else. Only the owner can delete it or change its access.
+       *[other] { $count } of the selected entries belong to somebody else. Only the owner can delete them or change their access.
+    }
+labels-none =
+    { $kind ->
+        [correspondents] There are no correspondents yet.
+        [document_types] There are no document types yet.
+       *[tags] There are no tags yet.
+    }
+labels-none-help = Create the first one with the button at the top.
+labels-no-match = No name contains “{ $name }”.
+labels-no-match-help = Change the filter, or empty it to see everything.
+labels-actions = Actions
+# For screen readers, at a tag of a tree. $name is the tag above it.
+label-below = below { $name }
+label-color = Color
+# The title of a column: the date of the newest document of a correspondent
+label-last = Last document
+# The buttons of one row. $name is the name of the entry.
+label-edit = Edit { $name }
+label-delete = Delete { $name }
+label-actions = Actions for { $name }
+label-documents =
+    { $count ->
+        [one] Show { $count } document with { $name }
+       *[other] Show { $count } documents with { $name }
+    }
+# In a menu
+label-show =
+    { $count ->
+        [one] Show { $count } document
+       *[other] Show { $count } documents
+    }
+edit = Edit
+delete = Delete
+# Why a button of a row does nothing
+label-not-changeable = This entry belongs to somebody else, who has not allowed you to change it.
+label-not-deletable = This entry belongs to somebody else. Only the owner can delete it.
+labels-ask = Delete for good?
+labels-ask-one =
+    { $kind ->
+        [correspondents] The correspondent “{ $name }” goes away.
+        [document_types] The document type “{ $name }” goes away.
+       *[tags] The tag “{ $name }” goes away.
+    }
+labels-ask-many =
+    { $kind ->
+        [correspondents]
+            { $count ->
+                [one] { $count } correspondent goes away.
+               *[other] { $count } correspondents go away.
+            }
+        [document_types]
+            { $count ->
+                [one] { $count } document type goes away.
+               *[other] { $count } document types go away.
+            }
+       *[tags]
+            { $count ->
+                [one] { $count } tag goes away.
+               *[other] { $count } tags go away.
+            }
+    }
+labels-ask-below =
+    { $count ->
+        [one] With it goes { $count } more tag that lies below.
+       *[other] With it go { $count } more tags that lie below.
+    }
+labels-ask-documents = The documents stay. Nobody can take this back.
+# The user has pressed "Delete", and the server has found more tags than the question had.
+labels-ask-again = Nothing is deleted yet. In the meantime, somebody has put other tags below.
+label-deleted = Deleted: { $name }
+labels-deleted =
+    { $kind ->
+        [correspondents]
+            { $count ->
+                [one] { $count } correspondent deleted
+               *[other] { $count } correspondents deleted
+            }
+        [document_types]
+            { $count ->
+                [one] { $count } document type deleted
+               *[other] { $count } document types deleted
+            }
+       *[tags]
+            { $count ->
+                [one] { $count } tag deleted
+               *[other] { $count } tags deleted
+            }
+    }
+labels-delete-open = The server did not answer, so nobody knows yet whether the entries are deleted. The list shows what is there as soon as the server answers.
+# The server says why in its own words below.
+labels-delete-changed = Nothing was deleted. The entries or your rights have changed in the meantime.
+labels-delete-failed = Nothing was deleted.
+labels-shared =
+    { $count ->
+        [one] Access of { $count } entry changed.
+       *[other] Access of { $count } entries changed.
+    }
+labels-hidden =
+    { $count ->
+        [one] You cannot see { $count } of them anymore.
+       *[other] You cannot see { $count } of them anymore.
+    }
+edit-tag = Edit the tag
+edit-correspondent = Edit the correspondent
+edit-type = Edit the document type
+label-created = Created: { $name }
+label-saved = Saved: { $name }
+# The dialog is still open, because the user has typed while the server saved.
+label-has-more = Saved, but without what you have entered since then. Save once more to keep it.
+# These two come after the dialog is closed.
+label-not-saved = Not saved: { $name }
+label-save-open = The server did not answer, so nobody knows yet whether it has this entry: { $name }
+label-incomplete = Nothing was saved. Something in this form is not complete, and the field says what.
+label-color-missing = A tag needs a color.
+# In the color of a new tag that has no name yet
+label-sample = Sample
+label-parent = Parent
+label-parent-hint = A document with this tag gets the parent too.
+label-inbox = Inbox tag
+label-inbox-hint = Every new document gets this tag.
+label-conflict = Somebody else has changed this entry in the meantime. Nothing was saved.
+label-conflict-value = { $field }: { $value }
+
+## How the server finds the documents of a tag, a correspondent, a document type or a storage path
+
+matching = Automatic assignment
+# $rule is one of the next names, and $pattern is what the user has typed.
+matching-short = { $rule }: { $pattern }
+matching-automatic = Automatic
+matching-automatic-help = Learns from the documents that have it already.
+matching-any = Any word
+matching-any-help = One of the words is in the document.
+matching-all = All words
+matching-all-help = All words are in the document, in any order.
+matching-exact = Exact text
+matching-exact-help = The document has this text word for word.
+matching-expression = Regular expression
+matching-expression-help = A part of the document matches this expression.
+matching-similar = Similar text
+matching-similar-help = The document has a text that is almost the same.
+matching-none = None
+matching-none-help = Only people assign it.
+matching-pattern = Pattern
+matching-ignore-case = Ignore upper and lower case
+matching-planned = Depaper stores this rule, but cannot use it yet. Until then, assign it by hand.
+
+## Trash
+
+# Below the heading. $days is the setting of the server.
+trash-help =
+    { $days ->
+        [one] A deleted document stays here for { $days } day. After that, the server deletes it for good.
+       *[other] A deleted document stays here for { $days } days. After that, the server deletes it for good.
+    }
+# In its place, when an administrator has switched off the regular clean-up.
+trash-help-off = Deleted documents stay here until somebody deletes them for good. The server does not do that by itself.
+trash-read-only = You do not have the right to restore or delete these documents.
+trash-is-empty = The trash is empty.
+trash-is-empty-help = A document that you delete comes here first, so you can bring it back.
+# Button for all pages of the list.
+trash-empty = Empty the trash
+# The group of buttons for the selected documents.
+trash-selected = Selected documents
+trash-restore-selected = Restore
+trash-delete-selected = Delete for good
+# The buttons of one row. $title is the title of a document.
+trash-restore = Restore { $title }
+trash-delete = Delete { $title } for good
+# The box at the top of a table, for all rows of the page.
+select-rows = Select all rows of the page
+# Column titles
+trash-deleted-at = Deleted
+trash-left = Time left
+trash-actions = Actions
+trash-days =
+    { $days ->
+        [one] { $days } day left
+       *[other] { $days } days left
+    }
+# In the same column, in place of the last day.
+trash-last-day = Less than a day left
+# In the same column, when the time is over.
+trash-due = Goes with the next clean-up
+# Below the title: the entry is one file version of a document, and the document itself is not in the trash.
+trash-version = A version of this document
+trash-version-file = A version of this document: { $file }
+# The question before something goes for good
+trash-ask = Delete for good?
+trash-ask-one = { $title } disappears with its file and all its data.
+trash-ask-version = A version of { $title } disappears with its file. The document stays.
+trash-ask-many =
+    { $count ->
+        [one] { $count } document disappears with its file and all its data.
+       *[other] { $count } documents disappear with their files and all their data.
+    }
+# When there are only single versions. Several of them can belong to one document.
+trash-ask-only-versions =
+    { $count ->
+        [one] { $count } version disappears with its file. Its document stays.
+       *[other] { $count } versions disappear with their files. Their documents stay.
+    }
+# After the sentence with the number.
+trash-ask-versions =
+    { $versions ->
+        [one] { $versions } of them is only a version. Its document stays.
+       *[other] { $versions } of them are only versions. Their documents stay.
+    }
+trash-ask-forever = Nobody can undo this.
+trash-confirm = Delete for good
+# In the line below the list, while the server works
+trash-restoring = Restoring
+trash-deleting = { $done } of { $total } deleted for good
+# The name of the bar that shows how far it is.
+trash-progress = Progress of the deletion
+trash-progress-help = You can open other pages meanwhile. If you close this tab, the rest stays in the trash.
+# Notices about what the server has done. $title is the title of a document.
+trash-restored = Restored: { $title }
+trash-restored-version = Restored: a version of { $title }
+trash-restored-many =
+    { $count ->
+        [one] { $count } document restored
+       *[other] { $count } documents restored
+    }
+trash-restored-versions =
+    { $count ->
+        [one] { $count } version restored
+       *[other] { $count } versions restored
+    }
+trash-deleted = Deleted for good: { $title }
+trash-deleted-version = Deleted for good: a version of { $title }
+trash-deleted-many =
+    { $count ->
+        [one] { $count } document deleted for good
+       *[other] { $count } documents deleted for good
+    }
+trash-deleted-versions =
+    { $count ->
+        [one] { $count } version deleted for good
+       *[other] { $count } versions deleted for good
+    }
+trash-less-deleted = { $done } of { $total } documents deleted for good. The others were not in the trash anymore.
+# Somebody else has restored or deleted one of the documents, so the server did nothing.
+trash-restore-changed = Nothing was restored, because the trash has changed in the meantime. Look at the list again.
+trash-delete-changed =
+    { $done ->
+        [0] Nothing was deleted, because the trash has changed in the meantime. Look at the list again.
+       *[other] { $done } of { $total } documents are deleted for good. The rest was not deleted, because the trash has changed in the meantime. Look at the list again.
+    }
+# The reason follows as a sentence of its own, for example that the disk is full.
+trash-restore-failed = Nothing was restored.
+trash-delete-failed =
+    { $done ->
+        [0] Nothing was deleted.
+       *[other] { $done } of { $total } documents are deleted for good. The rest was not deleted.
+    }
+# The connection broke before the answer came.
+trash-restore-open = The server did not answer, so nobody knows yet whether the documents are restored. Look at the list again in a moment.
+trash-delete-open =
+    { $done ->
+        [0] The server did not answer, so nobody knows yet whether something was deleted. Look at the list again in a moment.
+       *[other] { $done } of { $total } documents are deleted for good. Then the server did not answer, so nobody knows yet about the others. Look at the list again in a moment.
+    }
+# The server answered with an error of its own. One of the two sentences about the list follows.
+trash-restore-broken = The server had an error during the restore.
+trash-delete-broken =
+    { $done ->
+        [0] The server had an error during the deletion.
+       *[other] { $done } of { $total } documents are deleted for good. Then the server had an error.
+    }
+trash-loaded-again = The list was loaded again. It shows what is still in the trash.
+trash-not-loaded = The list could not be loaded again, so nobody knows yet what is still in the trash. Look at it in a moment.
 
 ## Fields for all kinds of values
 
@@ -940,6 +1253,8 @@ print-prepares = The pages are being prepared for printing.
 print-page = Page { $page } of { $pages }
 print-failed = { $title } cannot be printed.
 print-long = This text is too long to print it from here. Download the file instead.
+# Somebody has replaced the file while its pages were on the way.
+print-changed = { $title } was not printed, because its file has changed in the meantime. Print it again.
 
 ## Failures
 
@@ -950,5 +1265,6 @@ failure-forbidden = You do not have the right to do this.
 failure-missing = This does not exist, or you may not see it.
 failure-refused = The server does not accept this.
 failure-busy = The server has too much to do. Try again in a moment.
+failure-full = The disk of the server is full.
 failure-broken = The server has a problem. Its log has the reason.
 failure-here = Something went wrong on this page.

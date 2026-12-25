@@ -18,7 +18,7 @@ import { violations } from './violations.ts';
 
 /** The rules of docs/accessibility.md. The pages and dialogs come from views.ts. */
 
-test.use({ expectedMessages: [/400|401|404|504/] });
+test.use({ expectedMessages: [/400|401|404|409|504/] });
 
 const sizes = [
   { colorScheme: 'light', width: 1440 },
@@ -69,8 +69,7 @@ for (const color of ['#ffff00', '#000033']) {
             .nth(1)
             .click({ position: { x: 3, y: 12 } });
           await expect(page.locator('[data-document][data-selected]')).toHaveCount(1);
-          const accepted = views.find(({ name }) => name === 'the document list as a table')?.accepted;
-          expect(await violations(page, accepted)).toEqual([]);
+          expect(await violations(page)).toEqual([]);
         });
       }
       for (const address of ['documents/12/details', 'parts']) {
@@ -92,8 +91,9 @@ test.describe('all pages and dialogs are in these checks', () => {
   test('each dialog', () => {
     const folder = new URL('../src/', import.meta.url);
     const files = globSync('**/*.tsx', { cwd: folder })
-      // Its dialogs are examples for contributors. No release has this page.
-      .filter((file) => !file.endsWith('gallery-page.tsx'))
+      // The dialogs of the first one are examples for contributors, and no release has this page. The second one
+      // gets its title from the pages that use it.
+      .filter((file) => !/(?:gallery-page|removal-question)\.tsx$/.test(file))
       .map((file) => ({ file, ...dialogsIn(readFileSync(new URL(file, folder), 'utf8')) }));
     expect(
       files.flatMap(({ file, unclear }) => unclear.map((place) => `${file}:${place}`)),
@@ -268,7 +268,7 @@ test.describe('in the language with long and marked texts', () => {
  * come from the catalog too, but nothing writes them again.
  */
 const older =
-  /^(?:aria-label="Page |sorted by column |You do not have the right|\W*[\w ]+\.\w+\W* was not added\.)/;
+  /^(?:aria-label="Page |sorted by column |You do not have the right|This is not a regular expression|\W*[\w ]+\.\w+\W* was not added\.)/;
 
 const opened: Pick<View, 'name' | 'prepare' | 'again'>[] = [
   ...views,

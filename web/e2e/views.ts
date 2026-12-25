@@ -3,7 +3,17 @@ import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
 import { pages as table } from '../src/pages/table.ts';
-import { asUser, comeBack, expect, ownDocument, ownUser, requestsOf, showAs } from './test.ts';
+import {
+  asUser,
+  comeBack,
+  expect,
+  ownArchive,
+  ownDocument,
+  ownTrash,
+  ownUser,
+  requestsOf,
+  showAs,
+} from './test.ts';
 
 /**
  * Everything that the accessibility checks look at. A page of `src/pages/table.ts` comes here by itself. Add
@@ -16,16 +26,6 @@ import { asUser, comeBack, expect, ownDocument, ownUser, requestsOf, showAs } fr
  * cannot know that Tab closes the list first. A test shows that it does.
  */
 const behindOpenChoices = ['^aria_hidden_nontabbable:'];
-
-/**
- * React Aria makes the title the header of its row, so that a screen reader says it in
- * every column. HTML wants a `th` for that, and React Aria has a `td`. Browsers and
- * screen readers go by the role.
- */
-const rowHeaders = ['^table_aria_descendants: .*<td [^>]*role="rowheader"'];
-
-/** The box of a row gets its name from `aria-labelledby`: "Select", and the title. Its label is only the place to press. */
-const rowChecks = ['^label_content_exists: .*_row_'];
 
 export interface View {
   name: string;
@@ -193,7 +193,6 @@ export async function showCustom(page: Page, form: 'table' | 'smallCards' | 'lar
 const documentViews: View[] = [
   {
     name: 'the document list as a table',
-    accepted: [...rowHeaders, ...rowChecks],
     prepare: async (page) => {
       await showAs(page, 'table');
       await openList(page);
@@ -249,7 +248,7 @@ const documentViews: View[] = [
       const button = page.getByRole('button', { name: 'Show choices Tags' });
       const hasFinger = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
       await (hasFinger ? button.tap() : button.click());
-      await expect(page.getByRole('option', { name: 'Warranty' })).toBeVisible();
+      await expect(page.getByRole('option', { name: 'Car' })).toBeVisible();
       // With a finger, React Aria waits for the keyboard of the phone before it shows the list.
       await expect(page.locator('[data-trigger=ComboBox]')).toHaveCSS('opacity', '1');
     },
@@ -366,6 +365,58 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the trash with chosen documents, a version, and one that goes with the next clean-up',
+    prepare: async (page) => {
+      const first = await ownTrash(page, 31);
+      await page.route('**/api/trash/?*', async (route) => {
+        const answer = await (await route.fetch()).json();
+        const version = answer.results.find(({ id }: { id: number }) => id === first + 25);
+        if (version) Object.assign(version, { root_document: 12, original_file_name: 'signed.pdf' });
+        await route.fulfill({ json: answer });
+      });
+      await page.goto('trash?page=2');
+      await expect(page.getByText('Goes with the next clean-up')).toBeVisible();
+      await page.getByRole('row', { name: /Old letter 27\b/ }).click();
+      await expect(page.getByText(/^\W*1\W* of \W*31\W* selected$/)).toBeVisible();
+    },
+  },
+  {
+    name: 'a long deletion in the trash',
+    prepare: async (page) => {
+      await ownTrash(page, 450);
+      let requests = 0;
+      await page.route('**/api/trash/', async (route) => {
+        requests += 1;
+        if (requests === 1) await route.continue();
+      });
+      await page.goto('trash');
+      await page.getByRole('button', { name: 'Empty the trash' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Delete for good' }).click();
+      await expect(page.getByRole('progressbar')).toContainText(/200\W* of \W*450\W* deleted for good/);
+    },
+  },
+  {
+    name: 'the trash without the right to delete',
+    prepare: async (page) => {
+      await ownTrash(page, 3);
+      await page.route('**/api/trash/?*', async (route) => {
+        const answer = await (await route.fetch()).json();
+        for (const entry of answer.results) entry.user_access.delete = false;
+        await route.fulfill({ json: answer });
+      });
+      await page.goto('trash');
+      await expect(page.getByText(/^You do not have the right to restore or delete/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the empty trash, and a server that does not empty it by itself',
+    prepare: async (page) => {
+      await ownTrash(page, 0, { ofServer: { trash_cleanup_enabled: false } });
+      await page.goto('trash');
+      await expect(page.getByText('The trash is empty.')).toBeVisible();
+    },
+  },
+  {
     name: 'a document with a part that did not load',
     prepare: async (page) => {
       const id = ownDocument(256);
@@ -412,7 +463,6 @@ const documentViews: View[] = [
   },
   {
     name: 'the custom fields in the list',
-    accepted: [...rowHeaders, ...rowChecks],
     prepare: async (page) => {
       await showCustom(page, 'table');
       await page.goto(`documents?id__in=${withFields.join()}`);
@@ -435,6 +485,100 @@ const documentViews: View[] = [
       await page.goto('documents/12/details');
       await page.getByRole('button', { name: /Show calendar/ }).click();
       await expect(page.getByRole('grid', { name: 'December 2020' })).toBeVisible();
+    },
+  },
+  {
+    name: 'a list of 25 tags with a tree, all of them chosen',
+    prepare: async (page) => {
+      await ownArchive(page);
+      for (let index = 1; index <= 12; index += 1) {
+        const tag = {
+          name: `A tag with quite a long name ${index}`,
+          matching_algorithm: 1,
+          match: 'rent lease',
+        };
+        await page.request.post('api/tags/', { data: { ...tag, parent: index > 9 ? 11 : null } });
+      }
+      await page.request.post('api/tags/', { data: { name: 'Wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww' } });
+      await page.goto('attributes/tags');
+      await page.getByRole('button', { name: /^Select all/ }).click();
+      await expect(page.getByText(/25\W* of \W*25\W* selected/)).toBeVisible();
+    },
+  },
+  {
+    name: 'correspondents of somebody else, and one of them is chosen',
+    prepare: async (page) => {
+      await ownArchive(page);
+      const label = { name: 'Not my office', owner: 2 };
+      const { id } = await (await page.request.post('api/correspondents/', { data: label })).json();
+      const set_permissions = { view: { users: [3] } };
+      await page.request.patch(`api/correspondents/${id}/`, { data: { set_permissions } });
+      const rights = ['uisettings', 'document', 'correspondent'].map((kind) => `view_${kind}`);
+      await asUser(page, { id: 3, permissions: [...rights, 'change_correspondent', 'delete_correspondent'] });
+      await page.goto('attributes/correspondents?name=office');
+      await page
+        .getByRole('row', { name: /Not my office/ })
+        .locator('label')
+        .click();
+      await expect(page.getByText(/of the selected entries belongs to somebody else/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the question before a deletion, after another tag came below',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.goto('attributes/tags');
+      await page.getByRole('row', { name: /^Car/ }).locator('label').click();
+      await page.request.post('api/tags/', { data: { name: 'Garage', parent: 5 } });
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      const question = page.getByRole('alertdialog', { name: 'Delete for good?' });
+      await question.getByRole('button', { name: 'Delete' }).click();
+      await expect(question.getByText(/^Nothing is deleted yet/)).toBeVisible();
+    },
+  },
+  {
+    name: 'a list of document types without a match',
+    prepare: async (page) => {
+      await page.goto('attributes/documenttypes?name=nobody+has+this');
+      await expect(page.getByText(/^No name contains/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the actions of a tag on a phone',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await page.setViewportSize({ width: 390, height: 900 });
+      await page.goto('attributes/tags');
+      await page.getByRole('button', { name: /^Actions for \W*Car/ }).click();
+      await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+    },
+  },
+  {
+    name: 'the dialog for a tag with its access and with a refused pattern',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.request.patch('api/tags/5/', { data: { matching_algorithm: 4, match: 'rent' } });
+      await page.goto('attributes/tags');
+      await page.getByRole('button', { name: 'Car', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Edit the tag' });
+      await dialog.getByRole('textbox', { name: 'Pattern' }).fill('(');
+      await dialog.getByText('Owner and access').click();
+      await expect(dialog.getByRole('group', { name: 'Who may see it' })).toBeVisible();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(dialog.getByText(/not a regular expression/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the dialog for a tag that somebody else has changed',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.goto('attributes/tags');
+      await page.getByRole('button', { name: 'Car', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Edit the tag' });
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('Vehicle');
+      await page.request.patch('api/tags/5/', { data: { name: 'Automobile' } });
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(dialog.getByRole('button', { name: 'Keep my entry' })).toBeVisible();
     },
   },
 ];
@@ -543,6 +687,16 @@ const newLabel = (name: string): DialogView => ({
   open: press,
 });
 
+/** A press on the name opens it. The button beside it is in a menu on a phone. */
+const editLabel = (list: string, name: string): DialogView => ({
+  opener: async (page) => {
+    await page.goto(`attributes/${list}`);
+    return page.getByRole('button', { name, exact: true });
+  },
+  // The arrows lead the keyboard to a button of a row, see e2e/labels.spec.ts.
+  open: (_, opener) => opener.click(),
+});
+
 /** Each dialog of the interface, under the name of its title in the catalog. */
 export const dialogs: Record<string, DialogView> = {
   account: { opener: userMenu, open: fromMenu('Your account') },
@@ -551,6 +705,17 @@ export const dialogs: Record<string, DialogView> = {
   'new-correspondent': newLabel('New correspondent'),
   'new-type': newLabel('New document type'),
   'new-tag': newLabel('New tag'),
+  'edit-tag': editLabel('tags', 'Car'),
+  'edit-correspondent': editLabel('correspondents', 'Fjord Bank'),
+  'edit-type': editLabel('documenttypes', 'Invoice'),
+  'labels-ask': {
+    opener: async (page) => {
+      await page.goto('attributes/tags');
+      await page.getByRole('row', { name: /^Flat/ }).locator('label').click();
+      return page.getByRole('button', { name: 'Delete', exact: true });
+    },
+    open: press,
+  },
   'new-field': {
     opener: async (page) => {
       await document(page);
@@ -604,11 +769,19 @@ export const dialogs: Record<string, DialogView> = {
     },
     open: press,
   },
+  'trash-ask': {
+    opener: async (page) => {
+      await ownTrash(page, 3);
+      await page.goto('trash');
+      return page.getByRole('button', { name: 'Empty the trash' });
+    },
+    open: press,
+  },
   print: {
     opener: async (page) => {
       const phrase = randomBytes(6).toString('hex');
       const file = createPdf('Payslip', 'Depaper', 1, { phrase });
-      await page.route('**/api/documents/*/preview/', (route) =>
+      await page.route('**/api/documents/*/preview/*', (route) =>
         route.fulfill({ body: Buffer.from(file), contentType: 'application/pdf' }),
       );
       await page.goto(`documents/${ownDocument(29)}/details`);

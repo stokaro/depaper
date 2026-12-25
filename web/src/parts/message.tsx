@@ -34,6 +34,7 @@ const texts = {
   missing: 'failure-missing',
   refused: 'failure-refused',
   busy: 'failure-busy',
+  full: 'failure-full',
   broken: 'failure-broken',
 } as const satisfies Record<string, MessageId>;
 
@@ -44,7 +45,7 @@ export function useFailureText(): (error: unknown) => string {
 }
 
 /** These reasons belong to the whole request, and all others to the field or filter with this name. */
-const general = ['detail', 'non_field_errors'];
+const general = ['detail', 'non_field_errors', 'error'];
 
 /** The words of the server about an error, in English. */
 function serverWords(error: unknown): string[] {

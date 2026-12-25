@@ -1,20 +1,65 @@
 import { apiAddress } from '../address.ts';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 
-/** What a part that shows, opens or prints the file of a document has to know. */
-export type FileOf = Pick<Document, 'id' | 'title' | 'mime_type' | 'archived_file_name'>;
+/** What the server says about the files of a document. */
+export type FileOf = Pick<
+  Document,
+  'id' | 'title' | 'mime_type' | 'archived_file_name' | 'root_document' | 'versions'
+>;
 
-const fileAddress = (id: number, action: 'preview' | 'thumb' | 'download') =>
-  apiAddress(`/api/documents/${id}/${action}/`);
+/** One file that the server has. */
+export interface StoredFile {
+  /** The document, or a version that is in the trash alone. */
+  id: number;
+  /**
+   * Without it, the server sends the newest version. That can be another one in the next moment, so a part of
+   * the interface that asks more than once names it.
+   */
+  version?: number | undefined;
+}
 
-export const previewAddress = (id: number) => fileAddress(id, 'preview');
-export const thumbnailAddress = (id: number) => fileAddress(id, 'thumb');
-export const downloadAddress = (id: number) => fileAddress(id, 'download');
+/** What a part that shows, opens or prints a file has to know. */
+export interface ShownFile extends StoredFile {
+  title: string;
+  /** The type of the original. */
+  type: string;
+  hasArchive: boolean;
+}
+
+/** Where the user is in the file of a document. A new version of the file opens at the same page. */
+export interface Place {
+  id: number;
+  page: number;
+}
+
+/** The file that clients get for a document. The type of the document itself belongs to its first file. */
+export function fileOf(document: FileOf): ShownFile {
+  const { id, title, mime_type, archived_file_name, root_document, versions } = document;
+  // A version in the trash describes itself. Its list has the versions that its document still has.
+  const newest = root_document === null ? versions[0] : undefined;
+  if (newest) {
+    return { id, title, version: newest.id, type: newest.mime_type, hasArchive: newest.has_archive_version };
+  }
+  return { id, title, type: mime_type, hasArchive: archived_file_name !== null };
+}
+
+/** Versions and documents count together, so no other file has this number. */
+export const numberOf = ({ id, version = id }: StoredFile): number => version;
+
+/** Another key means that the user has to see another file, for example when an archive file was made. */
+export const keyOf = (file: ShownFile): string => `${numberOf(file)} ${file.type} ${file.hasArchive}`;
+
+const fileAddress = ({ id, version }: StoredFile, action: 'preview' | 'thumb' | 'download') =>
+  apiAddress(`/api/documents/${id}/${action}/${version === undefined ? '' : `?version=${version}`}`);
+
+export const previewAddress = (file: StoredFile) => fileAddress(file, 'preview');
+export const thumbnailAddress = (file: StoredFile) => fileAddress(file, 'thumb');
+export const downloadAddress = (file: StoredFile) => fileAddress(file, 'download');
 
 /** The address for the viewer of the browser, which looks for the words itself. */
-export function previewWithWords(id: number, words: string[]): string {
+export function previewWithWords(file: StoredFile, words: string[]): string {
   const search = words.length ? `#search=${encodeURIComponent(`"${words.join(' ')}"`)}` : '';
-  return `${previewAddress(id)}${search}`;
+  return `${previewAddress(file)}${search}`;
 }
 
 /**
@@ -29,20 +74,27 @@ export function previewWithWords(id: number, words: string[]): string {
  */
 export type Display = 'pages' | 'tiff' | 'picture' | 'text' | 'none';
 
-export function displayOf({ mime_type, archived_file_name }: FileOf): Display {
-  if (archived_file_name || mime_type === 'application/pdf') return 'pages';
-  if (['text/plain', 'text/csv', 'application/csv'].includes(mime_type)) return 'text';
-  if (mime_type === 'image/tiff') return 'tiff';
-  return mime_type.startsWith('image/') ? 'picture' : 'none';
+export function displayOf({ type, hasArchive }: Pick<ShownFile, 'type' | 'hasArchive'>): Display {
+  if (hasArchive || type === 'application/pdf') return 'pages';
+  if (['text/plain', 'text/csv', 'application/csv'].includes(type)) return 'text';
+  if (type === 'image/tiff') return 'tiff';
+  return type.startsWith('image/') ? 'picture' : 'none';
 }
 
 /** The file has arrived, but nobody can read it. */
 export class UnreadableFile extends Error {}
 
+/** The parts that the server sends now are from another file than the ones before. */
+export class ChangedFile extends Error {}
+
 /** Asks for the file with the methods of the API, so that the frame hears of an ended session. */
-export async function fetchFile(id: number, signal?: AbortSignal, range?: string): Promise<Response> {
+export async function fetchFile(
+  { id, version }: StoredFile,
+  signal?: AbortSignal,
+  range?: string,
+): Promise<Response> {
   const answer = await api.GET('/api/documents/{id}/preview/', {
-    params: { path: { id } },
+    params: { path: { id }, ...(version !== undefined && { query: { version } }) },
     parseAs: 'stream',
     ...(signal && { signal }),
     ...(range && { headers: { Range: range } }),
@@ -60,9 +112,9 @@ export class TextTooLong extends Error {}
  * A browser only says that it cannot show a picture. One more request, for a single byte, tells whether the
  * server is away, the session is over or the file is missing. Otherwise the file is the problem.
  */
-export async function reasonOfFailure(id: number): Promise<RequestError | UnreadableFile> {
+export async function reasonOfFailure(file: StoredFile): Promise<RequestError | UnreadableFile> {
   try {
-    const answer = await fetchFile(id, undefined, 'bytes=0-0');
+    const answer = await fetchFile(file, undefined, 'bytes=0-0');
     await answer.body?.cancel();
     return new UnreadableFile();
   } catch (error) {

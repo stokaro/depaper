@@ -1,7 +1,9 @@
 //! What tags, correspondents, document types and storage paths have in common:
 //! a name, and a text that finds the documents they belong to.
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
+mod many;
+
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query, SelectStatement};
 use depaper_database::{Connection, System, folded, sort_key};
 use depaper_texts::Text;
 use fancy_regex::Regex;
@@ -12,6 +14,8 @@ use crate::access::column;
 use crate::document::parts::{TAGS, VALUES};
 use crate::object::{Change, lock_rows};
 use crate::{Actor, Error, Kind, Problems, history, search, workflow};
+
+pub use many::{LabelSelection, ManyChanged};
 
 /// How the text of a label finds documents. The numbers are the ones of the
 /// API.
@@ -114,6 +118,22 @@ impl Label {
     }
 }
 
+/// What all labels have, for these IDs. They follow their names.
+pub(crate) async fn read(
+    connection: &mut Connection,
+    kind: Kind,
+    ids: &[i64],
+) -> Result<Vec<Label>, Error> {
+    let of_these = connection.system().id_in_set(kind.column("id"), ids);
+    let labels = Query::select()
+        .exprs(Label::COLUMNS.map(|name| kind.column(name)))
+        .from(Alias::new(kind.place().table))
+        .and_where(of_these)
+        .order_by_expr(kind.column("name_sort"), Order::Asc)
+        .take();
+    Ok(connection.fetch_all(&labels).await?)
+}
+
 /// The column of a document that names its label. Tags have a table of their
 /// own.
 fn field(kind: Kind) -> &'static str {
@@ -153,13 +173,18 @@ pub(crate) fn documents_of_row(reader: &Actor, kind: Kind) -> SelectStatement {
     documents
 }
 
+/// Which documents have which objects of this kind.
+fn assigned(kind: Kind) -> history::Assigned {
+    match table_between(kind) {
+        Some((table, object)) => (table, "document_id", object),
+        None => ("depaper_documents", "id", field(kind)),
+    }
+}
+
 /// All documents with one of these labels or custom fields, also the ones in the
 /// trash.
 pub(crate) fn documents_with(system: System, kind: Kind, ids: &[i64]) -> SelectStatement {
-    let (table, document, label) = match table_between(kind) {
-        Some((table, label)) => (table, "document_id", label),
-        None => ("depaper_documents", "id", field(kind)),
-    };
+    let (table, document, label) = assigned(kind);
     Query::select()
         .distinct()
         .expr_as(Expr::col(Alias::new(document)), Alias::new("id"))
@@ -181,6 +206,24 @@ pub(crate) async fn lock_documents(
     let documents: Vec<(i64,)> = connection.fetch_all(&documents).await?;
     let documents: Vec<_> = documents.into_iter().map(|(id,)| id).collect();
     lock_these(connection, &documents).await
+}
+
+/// Whoever changes documents together with their labels calls this before the
+/// lock of the labels. A change of a document locks the document first too, and
+/// then the tags that it gets. With another order here, the two could wait for
+/// each other.
+///
+/// Until the labels are locked, another document can still get one of them. So
+/// the caller locks the documents once more after that, with
+/// [`lock_documents`]. For such a document the order is wrong, and `repeated`
+/// remains the way out.
+pub(crate) async fn hold_documents(
+    connection: &mut Connection,
+    kind: Kind,
+    labels: &[i64],
+) -> Result<(), Error> {
+    let documents = documents_with(connection.system(), kind, labels);
+    lock_documents(connection, documents).await
 }
 
 /// Like `lock_documents`, for a list of IDs. A document that does not exist is
@@ -207,14 +250,15 @@ pub(crate) async fn before_deletion(
     let ids: Vec<_> = labels.iter().map(|label| label.id).collect();
     let system = change.connection.system();
     lock_documents(change.connection, documents_with(system, kind, &ids)).await?;
-    for label in labels {
+    let lost = labels.iter().map(|label| {
         let changes = match kind {
             Kind::Tag => history::tags(false, &[&label.name]),
             _ => json!({ kind.in_words().replace(' ', "_"): [label.id.to_string(), "None"] }),
         };
-        let documents = documents_with(system, kind, &[label.id]);
-        history::record_for_all(change, documents, &changes).await?;
-    }
+        (label.id, changes)
+    });
+    let lost: Vec<_> = lost.collect();
+    history::record_for_each(change, assigned(kind), &lost).await?;
     let documents = documents_with(system, kind, &ids);
     search::update_later(change.connection, documents).await?;
     workflow::before_deletion(change, kind, ids).await

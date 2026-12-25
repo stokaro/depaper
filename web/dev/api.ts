@@ -9,8 +9,10 @@ import { type Archive, createArchive } from './archive.ts';
 import { accessOf, changeDocument, type Document, nobody } from './changes.ts';
 import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
+import { answerLabels, changeMany, isLabelKind } from './labels.ts';
 import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
+import { createTrash, trashSettings } from './trash.ts';
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 const missing = (): Response => json({ detail: 'Not found.' }, 404);
@@ -44,19 +46,7 @@ function change(archive: Archive, document: Document, body: object, url: URL): R
   return refused && json(refused, 400);
 }
 
-type Label = Archive['tags'][number];
 type CustomField = Archive['customFields'][number];
-
-function create(labels: Label[], { name, color }: { name: string; color?: string }): Response {
-  if (labels.some((label) => label.name === name))
-    return json({ name: ['You have an object with this name already.'] }, 400);
-  const [example] = labels;
-  const id = Math.max(...labels.map((label) => label.id)) + 1;
-  const own = { id, name, document_count: 0, parent: null, children: [] };
-  const label = { ...example, ...own, ...(color && { color }) } as Label;
-  labels.push(label);
-  return json(label, 201);
-}
 
 function createField(
   archive: Archive,
@@ -139,30 +129,55 @@ const userWith = (cookies: string) => Number(/\btest_user=(\d+)/.exec(cookies)?.
 const userOf = (request: Request) => userWith(request.headers.get('Cookie') ?? '');
 
 /** A test with fewer rights writes them down in a cookie: the number of the user, and then the rights. */
-function rightsOf(request: Request): { id: number; rights: string[] | undefined } {
-  const [, id, rights] = /\btest_rights=(\d+)\.([\w.]*)/.exec(request.headers.get('Cookie') ?? '') ?? [];
+function rightsWith(cookies: string): { id: number; rights: string[] | undefined } {
+  const [, id, rights] = /\btest_rights=(\d+)\.([\w.]*)/.exec(cookies) ?? [];
   return { id: Number(id ?? user.id), rights: rights?.split('.') };
 }
+const rightsOf = (request: Request) => rightsWith(request.headers.get('Cookie') ?? '');
 
-export function createApi(archive = createArchive()): {
+interface Api {
   answer: (request: Request) => Promise<Response>;
   listen: Listen;
-} {
+}
+
+/** The test that wants an archive of its own writes its number into this cookie. */
+const archiveOf = (cookies: string | null) => /\btest_archive=(\d+)/.exec(cookies ?? '')?.[1];
+
+/**
+ * The archive that all tests share, and a small one for each test that changes labels. These changes are
+ * visible on every page, so a shared archive would show them to the other tests.
+ */
+export function createApi(): Api {
+  const common = createOne(createArchive());
+  const own = new Map<string, Api>();
+  const apiFor = (cookies: string | null): Api => {
+    const name = archiveOf(cookies);
+    if (name === undefined) return common;
+    const api = own.get(name) ?? createOne(createArchive(100));
+    own.set(name, api);
+    return api;
+  };
+  return {
+    answer: (request) => apiFor(request.headers.get('Cookie')).answer(request),
+    listen: (cookies, send) => apiFor(cookies).listen(cookies, send),
+  };
+}
+
+function createOne(archive: Archive): Api {
   /** The preferences of each user. */
   const stored = new Map<number, Record<string, unknown>>();
   const imports = createImports();
-  const listen: Listen = (cookies, send) => imports.listen(userWith(cookies), send);
+  const trash = createTrash(archive);
+  const listen: Listen = (cookies, send) => {
+    const stops = [imports.listen(userWith(cookies), send), trash.listen(rightsWith(cookies).id, send)];
+    return () => stops.forEach((stop) => void stop());
+  };
   const answer = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     const [, , resource, id, action] = url.pathname.split('/');
-    const labels = {
-      correspondents: archive.correspondents,
-      document_types: archive.documentTypes,
-      storage_paths: archive.storagePaths,
-      tags: archive.tags,
-    }[resource ?? ''] as Label[] | undefined;
-    if (labels)
-      return request.method === 'POST' ? create(labels, await request.json()) : listAnswer(labels, url);
+    if (isLabelKind(resource))
+      return answerLabels(archive, resource, id || undefined, request, rightsOf(request), listAnswer);
+    if (resource === 'bulk_edit_objects') return changeMany(archive, request, rightsOf(request));
     if (resource === 'users') return listAnswer(archive.users, url);
     if (resource === 'groups') return listAnswer(archive.groups, url);
     if (resource === 'custom_fields') {
@@ -181,9 +196,15 @@ export function createApi(archive = createArchive()): {
         stored.set(id, settings);
         return json({ success: true });
       }
-      return json({ user: { ...user, id }, settings: stored.get(id) ?? {}, permissions });
+      const settings = { ...stored.get(id), ...trashSettings };
+      return json({ user: { ...user, id }, settings, permissions });
     }
     if (resource === 'tasks') return listAnswer(imports.tasks(url.searchParams), url);
+    if (resource === 'trash') {
+      const { id, rights } = rightsOf(request);
+      if (request.method !== 'POST') return listAnswer(trash.list(id, rights, url.searchParams), url);
+      return trash.change(id, rights, (await request.json()) as object);
+    }
     if (resource !== 'documents') return missing();
     if (id === 'post_document') {
       const key = request.headers.get('Idempotency-Key');
@@ -213,6 +234,7 @@ export function createApi(archive = createArchive()): {
     const document =
       archive.documents.find((candidate) => String(candidate.id) === id) ??
       imports.document(Number(id)) ??
+      trash.document(Number(id), reader, !!action) ??
       sampleDocument(Number(id));
     if (!document || !accessOf(document, reader, rights).view) return missing();
     if (action === 'root') return json({ root_id: document.id });
@@ -222,7 +244,7 @@ export function createApi(archive = createArchive()): {
     const may = accessOf(document, reader, rights);
     if (request.method === 'DELETE') {
       if (!may.delete) return forbidden();
-      archive.documents.splice(archive.documents.indexOf(document), 1);
+      trash.add(document, reader);
       return new Response(null, { status: 204 });
     }
     if (request.method === 'PATCH') {

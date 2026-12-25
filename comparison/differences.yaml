@@ -233,6 +233,11 @@
   depaper: <version of Depaper>
   issue: 30
   reason: "`version` is the version of paperless-ngx whose contract Depaper follows, because clients look at it. The version of Depaper has its own key."
+- case: ui_settings/*
+  field: body.settings.trash_cleanup_enabled
+  depaper: true
+  issue: 175
+  reason: The page of the trash says how long a document stays there. Without the regular clean-up it stays until somebody removes it, and only the server knows whether there is one.
 - case: ui_settings/write
   field: status
   reference: 200
@@ -479,6 +484,41 @@
   depaper: {"0": {"field": ["<text>"]}}
   issue: 100
   reason: A user without the right to see custom fields can keep and change the fields of a document, but cannot add another one. It is answered like an unknown field.
+- case: "*"
+  field: "body.**.versions[].mime_type"
+  depaper: application/pdf
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: "body.**.versions[].mime_type"
+  depaper: text/csv
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: "body.**.versions[].mime_type"
+  depaper: text/plain
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: "body.**.versions[].has_archive_version"
+  depaper: false
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: body.mime_type
+  depaper: application/pdf
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: body.mime_type
+  depaper: text/plain
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
+- case: "*"
+  field: body.has_archive_version
+  depaper: false
+  issue: 321
+  reason: The type of the document belongs to its first file. A client that shows the newest one has to know its type and whether it has an archive file.
 - case: "*"
   field: "body.**.custom_fields[0].value[0]"
   reference: "3"
@@ -1500,3 +1540,138 @@
   depaper: ""
   issue: 85
   reason: Only the owner of a document and superusers see the path of its file. It can have the name of a label that another reader may not know.
+- case: bulk/deletion of objects of others
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: bulk/deletion of objects of others
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: bulk/rights of objects of others
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: bulk/rights of objects of others
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: "bulk/objects that are refused: *"
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: "bulk/objects that are refused: *"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: bulk/permissions of objects
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: bulk/permissions of objects
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: bulk/rights that are refused
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: bulk/tags below other tags
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: bulk/tags below other tags
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 191
+  reason: An error of the API is always JSON.
+- case: bulk/deletion of objects of others
+  field: status
+  reference: 403
+  depaper: 400
+  issue: 191
+  reason: A hidden object gets the same answer as an ID that does not exist. Otherwise a user could find out which IDs others have.
+- case: bulk/deletion of objects of others
+  field: body
+  reference: <page>
+  depaper: {non_field_errors: [<text>]}
+  issue: 191
+  reason: A hidden object gets the same answer as an ID that does not exist. Otherwise a user could find out which IDs others have.
+- case: bulk/rights of objects of others
+  field: status
+  reference: 403
+  depaper: 400
+  issue: 191
+  reason: A hidden object gets the same answer as an ID that does not exist. Otherwise a user could find out which IDs others have.
+- case: bulk/rights of objects of others
+  field: body
+  reference: <page>
+  depaper: {non_field_errors: [<text>]}
+  issue: 191
+  reason: A hidden object gets the same answer as an ID that does not exist. Otherwise a user could find out which IDs others have.
+- case: "bulk/objects that are refused: *"
+  field: status
+  reference: 403
+  depaper: 400
+  issue: 191
+  reason: A hidden object gets the same answer as an ID that does not exist. Otherwise a user could find out which IDs others have.
+- case: "bulk/objects that are refused: *"
+  field: body
+  reference: <page>
+  depaper: {non_field_errors: [<text>]}
+  issue: 191
+  reason: A hidden object gets the same answer as an ID that does not exist. Otherwise a user could find out which IDs others have.
+- case: bulk/rights that are refused
+  field: status
+  reference: 403
+  depaper: 400
+  issue: 191
+  reason: A hidden object gets the same answer as an ID that does not exist. Otherwise a user could find out which IDs others have.
+- case: bulk/rights that are refused
+  field: body
+  reference: <page>
+  depaper: {non_field_errors: [<text>]}
+  issue: 191
+  reason: A hidden object gets the same answer as an ID that does not exist. Otherwise a user could find out which IDs others have.
+- case: bulk/rights that are not complete
+  field: "body.permissions.change.users[0]"
+  reference: "{user.editor}"
+  issue: 27
+  reason: Whoever cannot see an object cannot change it, so the answer does not name this user.
+- case: bulk/objects that have changed
+  field: body.changed_ids
+  depaper: []
+  issue: 191
+  reason: Only Depaper has the parameter `changed_ids`. The web interface needs the answer, and v3.6.3 ignores the parameter.
+- case: bulk/objects that have changed
+  field: body.hidden_ids
+  depaper: []
+  issue: 191
+  reason: Only Depaper has the parameter `changed_ids`. The web interface needs the answer, and v3.6.3 ignores the parameter.
+- case: "tags/highest tags of the tree: GET /api/tags/?is_top=true"
+  field: body.count
+  reference: 8
+  depaper: 7
+  issue: 164
+  reason: Only Depaper has the parameter `is_top`. With it, a list of tags shows each tag once. v3.6.3 ignores the parameter.

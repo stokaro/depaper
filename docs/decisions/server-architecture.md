@@ -54,7 +54,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-tasks` | Queue, claims, schedules and progress | started. The messages about the progress are in `depaper-core` |
 | `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats |
 | `depaper-processing` | Child processes with limits, OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
-| `depaper-office` | Reads office files and draws their pages, see [office-files.md](office-files.md). It gets the content of a file and returns text, metadata and a PDF. It knows no settings, no database and no server, and only `depaper-processing` uses it, in a child process | started, the import does not use it yet (#116) |
+| `depaper-office` | Reads office files and draws their pages, see [office-files.md](office-files.md). It gets the content of a file and returns its type, or text, properties and a PDF. It knows no settings, no database and no server, and only `depaper-processing` uses it, in a child process | built for six types (#116) |
 | `gridcraft-pdf` (in `crates/sheet-pdf`), `epaint_default_fonts` (in `crates/last-font`) | They take the place of two crates that the libraries for office files use, see [office-files.md](office-files.md#changes-to-foreign-code) | started |
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208) and completion of words (#137) |
 | `depaper-texts` | The texts that a person reads in an answer, in all languages, and the choice of the language | started, English and German |

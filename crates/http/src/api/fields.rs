@@ -122,6 +122,14 @@ impl<'a> Fields<'a> {
         matches!(source, Source::Request { is_partial, .. } if *is_partial)
     }
 
+    /// Whether the client has sent an object without anything in it.
+    pub fn are_empty(&self) -> bool {
+        match self.source {
+            Source::Request { values, .. } => values.names().next().is_none(),
+            Source::Description => false,
+        }
+    }
+
     /// Makes every field an error that no code has read, and every file. Use it
     /// where a typing mistake would be dangerous, and where no field is a file.
     /// Other places ignore unknown fields.

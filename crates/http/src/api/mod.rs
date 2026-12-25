@@ -10,6 +10,7 @@ mod endpoint;
 mod failure;
 mod fields;
 mod file;
+mod file_name;
 mod filters;
 mod options;
 mod request;
@@ -37,13 +38,14 @@ pub(crate) use failure::Failure;
 pub(crate) use fields::{Fields, Kind as FieldKind, is_mail_address};
 pub(crate) use file::{
     Conditional, Content, FileAnswer, StoredFile, Use, Validators, blocking, disposition, encoded,
+    mark_of,
 };
 pub(crate) use filters::{Filters, Parameter, filter_text, names, read_strictly};
 pub(crate) use request::{ApiRequest, Body, Call, Input, Query, digits, local_time};
 pub(crate) use resource::{
     Changed, EditableResource, PageOf, Resource, Shown, Target, changed_schema, common_parameters,
-    is_wanted, list_parameters, list_selection, page, page_of, page_size, readable, sharing,
-    sharing_details, whole_list,
+    grants, is_wanted, list_parameters, list_selection, page, page_of, page_size, readable,
+    sharing, sharing_details, whole_list,
 };
 pub(crate) use schema::kind as field_schema;
 pub(crate) use upload::{File, IDEMPOTENCY_KEY};

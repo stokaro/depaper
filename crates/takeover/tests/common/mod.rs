@@ -81,6 +81,7 @@ impl Installation {
             database: test.settings.clone(),
             data_directory: directory.into(),
             media_directory: directory.join("media"),
+            news: vec!["the server can do more".into()],
         };
         std::fs::create_dir_all(places.media_directory.join("documents/originals")).unwrap();
         Self { test, places }

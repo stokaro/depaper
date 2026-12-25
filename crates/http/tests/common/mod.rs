@@ -60,17 +60,19 @@ impl Drop for Server {
 
 /// An upload starts the program of the server, so its tests are in
 /// `apps/depaper`. They use this file too.
-fn imports(archive: Archive, folder: &Path, largest_upload: Option<u64>) -> Imports {
+fn imports(archive: Archive, folder: &Path, change: impl FnOnce(&mut ImportSettings)) -> Imports {
     let media = folder.join("media");
     fs::create_dir_all(&media).unwrap();
-    let settings = ImportSettings {
+    let mut settings = ImportSettings {
         processing: depaper_processing::Settings::default(),
         arguments: depaper_processing::UserArguments::default(),
         time_zone: depaper_config::TimeZone::UTC,
         deletes_duplicates: false,
-        largest_upload,
+        largest_upload: None,
         thumbnails: ThumbnailSettings::default(),
+        takes_office_files: true,
     };
+    change(&mut settings);
     let media = MediaStore::open(&media).unwrap();
     let mut programs = Programs::find();
     if let Some(server) = option_env!("CARGO_BIN_EXE_depaper") {
@@ -125,7 +127,7 @@ impl Server {
         test.archive = test.archive.with_secret_key(&secret_key).with_search(index);
         let archive = test.archive.clone();
         let keeper = tokio::spawn(async move { archive.keep_search_index().await });
-        let imports = imports(test.archive.clone(), folder.path(), None);
+        let imports = imports(test.archive.clone(), folder.path(), |_| ());
         let mut settings = settings(&secret_key, variables);
         change(&mut settings);
         let router = depaper_http::router(imports.clone(), settings);
@@ -160,7 +162,7 @@ impl Server {
         let settings = settings(&self.secret_key, &[]);
         let stop = async { stop.await.unwrap() };
         let end = depaper_http::serve(listener, self.imports.clone(), settings, async |_| (), stop);
-        end.await.unwrap();
+        end.await;
     }
 
     /// The same server with other settings and with a port, until the test stops
@@ -188,7 +190,16 @@ impl Server {
 
     /// The same server with a limit for the size of an upload.
     pub fn limit_uploads(&mut self, bytes: u64) {
-        self.imports = imports(self.test.archive.clone(), self.folder.path(), Some(bytes));
+        self.change_imports(|settings| settings.largest_upload = Some(bytes));
+    }
+
+    /// The same server with `PAPERLESS_TIKA_ENABLED=false`.
+    pub fn refuse_office_files(&mut self) {
+        self.change_imports(|settings| settings.takes_office_files = false);
+    }
+
+    fn change_imports(&mut self, change: impl FnOnce(&mut ImportSettings)) {
+        self.imports = imports(self.test.archive.clone(), self.folder.path(), change);
         self.router = depaper_http::router(self.imports.clone(), settings(&self.secret_key, &[]));
     }
 
@@ -277,7 +288,7 @@ impl Server {
 pub struct Running {
     pub address: SocketAddr,
     pub stop: oneshot::Sender<()>,
-    pub end: JoinHandle<std::io::Result<()>>,
+    pub end: JoinHandle<()>,
 }
 
 /// A user who sends requests with the API token.

@@ -464,6 +464,7 @@ on_both_systems! {
             ["not taken over (3): tags of single versions, which paperless-ngx does not show"]
         );
         assert_eq!(log.lines("changed by the takeover"), [""; 0]);
+        assert_eq!(log.lines("new with Depaper"), ["new with Depaper: the server can do more"]);
 
         let old = Installation::old(old.places.database.system()).await;
         if postgres {

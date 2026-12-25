@@ -5,6 +5,7 @@ mod common;
 
 use common::{Answer, NewDocument, NewFile, Part, Server, TestDatabase, User, file, grants, text};
 use depaper_database::sea_query::{Alias, Order, Query};
+use depaper_test_documents::office::{self, compound_file, pack};
 use serde_json::{Value, json};
 
 const PATH: &str = "/api/documents/post_document/";
@@ -211,6 +212,32 @@ on_every_system! {
         upload(&ada, &[file("y.pdf", TEXT)]).await.ok();
         let (_, _, input) = tasks(&server).await.pop().unwrap();
         assert_eq!(input["mime_type"], "text/plain");
+    }
+
+    /// A person finds out at once, and not later from the list of the tasks.
+    async fn an_office_file_that_cannot_be_imported_is_refused_with_its_reason(
+        database: TestDatabase
+    ) {
+        let mut server = Server::new(database).await;
+        let letter = pack(&office::docx().parts);
+        {
+            let ada = server.user("ada", &["add_document"]).await;
+            for (name, content, reason) in [
+                ("letter.rtf", br"{\rtf1\ansi Letterword}".to_vec(), "text/rtf yet."),
+                ("secret.docx", compound_file("EncryptedPackage", b""), "needs a password."),
+            ] {
+                let answer = upload(&ada, &[file(name, &content)]).await;
+                answer.wrong(&["document"]);
+                assert!(answer.text.contains(reason), "{name}: {}", answer.text);
+            }
+            upload(&ada, &[file("letter.docx", &letter)]).await.ok();
+        }
+        assert_eq!(tasks(&server).await.len(), 1);
+        server.refuse_office_files();
+        let bert = server.user("bert", &["add_document"]).await;
+        let answer = upload(&bert, &[file("letter.docx", &letter)]).await;
+        answer.wrong(&["document"]);
+        assert!(answer.text.contains("wordprocessingml.document.\""), "{}", answer.text);
     }
 
     async fn the_queue_of_one_user_has_an_end(database: TestDatabase) {

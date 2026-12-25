@@ -94,17 +94,27 @@ export function changeDocument(archive: Archive, document: Document, body: Chang
 
 export const nobody = { view: { users: [], groups: [] }, change: { users: [], groups: [] } };
 
+/** The parts of a document or a label that say who may use it. */
+interface Owned {
+  owner: number | null;
+  permissions?: Document['permissions'];
+}
+
 /** What this user may do, as the parameter `user_access` asks for it. `rights` is missing for an administrator. */
-export function accessOf(document: Document, user: number, rights: string[] | undefined) {
+export function accessOf(
+  { owner, permissions = nobody }: Owned,
+  user: number,
+  rights: string[] | undefined,
+  kind = 'document',
+) {
   if (!rights) return { view: true, change: true, delete: true, share: true };
-  const { owner, permissions = nobody } = document;
   const isOwn = owner === null || owner === user;
   const holds = (way: 'view' | 'change') => permissions[way]?.users?.includes(user) === true;
-  const change = rights.includes('change_document') && (isOwn || holds('change'));
+  const change = rights.includes(`change_${kind}`) && (isOwn || holds('change'));
   return {
-    view: rights.includes('view_document') && (isOwn || holds('view') || holds('change')),
+    view: rights.includes(`view_${kind}`) && (isOwn || holds('view') || holds('change')),
     change,
-    delete: rights.includes('delete_document') && isOwn,
+    delete: rights.includes(`delete_${kind}`) && isOwn,
     share: change && isOwn,
   };
 }

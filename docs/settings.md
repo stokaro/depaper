@@ -92,7 +92,7 @@ An empty value is a wrong truth value, number, choice or JSON text. For addresse
 - With PostgreSQL or MariaDB, an empty `PAPERLESS_DBNAME` or `PAPERLESS_DBSSLMODE` stops the start, and so does an empty `sslmode` or `ssl_mode` in `PAPERLESS_DB_OPTIONS`. With the default mode, the connection could be without encryption.
 - An empty `PAPERLESS_DBPASS` is an empty password.
 - An empty `PAPERLESS_ALLOWED_HOSTS` is an empty list: the server answers only under the name of `PAPERLESS_URL` and under `localhost`, `127.0.0.1` and `[::1]`.
-- These numbers and choices can be empty, and then they are not set: `PAPERLESS_DB_TIMEOUT`, `PAPERLESS_DB_POOLSIZE`, `PAPERLESS_TOKEN_THROTTLE_RATE`, `PAPERLESS_SEARCH_LANGUAGE`, `DEPAPER_MAX_UPLOAD_SIZE`, `PAPERLESS_WEBSERVER_WORKERS`, `GRANIAN_WORKERS`, `USERMAP_UID`, `USERMAP_GID`, and the JSON text of `PAPERLESS_OCR_USER_ARGS`.
+- These numbers and choices can be empty, and then they are not set: `PAPERLESS_DB_TIMEOUT`, `PAPERLESS_DB_POOLSIZE`, `PAPERLESS_TOKEN_THROTTLE_RATE`, `PAPERLESS_SEARCH_LANGUAGE`, `DEPAPER_MAX_UPLOAD_SIZE`, `DEPAPER_MAX_CONNECTIONS`, `DEPAPER_MAX_CONNECTIONS_PER_ADDRESS`, `PAPERLESS_WEBSERVER_WORKERS`, `GRANIAN_WORKERS`, `USERMAP_UID`, `USERMAP_GID`, and the JSON text of `PAPERLESS_OCR_USER_ARGS`.
 
 The log says at the start which database Depaper uses.
 
@@ -189,6 +189,40 @@ Set `PAPERLESS_URL` to the public address, for example `https://docs.example.com
 
 [reverse-proxy.md](reverse-proxy.md) has the settings for a proxy, for HTTPS and for a path such as `/paperless`, with tested configurations for nginx, Traefik and Caddy.
 
+## Connections
+
+Everybody who reaches the port can open connections, also without an account. So their number has a limit, and the server closes the silent ones. Only Depaper has these settings, and most installations need none of them.
+
+| Setting | Meaning |
+| --- | --- |
+| `DEPAPER_MAX_CONNECTIONS` | The most connections at the same time. The default is half of the files that the process can open, and at most 4,096. With the usual limit of 1,024 files, this is 512. |
+| `DEPAPER_MAX_CONNECTIONS_PER_ADDRESS` | The most connections from one address, half of the number above by default. A network `/64` of IPv6 counts as one address. The addresses in `PAPERLESS_TRUSTED_PROXIES` have no such limit. |
+
+The server never takes more connections than half of the files that the process can open, whatever the setting says. The archive and the database need the other half. If this makes the number smaller than the setting, or if the process can open fewer than 1,024 files, the log says so at the start. `ulimit -n` shows the limit for files, and `ulimits` in a compose file changes it.
+
+At a maximum, the server closes one connection for each new one. First it takes those that wait for their next request, and then those where the server waits for the client:
+
+- The head or the content of a request has not arrived completely.
+- The client still sends the rest of a refused upload.
+- The client does not take its answer as fast as the server sends it.
+
+The address with the most of these connections loses one first. For a request through a trusted proxy, this is the address of the visitor. Of one address, the client goes that is slow for the longest time. 4 KiB in a second are enough not to be slow.
+
+These never lose their connection because of a maximum: an upload that the user may send, an answer of the API to a signed-in user, for example a download, and a request while the server works on it. If there is none to close, a new connection of an address with too many is refused, and any other one waits for a place. The log has one line in a minute for each maximum.
+
+These times are fixed:
+
+| What | Time |
+| --- | --- |
+| The head of a request | 30 seconds |
+| The content of a request without a file | 30 seconds of silence. In total 30 seconds, and one more for each 4 KiB that have arrived. |
+| An upload | one minute of silence, and no limit in total |
+| A client that takes nothing of an answer | 5 minutes. Only Linux has this limit. |
+| Silence between two requests | 3 minutes |
+| A [live connection](live-connection.md) whose client does not answer | 90 seconds |
+
+On a slow line, a download goes on for as long as it takes, if 2 KB arrive in a second. With less than that, or after a pause of 5 minutes, it can break off, and the browser has to start it again. A proxy has its own limits, and can end a slow download earlier.
+
 ## Sign-in
 
 | Setting | Default | Meaning |
@@ -275,6 +309,7 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 | --- | --- |
 | `PAPERLESS_CONSUMER_DELETE_DUPLICATES` | `true` refuses a file that the archive has already, and deletes it. By default it becomes a second document. The only copy in the archive can be [in the trash](imports.md#the-same-file-again). |
 | `PAPERLESS_WORKER_TIMEOUT` | Seconds until an import ends with a failure, 1800 by default. 0 is no limit. |
+| `PAPERLESS_TIKA_ENABLED` | `false` refuses [office files](imports.md#office-files). By default they are imported. |
 | `PAPERLESS_MAX_IMAGE_PIXELS` | The largest picture of a page for a thumbnail, 100 million pixels by default. 0 is no limit. |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
@@ -296,7 +331,7 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 
 ## Secret files
 
-A variable with `_FILE` at the end of its name contains the path of a file, and the content of that file becomes the value. This is how Docker secrets work:
+Each setting that begins with `PAPERLESS_` or `DEPAPER_` can come from a file. A variable with `_FILE` at the end of its name contains the path of the file, and the content of that file becomes the value. This is how Docker secrets work:
 
 ```yaml
 environment:
@@ -346,6 +381,7 @@ In the container, a database that starts at the same time has 60 seconds to answ
 | `Depaper does not know these settings` | There is no such setting. Look for a spelling mistake. |
 | `this version of Depaper does not use these settings yet` | The names and the values are correct, but the function does not exist yet. Do not rely on it. |
 | `Depaper works without a message broker` | `PAPERLESS_REDIS` or another setting of the broker is set. Depaper connects to no broker. If no other program uses it, you can remove its service, and the settings `PAPERLESS_REDIS`, `PAPERLESS_REDIS_PREFIX`, `PAPERLESS_CHANNELS_BACKEND` and `PAPERLESS_CACHE_BACKEND`. |
+| `Depaper reads office files itself` | `PAPERLESS_TIKA_ENDPOINT` or `PAPERLESS_TIKA_GOTENBERG_ENDPOINT` is set. Depaper connects to neither of the two. If no other program uses them, you can [remove both services](migration.md#tika-and-gotenberg) and the settings. |
 | `Depaper does not need these settings` | They belong to a part that Depaper does not have, such as the folder for the files of the old web interface. You can remove them. |
 
 `PAPERLESS_DEBUG=true` makes the log more detailed. Answers of the server never show internals, with or without it.

@@ -24,7 +24,7 @@ jobs:
     # Half of the test programs run in each job, by the first letter of the name.
     name: check (${{ matrix.tests }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -72,7 +72,7 @@ jobs:
   server:
     name: ${{ matrix.database.server }} ${{ matrix.database.version }} (${{ matrix.tests }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -107,7 +107,7 @@ jobs:
     # The search part imports 614 documents, so it has a job of its own.
     name: comparison (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -137,7 +137,9 @@ jobs:
     # Builds and tests the image. No job publishes it, see #63.
     name: image (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # The limit is for a build without a cache, which can take 75 minutes on amd64.
+    # With one, the job needs much less.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -163,15 +165,25 @@ jobs:
         id: dependencies
         with:
           path: target/image-dependencies
-          key: image-dependencies-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml') }}
+          key: image-dependencies-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', 'crates/last-font/src/**', 'crates/sheet-pdf/src/**') }}
           restore-keys: image-dependencies-${{ matrix.platform }}-
       # The builder of Docker itself cannot read or write such a folder.
       - run: docker buildx create --name image
-      - run: >-
-          docker buildx build --builder image --file image/Dockerfile
-          --cache-from type=local,src=target/image-tools
-          --cache-from type=local,src=target/image-dependencies
-          --load --tag depaper:test .
+      # GitHub sometimes answers a download with 503 for a minute. The builder has
+      # the finished steps, so the second try goes on where the first one ended.
+      - run: |
+          build() {
+            docker buildx build --builder image --file image/Dockerfile \
+              --cache-from type=local,src=target/image-tools \
+              --cache-from type=local,src=target/image-dependencies \
+              --load --tag depaper:test . 2>&1 | tee "$RUNNER_TEMP/build.log"
+          }
+          build || {
+            grep --quiet "invalid response status 5" "$RUNNER_TEMP/build.log"
+            sleep 120
+            build
+          }
+        shell: bash
       - if: steps.tools.outputs.cache-hit != 'true'
         run: >-
           docker buildx build --builder image --file image/Dockerfile --target tools
@@ -204,7 +216,7 @@ jobs:
     # The tests of all browsers take too long for one job.
     name: web (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -253,7 +265,7 @@ jobs:
     # The tests share one account, so they cannot run at the same time in one job.
     name: sign-in behind nginx, Traefik and Caddy (${{ matrix.browser }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:

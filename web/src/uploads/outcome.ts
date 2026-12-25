@@ -39,6 +39,8 @@ export type Outcome =
       isCopy: boolean;
       /** For example that the file was split into several documents. */
       words?: string | undefined;
+      /** What the document does not have from its file. */
+      missing?: string[] | undefined;
     }
   | {
       kind: 'refused';
@@ -63,11 +65,12 @@ export async function outcomeOf(
   readDocument: ReadDocument,
   heard?: Reason | undefined,
 ): Promise<Outcome> {
-  const { document_id, duplicate_of, duplicate_in_trash, error_message, reason } = task.result_data;
+  const { document_id, duplicate_of, duplicate_in_trash, error_message, reason, missing } = task.result_data;
   if (task.status === 'success') {
     const document = document_id ? await readDocument(document_id) : undefined;
     const isCopy = !!document?.duplicate_documents?.length;
-    return { kind: 'imported', document: short(document), isCopy, words: document_id ? undefined : reason };
+    const words = document_id ? undefined : reason;
+    return { kind: 'imported', document: short(document), isCopy, words, missing };
   }
   if (!duplicate_of && heard) return { kind: 'refused', reason: heard };
   if (!duplicate_of) return { kind: 'refused', reason: 'said', words: error_message ?? reason };

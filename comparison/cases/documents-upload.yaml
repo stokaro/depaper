@@ -43,6 +43,72 @@
     - {request: "GET /api/documents/{document.upload}/", only: [duplicate_documents]}
     - DELETE /api/documents/{document.upload}/
     - {request: POST /api/trash/, json: {documents: ["{document.upload}"], action: empty}}
+# Some HTTP libraries send a name with other letters only in this form. A name
+# that cannot be decoded is an intended difference, see docs/imports.md.
+- case: extended form of the file name
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      headers: {Content-Type: multipart/form-data; boundary=x}
+      text: "--x\r\nContent-Disposition: form-data; name=\"document\"; filename*=utf-8''st%C3%A4.txt\r\nContent-Type: text/plain\r\n\r\nA name in UTF-8\r\n--x--\r\n"
+      name: {task.utf: $}
+    - request: GET /api/tasks/?task_id={task.utf}
+      until: {"results[0].status": [success, failure]}
+      name: {document.utf: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.utf}/", only: [title, original_file_name]}
+    - DELETE /api/documents/{document.utf}/
+    - {request: POST /api/trash/, json: {documents: ["{document.utf}"], action: empty}}
+    - request: POST /api/documents/post_document/
+      headers: {Content-Type: multipart/form-data; boundary=x}
+      text: "--x\r\nContent-Disposition: form-data; name=\"document\"; filename*=iso-8859-1''st%E4.txt\r\nContent-Type: text/plain\r\n\r\nA name in Latin letters\r\n--x--\r\n"
+      name: {task.latin: $}
+    - request: GET /api/tasks/?task_id={task.latin}
+      until: {"results[0].status": [success, failure]}
+      name: {document.latin: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.latin}/", only: [title, original_file_name]}
+    - DELETE /api/documents/{document.latin}/
+    - {request: POST /api/trash/, json: {documents: ["{document.latin}"], action: empty}}
+    - request: POST /api/documents/post_document/
+      headers: {Content-Type: multipart/form-data; boundary=x}
+      text: "--x\r\nContent-Disposition: form-data; name=\"document\"; filename*=utf-8''..%2F..%2Fa.txt\r\nContent-Type: text/plain\r\n\r\nA name with a path\r\n--x--\r\n"
+      name: {task.path: $}
+    - request: GET /api/tasks/?task_id={task.path}
+      until: {"results[0].status": [success, failure]}
+      name: {document.path: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.path}/", only: [title, original_file_name]}
+    - DELETE /api/documents/{document.path}/
+    - {request: POST /api/trash/, json: {documents: ["{document.path}"], action: empty}}
+    - request: POST /api/documents/post_document/
+      headers: {Content-Type: multipart/form-data; boundary=x}
+      text: "--x\r\nContent-Disposition: form-data; name=\"document\"; filename=\"plain.txt\"; filename*=utf-8''exact.txt\r\nContent-Type: text/plain\r\n\r\nTwo names\r\n--x--\r\n"
+      name: {task.both: $}
+    - request: GET /api/tasks/?task_id={task.both}
+      until: {"results[0].status": [success, failure]}
+      name: {document.both: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.both}/", only: [title, original_file_name]}
+    - DELETE /api/documents/{document.both}/
+    - {request: POST /api/trash/, json: {documents: ["{document.both}"], action: empty}}
+    - request: POST /api/documents/post_document/
+      headers: {Content-Type: multipart/form-data; boundary=x}
+      text: "--x\r\nContent-Disposition: form-data; name=\"document\"; filename*=utf-8''exact.txt; filename=\"plain.txt\"\r\nContent-Type: text/plain\r\n\r\nTwo names in the other order\r\n--x--\r\n"
+      name: {task.turned: $}
+    - request: GET /api/tasks/?task_id={task.turned}
+      until: {"results[0].status": [success, failure]}
+      name: {document.turned: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.turned}/", only: [title, original_file_name]}
+    - DELETE /api/documents/{document.turned}/
+    - {request: POST /api/trash/, json: {documents: ["{document.turned}"], action: empty}}
+- case: empty extended file name
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      headers: {Content-Type: multipart/form-data; boundary=x}
+      text: "--x\r\nContent-Disposition: form-data; name=\"document\"; filename*=utf-8''\r\nContent-Type: text/plain\r\n\r\nA broken name\r\n--x--\r\n"
 # The key is a header of Depaper, and the reference does not know it.
 - case: sent again with the same key
   version: 10

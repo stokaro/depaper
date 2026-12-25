@@ -173,6 +173,11 @@ fn a_secret_file_replaces_the_variable() {
     assert_eq!(zone.iana_name(), Some("Europe/Prague"));
     let both = "PAPERLESS_TIME_ZONE and PAPERLESS_TIME_ZONE_FILE are both set";
     assert!(loaded.warnings[0].contains(both), "{:?}", loaded.warnings);
+
+    // The settings that only Depaper has can come from a file too.
+    let path = files.write("most", "300\n");
+    let settings = settings(&[("DEPAPER_MAX_CONNECTIONS_FILE", &path)]);
+    assert_eq!(settings.connections.most.unwrap().get(), 300);
 }
 
 /// The interface shows administrators which settings come from outside.
@@ -396,6 +401,36 @@ fn a_message_broker_is_not_needed() {
         assert!(!note.contains(&password), "{note}");
     }
     assert_eq!(load_text(&[]).notes, [""; 0]);
+}
+
+/// The two services of an old compose file can be there or not.
+#[test]
+fn office_files_need_no_other_service() {
+    let password = random_password();
+    let address = format!("http://user:{password}@tika:9998");
+    let loaded = load_text(&[
+        ("PAPERLESS_TIKA_ENABLED", "1"),
+        ("PAPERLESS_TIKA_ENDPOINT", &address),
+        ("PAPERLESS_TIKA_GOTENBERG_ENDPOINT", &address),
+    ]);
+    assert!(loaded.settings.unwrap().import.takes_office_files);
+    assert_eq!(loaded.warnings, [""; 0]);
+    let [note] = &loaded.notes[..] else {
+        panic!("{:?}", loaded.notes)
+    };
+    assert!(
+        note.starts_with("Depaper reads office files itself"),
+        "{note}"
+    );
+    assert!(
+        note.contains(": PAPERLESS_TIKA_ENDPOINT, PAPERLESS_TIKA_GOTENBERG_ENDPOINT;"),
+        "{note}"
+    );
+    assert!(!note.contains(&password), "{note}");
+
+    assert!(settings(&[]).import.takes_office_files);
+    let off = settings(&[("PAPERLESS_TIKA_ENABLED", "false")]);
+    assert!(!off.import.takes_office_files);
 }
 
 /// The program brings its web interface. The folder belongs to the old
@@ -821,6 +856,32 @@ fn the_limits_of_an_import_can_be_turned_off() {
         limit("60"),
         (Some(Duration::from_secs(60)), Some(60 * 1024 * 1024))
     );
+}
+
+#[test]
+fn the_number_of_connections_is_never_zero() {
+    let connections = settings(&[]).connections;
+    assert_eq!(
+        (connections.most, connections.most_of_address),
+        (None, None)
+    );
+    let connections = settings(&[
+        ("DEPAPER_MAX_CONNECTIONS", "1_000"),
+        ("DEPAPER_MAX_CONNECTIONS_PER_ADDRESS", ""),
+    ]);
+    let connections = connections.connections;
+    assert_eq!(connections.most, NonZeroU32::new(1000));
+    assert_eq!(connections.most_of_address, None);
+    for value in ["0", "-1", "many", "1.5", "4294967296"] {
+        for name in [
+            "DEPAPER_MAX_CONNECTIONS",
+            "DEPAPER_MAX_CONNECTIONS_PER_ADDRESS",
+        ] {
+            let problem = problem(&[(name, value)]);
+            let expected = "a whole number from 1 to 4294967295";
+            assert!(problem.contains(expected), "{problem}");
+        }
+    }
 }
 
 #[test]

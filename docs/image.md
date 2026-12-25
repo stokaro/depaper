@@ -20,7 +20,7 @@ docker run --detach --name depaper --publish 8000:8000 \
 
 Keep the secret key: sessions and API tokens for other programs depend on it. The build works for `linux/amd64` and `linux/arm64`, each on a machine of its kind.
 
-On amd64, a download has 128 MB, and the image on Debian had 167 MB. `docker images` shows 476 MB, and 635 MB for the one on Debian, because Docker with its new storage counts the packed and the unpacked layers together. About 150 MB of the unpacked files are Ptah.
+On amd64, a download has 166 MB, and the image on Debian needs about 40 MB more. `docker images` shows 613 MB, because Docker with its new storage counts the packed and the unpacked layers together. About 160 MB of the unpacked files are Depaper itself, half of it for [office files](imports.md#office-files), and about 150 MB are Ptah. [#301](https://github.com/stokaro/depaper/issues/301) is about a smaller program.
 
 ## What stays the same
 
@@ -31,12 +31,13 @@ On amd64, a download has 128 MB, and the image on Debian had 167 MB. `docker ima
 | Port | 8000, or the one in `PAPERLESS_PORT` or `GRANIAN_PORT` |
 | User | `paperless` with the IDs 1000, or those in `USERMAP_UID` and `USERMAP_GID` |
 | Own scripts | `/custom-cont-init.d`, with the names `bash`, `sh`, `curl` and `gosu`, see [own scripts](#own-scripts) |
+| Fonts | Liberation and Droid Sans Fallback for PDF files that do not contain their fonts, and for office files. Carlito and Caladea take the place of Calibri and Cambria in [office files](imports.md#office-files). PDF files, scans and texts do not use them. A logo in the format SVG can, as it can use every font here. |
 | Text recognition | Tesseract with English, German, French, Italian and Spanish, and more with `PAPERLESS_OCR_LANGUAGES` |
 
 ## What is missing
 
 - New documents come only through the [upload endpoint](imports.md) of the API. Files in the consumption folder stay there ([#106](https://github.com/stokaro/depaper/issues/106)), and the log has a warning if the folder has files. Documents from a mailbox come with [#123](https://github.com/stokaro/depaper/issues/123).
-- Depaper refuses office files and mail files, because its own converter for them is not complete yet ([#116](https://github.com/stokaro/depaper/issues/116), [#117](https://github.com/stokaro/depaper/issues/117)).
+- Depaper refuses mail files ([#117](https://github.com/stokaro/depaper/issues/117)) and [some office files](imports.md#office-files), for example `xls`, because its own converter for them is not complete yet.
 - The image has no `apt-get` and no Python. If your scripts need them, build [the image on Debian](#the-image-on-debian).
 - Many commands and settings have no effect yet, see [commands](commands.md) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
 - `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet.
@@ -314,7 +315,7 @@ No distribution updates the parts of this image. A repaired version comes only w
 | Ptah | [`tools/install-ptah.sh`](../tools/install-ptah.sh) and `crates/database/src/ptah.rs` | its [releases](https://github.com/stokaro/ptah/releases) |
 | gosu | `ADD` line, and the version of Go in `GO` | its [notes about security](https://github.com/tianon/gosu/blob/master/SECURITY.md) |
 | musl, OpenSSL, zlib, libjpeg-turbo, libedit, ncurses, certificates, time zones | none: the build takes the newest packages of the Alpine version in `ALPINE` and `RUST` | [the list of Alpine](https://security.alpinelinux.org) |
-| Fonts for PDFs | none: the newest packages of Debian 13 | [the list of Debian](https://www.debian.org/security/) |
+| Fonts | none: the newest packages of Debian 13 | [the list of Debian](https://www.debian.org/security/) |
 | Packages of the web interface | `web/pnpm-lock.yaml` | `pnpm audit` in `web/` |
 
 To update a part, change its version and its checksum, build the image and run its [tests](#tests). With a wrong checksum the build stops. A new version of `bash` or `sh` can change the [list of differences](#the-shell), and the tests say so. Three of the files in `image/shells/repairs` go away with the next version of Oils, and each file says when. The build stops if one does not fit any more. The packages of Alpine and Debian have no checksum in this repository, but the signature of the distribution. For new ones, build without old layers:

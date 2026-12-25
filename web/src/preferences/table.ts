@@ -117,6 +117,8 @@ export const table = {
     'ocr_templates',
     'mail',
     'documentation',
+    // The reference has no name for its trash in this list. This one is of Depaper.
+    'trash',
   ]),
   attributes_sections_collapsed: list(['attributes']),
   'dark_mode.use_system': boolean(true),
@@ -210,6 +212,7 @@ const serverValues = [
   'app_title',
   'app_logo',
   'trash_delay',
+  'trash_cleanup_enabled',
   'auditlog_enabled',
   'email_enabled',
   'ai_enabled',

@@ -31,7 +31,7 @@ const REPETITIONS: usize = 5;
 
 /// From 1,000 IDs on, MariaDB makes a table of the list and can ignore the
 /// index.
-const LOCKS_AT_ONCE: usize = 500;
+pub(crate) const LOCKS_AT_ONCE: usize = 500;
 
 /// One kind of objects, and how to read them. `docs/api-resources.md` explains
 /// how to add one.
@@ -108,6 +108,20 @@ pub trait Editable: Object {
         new: Option<&Self>,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         let _ = (connection, actor, old, new);
+        async { Ok(()) }
+    }
+
+    /// Locks the documents that the change or the deletion of an object writes
+    /// too, before anything locks the object. A change has the old object and
+    /// the input. The reason is in [`label::hold_documents`].
+    ///
+    /// [`label::hold_documents`]: crate::label::hold_documents
+    fn hold_documents(
+        connection: &mut Connection,
+        id: i64,
+        change: Option<(&Self, &Self::Input)>,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let _ = (connection, id, change);
         async { Ok(()) }
     }
 
@@ -351,6 +365,9 @@ pub struct Selection<T: Object> {
     pub page_size: u64,
     /// Whether the result has the IDs of all pages.
     pub with_all_ids: bool,
+    /// In a tree, only the found objects without another found one above them.
+    /// The others are below these, so no object is there twice.
+    pub is_top: bool,
     pub sharing: SharingDetails,
     pub details: T::Details,
 }
@@ -486,8 +503,8 @@ impl Archive {
         let id = transaction.insert(&insert).await.map_err(taken::<T>)?;
         let mut change = self.change(&mut transaction, actor);
         new.save_parts(&mut change, id, None).await?;
-        if let (Some(kind), Some(grants)) = (T::KIND.place().grants(), &sharing.grants) {
-            sharing::write(&mut transaction, kind, id, grants).await?;
+        if let Some(grants) = &sharing.grants {
+            sharing::write(&mut transaction, T::KIND, id, grants).await?;
         }
         let written = written(&mut transaction, &plain(actor), id).await?;
         transaction.commit().await?;
@@ -517,11 +534,13 @@ impl Archive {
 
     async fn try_to_delete<T: Editable>(&self, actor: &Actor, id: i64) -> Result<(), Error> {
         let mut transaction = self.database().begin().await?;
+        // A request that is refused must not hold the documents of others. It
+        // would also take longer than one for an object that does not exist, and
+        // so tell that there is a hidden one.
+        to_delete::<T>(&mut transaction, actor, id).await?;
+        T::hold_documents(&mut transaction, id, None).await?;
         lock::<T>(&mut transaction, id).await?;
-        let rows = visible::<T>(actor);
-        let found: Found<T> = one(&mut transaction, &plain(actor), id, rows).await?;
-        require_access::<T>(&mut transaction, actor, Access::Delete, id).await?;
-        T::check(&mut transaction, actor, Some(&found.object), None).await?;
+        let found = to_delete::<T>(&mut transaction, actor, id).await?;
         let mut change = self.change(&mut transaction, actor);
         found.object.before_deletion(&mut change).await?;
         let place = T::KIND.place();
@@ -574,6 +593,8 @@ impl<T: Editable> Opened<'_, T> {
     ) -> Result<Written<T>, Error> {
         let (actor, id) = (self.actor, self.old.object.id());
         let mut transaction = self.archive.database().begin().await?;
+        let writes = Some((&self.old.object, &input));
+        T::hold_documents(&mut transaction, id, writes).await?;
         lock::<T>(&mut transaction, id).await?;
         let old = to_change::<T>(&mut transaction, actor, id).await?;
         let new = checked::<T>(&mut transaction, Some(&old.object), input, sharing).await?;
@@ -598,8 +619,8 @@ impl<T: Editable> Opened<'_, T> {
         transaction.execute(&update).await.map_err(taken::<T>)?;
         let mut change = self.archive.change(&mut transaction, actor);
         new.save_parts(&mut change, id, Some(&old.object)).await?;
-        if let (Some(kind), Some(grants)) = (T::KIND.place().grants(), &sharing.grants) {
-            sharing::write(&mut transaction, kind, id, grants).await?;
+        if let Some(grants) = &sharing.grants {
+            sharing::write(&mut transaction, T::KIND, id, grants).await?;
         }
         let reading = Reading {
             sharing: shown,
@@ -655,6 +676,20 @@ async fn list<T: Object>(
     selection: Selection<T>,
 ) -> Result<List<T>, Error> {
     let mut all = filtered(connection, actor, &selection.filters).await?;
+    if T::IS_TREE && selection.is_top {
+        let mut ids = ids::<T>(connection, all).await?;
+        let found: BTreeSet<_> = ids.iter().copied().collect();
+        // Only visible objects count. Otherwise one below a hidden object would
+        // be nowhere.
+        let tree = Tree::read(connection, visible::<T>(actor), T::KIND).await?;
+        ids.retain(|id| {
+            tree.ancestors(*id)
+                .iter()
+                .all(|above| !found.contains(above))
+        });
+        let on_top = connection.system().id_in_set(T::KIND.column("id"), &ids);
+        all = visible::<T>(actor).and_where(on_top).take();
+    }
     let count = Query::select()
         .expr_as(Expr::col(Alias::new("id")).count(), Alias::new("count"))
         .from_subquery(
@@ -918,6 +953,18 @@ pub(crate) async fn to_change<T: Object>(
     }
 }
 
+/// Like [`to_change`], for a deletion, with the rules of the kind.
+async fn to_delete<T: Editable>(
+    connection: &mut Connection,
+    actor: &Actor,
+    id: i64,
+) -> Result<Found<T>, Error> {
+    let found: Found<T> = one(connection, &plain(actor), id, visible::<T>(actor)).await?;
+    require_access::<T>(connection, actor, Access::Delete, id).await?;
+    T::check(connection, actor, Some(&found.object), None).await?;
+    Ok(found)
+}
+
 /// Makes two changes of one object wait for each other. A change of a tree
 /// waits for every other one, because it depends on the objects above and
 /// below. SQLite has one writer at a time already.
@@ -965,7 +1012,7 @@ pub(crate) async fn lock_rows<R: Record>(
 
 /// All locks follow the order of the IDs, so two changes never wait for each
 /// other at the same time.
-async fn lock_all<T: Object>(connection: &mut Connection) -> Result<(), Error> {
+pub(crate) async fn lock_all<T: Object>(connection: &mut Connection) -> Result<(), Error> {
     let lock = Query::select()
         .column(Alias::new("id"))
         .from(Alias::new(T::KIND.place().table))
@@ -1017,7 +1064,7 @@ async fn checked<T: Editable>(
     sharing: &SharingInput,
 ) -> Result<T, Error> {
     let mut problems = match T::KIND.has_owner() {
-        true => sharing::check(connection, sharing).await?,
+        true => sharing::check(connection, sharing, "set_permissions").await?,
         false => Problems::default(),
     };
     match T::changed(old, input) {

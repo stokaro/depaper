@@ -19,7 +19,6 @@ import { notify } from '../notices/store.ts';
 import { type Gone, type SectionName, sections } from '../pages/documents.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
-import { Dialog } from '../parts/dialog.tsx';
 import { useIsLeaving } from '../parts/here.ts';
 import {
   BackIcon,
@@ -38,9 +37,11 @@ import { Action, MenuOf } from '../parts/menu.tsx';
 import { Failure, Message } from '../parts/message.tsx';
 import { Page } from '../parts/page.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
+import { RemovalQuestion } from '../parts/removal-question.tsx';
 import { Tabs } from '../parts/tabs.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
+import { fileOf } from '../viewer/file.ts';
 import { PrintButton } from '../viewer/print.tsx';
 import type { AccessDialogProps } from './access-dialog.tsx';
 import { useListAddress } from './display.ts';
@@ -395,7 +396,6 @@ function wayOf(state: unknown): Way {
 function DownloadMenu({ document }: { document: Document }) {
   const { text } = useLanguage();
   const address = `/api/documents/${document.id}/download/`;
-  const hasArchive = document.archived_file_name !== null;
   return (
     <MenuOf
       aria-label={text('download')}
@@ -407,7 +407,7 @@ function DownloadMenu({ document }: { document: Document }) {
         </ActionButton>
       }
     >
-      {hasArchive && (
+      {fileOf(document).hasArchive && (
         <Action href={address} download>
           {text('download-archive')}
         </Action>
@@ -471,7 +471,12 @@ function DeleteButton({
       body(await api.DELETE('/api/documents/{id}/', { params: { path: { id: document.id } } })),
     onSuccess: () => {
       queries.invalidateQueries({ queryKey: ['documents'] });
-      notify({ kind: 'good', text: text('document-deleted', { title }) });
+      notify({
+        kind: 'good',
+        text: text('document-deleted', { title }),
+        // Whoever has hidden the trash in the navigation finds it here too.
+        link: { to: '/trash', text: text('open-trash') },
+      });
       onDeleted();
     },
   });
@@ -484,24 +489,18 @@ function DeleteButton({
   return (
     <>
       <IconButton label={text('delete-document')} icon={<TrashIcon />} onPress={() => setAsks(true)} />
-      <Dialog
-        isAlert
+      <RemovalQuestion
         title={text('delete-title')}
+        confirm={text('delete-confirm')}
         isOpen={asks}
+        isBusy={deletion.isPending}
+        error={deletion.error}
+        onConfirm={() => deletion.mutate()}
         onClose={close}
-        actions={
-          <>
-            <ActionButton main isDisabled={deletion.isPending} onPress={() => deletion.mutate()}>
-              {text('delete-confirm')}
-            </ActionButton>
-            <ActionButton onPress={close}>{text('cancel')}</ActionButton>
-          </>
-        }
       >
         <p>{text('delete-reason', { title })}</p>
         {hasEntries && <p>{text('delete-entries')}</p>}
-        {deletion.isError && <Failure error={deletion.error} />}
-      </Dialog>
+      </RemovalQuestion>
     </>
   );
 }

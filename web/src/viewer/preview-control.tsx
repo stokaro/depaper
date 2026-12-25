@@ -4,7 +4,7 @@ import { Boundary } from '../parts/boundary.tsx';
 import { PreviewIcon } from '../parts/icons.tsx';
 import { UserText } from '../parts/user-text.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { displayOf, type FileOf, previewWithWords, UnreadableFile } from './file.ts';
+import { displayOf, type FileOf, fileOf, keyOf, previewWithWords, UnreadableFile } from './file.ts';
 import { FileFailure } from './file-message.tsx';
 import { FileView } from './file-view.tsx';
 import styles from './preview-control.module.css';
@@ -20,11 +20,12 @@ let closeOther = () => {};
  * Opens the file of a document in a new tab. When the pointer or the keyboard rests on it, a small window
  * shows the file beside it. Nothing is loaded before that, so each row of a list can have one.
  */
-export function PreviewControl({ document: file, words = [] }: { document: FileOf; words?: string[] }) {
+export function PreviewControl({ document, words = [] }: { document: FileOf; words?: string[] }) {
   const { text } = useLanguage();
   const link = useRef<HTMLAnchorElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [isOpen, setOpen] = useState(false);
+  const file = fileOf(document);
   const title = file.title || text('untitled', { id: file.id });
 
   const change = (open: boolean, pause: number) => {
@@ -58,7 +59,7 @@ export function PreviewControl({ document: file, words = [] }: { document: FileO
       <a
         ref={link}
         className={styles.control}
-        href={previewWithWords(file.id, words)}
+        href={previewWithWords(file, words)}
         target="_blank"
         rel="noopener noreferrer"
         aria-label={text('preview-open', { title })}
@@ -101,7 +102,10 @@ export function PreviewControl({ document: file, words = [] }: { document: FileO
             <p className={styles.title}>
               <UserText>{title}</UserText>
             </p>
-            <Boundary fallback={<FileFailure id={file.id} error={new UnreadableFile()} onRetry={() => {}} />}>
+            <Boundary
+              key={keyOf(file)}
+              fallback={<FileFailure file={file} error={new UnreadableFile()} onRetry={() => {}} />}
+            >
               <FileView file={file} words={words} isSmall />
             </Boundary>
           </section>

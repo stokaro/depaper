@@ -8,8 +8,6 @@ targets = [
     "aarch64-unknown-linux-musl",
     "aarch64-apple-darwin",
 ]
-# The libraries for office files are behind a feature that is off.
-all-features = true
 
 # Depaper is under the MIT License. A new license in this list needs a look at
 # its text: it must allow distribution inside an MIT program. Copyleft licenses

@@ -413,7 +413,7 @@ async fn run(
                     let _ = stop.await;
                 })
             };
-            depaper_http::serve(listener, imports, settings, work, stop).await?;
+            depaper_http::serve(listener, imports, settings, work, stop).await;
             forgetting.abort();
             // The index can lose its last changes. The next start finds them.
             indexing.abort();
@@ -481,7 +481,19 @@ fn places(settings: &Settings) -> Places {
         database: settings.database.clone(),
         data_directory: settings.directories.data.clone(),
         media_directory: settings.directories.media.clone(),
+        news: news(settings),
     }
+}
+
+/// What an installation does after the takeover that it did not do before.
+fn news(settings: &Settings) -> Vec<String> {
+    const OFFICE: &str = "PAPERLESS_TIKA_ENABLED";
+    // Without this setting, paperless-ngx refuses office files.
+    let had_office_files = settings.variables.iter().any(|name| name == OFFICE);
+    let news = "files of Word, Excel, PowerPoint and LibreOffice Writer are imported now";
+    let news = format!("{news}. {OFFICE}=false turns this off");
+    let is_new = settings.import.takes_office_files && !had_office_files;
+    is_new.then_some(news).into_iter().collect()
 }
 
 /// The trash. Before it deletes a file, it asks the database of an old

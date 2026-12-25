@@ -635,6 +635,132 @@
         ],
         "type": "object"
       },
+      "BulkEditObjectsRequest": {
+        "properties": {
+          "all": {
+            "description": "With `true`, all objects that pass the `filters` are selected, except the ones that you may not change or delete. Otherwise `objects` has the IDs.",
+            "type": "boolean"
+          },
+          "expected_ids": {
+            "description": "Only for `delete`: everything that may go, with the tags below the selected ones. If another object would go too, the answer is 409, and nothing changes. Only Depaper has it.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "description": "The parameters of the list of these objects. `all` needs them. An empty object finds everything.",
+            "type": "object"
+          },
+          "merge": {
+            "description": "With `true`, the new `permissions` come to the old ones, and `owner` is only for objects without an owner. With `false`, the new ones take the place of the old ones.",
+            "type": "boolean"
+          },
+          "object_type": {
+            "enum": [
+              "tags",
+              "correspondents",
+              "document_types",
+              "storage_paths"
+            ],
+            "type": "string"
+          },
+          "objects": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "operation": {
+            "enum": [
+              "set_permissions",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "object_type",
+          "operation"
+        ],
+        "type": "object"
+      },
+      "BulkEditResult": {
+        "properties": {
+          "changed_ids": {
+            "description": "Only with the parameter `changed_ids`: the objects that the request has\nchanged or deleted, also tags below the selected ones",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "hidden_ids": {
+            "description": "Only with the parameter `changed_ids`: the changed objects that you\ncannot see anymore",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "result": {
+            "description": "`OK`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      },
       "Correspondent": {
         "properties": {
           "document_count": {
@@ -1704,6 +1830,10 @@
             "description": "SHA-256 of the original",
             "type": "string"
           },
+          "has_archive_version": {
+            "description": "Whether clients get the archive file of this version. Only Depaper has\nit.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -1711,6 +1841,10 @@
           "is_root": {
             "description": "Whether it is the first file. It has the ID of the document.",
             "type": "boolean"
+          },
+          "mime_type": {
+            "description": "The type of the original. The one of the document belongs to the first\nfile. Only Depaper has it.",
+            "type": "string"
           },
           "version_index": {
             "description": "Null for the first file",
@@ -1729,7 +1863,9 @@
           "version_index",
           "version_label",
           "added",
-          "checksum"
+          "checksum",
+          "mime_type",
+          "has_archive_version"
         ],
         "type": "object"
       },
@@ -1914,7 +2050,7 @@
             "type": "string"
           },
           "original_metadata": {
-            "description": "The properties inside a PDF. Null if the file is not at its place.",
+            "description": "The properties inside a PDF or an office file. Null without the file.",
             "items": {
               "$ref": "#/components/schemas/FileProperty"
             },
@@ -3664,7 +3800,7 @@
           },
           "result_data": {
             "additionalProperties": true,
-            "description": "What came out. Null for a task without a result",
+            "description": "What came out. Null for a task without a result. `missing` is there if\nthe new document does not have everything of its file. It is a list of\nsentences in the language of the request",
             "nullable": true,
             "type": "object"
           },
@@ -3771,7 +3907,7 @@
           },
           "result_data": {
             "additionalProperties": true,
-            "description": "What came out. Null for a task without a result",
+            "description": "What came out. Null for a task without a result. `missing` is there if\nthe new document does not have everything of its file. It is a list of\nsentences in the language of the request",
             "nullable": true,
             "type": "object"
           },
@@ -4265,6 +4401,86 @@
   },
   "openapi": "3.0.3",
   "paths": {
+    "/api/bulk_edit_objects/": {
+      "post": {
+        "operationId": "bulk_edit_objects_create",
+        "parameters": [
+          {
+            "description": "Shows `changed_ids` and `hidden_ids` in the answer",
+            "in": "query",
+            "name": "changed_ids",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkEditObjectsRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkEditObjectsRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkEditObjectsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditResult"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "bulk_edit_objects"
+        ]
+      }
+    },
     "/api/config/": {
       "get": {
         "operationId": "config_list",
@@ -9438,6 +9654,14 @@
             "name": "ordering",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "Only the found objects without another found one above them. The others are in `children`, so each object is in the list once",
+            "in": "query",
+            "name": "is_top",
+            "schema": {
+              "type": "boolean"
             }
           },
           {

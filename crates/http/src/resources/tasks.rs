@@ -45,7 +45,9 @@ pub(crate) struct TaskJson {
     /// What the task got. It is empty if the task is about a document that you
     /// cannot see.
     input_data: Map<String, Value>,
-    /// What came out. Null for a task without a result
+    /// What came out. Null for a task without a result. `missing` is there if
+    /// the new document does not have everything of its file. It is a list of
+    /// sentences in the language of the request
     result_data: Option<Map<String, Value>>,
     /// The new document, or the one that has the file already
     related_document_ids: Vec<i64>,
@@ -238,6 +240,7 @@ async fn active(call: Call) -> Result<Json<Active>, Failure> {
         page: Page::Number(1),
         page_size: MOST_ACTIVE,
         with_all_ids: false,
+        is_top: false,
         sharing: SharingDetails::default(),
         details: TaskDetails::default(),
     };
@@ -416,6 +419,13 @@ impl Resource for TaskRecord {
     fn json(self, call: &Call) -> Result<TaskJson, Failure> {
         let time = |time: Option<i64>| time.map(|time| call.local_time(time));
         let related = [self.document_id, self.duplicate_of_id];
+        let missing = self.missing();
+        let mut result = self.result;
+        if let Some(list) = result.as_mut().and_then(|result| result.get_mut("missing")) {
+            let language = call.language();
+            let texts = missing.iter().map(|text| language.plain_text(text));
+            *list = texts.collect();
+        }
         Ok(TaskJson {
             id: self.id,
             task_id: self.task_id,
@@ -431,7 +441,7 @@ impl Resource for TaskRecord {
             duration_seconds: self.duration_seconds,
             wait_time_seconds: self.wait_seconds,
             input_data: self.input,
-            result_data: self.result,
+            result_data: result,
             related_document_ids: related.into_iter().flatten().collect(),
             acknowledged: self.is_acknowledged,
             owner: self.owner_id,

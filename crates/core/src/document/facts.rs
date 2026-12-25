@@ -105,13 +105,14 @@ impl Imports {
         archive.file_facts(actor, id, version, usual).await
     }
 
-    /// The properties inside stored PDFs of one document. A stranger has written
-    /// them, so a child process with limits reads them, and all of them share one
-    /// time limit. A user with more requests waits for their first one.
+    /// The properties inside stored files of one document, each with its folder,
+    /// its path and its media type. A stranger has written them, so a child
+    /// process with limits reads them, and all of them share one time limit. A
+    /// user with more requests waits for their first one.
     pub async fn properties(
         &self,
         actor: &Actor,
-        files: &[(Folder, &str)],
+        files: &[(Folder, &str, &str)],
     ) -> Result<Vec<Result<Vec<Property>, ProcessingError>>, ProcessingError> {
         if files.is_empty() {
             return Ok(Vec::new());
@@ -119,7 +120,10 @@ impl Imports {
         let _place = self.place_for_properties(actor).await;
         let files = files.iter();
         let files: Vec<_> = files
-            .map(|(folder, path)| self.media().folder(*folder).join(path))
+            .map(|(folder, path, media_type)| {
+                let file = self.media().folder(*folder).join(path);
+                (file, (*media_type).to_owned())
+            })
             .collect();
         let imports = self.clone();
         let end = EndOfRequest(Stop::new());

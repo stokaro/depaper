@@ -6,40 +6,40 @@ import { LockIcon } from '../parts/icons.tsx';
 import { Failure, Message } from '../parts/message.tsx';
 import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { downloadAddress, thumbnailAddress } from './file.ts';
+import { downloadAddress, type StoredFile, thumbnailAddress } from './file.ts';
 import styles from './viewer.module.css';
 
-function DownloadLink({ id }: { id: number }) {
+function DownloadLink({ file }: { file: StoredFile }) {
   const { text } = useLanguage();
   return (
-    <a href={downloadAddress(id)} download>
+    <a href={downloadAddress(file)} download>
       {text('preview-download')}
     </a>
   );
 }
 
 /** Stands in the place of a file that no browser may or can show. */
-export function NoPreview({ id }: { id: number }) {
+export function NoPreview({ file }: { file: StoredFile }) {
   const { text } = useLanguage();
   return (
-    <Message kind="info" actions={<DownloadLink id={id} />}>
+    <Message kind="info" actions={<DownloadLink file={file} />}>
       <p>{text('preview-none')}</p>
     </Message>
   );
 }
 
 /** Says that only the first part of a long text is visible. */
-export function CutText({ id }: { id: number }) {
+export function CutText({ file }: { file: StoredFile }) {
   const { text } = useLanguage();
   return (
-    <Message kind="info" actions={<DownloadLink id={id} />}>
+    <Message kind="info" actions={<DownloadLink file={file} />}>
       <p>{text('preview-cut')}</p>
     </Message>
   );
 }
 
 interface FileFailureProps {
-  id: number;
+  file: StoredFile;
   /** A RequestError if the file did not arrive. Otherwise the file is the problem. */
   error: Error;
   /** Some pages are visible. */
@@ -55,7 +55,7 @@ const pause = 10_000;
 let nextAttempt = 0;
 
 /** Says why a file is not visible. If the server was away, the file comes back by itself. */
-export function FileFailure({ id, error, isPartly, onRetry }: FileFailureProps) {
+export function FileFailure({ file, error, isPartly, onRetry }: FileFailureProps) {
   const { text } = useLanguage();
   const kind = error instanceof RequestError ? error.kind : undefined;
   const isWaiting = kind === 'away' || kind === 'signed-out';
@@ -86,14 +86,14 @@ export function FileFailure({ id, error, isPartly, onRetry }: FileFailureProps) 
   }
   if (kind) return <Failure error={error} onRetry={onRetry} />;
   return (
-    <Message kind="alarm" actions={<DownloadLink id={id} />}>
+    <Message kind="alarm" actions={<DownloadLink file={file} />}>
       <p>{text(isPartly ? 'preview-partly' : 'preview-failed')}</p>
     </Message>
   );
 }
 
 /** While a file is on its way, its thumbnail stands in its place. */
-export function Waiting({ id }: { id: number }) {
+export function Waiting({ file }: { file: StoredFile }) {
   const { text } = useLanguage();
   const hasThumbnail = usePreference('document_editing.overlay_thumbnail');
   const zoom = usePreference('document_details.pdf_viewer_zoom_setting');
@@ -103,7 +103,7 @@ export function Waiting({ id }: { id: number }) {
       {hasThumbnail && !isMissing && (
         <img
           className={`${styles.thumbnail} ${zoom === 'page-fit' ? styles.whole : ''}`}
-          src={thumbnailAddress(id)}
+          src={thumbnailAddress(file)}
           alt=""
           onError={() => setMissing(true)}
         />

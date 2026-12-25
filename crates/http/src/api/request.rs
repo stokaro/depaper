@@ -17,7 +17,8 @@ use super::values::{SmallFile, Values};
 use super::{Failure, Version};
 use crate::State;
 use crate::address::Visit;
-use crate::texts::Text;
+use crate::connections::Connection;
+use crate::texts::{self, Language, Text};
 
 /// A request to a path of the API.
 pub struct ApiRequest {
@@ -52,6 +53,11 @@ impl Call {
 
     pub(crate) fn headers(&self) -> &HeaderMap {
         &self.request.parts.headers
+    }
+
+    /// The language for texts inside of an answer that has other data.
+    pub(crate) fn language(&self) -> &'static Language {
+        texts::language(&self.request.state.cookies, self.headers())
     }
 
     /// A point in time, given in microseconds since 1970, with the offset of
@@ -100,6 +106,11 @@ impl ApiRequest {
     pub fn number(&self, name: &str) -> Result<i64, Failure> {
         let number = self.path.get(name).map(String::as_str);
         number.and_then(digits).ok_or_else(Failure::not_found)
+    }
+
+    /// The connection of the client. Only a test has a request without one.
+    pub(super) fn connection(&self) -> Option<Arc<Connection>> {
+        self.parts.extensions.get().cloned()
     }
 
     /// Answers with a file, or with the part that the client asks for.

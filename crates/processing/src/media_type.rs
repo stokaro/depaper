@@ -7,6 +7,9 @@ pub enum Processor {
     Depaper(Source),
     /// The converter of the crate `depaper-office`.
     Office,
+    /// An office file of a type that is not good enough yet.
+    /// `docs/decisions/office-files.md` has the measurements.
+    OfficeLater,
     Mail,
 }
 
@@ -27,12 +30,37 @@ pub struct Identified {
 }
 
 pub(crate) const PDF: &str = "application/pdf";
+pub(crate) const PLAIN_TEXT: &str = "text/plain";
 const UNKNOWN: &str = "application/octet-stream";
+
+/// The answers of `file` for good office files that it does not know better. It
+/// looks only at the first parts of a file, and some programs write them in
+/// another order.
+const UNCLEAR: [&str; 4] = [
+    "application/encrypted",
+    "application/x-ole-storage",
+    "application/zip",
+    UNKNOWN,
+];
+
+/// Formats that are texts themselves and that nobody begins by chance.
+const TEXT_FORMATS: [&str; 10] = [
+    "application/hta",
+    "application/json",
+    "application/pgp-encrypted",
+    "application/pgp-keys",
+    "application/pgp-signature",
+    "application/postscript",
+    "application/x-mswinurl",
+    "application/x-ndjson",
+    "application/x-subrip",
+    "application/xml-sitemap",
+];
 
 /// The types that can be imported, each with the extensions that the
 /// consumption folder accepts.
 const TYPES: &[(&str, &[&str], Processor)] = {
-    use Processor::{Depaper, Mail, Office};
+    use Processor::{Depaper, Mail, Office, OfficeLater};
     &[
         (PDF, &["pdf"], Depaper(Source::Pdf)),
         ("image/jpeg", &["jpg", "jpeg"], Depaper(Source::Picture)),
@@ -43,7 +71,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
         ("image/webp", &["webp"], Depaper(Source::Picture)),
         #[cfg(feature = "heic")]
         ("image/heic", &["heic"], Depaper(Source::Picture)),
-        ("text/plain", &["txt"], Depaper(Source::Text)),
+        (PLAIN_TEXT, &["txt"], Depaper(Source::Text)),
         ("text/csv", &["csv"], Depaper(Source::Text)),
         ("application/csv", &["csv"], Depaper(Source::Text)),
         ("message/rfc822", &["eml"], Mail),
@@ -53,7 +81,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
             &["docx"],
             Office,
         ),
-        ("application/vnd.ms-excel", &["xls"], Office),
+        ("application/vnd.ms-excel", &["xls"], OfficeLater),
         (
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             &["xlsx"],
@@ -73,30 +101,71 @@ const TYPES: &[(&str, &[&str], Processor)] = {
         (
             "application/vnd.oasis.opendocument.presentation",
             &["odp"],
-            Office,
+            OfficeLater,
         ),
         (
             "application/vnd.oasis.opendocument.spreadsheet",
             &["ods"],
-            Office,
+            OfficeLater,
         ),
         ("application/vnd.oasis.opendocument.text", &["odt"], Office),
         (
             "application/vnd.oasis.opendocument.graphics",
             &["odg"],
-            Office,
+            OfficeLater,
         ),
-        ("text/rtf", &["rtf"], Office),
+        ("text/rtf", &["rtf"], OfficeLater),
     ]
 };
 
 /// Who processes a file of this type. `office` says whether the installation
-/// takes office files.
-/// Mail is always accepted.
+/// takes office files. Mail always has a processor.
 pub fn processor(media_type: &str, office: bool) -> Option<Processor> {
     let known = TYPES.iter().find(|(name, ..)| *name == media_type);
     let processor = known.map(|(.., processor)| *processor);
-    processor.filter(|processor| office || *processor != Processor::Office)
+    let is_office = |processor: &_| matches!(processor, Processor::Office | Processor::OfficeLater);
+    processor.filter(|processor| office || !is_office(processor))
+}
+
+/// Whether Depaper reads what a stored file of this type says about itself.
+pub fn has_properties(media_type: &str) -> bool {
+    let processor = processor(media_type, true);
+    matches!(
+        processor,
+        Some(Processor::Office | Processor::OfficeLater | Processor::Depaper(Source::Pdf))
+    )
+}
+
+/// Whether the parts of the file have to say what it is.
+pub(crate) fn is_unclear(media_type: &str) -> bool {
+    UNCLEAR.contains(&media_type)
+}
+
+/// Whether a text can have this type only because of its first words. `file`
+/// takes a letter to the company OTTO for a font, and one that begins with "C "
+/// for a program in Fortran. A type that Depaper processes is right, and so is
+/// one of a format that is a text itself. The names of all others that begin
+/// with `text/x-` are kinds of source code, scripts and settings.
+pub(crate) fn can_be_a_guess(media_type: &str) -> bool {
+    let is_format = match media_type.strip_prefix("text/") {
+        // It needs only a point at the start of a line.
+        Some("troff") => false,
+        Some(name) => !name.starts_with("x-"),
+        None => media_type.ends_with("+xml") || TEXT_FORMATS.contains(&media_type),
+    };
+    !is_format && processor(media_type, true).is_none()
+}
+
+/// Whether the name of a file fits to a text: its ending says so, or it has
+/// none. In "Letter to Dr. Smith" and "Notes 24.12" nothing is an ending.
+pub(crate) fn is_name_of_text(name: &str) -> bool {
+    let Some((_, ending)) = name.rsplit_once('.') else {
+        return true;
+    };
+    let is_ending = ending.bytes().all(|sign| sign.is_ascii_alphanumeric())
+        && ending.bytes().any(|sign| sign.is_ascii_alphabetic());
+    let of_text = ["asc", "log", "text", "txt"];
+    !is_ending || of_text.iter().any(|own| ending.eq_ignore_ascii_case(own))
 }
 
 /// Whether the upload endpoint takes a file with this type and this name. A
@@ -145,6 +214,53 @@ mod tests {
         }
         assert!(!is_accepted("application/zip", "a.pdf", false));
         assert!(is_accepted("application/pdf", "letter.txt", false));
+    }
+
+    #[test]
+    fn only_a_guess_of_the_first_words_can_be_wrong() {
+        for guess in [
+            "text/x-fortran",
+            "text/x-shellscript",
+            "text/troff",
+            "application/vnd.ms-opentype",
+            "application/javascript",
+            "application/mbox",
+        ] {
+            assert!(can_be_a_guess(guess), "{guess}");
+        }
+        for right in [
+            PLAIN_TEXT,
+            PDF,
+            "text/csv",
+            "text/html",
+            "text/rtf",
+            "text/xml",
+            "image/svg+xml",
+            "message/rfc822",
+            "application/json",
+            "application/postscript",
+        ] {
+            assert!(!can_be_a_guess(right), "{right}");
+        }
+    }
+
+    #[test]
+    fn an_ending_of_something_else_is_no_name_of_a_text() {
+        for name in [
+            "letter.txt",
+            "LETTER.TXT",
+            "letter",
+            "",
+            "Letter to Dr. Smith",
+            "Notes 24.12",
+            "end.",
+            "server.log",
+        ] {
+            assert!(is_name_of_text(name), "{name}");
+        }
+        for name in ["notes.py", "letter.txt.sh", "run.C", "font.otf", "a.7z"] {
+            assert!(!is_name_of_text(name), "{name}");
+        }
     }
 
     #[test]

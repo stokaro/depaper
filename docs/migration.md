@@ -1,6 +1,6 @@
 # From paperless-ngx to Depaper
 
-**This guide is not complete.** It has the versions, the messages about them, and the settings of the broker. [#74](https://github.com/stokaro/depaper/issues/74) adds the rest. Depaper is in early development, and there is no release yet, so try it with a copy of your data only.
+**This guide is not complete.** It has the versions, the messages about them, and the settings of the broker, Tika and Gotenberg. [#74](https://github.com/stokaro/depaper/issues/74) adds the rest. Depaper is in early development, and there is no release yet, so try it with a copy of your data only.
 
 [The record about the takeover](decisions/takeover.md) explains what Depaper does with an old database and how the way back works.
 
@@ -77,3 +77,15 @@ Depaper needs no Redis or Valkey. The service and its settings can stay in the c
 - the settings `PAPERLESS_REDIS`, `PAPERLESS_REDIS_PREFIX`, `PAPERLESS_CHANNELS_BACKEND` and `PAPERLESS_CACHE_BACKEND`
 
 Keep them as long as you may go back to paperless-ngx, because it does not start without a broker.
+
+## Tika and Gotenberg
+
+Depaper reads [office files](imports.md#office-files) itself. The two services and their settings can stay in the compose file, and Depaper sends nothing to them. If no other program uses them, you can remove:
+
+- the services, often with the names `tika` and `gotenberg`
+- their lines in `depends_on` of the web server
+- the settings `PAPERLESS_TIKA_ENDPOINT` and `PAPERLESS_TIKA_GOTENBERG_ENDPOINT`
+
+`PAPERLESS_TIKA_ENABLED` still has a meaning: `false` refuses office files. If the setting is not there, paperless-ngx refuses them and Depaper imports them. The log of the takeover says so.
+
+Some types that paperless-ngx imports with the two services are not possible yet, for example `xls`. The table in [imports.md](imports.md#office-files) has all of them. The documents that you have keep their text and their archive files.

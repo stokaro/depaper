@@ -35,6 +35,8 @@ export interface Page {
   name: PageName;
   /** One of these rights is enough. Without a list, the page is for everybody. */
   rights?: Right[];
+  /** This one is necessary too. */
+  alsoNeeds?: Right;
   /** The issue that builds the page. A page without it is ready. */
   planned?: number;
 }
@@ -45,7 +47,7 @@ export interface MainPage extends Page {
   /** Pages below this one. Its own address leads to the first of them that the user may see. */
   parts?: Page[];
   /** The name in the preference `sidebar.hidden_items`, for an entry that a user can hide. */
-  hides?: 'dashboard' | 'saved_views' | 'share_links' | 'workflows' | 'ocr_templates' | 'mail';
+  hides?: 'dashboard' | 'saved_views' | 'share_links' | 'workflows' | 'ocr_templates' | 'mail' | 'trash';
 }
 
 /**
@@ -68,10 +70,10 @@ export const pages: MainPage[] = [
     group: 'manage',
     rights: ['view_tag', 'view_correspondent', 'view_documenttype', 'view_storagepath', 'view_customfield'],
     parts: [
-      { path: 'tags', name: 'title-tags', rights: ['view_tag'], planned: 164 },
-      { path: 'correspondents', name: 'title-correspondents', rights: ['view_correspondent'], planned: 164 },
-      { path: 'documenttypes', name: 'title-document-types', rights: ['view_documenttype'], planned: 164 },
-      { path: 'storagepaths', name: 'title-storage-paths', rights: ['view_storagepath'], planned: 164 },
+      { path: 'tags', name: 'title-tags', rights: ['view_tag'] },
+      { path: 'correspondents', name: 'title-correspondents', rights: ['view_correspondent'] },
+      { path: 'documenttypes', name: 'title-document-types', rights: ['view_documenttype'] },
+      { path: 'storagepaths', name: 'title-storage-paths', rights: ['view_storagepath'], planned: 98 },
       { path: 'customfields', name: 'title-custom-fields', rights: ['view_customfield'], planned: 166 },
     ],
   },
@@ -126,7 +128,8 @@ export const pages: MainPage[] = [
     icon: TrashIcon,
     group: 'manage',
     rights: ['delete_document'],
-    planned: 175,
+    alsoNeeds: 'view_document',
+    hides: 'trash',
   },
   {
     path: 'settings',
@@ -172,7 +175,9 @@ export const pages: MainPage[] = [
 export const documentationIcon = BookIcon;
 
 export function isOpen(page: Page, myself: Myself): boolean {
-  return page.rights?.some((right) => may(myself, right)) ?? true;
+  const { rights, alsoNeeds } = page;
+  if (alsoNeeds && !may(myself, alsoNeeds)) return false;
+  return rights?.some((right) => may(myself, right)) ?? true;
 }
 
 /** Addresses of older versions, below the first slash. */

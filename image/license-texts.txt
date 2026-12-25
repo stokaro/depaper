@@ -18,6 +18,8 @@ leptonica | tesseract/leptonica.txt
 qpdf | qpdf/LICENSE.txt, qpdf/NOTICE.md
 file | file/COPYING
 language-data | system/language-data.txt
+font-caladea | fonts/font-caladea.txt
+font-carlito | fonts/font-carlito.txt
 font-liberation | fonts/font-liberation.txt
 font-droid | fonts/font-droid.txt
 

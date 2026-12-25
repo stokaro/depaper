@@ -16,8 +16,8 @@ use common::documents::insert;
 use common::{NewDocument, NewFile, Test, TestDatabase, named, random_password};
 use depaper_core::{
     BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document, DocumentInput,
-    DocumentType, Editable, Group, GroupInput, NewPassword, SharingInput, Tag, TagInput, User,
-    UserInput,
+    DocumentType, Editable, Group, GroupInput, LabelSelection, NewPassword, SharingInput, Tag,
+    TagInput, User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
@@ -161,6 +161,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::save_preferences",
     "Archive::search",
     "Archive::second_step",
+    "Archive::share_labels",
     "Archive::sign_up",
     "Archive::start_second_step",
     "Archive::start_session",
@@ -209,9 +210,10 @@ const OTHER_FUNCTIONS: &[&str] = &[
 
 /// These work with every type that has `Editable`.
 const FOR_EACH_TYPE: [&str; 3] = ["Archive::create", "Opened::save", "Archive::delete"];
-const FOR_DOCUMENTS: [&str; 8] = [
+const FOR_DOCUMENTS: [&str; 9] = [
     "Opened::change",
     "Archive::change_documents",
+    "Archive::delete_labels",
     "Archive::label_version",
     "Archive::move_version_to_trash",
     "Archive::move_to_trash",
@@ -610,6 +612,18 @@ async fn every_change_of_a_document_has_a_stamp() {
         (
             "Archive::change_documents",
             Box::pin(change_many(test, both, links, done)),
+            both,
+        ),
+        (
+            "Archive::delete_labels",
+            Box::pin(async move {
+                let selection = LabelSelection::<Tag>::Ids(vec![done]);
+                let deleted = test
+                    .archive
+                    .delete_labels(&test.system, &selection, None)
+                    .await;
+                deleted.unwrap();
+            }),
             both,
         ),
         // A new name of a choice.

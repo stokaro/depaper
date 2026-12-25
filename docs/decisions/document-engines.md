@@ -28,10 +28,10 @@ The rules for child processes are in the [server architecture](server-architectu
 
 | Call | In | Out | For |
 | --- | --- | --- | --- |
-| `identify` | file, name of the upload, whether the installation takes office files | the type of the content, and who processes it: the part for documents, for office files, or for mail | #42, #35 |
+| `identify` | file, name of the upload, whether the installation takes office files | the type of the content, and who processes it: the part for documents, for office files, for office files that Depaper cannot import yet, or for mail | #42, #35, #116 |
 | `facts` | PDF | own text of each page, the mark "tagged", signed or not, protected or not | #43, #115 |
 | `process` | file, kind, settings | the text, the number of pages, the archive file if the rules ask for one, and the report | #43, #44, #45, #114 |
-| `office` | file, type | the text, the metadata, a PDF that goes through `process` next, and what is missing in them, see [office-files.md](office-files.md) | #116 |
+| `office` | file, type | the text, the properties, a PDF that goes through `process` next, and what is missing in them, see [office-files.md](office-files.md) | #116 |
 | `picture` | file, kind, page, largest width and height | the picture, upright and on white, as WebP | #46 |
 | `languages`, `missing_languages` | | the languages with data, and those without | #43, #70 |
 

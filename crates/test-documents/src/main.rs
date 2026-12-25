@@ -3,6 +3,8 @@
 use std::error::Error;
 use std::path::PathBuf;
 
+use depaper_test_documents::office;
+
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
     let [folder] = arguments.as_slice() else {
@@ -18,6 +20,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let facts = serde_json::to_string(&documents)?;
     std::fs::write(folder.join("facts.json"), facts + "\n")?;
+    for (name, document) in [
+        ("letter.docx", office::docx()),
+        ("table.xlsx", office::xlsx()),
+        ("talk.pptx", office::pptx()),
+    ] {
+        std::fs::write(folder.join(name), office::pack(&document.parts))?;
+    }
     println!("{} documents in {}", documents.len(), folder.display());
     Ok(())
 }

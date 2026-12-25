@@ -162,9 +162,8 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
                     stopped(format!("it wrote more than {most} bytes into a file"))
                 }
                 Some(Signal::KILL) => {
-                    let reason = "the memory was probably full (signal 9). Give Depaper more \
-                         memory, or set PAPERLESS_THREADS_PER_WORKER to a smaller number";
-                    stopped(reason.into())
+                    let program = name.into();
+                    InstallationError::Killed { program }.into()
                 }
                 _ if is_out_of_memory(&messages) => InstallationError::OutOfMemory {
                     program: name.into(),

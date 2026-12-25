@@ -7,6 +7,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code};
 use axum::extract::{FromRequestParts, Request};
 use axum::http::header::ORIGIN;
@@ -15,15 +16,22 @@ use axum::response::{IntoResponse, Response};
 use depaper_config::TimeZone;
 use depaper_core::{Audience, BulkEnd, ImportStep, Listener, ListenerEnd, LiveMessage};
 use serde_json::{Value, json};
-use tokio::time::{MissedTickBehavior, interval, timeout};
+use tokio::time::{Instant, MissedTickBehavior, interval, timeout, timeout_at};
 
 use crate::State;
 use crate::api::{Failure, local_time};
+use crate::connections::{Connection, Crowd, MOST_LIVE_OF_USER};
+use crate::texts::Text;
 
 pub(crate) const PATH: &str = "/ws/status/";
 
 /// Many proxies close a connection that is silent for a minute.
 const SIGN_OF_LIFE: Duration = Duration::from_secs(30);
+
+/// Browsers and libraries answer each sign of life by themselves. A client that
+/// does not answer three of them is gone, for example because a phone has
+/// changed its network.
+const SILENCE: Duration = Duration::from_secs(90);
 
 /// How long the client may take for one message. The connection of a computer
 /// that sleeps can look open for a long time.
@@ -53,13 +61,23 @@ pub(crate) async fn answer(state: Arc<State>, request: Request) -> Response {
         state.addresses.log_refused_origin(origin, &visit);
         return StatusCode::FORBIDDEN.into_response();
     }
-    // A limit for all connections, and for those of one user, belongs here,
-    // before the connection opens (#254).
     let listener = match listen(&state, &request.headers).await {
         Ok(Some(listener)) => listener,
         Ok(None) => return StatusCode::FORBIDDEN.into_response(),
         Err(failure) => return failure.into_response(),
     };
+    // A test can call the router without a connection.
+    if let Some(connection) = request.extensions.get::<Arc<Connection>>()
+        && let Err(crowd) = connection.go_live(listener.user(), visit.client.to_count)
+    {
+        let detail = match crowd {
+            Crowd::OfUser => Text::TooManyPages {
+                most: MOST_LIVE_OF_USER,
+            },
+            Crowd::OfServer => Text::TooManyConnections,
+        };
+        return Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, detail).into_response();
+    }
     // The server waits for this place when it stops, so that the client hears
     // the reason.
     let place = state.requests.place().await;
@@ -81,10 +99,22 @@ async fn listen(state: &State, headers: &HeaderMap) -> Result<Option<Listener>, 
     }
 }
 
+/// Where the messages come from.
+trait Messages {
+    fn next(&mut self) -> impl Future<Output = Result<LiveMessage, ListenerEnd>> + Send;
+}
+
+impl Messages for Listener {
+    async fn next(&mut self) -> Result<LiveMessage, ListenerEnd> {
+        Self::next(self).await
+    }
+}
+
 /// Sends the messages until one side ends the connection.
-async fn serve(mut socket: WebSocket, mut listener: Listener, zone: &TimeZone) {
+async fn serve(mut socket: WebSocket, mut listener: impl Messages, zone: &TimeZone) {
     let mut sign_of_life = interval(SIGN_OF_LIFE);
     sign_of_life.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut heard = Instant::now();
     let end = loop {
         let message = tokio::select! {
             biased;
@@ -93,15 +123,21 @@ async fn serve(mut socket: WebSocket, mut listener: Listener, zone: &TimeZone) {
                 Err(end) => break end,
             },
             // The first one comes at once.
-            _ = sign_of_life.tick() => json!({ "type": "heartbeat" }),
-            // A client that is silent for a long time stays, see #254.
-            received = socket.recv() => match received {
-                Some(Ok(_)) => continue,
-                Some(Err(_)) | None => return,
+            _ = sign_of_life.tick() => {
+                if !send(&mut socket, Message::Ping(Bytes::new())).await {
+                    return;
+                }
+                json!({ "type": "heartbeat" })
+            }
+            received = timeout_at(heard + SILENCE, socket.recv()) => match received {
+                Ok(Some(Ok(_))) => {
+                    heard = Instant::now();
+                    continue;
+                }
+                _ => return,
             },
         };
-        let sent = socket.send(Message::Text(message.to_string().into()));
-        if !matches!(timeout(LONGEST_SEND, sent).await, Ok(Ok(()))) {
+        if !send(&mut socket, Message::Text(message.to_string().into())).await {
             return;
         }
     };
@@ -119,6 +155,14 @@ async fn serve(mut socket: WebSocket, mut listener: Listener, zone: &TimeZone) {
     };
     // Whether the client has heard it does not matter.
     let _ = timeout(LONGEST_GOODBYE, goodbye).await;
+}
+
+/// Whether the client took the message in time.
+async fn send(socket: &mut WebSocket, message: Message) -> bool {
+    matches!(
+        timeout(LONGEST_SEND, socket.send(message)).await,
+        Ok(Ok(()))
+    )
 }
 
 fn to_json(message: LiveMessage, zone: &TimeZone) -> Value {
@@ -176,5 +220,68 @@ fn status(step: ImportStep) -> &'static str {
         (_, None) => "WORKING",
         (_, Some(true)) => "SUCCESS",
         (_, Some(false)) => "FAILED",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::Router;
+    use axum::routing::get;
+    use futures_util::StreamExt;
+    use hyper::server::conn::http1;
+    use hyper::service::service_fn;
+    use hyper_util::rt::TokioIo;
+    use tokio::io::{DuplexStream, duplex};
+    use tokio::sync::mpsc;
+    use tokio_tungstenite::{WebSocketStream, client_async};
+    use tower::ServiceExt;
+
+    use super::*;
+
+    struct NoMessages;
+
+    impl Messages for NoMessages {
+        async fn next(&mut self) -> Result<LiveMessage, ListenerEnd> {
+            std::future::pending().await
+        }
+    }
+
+    /// A connection in the memory, so that the clock of a test goes on only when
+    /// both sides wait. The second result gets the seconds until its end.
+    async fn connect() -> (WebSocketStream<DuplexStream>, mpsc::UnboundedReceiver<u64>) {
+        let (ended, end) = mpsc::unbounded_channel();
+        let answer = async move |upgrade: WebSocketUpgrade| {
+            upgrade.on_upgrade(async move |socket| {
+                let start = Instant::now();
+                serve(socket, NoMessages, &TimeZone::UTC).await;
+                let _ = ended.send(start.elapsed().as_secs());
+            })
+        };
+        let router = Router::new().route("/", get(answer));
+        let (client, server) = duplex(65_536);
+        let service = service_fn(move |request| router.clone().oneshot(request));
+        let server = http1::Builder::new().serve_connection(TokioIo::new(server), service);
+        tokio::spawn(server.with_upgrades());
+        let (client, _) = client_async("ws://a/", client).await.unwrap();
+        (client, end)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_client_that_says_nothing_stays() {
+        let (mut client, mut end) = connect().await;
+        let mut count = 0;
+        while count < 100 {
+            // The library answers a ping while it reads.
+            let message = client.next().await.unwrap().unwrap();
+            count += usize::from(message.is_text());
+        }
+        drop(client);
+        assert_eq!(end.recv().await.unwrap(), 99 * SIGN_OF_LIFE.as_secs());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_client_that_is_gone_loses_its_connection() {
+        let (_client, mut end) = connect().await;
+        assert_eq!(end.recv().await.unwrap(), 90);
     }
 }

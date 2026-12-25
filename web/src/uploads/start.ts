@@ -1,6 +1,6 @@
 import { pageAddress } from '../address.ts';
 import { LiveConnection } from '../api/live.ts';
-import { myselfQuery } from '../api/queries.ts';
+import { myselfQuery, trash } from '../api/queries.ts';
 import { serverState, subscribeToServer } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
@@ -27,18 +27,22 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
   const { queries, preferences, language, myself } = app;
   let popups: number[] = [];
 
-  let listsLoaded = 0;
-  let listTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Once for all documents that come together. A list can be large. */
-  const loadLists = () => {
-    if (listTimer !== undefined) return;
-    const pause = Math.max(pauses.message, listsLoaded + pauseOfLists - Date.now());
-    listTimer = setTimeout(() => {
-      listTimer = undefined;
-      listsLoaded = Date.now();
-      queries.invalidateQueries({ queryKey: ['documents'] });
-    }, pause);
+  /** Loads what begins with this key, once for all messages that come together. A list can be large. */
+  const loader = (key: string) => {
+    let loaded = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return () => {
+      if (timer !== undefined) return;
+      const pause = Math.max(pauses.message, loaded + pauseOfLists - Date.now());
+      timer = setTimeout(() => {
+        timer = undefined;
+        loaded = Date.now();
+        queries.invalidateQueries({ queryKey: [key] });
+      }, pause);
+    };
   };
+  const loadLists = loader('documents');
+  const loadTrash = loader(trash);
 
   const onFinished = (upload: Upload) => {
     const { name, step, outcome } = upload;
@@ -120,11 +124,16 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
       // An administrator hears about the files of all users.
       if (heard?.owner === myself.user.id) uploads.hear(heard.progress);
       else if (heard?.hasDocument) loadLists();
+      // A document has gone to the trash, or it has come back. Only an open page of the trash asks the server.
+      if (message.type === 'documents_deleted' || message.type === 'document_updated') loadTrash();
       askWithReason();
     },
     onChange: (isOpen) => {
       hasGap = true;
-      if (isOpen && wasOpen) loadLists();
+      if (isOpen && wasOpen) {
+        loadLists();
+        loadTrash();
+      }
       wasOpen ||= isOpen;
       void ask();
     },

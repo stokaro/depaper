@@ -153,6 +153,8 @@ too-many-requests =
     }
 passwords-busy = Der Server prüft im Moment viele Passwörter. Versuchen Sie es später erneut.
 searches-busy = Im Moment laufen zu viele langsame Suchen. Versuchen Sie es später erneut.
+too-many-pages = Sie haben { $most } Seiten dieses Servers geöffnet, und weitere bekommen keine Live-Nachrichten. Schließen Sie einige, die Sie nicht brauchen.
+too-many-connections = Der Server hat im Moment zu viele offene Verbindungen. Versuchen Sie es später erneut.
 too-slow =
     { $seconds ->
         [one] Der Server braucht dafür mehr als { $seconds } Sekunde. Verwenden Sie weniger Wörter oder Filter, oder versuchen Sie es später erneut.
@@ -176,6 +178,8 @@ changed-meanwhile = Jemand anders hat dieses Dokument inzwischen gespeichert. Es
 document-hidden = Sie können dieses Dokument nicht sehen.
 document-of-list-hidden = Sie können eines dieser Dokumente nicht sehen.
 tags-of-others = Unter diesem Schlagwort sind Schlagwörter anderer Benutzer, die Sie nicht löschen können. Es wurde nichts gelöscht.
+lower-tags-of-others = Unter einem dieser Schlagwörter ist ein Schlagwort eines anderen Benutzers, und Ihre Rechte dafür erlauben das nicht. Es wurde nichts geändert.
+objects-not-allowed = Ihre Rechte für eines dieser Objekte erlauben das nicht. Es wurde nichts geändert.
 permission-not-own = Sie können das Recht { $permission } nicht geben, weil Sie es selbst nicht haben.
 superuser-protected = Nur ein Superuser kann einen Superuser ändern oder löschen.
 ranks-protected = Nur ein Superuser kann ändern, wer Superuser oder Mitarbeiter ist.
@@ -189,6 +193,7 @@ content-type-parts = Der Inhaltstyp muss { $parts } sein.
 content-too-large = Der Inhalt ist größer als { $bytes } Bytes.
 content-incomplete = Der Inhalt ist nicht vollständig.
 content-stopped = Der Rest des Inhalts ist nicht angekommen.
+file-name-not-readable = Der Name der Datei ist nicht lesbar. Senden Sie ihn in UTF-8 oder ISO-8859-1.
 content-no-json = Der Inhalt ist kein richtiges JSON: Zeile { $line }, Spalte { $column }.
 content-no-object = Der Inhalt muss ein Objekt mit Feldern sein.
 content-no-form = Der Inhalt ist kein richtiges Formular in mehreren Teilen.
@@ -252,6 +257,7 @@ missing-permission = Es gibt kein Recht „{ $permission }“.
 ## The API: tags, correspondents, document types and storage paths
 
 name-taken = Ein Objekt mit diesem Namen und diesem Eigentümer gibt es schon.
+names-taken = Nach dieser Änderung hätte ein Eigentümer zwei Objekte mit demselben Namen. Es wurde nichts geändert.
 wrong-expression = Das ist kein regulärer Ausdruck, den Depaper verwenden kann: { $reason }
 wrong-color = Eine Farbe hat die Form #RRGGBB, zum Beispiel #a6cee3.
 own-parent = Ein Schlagwort kann nicht unter sich selbst stehen.
@@ -341,6 +347,15 @@ documents-not-unique = Eines dieser Dokumente gibt es nicht, oder es ist mehr al
 not-in-trash = Eines dieser Dokumente ist nicht im Papierkorb, oder es ist mehr als einmal in der Liste. Eine Version, deren Dokument auch im Papierkorb liegt, kommt nur zusammen mit diesem Dokument zurück und geht auch nur mit ihm.
 first-file-stays = Die erste Datei geht nur zusammen mit ihrem Dokument.
 documents-or-all = Nennen Sie die Dokumente in `documents`, oder setzen Sie `all` auf true.
+objects-or-all = Nennen Sie die Objekte in `objects`, oder setzen Sie `all` auf true.
+objects-not-unique = Eines dieser Objekte gibt es nicht, oder es ist mehr als einmal in der Liste. Es wurde nichts geändert.
+filters-needed = `all` braucht auch die `filters`. Ein leeres Objekt findet alles.
+permissions-empty = `permissions` ist leer. Lassen Sie es weg, oder nennen Sie, wer die Objekte sehen oder ändern darf.
+storage-paths-stay = Depaper kann Speicherpfade noch nicht löschen.
+# The client has named everything that may go. `expected_ids` is the name of the field.
+more-than-expected = Es würde auch ein Objekt gelöscht, das nicht in `expected_ids` steht, zum Beispiel ein Schlagwort, das inzwischen unter einem von diesen liegt. Es wurde nichts gelöscht.
+# `delete` is the name of an operation.
+expected-only-deleted = Das gibt es nur für die Operation `delete`.
 excluded-without-all = `excluded_documents` funktioniert nur zusammen mit `all`.
 stored-file-missing = Die Datei dieses Dokuments fehlt auf dem Server. Im Protokoll des Servers steht, wo sie sein muss.
 stored-file-unreadable = Der Server kann die Datei dieses Dokuments nicht lesen. Der Grund steht in seinem Protokoll.
@@ -362,6 +377,83 @@ other-file-size =
        *[other] Die Datei hat { $bytes } Bytes und nicht { $expected }.
     }
 impossible-file-type = Depaper kann keine Dateien vom Typ { $media_type } importieren.
+file-type-not-yet = Depaper kann Dateien vom Typ { $media_type } noch nicht importieren.
+office-needs-password = Die Datei kann nicht importiert werden: Die Office-Datei braucht ein Passwort. Speichern Sie sie ohne Passwort und senden Sie sie noch einmal.
+
+missing-letters =
+    { $count ->
+        [one] Keine Schrift des Servers hat das Zeichen { $names }. Die Seiten zeigen an seiner Stelle ein leeres Kästchen.
+       *[other] Keine Schrift des Servers hat diese { $count } Zeichen, deshalb zeigen die Seiten an ihrer Stelle leere Kästchen: { $names }
+    }
+missing-pictures =
+    { $count ->
+        [one] Ein Bild fehlt auf den Seiten: { $names }
+       *[other] { $count } Bilder fehlen auf den Seiten: { $names }
+    }
+missing-slides =
+    { $count ->
+        [one] Die Datei nennt eine Folie, die sie nicht enthält.
+       *[other] Die Datei nennt { $count } Folien, die sie nicht enthält.
+    }
+missing-deleted-text = Der Text, der in der Datei als gelöscht markiert ist, fehlt.
+missing-comments = Die Kommentare fehlen.
+missing-text-boxes = Textfelder, die mehr als viermal ineinander liegen, fehlen.
+missing-words =
+    { $count ->
+        [one] Ein Wort der Datei ist weder im Text noch auf einer Seite: { $names }
+       *[other] { $count } Wörter der Datei sind weder im Text noch auf einer Seite: { $names }
+    }
+missing-inserted-files =
+    { $count ->
+        [one] In den Text ist eine Datei mit einem anderen Format eingefügt. Ihr Text oder ihre Bilder sind nicht vollständig.
+       *[other] In den Text sind { $count } Dateien mit einem anderen Format eingefügt. Ihr Text oder ihre Bilder sind nicht vollständig.
+    }
+missing-results =
+    { $count ->
+        [one] Eine Formel hat kein gespeichertes Ergebnis, deshalb ist ihre Zelle leer.
+       *[other] { $count } Formeln haben keine gespeicherten Ergebnisse, deshalb sind ihre Zellen leer.
+    }
+old-results =
+    { $count ->
+        [one] Das Ergebnis einer Formel kann falsch sein. Laut der Datei muss es neu berechnet werden, und Depaper zeigt das gespeicherte.
+       *[other] Die Ergebnisse von { $count } Formeln können falsch sein. Laut der Datei müssen sie neu berechnet werden, und Depaper zeigt die gespeicherten.
+    }
+missing-sheets =
+    { $count ->
+        [one] Ein Blatt, das keine Tabelle ist, fehlt, zum Beispiel ein Blatt nur mit einem Diagramm.
+       *[other] { $count } Blätter, die keine Tabellen sind, fehlen, zum Beispiel Blätter nur mit einem Diagramm.
+    }
+missing-cells =
+    { $count ->
+        [one] Eine Zelle der Tabelle ist beschädigt, und ihr Wert fehlt.
+       *[other] { $count } Zellen der Tabelle sind beschädigt, und ihre Werte fehlen.
+    }
+missing-controls = Die Formularfelder und die eingebetteten Objekte der Tabelle fehlen.
+missing-header-pictures = Die Bilder in den Kopf- und Fußzeilen der Tabelle fehlen.
+missing-parts =
+    { $count ->
+        [one] Ein Teil der Datei ist beschädigt, und was hinter der beschädigten Stelle steht, kann fehlen. Vergleichen Sie die Seiten mit dem Original.
+       *[other] { $count } Teile der Datei sind beschädigt, und was hinter den beschädigten Stellen steht, kann fehlen. Vergleichen Sie die Seiten mit dem Original.
+    }
+missing-not-known = Depaper konnte nicht prüfen, ob das Dokument alle Wörter der Datei hat.
+missing-other = Depaper konnte nicht die ganze Datei lesen, deshalb kann etwas fehlen oder anders aussehen. Vergleichen Sie die Seiten mit dem Original.
+only-text-comments = Die Kommentare stehen nur im Text und nicht auf den Seiten.
+only-text-notes = Die Notizen stehen nur im Text und nicht auf den Seiten.
+only-text-hidden-slides = Die ausgeblendeten Folien stehen nur im Text und nicht auf den Seiten.
+only-text-hidden-sheets = Die ausgeblendeten Tabellenblätter stehen nur im Text und nicht auf den Seiten.
+only-text-tables = Tabellen, die mehr als neunmal ineinander liegen, stehen nur im Text und nicht auf den Seiten.
+only-text-last-pages = Die Tabelle hat mehr als { $most } Seiten. Der Rest steht nur im Text.
+only-text-words =
+    { $count ->
+        [one] Ein Wort des Textes ist auf den Seiten nicht zu finden: { $names }
+       *[other] { $count } Wörter des Textes sind auf den Seiten nicht zu finden: { $names }
+    }
+only-pages-words =
+    { $count ->
+        [one] Ein Wort steht nur auf den Seiten, und die Suche findet es nicht: { $names }
+       *[other] { $count } Wörter stehen nur auf den Seiten, und die Suche findet sie nicht: { $names }
+    }
+
 empty-file = Die Datei kann nicht importiert werden: Sie ist leer.
 unusable-file = Die Datei kann nicht importiert werden: { $reason }.
 path-not-unicode = Der Pfad der Datei ist kein Text in UTF-8.

@@ -48,9 +48,6 @@ jobs:
         include:
           - { name: "engines (amd64)", runner: ubuntu-latest, command: "check --engines" }
           - { name: "engines (arm64)", runner: ubuntu-24.04-arm, command: "check --engines" }
-          # The libraries for office files take long to build. No program has them
-          # before #116.
-          - { name: "office files", runner: ubuntu-latest, command: "check --office" }
           - { name: "files of veraPDF to PDF/A-1", runner: ubuntu-latest, command: "corpus 1" }
           - { name: "files of veraPDF to PDF/A-2", runner: ubuntu-latest, command: "corpus 2" }
           - { name: "files of veraPDF to PDF/A-3", runner: ubuntu-latest, command: "corpus 3" }

@@ -55,6 +55,7 @@ pub struct Settings {
     pub audit_log: bool,
     pub ocr: Ocr,
     pub import: Import,
+    pub connections: Connections,
     /// The search finds all forms of a word in this language. Without it, only
     /// the same form.
     pub search_language: Option<Language>,
@@ -200,6 +201,15 @@ pub struct Administrator {
     pub password_for_command: Option<Password>,
 }
 
+/// How many connections the server has at the same time. Without a number, the
+/// server chooses one that fits the process.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Connections {
+    pub most: Option<NonZeroU32>,
+    /// For one address of a client.
+    pub most_of_address: Option<NonZeroU32>,
+}
+
 /// How new documents get into the archive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Import {
@@ -210,6 +220,8 @@ pub struct Import {
     pub time: Option<Duration>,
     /// The most bytes of one upload.
     pub largest_upload: Option<u64>,
+    /// Whether files of Word, PowerPoint and other office programs are imported.
+    pub takes_office_files: bool,
 }
 
 /// How the text of a document is read and how archive files are made.
@@ -283,6 +295,7 @@ impl Settings {
             search_threshold: values.get("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD"),
             ocr,
             import: Import::read(values),
+            connections: Connections::read(values),
             thumbnail_font: values.get_filled("PAPERLESS_THUMBNAIL_FONT_NAME"),
             max_image_pixels: values.get("PAPERLESS_MAX_IMAGE_PIXELS"),
             threads_per_worker: values.get("PAPERLESS_THREADS_PER_WORKER"),
@@ -564,6 +577,15 @@ impl Administrator {
     }
 }
 
+impl Connections {
+    fn read(values: &mut Values) -> Self {
+        Self {
+            most: values.get_filled("DEPAPER_MAX_CONNECTIONS"),
+            most_of_address: values.get_filled("DEPAPER_MAX_CONNECTIONS_PER_ADDRESS"),
+        }
+    }
+}
+
 impl Import {
     fn read(values: &mut Values) -> Self {
         const MEBIBYTE: u64 = 1024 * 1024;
@@ -580,6 +602,7 @@ impl Import {
             largest_upload: largest
                 .filter(|size| *size > 0)
                 .map(|size| u64::from(size) * MEBIBYTE),
+            takes_office_files: values.get("PAPERLESS_TIKA_ENABLED").unwrap_or(true),
         }
     }
 }

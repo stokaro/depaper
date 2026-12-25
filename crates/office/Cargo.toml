@@ -8,51 +8,32 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[features]
-# Without this feature every office file is an unsupported type. The libraries
-# take several minutes to build, and no import needs them before #116.
-libraries = [
-    "dep:deckcraft-fonts",
-    "dep:deckcraft-model",
-    "dep:deckcraft-pdf",
-    "dep:deckcraft-ppt",
-    "dep:deckcraft-pptx",
-    "dep:gridcraft-engine",
-    "dep:gridcraft-model",
-    "dep:gridcraft-pdf",
-    "dep:gridcraft-xlsx",
-    "dep:wordcraft-doc",
-    "dep:wordcraft-docbin",
-    "dep:wordcraft-docx",
-    "dep:wordcraft-fonts",
-    "dep:wordcraft-formats",
-    "dep:wordcraft-layout",
-    "dep:wordcraft-pdf",
-]
-
 [dependencies]
-deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184", optional = true }
-deckcraft-model = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184", optional = true }
-deckcraft-pdf = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184", optional = true }
-deckcraft-ppt = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184", optional = true }
-deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184", optional = true }
-gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec", optional = true }
-gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec", optional = true }
-gridcraft-pdf = { path = "../sheet-pdf", optional = true }
-gridcraft-xlsx = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec", optional = true }
+arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16" }
+craft-cfb = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
+deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
+deckcraft-model = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
+deckcraft-pdf = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
+deckcraft-ppt = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
+deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
+encoding_rs = "0.8.44"
+gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
+gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
+gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
+gridcraft-pdf = { path = "../sheet-pdf" }
+gridcraft-xlsx = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
+jiff = { version = "1.0.3", default-features = false, features = ["std"] }
+quick-xml = "0.42.0"
 serde = { version = "1.0.228", features = ["derive"] }
 thiserror = "2.0.21"
-wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc", optional = true }
-wordcraft-docbin = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc", optional = true }
-wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc", optional = true }
-wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc", optional = true }
-wordcraft-formats = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc", optional = true }
-wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc", optional = true }
-wordcraft-pdf = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc", optional = true }
-
-[[example]]
-name = "convert"
-required-features = ["libraries"]
+wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
+wordcraft-docbin = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
+wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
+wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
+wordcraft-formats = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
+wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
+wordcraft-pdf = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
 
 [lints]
 workspace = true

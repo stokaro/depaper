@@ -9,6 +9,7 @@ import { PrintButton } from '../viewer/print.tsx';
 import { ActionButton, IconButton } from './button.tsx';
 import { CheckField } from './check-field.tsx';
 import { ChoiceField, type Typed } from './choice-fields.tsx';
+import { ChoiceTable } from './choice-table.tsx';
 import { ColorField } from './color-field.tsx';
 import { CopyId } from './copy-id.tsx';
 import { type CustomEntry, CustomValueField } from './custom-value-field.tsx';
@@ -17,11 +18,14 @@ import { Dialog } from './dialog.tsx';
 import { TextInputField, WholeNumberField } from './fields.tsx';
 import styles from './gallery-page.module.css';
 import { DownIcon, SettingsIcon, TagIcon, TrashIcon } from './icons.tsx';
+import { ListLine } from './list-line.tsx';
 import { Loading } from './loading.tsx';
 import { Action, ActionLine, MenuOf } from './menu.tsx';
 import { EmptyState, Failure, Message } from './message.tsx';
 import { Page } from './page.tsx';
 import { usePeople } from './people.ts';
+import { RemovalQuestion } from './removal-question.tsx';
+import { useRowSelection } from './row-selection.ts';
 import { type Option, SelectField } from './select-field.tsx';
 import { noSharing, type SharingTyped, writeSharing } from './sharing.ts';
 import { SharingDialog, type SharingWay } from './sharing-dialog.tsx';
@@ -67,6 +71,8 @@ const files = [
   title: `${mime_type} ${index + 1}`,
   mime_type,
   archived_file_name: null,
+  root_document: null,
+  versions: [],
 }));
 
 function Sample({ title, children }: { title: string; children: ReactNode }) {
@@ -135,6 +141,52 @@ function ManyObjects({ isOpen, onClose }: { isOpen: boolean; onClose: () => void
         people,
       }}
     />
+  );
+}
+
+/** A list with pages, whose rows the user can choose and remove. */
+function Letters() {
+  const [letters, setLetters] = useState(() =>
+    Array.from({ length: 8 }, (_, index) => ({ id: index + 1, name: `Letter ${index + 1}` })),
+  );
+  const [page, setPage] = useState(1);
+  const [isAsking, setAsking] = useState(false);
+  const shown = letters.slice(page * 5 - 5, page * 5);
+  const selection = useRowSelection(shown.map(({ id }) => id));
+  const count = selection.ids.length;
+  return (
+    <>
+      <ActionButton isDisabled={!count} onPress={() => setAsking(true)}>
+        {'Remove the chosen letters'}
+      </ActionButton>
+      <ChoiceTable
+        label="Letters"
+        items={shown}
+        columns={[
+          { id: 'name', title: 'Name', width: '1fr', cell: ({ name }) => name, isName: true },
+          { id: 'pages', title: 'Pages', width: 'max-content', cell: ({ id }) => id * 2 },
+        ]}
+        nameOf={({ name }) => name}
+        selection={selection}
+        isFixed={({ id }) => id === 3}
+      />
+      <ListLine isBusy={false} page={page} pages={Math.ceil(letters.length / 5)} onPage={setPage}>
+        {count ? `${count} chosen` : `${letters.length} letters`}
+      </ListLine>
+      <RemovalQuestion
+        title="Remove the letters?"
+        confirm="Remove"
+        isOpen={isAsking}
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          setLetters(letters.filter(({ id }) => !selection.ids.includes(id)));
+          setPage(1);
+        }}
+      >
+        <p>{`You have chosen ${count}.`}</p>
+      </RemovalQuestion>
+    </>
   );
 }
 
@@ -279,6 +331,7 @@ export function GalleryPage() {
         </div>
         <ManyObjects isOpen={open === 'access'} onClose={close} />
         <Dialog
+          isForm
           title="New tag"
           isOpen={open === 'form'}
           onClose={close}
@@ -327,6 +380,9 @@ export function GalleryPage() {
             { title: 'Documents', cell: (item) => item.document_count, isNumber: true },
           ]}
         />
+      </Sample>
+      <Sample title="Table with rows to choose">
+        <Letters />
       </Sample>
       <Sample title="Files">
         <GridList

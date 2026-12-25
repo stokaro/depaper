@@ -6,7 +6,15 @@ import { Dialog } from '../parts/dialog.tsx';
 import { CrossIcon, PrintIcon } from '../parts/icons.tsx';
 import { useFailureText } from '../parts/message.tsx';
 import { useLanguage } from '../text/language.tsx';
-import { displayOf, type FileOf, reasonOfFailure, TextTooLong } from './file.ts';
+import {
+  ChangedFile,
+  displayOf,
+  type FileOf,
+  fileOf,
+  numberOf,
+  reasonOfFailure,
+  TextTooLong,
+} from './file.ts';
 import type { PasswordForm } from './password-form.tsx';
 import { usePasswordMemory } from './passwords.ts';
 import type { Question } from './print-file.ts';
@@ -17,15 +25,16 @@ import styles from './viewer.module.css';
  * file without a preview has no button, because no browser can print it. A list has many of them, so there
  * each one has the title of its document in its name: `isInList`.
  */
-export function PrintButton({ document: file, isInList = false }: { document: FileOf; isInList?: boolean }) {
+export function PrintButton({ document, isInList = false }: { document: FileOf; isInList?: boolean }) {
   const { text } = useLanguage();
   const failureText = useFailureText();
+  const file = fileOf(document);
   const title = file.title || text('untitled', { id: file.id });
   const work = useRef<AbortController>(undefined);
   const [isBusy, setBusy] = useState(false);
   const [place, setPlace] = useState<{ page: number; pages: number }>();
   const [asked, setAsked] = useState<{ question: Question; Form: typeof PasswordForm }>();
-  usePasswordMemory(file.id);
+  usePasswordMemory(numberOf(file));
   // Who leaves the document does not wait for its pages.
   useEffect(() => () => work.current?.abort(), []);
   if (displayOf(file) === 'none') return null;
@@ -55,15 +64,18 @@ export function PrintButton({ document: file, isInList = false }: { document: Fi
         import('./password-form.tsx'),
       ]);
       await printFile(file, {
-        id: file.id,
         onQuestion: (question) => isCurrent() && setAsked(question && { question, Form }),
         onPage: (page, pages) => isCurrent() && setPlace({ page, pages }),
         signal: controller.signal,
       });
     } catch (error) {
       if (!isCurrent()) return;
+      if (error instanceof ChangedFile) {
+        notify({ kind: 'alarm', text: text('print-changed', { title }) });
+        return stop();
+      }
       const isKnown = error instanceof RequestError || error instanceof TextTooLong;
-      const reason = isKnown ? error : await reasonOfFailure(file.id);
+      const reason = isKnown ? error : await reasonOfFailure(file);
       if (!isCurrent()) return;
       notify({ kind: 'alarm', text: text('print-failed', { title }), details: reasonText(reason) });
     }

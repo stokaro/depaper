@@ -53,6 +53,7 @@ struct Place {
 /// An open connection of one session.
 #[derive(Debug)]
 pub struct Listener {
+    user: i64,
     batches: mpsc::Receiver<Batch>,
     /// The batch that goes out now, and how much of it is out.
     batch: Batch,
@@ -71,6 +72,10 @@ pub enum ListenerEnd {
 }
 
 impl Listener {
+    pub fn user(&self) -> i64 {
+        self.user
+    }
+
     /// Waits for the next message. After the end of the session there is none,
     /// also when some were waiting.
     pub async fn next(&mut self) -> Result<LiveMessage, ListenerEnd> {
@@ -121,9 +126,9 @@ impl Archive {
         let mut connection = self.database().connection().await?;
         let mut hub = self.live().0.hub.lock().await;
         let users = session::users(&mut connection, std::slice::from_ref(&session)).await?;
-        if users.is_empty() || hub.is_closed {
+        let Some(&user) = users.get(&session).filter(|_| !hub.is_closed) else {
             return Ok(None);
-        }
+        };
         if !hub.is_running {
             let journal = Journal::open(&mut connection).await?;
             hub.is_running = true;
@@ -137,6 +142,7 @@ impl Archive {
             end: Some(end),
         });
         Ok(Some(Listener {
+            user,
             batches: receiver,
             batch: Batch::default(),
             sent: 0,
@@ -257,6 +263,7 @@ mod tests {
             let (end, ended) = oneshot::channel();
             let message = LiveMessage::DocumentsDeleted(vec![1]);
             let mut listener = Listener {
+                user: 1,
                 batches: receiver,
                 batch: [message.clone(), message.clone()].into(),
                 sent: 0,

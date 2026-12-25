@@ -78,6 +78,7 @@ export function CreateFieldDialog({ suggested, isOpen, onClose, onCreated }: Cre
   const types = (Object.keys(typeNames) as DataType[]).map((id) => ({ id, label: text(typeNames[id]) }));
   return (
     <Dialog
+      isForm
       title={text('new-field')}
       isOpen={isOpen}
       onClose={onClose}

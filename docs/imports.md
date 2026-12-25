@@ -7,7 +7,7 @@ Every new document comes into the archive in the same way, whatever brings its f
 1. The source gives the file and what it knows about the document. The server checks both, writes a task and answers.
 2. The queue takes the oldest task and starts the import, one after the other.
 3. The import calculates the checksum of the file, and looks for documents with the same one.
-4. It finds the type from the content. The name of the file does not matter, except for a PDF whose first bytes are damaged.
+4. It finds the type from the content. The name of the file matters only for a PDF whose first bytes are damaged, and for a [text that looks like something else](#texts).
 5. It reads the text, and makes the archive file and the thumbnail. [document-engines.md](decisions/document-engines.md) has the details.
 6. It stores the files in the media folder under the number of the new document.
 7. One transaction creates the document with its text, tags, fields, permissions and history, leaves the mark for the search index, and gives the task the status `success`.
@@ -32,6 +32,39 @@ The recognition reads a tilted scan on a level copy. The page in the archive fil
 
 `PAPERLESS_OCR_CLEAN` removes small dots, dark borders and shadows at the edges of a scan before the recognition. A dark area stays if something light stands in it, because it can be a part of the page with words. With `clean-final`, the archive file shows the page without the dots and without the dark lid of the scanner: a border that is nearly black and runs along a whole side of the page. Shadows, photos and other dark parts of the page stay there. An empty black bar along a whole side looks like the lid, so it goes too, also if it is a redaction or the head of a letter. The option `--no-noisefilter` in `unpaper_args` of `PAPERLESS_OCR_USER_ARGS` keeps the dots, and `--no-blackfilter` keeps the borders and shadows.
 
+### Office files
+
+Depaper reads these office files itself. It needs no Tika, no Gotenberg and no LibreOffice, and `PAPERLESS_TIKA_ENABLED=false` refuses them.
+
+| Files | State |
+| --- | --- |
+| Word: `docx` and `doc`. OpenDocument text: `odt`. Excel: `xlsx`. PowerPoint: `pptx`, `ppsx` and `ppt` | imported |
+| `rtf` ([#296](https://github.com/stokaro/depaper/issues/296)), Excel before 2007: `xls` ([#297](https://github.com/stokaro/depaper/issues/297)), `ods` ([#298](https://github.com/stokaro/depaper/issues/298)), `odp` ([#299](https://github.com/stokaro/depaper/issues/299)), `odg` ([#300](https://github.com/stokaro/depaper/issues/300)) | refused, and the reason says "yet". The [measurements](decisions/office-files.md) show what is missing. |
+| a file with a password, and a file from before Office 97 | refused with this reason |
+
+- The text comes from the file. It has the notes, the comments with their authors, and the hidden slides and sheets too.
+- The pages show the sheets of a table with the size of paper and the area for printing that the file has. `####` stands for a number that is wider than its column, as in Excel. The text has the number.
+- The archive file is a PDF with the pages, also with `PAPERLESS_ARCHIVE_FILE_GENERATION=never`, because a browser cannot show the original. `PAPERLESS_OCR_OUTPUT_TYPE` decides its format.
+- The date of the document is the day of creation that the file has. A time without a time zone counts in the one of the server. A date before 1980 is no date.
+- Fields and tables of contents stay as the author saved them.
+- Depaper does not calculate. A table shows the results that its file has. A formula without a result has an empty cell, for example in files that `openpyxl` wrote. Some programs, for example XlsxWriter, write 0 for each formula and leave the calculation to Excel. Both cases have a line in `missing`. Open such a file in Excel or LibreOffice, save it, and import it again.
+- OCR never runs, so a text inside of a picture is not found.
+- The pages have the fonts of the server. Calibri and Cambria, the usual fonts of Office, need the free fonts Carlito and Caladea, which have the same widths and are in the image. Without them the import works too, but lines and pages can end at other places. On Debian they are in the packages `fonts-crosextra-carlito` and `fonts-crosextra-caladea`.
+- No macro runs, and nothing is loaded that the file names, neither from the network nor from the server.
+- The conversion of one file may take 5 minutes, or `PAPERLESS_WORKER_TIMEOUT` if that is shorter.
+
+**What is missing.** Depaper compares the words in the parts of the file, in the text and on the pages. A file that loses a part of its content is still imported, because the original is there and a part of the text is better than none. The result of the task then has `missing`, a list of sentences in the language of the reader. The upload list of the web interface shows them too. The list has at most 50 words, pictures or letters of one kind, and the number of all. Nobody sees it who may not see the document. The log says the same without any word of the document.
+
+A file fails if Depaper cannot read it, if its conversion needs more than 5 minutes or 1 GB of memory, and if most of its text is neither in the text nor on the pages. No setting changes these limits.
+
+The conversion of a long file is the smaller part of its import. On one processor, a table with 2,000 pages needs 13 to 19 seconds for the pages, and 82 to 88 seconds for the archive file. More than half of the second time is the comparison of each page with the pages before, which every PDF gets. Other imports wait for this time, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)).
+
+### Texts
+
+A text can begin like the file of another program. A letter with the first line "C is the first letter" looks like Fortran, and one that begins with "MOVIE" like a film. So the name counts in this case: a file with the ending `.txt`, `.text`, `.asc` or `.log`, or without an ending, is a text if all of it is text. The source code `notes.py` is refused, and so is a picture with the name `letter.txt`.
+
+Some formats are texts themselves, and no letter begins like them by chance. Depaper refuses them with every name, also with the ending `.txt`: HTML, XML, SVG, JSON, subtitles (SRT), vCard, iCalendar, PostScript, shortcuts to web pages (`.url`), and messages, keys and signatures of PGP. A mail and an RTF file count as what they are too. paperless-ngx v3.6.3 refuses the same files.
+
 ### Values
 
 A value from the source wins over a value that the import finds itself.
@@ -39,7 +72,7 @@ A value from the source wins over a value that the import finds itself.
 | Value | Without one |
 | --- | --- |
 | Title | the name of the file without its extension. A title has at most 127 characters, and a longer one is cut. |
-| Date | the time of the last change of the file, in the time zone of the server. For an upload it is the time of the upload. The date in the text comes with [#109](https://github.com/stokaro/depaper/issues/109). |
+| Date | the day of creation in an [office file](#office-files). For other files the time of the last change of the file, in the time zone of the server. For an upload it is the time of the upload. The date in the text comes with [#109](https://github.com/stokaro/depaper/issues/109). |
 | Owner | nobody, and then everybody with the permission to view documents sees it. An upload belongs to the user who sent it. |
 | Tags | all inbox tags that the owner can see. They come in any case, together with the tags of the source and with the tags above them. |
 | Correspondent, type, storage path, number, custom fields | empty |
@@ -64,6 +97,10 @@ Depaper compares the SHA-256 checksum with the originals and archive files of al
 - A file that the archive has already follows the rules in [the same file again](#the-same-file-again). By default it becomes a version, also if an older version of the same document has the same content.
 - Two files for the same document at the same moment both become versions. The one whose import ends last is the newest one.
 - An [`Idempotency-Key`](#send-a-file-again) is for the file and its document together. The same key with the same file for another document is 422, because the version would be missing there.
+
+### The name of the file
+
+A client gives the name in the form as `filename="scan.pdf"`, or as `filename*=utf-8''B%C3%BCro.pdf` if it has other letters. Depaper reads the second form in UTF-8 and ISO-8859-1. If both are there, the second one counts, because it has the exact name. If it cannot be decoded, the first one counts, and without a first one the answer is 400. paperless-ngx v3.6.3 imports such a file with a replacement character in its name.
 
 ### Send a file again
 
@@ -180,6 +217,7 @@ One user cannot fill the disk or the queue for all others, and a large file does
 | All values of an upload beside the file, with the names of the fields | 1 MiB | 413 |
 | Silence of the sender | 60 seconds | 408 |
 | Time of one import | 30 minutes. `PAPERLESS_WORKER_TIMEOUT` sets another number of seconds, and 0 is no limit | the task fails |
+| Time of the conversion of an office file | 5 minutes, or the time of one import if that is shorter | the task fails |
 | Imports at the same time | 1, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)) | |
 
 A change of a document, a tag or another object also gets the answer 507 when the disk of the database or of the documents is full. Nothing is changed then, and the log names the reason.
@@ -248,4 +286,4 @@ The rest is in [`Jobs`](../crates/tasks/src/jobs.rs): the time zone, missed runs
 | `served_imports.rs` | the way through the real server, and uploads while somebody kills it |
 | `killed_imports.rs` | a process with the import that is killed at random moments. `DEPAPER_TEST_HITS` sets how many kills must hit an import |
 | `live_imports.rs` | who hears of each step, and that there is one last message |
-| `engines.rs` | PDF files, pictures, broken engines and a full disk. `cargo xtask check --engines` runs it |
+| `engines.rs` | PDF files, pictures, office files, broken engines and a full disk. `cargo xtask check --engines` runs it |

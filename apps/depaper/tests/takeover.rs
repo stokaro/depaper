@@ -69,6 +69,8 @@ on_both_systems! {
         let text = log(&output);
         assert!(output.status.success(), "{text}");
         assert!(text.contains("documents 7,") && text.contains("notes 3,"), "{text}");
+        // This installation has no setting for office files.
+        assert!(text.contains("new with Depaper: files of Word,"), "{text}");
         let complete = old.content().await;
 
         // The first run also applied the migrations, so a second one is measured.
@@ -381,6 +383,37 @@ fn forget_values_of_versions(path: &str, expected: &mut Value, content: &Value) 
     }
 }
 
+/// Takes the additions of Depaper out of an answer, after a look at their values.
+fn remove_additions(path: &str, content: &mut Value) {
+    if path == "/api/ui_settings/" {
+        let settings = content["settings"].as_object_mut().unwrap();
+        let own = settings.remove("depaper_version").unwrap();
+        assert_eq!(own, env!("CARGO_PKG_VERSION"));
+        assert_eq!(settings.remove("trash_cleanup_enabled").unwrap(), true);
+    }
+    let documents = match content.get("results").is_some() {
+        true => content["results"].as_array_mut().unwrap().iter_mut(),
+        false => std::slice::from_mut(content).iter_mut(),
+    };
+    for document in documents {
+        // The fields of a document belong to its first file.
+        let of_first = [
+            document["mime_type"].clone(),
+            document["archived_file_name"].is_string().into(),
+        ];
+        let is_document = document["root_document"].is_null();
+        let versions = document.get_mut("versions").and_then(Value::as_array_mut);
+        for version in versions.into_iter().flatten() {
+            let version = version.as_object_mut().unwrap();
+            let own =
+                ["mime_type", "has_archive_version"].map(|name| version.remove(name).unwrap());
+            if is_document && version["is_root"] == true {
+                assert_eq!(own, of_first, "{path}");
+            }
+        }
+    }
+}
+
 /// Compares the files that the old installation sent with the ones of Depaper.
 fn assert_same_files(address: &str, token: &str, answers: &BTreeMap<String, Value>) -> usize {
     let mut compared = 0;
@@ -514,11 +547,7 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
                 continue;
             }
             let (status, mut content) = answer(&address, path, &token);
-            if path == "/api/ui_settings/" {
-                let settings = content["settings"].as_object_mut().unwrap();
-                let own = settings.remove("depaper_version").unwrap();
-                assert_eq!(own, env!("CARGO_PKG_VERSION"));
-            }
+            remove_additions(path, &mut content);
             assert_eq!(expected["status"], status, "{request}");
             if status == 200 {
                 let mut expected = expected["body"].clone();

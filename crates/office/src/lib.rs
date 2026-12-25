@@ -1,14 +1,19 @@
 //! Reads an office file and draws it as a PDF.
 //!
-//! A file goes in. Its text, its metadata, a PDF and a list of what is missing
+//! A file goes in. Its text, its properties, a PDF and a list of what is missing
 //! in them come out. This crate knows no database, no settings and no server.
 //! It has no limits of its own for time and memory, so the caller runs it in a
 //! process that has them. It starts no program and opens no connection.
 
-#[cfg(feature = "libraries")]
+mod damage;
 mod libraries;
 
+use std::fmt;
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
+
+pub use self::damage::Damage;
 
 /// A type of office file that this crate reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,43 +30,232 @@ pub enum Kind {
     Ppt,
 }
 
+/// What the parts of a file say about its type.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Recognized {
+    /// The media type of an office file. This crate cannot read each of them.
+    Type(String),
+    /// Everything is encrypted, also the type.
+    NeedsPassword,
+}
+
 /// What came out of a file.
 #[derive(Debug)]
 pub struct Converted {
-    /// In reading order. Text that the PDF does not show is here too, for
-    /// example notes of slides and hidden sheets.
+    /// In reading order, the parts without a place on the pages too.
     pub text: String,
-    pub metadata: Metadata,
+    /// The part of the text that a person must find on the pages.
+    pub shown: String,
+    /// All words that the file has, in any order. Depaper reads them without the
+    /// libraries, so it can tell what they lose. The formats before 2007 and the
+    /// tables have none.
+    pub source: Option<String>,
     pub pdf: Vec<u8>,
-    /// Sentences about parts of the file that are missing in the result.
-    pub missing: Vec<String>,
+    pub missing: Vec<Missing>,
 }
 
-/// What the file says about itself. A missing value is empty.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Metadata {
-    pub title: String,
-    pub subject: String,
-    pub author: String,
-    pub keywords: String,
-    pub description: String,
-    pub category: String,
-    pub last_author: String,
-    /// As the file has it, usually by RFC 3339.
-    pub created: String,
-    pub modified: String,
+/// Something that the file has, and that the text or the pages do not have.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "kind")]
+pub enum Missing {
+    /// No font has these letters. The pages have an empty box in their place.
+    Letters(Names),
+    /// Pictures that are not on the pages.
+    Pictures(Names),
+    /// Slides that the file only names.
+    Slides {
+        count: u64,
+    },
+    /// Somebody deleted it while the program recorded the changes.
+    DeletedText,
+    /// The text has them, and the pages do not.
+    CommentsOnlyInText,
+    NotesOnlyInText,
+    HiddenSlidesOnlyInText,
+    HiddenSheetsOnlyInText,
+    /// The comments of a file that Word 97 to 2003 wrote.
+    Comments,
+    /// Text boxes inside each other after the fourth one.
+    DeepTextBoxes,
+    /// Tables inside each other after the ninth one. The text has them.
+    DeepTables,
+    /// Files of another format that a Word file takes into its text. Their text
+    /// or their pictures are not complete.
+    InsertedFiles {
+        count: u64,
+    },
+    /// Formulas that have no result in the file, so their cells are empty.
+    Formulas {
+        count: u64,
+    },
+    /// Formulas whose results the file calls old.
+    OldResults {
+        count: u64,
+    },
+    /// Sheets that are no tables, for example one with only a chart.
+    OtherSheets {
+        count: u64,
+    },
+    /// Cells of a damaged table.
+    Cells {
+        count: u64,
+    },
+    /// Buttons, fields and embedded objects of a table.
+    Controls,
+    /// Pictures in the headers and footers of a table.
+    HeaderPictures,
+    /// The pages end after this number.
+    LastPagesOnlyInText {
+        most: u64,
+    },
+    /// Words that neither the text nor a page has.
+    Words(Names),
+    WordsOnlyInText(Names),
+    WordsOnlyOnPages(Names),
+    /// The libraries read a damaged part up to the damage, or not at all.
+    DamagedParts {
+        count: u64,
+    },
+    /// Nobody could look whether words are lost.
+    NotCompared,
+    /// Something that only a sentence of a library describes. The sentence can
+    /// have words of the document, and only its developers understand it.
+    Other,
+}
+
+/// How many there are, and the first of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Names {
+    pub count: u64,
+    pub names: Vec<String>,
+}
+
+impl Missing {
+    /// Whether the document lacks something. The parts that only the text has are
+    /// there, and nobody expects them on a page.
+    #[must_use]
+    pub fn is_loss(&self) -> bool {
+        !matches!(
+            self,
+            Self::CommentsOnlyInText
+                | Self::NotesOnlyInText
+                | Self::HiddenSlidesOnlyInText
+                | Self::HiddenSheetsOnlyInText
+        )
+    }
+}
+
+/// A line for the log. It has no word of the document.
+impl fmt::Display for Missing {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            // In Korean or Chinese, a letter can be a word, and a few are a name.
+            Self::Letters(Names { count, .. }) => {
+                let count = counted(*count, "letter");
+                write!(
+                    out,
+                    "no font has {count}, and the pages have empty boxes in their place"
+                )
+            }
+            // The name can be a path on the computer of the author.
+            Self::Pictures(Names { count, .. }) => {
+                write!(out, "not on the pages: {}", counted(*count, "picture"))
+            }
+            Self::Slides { count } => {
+                let count = counted(*count, "slide");
+                write!(out, "missing in the file itself: {count}")
+            }
+            Self::DeletedText => out.write_str("the text that was deleted in the file is left out"),
+            Self::CommentsOnlyInText => out.write_str("the comments are only in the text"),
+            Self::NotesOnlyInText => out.write_str("the notes are only in the text"),
+            Self::HiddenSlidesOnlyInText => out.write_str("the hidden slides are only in the text"),
+            Self::HiddenSheetsOnlyInText => out.write_str("the hidden sheets are only in the text"),
+            Self::Comments => out.write_str("the comments of this old format are left out"),
+            Self::DeepTextBoxes => out.write_str(
+                "text boxes that are more than four times inside each other are left out",
+            ),
+            Self::DeepTables => out.write_str(
+                "tables that are more than nine times inside each other are only in the text",
+            ),
+            Self::InsertedFiles { count } => {
+                let count = counted(*count, "inserted file");
+                write!(out, "in another format, and not read completely: {count}")
+            }
+            Self::Formulas { count } => {
+                let count = counted(*count, "formula");
+                write!(out, "without a result in the file: {count}")
+            }
+            Self::OldResults { count } => {
+                let count = counted(*count, "formula");
+                write!(out, "with a result that the file calls old: {count}")
+            }
+            Self::OtherSheets { count } => {
+                let count = counted(*count, "sheet");
+                write!(out, "left out, because they are no tables: {count}")
+            }
+            Self::Cells { count } => {
+                let count = counted(*count, "cell");
+                write!(out, "not readable in the file: {count}")
+            }
+            Self::Controls => {
+                out.write_str("the form fields and embedded objects of the table are left out")
+            }
+            Self::HeaderPictures => {
+                out.write_str("the pictures in headers and footers of the table are left out")
+            }
+            Self::LastPagesOnlyInText { most } => {
+                write!(out, "the pages after page {most} are only in the text")
+            }
+            Self::Words(Names { count, .. }) => {
+                let count = counted(*count, "word");
+                write!(out, "neither in the text nor on a page: {count}")
+            }
+            Self::WordsOnlyInText(Names { count, .. }) => {
+                write!(out, "not found on the pages: {}", counted(*count, "word"))
+            }
+            Self::WordsOnlyOnPages(Names { count, .. }) => {
+                write!(out, "only on the pages: {}", counted(*count, "word"))
+            }
+            Self::DamagedParts { count } => {
+                write!(out, "damaged in the file: {}", counted(*count, "part"))
+            }
+            Self::NotCompared => out.write_str(
+                "nobody knows whether words are missing, because the file cannot be read for the \
+                 comparison",
+            ),
+            Self::Other => out.write_str(
+                "the converter did not read all of the file, so something can be missing or look \
+                 different",
+            ),
+        }
+    }
+}
+
+fn counted(count: u64, name: &str) -> String {
+    match count {
+        1 => format!("1 {name}"),
+        _ => format!("{count} {name}s"),
+    }
+}
+
+/// A value that the file has about itself, for example `dcterms:created`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Property {
+    pub key: String,
+    pub value: String,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
     #[error("the file is protected with a password")]
     Password,
     /// The formats of these programs are different ones.
     #[error("the file is from a version of Office before 97")]
     TooOld,
-    /// The words of the library.
     #[error("{0}")]
-    Unreadable(String),
+    Unreadable(Damage),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -72,29 +266,28 @@ pub type Result<T> = std::result::Result<T, Error>;
 ///
 /// The file is damaged, is no file of this kind, is too old, or needs a
 /// password.
-#[cfg(feature = "libraries")]
-pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
-    libraries::convert(content, kind)
+pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
+    libraries::convert(file, kind)
 }
 
-/// This build has no libraries for office files.
-///
-/// # Errors
-///
-/// Always.
-#[cfg(not(feature = "libraries"))]
-pub fn convert(_content: &[u8], _kind: Kind) -> Result<Converted> {
-    let reason = "this build of Depaper cannot read office files";
-    Err(Error::Unreadable(reason.into()))
+/// What a file says about itself: the title, the times, the numbers of pages and
+/// words, and others. A file that nobody can read has an empty list.
+#[must_use]
+pub fn properties(file: &Path) -> Vec<Property> {
+    libraries::properties(file)
+}
+
+/// Looks into a file for which `file` has no clear answer. The result is
+/// nothing if it is no office file.
+#[must_use]
+pub fn recognize(file: &Path) -> Option<Recognized> {
+    libraries::recognize(file)
 }
 
 impl Kind {
-    /// The kind of files with this media type, if this build can read them.
+    /// The kind of files with this media type.
     #[must_use]
     pub fn of(media_type: &str) -> Option<Self> {
-        if !cfg!(feature = "libraries") {
-            return None;
-        }
         Some(match media_type {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => Self::Docx,
             "application/msword" => Self::Doc,
@@ -110,5 +303,34 @@ impl Kind {
             "application/vnd.ms-powerpoint" => Self::Ppt,
             _ => return None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_for_the_log_has_no_word_of_the_document() {
+        let names = |names: &[&str]| Names {
+            count: 1_200,
+            names: names.iter().map(|name| (*name).into()).collect(),
+        };
+        let kinds: [fn(Names) -> Missing; 3] = [
+            Missing::Words,
+            Missing::WordsOnlyInText,
+            Missing::WordsOnlyOnPages,
+        ];
+        for kind in kinds {
+            let line = kind(names(&["Secretword"])).to_string();
+            assert!(line.contains("1200 words"), "{line}");
+            assert!(!line.contains("Secretword"), "{line}");
+        }
+        let line = Missing::Pictures(names(&["Secretword.png"])).to_string();
+        assert_eq!(line, "not on the pages: 1200 pictures");
+        let line = Missing::Letters(names(&["\u{ae40}", "\u{cca0}"])).to_string();
+        assert!(line.contains("1200 letters") && line.is_ascii(), "{line}");
+        assert!(!line.contains("U+"), "{line}");
+        assert_eq!(counted(1, "word"), "1 word");
     }
 }

@@ -25,10 +25,12 @@ pub(crate) use names;
 /// Parameters of a list that do not change which objects are in it. They can be
 /// among the filters for an operation, because clients copy them from the
 /// address of a list.
-const NOT_FILTERS: [&str; 5] = [
+const NOT_FILTERS: [&str; 6] = [
     "fields",
     "full_perms",
     "include_selection_data",
+    // An operation takes the objects below the found ones too.
+    "is_top",
     "ordering",
     "truncate_content",
 ];

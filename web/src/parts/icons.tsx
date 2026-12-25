@@ -151,6 +151,23 @@ export const MailIcon = () => (
     <path d="M2 3.5h12v9H2zM2.25 4l5.75 4.75L13.75 4" />
   </Icon>
 );
+/** An arrow that turns back, for a thing that returns to its old place. */
+export const RestoreIcon = () => (
+  <Icon mirrored>
+    <path d="M3 3.5v3.75h3.75M3.25 7A5 5 0 1 1 4 11.25" />
+  </Icon>
+);
+export const EditIcon = () => (
+  <Icon>
+    <path d="M3 13l.6-2.8L10.7 3l2.3 2.3-7.2 7.1zM9 4.7l2.3 2.3" />
+  </Icon>
+);
+/** More actions are behind this control. */
+export const MoreIcon = () => (
+  <Icon>
+    <path d="M8 3.5v0M8 8v0M8 12.5v0" strokeWidth="2.5" />
+  </Icon>
+);
 export const TrashIcon = () => (
   <Icon>
     <path d="M2.5 4.5h11M6 4.25V2.5h4v1.75M4 4.5l.6 9h6.8l.6-9M6.75 7v4M9.25 7v4" />

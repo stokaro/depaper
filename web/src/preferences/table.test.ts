@@ -83,6 +83,8 @@ describe('the object to store', () => {
       version: '1',
       app_title: 'x',
       remote_ocr: { mode: 'x' },
+      trash_delay: 30,
+      trash_cleanup_enabled: true,
       update_checking: { enabled: true, backend_setting: 'default' },
       saved_views: {},
     };

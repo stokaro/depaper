@@ -130,10 +130,11 @@ upload() { # name, file
 }
 
 # Waits until no import is left, and prints how they ended, the oldest first.
+# Other tasks do not count: Depaper empties the trash at 1 o'clock in the night.
 imported() { # name
     local tasks
     for _ in $(seq 300); do
-        tasks=$(api "$1" "tasks/?page_size=1000&ordering=date_created")
+        tasks=$(api "$1" "tasks/?task_type=consume_file&page_size=1000&ordering=date_created")
         if ! jq --exit-status 'any(.results[]; .status == "pending" or .status == "started")' \
             <<<"$tasks" >/dev/null; then
             jq --raw-output '[.results[].status] | join(" ")' <<<"$tasks"
@@ -697,6 +698,10 @@ test_takes_the_place_in_a_compose_file() {
         equal "the import with $name" success "$(imported "compose-$name-1")"
         contains "$(text_of "compose-$name-1" 1)" "Boiler Service"
     done
+    # The settings name Tika and Gotenberg, and none of them is there.
+    upload compose-sqlite-1 "$documents/letter.docx"
+    equal "the import of an office file" "success success" "$(imported compose-sqlite-1)"
+    contains "$(text_of compose-sqlite-1 2)" "Headingword"
     equal "the owners in the volumes" "1001:1001 1001:1001 1001:1001" \
         "$(compose exec --no-TTY sqlite stat --format %u:%g $home/data/depaper.sqlite3 \
             $home/media/documents/originals/0000001.pdf \
@@ -786,7 +791,7 @@ test_needs_little_memory() {
     healthy small
     upload small "$documents/scan-long.pdf"
     equal "the import" failure "$(imported small)"
-    api small tasks/ | jq --raw-output '.results[0].result_data | tostring' |
+    api small "tasks/?task_type=consume_file" | jq --raw-output '.results[0].result_data | tostring' |
         grep -q "Give Depaper more memory" || fail "the message does not name the memory"
     upload small "$documents/text.pdf"
     equal "the next import" "failure success" "$(imported small)"

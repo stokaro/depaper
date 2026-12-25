@@ -1,7 +1,7 @@
 //! Plain text and CSV files. Their content is stored as it is.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 
 use crate::error::{FileError, Result};
@@ -19,6 +19,39 @@ pub fn read(file: &Path) -> Result<String> {
         return Err(FileError::Empty.into());
     }
     Ok(decode(&data))
+}
+
+/// Whether nothing in the whole file is for a program only. `file` uses the same
+/// signs, but it looks only at the first megabytes.
+pub fn is_text(file: &Path) -> Result<bool> {
+    let mut file = File::open(file).map_err(|error| cannot_read(&error))?;
+    let mut block = vec![0; 1 << 16];
+    let mut is_start = true;
+    loop {
+        let size = match file.read(&mut block) {
+            Ok(size) => size,
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) => return Err(cannot_read(&error)),
+        };
+        if size == 0 {
+            return Ok(true);
+        }
+        let part = &block[..size];
+        if std::mem::take(&mut is_start)
+            && (part.starts_with(b"\xff\xfe") || part.starts_with(b"\xfe\xff"))
+        {
+            // Every second byte of UTF-16 can be 0.
+            return Ok(true);
+        }
+        if !part.iter().all(|byte| is_of_text(*byte)) {
+            return Ok(false);
+        }
+    }
+}
+
+/// Bell, backspace, tab, the ends of lines and pages, and escape.
+fn is_of_text(byte: u8) -> bool {
+    matches!(byte, 0x07..=0x0d | 0x1b | 0x20..=0x7e | 0x80..)
 }
 
 /// UTF-16 with its mark, else UTF-8. What is not valid becomes U+FFFD. The mark

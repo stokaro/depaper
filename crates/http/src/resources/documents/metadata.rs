@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use axum::Json;
 use depaper_core::{
     Action, FileCheck, FileFacts, Kind, Location, ProcessingError, Property, Right, StoredVersion,
-    escaped,
+    escaped, has_properties,
 };
 use depaper_storage::{Error, Folder, Identity};
 use schemars::JsonSchema;
@@ -30,7 +30,7 @@ struct MetadataJson {
     /// that the document had before. For everybody else it is empty.
     media_filename: String,
     has_archive_version: bool,
-    /// The properties inside a PDF. Null if the file is not at its place.
+    /// The properties inside a PDF or an office file. Null without the file.
     original_metadata: Option<Vec<PropertyJson>>,
     archive_checksum: Option<String>,
     /// The path below the folder of the archive files, for the same users
@@ -98,8 +98,8 @@ async fn metadata(call: Call) -> Result<Conditional<MetadataJson>, Failure> {
     if call.request.has_current(&validators) {
         return Ok(Conditional::Current(validators));
     }
-    let original_is_pdf = stored.mime_type.eq_ignore_ascii_case(PDF);
-    let files = [(original, original_is_pdf), (archive, true)];
+    let original_type = stored.mime_type.to_ascii_lowercase();
+    let files = [(original, &*original_type), (archive, PDF)];
     [json.original_metadata, json.archive_metadata] = properties(&call, stored, files).await;
     if json.original_metadata.is_none() {
         json.original_size = None;
@@ -176,22 +176,23 @@ async fn look(call: &Call, version: &StoredVersion, place: Location) -> Option<S
     })
 }
 
-/// For each file: nothing if it is not there, and an empty list if it is no PDF,
-/// or if nobody can read its properties.
+/// For each file: nothing if it is not there, and an empty list if its type has
+/// no properties, or if nobody can read them.
 async fn properties(
     call: &Call,
     version: &StoredVersion,
-    files: [(Option<Seen>, bool); 2],
+    files: [(Option<Seen>, &str); 2],
 ) -> [Option<Vec<PropertyJson>>; 2] {
     let state = &call.request.state;
-    let pdfs = files.iter().filter(|(_, is_pdf)| *is_pdf);
-    let pdfs = pdfs.filter_map(|(seen, _)| seen.as_ref());
-    let pdfs: Vec<_> = pdfs.map(|seen| (seen.folder, &*seen.path)).collect();
+    let readable = files.iter().filter(|(_, kind)| has_properties(kind));
+    let readable = readable.filter_map(|(seen, kind)| Some((seen.as_ref()?, *kind)));
+    let readable = readable.map(|(seen, kind)| (seen.folder, &*seen.path, kind));
+    let readable: Vec<_> = readable.collect();
     let unread = |error| {
         note_unread(version.id, &error);
         Vec::new()
     };
-    let read = state.imports.properties(&call.actor, &pdfs).await;
+    let read = state.imports.properties(&call.actor, &readable).await;
     let mut read = read
         .unwrap_or_else(|error| {
             note_unread(version.id, &error);
@@ -199,9 +200,9 @@ async fn properties(
         })
         .into_iter();
     let mut lists = [None, None];
-    for (list, (seen, is_pdf)) in lists.iter_mut().zip(files) {
+    for (list, (seen, kind)) in lists.iter_mut().zip(files) {
         let Some(seen) = seen else { continue };
-        if !is_pdf {
+        if !has_properties(kind) {
             *list = Some(Vec::new());
             continue;
         }

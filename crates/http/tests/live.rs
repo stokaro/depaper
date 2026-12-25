@@ -43,9 +43,15 @@ async fn open(address: SocketAddr, path: &str, headers: &[(&str, &str)]) -> Resu
 }
 
 impl Live {
+    /// The next message for the program. The library answers a ping itself.
     async fn next(&mut self) -> Message {
-        let next = timeout(Duration::from_secs(40), self.0.next()).await;
-        next.expect("the server is silent").unwrap().unwrap()
+        loop {
+            let next = timeout(Duration::from_secs(40), self.0.next()).await;
+            let next = next.expect("the server is silent").unwrap().unwrap();
+            if !matches!(next, Message::Ping(_)) {
+                return next;
+            }
+        }
     }
 
     /// The next message with something in it.
@@ -402,6 +408,34 @@ async fn the_connection_works_below_a_base_path() {
     }
 }
 
+#[tokio::test]
+async fn one_user_cannot_take_the_connections_of_all() {
+    let server = server().await;
+    let (anna, bert) = (
+        server.superuser("anna").await,
+        server.superuser("bert").await,
+    );
+    let running = server.run(&[("DEPAPER_MAX_CONNECTIONS", "200")]).await;
+    let of_anna = session(&server, &anna).await;
+    let mut open = Vec::new();
+    for _ in 0..50 {
+        open.push(browser(&running, &of_anna).await);
+    }
+    let cookie = format!("sessionid={of_anna}");
+    let headers = [("cookie", &*cookie)];
+    let refused = self::open(running.address, PATH, &headers).await;
+    assert_eq!(refused.err(), Some(503));
+    browser(&running, &session(&server, &bert).await).await;
+    // A tab that is closed makes room for another one.
+    drop(open.pop());
+    let has_room = async {
+        while self::open(running.address, PATH, &headers).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    timeout(Duration::from_secs(5), has_room).await.unwrap();
+}
+
 /// This test needs half a minute, like many proxies need twice that time to
 /// close a silent connection.
 #[tokio::test]
@@ -429,7 +463,7 @@ async fn the_server_stops_although_browsers_are_connected() {
     let start = Instant::now();
     running.stop.send(()).unwrap();
     assert_eq!(live.end().await, 1001);
-    running.end.await.unwrap().unwrap();
+    running.end.await.unwrap();
     // The server waits two seconds for the goodbye of the silent one. The limit
     // for its whole end is eight seconds.
     let time = start.elapsed().as_secs_f32();

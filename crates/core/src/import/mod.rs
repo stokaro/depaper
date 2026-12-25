@@ -7,7 +7,9 @@
 //! `docs/imports.md` explains the rules and how to add a source.
 
 mod area;
+mod dates;
 mod duplicate;
+mod missing;
 mod notes;
 mod place;
 mod progress;
@@ -32,6 +34,7 @@ use depaper_tasks::{
 use depaper_texts::Text;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
+pub(crate) use self::missing::texts as missing_texts;
 use crate::document::custom_field::read_fields;
 use crate::document::version;
 use crate::{Access, Action, Actor, Archive, CustomValue, Error, Kind, Problems, Right};
@@ -76,6 +79,8 @@ pub struct ImportSettings {
     /// The largest uploaded file, in bytes.
     pub largest_upload: Option<u64>,
     pub thumbnails: depaper_processing::ThumbnailSettings,
+    /// Whether office files are imported.
+    pub takes_office_files: bool,
 }
 
 /// A file that becomes a document, or a version of one.
@@ -310,16 +315,20 @@ impl Imports {
         } = source;
         let name = clean_name(name);
         let is_upload = matches!(trigger, Trigger::ApiUpload | Trigger::WebUi);
-        let media_type = self.media_type(&path).await;
+        let media_type = self.media_type(&path, &name).await;
+        let takes_office_files = self.0.settings.takes_office_files;
         let media_type = match media_type {
-            Ok(media_type) if is_upload && !is_possible(&media_type, &name) => {
-                let problem = Text::ImpossibleFileType { media_type };
-                return Err(Problems::one("document", problem).into());
+            Ok(media_type) => {
+                let refusal = refusal_of(&media_type, &name, takes_office_files);
+                if let Some(problem) = refusal.filter(|_| is_upload) {
+                    return Err(Problems::one("document", problem).into());
+                }
+                media_type
             }
-            Ok(media_type) => media_type,
             Err(depaper_processing::Error::File(error)) if is_upload => {
                 let problem = match error {
                     FileError::Empty => Text::EmptyFile,
+                    FileError::OfficeNeedsPassword => Text::OfficeNeedsPassword,
                     error => Text::UnusableFile {
                         reason: error.to_string(),
                     },
@@ -370,10 +379,21 @@ impl Imports {
         Ok(added.task_id)
     }
 
-    async fn media_type(&self, file: &Path) -> Result<String, depaper_processing::Error> {
-        let (imports, file) = (self.clone(), file.to_owned());
-        self.with_files(move || imports.0.processing.media_type(&file, &Stop::new()))
-            .await
+    async fn media_type(
+        &self,
+        file: &Path,
+        name: &str,
+    ) -> Result<String, depaper_processing::Error> {
+        let (imports, file, name) = (self.clone(), file.to_owned(), name.to_owned());
+        self.with_files(move || {
+            let Inner {
+                processing,
+                settings,
+                ..
+            } = &*imports.0;
+            processing.media_type(&file, &name, settings.takes_office_files, &Stop::new())
+        })
+        .await
     }
 
     pub(crate) async fn place_for_properties(&self, actor: &Actor) -> Option<OwnedSemaphorePermit> {
@@ -456,11 +476,20 @@ impl Imports {
     }
 }
 
-/// Whether an upload can have this type. There is no import for office
-/// files (#116) and for mails (#117) yet.
-fn is_possible(media_type: &str, name: &str) -> bool {
-    let processor = processor(media_type, false);
-    is_accepted(media_type, name, false) && matches!(processor, None | Some(Processor::Depaper(_)))
+/// Why an upload cannot have this type. There is no import for mails (#117) and
+/// for some office files yet.
+fn refusal_of(media_type: &str, name: &str, office: bool) -> Option<Text> {
+    let media_type = || media_type.to_owned();
+    match processor(&media_type(), office) {
+        Some(Processor::Depaper(_) | Processor::Office) => None,
+        Some(Processor::OfficeLater) => Some(Text::FileTypeNotYet {
+            media_type: media_type(),
+        }),
+        None if is_accepted(&media_type(), name, office) => None,
+        Some(Processor::Mail) | None => Some(Text::ImpossibleFileType {
+            media_type: media_type(),
+        }),
+    }
 }
 
 /// One user cannot fill the queue for everybody.

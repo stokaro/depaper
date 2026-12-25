@@ -26,9 +26,12 @@ use depaper_database::System;
 use depaper_processing::{ArchiveFiles, Languages, Pages};
 use depaper_storage::Folder;
 use depaper_test_documents::create;
+use depaper_test_documents::office::{self, OfficeDocument, pack};
 use image::GrayImage;
 use importer::{Importer, Record, Working};
 use serde_json::{Value, json};
+
+const PDF: &str = "application/pdf";
 
 async fn importer() -> Importer {
     let mut importer = Importer::new(TestDatabase::create(System::Sqlite).await).await;
@@ -284,11 +287,12 @@ async fn the_details_of_a_file_have_its_properties() {
     let importer = importer().await;
     let working = importer.start().await;
     let (imports, system) = (importer.imports(), Actor::system());
-    let read = async |place: Option<Location>| {
+    let read = async |place: Option<Location>, media_type: &str| {
         let Some(Location::At(folder, path)) = place else {
             return None;
         };
-        let read = imports.properties(&system, &[(folder, &path)]).await;
+        let files = [(folder, &*path, media_type)];
+        let read = imports.properties(&system, &files).await;
         Some(read.unwrap().remove(0).map_err(|error| error.to_string()))
     };
     let value = |properties: &[Property], key: &str| {
@@ -301,13 +305,16 @@ async fn the_details_of_a_file_have_its_properties() {
         .file_facts(&system, document.id, None)
         .await
         .unwrap();
-    let properties = read(Some(facts.stored.original())).await.unwrap().unwrap();
+    let properties = read(Some(facts.stored.original()), PDF)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
         value(&properties, "title").as_deref(),
         Some("The green boat")
     );
     assert_eq!(facts.language, "en");
-    assert!(read(facts.stored.archive()).await.is_none());
+    assert!(read(facts.stored.archive(), PDF).await.is_none());
 
     let file = sample("text-properties-broken.pdf");
     let document = import_document(&importer, &working, "b.pdf", &file).await;
@@ -315,16 +322,32 @@ async fn the_details_of_a_file_have_its_properties() {
         .file_facts(&system, document.id, None)
         .await
         .unwrap();
-    assert!(read(Some(facts.stored.original())).await.unwrap().is_err());
+    assert!(
+        read(Some(facts.stored.original()), PDF)
+            .await
+            .unwrap()
+            .is_err()
+    );
 
     // The archive file is one of Depaper.
     for name in ["scan-gray.pdf", "page.png"] {
         let document = import_document(&importer, &working, name, &sample(name)).await;
         let facts = imports.file_facts(&system, document.id, None);
         let archive = facts.await.unwrap().stored.archive();
-        let properties = read(archive).await.unwrap().unwrap();
+        let properties = read(archive, PDF).await.unwrap().unwrap();
         assert_eq!(value(&properties, "part").as_deref(), Some("2"));
     }
+
+    let letter = pack(&office::docx().parts);
+    let document = import_document(&importer, &working, "c.docx", &letter).await;
+    let facts = imports.file_facts(&system, document.id, None);
+    let stored = facts.await.unwrap().stored;
+    let properties = read(Some(stored.original()), &stored.mime_type).await;
+    let properties = properties.unwrap().unwrap();
+    assert_eq!(
+        value(&properties, "dc:title").as_deref(),
+        Some("Synthetic letter")
+    );
     working.stop().await;
 }
 
@@ -352,7 +375,7 @@ async fn one_user_does_not_hold_the_others_up_with_slow_files() {
         .map(|_| {
             let (imports, ada, ended) = (imports.clone(), ada.clone(), Arc::clone(&ended));
             tokio::spawn(async move {
-                let read = imports.properties(&ada, &[(Folder::Originals, "slow.pdf")]);
+                let read = imports.properties(&ada, &[(Folder::Originals, "slow.pdf", PDF)]);
                 assert!(read.await.unwrap()[0].is_err());
                 ended.fetch_add(1, Ordering::SeqCst);
             })
@@ -360,7 +383,7 @@ async fn one_user_does_not_hold_the_others_up_with_slow_files() {
         .collect();
     tokio::time::sleep(Duration::from_millis(300)).await;
     for _ in 0..3 {
-        let read = imports.properties(&ben, &[(Folder::Originals, "usual.pdf")]);
+        let read = imports.properties(&ben, &[(Folder::Originals, "usual.pdf", PDF)]);
         assert_eq!(read.await.unwrap()[0].as_ref().unwrap().len(), 14);
     }
     let task = working.upload(&ben, "a.txt", b"A text", ImportValues::default());
@@ -907,5 +930,139 @@ async fn a_saved_setting_wins_over_the_environment() {
         reason.contains("max_image_pixels in the application configuration"),
         "{reason}"
     );
+    working.stop().await;
+}
+
+/// The letter was written on this day.
+const WRITTEN: &str = "2013-12-23";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_office_file_gets_its_text_its_pages_and_its_day() {
+    LazyLock::force(&LOG);
+    let mut importer = importer().await;
+    // The browser cannot show the original, so this setting does not count.
+    importer.settings.processing.archive_files = ArchiveFiles::Never;
+    let working = importer.start().await;
+    for (name, extension, office, pages) in [
+        ("a letter.docx", "docx", office::docx(), 2),
+        ("a table.xlsx", "xlsx", office::xlsx(), 2),
+        ("a talk.pptx", "pptx", office::pptx(), 2),
+    ] {
+        let OfficeDocument {
+            parts,
+            shown,
+            hidden,
+        } = office;
+        let content = pack(&parts);
+        let record = import(&importer, &working, name, &content).await;
+        assert_eq!(record.status, "success", "{name}: {record:?}");
+        let missing = record.result["missing"].as_array().unwrap();
+        let only_in_text = |part: &Value| part["kind"].as_str().unwrap().ends_with("_in_text");
+        assert!(missing.iter().all(only_in_text), "{name}: {missing:?}");
+        let id = record.result["document_id"].as_i64().unwrap();
+        let document = importer.document(&Actor::system(), id).await;
+        for word in shown.iter().chain(&hidden) {
+            assert!(document.content.contains(word), "{name}: {word}");
+        }
+        assert_eq!(document.created.to_string(), WRITTEN, "{name}");
+        assert_eq!(document.page_count, Some(pages), "{name}");
+        assert!(has_archive_file(&document), "{name}");
+        assert_eq!(
+            stored(&importer, "originals", id, extension).as_ref(),
+            Some(&content)
+        );
+        let archive = stored(&importer, "archive", id, "pdf").unwrap();
+        let archive = String::from_utf8_lossy(&archive);
+        assert!(archive.contains("<pdfaid:part>2</pdfaid:part>"), "{name}");
+        // Something is drawn on the first page.
+        let thumbnail = thumbnail(&importer, id);
+        assert!(thumbnail.pixels().any(|pixel| pixel.0[0] < 128), "{name}");
+        // The log can be sent to somebody else.
+        let log = log_of(name);
+        assert!(log.contains("imported a document"), "{log}");
+        for word in shown.iter().chain(&hidden) {
+            assert!(!log.contains(word), "{log}");
+        }
+    }
+
+    let values = ImportValues {
+        created: Some(depaper_core::Date::MAX),
+        ..ImportValues::default()
+    };
+    let content = pack(&office::docx().parts);
+    let system = Actor::system();
+    let task = working.upload(&system, "b.docx", &content, values);
+    let record = importer.end_of(&task.await.unwrap()).await;
+    let id = record.result["document_id"].as_i64().unwrap();
+    let document = importer.document(&Actor::system(), id).await;
+    assert_eq!(document.created, depaper_core::Date::MAX);
+    assert!(importer.is_tidy().await);
+    assert_eq!(importer.files("data"), [""; 0]);
+    assert_eq!(importer.files("scratch"), [""; 0]);
+    working.stop().await;
+}
+
+/// Nobody waits for the answer to a file from a folder, so the task has the
+/// reason, and the file stays where it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_office_file_that_cannot_be_imported_stays_in_its_folder() {
+    let importer = importer().await;
+    let letter = pack(&office::docx().parts);
+    let files = [
+        (
+            "letter.rtf",
+            br"{\rtf1\ansi Letterword}".to_vec(),
+            "text/rtf yet",
+        ),
+        (
+            "secret.docx",
+            office::compound_file("EncryptedPackage", b""),
+            "the office file needs a password",
+        ),
+        ("cut.docx", letter[..letter.len() / 2].to_vec(), ""),
+    ];
+    let working = importer.start().await;
+    for (name, content, reason) in files {
+        let path = importer.file(name, &content);
+        let record = importer.end_of(&working.consume(&path).await).await;
+        let message = failure(&record);
+        assert!(message.contains(reason), "{name}: {message}");
+        assert_eq!(fs::read(path).unwrap(), content, "{name}");
+    }
+    assert!(importer.is_tidy().await);
+    assert_eq!(importer.document_ids().await, [0; 0]);
+    for folder in ["media", "scratch"] {
+        assert_eq!(importer.files(folder), [""; 0]);
+    }
+    working.stop().await;
+}
+
+/// The limit for office files ends this one, so the next file does not wait for
+/// the usual limit.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_office_file_ends_at_its_limit() {
+    let mut importer = importer().await;
+    importer.office_time = std::time::Duration::from_secs(1);
+    let mut slow = office::docx();
+    let body = slow.parts.iter_mut();
+    let (_, body) = body
+        .into_iter()
+        .find(|(name, _)| name == "word/document.xml")
+        .unwrap();
+    let text = String::from_utf8(std::mem::take(body)).unwrap();
+    let many =
+        "<w:p><w:r><w:t>One more line of a very long letter.</w:t></w:r></w:p>".repeat(400_000);
+    *body = text
+        .replace("<w:sectPr>", &(many + "<w:sectPr>"))
+        .into_bytes();
+    let working = importer.start().await;
+    let path = importer.file("slow.docx", &pack(&slow.parts));
+    let slow = working.consume(&path).await;
+    let record = import(&importer, &working, "next.txt", b"The next letter").await;
+    assert_eq!(record.status, "success");
+    let record = importer.end_of(&slow).await;
+    let reason = failure(&record);
+    assert!(reason.contains("within 1 seconds"), "{reason}");
+    assert!(path.exists());
     working.stop().await;
 }
