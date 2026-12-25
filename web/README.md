@@ -96,7 +96,18 @@ useKeys(text('title-documents'), [
 - After a change of the filter or of a document, the page asks the server which of the chosen documents still match. **An action must wait for `isReady`.** Clicks during the question are not lost. The rows of the last answer stay while the next page or order loads, and clicks on them count too.
 - **An action with `isAll` sends the number of documents that the user saw**, in `expected_count`. The whole list also has the documents that arrive later, and nobody has seen them. The server refuses another number with a clear message (#91), and the user confirms again. This is an addition of Depaper: a client that sends no number works as with v3.6.3.
 - The table or the list of cards gets `keys` and gives its changes to `onKeys`. `keys` can be the object that React Aria has given before, because it also knows where a range with Shift begins. A range reaches only over the rows of one page.
-- The first click must not move the rows, or the second click of a double click hits another document. So the number of chosen documents stands in the place of the number of documents. The actions on a selection (#155) take the place of the filters, and need the same height.
+- The first click must not move the rows, or the second click of a double click hits another document. So the number of chosen documents stands in the place of the number of documents. The actions on a selection take the place of the filters, and have the same height.
+
+### Changes of many documents
+
+`src/documents/bulk/` changes the selected documents with `POST /api/documents/bulk_edit/`. [Many documents at once](../docs/documents.md#many-documents-at-once) describes what the server does.
+
+- **The menus only make a plan.** `plan.ts` knows what a click does to an entry that all, some or none of the documents have, and what an added or a removed tag does to the tags above and below it. Its rules are the ones of the server, so the menu shows the result before anything is sent. `change.ts` makes the request and the sentences of the question from the plan.
+- **Each change goes through `useSending()`.** It keeps the documents that the question was about: a later click in the list does not change them. If the server answers 409, it asks for the new number, and the user confirms again. A dialog that is closed during the request leaves the result to a notification.
+- **The answer only says that the work has begun.** `operations.ts` waits for the message `bulk_operation_status`, which can be faster than the answer. After half a second, a notification says that the server is at work, and the result takes its place. Without the live connection, it asks for the task. A user without the right to see tasks learns that the result is not known.
+- **The bar never gets a second line**, because the rows below would move. If the buttons do not fit, one button with a menu has all of them. The filters keep their place behind the bar, and nobody can reach them there.
+- **A button says why it does nothing.** `RefusableButton` can have the focus, and its reason belongs to its description. The page knows only the documents that it shows, so the server can still refuse a change, and the dialog has its reason then.
+- `bulk_edit.confirmation_dialogs` and `bulk_edit.apply_on_close` count for the menus. The dialog for the access always appears.
 
 ### A new page
 
@@ -178,7 +189,7 @@ A page itself shows only that its own request failed: with `Failure` in the plac
 - **The server cuts the list into pages** of 100 documents at most. The page has all rows of one page. A list that comes as a whole, for example the names in a menu, uses `Virtualizer`: a test shows that the menu stays fast with 5,000 tags.
 - **A link in a row is a `RowLink`, a button is a `RowButton`.** The row has an action itself, and React Aria takes a press of half a second for a long one. A normal link then does nothing after a slow click.
 - **Names come from maps.** A document has only the IDs of its tags, correspondent and type. `useNames()` loads all names once and keeps them for a minute. Look a name up in the map, and never search the whole list for each row. An ID that is not in the map is private or deleted, and the page says "Private". A map is `null` when the user has no right to see the names.
-- **A change of somebody else appears by itself.** `useFreshList()` asks every 20 seconds how many documents the filtered list has and which one changed last, and loads the page again after a difference. The live connection has messages that can replace the questions (#152).
+- **A change of somebody else appears by itself.** `useFreshList()` asks every 20 seconds how many documents the filtered list has and which one changed last, and loads the page again after a difference. With the live connection, the list loads soon after a message about a document. The questions find what no message told.
 - **The way back leads to the same place.** `src/documents/place.ts` keeps the scroll position for each address, and the document that was open. The links to a document carry the query of the list in the state of the history, so "previous", "next" and "back to the list" also work after a reload.
 - **A step leads to a document that exists.** The list on the page can be some seconds old. When the next document is gone, the page goes on to the one behind it. The buttons for a step belong to `DocumentPage` and not to the view of one document, because a click does not count when its button goes away in the middle of it.
 - **"Next" follows documents, not places.** The list changes while the user goes through it. `walk.ts` remembers the order in which the documents stood, and `useNeighbors()` compares it with the list by the IDs. It asks for the IDs of a hundred documents on both sides in one request. Two pages of the list from different moments do not fit together, and a document between them would be left out.
@@ -262,13 +273,20 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 
 `notify()` shows a short message that goes away. An alarm also stays in the list behind the bell. Use it only for something that has no place on the page.
 
+### The live connection
+
+`useApp().live.listen()` gives a part of the interface all messages of the [live connection](../docs/live-connection.md), and tells when the connection begins and ends. There is one connection for the page.
+
+- `src/api/live.ts` keeps it and opens it again with growing pauses. It counts as open after its first message, and as dead after 75 seconds without one. A page never needs it, and its end does not mean that the server is away.
+- `src/start/refresh.ts` loads the lists and the open document again after a message about a change. A list loads at most every 5 seconds, because another user can import a thousand files. After the end of an own change of many documents, it loads at once.
+
 ### Uploads
 
 `src/uploads/` sends new documents. `useApp().uploads.add(files)` is all that another page needs. The store keeps the files and their steps, so an upload goes on while the user opens other pages. It ends with the tab, and the browser warns before that.
 
 - `store.ts` has the rules without the browser and without React: three files at a time, one more attempt after a lost connection, and the way from the task of the server to the result.
 - `start.ts` connects it to the server. The [live connection](../docs/live-connection.md) brings the steps of an import, also for files from other programs of the user. A message has neither the name of the new document nor the reason of the server in words, so one question about the tasks follows the last message. Without the connection, `start.ts` asks every second while an import is open, and every 20 seconds otherwise.
-- `src/api/live.ts` keeps the live connection and opens it again with growing pauses. It counts as open after its first message, and as dead after 75 seconds without one. A page never needs it, and its end does not mean that the server is away. After each new connection, `start.ts` asks once for what no message told.
+- After each new live connection, `start.ts` asks once for what no message told.
 - When the connection breaks during a transfer, nobody in the browser knows whether the server has the file. So each file has a random key, and the store sends the file again with the same key. The server adds it once and answers with the task that is there ([docs/imports.md](../docs/imports.md#send-a-file-again)). A file that the user chooses again gets a new key. Do not compare names: the server changes some of them.
 - Each file goes with its size, and the server refuses another number of bytes. The store then sends the file again. The form has its own copy of the file, and `server.ts` keeps the form until the end of the request. In a test with `page.route`, WebKit sent 0 bytes without that.
 - Until this answer comes, a new task can belong to the own file or to another program. The store shows it only after that. If it was too early, the answer brings both entries together.

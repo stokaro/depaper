@@ -763,7 +763,6 @@ const settingsViews: View[] = [
   },
 ];
 
-/** States of the pages that need more than an address. */
 /** Documents without tags and an owner. */
 const plainDocuments = 'documents?id__in=101,102,103';
 
@@ -889,12 +888,13 @@ const bulkViews: View[] = [
   },
 ];
 
+/** States of the pages that need more than an address. */
 export const views: View[] = [...documentViews, ...bulkViews, ...settingsViews, ...parts];
 
 /** Files with a dialog of React Aria itself, for example in a popover, and the view that opens it. */
 export const popovers: Record<string, string> = {
   'documents/add-field-menu.tsx': 'a document with the list of other custom fields',
-  'documents/filters/choice-menu.tsx': 'the open filter by tags',
+  'documents/filters/entry-list.tsx': 'the open filter by tags',
   'documents/list/parts.tsx': 'the dates of a card',
   'frame/bell.tsx': 'the list of notifications',
   'frame/frame.tsx': 'the navigation with icons only, and the one of a phone',

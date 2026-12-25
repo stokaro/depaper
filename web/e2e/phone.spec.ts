@@ -54,6 +54,62 @@ test('a filter is chosen with a tap', async ({ page }) => {
   await staysInWidth(page);
 });
 
+test('selected documents are changed with taps', async ({ page }) => {
+  await ownArchive(page);
+  await page.goto('documents?id__in=101,102,103');
+  for (const id of [101, 102]) {
+    await page.locator(`[data-document="${id}"]`).tap({ position: { x: 40, y: 60 } });
+  }
+  await expect(documentCount(page)).toHaveText(/2.*selected$/);
+  const actions = page.getByRole('region', { name: 'Change the selected documents' });
+  const openAction = async (name: string) => {
+    await actions.getByRole('button', { name: 'Change', exact: true }).tap();
+    await page.getByRole('menuitem', { name }).tap();
+  };
+  const isDone = page.getByRole('alertdialog').filter({ hasText: /change of \W*2\W* documents is done/ });
+
+  await openAction('Tags');
+  const menu = page.getByRole('dialog', { name: /^Change for the selected documents/ });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  // The keyboard of the phone must not cover the entries.
+  await expect(menu.getByRole('searchbox')).not.toBeFocused();
+  await menu.getByRole('option', { name: 'Car' }).tap();
+  const apply = menu.getByRole('button', { name: 'Apply' });
+  await expect(apply).toBeInViewport({ ratio: 1 });
+  await staysInWidth(page);
+  await apply.tap();
+  const question = page.getByRole('alertdialog', { name: /^Change \W*2\W* documents\?$/ });
+  await expect(question).toBeInViewport({ ratio: 1 });
+  await question.getByRole('button', { name: 'Change' }).tap();
+  await expect(isDone).toBeInViewport({ ratio: 1 });
+  await isDone.getByRole('button', { name: 'Close' }).tap();
+
+  await openAction('Custom fields');
+  await menu.getByRole('option', { name: 'Contract number' }).tap();
+  await menu.getByRole('button', { name: 'Apply' }).tap();
+  const values = page.getByRole('dialog', { name: /^Change \W*2\W* documents\?$/ });
+  await values.getByRole('textbox', { name: 'Contract number' }).fill('K-1');
+  await values.getByRole('button', { name: 'Change' }).tap();
+  await expect(isDone).toBeVisible();
+  await isDone.getByRole('button', { name: 'Close' }).tap();
+
+  await openAction('Owner and access');
+  const access = page.getByRole('dialog', { name: /^Owner and access of/ });
+  await access.getByRole('combobox', { name: 'Owner' }).fill('Clara');
+  await page.getByRole('option', { name: /Clara/ }).tap();
+  await staysInWidth(page);
+  await access.getByRole('button', { name: 'Save' }).tap();
+  await expect(isDone).toBeVisible();
+  for (const [id, tags, fields, owner] of [
+    [101, 1, 1, 3],
+    [102, 1, 1, 3],
+    [103, 0, 0, null],
+  ] as const) {
+    const stored = await (await page.request.get(`api/documents/${id}/`)).json();
+    expect([stored.tags.length, stored.custom_fields.length, stored.owner]).toEqual([tags, fields, owner]);
+  }
+});
+
 test('the save buttons stay in reach while the fields scroll', async ({ page }) => {
   await page.goto(`documents/${ownDocument(3)}/details`);
   const save = page.getByRole('button', { name: 'Save', exact: true });

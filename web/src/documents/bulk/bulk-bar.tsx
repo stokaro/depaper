@@ -57,10 +57,13 @@ export interface BulkBarProps {
   onHold: (isHeld: boolean) => void;
 }
 
+/** The sentences about the change. The language can change while the dialog is open. */
+type Lines = (language: Parameters<typeof linesOf>[4]) => string[];
+
 /** What stands above the page. The question has the sentences, and the dialog for values asks for more. */
 type Open =
-  | { type: 'question'; change: Change; lines: string[]; isShown: boolean }
-  | { type: 'values'; fields: CustomField[]; removed: number[]; lines: string[] }
+  | { type: 'question'; change: Change; lines: Lines; isShown: boolean }
+  | { type: 'values'; fields: CustomField[]; removed: number[]; lines: Lines }
   | { type: 'access' };
 
 /** Whether all buttons fit into one line. The bar must never get a second one, because the rows would move. */
@@ -154,7 +157,7 @@ export function BulkBar({
   };
   const apply = (kind: BulkMenuName) => {
     opener.current = buttonOf(kind);
-    const lines = linesOf(kind, plan, items, shareIn, { text, formats });
+    const lines: Lines = (language) => linesOf(kind, plan, items, shareIn, language);
     closeMenu();
     if (isEmptyPlan(plan)) return;
     const { steps, value } = plan;
@@ -204,13 +207,8 @@ export function BulkBar({
   const other = sending.turns
     ? { count: sending.turns, text: text('bulk-other-number', { count: target?.count ?? 0 }) }
     : undefined;
-  const lines = open && 'lines' in open && (
-    <>
-      {open.lines.map((line) => (
-        <p key={line}>{line}</p>
-      ))}
-    </>
-  );
+  const lines =
+    open && 'lines' in open && open.lines({ text, formats }).map((line) => <p key={line}>{line}</p>);
   /** Nothing can be sent before the number is known, and a change of nothing makes no sense. */
   const isBusy = sending.isBusy || !target?.count;
   const focusOpener = () => (opener.current?.isConnected ? opener.current.focus() : focusContent());
