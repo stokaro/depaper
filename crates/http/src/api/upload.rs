@@ -16,6 +16,7 @@ use multer::{Field as Part, Multipart};
 
 use super::Failure;
 use super::fields::Fields;
+use super::file_name::file_name;
 use super::request::{Body, Call, Input};
 use super::values::{PARTS, Values};
 use crate::texts::Text;
@@ -54,6 +55,10 @@ impl<I: Input> Body<I> {
         name: &'static str,
     ) -> Result<(I, File), Failure> {
         let key = idempotency_key(&call.request.parts.headers)?;
+        // The rights are checked, and a large file may take its time.
+        if let Some(connection) = call.request.connection() {
+            connection.keep();
+        }
         let mut form = Form {
             texts: Vec::new(),
             size: 0,
@@ -125,8 +130,9 @@ impl Form {
         let mut parts = Multipart::new(self.unread.count(content), boundary);
         while let Some(mut part) = self.unread.next(parts.next_field()).await? {
             let field = part.name().unwrap_or_default().to_owned();
-            self.add_size(FIELD + field.len() + part.file_name().map_or(0, str::len))?;
-            match part.file_name().map(str::to_owned) {
+            let file = file_name(&part)?;
+            self.add_size(FIELD + field.len() + file.as_ref().map_or(0, String::len))?;
+            match file {
                 None => self.read_text(field, part).await?,
                 // A browser sends an empty name if nobody has chosen a file.
                 Some(file) if field == name && !file.is_empty() => {

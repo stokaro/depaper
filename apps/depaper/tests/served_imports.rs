@@ -208,9 +208,10 @@ impl Client {
         }
     }
 
-    /// All imports, with the oldest first.
+    /// All imports, with the oldest first. Regular jobs can run at the same time.
     fn tasks(&self) -> Vec<Value> {
-        let tasks = self.json("/api/tasks/?page_size=100000&ordering=date_created", &[]);
+        let imports = "/api/tasks/?task_type=consume_file&page_size=100000&ordering=date_created";
+        let tasks = self.json(imports, &[]);
         tasks["results"].as_array().unwrap().clone()
     }
 }

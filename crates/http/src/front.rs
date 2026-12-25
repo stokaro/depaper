@@ -19,6 +19,7 @@ use axum::response::{IntoResponse, Response};
 use tower::Layer;
 
 use crate::api::Failure;
+use crate::connections::Connection;
 use crate::texts::{self, Text};
 use crate::{State, redirect};
 
@@ -39,6 +40,9 @@ async fn answer(Shared(state): Shared<Arc<State>>, mut request: Request, next: N
     let visit = state
         .addresses
         .visit(request.headers(), request.extensions());
+    if let Some(connection) = request.extensions().get::<Arc<Connection>>() {
+        connection.is_for(visit.client.to_count);
+    }
 
     // A browser asks first whether a page of another origin may send a request.
     let is_options = request.method() == Method::OPTIONS;

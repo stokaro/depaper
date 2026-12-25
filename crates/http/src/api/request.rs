@@ -17,6 +17,7 @@ use super::values::{SmallFile, Values};
 use super::{Failure, Version};
 use crate::State;
 use crate::address::Visit;
+use crate::connections::Connection;
 use crate::texts::Text;
 
 /// A request to a path of the API.
@@ -100,6 +101,11 @@ impl ApiRequest {
     pub fn number(&self, name: &str) -> Result<i64, Failure> {
         let number = self.path.get(name).map(String::as_str);
         number.and_then(digits).ok_or_else(Failure::not_found)
+    }
+
+    /// The connection of the client. Only a test has a request without one.
+    pub(super) fn connection(&self) -> Option<Arc<Connection>> {
+        self.parts.extensions.get().cloned()
     }
 
     /// Answers with a file, or with the part that the client asks for.

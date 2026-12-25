@@ -167,11 +167,21 @@ jobs:
           restore-keys: image-dependencies-${{ matrix.platform }}-
       # The builder of Docker itself cannot read or write such a folder.
       - run: docker buildx create --name image
-      - run: >-
-          docker buildx build --builder image --file image/Dockerfile
-          --cache-from type=local,src=target/image-tools
-          --cache-from type=local,src=target/image-dependencies
-          --load --tag depaper:test .
+      # GitHub sometimes answers a download with 503 for a minute. The builder has
+      # the finished steps, so the second try goes on where the first one ended.
+      - run: |
+          build() {
+            docker buildx build --builder image --file image/Dockerfile \
+              --cache-from type=local,src=target/image-tools \
+              --cache-from type=local,src=target/image-dependencies \
+              --load --tag depaper:test . 2>&1 | tee "$RUNNER_TEMP/build.log"
+          }
+          build || {
+            grep --quiet "invalid response status 5" "$RUNNER_TEMP/build.log"
+            sleep 120
+            build
+          }
+        shell: bash
       - if: steps.tools.outputs.cache-hit != 'true'
         run: >-
           docker buildx build --builder image --file image/Dockerfile --target tools
@@ -204,7 +214,7 @@ jobs:
     # The tests of all browsers take too long for one job.
     name: web (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

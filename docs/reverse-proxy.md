@@ -69,6 +69,16 @@ If the proxy is not in the list, Depaper sees only its address, and all users co
 
 An API token that an app has already works in all these cases.
 
+## Connections
+
+Depaper has [limits for its connections](settings.md#connections). A proxy in `PAPERLESS_TRUSTED_PROXIES` has no limit for its address, because it speaks for many visitors. So the proxy must protect itself and Depaper from a visitor who opens too many: with `limit_conn` in nginx, or with the middleware `inFlightReq` in Traefik. A live connection behind such a proxy counts for the address of its visitor.
+
+If the proxy is not in the list, all visitors together share the connections of one address. The log says when they are not enough.
+
+Depaper closes a connection after 3 minutes without a request. A proxy must close its own ones earlier. Otherwise it can send a request at the moment when Depaper closes, and the visitor sees the error 502. The defaults are fine: 60 seconds in nginx (`keepalive_timeout` in `upstream`), 90 seconds in Traefik (`idleConnTimeout`) and 2 minutes in Caddy (`keepalive`).
+
+Depaper speaks HTTP/1.1 with the proxy. The proxy can offer HTTP/2 and HTTP/3 to the visitors.
+
 ## nginx
 
 nginx sends the headers of a visitor on. It has to replace each header that Depaper reads.
@@ -153,6 +163,7 @@ example.com {
 | "Your browser did not send the cookie of this page" | `PAPERLESS_COOKIE_SECURE` is on, and the browser uses HTTP. Or the browser refuses cookies. |
 | Links to the next page of a list in the API start with `http://` | `PAPERLESS_PROXY_SSL_HEADER` is missing, or the proxy does not send the header. |
 | The upload panel shows "Is read and stored" and not each step | The [live connection](live-connection.md) does not open. The browser shows the status in its tools for developers. 400: the proxy does not send `Upgrade` and `Connection`. 403: the log says whether the server refused the address of the page. |
+| A visitor sometimes gets the error 502 | The proxy keeps silent connections for 3 minutes or longer, see [Connections](#connections). |
 | All failed attempts in the log have the address of the proxy | The proxy is not in `PAPERLESS_TRUSTED_PROXIES`, or it sends no `X-Forwarded-For`. In the first case the log says once for each address that its header has no effect. |
 
 The log has at most 20 lines in a minute for refused hosts and 20 for refused pages, and after a start it names at most 100 unknown addresses, 100 listed ones that count as a client and 100 that count as a second proxy. So a program that sends many wrong requests does not fill the disk.

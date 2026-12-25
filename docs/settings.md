@@ -92,7 +92,7 @@ An empty value is a wrong truth value, number, choice or JSON text. For addresse
 - With PostgreSQL or MariaDB, an empty `PAPERLESS_DBNAME` or `PAPERLESS_DBSSLMODE` stops the start, and so does an empty `sslmode` or `ssl_mode` in `PAPERLESS_DB_OPTIONS`. With the default mode, the connection could be without encryption.
 - An empty `PAPERLESS_DBPASS` is an empty password.
 - An empty `PAPERLESS_ALLOWED_HOSTS` is an empty list: the server answers only under the name of `PAPERLESS_URL` and under `localhost`, `127.0.0.1` and `[::1]`.
-- These numbers and choices can be empty, and then they are not set: `PAPERLESS_DB_TIMEOUT`, `PAPERLESS_DB_POOLSIZE`, `PAPERLESS_TOKEN_THROTTLE_RATE`, `PAPERLESS_SEARCH_LANGUAGE`, `DEPAPER_MAX_UPLOAD_SIZE`, `PAPERLESS_WEBSERVER_WORKERS`, `GRANIAN_WORKERS`, `USERMAP_UID`, `USERMAP_GID`, and the JSON text of `PAPERLESS_OCR_USER_ARGS`.
+- These numbers and choices can be empty, and then they are not set: `PAPERLESS_DB_TIMEOUT`, `PAPERLESS_DB_POOLSIZE`, `PAPERLESS_TOKEN_THROTTLE_RATE`, `PAPERLESS_SEARCH_LANGUAGE`, `DEPAPER_MAX_UPLOAD_SIZE`, `DEPAPER_MAX_CONNECTIONS`, `DEPAPER_MAX_CONNECTIONS_PER_ADDRESS`, `PAPERLESS_WEBSERVER_WORKERS`, `GRANIAN_WORKERS`, `USERMAP_UID`, `USERMAP_GID`, and the JSON text of `PAPERLESS_OCR_USER_ARGS`.
 
 The log says at the start which database Depaper uses.
 
@@ -188,6 +188,40 @@ With `PAPERLESS_ADMIN_USER`, a start creates this administrator if there is no u
 Set `PAPERLESS_URL` to the public address, for example `https://docs.example.com`. Without it and without `PAPERLESS_ALLOWED_HOSTS`, Depaper answers under every host name, and the log has a warning.
 
 [reverse-proxy.md](reverse-proxy.md) has the settings for a proxy, for HTTPS and for a path such as `/paperless`, with tested configurations for nginx, Traefik and Caddy.
+
+## Connections
+
+Everybody who reaches the port can open connections, also without an account. So their number has a limit, and the server closes the silent ones. Only Depaper has these settings, and most installations need none of them.
+
+| Setting | Meaning |
+| --- | --- |
+| `DEPAPER_MAX_CONNECTIONS` | The most connections at the same time. The default is half of the files that the process can open, and at most 4,096. With the usual limit of 1,024 files, this is 512. |
+| `DEPAPER_MAX_CONNECTIONS_PER_ADDRESS` | The most connections from one address, half of the number above by default. A network `/64` of IPv6 counts as one address. The addresses in `PAPERLESS_TRUSTED_PROXIES` have no such limit. |
+
+The server never takes more connections than half of the files that the process can open, whatever the setting says. The archive and the database need the other half. If this makes the number smaller than the setting, or if the process can open fewer than 1,024 files, the log says so at the start. `ulimit -n` shows the limit for files, and `ulimits` in a compose file changes it.
+
+At a maximum, the server closes one connection for each new one. First it takes those that wait for their next request, and then those where the server waits for the client:
+
+- The head or the content of a request has not arrived completely.
+- The client still sends the rest of a refused upload.
+- The client does not take its answer as fast as the server sends it.
+
+The address with the most of these connections loses one first. For a request through a trusted proxy, this is the address of the visitor. Of one address, the client goes that is slow for the longest time. 4 KiB in a second are enough not to be slow.
+
+These never lose their connection because of a maximum: an upload that the user may send, an answer of the API to a signed-in user, for example a download, and a request while the server works on it. If there is none to close, a new connection of an address with too many is refused, and any other one waits for a place. The log has one line in a minute for each maximum.
+
+These times are fixed:
+
+| What | Time |
+| --- | --- |
+| The head of a request | 30 seconds |
+| The content of a request without a file | 30 seconds of silence. In total 30 seconds, and one more for each 4 KiB that have arrived. |
+| An upload | one minute of silence, and no limit in total |
+| A client that takes nothing of an answer | 5 minutes. Only Linux has this limit. |
+| Silence between two requests | 3 minutes |
+| A [live connection](live-connection.md) whose client does not answer | 90 seconds |
+
+On a slow line, a download goes on for as long as it takes, if 2 KB arrive in a second. With less than that, or after a pause of 5 minutes, it can break off, and the browser has to start it again. A proxy has its own limits, and can end a slow download earlier.
 
 ## Sign-in
 
@@ -296,7 +330,7 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 
 ## Secret files
 
-A variable with `_FILE` at the end of its name contains the path of a file, and the content of that file becomes the value. This is how Docker secrets work:
+Each setting that begins with `PAPERLESS_` or `DEPAPER_` can come from a file. A variable with `_FILE` at the end of its name contains the path of the file, and the content of that file becomes the value. This is how Docker secrets work:
 
 ```yaml
 environment:

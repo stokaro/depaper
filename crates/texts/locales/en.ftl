@@ -210,6 +210,9 @@ too-many-requests =
     }
 passwords-busy = The server checks many passwords at the moment. Try again later.
 searches-busy = Too many slow searches run at the moment. Try again later.
+# The user has this server open in many tabs of the browser.
+too-many-pages = You have { $most } open pages of this server, and more of them get no live messages. Close some that you do not need.
+too-many-connections = The server has too many open connections at the moment. Try again later.
 too-slow =
     { $seconds ->
         [one] The server needs more than { $seconds } second for this. Use fewer words or filters, or try again later.
@@ -256,6 +259,8 @@ content-type-parts = The content type must be { $parts }.
 content-too-large = The content is larger than { $bytes } bytes.
 content-incomplete = The content is not complete.
 content-stopped = The rest of the content did not arrive.
+# A program has sent the name in a wrong form. Browsers do not do this.
+file-name-not-readable = The name of the file is not readable. Send it in UTF-8 or ISO-8859-1.
 content-no-json = The content is not correct JSON: line { $line }, column { $column }.
 # An object of JSON.
 content-no-object = The content must be an object with fields.

@@ -130,10 +130,11 @@ upload() { # name, file
 }
 
 # Waits until no import is left, and prints how they ended, the oldest first.
+# Other tasks do not count: Depaper empties the trash at 1 o'clock in the night.
 imported() { # name
     local tasks
     for _ in $(seq 300); do
-        tasks=$(api "$1" "tasks/?page_size=1000&ordering=date_created")
+        tasks=$(api "$1" "tasks/?task_type=consume_file&page_size=1000&ordering=date_created")
         if ! jq --exit-status 'any(.results[]; .status == "pending" or .status == "started")' \
             <<<"$tasks" >/dev/null; then
             jq --raw-output '[.results[].status] | join(" ")' <<<"$tasks"
@@ -786,7 +787,7 @@ test_needs_little_memory() {
     healthy small
     upload small "$documents/scan-long.pdf"
     equal "the import" failure "$(imported small)"
-    api small tasks/ | jq --raw-output '.results[0].result_data | tostring' |
+    api small "tasks/?task_type=consume_file" | jq --raw-output '.results[0].result_data | tostring' |
         grep -q "Give Depaper more memory" || fail "the message does not name the memory"
     upload small "$documents/text.pdf"
     equal "the next import" "failure success" "$(imported small)"

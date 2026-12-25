@@ -413,7 +413,7 @@ async fn run(
                     let _ = stop.await;
                 })
             };
-            depaper_http::serve(listener, imports, settings, work, stop).await?;
+            depaper_http::serve(listener, imports, settings, work, stop).await;
             forgetting.abort();
             // The index can lose its last changes. The next start finds them.
             indexing.abort();

@@ -5,6 +5,7 @@ mod account_pages;
 mod address;
 mod api;
 mod authentication;
+mod connections;
 mod cookies;
 mod forms;
 mod front;
@@ -22,8 +23,7 @@ mod sign_up;
 mod texts;
 mod web;
 
-use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -44,6 +44,7 @@ use tokio::sync::oneshot;
 
 use account_mail::AccountMail;
 use address::{Addresses, Visit};
+use connections::Connections;
 use cookies::Cookies;
 use limit::Limit;
 use requests::Requests;
@@ -85,6 +86,7 @@ pub struct Settings {
     /// The regular job and the requests share it. Without it, the server has one
     /// that deletes the originals.
     pub trash: Option<Trash>,
+    pub connections: depaper_config::Connections,
 }
 
 impl Settings {
@@ -108,6 +110,7 @@ impl Settings {
             mail: settings.mail.clone(),
             jobs: Vec::new(),
             trash: None,
+            connections: settings.connections,
         })
     }
 }
@@ -179,9 +182,8 @@ pub async fn serve<W>(
     imports: Imports,
     settings: Settings,
     work: impl FnOnce(oneshot::Receiver<()>) -> W,
-    stop: impl Future<Output = ()> + Send + 'static,
-) -> io::Result<()>
-where
+    stop: impl Future<Output = ()>,
+) where
     W: Future<Output = ()> + Send + 'static,
 {
     let (stopping, stopped) = oneshot::channel();
@@ -190,9 +192,11 @@ where
     let archive = imports.archive().clone();
     let live = archive.clone();
     let requests = Requests::default();
-    let router = router_for(imports, settings, &requests);
-    let service = router.into_make_service_with_connect_info::<SocketAddr>();
-    let server = axum::serve(listener, service).with_graceful_shutdown(async move {
+    let connections = Connections::new(settings.connections);
+    let state = state(imports, settings, &requests);
+    let router = router_for(&state);
+    let is_proxy = move |address| state.addresses.is_proxy(address);
+    let server = connections::serve(listener, router, connections, is_proxy, async move {
         stop.await;
         tracing::info!("the server stops");
         let _ = stopping.send(());
@@ -201,43 +205,41 @@ where
         let _ = stop_work.send(());
     });
     let end = async {
-        server.await?;
+        server.await;
         requests.finished().await;
         if let Err(error) = work.await {
             tracing::error!("the background work ended with a defect: {error}");
         }
         archive.close().await;
-        Ok(())
     };
     let limit = async {
         let _ = stopped.await;
         tokio::time::sleep(STOP_TIMEOUT).await;
     };
     tokio::select! {
-        result = end => result,
+        () = end => {}
         () = limit => {
             tracing::warn!(
                 "some requests or imports need more than {STOP_TIMEOUT:?}, the server does not \
                  wait for them"
             );
-            Ok(())
         }
     }
 }
 
 /// All paths of the server.
 pub fn router(imports: Imports, settings: Settings) -> Router {
-    router_for(imports, settings, &Requests::default())
+    router_for(&state(imports, settings, &Requests::default()))
 }
 
-fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> Router {
+fn state(imports: Imports, mut settings: Settings, requests: &Requests) -> Arc<State> {
     let archive = imports.archive().clone();
     let account_mail = AccountMail::new(&settings);
     let archive = archive
         .with_secret_key(settings.secret_key.expose())
         .with_confirmation(account_mail.needs_confirmation());
     let trash = settings.trash.take();
-    let state = Arc::new(State {
+    Arc::new(State {
         account_mail,
         trash: trash
             .unwrap_or_else(|| Trash::new(archive.clone(), imports.media().clone(), None, None)),
@@ -247,14 +249,18 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
         token_limit: Limit::new(settings.sign_in.token_rate),
         sign_in_limit: Limit::new(sign_in::ATTEMPTS),
         code_limit: Limit::new(sign_in::ATTEMPTS),
-        archive: archive.clone(),
+        archive,
         media: imports.media().clone(),
         requests: requests.clone(),
         imports,
         settings,
-    });
-    let (for_logo, for_web) = (Arc::clone(&state), Arc::clone(&state));
-    let (for_old, for_live) = (Arc::clone(&state), Arc::clone(&state));
+    })
+}
+
+fn router_for(state: &Arc<State>) -> Router {
+    let archive = state.archive.clone();
+    let (for_logo, for_web) = (Arc::clone(state), Arc::clone(state));
+    let (for_old, for_live) = (Arc::clone(state), Arc::clone(state));
     let logo = move |request: Request| {
         let state = Arc::clone(&for_logo);
         async move { web::logo(&state, request).await }
@@ -275,14 +281,14 @@ fn router_for(imports: Imports, mut settings: Settings, requests: &Requests) -> 
         .route("/favicon.ico", get(web::icon))
         .route(live::PATH, any(live))
         .route("/fetch/{name}/{id}", get(old))
-        .merge(sign_in::router(&state))
-        .merge(second_step::router(&state))
-        .merge(account_pages::router(&state))
-        .merge(sign_up::router(&state))
-        .merge(new_password::router(&state))
-        .merge(resources::router(Arc::clone(&state)))
+        .merge(sign_in::router(state))
+        .merge(second_step::router(state))
+        .merge(account_pages::router(state))
+        .merge(sign_up::router(state))
+        .merge(new_password::router(state))
+        .merge(resources::router(Arc::clone(state)))
         .fallback(any(others));
-    front::around(requests.around(server), state)
+    front::around(state.requests.around(server), Arc::clone(state))
 }
 
 /// Tells a container or a load balancer whether the server can do its work.
@@ -392,8 +398,7 @@ mod tests {
         // Docker kills a container after ten seconds.
         tokio::time::timeout(Duration::from_secs(9), end)
             .await
-            .expect("the server waits for the connection")
-            .unwrap();
+            .expect("the server waits for the connection");
         let closed = database.connection().await;
         assert!(closed.is_err(), "the server did not close the database");
     }
