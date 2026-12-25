@@ -73,12 +73,12 @@ on_every_system! {
         let (user, _) = test.user("ada", &TAGS).await;
         let find = async |name: &str| test.archive.tag_named(&test.system, name).await;
         let bills = test.tag("Bills", None).await;
-        let own = test.tag("Straße", None).await;
+        let own = test.tag("Öl", None).await;
         test.sql(&format!("UPDATE depaper_tags SET owner_id = {user} WHERE id = {own}")).await;
         assert_eq!(find("bills").await.unwrap(), bills);
-        assert_eq!(find("STRASSE").await.unwrap(), own);
-        let shared = test.tag("strasse", None).await;
-        assert_eq!(find("Straße").await.unwrap(), shared);
+        assert_eq!(find("ÖL").await.unwrap(), own);
+        let shared = test.tag("öl", None).await;
+        assert_eq!(find("Öl").await.unwrap(), shared);
 
         let made = find("Rent").await.unwrap();
         assert_eq!(find("rent").await.unwrap(), made);

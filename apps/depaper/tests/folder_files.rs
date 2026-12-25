@@ -144,13 +144,22 @@ on_every_system! {
             assert!(!path.exists());
             assert_eq!(known(&importer, &files).await, []);
         }
-        // The file goes while its import waits.
+        working.stop().await;
+
+        // Somebody has written to the file since the watcher looked.
         importer.file("scan.txt", b"fifth");
+        let old = folder_file(&path);
+        touch(&path);
+        assert_eq!(offer(&files, &old, false).await, Offered::HasChanged);
+        // The file goes while its import waits.
         let file = folder_file(&path);
+        let taken = offer(&files, &file, false).await;
         fs::remove_file(&path).unwrap();
-        let record = end_of(&importer, offer(&files, &file, false).await).await;
-        assert_eq!(record.status, "failure");
+        let working = importer.start().await;
+        assert_eq!(end_of(&importer, taken).await.status, "failure");
         assert_eq!(known(&importer, &files).await, []);
+        assert_eq!(offer(&files, &file, false).await, Offered::HasChanged);
+        assert_eq!(importer.records().await.len(), 5);
         assert_eq!(importer.document_ids().await.len(), 3);
         working.stop().await;
     }

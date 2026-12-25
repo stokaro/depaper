@@ -27,8 +27,13 @@ const WITHOUT_NOTICES: Duration = Duration::from_secs(30);
 /// How long it waits after an error of the archive or of the folder.
 const PAUSE: Duration = Duration::from_secs(10);
 
-/// How long it waits for the end of another import with the same name. The next
-/// time is longer, because thousands of imports can wait after a restart.
+/// How long all files wait after the archive has refused one of them. If the
+/// reason is not the file, nobody needs thousands of tries at once.
+const REFUSAL: Duration = Duration::from_secs(1);
+
+/// How long a file waits for the end of another import with the same name, or
+/// after a refusal. The next time is longer, because thousands of imports can
+/// wait after a restart, and a refusal can have a reason that never passes.
 const TURN: Duration = Duration::from_secs(5);
 
 /// How many times longer than a look the pause after it is.
@@ -61,7 +66,7 @@ pub struct Found {
 }
 
 /// What the archive does with a file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
     /// The import has it, or this content was tried before.
     Taken,
@@ -69,10 +74,13 @@ pub enum Answer {
     Later,
     /// It is not the file that the watcher saw.
     HasChanged,
+    /// The archive cannot take this file, for this reason. Others can be
+    /// possible.
+    Refused(String),
 }
 
-/// Gets the files. An error is the reason for the log, and the watcher tries it
-/// again.
+/// Gets the files. An error means that the archive does nothing at the moment.
+/// It has the reason for the log, and the watcher tries it again.
 pub trait Archive: Send + Sync {
     /// `is_first` says that this watcher has not offered a file with this name
     /// before, so that a failed import is tried once more.
@@ -113,11 +121,13 @@ pub struct Watcher<A> {
     /// Before then, no news about folders is a reason for a look.
     earliest_look: Instant,
     next_comparison: Instant,
+    next_forgetting: Instant,
     /// Until then, the archive has no time.
     pause: Instant,
     has_looked: bool,
     is_away: bool,
-    is_refused: bool,
+    /// The log says that all files wait for the archive.
+    is_waiting: bool,
 }
 
 struct File {
@@ -152,10 +162,11 @@ impl<A: Archive> Watcher<A> {
             next_look: now,
             earliest_look: now,
             next_comparison: now,
+            next_forgetting: now,
             pause: now,
             has_looked: false,
             is_away: false,
-            is_refused: false,
+            is_waiting: false,
         }
     }
 
@@ -224,7 +235,7 @@ impl<A: Archive> Watcher<A> {
             let names = names(left.iter().map(|(name, _)| name.as_path()));
             tracing::warn!(
                 "{} not taken, because nothing is in there, somebody still writes there, or the \
-                 archive does not answer: \
+                 archive does not take it now: \
                  {names}",
                 match left.len() {
                     1 => "1 file was".into(),
@@ -356,7 +367,10 @@ impl<A: Archive> Watcher<A> {
     async fn compare(&mut self, look: &Look, now: Instant) {
         let taken = match self.archive.taken().await {
             Ok(taken) => taken,
-            Err(reason) => return self.refuse(&reason),
+            Err(reason) => {
+                self.next_comparison = now + PAUSE;
+                return self.explain_pause(&reason);
+            }
         };
         self.next_comparison = now + COMPARISON;
         for (name, has_ended) in &taken {
@@ -460,12 +474,15 @@ impl<A: Archive> Watcher<A> {
     }
 
     async fn forget(&mut self) {
-        if self.gone.is_empty() || self.pause > Instant::now() {
+        if self.gone.is_empty() || self.next_forgetting > Instant::now() {
             return;
         }
         match self.archive.forget(&self.gone).await {
             Ok(()) => self.gone.clear(),
-            Err(reason) => self.refuse(&reason),
+            Err(reason) => {
+                self.next_forgetting = Instant::now() + PAUSE;
+                self.explain_pause(&reason);
+            }
         }
     }
 
@@ -485,7 +502,8 @@ impl<A: Archive> Watcher<A> {
     }
 
     /// Offers every file that nobody has changed for the delay. The ones that
-    /// came first are the first ones.
+    /// came first are the first ones. A file that the archive did not take goes
+    /// behind all others, so it never holds them up for longer than a pause.
     async fn offer_all(&mut self) {
         let now = Instant::now();
         if self.pause > now {
@@ -499,7 +517,14 @@ impl<A: Archive> Watcher<A> {
         let due: Vec<_> = due.into_iter().map(|(_, name)| name.clone()).collect();
         for name in due {
             if let Err(reason) = self.offer(&name).await {
-                return self.refuse(&reason);
+                self.pause = Instant::now() + PAUSE;
+                if let Some(file) = self.files.get_mut(&name) {
+                    file.state = State::Again(self.pause);
+                }
+                self.explain_pause(&reason);
+            }
+            if self.pause > Instant::now() {
+                return;
             }
         }
     }
@@ -534,26 +559,33 @@ impl<A: Archive> Watcher<A> {
             identity: seen.identity,
         };
         let answer = self.archive.offer(&found, !file.was_offered).await?;
-        if std::mem::take(&mut self.is_refused) {
+        let is_refused = matches!(answer, Answer::Refused(_));
+        if !is_refused && std::mem::take(&mut self.is_waiting) {
             tracing::info!("the archive takes files from the consumption folder again");
+        }
+        if answer == Answer::Taken {
+            self.told.remove(name);
         }
         let now = Instant::now();
         file.state = match answer {
             Answer::Taken => State::Offered,
-            Answer::Later => State::Again(now + file.turn),
+            Answer::Later | Answer::Refused(_) => State::Again(now + file.turn),
             Answer::HasChanged => State::Quiet(now),
         };
         file.turn = match answer {
-            Answer::Later => (file.turn * 2).min(COMPARISON),
+            Answer::Later | Answer::Refused(_) => (file.turn * 2).min(COMPARISON),
             Answer::Taken | Answer::HasChanged => TURN,
         };
-        file.was_offered |= answer != Answer::HasChanged;
+        file.was_offered |= matches!(answer, Answer::Taken | Answer::Later);
+        if let Answer::Refused(reason) = answer {
+            self.pause = now + REFUSAL;
+            self.tell(name, &Strange::Refused(reason));
+        }
         Ok(())
     }
 
-    fn refuse(&mut self, reason: &str) {
-        self.pause = Instant::now() + PAUSE;
-        if !std::mem::replace(&mut self.is_refused, true) {
+    fn explain_pause(&mut self, reason: &str) {
+        if !std::mem::replace(&mut self.is_waiting, true) {
             tracing::warn!(
                 "the files in the consumption folder wait, because the archive cannot take them \
                  now: {}",
@@ -585,6 +617,11 @@ impl<A: Archive> Watcher<A> {
                  pattern in a simpler way, or give the file another name"
             ),
             Strange::Unreadable(reason) => tracing::warn!("cannot read {path}: {reason}"),
+            Strange::Refused(reason) => tracing::error!(
+                "{path} waits, because the archive does not take it: {}; Depaper tries it again \
+                 now and then, and goes on with the other files",
+                escaped(reason)
+            ),
         }
     }
 
@@ -615,4 +652,51 @@ fn names<'a>(all: impl ExactSizeIterator<Item = &'a Path>) -> String {
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     let result = spawn_blocking(work).await;
     result.unwrap_or_else(|error| resume_unwind(error.into_panic()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Nobody;
+
+    impl Archive for Nobody {
+        async fn offer(&self, _: &Found, _: bool) -> Result<Answer, String> {
+            unreachable!()
+        }
+
+        async fn taken(&self) -> Result<Vec<(PathBuf, bool)>, String> {
+            unreachable!()
+        }
+
+        async fn forget(&self, _: &[PathBuf]) -> Result<(), String> {
+            unreachable!()
+        }
+    }
+
+    /// The folder of the server is there instead of the share, and says nothing
+    /// about the files on the share.
+    #[tokio::test]
+    async fn a_file_on_a_share_that_is_away_is_not_gone() {
+        let settings = Settings {
+            folder: "/consume".into(),
+            choice: Choice::new(["pdf"], &[], &[], false).unwrap(),
+            interval: None,
+            delay: Duration::ZERO,
+        };
+        let mut watcher = Watcher::new(settings, Nobody);
+        let (name, share, now) = (Path::new("a.pdf"), 7, Instant::now());
+        let seen = Seen {
+            identity: Identity::from_text("1-2-3.4"),
+            device: share,
+        };
+        watcher.see(name, seen, now, false);
+        watcher.files.get_mut(name).unwrap().was_offered = true;
+        watcher.lose(name, 8);
+        assert!(watcher.gone.is_empty());
+        assert!(matches!(watcher.files[name].state, State::Again(then) if then > now));
+        watcher.lose(name, share);
+        assert_eq!(watcher.gone, [name]);
+        assert!(watcher.files.is_empty());
+    }
 }

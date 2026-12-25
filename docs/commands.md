@@ -12,7 +12,7 @@ docker compose exec webserver python3 manage.py document_index reindex
 docker compose run --rm webserver manage_superuser
 ```
 
-Both forms do the same. The image has no Python: the name `python3` only passes the command after `manage.py` on to Depaper, and refuses everything else.
+Both forms do the same. `changepassword`, `check`, `invalidate_cachalot` and `migrate` have only the second one there, and `depaper <command>` works for all. The image has no Python: the name `python3` only passes the command after `manage.py` on to Depaper, and refuses everything else.
 
 Without a container:
 

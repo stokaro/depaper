@@ -46,6 +46,8 @@ pub(crate) enum Strange {
     /// The pattern that needs too many steps.
     Unclear(String),
     Unreadable(String),
+    /// The archive refuses this one, and perhaps no other.
+    Refused(String),
 }
 
 /// What is at a name now.

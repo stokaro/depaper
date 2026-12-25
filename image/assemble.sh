@@ -53,7 +53,7 @@ done
 chmod 700 usr/src/paperless/.gnupg
 
 # The program looks at the name that somebody calls it by.
-for name in depaper convert_mariadb_uuid createsuperuser document_archiver \
+for name in depaper convert_mariadb_uuid createsuperuser document_archiver document_consumer \
     document_create_classifier document_exporter document_fuzzy_match document_importer \
     document_index document_llmindex document_renamer document_retagger document_sanity_checker \
     document_thumbnails mail_fetcher manage_superuser prune_audit_logs python3; do

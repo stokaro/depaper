@@ -402,6 +402,7 @@ async fn run(
             let jobs = jobs::jobs(settings, imports.archive(), &trash);
             let kinds = jobs.kinds().collect();
             let queue = imports.queue(imports::limits(settings), jobs).await?;
+            let watcher = consumption::watcher(settings, imports.folder_files())?;
             let listener = listen(settings.listen).await?;
             tracing::info!("listening on {}", listener.local_addr()?);
             let archive = imports.archive().clone();
@@ -413,7 +414,6 @@ async fn run(
             let last_trash = trash.clone();
             // The last server can have stopped in the middle of its work.
             let removing = tokio::spawn(async move { last_trash.finish().await });
-            let watcher = consumption::watcher(settings, imports.folder_files())?;
             let watching = watcher.map(|watcher| tokio::spawn(watcher.run()));
             let mut settings = depaper_http::Settings::new(settings)?;
             settings.trash = Some(trash);

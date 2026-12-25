@@ -73,6 +73,17 @@ fn new(settings: &Settings, folder: PathBuf, files: FolderFiles) -> anyhow::Resu
     Ok(Watcher::new(rules, inbox))
 }
 
+/// Whether every other file would get the same error now. Otherwise only one file
+/// has to wait.
+fn concerns_all(error: &Error) -> bool {
+    let is_away = match error {
+        Error::Database(error) => !error.is_answer(),
+        _ => false,
+    };
+    let is_too_large = error.exceeded_limit().is_some();
+    error.trouble().is_some() || error.is_disk_full() || is_away && !is_too_large
+}
+
 /// Gives the files of one folder to the queue.
 pub struct Inbox {
     files: FolderFiles,
@@ -89,8 +100,12 @@ impl depaper_consumption::Archive for Inbox {
         };
         let shown = escaped(file.path().display());
         let values = || self.values(&found.name);
-        let offered = self.files.offer(&file, values, is_first).await;
-        Ok(match offered.map_err(|error| reasons(&error))? {
+        let offered = match self.files.offer(&file, values, is_first).await {
+            Ok(offered) => offered,
+            Err(error) if concerns_all(&error) => return Err(reasons(&error)),
+            Err(error) => return Ok(Answer::Refused(reasons(&error))),
+        };
+        Ok(match offered {
             Offered::Taken(task) => {
                 tracing::info!(
                     task,

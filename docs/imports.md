@@ -189,6 +189,7 @@ If the folder disappears while the server runs, for example because a share is g
 | The server ended three times during the import. | Perhaps the file is the reason. A start does not try it again. Take it out of the folder and put it back while the server runs. |
 | The file is in the archive, and Depaper could not delete it. | Delete it yourself, and give the server the right to write to the folder. Depaper does not import the file again. |
 | The file is a link, or no regular file. | Put the file itself there. For a folder on another disk, use a mount. |
+| The archive does not take the file, with a reason. | Depaper tries it again, after some time only every five minutes. All other files go on. The reason comes from the database, so look at its log too. |
 | A pattern needs too many steps for the name. | Write the pattern in a simpler way, or rename the file. Depaper does not guess whether you want this file. |
 
 If the log says nothing, look at the ending of the name and at the list above.
@@ -315,7 +316,7 @@ let task_id = imports.add(&Actor::system(), import).await?;
 ```
 
 - **`Imports::receive`** gives a place in the data folder. Nothing remains if the source stops before `add`.
-- **A file that belongs to a user** stays where it is. [`FolderFiles::offer`](../crates/core/src/import/folder.rs) writes the task and a [note about the file](database-tables.md#main-choices) in one transaction, so nobody takes it twice. The import reads the file once into a private copy, so a program that writes at this moment cannot change the document. It deletes the file only after a success or for a refused duplicate, and only if it is still the file that somebody offered. `depaper-consumption` finds the files. It never opens, changes or deletes one.
+- **A file that belongs to a user** stays where it is. [`FolderFiles::offer`](../crates/core/src/import/folder.rs) writes the task and a [note about the file](database-tables.md#main-choices) in one transaction, so nobody takes it twice. It opens the file before that and compares it with what the watcher saw, because a share can show the size and the time of some seconds ago. The import reads the file once into a private copy, so a program that writes at this moment cannot change the document. It deletes the file only after a success or for a refused duplicate, and only if it is still the file that somebody offered. `depaper-consumption` finds the files. It never opens, changes or deletes one.
 - **The actor** is who acts. `add` needs the permission to add documents, and the actor must see each object in the values. The mail fetcher is `Actor::system()`.
 - **`owner_id` in the values** is who gets the document and the task. It is not the actor: a mail rule can give its documents to a user.
 - **An error of `add`** means that there is no task, and the file is where it was. Only the upload checks the type of the file at this moment, so that the sender gets an answer. For other sources, the task fails later and has the reason.

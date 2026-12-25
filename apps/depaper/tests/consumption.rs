@@ -423,6 +423,41 @@ async fn the_folder_can_need_a_look_at_an_interval() {
     );
 }
 
+/// The database can refuse a file for a reason that nobody has thought of.
+#[tokio::test]
+async fn a_file_that_the_database_refuses_holds_up_no_other() {
+    let database = sqlite().await;
+    let (mut installation, folder) = installation(&database);
+    let mut server = installation.start();
+    let ada = installation.client(&server);
+    let refuse = "CREATE TRIGGER refuse BEFORE INSERT ON depaper_folder_files \
+                  WHEN NEW.path LIKE '%bad.txt' BEGIN SELECT RAISE(ABORT, 'not this one'); END";
+    database.run_sql(refuse).await;
+    let bad = put(&folder, "bad.txt", "bad");
+    wait_in_vain();
+    for index in 1..=4 {
+        let good = put(&folder, "good.txt", format!("good {index}"));
+        ended(&ada, index);
+        assert!(is_gone(&good));
+    }
+    assert!(bad.exists());
+    database.run_sql("DROP TRIGGER refuse").await;
+    ended(&ada, 5);
+    assert!(is_gone(&bad));
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+    let log = server.rest_of_log();
+    let lines: Vec<_> = log
+        .lines()
+        .filter(|line| line.contains("does not take it"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{log}");
+    assert!(
+        lines[0].contains("bad.txt") && lines[0].contains("not this one"),
+        "{log}"
+    );
+}
+
 /// Somebody could take the archive over with the first account.
 #[tokio::test]
 async fn a_document_closes_the_sign_up() {
@@ -461,6 +496,8 @@ async fn a_wrong_setting_stops_the_start() {
         ),
         (folder, missing, folder),
         (folder, missing, missing),
+        // Also root cannot write there.
+        (folder, "/proc", folder),
     ] {
         let log = failure(program("serve", &database.settings).env(name, value));
         assert!(log.contains(reason), "{name}={value}: {log}");

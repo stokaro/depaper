@@ -5,6 +5,7 @@
 //! was tried already, until the file is gone. The name alone decides nothing: a
 //! scanner can use `scan.pdf` for each paper.
 
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
@@ -154,19 +155,21 @@ impl FolderFiles {
         let row = find(&mut connection, file).await?;
         drop(connection);
         let step = row.as_ref().map(|row| row.step(&file.identity, is_first));
-        match step.unwrap_or(Step::Take) {
+        let known = match step.unwrap_or(Step::Take) {
             Step::Wait => return Ok(Offered::Later),
             Step::Leave(end) => return Ok(Offered::Known(end)),
-            Step::Compare(end, before) => match Self::checksum_of(file.clone()).await {
-                Some(now) if now == before => {
-                    // Somebody has only touched it.
-                    self.note_identity(row.as_ref(), &file.identity).await?;
-                    return Ok(Offered::Known(end));
-                }
-                Some(_) => {}
-                None => return Ok(Offered::HasChanged),
-            },
-            Step::Take => {}
+            Step::Compare(end, before) => Some((end, before)),
+            Step::Take => None,
+        };
+        match (open(file.clone(), known.is_some()).await, known) {
+            (Now::Other, _) => return Ok(Offered::HasChanged),
+            (Now::Same(Some(now)), Some((end, before))) if now == before => {
+                // Somebody has only touched it.
+                self.note_identity(row.as_ref(), &file.identity).await?;
+                return Ok(Offered::Known(end));
+            }
+            // The import says in its task why nobody can read the file.
+            (Now::Same(_) | Now::Unreadable, _) => {}
         }
         match self.take(file, values().await?, row).await {
             Ok(task) => Ok(Offered::Taken(task)),
@@ -198,18 +201,6 @@ impl FolderFiles {
         transaction.commit().await?;
         self.bell.ring();
         Ok(added.task_id)
-    }
-
-    /// The result is nothing if the file is not the one that the caller saw.
-    async fn checksum_of(file: FolderFile) -> Option<String> {
-        blocking(move || {
-            let (folder, name) = SourceFolder::of_file(&file.folder, &file.name).ok()?;
-            let mut content = folder.open_file(name).ok()?;
-            let checksum = checksum(&mut content, || false).ok()?;
-            let now = folder.identity(name).ok()??;
-            (now == file.identity).then_some(checksum)
-        })
-        .await
     }
 
     async fn note_identity(&self, row: Option<&Row>, now: &Identity) -> Result<(), Error> {
@@ -265,6 +256,34 @@ impl FolderFiles {
                 .await?;
         }
         Ok(())
+    }
+}
+
+/// What is at the place of a file now.
+enum Now {
+    /// The file that the caller saw, with its checksum if somebody needs it.
+    Same(Option<String>),
+    /// Another one, or none.
+    Other,
+    Unreadable,
+}
+
+/// Opens the file, because many shares tell the news about a file only then.
+/// Before, they can show the size and the time of some seconds ago.
+async fn open(file: FolderFile, needs_checksum: bool) -> Now {
+    let look = move || {
+        let (folder, name) = SourceFolder::of_file(&file.folder, &file.name)?;
+        let mut content = folder.open_file(name)?;
+        let checksum = needs_checksum.then(|| checksum(&mut content, || false));
+        let checksum = checksum.transpose()?;
+        let is_same = Identity::of(&content.metadata()?) == file.identity;
+        Ok::<_, io::Error>(is_same.then_some(checksum))
+    };
+    match blocking(look).await {
+        Ok(Some(checksum)) => Now::Same(checksum),
+        Ok(None) => Now::Other,
+        Err(error) if error.kind() == ErrorKind::NotFound => Now::Other,
+        Err(_) => Now::Unreadable,
     }
 }
 

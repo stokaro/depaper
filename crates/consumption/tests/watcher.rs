@@ -26,6 +26,10 @@ struct Known {
     offers: Vec<Offer>,
     /// The next answers. After them, the answer is `Taken`.
     answers: Vec<Result<Answer, String>>,
+    /// The answer for this file never changes.
+    bad: Option<(PathBuf, Result<Answer, String>)>,
+    /// Nothing but an offer works.
+    has_no_list: bool,
     taken: HashMap<PathBuf, bool>,
     forgotten: Vec<PathBuf>,
 }
@@ -54,9 +58,10 @@ impl Archive for Inbox {
             is_first,
             at: Instant::now(),
         });
-        let answer = match known.answers.is_empty() {
-            true => Ok(Answer::Taken),
-            false => known.answers.remove(0),
+        let answer = match &known.bad {
+            Some((name, answer)) if *name == file.name => answer.clone(),
+            _ if known.answers.is_empty() => Ok(Answer::Taken),
+            _ => known.answers.remove(0),
         };
         if answer == Ok(Answer::Taken) {
             known.taken.insert(file.name.clone(), true);
@@ -66,12 +71,18 @@ impl Archive for Inbox {
 
     async fn taken(&self) -> Result<Vec<(PathBuf, bool)>, String> {
         let known = self.0.lock().unwrap();
+        if known.has_no_list {
+            return Err("no list".into());
+        }
         let taken = known.taken.iter();
         Ok(taken.map(|(name, ended)| (name.clone(), *ended)).collect())
     }
 
     async fn forget(&self, names: &[PathBuf]) -> Result<(), String> {
         let mut known = self.0.lock().unwrap();
+        if known.has_no_list {
+            return Err("no list".into());
+        }
         for name in names {
             known.taken.remove(name);
             known.forgotten.push(name.clone());
@@ -233,6 +244,58 @@ async fn the_watcher_asks_less_and_less_often() {
     let expected = [0, 5, 15, 35, 75, 155, 315, 615, 915];
     assert_eq!(times.take(9).collect::<Vec<_>>(), expected);
     assert!(offers.len() < 20);
+}
+
+/// Such an answer can have a reason that never passes, and then the others must
+/// not wait for it.
+#[tokio::test(start_paused = true)]
+async fn one_bad_file_waits_alone() {
+    let answers = [
+        (Ok(Answer::Refused("no".into())), 1, 20),
+        (Err("no".into()), 10, 500),
+    ];
+    for (answer, seconds, most_offers) in answers {
+        let (root, inbox) = (folder(), Inbox::default());
+        inbox.0.lock().unwrap().bad = Some(("a.pdf".into(), answer));
+        let _running = watch(settings(root.path(), Some(1)), &inbox);
+        // It is the first one in each order.
+        fs::write(root.path().join("a.pdf"), "text").unwrap();
+        sleep(Duration::from_secs(1)).await;
+        let longest = Duration::from_secs(seconds + 1) + 2 * DELAY;
+        for index in 0..100 {
+            for name in ["b", "c"] {
+                fs::write(root.path().join(format!("{name}{index}.pdf")), "text").unwrap();
+            }
+            let start = Instant::now();
+            inbox
+                .wait_until(|known| known.taken.len() == 2 * (index + 1))
+                .await;
+            assert!(start.elapsed() < longest, "{:?}", start.elapsed());
+            sleep(Duration::from_secs(30)).await;
+        }
+        let bad = inbox.names().iter().filter(|name| *name == "a.pdf").count();
+        assert!((2..most_offers).contains(&bad), "{bad}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn files_do_not_wait_for_the_list_of_the_archive() {
+    let (root, inbox) = (folder(), Inbox::default());
+    inbox.0.lock().unwrap().has_no_list = true;
+    let _running = watch(settings(root.path(), Some(1)), &inbox);
+    for index in 0..20 {
+        let path = root.path().join("a.pdf");
+        fs::write(&path, "text").unwrap();
+        let start = Instant::now();
+        inbox.wait_for(index + 1).await;
+        assert!(start.elapsed() < 2 * Duration::from_secs(1) + DELAY);
+        // The archive has to forget this one.
+        fs::remove_file(&path).unwrap();
+        sleep(Duration::from_secs(3)).await;
+    }
+    inbox.0.lock().unwrap().has_no_list = false;
+    sleep(Duration::from_mins(1)).await;
+    assert!(inbox.forgotten().contains(&"a.pdf".into()));
 }
 
 /// The archive forgets a file when the import finds something else there, and the
