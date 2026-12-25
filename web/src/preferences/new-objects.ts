@@ -1,4 +1,4 @@
-import { type Sharing, writeSharing } from '../parts/sharing.ts';
+import type { Sharing } from '../parts/sharing.ts';
 import type { PreferenceStore } from './store.ts';
 import { type Json, type Preference, readPreference } from './table.ts';
 
@@ -11,22 +11,20 @@ export const accessPreferences = {
   change_groups: 'permissions.default_edit_groups',
 } as const satisfies Record<keyof Sharing, Preference>;
 
-export type NewObjectAccess = ReturnType<typeof writeSharing>;
-
 /**
- * The owner and the access that a user wants for new objects. Without a choice of the user it is empty, and the
- * server makes the user the owner.
+ * The owner and the access that a user wants for new objects. Without a choice, the user is the owner, and
+ * nobody else has access.
  */
-export function newObjectAccess(preferences: Json): NewObjectAccess {
-  const lists = {
+export function newObjectAccess(preferences: Json, myself: number): Sharing {
+  // Null is a choice too: no owner.
+  const owner = readPreference(preferences, accessPreferences.owner);
+  return {
+    owner: owner === undefined ? myself : owner,
     view_users: readPreference(preferences, accessPreferences.view_users),
     view_groups: readPreference(preferences, accessPreferences.view_groups),
     change_users: readPreference(preferences, accessPreferences.change_users),
     change_groups: readPreference(preferences, accessPreferences.change_groups),
   };
-  const isShared = Object.values(lists).some((ids) => ids.length > 0);
-  const owner = readPreference(preferences, accessPreferences.owner);
-  return writeSharing({ ...(owner !== undefined && { owner }), ...(isShared && lists) });
 }
 
 /**
@@ -34,7 +32,7 @@ export function newObjectAccess(preferences: Json): NewObjectAccess {
  * only documents do not have it. It asks the server first: the user can have taken the access away from
  * somebody on another device, and a tab that is open for days does not know that.
  */
-export async function newestObjectAccess(preferences: PreferenceStore): Promise<NewObjectAccess> {
+export async function newestObjectAccess(preferences: PreferenceStore, myself: number): Promise<Sharing> {
   await preferences.refresh();
-  return newObjectAccess(preferences.current());
+  return newObjectAccess(preferences.current(), myself);
 }

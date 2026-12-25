@@ -652,6 +652,191 @@ delete-reason = { $title } goes to the trash.
 delete-entries = The entries on this page that are not saved get lost.
 delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
+open-trash = Open the trash
+
+## Lists and dialogs of tags, correspondents and document types
+
+# Below the title of a list. $kind is tags, correspondents or document_types.
+label-count =
+    { $kind ->
+        [correspondents]
+            { $count ->
+                [one] { $count } correspondent
+               *[other] { $count } correspondents
+            }
+        [document_types]
+            { $count ->
+                [one] { $count } document type
+               *[other] { $count } document types
+            }
+       *[tags]
+            { $count ->
+                [one] { $count } tag
+               *[other] { $count } tags
+            }
+    }
+labels-selected = { $selected } of { $count } selected
+labels-deleting = Deleting
+# The field above a list
+labels-filter = Name contains
+rows-on-page = Rows on a page
+# The name of a group of buttons
+labels-choose = Selection
+# On a button. $count is the number of entries on all pages.
+labels-select-all = Select all ({ $count })
+labels-clear = Clear the selection
+labels-share = Change access
+labels-delete = Delete
+# Somebody has selected entries that belong to others.
+labels-locked =
+    { $count ->
+        [one] { $count } of the selected entries belongs to somebody else. Only the owner can delete it or change its access.
+       *[other] { $count } of the selected entries belong to somebody else. Only the owner can delete them or change their access.
+    }
+labels-none =
+    { $kind ->
+        [correspondents] There are no correspondents yet.
+        [document_types] There are no document types yet.
+       *[tags] There are no tags yet.
+    }
+labels-none-help = Create the first one with the button at the top.
+labels-no-match = No name contains “{ $name }”.
+labels-no-match-help = Change the filter, or empty it to see everything.
+labels-actions = Actions
+# For screen readers, at a tag of a tree. $name is the tag above it.
+label-below = below { $name }
+label-color = Color
+# The title of a column: the date of the newest document of a correspondent
+label-last = Last document
+# The buttons of one row. $name is the name of the entry.
+label-edit = Edit { $name }
+label-delete = Delete { $name }
+label-actions = Actions for { $name }
+label-documents =
+    { $count ->
+        [one] Show { $count } document with { $name }
+       *[other] Show { $count } documents with { $name }
+    }
+# In a menu
+label-show =
+    { $count ->
+        [one] Show { $count } document
+       *[other] Show { $count } documents
+    }
+edit = Edit
+delete = Delete
+# Why a button of a row does nothing
+label-not-changeable = This entry belongs to somebody else, who has not allowed you to change it.
+label-not-deletable = This entry belongs to somebody else. Only the owner can delete it.
+labels-ask = Delete for good?
+labels-ask-one =
+    { $kind ->
+        [correspondents] The correspondent “{ $name }” goes away.
+        [document_types] The document type “{ $name }” goes away.
+       *[tags] The tag “{ $name }” goes away.
+    }
+labels-ask-many =
+    { $kind ->
+        [correspondents]
+            { $count ->
+                [one] { $count } correspondent goes away.
+               *[other] { $count } correspondents go away.
+            }
+        [document_types]
+            { $count ->
+                [one] { $count } document type goes away.
+               *[other] { $count } document types go away.
+            }
+       *[tags]
+            { $count ->
+                [one] { $count } tag goes away.
+               *[other] { $count } tags go away.
+            }
+    }
+labels-ask-below =
+    { $count ->
+        [one] With it goes { $count } more tag that lies below.
+       *[other] With it go { $count } more tags that lie below.
+    }
+labels-ask-documents = The documents stay. Nobody can take this back.
+# The user has pressed "Delete", and the server has found more tags than the question had.
+labels-ask-again = Nothing is deleted yet. In the meantime, somebody has put other tags below.
+label-deleted = Deleted: { $name }
+labels-deleted =
+    { $kind ->
+        [correspondents]
+            { $count ->
+                [one] { $count } correspondent deleted
+               *[other] { $count } correspondents deleted
+            }
+        [document_types]
+            { $count ->
+                [one] { $count } document type deleted
+               *[other] { $count } document types deleted
+            }
+       *[tags]
+            { $count ->
+                [one] { $count } tag deleted
+               *[other] { $count } tags deleted
+            }
+    }
+labels-delete-open = The server did not answer, so nobody knows yet whether the entries are deleted. The list shows what is there as soon as the server answers.
+# The server says why in its own words below.
+labels-delete-changed = Nothing was deleted. The entries or your rights have changed in the meantime.
+labels-delete-failed = Nothing was deleted.
+labels-shared =
+    { $count ->
+        [one] Access of { $count } entry changed.
+       *[other] Access of { $count } entries changed.
+    }
+labels-hidden =
+    { $count ->
+        [one] You cannot see { $count } of them anymore.
+       *[other] You cannot see { $count } of them anymore.
+    }
+edit-tag = Edit the tag
+edit-correspondent = Edit the correspondent
+edit-type = Edit the document type
+label-created = Created: { $name }
+label-saved = Saved: { $name }
+# The dialog is still open, because the user has typed while the server saved.
+label-has-more = Saved, but without what you have entered since then. Save once more to keep it.
+# These two come after the dialog is closed.
+label-not-saved = Not saved: { $name }
+label-save-open = The server did not answer, so nobody knows yet whether it has this entry: { $name }
+label-incomplete = Nothing was saved. Something in this form is not complete, and the field says what.
+label-color-missing = A tag needs a color.
+# In the color of a new tag that has no name yet
+label-sample = Sample
+label-parent = Parent
+label-parent-hint = A document with this tag gets the parent too.
+label-inbox = Inbox tag
+label-inbox-hint = Every new document gets this tag.
+label-conflict = Somebody else has changed this entry in the meantime. Nothing was saved.
+label-conflict-value = { $field }: { $value }
+
+## How the server finds the documents of a tag, a correspondent, a document type or a storage path
+
+matching = Automatic assignment
+# $rule is one of the next names, and $pattern is what the user has typed.
+matching-short = { $rule }: { $pattern }
+matching-automatic = Automatic
+matching-automatic-help = Learns from the documents that have it already.
+matching-any = Any word
+matching-any-help = One of the words is in the document.
+matching-all = All words
+matching-all-help = All words are in the document, in any order.
+matching-exact = Exact text
+matching-exact-help = The document has this text word for word.
+matching-expression = Regular expression
+matching-expression-help = A part of the document matches this expression.
+matching-similar = Similar text
+matching-similar-help = The document has a text that is almost the same.
+matching-none = None
+matching-none-help = Only people assign it.
+matching-pattern = Pattern
+matching-ignore-case = Ignore upper and lower case
+matching-planned = Depaper stores this rule, but cannot use it yet. Until then, assign it by hand.
 
 ## Trash
 

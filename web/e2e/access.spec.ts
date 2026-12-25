@@ -35,7 +35,7 @@ test.describe('the owner and the access of a document', () => {
     await owner(page).fill('ber');
     await page.mouse.click(4, 4);
     await expect(owner(page)).toHaveValue('ber');
-    await expect(dialog(page)).toBeVisible();
+    await expect(owner(page)).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);
     await expect(button(page)).toBeFocused();

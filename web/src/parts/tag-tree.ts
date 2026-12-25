@@ -68,3 +68,20 @@ export function withoutTag(chosen: number[], id: number, tags: Known<InTree>): n
   }
   return left;
 }
+
+/** The server allows so many tags in one line from the highest to the lowest. */
+export const mostLevels = 5;
+
+/**
+ * The tags that can be the parent of this one, or of a new one. The tag itself and everything below it cannot,
+ * and neither can one that would bring the lowest of them too deep.
+ */
+export function possibleParents<Tag extends InTree>(tags: Known<Tag>, id?: number): Tag[] {
+  const levelOf = (tag: InTree) => tagPath<InTree>(tag, tags).length;
+  const own = id === undefined ? undefined : tags.get(id);
+  const below = id === undefined ? [] : tagsBelow(id, tags);
+  const lowest = Math.max(0, ...below.flatMap((one) => tags.get(one) ?? []).map(levelOf));
+  const levels = own ? Math.max(1, lowest - levelOf(own) + 1) : 1;
+  const impossible = new Set(id === undefined ? below : [id, ...below]);
+  return [...tags.values()].filter((tag) => !impossible.has(tag.id) && levelOf(tag) + levels <= mostLevels);
+}

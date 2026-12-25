@@ -542,8 +542,10 @@ test.describe('new objects', () => {
     await page.getByRole('dialog', { name: 'New tag' }).getByRole('textbox', { name: 'Name' }).fill(name);
     const creation = page.waitForRequest((request) => /\/api\/tags\/$/.test(request.url()));
     await button(page, 'Create').click();
-    expect((await creation).postDataJSON()).toEqual({
+    const { user } = await (await page.request.get('api/ui_settings/')).json();
+    expect((await creation).postDataJSON()).toMatchObject({
       name,
+      owner: user.id,
       set_permissions: { view: { users: [2], groups: [] }, change: { users: [], groups: [] } },
     });
     await expect(page.getByRole('row', { name })).toBeVisible();
@@ -567,17 +569,21 @@ test.describe('new objects', () => {
       return access;
     };
     await page.goto(`documents/${ownDocument(279)}/details`);
-    await expect((await create()).getByRole('status')).toHaveCount(0);
+    await expect(await create()).not.toContainText(/gets no owner|belongs to somebody else/);
     // Another device takes the access away from one of the two.
     stored.settings = { permissions: { default_view_users: [3] } };
     expect(await sent()).toMatchObject({ set_permissions: { view: { users: [3] } } });
     // This is also what is left when an administrator deletes the account of the chosen owner.
     stored.settings = { permissions: { default_owner: null } };
-    expect(await create().then(sent)).toEqual({ owner: null });
+    const withNobody = await create().then(sent);
+    expect(withNobody.owner).toBe(null);
+    expect(withNobody).not.toHaveProperty('set_permissions');
     await expect(await create()).toContainText('it gets no owner. Everybody');
     await button(page, 'Cancel').click();
     stored.settings = { permissions: { default_owner: 2 } };
-    expect(await create().then(sent)).toEqual({ owner: 2 });
+    const withBert = await create().then(sent);
+    expect(withBert.owner).toBe(2);
+    expect(withBert).not.toHaveProperty('set_permissions');
     await expect(await create()).toContainText('it belongs to somebody else');
   });
 

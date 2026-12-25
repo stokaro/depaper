@@ -1,6 +1,7 @@
 import { createBrowserRouter, type LoaderFunctionArgs, type RouteObject, replace } from 'react-router';
 import { basePath } from '../address.ts';
 import { myselfQuery } from '../api/queries.ts';
+import type { LabelKind } from '../attributes/kinds.ts';
 import { Frame } from '../frame/frame.tsx';
 import { notify } from '../notices/store.ts';
 import { Loading } from '../parts/loading.tsx';
@@ -20,17 +21,33 @@ type Loader = (args: LoaderFunctionArgs) => Promise<Response | Gone | null> | Re
 const replaceKeepingQuery = (request: Request, target: string) =>
   replace(target + new URL(request.url).search);
 
+/**
+ * Whether a list is open does not depend on its filters. Without a loader on the way, the list follows a filter
+ * at once. Otherwise React may wait, and the page gets the next key too early.
+ */
+const withoutFilters: RouteObject['shouldRevalidate'] = ({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
+  defaultShouldRevalidate &&
+  (currentUrl.pathname !== nextUrl.pathname || currentUrl.search === nextUrl.search);
+
+/** Each kind has its own page, so that the filter and the choice of one do not stay for the next one. */
+const labels = (kind: LabelKind): RouteObject => ({
+  lazy: async () => {
+    const { LabelsPage } = await import('../attributes/labels-page.tsx');
+    return { element: <LabelsPage key={kind} kind={kind} /> };
+  },
+  shouldRevalidate: withoutFilters,
+});
+
 /** The pages that exist, by their whole address, for example `attributes/tags`. All others are planned. */
 const ready: Record<string, RouteObject> = {
   dashboard: { element: <DashboardPage /> },
   documents: {
     lazy: async () => ({ Component: (await import('../documents/list-page.tsx')).DocumentListPage }),
-    // Whether the page is open does not depend on its filters. Without a loader on the way, the list
-    // follows a filter at once. Otherwise React may wait, and the page gets the next key too early.
-    shouldRevalidate: ({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
-      defaultShouldRevalidate &&
-      (currentUrl.pathname !== nextUrl.pathname || currentUrl.search === nextUrl.search),
+    shouldRevalidate: withoutFilters,
   },
+  'attributes/tags': labels('tags'),
+  'attributes/correspondents': labels('correspondents'),
+  'attributes/documenttypes': labels('document_types'),
   settings: {
     lazy: async () => ({ Component: (await import('../settings/settings-page.tsx')).SettingsPage }),
   },
@@ -98,9 +115,20 @@ export function createRouter({ queries, myself: first, failure, language }: App)
       const part = page.parts?.find((candidate) => isOpen(candidate, myself));
       return replaceKeepingQuery(request, `/${page.path}/${part?.path}`);
     };
+    const toFirst = guarded(page, firstPart);
+    /** A part that this user may not see leads to one that is open, if there is one. */
+    const partRoute = (part: Page): RouteObject => {
+      const route = pageRoute(part, `${page.path}/${part.path}`);
+      const loader: Loader = (args) => {
+        const myself = queries.getQueryData(myselfQuery.queryKey) ?? first;
+        return isOpen(part, myself) ? guarded(part)(args) : toFirst(args);
+      };
+      return { ...route, loader } as RouteObject;
+    };
     return [
-      { path: page.path, loader: guarded(page, firstPart), element: null },
-      ...page.parts.map((part) => pageRoute(part, `${page.path}/${part.path}`)),
+      { path: page.path, loader: toFirst, element: null },
+      ...page.parts.map(partRoute),
+      { path: `${page.path}/*`, loader: toFirst, element: null },
     ];
   });
 

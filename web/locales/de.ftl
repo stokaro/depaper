@@ -542,6 +542,191 @@ delete-reason = { $title } kommt in den Papierkorb.
 delete-entries = Die Eingaben auf dieser Seite, die nicht gespeichert sind, gehen verloren.
 delete-confirm = In den Papierkorb
 document-deleted = Im Papierkorb: { $title }
+open-trash = Papierkorb öffnen
+
+## Lists and dialogs of tags, correspondents and document types
+
+# Below the title of a list. $kind is tags, correspondents or document_types.
+label-count =
+    { $kind ->
+        [correspondents]
+            { $count ->
+                [one] { $count } Korrespondent
+               *[other] { $count } Korrespondenten
+            }
+        [document_types]
+            { $count ->
+                [one] { $count } Dokumentart
+               *[other] { $count } Dokumentarten
+            }
+       *[tags]
+            { $count ->
+                [one] { $count } Schlagwort
+               *[other] { $count } Schlagwörter
+            }
+    }
+labels-selected = { $selected } von { $count } ausgewählt
+labels-deleting = Wird gelöscht
+# The field above a list
+labels-filter = Name enthält
+rows-on-page = Zeilen pro Seite
+# The name of a group of buttons
+labels-choose = Auswahl
+# On a button. $count is the number of entries on all pages.
+labels-select-all = Alle auswählen ({ $count })
+labels-clear = Auswahl aufheben
+labels-share = Zugriff ändern
+labels-delete = Löschen
+# Somebody has selected entries that belong to others.
+labels-locked =
+    { $count ->
+        [one] { $count } der ausgewählten Einträge gehört jemand anderem. Nur wem er gehört, kann ihn löschen oder den Zugriff ändern.
+       *[other] { $count } der ausgewählten Einträge gehören jemand anderem. Nur wem sie gehören, kann sie löschen oder den Zugriff ändern.
+    }
+labels-none =
+    { $kind ->
+        [correspondents] Es gibt noch keine Korrespondenten.
+        [document_types] Es gibt noch keine Dokumentarten.
+       *[tags] Es gibt noch keine Schlagwörter.
+    }
+labels-none-help = Mit der Schaltfläche oben entsteht der erste Eintrag.
+labels-no-match = Kein Name enthält „{ $name }“.
+labels-no-match-help = Ändern Sie den Filter, oder leeren Sie ihn, um alles zu sehen.
+labels-actions = Aktionen
+# For screen readers, at a tag of a tree. $name is the tag above it.
+label-below = unter { $name }
+label-color = Farbe
+# The title of a column: the date of the newest document of a correspondent
+label-last = Letztes Dokument
+# The buttons of one row. $name is the name of the entry.
+label-edit = { $name } bearbeiten
+label-delete = { $name } löschen
+label-actions = Aktionen für { $name }
+label-documents =
+    { $count ->
+        [one] { $count } Dokument mit { $name } anzeigen
+       *[other] { $count } Dokumente mit { $name } anzeigen
+    }
+# In a menu
+label-show =
+    { $count ->
+        [one] { $count } Dokument anzeigen
+       *[other] { $count } Dokumente anzeigen
+    }
+edit = Bearbeiten
+delete = Löschen
+# Why a button of a row does nothing
+label-not-changeable = Dieser Eintrag gehört jemand anderem, und Sie dürfen ihn nicht ändern.
+label-not-deletable = Dieser Eintrag gehört jemand anderem. Nur wem er gehört, kann ihn löschen.
+labels-ask = Endgültig löschen?
+labels-ask-one =
+    { $kind ->
+        [correspondents] Der Korrespondent „{ $name }“ wird gelöscht.
+        [document_types] Die Dokumentart „{ $name }“ wird gelöscht.
+       *[tags] Das Schlagwort „{ $name }“ wird gelöscht.
+    }
+labels-ask-many =
+    { $kind ->
+        [correspondents]
+            { $count ->
+                [one] { $count } Korrespondent wird gelöscht.
+               *[other] { $count } Korrespondenten werden gelöscht.
+            }
+        [document_types]
+            { $count ->
+                [one] { $count } Dokumentart wird gelöscht.
+               *[other] { $count } Dokumentarten werden gelöscht.
+            }
+       *[tags]
+            { $count ->
+                [one] { $count } Schlagwort wird gelöscht.
+               *[other] { $count } Schlagwörter werden gelöscht.
+            }
+    }
+labels-ask-below =
+    { $count ->
+        [one] Auch { $count } weiteres Schlagwort, das darunter liegt, wird gelöscht.
+       *[other] Auch { $count } weitere Schlagwörter, die darunter liegen, werden gelöscht.
+    }
+labels-ask-documents = Die Dokumente bleiben. Das lässt sich nicht rückgängig machen.
+# The user has pressed "Delete", and the server has found more tags than the question had.
+labels-ask-again = Es ist noch nichts gelöscht. Inzwischen hat jemand weitere Schlagwörter darunter angelegt oder dorthin verschoben.
+label-deleted = Gelöscht: { $name }
+labels-deleted =
+    { $kind ->
+        [correspondents]
+            { $count ->
+                [one] { $count } Korrespondent gelöscht
+               *[other] { $count } Korrespondenten gelöscht
+            }
+        [document_types]
+            { $count ->
+                [one] { $count } Dokumentart gelöscht
+               *[other] { $count } Dokumentarten gelöscht
+            }
+       *[tags]
+            { $count ->
+                [one] { $count } Schlagwort gelöscht
+               *[other] { $count } Schlagwörter gelöscht
+            }
+    }
+labels-delete-open = Der Server hat nicht geantwortet. Deshalb ist noch nicht bekannt, ob die Einträge gelöscht sind. Die Liste zeigt den Stand, sobald der Server wieder antwortet.
+# The server says why in its own words below.
+labels-delete-changed = Es wurde nichts gelöscht. Die Einträge oder Ihre Rechte haben sich inzwischen geändert.
+labels-delete-failed = Es wurde nichts gelöscht.
+labels-shared =
+    { $count ->
+        [one] Zugriff auf { $count } Eintrag geändert.
+       *[other] Zugriff auf { $count } Einträge geändert.
+    }
+labels-hidden =
+    { $count ->
+        [one] { $count } davon sehen Sie nicht mehr.
+       *[other] { $count } davon sehen Sie nicht mehr.
+    }
+edit-tag = Schlagwort bearbeiten
+edit-correspondent = Korrespondenten bearbeiten
+edit-type = Dokumentart bearbeiten
+label-created = Angelegt: { $name }
+label-saved = Gespeichert: { $name }
+# The dialog is still open, because the user has typed while the server saved.
+label-has-more = Gespeichert, aber ohne das, was Sie danach eingegeben haben. Speichern Sie noch einmal, um es zu behalten.
+# These two come after the dialog is closed.
+label-not-saved = Nicht gespeichert: { $name }
+label-save-open = Der Server hat nicht geantwortet. Deshalb weiß noch niemand, ob er diesen Eintrag hat: { $name }
+label-incomplete = Es wurde nichts gespeichert. Etwas in diesem Formular ist unvollständig, und das Feld sagt, was.
+label-color-missing = Ein Schlagwort braucht eine Farbe.
+# In the color of a new tag that has no name yet
+label-sample = Beispiel
+label-parent = Übergeordnet
+label-parent-hint = Ein Dokument mit diesem Schlagwort bekommt auch das übergeordnete.
+label-inbox = Schlagwort für den Posteingang
+label-inbox-hint = Jedes neue Dokument bekommt dieses Schlagwort.
+label-conflict = Jemand anderes hat diesen Eintrag inzwischen geändert. Es wurde nichts gespeichert.
+label-conflict-value = { $field }: { $value }
+
+## How the server finds the documents of a tag, a correspondent, a document type or a storage path
+
+matching = Automatische Zuordnung
+# $rule is one of the next names, and $pattern is what the user has typed.
+matching-short = { $rule }: { $pattern }
+matching-automatic = Automatisch
+matching-automatic-help = Lernt aus den Dokumenten, die es schon haben.
+matching-any = Ein Wort davon
+matching-any-help = Eines der Wörter steht im Dokument.
+matching-all = Alle Wörter
+matching-all-help = Alle Wörter stehen im Dokument, in beliebiger Reihenfolge.
+matching-exact = Genauer Text
+matching-exact-help = Dieser Text steht wörtlich im Dokument.
+matching-expression = Regulärer Ausdruck
+matching-expression-help = Ein Teil des Dokuments passt zu diesem Ausdruck.
+matching-similar = Ähnlicher Text
+matching-similar-help = Im Dokument steht ein Text, der fast gleich ist.
+matching-none = Keine
+matching-none-help = Nur Menschen ordnen es zu.
+matching-pattern = Muster
+matching-ignore-case = Groß- und Kleinschreibung ignorieren
+matching-planned = Depaper speichert diese Regel, kann sie aber noch nicht anwenden. Bis dahin ordnen Sie von Hand zu.
 
 ## Trash
 

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { type InTree, isBelow, tagPath, tagsBelow, withoutTag, withTag } from './tag-tree.ts';
+import {
+  type InTree,
+  isBelow,
+  mostLevels,
+  possibleParents,
+  tagPath,
+  tagsBelow,
+  withoutTag,
+  withTag,
+} from './tag-tree.ts';
 
 /** House > (Rent > 2026, Repairs), and Car alone. */
 const tags = new Map<number, InTree>(
@@ -61,5 +70,24 @@ describe('the tree of tags', () => {
     ]);
     expect(withTag([], 1, circle)).toEqual([2, 1]);
     expect(withoutTag([1, 2], 1, circle)).toEqual([]);
+  });
+
+  it('offers as a parent neither the tag itself nor one below it', () => {
+    const idsFor = (id?: number) => possibleParents(tags, id).map((tag) => tag.id);
+    expect(idsFor(1)).toEqual([5]);
+    expect(idsFor(3)).toEqual([1, 2, 4, 5]);
+    expect(idsFor()).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('offers no parent that brings a tag too deep', () => {
+    // A line of five tags, and beside it a tag with another one below it.
+    const line = Array.from({ length: mostLevels }, (_, index) => ({ id: index + 1, parent: index || null }));
+    const deep = new Map(
+      [...line, { id: 10, parent: null }, { id: 11, parent: 10 }].map((tag) => [tag.id, tag]),
+    );
+    const idsFor = (id?: number) => possibleParents(deep, id).map((tag) => tag.id);
+    expect(idsFor()).toEqual([1, 2, 3, 4, 10, 11]);
+    expect(idsFor(10)).toEqual([1, 2, 3]);
+    expect(idsFor(11)).toEqual([1, 2, 3, 4, 10]);
   });
 });

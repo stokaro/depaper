@@ -471,7 +471,12 @@ function DeleteButton({
       body(await api.DELETE('/api/documents/{id}/', { params: { path: { id: document.id } } })),
     onSuccess: () => {
       queries.invalidateQueries({ queryKey: ['documents'] });
-      notify({ kind: 'good', text: text('document-deleted', { title }) });
+      notify({
+        kind: 'good',
+        text: text('document-deleted', { title }),
+        // Whoever has hidden the trash in the navigation finds it here too.
+        link: { to: '/trash', text: text('open-trash') },
+      });
       onDeleted();
     },
   });

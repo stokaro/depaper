@@ -145,6 +145,7 @@ Each input is a part of its own in `src/parts/`. It takes `label`, `value`, `onC
 | `ManyField`                | any number of entries. `TagsField`, the linked documents and the users and groups are built on it |
 | `CustomValueField`         | the value of a custom field, with the input for its type                                          |
 | `SharingFields`            | the owner, and who may see and change an object. `SharingDialog` has them for one object or many  |
+| `MatchingFields`           | the rule by which the server assigns a tag, a correspondent, a type or a path, with its pattern   |
 
 - **A field never cuts what the user has typed, and never hides what is stored.** A currency with four letters stays in the field and stops the save. An amount of an old installation in an unknown form stands there as it is, with a note, and goes back unchanged.
 - **A guess is never saved.** A text that is no date, number or amount comes back as `Unclear`, with the typed text. The field shows the reason when the user leaves it. A form must stop the save while `isUnclear()` is true for one of its values.
@@ -186,17 +187,26 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 
 ### A short list with actions
 
-`src/trash/trash-page.tsx` is the example, for a list with pages of 25 rows where the user does something with one row or with several.
+`src/trash/trash-page.tsx` is the example, for a list with pages of 25 rows where the user does something with one row or with several. `src/attributes/labels-page.tsx` adds a filter, an order and a choice over all pages.
 
-| Part                     | What it does                                                                                                                                                                |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ChoiceTable`            | a table with a box in front of each row. `isFixed` is for a row that this user cannot change. The arrows go from the row to its buttons, and the table is one stop for Tab. |
-| `useRowSelection(shown)` | the chosen rows. Only rows on the screen can be chosen, and a row that goes away is not chosen anymore. For a selection over all pages see [above](#a-selection).           |
-| `ListLine`               | the line below the list with the numbers and the pages                                                                                                                      |
-| `RemovalQuestion`        | the question before something is removed. No button has the focus, so one Enter too much removes nothing.                                                                   |
+| Part                     | What it does                                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ChoiceTable`            | a table with a box in front of each row. `isFixed` is for a row that this user cannot change. The arrows go from the row to its buttons, and the table is one stop for Tab. With `order`, a press on a title sorts. |
+| `useRowSelection(shown)` | the chosen rows. Only rows on the screen can be chosen, and a row that goes away is not chosen anymore. For a selection over all pages see [above](#a-selection).                                                   |
+| `ListLine`               | the line below the list with the numbers and the pages                                                                                                                                                              |
+| `RemovalQuestion`        | the question before something is removed. No button has the focus, so one Enter too much removes nothing. With `change`, the question is another one now: it says so, and takes the focus back from its button.     |
 
-- **A question with a number is about exactly the objects that it has counted.** The page reads their IDs before the question opens, and sends these IDs. What comes to the list meanwhile stays, because nobody has agreed to it. If one of them is gone, the server refuses the request with it, and the page says so.
-- **Many objects go in portions.** `src/trash/work.ts` sends 200 at once, one request after the other. The work goes on when the user opens another page. If something fails, the message says how many are gone for good, and only then what went wrong.
+- **A question with a number is about exactly the objects that it has counted.** The page reads their IDs before the question opens, and sends these IDs. What comes to the list meanwhile stays, because nobody has agreed to it. If one of them is gone, the server refuses the request with it, and the page says so. A tag also takes the tags below it. So the page names these too, in `expected_ids`. If the server finds one more, it deletes nothing, and the page asks again with the new number.
+- **A button that this user cannot use for one row has a `reason`.** `IconButton` then does nothing but say it, for the pointer, a finger and a screen reader. A function that the user has for no row is not there at all.
+- **Many documents go in portions.** `src/trash/work.ts` sends 200 at once, one request after the other. The work goes on when the user opens another page. If something fails, the message says how many are gone for good, and only then what went wrong. Labels go in one request, because the server deletes thousands of them in a few seconds. So all of them go or none.
+
+### Tags, correspondents and document types
+
+`src/attributes/` has their lists and their dialog. `kinds.ts` is the only file with the requests, so a new kind such as the storage paths (#98) needs its entry there and in the tables of texts. `LabelDialog` creates or changes one label from any page, and knows nothing about it. It stays open if the user types something while it saves. After a new label, the next save then changes this label. So `onSaved` can run more than once. Load it with `LaterDialog`, as the fields of a document do.
+
+- **The server has no `unchanged_since` for labels.** The dialog reads the label again before it saves, sends only what the user has changed, and asks when somebody else has changed the same field. Between these two requests, a change of somebody else to the same field can still get lost.
+- **"Cancel" works while the server is busy.** The dialog goes, the field behind it stays as it is, and a notice says how the save has ended.
+- **After a change, call `loadLabelsAgain()`.** It loads the lists, the names in the fields and the documents again.
 
 ### The preview of a file
 
@@ -236,7 +246,7 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 - **A save sends only what the user has changed.** So an open decision stays open, for example about the check for new versions. If two tabs have the same preference, the last save wins. A list also keeps names that Depaper does not know.
 - **A new field** needs its entry in the table, its texts, and a `Switch`, a `Pick` or an input of `src/parts/` in one of the four files. If its function does not exist yet, its `Group` gets `planned` with the number of the task. The choice is stored, and the page says that it has no effect yet. Remove `planned` together with the task.
 
-**A page that creates an object with an owner sends `newestObjectAccess()` from `src/preferences/new-objects.ts` with it.** It has the owner and the access that the user has chosen on the settings page, and asks the server first, because the choice can come from another device. This is also true for an object that comes from a field, such as a new tag on the page of a document. The dialog says when the object gets no owner or another one, as `create-label.tsx` does. Only documents do not get them, as the page tells the user.
+**A page that creates an object with an owner sends `newestObjectAccess()` from `src/preferences/new-objects.ts` with it.** It has the owner and the access that the user has chosen on the settings page, or the user as the owner, and asks the server first, because the choice can come from another device. This is also true for an object that comes from a field, such as a new tag on the page of a document. The dialog says when the object gets no owner or another one, as `src/attributes/label-dialog.tsx` does. Only documents do not get them, as the page tells the user.
 
 ### Notifications
 
@@ -278,6 +288,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 `e2e/` runs against `dev/server.ts`, and all tests share this server and its documents.
 
 - **All tests share one server, also its names.** A tag or a custom field that a test creates gets a name that comes last, for example `Zz` and a random number. `ownTag()` does this for tags. Otherwise another test finds it at the first place of a list.
+- **A test that changes a tag, a correspondent or a document type begins with `ownArchive(page)`.** Every page shows these names, so the test gets a small archive of its own.
 - **A test that changes a document takes its own number**, `ownDocument(number)` from `e2e/test.ts`. No other test may use the same number. The comment there says which ones are free. Numbers from 200 to 279 are plain documents without tags or an owner, so a test writes into them what it needs.
 - **A test waits for what a person sees**, for example the message "Saved.", and then asks the server. It does not wait for a time or for a request.
 - `asUser(page, { permissions })` signs in a user with only these rights. The server of the tests then follows these rights for documents, and answers 403 and 404 as the real one does.
@@ -285,7 +296,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ### Tests with the real server
 
-`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. `accounts.spec.ts` signs up in an empty archive and gets a new password, with [Mailpit](https://github.com/axllent/mailpit) as the mail server. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it. `sharing.spec.ts` has two people with different rights: it is about custom fields, private entries and the shared access.
+`../dev/proxies/test.sh` starts Depaper behind nginx, Traefik and Caddy and runs the tests of `proxies/`. `sign-in.spec.ts` is about the cookies and addresses behind each proxy. `interface.spec.ts` shows that the interface and the real server agree, in three browsers. `accounts.spec.ts` signs up in an empty archive and gets a new password, with [Mailpit](https://github.com/axllent/mailpit) as the mail server. [docs/reverse-proxy.md](../docs/reverse-proxy.md) has the configurations. `documents.spec.ts` is about the import, and `editing.spec.ts` finds, changes and shows the documents after it. `sharing.spec.ts` has two people with different rights: it is about custom fields, private entries and the shared access. `labels.spec.ts` creates, shares and deletes tags, also with two people.
 
 `dist/licenses/` has the license texts of everything that is part of the build. It must stay in each package of Depaper. The data files of PDF.js have theirs beside them. PDF.js brings a version of Liberation Sans that is under the GPL. The build replaces it with the files in `fonts/liberation`, which come from [Liberation Fonts 2.1.5](https://github.com/liberationfonts/liberation-fonts/releases/tag/2.1.5) and are under the Open Font License. `pnpm build` stops when a file for the browser contains the words of a GNU license, so an update of PDF.js cannot bring another one unnoticed.
 
