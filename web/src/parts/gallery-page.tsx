@@ -331,6 +331,7 @@ export function GalleryPage() {
         </div>
         <ManyObjects isOpen={open === 'access'} onClose={close} />
         <Dialog
+          isForm
           title="New tag"
           isOpen={open === 'form'}
           onClose={close}

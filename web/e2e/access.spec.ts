@@ -30,6 +30,24 @@ const everything = ['view', 'change', 'delete'].map((action) => `${action}_docum
 const lists = ['view_uisettings', 'view_user', 'view_group'];
 
 test.describe('the owner and the access of a document', () => {
+  test('stay open after a click beside the dialog, and only then', async ({ page }) => {
+    await open(page, 12);
+    await owner(page).fill('ber');
+    await page.mouse.click(4, 4);
+    await expect(owner(page)).toHaveValue('ber');
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(button(page)).toBeFocused();
+
+    // A dialog without entries closes as before.
+    await page.keyboard.press('?');
+    const keys = page.getByRole('dialog', { name: 'Keyboard' });
+    await expect(keys).toBeVisible();
+    await page.mouse.click(4, 4);
+    await expect(keys).toHaveCount(0);
+  });
+
   test('are shown and changed', async ({ page, request }) => {
     const id = ownDocument(226);
     await change(request, id, {

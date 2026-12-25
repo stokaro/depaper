@@ -78,6 +78,7 @@ export function CreateLabel({
   };
   return (
     <Dialog
+      isForm
       title={text(title)}
       isOpen
       onClose={onClose}

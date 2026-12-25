@@ -126,6 +126,7 @@ useKeys(text('title-documents'), [
 - **An answer can come late.** The user can then already type on another page. So everything that opens another page after an answer first asks the function of `useIsHere()` from `src/parts/here.ts`. While another page loads, `useIsLeaving()` makes the fields of the old one inert. The address changes a moment before React draws that, so a form with entries asks `useIsHere()` too before it takes one.
 - **`ActionButton` and `IconButton` keep the focus while they are disabled**, and they do nothing then. So a save with the keyboard does not send the user to the top of the page. Do not use the plain `Button` of React Aria for something that can be disabled. The Enter key in a field sends a form also without its button, so `onSubmit` must check again whether it may save.
 - **Give a text field the focus by yourself only when `hasMouse()` from `src/parts/media.ts` is true.** On a phone, the focus opens a keyboard that covers half of the page. A dialog that only asks for a text is the exception.
+- **A dialog with entries has `isForm`.** A click beside it then does nothing, so nobody loses the entries. Escape and "Cancel" still close it. A question and a dialog that saves at once close with the click.
 - **`Dialog` gives the focus back**, and `useFocusStays()` from `src/parts/focus.ts` does the same for a list whose entries can be removed. `LaterPart` gives it from "Try again" to the part.
 
 ### Fields for all kinds of values
