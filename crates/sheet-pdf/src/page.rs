@@ -78,9 +78,10 @@ impl Images {
     }
 
     fn add(&mut self, points: &[u8], [width, height]: [u32; 2]) -> Image {
-        let image = Image::from_rgba8(points.to_vec(), width, height);
+        // krilla prepares each new picture in the background and keeps its points until
+        // then, so the ones that are there already must not become a new one.
         let mut key = DefaultHasher::new();
-        image.hash(&mut key);
+        ([width, height], points).hash(&mut key);
         let key = key.finish();
         if let Some(known) = self.known.get(&key) {
             return known.clone();
@@ -93,11 +94,12 @@ impl Images {
             step += 1;
             size = [width.div_ceil(step), height.div_ceil(step)];
         }
-        let image = if step == 1 {
-            image
+        let points = if step == 1 {
+            points.to_vec()
         } else {
-            Image::from_rgba8(coarser(points, [width, height], step), size[0], size[1])
+            coarser(points, [width, height], step)
         };
+        let image = Image::from_rgba8(points, size[0], size[1]);
         self.room -= bytes(size).min(self.room);
         self.known.insert(key, image.clone());
         image

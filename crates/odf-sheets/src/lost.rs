@@ -6,11 +6,12 @@ pub struct Lost {
     /// The names of pictures that are missing, stand outside of the file or have
     /// a format that nobody here can draw.
     pub pictures: Vec<String>,
-    /// Charts of a type that GridCraft does not draw, or without their numbers.
+    /// Charts without a part of them, for example the bars for errors.
     pub charts: u64,
     /// Drawings that are not a simple form. Their words are in the text.
     pub shapes: u64,
-    /// Inserted documents, 3D scenes, videos and others.
+    /// Charts that nobody here can draw right, inserted documents, 3D scenes, videos and
+    /// others.
     pub objects: u64,
     /// Formulas without a saved result.
     pub formulas: u64,

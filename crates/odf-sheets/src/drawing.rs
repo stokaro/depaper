@@ -26,6 +26,8 @@ const PARAGRAPH: &str = "style:paragraph-properties";
 const DEEPEST: usize = 30;
 /// Drawings on all sheets.
 const MOST_DRAWINGS: usize = 20_000;
+/// Charts on all sheets. Each one takes some time.
+const MOST_CHARTS: usize = 1_000;
 /// The pixels of a point in the picture of a chart. GridCraft prints 150 for an inch.
 const SCALE: f64 = 150.0 / 72.0;
 /// With less, nobody can read the words of a chart.
@@ -146,7 +148,11 @@ impl Drawer<'_> {
         if frame.child("draw:text-box").is_some() {
             self.shape(frame, cell, sheet);
         } else if frame.child("draw:object").is_some() {
-            self.waiting.push((frame.clone(), cell));
+            if self.waiting.len() < MOST_CHARTS {
+                self.waiting.push((frame.clone(), cell));
+            } else {
+                self.image(frame, cell, sheet);
+            }
         } else {
             self.image(frame, cell, sheet);
         }
@@ -236,7 +242,7 @@ impl Drawer<'_> {
         // The element can also have the document inside of it.
         let content = content.or_else(|| object.elements().next().cloned())?;
         let drawn = place(frame).and_then(|place| {
-            let drawn = chart(&content, common.as_ref(), false, sheets)?;
+            let drawn = chart(&content, common.as_ref(), false, Some(sheets))?;
             let words = words_of(&drawn.chart);
             let size = (place.width, place.height);
             sharp.left -= area(place) * sharp.scale.powi(2);

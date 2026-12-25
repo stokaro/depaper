@@ -7,7 +7,7 @@ use deckcraft_model::chart::{ChartType, Series};
 use deckcraft_model::style::{ColorRef, Fill};
 use deckcraft_model::{Rgba, numfmt};
 
-use super::{Drawn, chart};
+use super::{Cell, Drawn, Sheets, chart};
 
 /// A series: the attributes, the properties, the parts and the values.
 type Line<'a> = (&'a str, &'a str, &'a str, &'a [f64]);
@@ -94,7 +94,7 @@ impl File<'_> {
               </chart:chart></office:chart></office:body></d>"#
         );
         let root = crate::xml::parse(text.as_bytes()).unwrap();
-        chart(&root, None, false, &|_, _| None)
+        chart(&root, None, false, None)
     }
 }
 
@@ -609,14 +609,18 @@ fn a_series_without_an_address_is_not_an_empty_chart() {
     assert!(draw("bar", "", lines).is_some());
     let text = r#"<d><office:body><office:chart><chart:chart chart:class="chart:bar"><chart:plot-area>
         <chart:series/></chart:plot-area><table:table table:name="local-table"><table:table-row>
-        <table:table-cell office:value="1"/></table:table-row></table:table>
+        <table:table-cell/><table:table-cell office:value="1"/></table:table-row></table:table>
         </chart:chart></office:chart></office:body></d>"#;
     let read = |text: &str| {
         let root = crate::xml::parse(text.as_bytes()).unwrap();
-        chart(&root, None, false, &|_, _| None).is_some()
+        chart(&root, None, false, None).is_some()
     };
     assert!(!read(text));
-    let own = r#"<chart:series chart:values-cell-range-address="local-table.A1"/>"#;
+    // LibreOffice writes a series without values like this.
+    assert!(read(
+        &text.replace(r#"office:value="1""#, r#"office:value="NaN""#)
+    ));
+    let own = r#"<chart:series chart:values-cell-range-address="local-table.B1"/>"#;
     assert!(read(&text.replace("<chart:series/>", own)));
 }
 
@@ -646,6 +650,10 @@ fn a_stock_chart_has_all_prices_under_their_names() {
     let mut open = whole;
     open[0][1] = NO;
     assert!(!read("", &open));
+    // Only the low and the high ones.
+    let two = [whole[1], whole[2], [NO; 3]];
+    assert!(read("", &two));
+    assert!(!read("", &[two[0], two[2], two[1]]));
 }
 
 #[test]
@@ -662,4 +670,60 @@ fn a_series_can_be_left_out_of_the_legend() {
         // One point is seen only with its symbol.
         assert_eq!(chart.series[1].marker.is_none(), class == "line");
     }
+}
+
+#[test]
+fn an_address_finds_its_cells_with_every_name() {
+    let text = r#"<d><office:body><office:chart><chart:chart chart:class="chart:bar"><chart:plot-area>
+        <chart:series chart:values-cell-range-address="ADDRESS"/></chart:plot-area>
+        <table:table table:name="NAME"><table:table-row><table:table-cell/>
+          <table:table-cell office:value="1"/><table:table-cell office:value="2"/>
+        </table:table-row></table:table></chart:chart></office:chart></office:body></d>"#;
+    let sheets = |address: &str, _: bool| {
+        let value = (address == "'My data'.B1:.C1").then_some(9.0)?;
+        let text = String::new();
+        Some(vec![Cell {
+            value: Some(value),
+            text,
+        }])
+    };
+    let values = |name: &str, address: &str, sheets: Option<&Sheets<'_>>| {
+        let text = text.replace("NAME", name).replace("ADDRESS", address);
+        let root = crate::xml::parse(text.as_bytes()).unwrap();
+        let drawn = chart(&root, None, false, sheets)?;
+        Some(drawn.chart.series[0].values.clone())
+    };
+    let own = Some(vec![Some(1.0), Some(2.0)]);
+    assert_eq!(values("local-table", "local-table.B1:.C1", None), own);
+    assert_eq!(values("It's mine", "$'It''s mine'.B1:.C1", None), own);
+    // On a slide there is no other table.
+    let other = "'My data'.B1:.C1";
+    assert_eq!(values("local-table", other, None), own);
+    let sheets: Option<&Sheets<'_>> = Some(&sheets);
+    assert_eq!(values("local-table", other, sheets), Some(vec![Some(9.0)]));
+    assert_eq!(values("local-table", "local-table.B1:.C1", sheets), own);
+    assert_eq!(values("local-table", "Gone.B1:.C1", sheets), None);
+}
+
+#[test]
+fn a_chart_that_reads_the_same_cells_too_often_is_not_drawn() {
+    let read = |count: usize| {
+        let series = r#"<chart:series chart:values-cell-range-address="Data.A1"/>"#;
+        let text = format!(
+            r#"<d><office:body><office:chart><chart:chart chart:class="chart:line"><chart:plot-area>{}
+            </chart:plot-area></chart:chart></office:chart></office:body></d>"#,
+            series.repeat(count)
+        );
+        let root = crate::xml::parse(text.as_bytes()).unwrap();
+        let sheets = |_: &str, _: bool| {
+            let cell = Cell {
+                value: Some(1.0),
+                text: String::new(),
+            };
+            Some(vec![cell; 150_000])
+        };
+        chart(&root, None, false, Some(&sheets)).is_some()
+    };
+    assert!(read(3));
+    assert!(!read(4));
 }

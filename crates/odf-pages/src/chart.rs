@@ -19,6 +19,7 @@ use deckcraft_model::style::{ColorRef, Fill};
 use self::known::Fit;
 pub use self::picture::picture;
 use self::values::{Empty, Numbers, Pile, Row, longest};
+use crate::address::{name, parts};
 use crate::paint::Paint;
 use crate::styles::{Layers, Styles};
 use crate::values::{color, length, number, percent};
@@ -28,6 +29,8 @@ const GRAPHIC: &str = "style:graphic-properties";
 const TEXT: &str = "style:text-properties";
 /// Cells in the table of a chart, and points of all its series together.
 const MOST_CELLS: usize = 200_000;
+/// Cells that all series of a chart read together. Several can name the same ones.
+const MOST_READ: usize = 400_000;
 const MOST_SERIES: usize = 500;
 /// Columns and parts of circles in one chart. DeckCraft needs 7 KB for each of them, and
 /// nobody sees so many.
@@ -59,7 +62,9 @@ struct Reader<'a> {
     styles: Styles<'a>,
     formats: DataStyles,
     table: Table,
-    sheets: &'a Sheets<'a>,
+    sheets: Option<&'a Sheets<'a>>,
+    /// How many cells more the series may read.
+    cells_left: std::cell::Cell<usize>,
     with_hidden: bool,
     has_tenths: bool,
     /// Set if the chart names values or a picture that are not in it.
@@ -88,12 +93,13 @@ pub struct Drawn {
 }
 
 /// Nothing for a part without a chart, and for one that is not in the list of what
-/// DeckCraft draws right. The picture in the file is better then.
+/// DeckCraft draws right. The picture in the file is better then. A chart on a slide has
+/// no `sheets` around it.
 pub fn chart(
     root: &El,
     common: Option<&El>,
     has_tenths: bool,
-    sheets: &Sheets<'_>,
+    sheets: Option<&Sheets<'_>>,
 ) -> Option<Drawn> {
     let element = root
         .child("office:body")?
@@ -113,6 +119,7 @@ pub fn chart(
         formats,
         table: Table::read(element.child("table:table")),
         sheets,
+        cells_left: MOST_READ.into(),
         with_hidden: true,
         has_tenths,
         lacks_parts: false.into(),
@@ -370,12 +377,26 @@ impl<'a> Reader<'a> {
     }
 
     fn cells(&self, address: &str) -> Vec<Cell> {
-        let cells = self.table.cells(address);
-        let cells = cells.or_else(|| (self.sheets)(address, self.with_hidden));
+        let left = self.cells_left.get();
+        if left == 0 {
+            self.mark(Fit::Wrong);
+            return Vec::new();
+        }
+        let cells = match self.sheets {
+            Some(sheets) => {
+                let own = self.table.cells(address, false);
+                own.or_else(|| sheets(address, self.with_hidden))
+            }
+            // The addresses can still have the names of the sheets that the chart
+            // comes from. LibreOffice takes the same places of the table in it.
+            None => self.table.cells(address, true),
+        };
         if cells.is_none() {
             self.lacks_parts.set(true);
         }
-        cells.unwrap_or_default()
+        let cells = cells.unwrap_or_default();
+        self.cells_left.set(left.saturating_sub(cells.len()));
+        cells
     }
 
     fn axis(&self, axis: &El, chart: &mut Chart) {
@@ -500,8 +521,9 @@ impl<'a> Reader<'a> {
                 cells.map(|cell| cell.value).collect()
             };
             let address = element.attr("chart:values-cell-range-address");
-            if address.is_none() {
-                // LibreOffice looks for the values in the next column of the table.
+            if address.is_none() && self.table.has_numbers_from(rows.len() + 1) {
+                // LibreOffice looks for the values in the next column of the table. It
+                // writes a series without an address if it is empty.
                 self.mark(Fit::Wrong);
             }
             let values = numbers(address);
@@ -602,11 +624,16 @@ impl<'a> Reader<'a> {
                 }
                 // DeckCraft leaves out the closing value of a day without an opening one, and
                 // it turns the names of an axis without the prices.
+                let has_values = |row: &&Row| row.series.values.iter().any(Option::is_some);
+                // Without any closing value, it shows the low and the high ones.
+                let known = rows.iter().filter(has_values).count();
+                let is_known = known == rows.len() || rows.len() == 3 && !has_values(&&rows[2]);
                 let mut days = (0..longest(&rows)).map(|at| {
                     let value = |row: &Row| row.series.values.get(at).copied().flatten();
                     rows.iter().filter(|row| value(row).is_some()).count()
                 });
-                if chart.cat_reversed || days.any(|count| count != 0 && count != rows.len()) {
+                if chart.cat_reversed || !is_known || days.any(|count| count != 0 && count != known)
+                {
                     return None;
                 }
                 chart.up_down_bars = rows.len() > 3;
@@ -984,17 +1011,27 @@ impl Table {
         read
     }
 
+    /// Whether this column, or one after it, has a number.
+    fn has_numbers_from(&self, column: usize) -> bool {
+        let cells = self.rows.iter().filter_map(|row| row.get(column..));
+        cells.flatten().any(|cell| cell.value.is_some())
+    }
+
     /// The cells of some ranges, for example `local-table.$B$2:.$B$5`. Nothing if
     /// one of them is not in this table.
-    fn cells(&self, address: &str) -> Option<Vec<Cell>> {
+    fn cells(&self, address: &str, with_other_names: bool) -> Option<Vec<Cell>> {
         let mut cells = Vec::new();
-        for address in address.split_whitespace() {
+        for address in parts(address, char::is_whitespace) {
             let ((top, left), (bottom, right)) = range(address)?;
-            let first = address.split(':').next().unwrap_or_default();
-            let (table, _) = first.rsplit_once('.').unwrap_or_default();
-            let table = table.trim_matches(['$', '\'']);
-            let is_other =
-                !table.is_empty() && self.name.as_deref().is_some_and(|own| own != table);
+            let first = parts(address, |letter| letter == ':').next();
+            let (table, _) = first
+                .unwrap_or_default()
+                .rsplit_once('.')
+                .unwrap_or_default();
+            let table = name(table);
+            let is_other = !with_other_names
+                && !table.is_empty()
+                && self.name.as_deref().is_some_and(|own| own != table);
             let rows = self.rows.iter().take(bottom + 1).skip(top);
             if is_other || rows.clone().all(|row| row.len() <= left) {
                 return None;
@@ -1014,8 +1051,9 @@ impl Table {
 }
 
 fn range(text: &str) -> Option<Range> {
-    let (start, end) = text.split_once(':').unwrap_or((text, text));
-    let ((top, left), (bottom, right)) = (cell(start)?, cell(end)?);
+    let mut ends = parts(text, |letter| letter == ':');
+    let start = ends.next()?;
+    let ((top, left), (bottom, right)) = (cell(start)?, cell(ends.next().unwrap_or(start))?);
     let across = (left.min(right), left.max(right));
     let down = (top.min(bottom), top.max(bottom));
     Some(((down.0, across.0), (down.1, across.1)))
@@ -1080,7 +1118,7 @@ mod tests {
               </chart:chart></office:chart></office:body></d>"##
         );
         let root = crate::xml::parse(text.as_bytes()).unwrap();
-        chart(&root, None, false, &|_, _| None)
+        chart(&root, None, false, None)
     }
 
     const BOTH: &str = r#"
@@ -1272,6 +1310,6 @@ mod tests {
         assert!(large.is_cut);
         let cells: usize = large.rows.iter().map(Vec::len).sum();
         assert!(cells <= 2 * MOST_CELLS, "{cells}");
-        assert!(large.cells("A1:ZZZ9999999").unwrap().len() <= MOST_CELLS);
+        assert!(large.cells("A1:ZZZ9999999", false).unwrap().len() <= MOST_CELLS);
     }
 }

@@ -8,6 +8,7 @@ use craft_odf::units;
 use craft_xml::El;
 use depaper_odf_pages::Cell as Point;
 use depaper_odf_pages::Files;
+use depaper_odf_pages::address::parts;
 use gridcraft_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use gridcraft_engine::cmd::print::print_range;
 use gridcraft_engine::display::{format_in, value_text_as};
@@ -32,8 +33,9 @@ const MOST_SHEETS: usize = 1_000;
 const MOST_MERGED: usize = 100_000;
 /// Ranges of a sheet with rules in their styles.
 const MOST_RULED: usize = 10_000;
-/// Cells that one series of a chart reads.
+/// Cells that one series of a chart reads, and those of all charts.
 const MOST_POINTS: usize = 200_000;
+const MOST_READ: usize = 3_000_000;
 /// Numbers of a sheet that need a style of their own, because a rule reads them.
 const MOST_FIXED: usize = 20_000;
 /// The usual width of a column and height of a row in LibreOffice, in points.
@@ -93,6 +95,8 @@ struct Open {
 struct Closed {
     /// The last row and column of the joined cells.
     joined: (u32, u32),
+    /// The last row and column with something in it.
+    used: (u32, u32),
     numbers: BTreeMap<CellRef, f64>,
     /// The frames with charts.
     waiting: Vec<(El, Option<CellRef>)>,
@@ -716,8 +720,13 @@ impl<'f> Reader<'f> {
         for (shape, cell) in &open.drawings {
             drawer.draw(shape, *cell, &mut open.sheet);
         }
+        let used = open.sheet.used_range().map(|used| used.end);
+        let used = open.numbers.keys().copied().chain(used);
         self.closed.push(Closed {
             joined: open.joined,
+            used: used.fold((0, 0), |(row, column), it| {
+                (row.max(it.row), column.max(it.col))
+            }),
             numbers: open.numbers,
             waiting,
         });
@@ -789,6 +798,7 @@ impl<'f> Reader<'f> {
     fn charts(&mut self) {
         let frames = self.closed.iter().flat_map(|sheet| &sheet.waiting);
         let mut sharp = Sharp::new(frames.map(|(frame, _)| frame));
+        let left = std::cell::Cell::new(MOST_READ);
         for index in 0..self.closed.len() {
             for (frame, cell) in std::mem::take(&mut self.closed[index].waiting) {
                 let (mut texts, mut none) = (Vec::new(), Vec::new());
@@ -801,7 +811,10 @@ impl<'f> Reader<'f> {
                 };
                 let (workbook, closed) = (&self.workbook, &self.closed);
                 let sheets = |address: &str, with_hidden: bool| {
-                    points(workbook, closed, address, with_hidden)
+                    let most = left.get().min(MOST_POINTS);
+                    let points = points(workbook, closed, address, with_hidden, most)?;
+                    left.set(left.get() - points.len());
+                    Some(points)
                 };
                 let sheet = &workbook.sheets[index];
                 let picture = drawer.chart(&frame, cell, sheet, &sheets, &mut sharp);
@@ -851,24 +864,25 @@ impl<'f> Reader<'f> {
     }
 }
 
-/// The cells of a chart. Nothing if one of its ranges does not exist.
+/// The cells of a chart. Nothing if one of its ranges does not exist, or if they are
+/// more than `most`.
 fn points(
     workbook: &Workbook,
     closed: &[Closed],
     address: &str,
     with_hidden: bool,
+    most: usize,
 ) -> Option<Vec<Point>> {
     let mut points = Vec::new();
-    for part in address::parts(address) {
+    for part in parts(address, char::is_whitespace) {
         let (name, range) = address::range(part)?;
         let name = name?;
         let index = workbook.sheets.iter().position(|it| it.name == name)?;
-        let (sheet, numbers) = (&workbook.sheets[index], &closed.get(index)?.numbers);
+        let (sheet, closed) = (&workbook.sheets[index], closed.get(index)?);
         let is_hidden = |line: Option<&LineInfo>| !with_hidden && line.is_some_and(|it| it.hidden);
         // Whole columns go on to the end of the sheet.
-        let used = sheet.used_range().map_or(range.start, |used| used.end);
-        let last_row = range.end.row.min(used.row.max(range.start.row));
-        let last_column = range.end.col.min(used.col.max(range.start.col));
+        let last_row = range.end.row.min(closed.used.0.max(range.start.row));
+        let last_column = range.end.col.min(closed.used.1.max(range.start.col));
         for row in range.start.row..=last_row {
             if is_hidden(sheet.rows.get(&row)) {
                 continue;
@@ -877,11 +891,11 @@ fn points(
                 if is_hidden(sheet.cols.get(&column)) {
                     continue;
                 }
-                if points.len() >= MOST_POINTS {
-                    return Some(points);
+                if points.len() >= most {
+                    return None;
                 }
                 let place = CellRef::new(row, column);
-                let number = numbers.get(&place).copied();
+                let number = closed.numbers.get(&place).copied();
                 let cell = sheet.cell(place);
                 let text = match cell.map(|cell| &cell.value) {
                     Some(Value::Text(text)) => text.to_string(),

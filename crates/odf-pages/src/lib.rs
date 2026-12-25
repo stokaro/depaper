@@ -8,6 +8,7 @@
 //! The reader opens nothing outside of the file, and runs nothing in it. What it
 //! cannot show is in [`Lost`].
 
+pub mod address;
 mod chart;
 mod document;
 mod ends;

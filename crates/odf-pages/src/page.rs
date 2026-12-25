@@ -807,9 +807,11 @@ mod tests {
         assert_eq!(whole.lost.objects, 0);
         // The file has only the width, and the chart says the rest.
         assert_eq!(sizes(&whole), [(320.0, 180.0)]);
-        for other in ["Sheet1.$B$1:.$B$2", "local-table.$F$1:.$F$2", "nothing"] {
+        for other in ["Sheet1.$F$1:.$F$2", "local-table.$F$1:.$F$2", "nothing"] {
             assert_eq!(chart(other).lost.objects, 1, "{other}");
         }
+        // The name of another table can stay from the file that the chart comes from.
+        assert_eq!(chart("Sheet1.$B$1:.$B$2").lost.objects, 0);
     }
 
     #[test]
