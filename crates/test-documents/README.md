@@ -18,6 +18,8 @@ This writes all documents into the folder, and `facts.json` with the expected fa
 
 `office` has three office files, made part by part in code: `letter.docx`, `table.xlsx` and `talk.pptx`. Their bytes differ from run to run, because a ZIP file has the time of its creation. Each one comes with the list of words that must arrive in the text and on the pages. `pack` makes the file with ArcForge, so that a test can change one part before.
 
+`old_sheet` makes `table.xls`, a table in the format of Excel 97 to 2003, record by record after the open specification of Microsoft ([MS-XLS] and [MS-ODRAW]). It has a chart, a picture, a text box, comments, a hidden sheet, and headers and footers. The functions for the single parts are public, so a test can build a table with a part that is damaged or that no reader knows.
+
 The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `named-` has PDFs that name their fonts and do not contain them. `producer-` has files of real programs.
 
 ## Files that are not made by code

@@ -2576,12 +2576,14 @@ dependencies = [
  "deckcraft-pdf",
  "deckcraft-ppt",
  "deckcraft-pptx",
+ "depaper-old-sheets",
  "encoding_rs",
  "gridcraft-core",
  "gridcraft-engine",
  "gridcraft-model",
  "gridcraft-pdf",
  "gridcraft-xlsx",
+ "image",
  "jiff",
  "quick-xml 0.42.0",
  "serde",
@@ -2593,6 +2595,15 @@ dependencies = [
  "wordcraft-formats",
  "wordcraft-layout",
  "wordcraft-pdf",
+]
+
+[[package]]
+name = "depaper-old-sheets"
+version = "0.0.0"
+dependencies = [
+ "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "depaper-test-documents",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

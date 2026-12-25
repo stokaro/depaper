@@ -16,6 +16,7 @@
 
 mod images;
 pub mod office;
+pub mod old_sheet;
 mod pdf;
 mod profile;
 mod raster;

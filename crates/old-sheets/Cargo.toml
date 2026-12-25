@@ -1,0 +1,19 @@
+[package]
+name = "depaper-old-sheets"
+description = "Reads what stands around the cells of an Excel 97 to 2003 file"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+craft-cfb = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+thiserror = "2.0.21"
+
+[dev-dependencies]
+depaper-test-documents = { path = "../test-documents" }
+
+[lints]
+workspace = true
