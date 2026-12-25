@@ -23,3 +23,21 @@ export function foreignLink(text: string, schemes = ['http:', 'https:']): URL | 
   const address = read(text, schemes);
   return address?.username || address?.password ? undefined : address;
 }
+
+/** Without signs that nobody can see. One of them can turn the direction of the words behind it. */
+function decoded(address: string): string {
+  try {
+    return decodeURI(address).replace(/[\p{C}\p{Z}]/gu, encodeURIComponent);
+  } catch {
+    return address;
+  }
+}
+
+/**
+ * The address as people read it, with everything that it does. The names of a server and of a person stay as
+ * the browser uses them, so nobody can imitate one. A link to an email address can also fill in the mail and
+ * name more people who get it.
+ */
+export function readableAddress({ protocol, pathname, search, hash, href }: URL): string {
+  return protocol === 'mailto:' ? pathname + decoded(search + hash) : decoded(href);
+}

@@ -22,17 +22,20 @@ export interface NotesSectionProps {
   notes: Notes;
 }
 
+/** The place of the keyboard in each note. A link in a note must not get the focus when another note goes away. */
+const deleteButtons = 'header > button:last-child';
+
 /** What people have written about the document. The newest note comes first, right below the field. */
 export function NotesSection({ id, notes }: NotesSectionProps) {
   const { text } = useLanguage();
   const formats = useFormats();
-  const list = useFocusStays();
+  const list = useFocusStays(deleteButtons);
   const [asked, setAsked] = useState<Note>();
   const place = useRef(0);
   const shown = notes.notes.toReversed();
   /** The note is gone with its button. The next one is where the keyboard goes on. */
   const focusNext = () => {
-    const left = [...(list.ref.current?.querySelectorAll<HTMLElement>('header > button:last-child') ?? [])];
+    const left = [...(list.ref.current?.querySelectorAll<HTMLElement>(deleteButtons) ?? [])];
     (left[Math.min(place.current, left.length - 1)] ?? list.ref.current)?.focus();
   };
   const ask = (note: Note, index: number) => {

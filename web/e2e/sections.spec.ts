@@ -101,7 +101,8 @@ test.describe('notes', () => {
   });
 
   test('can be deleted after a question', async ({ page }) => {
-    for (const note of ['one', 'two', 'three']) await write(page, note);
+    // A link is no place for the focus. Enter would open a foreign page.
+    for (const note of ['one https://example.test', 'two', 'three']) await write(page, note);
     await page.goto(`${address}/notes`);
     const button = notes(page).filter({ hasText: 'two' }).getByRole('button', {
       name: 'Delete note',
@@ -116,6 +117,47 @@ test.describe('notes', () => {
     await expect(notes(page)).toHaveCount(2);
     await expect(notes(page).last().getByRole('button', { name: 'Delete note' })).toBeFocused();
     await expect(sections(page).getByRole('link', { name: /^Notes \(\W*2\W*\)$/ })).toBeVisible();
+  });
+
+  test('keep the focus on a button when somebody else deletes one', async ({ page }) => {
+    const ids: number[] = [];
+    for (const note of ['one https://example.test', 'two https://example.test', 'three']) {
+      const answer = await write(page, note);
+      ids.push((await answer.json()).at(-1).id);
+    }
+    await page.goto(`${address}/notes`);
+    const deleteAsOther = async (note: number | undefined) => {
+      await page.request.delete(`api/documents/${id}/notes/?id=${note}`);
+      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    };
+    await notes(page).filter({ hasText: 'three' }).getByRole('button', { name: 'Delete note' }).focus();
+    await deleteAsOther(ids[2]);
+    await expect(notes(page)).toHaveCount(2);
+    await expect(
+      notes(page).filter({ hasText: 'two' }).getByRole('button', { name: 'Delete note' }),
+    ).toBeFocused();
+    await notes(page).filter({ hasText: 'two' }).getByRole('link').focus();
+    await deleteAsOther(ids[1]);
+    await expect(notes(page)).toHaveCount(1);
+    await expect(notes(page).getByRole('button', { name: 'Delete note' })).toBeFocused();
+  });
+
+  test('are added once, also after two quick presses', async ({ page }) => {
+    const sent: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/notes/')) sent.push(request.url());
+    });
+    await page.goto(`${address}/notes`);
+    for (const [index, note] of ['First', 'Second'].entries()) {
+      await newNote(page).fill(note);
+      await addNote(page).evaluate((button: HTMLElement) => {
+        button.click();
+        button.click();
+      });
+      await expect(newNote(page)).toHaveValue('');
+      await expect(notes(page)).toHaveCount(index + 1);
+      expect(sent).toHaveLength(index + 1);
+    }
   });
 
   test.describe('without an answer', () => {

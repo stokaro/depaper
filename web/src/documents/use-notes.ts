@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import { documentQuery } from '../api/queries.ts';
 import { may } from '../pages/table.ts';
@@ -19,6 +19,12 @@ export function useNotes(document: Document) {
   const [draft, setDraft] = useState('');
   /** A note whose request got no answer. The server can have it or not. */
   const [lost, setLost] = useState<{ note: string; newest: number }>();
+
+  /** `isPending` comes with the next drawing. Until then, a second press must not send the note again. */
+  const isSending = useRef(false);
+  useLayoutEffect(() => {
+    if (!draft.trim()) isSending.current = false;
+  }, [draft]);
 
   /** Shows the new list at once. The document itself has changed too, and so have the lists. */
   const take = (next: Note[]) => {
@@ -48,6 +54,7 @@ export function useNotes(document: Document) {
       take(next);
     },
     onError: (error, note) => {
+      isSending.current = false;
       if (!(error instanceof RequestError) || error.kind === 'away')
         setLost({ note: note.trim(), newest: Math.max(0, ...notes.map((one) => one.id)) });
       void load();
@@ -74,7 +81,9 @@ export function useNotes(document: Document) {
     /** What is typed is lost if the user leaves. */
     hasDraft: draft.trim() !== '',
     add: () => {
-      if (draft.trim() && !add.isPending) add.mutate(draft);
+      if (!draft.trim() || add.isPending || isSending.current) return;
+      isSending.current = true;
+      add.mutate(draft);
     },
     isAdding: add.isPending,
     isUnanswered: !!lost,

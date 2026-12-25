@@ -3,27 +3,18 @@ import { useLanguage } from '../text/language.tsx';
 import styles from './markdown.module.css';
 import { type Block, type ListItem, readMarkdown } from './markdown-blocks.ts';
 import type { Inline } from './markdown-inline.ts';
+import { readableAddress } from './safe-link.ts';
 
 const wordsOf = (parts: readonly Inline[]): string =>
   parts
     .map((part) => ('parts' in part ? wordsOf(part.parts) : part.kind === 'break' ? ' ' : part.text))
     .join('');
 
-/** The address as people read it. The name of the server stays as the browser uses it, so nobody can imitate one. */
-function shown({ protocol, pathname, href }: URL): string {
-  const address = protocol === 'mailto:' ? pathname : href;
-  try {
-    return decodeURI(address);
-  } catch {
-    return address;
-  }
-}
-
 const bare = (address: string) => address.trim().toLowerCase().replace(/\/$/, '');
 
 /** Words can say anything. So the target stands behind them if they are something else. */
 function OutsideLink({ address, parts }: Extract<Inline, { kind: 'link' }>) {
-  const target = shown(address);
+  const target = readableAddress(address);
   return (
     <a href={address.href} target="_blank" rel="noreferrer">
       {inline(parts)}
