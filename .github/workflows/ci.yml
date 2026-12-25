@@ -158,7 +158,7 @@ jobs:
         id: tools
         with:
           path: target/image-tools
-          key: image-tools-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/shells/**', 'tools/install-tesseract.sh') }}
+          key: image-tools-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/shells/**', 'tools/go-licenses.sh', 'tools/install-ptah.sh', 'tools/install-tesseract.sh') }}
       # The dependencies of the server are large, so only main writes them. After a
       # change of a file in the key, Docker still takes what fits.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
