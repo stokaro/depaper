@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
 use common::browser::{Browser, CODE, LOGIN};
-use common::{Answer, App, Call, Server, TestDatabase, file};
+use common::{Answer, App, Call, Server, TestDatabase, file, random_password};
 use depaper_database::{Connection, System};
 use futures_util::future::join_all;
 use serde_json::json;
@@ -84,6 +84,11 @@ on_every_system! {
         let form = browser.first_step(LOGIN, "anna", &with_app.password).await;
         let token = form.field("csrfmiddlewaretoken");
         let code = [("csrfmiddlewaretoken", &*token), ("code", "31415926")];
+        let visitor = Browser::new(&server);
+        let token = visitor.get(LOGIN).await.field("csrfmiddlewaretoken");
+        let wrong = random_password();
+        let sign_in =
+            [("csrfmiddlewaretoken", &*token), ("login", "admin"), ("password", &*wrong)];
         let mut in_use = leave(&server, 0).await;
         let done = Mutex::new(Vec::new());
         let note = async |name, wait, call: Call<'_>| {
@@ -100,6 +105,7 @@ on_every_system! {
                 note("page", 100, server.get(LOGIN)),
                 note("password", 200, server.post("/api/token/", &credentials)),
                 note("code", 200, browser.request("POST", CODE).form(&code)),
+                note("sign-in", 200, visitor.request("POST", LOGIN).form(&sign_in)),
             )
         };
         // The check of a password takes its time, so the turns come slowly.
@@ -120,6 +126,7 @@ on_every_system! {
         assert_eq!(place("health"), 0, "{done:?}");
         assert!(place("password") < LISTS, "{done:?}");
         assert!(place("code") < LISTS, "{done:?}");
+        assert!(place("sign-in") < LISTS, "{done:?}");
         assert!(place("page") > LISTS / 2, "{done:?}");
     }
 

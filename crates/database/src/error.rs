@@ -74,6 +74,13 @@ pub enum Error {
         source: std::io::Error,
     },
 
+    /// Nothing was sent, so nothing has changed.
+    #[error(
+        "this change has about {bytes} bytes, and MariaDB takes less than {limit}, which is its \
+         max_allowed_packet"
+    )]
+    StatementTooLarge { bytes: u64, limit: u64 },
+
     #[error(
         "the lock for the preparation of the database is lost, so another Depaper process may \
          prepare it now; start Depaper again"
@@ -207,8 +214,7 @@ impl Error {
     }
 
     /// Whether the connection ended during the statement. A database that
-    /// starts again is the usual reason. MariaDB also does this when a
-    /// statement is larger than its `max_allowed_packet`.
+    /// starts again is the usual reason.
     pub fn is_connection_lost(&self) -> bool {
         match self {
             Self::Query(sqlx::Error::Io(_) | sqlx::Error::Protocol(_)) => true,

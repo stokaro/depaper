@@ -973,3 +973,56 @@ async fn a_server_that_starts_is_not_ready() {
     assert!(is_starting(&settings).await.is_some());
     assert_eq!(is_starting(&DatabaseSettings::sqlite("/none")).await, None);
 }
+
+/// MariaDB closes the connection after a statement above its limit. If another
+/// program passes the bytes on, `sqlx` can then loop for ever.
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_statement_that_is_too_large_for_mariadb_is_never_sent() {
+    let test = TestDatabase::create(System::MariaDb).await;
+    let database = test.with_model().await;
+    let number = |text: &str| Query::select().expr(Expr::cust(text.to_owned())).take();
+    let limit = number("CAST(@@max_allowed_packet AS SIGNED)");
+    let connection_id = number("CAST(CONNECTION_ID() AS SIGNED)");
+    let mut transaction = database.begin().await.unwrap();
+    let (limit,): (i64,) = transaction.fetch_one(&limit).await.unwrap();
+    let limit = usize::try_from(limit).unwrap();
+    let (id,): (i64,) = transaction.fetch_one(&connection_id).await.unwrap();
+    for (bytes, is_sent) in [(limit - 200, true), (limit, false), (limit * 2, false)] {
+        let text = "x".repeat(bytes);
+        let length = Expr::cust_with_values("CAST(LENGTH(?) AS SIGNED)", [text.as_str()]);
+        let length = Query::select().expr(length).take();
+        match transaction.fetch_one::<(i64,)>(&length).await {
+            Ok((length,)) => assert!(is_sent && length == bytes.cast_signed() as i64),
+            Err(Error::StatementTooLarge { limit: found, .. }) => {
+                assert!(!is_sent && found == limit as u64, "{bytes}");
+            }
+            Err(error) => panic!("{bytes}: {error:?}"),
+        }
+        let title = Query::update()
+            .table(ModelDocuments::Table)
+            .value(ModelDocuments::Title, text.as_str())
+            .and_where(Expr::col(ModelDocuments::Id).eq(0))
+            .take();
+        assert_eq!(
+            transaction.execute(&title).await.is_ok(),
+            is_sent,
+            "{bytes}"
+        );
+        let insert = transaction.insert(&new_document(&text)).await.unwrap_err();
+        let is_refused = matches!(insert, Error::StatementTooLarge { .. });
+        assert_eq!(is_refused, !is_sent, "{bytes}: {insert:?}");
+    }
+    // The same connection goes on.
+    let (same,): (i64,) = transaction.fetch_one(&connection_id).await.unwrap();
+    assert_eq!(same, id);
+    drop(transaction);
+
+    let work = async {
+        let mut writer = database.writer().await.unwrap();
+        let document = new_document(&"x".repeat(limit));
+        writer.insert(&document).await.unwrap_err();
+        assert!(!Changes::are_final());
+    };
+    Changes::default().watch(work).await;
+}
