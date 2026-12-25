@@ -112,7 +112,7 @@ impl Definition {
             DataType::DocumentLink => documents(value).map(CustomValue::Documents),
         });
         read.map(Some).ok_or_else(|| Text::CustomFieldValue {
-            kind: self.data_type.map_or("other", DataType::name),
+            kind: self.kind(),
             id: self.id,
         })
     }
@@ -121,7 +121,12 @@ impl Definition {
         self.data_type == Some(DataType::DocumentLink)
     }
 
-    fn choice(&self, id: &str) -> Option<&str> {
+    /// The name of the type in the API.
+    pub fn kind(&self) -> &'static str {
+        self.data_type.map_or("other", DataType::name)
+    }
+
+    pub(super) fn choice(&self, id: &str) -> Option<&str> {
         let choice = self.choices.iter().find(|(known, _)| known == id);
         choice.map(|(_, label)| &**label)
     }

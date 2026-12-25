@@ -165,7 +165,7 @@ on_every_system! {
         for (name, file) in &files {
             assert_eq!(now.remove(name).as_ref(), Some(file), "{name}");
         }
-        let original = format!("documents/originals/{version:07}.txt");
+        let original = format!("documents/originals/{document:07}_v2.txt");
         assert_eq!(now.remove(&original).unwrap().0, b"about a heron");
         let thumbnail = format!("documents/depaper-thumbnails/{version:07}.webp");
         assert!(now.remove(&thumbnail).is_some());
@@ -201,7 +201,8 @@ on_every_system! {
         test.archive.move_version_to_trash(&system, document, fourth).await.unwrap();
         trash.empty(&system, Some(&[fourth])).await.unwrap();
         trash.finish().await;
-        assert!(!importer.files("media").iter().any(|name| name.contains(&format!("{fourth:07}"))));
+        let of_fourth = [format!("{fourth:07}"), format!("{document:07}_v5")];
+        assert!(!importer.files("media").iter().any(|name| of_fourth.iter().any(|part| name.contains(part))));
         let fifth = add(&importer, &working, &system, "text 5", version_of(document, None)).await;
         assert!(fifth > fourth);
         assert_eq!(numbers(&importer, document).await, [5, 3, 2, 1, 0]);
@@ -411,8 +412,7 @@ on_every_system! {
         assert_eq!(found.current_file_id, found.versions[0].id);
         assert_eq!(&found.content, contents[&found.current_file_id]);
         for (version, content) in contents {
-            let original = format!("media/documents/originals/{version:07}.txt");
-            assert_eq!(fs::read(importer.path(&original)).unwrap(), content.as_bytes());
+            assert_eq!(importer.original(version).await.1, content.as_bytes());
         }
         assert!(importer.is_tidy().await);
         first.stop().await;
@@ -451,13 +451,13 @@ on_every_system! {
             }
             added += 1;
             let version = record.result["document_id"].as_i64().unwrap();
-            let original = importer.path(&format!("media/documents/originals/{version:07}.txt"));
             if round % 3 == 0 {
                 // It went together with its document.
-                assert!(!original.exists());
+                let path = format!("media/documents/originals/{document:07}_v2.txt");
+                assert!(!importer.path(&path).exists());
                 continue;
             }
-            assert_eq!(fs::read(original).unwrap(), content.as_bytes());
+            assert_eq!(importer.original(version).await.1, content.as_bytes());
             assert_eq!(numbers(&importer, document).await, [1, 0]);
         }
         println!("{added} versions added, {kept} files kept");

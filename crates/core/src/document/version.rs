@@ -30,6 +30,9 @@ pub(crate) struct NewVersion {
     /// The main document.
     pub document_id: i64,
     pub label: Option<String>,
+    /// The number that the names of the files have. The document can have
+    /// another version with it since then.
+    pub number: i32,
     pub file: NewFile,
 }
 
@@ -152,7 +155,10 @@ pub(crate) async fn choose_newest(
 /// The document can be in the trash or gone since the upload, and the actor can
 /// have lost the right to change it. Then nothing happens, and the error is the
 /// one for a request.
-pub(crate) async fn add_version(change: &mut Change<'_>, new: &NewVersion) -> Result<(), Error> {
+///
+/// The result is `false` if another version has the number already. Then nothing
+/// happens either, and the files need other names.
+pub(crate) async fn add_version(change: &mut Change<'_>, new: &NewVersion) -> Result<bool, Error> {
     let document = new.document_id;
     let connection = &mut *change.connection;
     hold(connection, change.actor, Access::Change, document).await?;
@@ -164,6 +170,9 @@ pub(crate) async fn add_version(change: &mut Change<'_>, new: &NewVersion) -> Re
         .take();
     let (number,): (i32,) = connection.fetch_one(&number).await?;
     let number = number + 1;
+    if number != new.number {
+        return Ok(false);
+    }
     // The number stays here also when the version is gone for good.
     let update = Query::update()
         .table(Alias::new(DOCUMENTS))
@@ -175,7 +184,8 @@ pub(crate) async fn add_version(change: &mut Change<'_>, new: &NewVersion) -> Re
     insert_file(connection, place, new.label.as_deref(), &new.file, now()).await?;
     choose_newest(connection, document).await?;
     let changes = json!({ "Version Added": [history::NOTHING, new.id] });
-    finish(change, document, &changes).await
+    finish(change, document, &changes).await?;
+    Ok(true)
 }
 
 /// What every change of a version needs: the entry of the history, the time of

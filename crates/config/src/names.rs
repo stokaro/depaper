@@ -184,8 +184,8 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_MODEL_FILE", 104),
     used("PAPERLESS_EMPTY_TRASH_DIR"),
     used("PAPERLESS_TRASH_DIR"),
-    planned("PAPERLESS_FILENAME_FORMAT", 138),
-    planned("PAPERLESS_FILENAME_FORMAT_REMOVE_NONE", 139).checked::<bool>(),
+    used("PAPERLESS_FILENAME_FORMAT"),
+    used("PAPERLESS_FILENAME_FORMAT_REMOVE_NONE"),
     not_needed("PAPERLESS_NLTK_DIR"),
     // Log
     planned("PAPERLESS_LOGGING_DIR", 147),

@@ -12,9 +12,9 @@ mod duplicate;
 mod missing;
 mod notes;
 mod place;
+mod places_by_id;
 mod progress;
 mod target;
-mod user_places;
 mod values;
 mod work;
 
@@ -37,11 +37,14 @@ use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 pub(crate) use self::missing::texts as missing_texts;
 use crate::document::custom_field::read_fields;
 use crate::document::version;
-use crate::{Access, Action, Actor, Archive, CustomValue, Error, Kind, Problems, Right};
+use crate::{
+    Access, Action, Actor, Archive, CustomValue, Error, FileNames, Kind, OldFiles, Problems, Right,
+};
 use area::{Area, Incoming, Sum};
+pub(crate) use notes::noted_places;
 use place::Place;
+use places_by_id::PlacesById;
 pub use target::ImportTarget;
-use user_places::UserPlaces;
 pub use values::ImportValues;
 use values::clean_name;
 
@@ -59,6 +62,13 @@ const FILES_AT_ONCE: usize = 8;
 /// How many files of one user are searched for properties at the same time. The
 /// server has only a few places for all, see [`Processing::properties`].
 const PROPERTIES_OF_USER: usize = 1;
+
+/// How many templates for file names one user can test at the same time.
+const TEMPLATES_OF_USER: usize = 1;
+
+/// How many templates all users together can test at the same time. An import
+/// never waits for them.
+const TEMPLATES: usize = 2;
 
 /// How much of an incoming file is kept in memory before it goes to the disk.
 const BLOCK: usize = 1 << 20;
@@ -81,6 +91,10 @@ pub struct ImportSettings {
     pub thumbnails: depaper_processing::ThumbnailSettings,
     /// Whether office files are imported.
     pub takes_office_files: bool,
+    pub names: FileNames,
+    /// Knows the names that an old installation uses. Without it, new files have
+    /// their default names in an installation that has seen an old database.
+    pub old_files: Option<OldFiles>,
 }
 
 /// A file that becomes a document, or a version of one.
@@ -117,8 +131,12 @@ struct Inner {
     settings: ImportSettings,
     bell: Bell,
     files: Semaphore,
-    properties: UserPlaces,
-    incoming: UserPlaces,
+    properties: PlacesById,
+    templates: PlacesById,
+    all_templates: Arc<Semaphore>,
+    incoming: PlacesById,
+    /// One place for each document that gets a new version.
+    versions: PlacesById,
     tidying: Mutex<()>,
 }
 
@@ -140,8 +158,11 @@ impl Imports {
             settings,
             bell: Bell::default(),
             files: Semaphore::new(FILES_AT_ONCE),
-            properties: UserPlaces::new(PROPERTIES_OF_USER),
-            incoming: UserPlaces::new(INCOMING_OF_USER),
+            properties: PlacesById::new(PROPERTIES_OF_USER),
+            templates: PlacesById::new(TEMPLATES_OF_USER),
+            all_templates: Arc::new(Semaphore::new(TEMPLATES)),
+            incoming: PlacesById::new(INCOMING_OF_USER),
+            versions: PlacesById::new(1),
             tidying: Mutex::new(()),
         })))
     }
@@ -202,7 +223,7 @@ impl Imports {
     /// `docs/imports.md` has the rules. Only users have keys.
     pub async fn receive(&self, actor: &Actor, key: Option<&str>) -> Result<Received, Error> {
         actor.require(Right::To(Action::Add, Kind::Document))?;
-        let place = self.0.incoming.enter(actor).await;
+        let place = self.0.incoming.enter_as(actor).await;
         let key = key.zip(actor.user_id()).map(|(text, user)| Key {
             user,
             text: text.into(),
@@ -397,7 +418,14 @@ impl Imports {
     }
 
     pub(crate) async fn place_for_properties(&self, actor: &Actor) -> Option<OwnedSemaphorePermit> {
-        self.0.properties.enter(actor).await
+        self.0.properties.enter_as(actor).await
+    }
+
+    pub(crate) async fn place_for_template(&self, actor: &Actor) -> impl Send + 'static {
+        let own = self.0.templates.enter_as(actor).await;
+        // Nobody closes it.
+        let of_all = Arc::clone(&self.0.all_templates).acquire_owned().await;
+        (own, of_all)
     }
 
     /// How the next document is read, with the saved configuration.

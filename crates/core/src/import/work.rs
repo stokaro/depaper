@@ -1,5 +1,6 @@
 //! The work of one import, from the file to the document.
 
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
@@ -10,6 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, escaped};
+use depaper_file_names::Runner;
 use depaper_processing::{
     Error as ProcessingError, FileError, Identified, Missing, Processed, Processor, Source, Stop,
     neutral_thumbnail,
@@ -19,7 +21,7 @@ use depaper_storage::{
 };
 use depaper_tasks::{ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Work};
 use depaper_texts::Text;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 
 use super::area::{FOLDER, Incoming, checksum};
 use super::dates;
@@ -31,9 +33,11 @@ use super::values::title;
 use super::{Imports, Inner, blocking, progress};
 use crate::configuration::Effect;
 use crate::document::creation::{ArchiveCopy, FileNotes, NewDocument, NewFile, create_document};
+use crate::document::holders::{Asker, OldNames, Question};
+use crate::document::naming::{Names, Naming, NoName};
 use crate::document::version::{self, NewVersion, add_version};
 use crate::document::{NumberProblem, problem_of_number};
-use crate::{Actor, Error, ImportStep};
+use crate::{Actor, Error, FilePlace, ImportStep, reasons};
 
 /// How long an import waits after a failure of the database.
 const PAUSE: Duration = Duration::from_secs(2);
@@ -51,6 +55,9 @@ const REFUSALS: usize = 5;
 const CONFLICTS: usize = 200;
 
 const PAUSE_AFTER_CONFLICT: Duration = Duration::from_millis(20);
+
+/// How long a stopped import tries to delete its files.
+const LONGEST_DISCARD: Duration = Duration::from_secs(2);
 
 /// How many numbers an import skips because the media folder has files with
 /// them. The database can be older than the media folder.
@@ -212,7 +219,7 @@ impl Imports {
                 // The note about the files can be gone already, when another
                 // server took this one for dead.
                 if !traces.is_commit_unclear {
-                    self.discard(traces.files).await;
+                    self.discard(task, traces.files).await;
                 }
                 Err(Failure::new("Stopped", "The import was stopped."))
             }
@@ -226,7 +233,7 @@ impl Imports {
         traces: &mut Traces,
     ) -> Result<Outcome, End> {
         let name = file_name(task);
-        self.remove_traces(&name, stop, traces).await?;
+        self.remove_traces(task, &name, stop, traces).await?;
         let target = ImportTarget::of_task(task);
         self.tell(task, ImportStep::NewFile).await;
         self.look_for_media(task, &name).await?;
@@ -281,20 +288,20 @@ impl Imports {
             self.tell(task, ImportStep::ParseDate).await;
         }
         self.tell(task, ImportStep::SaveDocument).await;
-        let stored = self.store(task, &name, &contents, stop, traces).await?;
-        let id = stored.id;
+        // The number, the names and the notes come with the stored files.
         let new_file = NewFile {
+            path: None,
             mime_type: media_type,
             checksum: file.checksum.clone(),
             original_name: name.clone(),
             page_count: page_count.and_then(|count| i32::try_from(count).ok()),
-            archive: stored.archive,
-            notes: stored.notes,
+            archive: self.archive_copy(&name, &contents).await?,
+            notes: FileNotes::default(),
             text,
         };
-        let new = match target {
+        let mut new = match target {
             ImportTarget::Document(values) => New::Document(NewDocument {
-                id,
+                id: 0,
                 title: title(values.title.as_deref(), &name),
                 created: values
                     .created
@@ -309,15 +316,35 @@ impl Imports {
                 file: new_file,
             }),
             ImportTarget::Version { document, label } => New::Version(NewVersion {
-                id,
+                id: 0,
                 document_id: document,
                 label,
+                number: 0,
                 file: new_file,
             }),
         };
-        let outcome = outcome(id, &missing);
-        self.commit(task, &new, &outcome, &file, &lost, traces)
-            .await?;
+        // Two versions at once would plan the same number. The second one would find
+        // the name taken, and could still get the number: `Main_v5_01`.
+        let turn = match &new {
+            New::Version(new) => self.0.versions.enter(new.document_id).await,
+            New::Document(_) => None,
+        };
+        if turn.is_some() && stop.is_stopped() {
+            return Err(End::Stopped);
+        }
+        let outcome = loop {
+            self.store(task, &name, &contents, &mut new, stop, traces)
+                .await?;
+            let outcome = outcome(new.id(), &missing);
+            let committed = self.commit(task, &new, &outcome, &file, &lost, traces);
+            if committed.await? {
+                break outcome;
+            }
+            // Another server was faster, and its version has the number.
+            self.remove_traces(task, &name, stop, traces).await?;
+        };
+        drop(turn);
+        let id = new.id();
         let file = escaped(&name);
         match new {
             New::Document(_) => tracing::info!(document = id, %file, "imported a document"),
@@ -335,18 +362,76 @@ impl Imports {
 
     /// Deletes the files that the import has stored before it began again. The
     /// next note does not name them.
-    async fn remove_traces(&self, name: &str, stop: &Stop, traces: &mut Traces) -> Result<(), End> {
+    async fn remove_traces(
+        &self,
+        task: &Running,
+        name: &str,
+        stop: &Stop,
+        traces: &mut Traces,
+    ) -> Result<(), End> {
         if traces.files.is_empty() {
             return Ok(());
         }
-        let lock = self.lock_media(name, stop).await?;
+        let lock = Arc::new(self.lock_media(name, stop).await?);
+        self.delete_traces(task, name, &lock, traces).await
+    }
+
+    async fn delete_traces(
+        &self,
+        task: &Running,
+        name: &str,
+        lock: &Arc<MediaLock>,
+        traces: &mut Traces,
+    ) -> Result<(), End> {
+        let known = self.persist(task, name, || self.known(task, lock, &traces.files));
+        let known = known.await?;
         let (media, files) = (self.0.media.clone(), traces.files.clone());
-        let removed =
-            blocking(move || files.iter().try_for_each(|file| file.delete(&media, &lock)));
+        let lock = Arc::clone(lock);
+        let removed = blocking(move || {
+            let mut files = files.iter();
+            files.try_for_each(|file| file.delete(&media, &lock, &known))
+        });
         let removed = removed.await;
         removed.map_err(|error| self.cannot_store(name, &error))?;
         traces.files.clear();
         Ok(())
+    }
+
+    /// The names of these files that something else knows. If another server has
+    /// the work now, the note belongs to that one. If nobody can ask the old
+    /// database, all of them stay.
+    async fn known(
+        &self,
+        task: &Running,
+        lock: &Arc<MediaLock>,
+        files: &[OwnFile],
+    ) -> Result<HashSet<FilePlace>, Error> {
+        let mut connection = self.0.archive.database().connection().await?;
+        let asker = match task.is_ours(&mut connection).await? {
+            true => Asker::Import(task.id),
+            false => Asker::Nobody,
+        };
+        match self.known_beside(&mut connection, asker, lock, files).await {
+            Err(Error::OldFilesUnknown(_)) => Ok(files.iter().map(OwnFile::place).collect()),
+            known => known,
+        }
+    }
+
+    async fn known_beside(
+        &self,
+        connection: &mut Connection,
+        asker: Asker,
+        lock: &Arc<MediaLock>,
+        files: &[OwnFile],
+    ) -> Result<HashSet<FilePlace>, Error> {
+        let question = Question {
+            lock,
+            asker,
+            old: OldNames::Ask(self.0.settings.old_files.as_ref()),
+        };
+        let places: Vec<_> = files.iter().map(OwnFile::place).collect();
+        let holders = question.holders(connection, &places).await?;
+        Ok(holders.into_iter().map(|(_, place)| place).collect())
     }
 
     /// Tells the browsers which step begins. The import goes on without the
@@ -661,19 +746,128 @@ impl Imports {
         }
     }
 
-    /// Stores the files under a new number.
+    /// What a template can know about the archive file, which has no name yet.
+    async fn archive_copy(
+        &self,
+        name: &str,
+        contents: &Arc<Contents>,
+    ) -> Result<Option<ArchiveCopy>, End> {
+        let contents = Arc::clone(contents);
+        let read = blocking(move || {
+            let Some(archive) = &contents.archive else {
+                return Ok(None);
+            };
+            let checksum = checksum(&mut File::open(archive)?, || false)?;
+            let path = String::new();
+            Ok(Some(ArchiveCopy { path, checksum }))
+        });
+        let read: io::Result<_> = read.await;
+        read.map_err(|error| self.cannot_store(name, &depaper_storage::Error::ReadSource(error)))
+    }
+
+    /// Stores the files under a new number, and writes the number and the names
+    /// into the new document or version.
     async fn store(
         &self,
         task: &Running,
         name: &str,
         contents: &Arc<Contents>,
+        new: &mut New,
         stop: &Stop,
         traces: &mut Traces,
-    ) -> Result<Stored, End> {
+    ) -> Result<(), End> {
+        let id = self.free_number(task, name, contents).await?;
+        let naming = self.naming(task, name, new, id).await?;
+        let version = naming.version();
+        let mut runner = Runner::new(self.0.processing.own_program().into());
+        let bases = blocking(move || bases(&naming, id, &mut runner)).await;
+        let (wanted, bases) = bases;
+        if let Err(error) = wanted {
+            tracing::warn!(
+                file = %escaped(name),
+                "the template gives no name for the files, so they get their default names: {}",
+                reasons(&error)
+            );
+        }
+        let lock = Arc::new(self.lock_media(name, stop).await?);
+        let mut bases = bases.into_iter().peekable();
+        let stored = loop {
+            let Some(base) = bases.next() else {
+                unreachable!("there is always a default name");
+            };
+            let is_last = bases.peek().is_none();
+            let kept = self.try_to_keep(task, name, contents, &lock, id, &base, is_last, traces);
+            let error = match kept.await? {
+                Ok(stored) => break stored,
+                Err(error) => error,
+            };
+            if is_last || !is_about_the_name(&error) {
+                return Err(match error {
+                    NoName::Storage(error) => self.cannot_store(name, &error),
+                    error => broken(
+                        name,
+                        &format!("Depaper finds no name for the files: {error}."),
+                    ),
+                });
+            }
+            tracing::warn!(
+                file = %escaped(name),
+                "the files cannot have the name {}, so they get their default names: {}",
+                escaped(&base),
+                reasons(&error)
+            );
+        };
+        new.take(id, version, stored);
+        Ok(())
+    }
+
+    /// Stores the files under this name. Without a success, none of them is left:
+    /// some file systems refuse a name only when a file gets it.
+    #[expect(clippy::too_many_arguments, reason = "one step of a longer function")]
+    async fn try_to_keep(
+        &self,
+        task: &Running,
+        name: &str,
+        contents: &Arc<Contents>,
+        lock: &Arc<MediaLock>,
+        id: i64,
+        base: &str,
+        is_last: bool,
+        traces: &mut Traces,
+    ) -> Result<Result<Stored, NoName>, End> {
+        let prepared = self.prepare(task, name, contents, lock, id, base, is_last);
+        let prepared = match prepared.await? {
+            Ok(prepared) => prepared,
+            Err(error) => return Ok(Err(error)),
+        };
+        // The note comes before the final names. Otherwise nobody could say
+        // later whose file has such a name.
+        let note = Note {
+            files: prepared.own.clone(),
+            ..Note::new(contents.file.place.clone(), contents.file.identity.clone())
+        };
+        self.write_note(task, name, &note).await?;
+        traces.files = note.files;
+        let kept = {
+            let lock = Arc::clone(lock);
+            blocking(move || prepared.keep(&lock)).await
+        };
+        if kept.is_err() {
+            self.delete_traces(task, name, lock, traces).await?;
+        }
+        Ok(kept.map_err(Into::into))
+    }
+
+    /// A number that no file in the media folder has.
+    async fn free_number(
+        &self,
+        task: &Running,
+        name: &str,
+        contents: &Arc<Contents>,
+    ) -> Result<i64, End> {
         for skipped in 0..MOST_SKIPPED {
             let id = self.persist(task, name, || self.new_number()).await?;
-            let names = contents.names(id);
-            let lock = self.lock_media(name, stop).await?;
+            let names = contents.usual_names(id);
             let media = self.0.media.clone();
             let is_free = blocking(move || are_free(&media, &names)).await;
             if !is_free.map_err(|error| self.cannot_store(name, &error))? {
@@ -686,29 +880,78 @@ impl Imports {
                      documents for them, so the import takes the number {id}"
                 );
             }
-            let (lock, prepared) = {
-                let contents = Arc::clone(contents);
-                blocking(move || {
-                    let prepared = contents.prepare(&lock, id);
-                    (lock, prepared)
-                })
-                .await
-            };
-            let prepared = prepared.map_err(|error| self.cannot_store(name, &error))?;
-            // The note comes before the final names. Otherwise nobody could say
-            // later whose file has such a name.
-            let note = Note {
-                files: prepared.own.clone(),
-                ..Note::new(contents.file.place.clone(), contents.file.identity.clone())
-            };
-            self.write_note(task, name, &note).await?;
-            traces.files = note.files;
-            let stored = blocking(move || prepared.keep(&lock)).await;
-            return stored.map_err(|error| self.cannot_store(name, &error));
+            return Ok(id);
         }
         let message = "The media folder has too many files without a document. Compare it with \
                        the database.";
         Err(broken(name, message))
+    }
+
+    /// The template for the names of the files, and the data for it.
+    async fn naming(&self, task: &Running, name: &str, new: &New, id: i64) -> Result<Naming, End> {
+        let super::ImportSettings {
+            names, time_zone, ..
+        } = &self.0.settings;
+        let database = self.0.archive.database();
+        let naming = self.persist(task, name, || async {
+            match new {
+                New::Document(new) => {
+                    let mut connection = database.connection().await?;
+                    let owner = progress::owner(&mut connection, task).await?;
+                    let naming = Naming::of_new(&mut connection, names, time_zone, new, owner);
+                    Ok(Some(naming.await?.with_id(id)))
+                }
+                New::Version(new) => {
+                    let archive = &self.0.archive;
+                    let naming = Naming::of_version(archive, names, time_zone, new.document_id);
+                    match naming.await {
+                        Ok(naming) => Ok(Some(naming)),
+                        Err(Error::NotFound | Error::Forbidden(_)) => Ok(None),
+                        Err(error) => Err(error),
+                    }
+                }
+            }
+        });
+        naming.await?.ok_or_else(|| no_version(name))
+    }
+
+    /// Finds free names, and copies the files beside them. The last base is made
+    /// of the new number, which the old database cannot have. So it also works
+    /// if nobody can ask that database.
+    #[expect(clippy::too_many_arguments, reason = "one step of a longer function")]
+    async fn prepare(
+        &self,
+        task: &Running,
+        name: &str,
+        contents: &Arc<Contents>,
+        lock: &Arc<MediaLock>,
+        id: i64,
+        base: &str,
+        is_last: bool,
+    ) -> Result<Result<Prepared, NoName>, End> {
+        let database = self.0.archive.database();
+        let names = self.persist(task, name, || async {
+            let mut connection = database.connection().await?;
+            let question = Question {
+                lock,
+                asker: Asker::Import(task.id),
+                old: match is_last {
+                    true => OldNames::Impossible,
+                    false => OldNames::Ask(self.0.settings.old_files.as_ref()),
+                },
+            };
+            let has_archive = contents.archive.is_some();
+            question
+                .free_names(&mut connection, base, &contents.extension, has_archive)
+                .await
+        });
+        let names = match names.await? {
+            Ok(names) => names,
+            Err(error) => return Ok(Err(error)),
+        };
+        let (contents, lock) = (Arc::clone(contents), Arc::clone(lock));
+        let prepared = blocking(move || contents.prepare(&lock, id, names)).await;
+        Ok(prepared.map_err(Into::into))
     }
 
     /// The next number for a document or a version. Nobody gets it again.
@@ -785,6 +1028,9 @@ impl Imports {
 
     /// Creates the document, writes the success of the task and lets the source
     /// go, all in one transaction. After it, the document is there for good.
+    ///
+    /// The result is `false` if the files need other names, because another
+    /// version of the document came first.
     async fn commit(
         &self,
         task: &Running,
@@ -793,7 +1039,7 @@ impl Imports {
         file: &Opened,
         lost: &[i64],
         traces: &mut Traces,
-    ) -> Result<(), End> {
+    ) -> Result<bool, End> {
         let name = file_name(task);
         let is_unclear = AtomicBool::new(false);
         let committed = self.persist(task, &name, || async {
@@ -809,8 +1055,9 @@ impl Imports {
         match committed? {
             Ok(()) => {
                 traces.files.clear();
-                Ok(())
+                Ok(true)
             }
+            Err(Refused::NumberOfVersion) => Ok(false),
             Err(Refused::Lost) => {
                 // The transaction saw the record, so nothing is unclear now.
                 traces.is_commit_unclear = false;
@@ -879,8 +1126,11 @@ impl Imports {
                 let actor = sender_of(&mut transaction, task, owner).await?;
                 let actor = actor.ok_or(Refused::Version)?;
                 let mut change = archive.change(&mut transaction, &actor);
-                if !is_possible(add_version(&mut change, new).await)? {
-                    return Err(Refused::Version);
+                match add_version(&mut change, new).await {
+                    Ok(true) => {}
+                    Ok(false) => return Err(Refused::NumberOfVersion),
+                    Err(Error::NotFound | Error::Forbidden(_)) => return Err(Refused::Version),
+                    Err(error) => return Err(error.into()),
                 }
                 new.id
             }
@@ -1024,46 +1274,71 @@ impl Imports {
 
     async fn try_to_tidy_up(&self, stop: &Stop) -> Result<(), Error> {
         let database = self.0.archive.database();
-        let notes = notes::of_ended(&mut database.connection().await?).await?;
-        if notes.is_empty() {
+        if notes::of_ended(&mut database.connection().await?)
+            .await?
+            .is_empty()
+        {
             return Ok(());
         }
         let Ok(lock) = self.lock_media("", stop).await else {
             return Ok(());
         };
-        let imports = self.clone();
-        let done: Vec<i64> = blocking(move || {
-            let Inner { media, area, .. } = &*imports.0;
-            let done = notes.into_iter();
-            let done = done.filter(|(_, note)| note.follow(media, &lock, area));
-            done.map(|(task, _)| task).collect()
-        })
-        .await;
+        let lock = Arc::new(lock);
         let mut connection = database.connection().await?;
-        for task in done {
-            notes::delete(&mut connection, task).await?;
+        // Another server can have done the work until now, and the task can run
+        // again.
+        for (task, note) in notes::of_ended(&mut connection).await? {
+            let asker = Asker::Import(task);
+            let known = self.known_beside(&mut connection, asker, &lock, &note.files);
+            let known = match known.await {
+                Ok(known) => known,
+                Err(Error::OldFilesUnknown(reason)) => {
+                    tracing::warn!(
+                        "the files of the unfinished import {task} stay for now, because the old \
+                         database can name them: {}",
+                        escaped(reason)
+                    );
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            let (imports, lock) = (self.clone(), Arc::clone(&lock));
+            let is_done = blocking(move || {
+                let Inner { media, area, .. } = &*imports.0;
+                note.follow(media, &lock, area, &known)
+            });
+            if is_done.await {
+                notes::delete(&mut connection, task).await?;
+            }
         }
         Ok(())
     }
 
-    /// Deletes the files of an attempt that certainly has no document.
-    async fn discard(&self, files: StoredFiles) {
+    /// Deletes the files of an attempt that certainly has no document. The
+    /// program ends soon, and the note is probably still there. So this gives up
+    /// early.
+    async fn discard(&self, task: &Running, files: StoredFiles) {
         if files.is_empty() {
             return;
         }
-        // The program ends soon, and the note is probably still there.
-        let media = self.0.media.clone();
-        blocking(move || {
-            let Ok(lock) = media.lock(Duration::from_secs(2)) else {
-                return;
-            };
-            for file in files {
-                if let Err(error) = file.delete(&media, &lock) {
-                    tracing::warn!("cannot remove a file of a stopped import: {error}");
-                }
-            }
-        })
-        .await;
+        let discarded = timeout(LONGEST_DISCARD, async {
+            let media = self.0.media.clone();
+            let lock = blocking(move || media.lock(LONGEST_DISCARD)).await?;
+            let lock = Arc::new(lock);
+            let known = self.known(task, &lock, &files).await?;
+            let media = self.0.media.clone();
+            let deleted = blocking(move || {
+                let mut files = files.iter();
+                files.try_for_each(|file| file.delete(&media, &lock, &known))
+            });
+            Ok::<_, Error>(deleted.await?)
+        });
+        let reason = match discarded.await {
+            Ok(Ok(())) => return,
+            Ok(Err(error)) => reasons(&error),
+            Err(_) => "it takes too long".into(),
+        };
+        tracing::warn!("cannot remove the files of a stopped import now: {reason}");
     }
 }
 
@@ -1075,8 +1350,10 @@ struct Contents {
     thumbnail: Vec<u8>,
 }
 
+#[derive(Default)]
 struct Stored {
-    id: i64,
+    /// The name of the original.
+    original: String,
     archive: Option<ArchiveCopy>,
     notes: FileNotes,
 }
@@ -1089,7 +1366,8 @@ struct Prepared {
 }
 
 impl Contents {
-    fn names(&self, id: i64) -> Vec<(Folder, String)> {
+    /// The names that belong to a number.
+    fn usual_names(&self, id: i64) -> Vec<(Folder, String)> {
         let mut names = vec![(Folder::Originals, default_name(id, &self.extension))];
         if self.archive.is_some() {
             names.push((Folder::ArchiveFiles, default_name(id, ".pdf")));
@@ -1098,35 +1376,38 @@ impl Contents {
         names
     }
 
-    fn prepare(&self, lock: &MediaLock, id: i64) -> Result<Prepared, depaper_storage::Error> {
+    fn prepare(
+        &self,
+        lock: &MediaLock,
+        id: i64,
+        names: Names,
+    ) -> Result<Prepared, depaper_storage::Error> {
         let open = |path: &Path| File::open(path).map_err(depaper_storage::Error::ReadSource);
         let mut prepared = Prepared {
-            stored: Stored {
-                id,
-                archive: None,
-                notes: FileNotes::default(),
-            },
+            stored: Stored::default(),
             files: Vec::new(),
             own: Vec::new(),
         };
-        let name = default_name(id, &self.extension);
+        let name = &names.original;
         let modified = Some(self.file.modified);
         let mut source = open(&self.file.path)?;
-        let checksum = prepared.add(lock, Folder::Originals, &name, &mut source, modified)?;
+        let checksum = prepared.add(lock, Folder::Originals, name, &mut source, modified)?;
         if checksum != self.file.checksum {
             let changed = io::Error::other("the file changed during its import");
             return Err(depaper_storage::Error::ReadSource(changed));
         }
-        if let Some(archive) = &self.archive {
-            let path = default_name(id, ".pdf");
+        if let Some((archive, name)) = self.archive.as_ref().zip(names.archive.as_ref()) {
             let mut archive = open(archive)?;
-            let checksum = prepared.add(lock, Folder::ArchiveFiles, &path, &mut archive, None)?;
+            let checksum = prepared.add(lock, Folder::ArchiveFiles, name, &mut archive, None)?;
+            let path = name.clone();
             prepared.stored.archive = Some(ArchiveCopy { path, checksum });
         }
         let thumbnail = &mut &self.thumbnail[..];
         let name = thumbnail_name(id);
         let checksum = prepared.add(lock, Folder::Thumbnails, &name, thumbnail, None)?;
-        prepared.stored.notes.thumbnail_checksum = Some(checksum);
+        let stored = &mut prepared.stored;
+        stored.notes.thumbnail_checksum = Some(checksum);
+        stored.original = names.original;
         Ok(prepared)
     }
 }
@@ -1185,10 +1466,72 @@ fn are_free(
     Ok(true)
 }
 
+/// Whether another name can help. It does not help a full disk.
+fn is_about_the_name(error: &NoName) -> bool {
+    use depaper_storage::Error as Storage;
+
+    !matches!(
+        error,
+        NoName::Storage(
+            Storage::ReadSource(_)
+                | Storage::DiskFull { .. }
+                | Storage::ReadOnly { .. }
+                | Storage::MediaRootMissing { .. }
+                | Storage::Lock { .. }
+                | Storage::LockTimeout { .. }
+        )
+    )
+}
+
+/// The names to try, one after the other and without an extension: what the
+/// template gives, the default name, and the number of the file itself.
+fn bases(
+    naming: &Naming,
+    id: i64,
+    runner: &mut Runner,
+) -> (Result<(), depaper_file_names::Error>, Vec<String>) {
+    let (wanted, problem) = match naming.wanted(runner) {
+        Ok(wanted) => (wanted, Ok(())),
+        Err(error) => (None, Err(error)),
+    };
+    let mut bases: Vec<_> = wanted.into_iter().collect();
+    bases.extend([naming.default(), default_name(id, "")]);
+    bases.dedup();
+    (problem, bases)
+}
+
 /// What the last transaction writes.
 enum New {
     Document(NewDocument),
     Version(NewVersion),
+}
+
+impl New {
+    fn id(&self) -> i64 {
+        match self {
+            Self::Document(new) => new.id,
+            Self::Version(new) => new.id,
+        }
+    }
+
+    /// Takes what is known about the stored files.
+    fn take(&mut self, id: i64, version: Option<i32>, stored: Stored) {
+        let file = match self {
+            Self::Document(new) => {
+                new.id = id;
+                &mut new.file
+            }
+            Self::Version(new) => {
+                new.id = id;
+                new.number = version.unwrap_or_default();
+                &mut new.file
+            }
+        };
+        let usual = default_name(id, &extension(&file.mime_type, false));
+        file.path = Some(stored.original).filter(|path| *path != usual);
+        file.archive = stored.archive;
+        file.notes = stored.notes;
+    }
 }
 
 /// The user who sent a version, with the rights of this moment. Nobody else gets
@@ -1224,6 +1567,8 @@ enum Refused {
     Number(i64, NumberProblem),
     /// The document cannot get a version now.
     Version,
+    /// Another version has the number that is in the names of the files.
+    NumberOfVersion,
     Database(Error),
 }
 

@@ -1,0 +1,554 @@
+//! The names of the files of a document in the media folder. The crate
+//! `depaper-file-names` has the language of the templates and the rules for
+//! names. Here is what needs the database and the folder: the data of a
+//! document, the template that counts, and a name that nothing else has.
+
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+
+use depaper_database::Connection;
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_file_names::{self as file_names, CustomField, Label, Refusal, Runner, check_length};
+use depaper_storage::{Error as StorageError, Folder, default_name, extension};
+use jiff::{Timestamp, civil, tz::TimeZone};
+
+use super::creation::{NewDocument, inbox_tags_for};
+use super::custom_field::{Definition, read_fields};
+use super::holders::Question;
+use super::parts::{CustomValue, texts};
+use super::{Document, DocumentDetails, Text};
+use crate::access::unknown;
+use crate::import::blocking;
+use crate::object::{one, visible};
+use crate::tree::Tree;
+use crate::{
+    Action, Actor, Archive, Date, Error, Found, Imports, Kind, Problems, Reading, Right,
+    SharingDetails, now, reasons,
+};
+
+/// The rules of an installation for the names of files.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FileNames {
+    /// The template for documents without a storage path. Without it, they have
+    /// their default names.
+    pub template: Option<String>,
+    /// Whether a value that a document does not have disappears from the name.
+    /// Otherwise its place has the word `none`.
+    pub removes_missing: bool,
+}
+
+/// What gives the files of a version their names.
+#[derive(Clone, Debug)]
+pub(crate) struct Naming {
+    /// The template that counts, if there is one.
+    template: Option<String>,
+    removes_missing: bool,
+    values: file_names::Document,
+    /// The number behind the name, for every file but the first one.
+    version: Option<i32>,
+}
+
+/// The records that a document names by their numbers.
+struct Related {
+    owner: Option<i64>,
+    correspondent: Option<i64>,
+    document_type: Option<i64>,
+    storage_path: Option<i64>,
+    tags: Vec<i64>,
+    custom_fields: Vec<(i64, Option<CustomValue>)>,
+}
+
+impl Naming {
+    /// For the first file of a document that is not in the database yet. Its
+    /// number is not known yet either, see [`Naming::with_id`].
+    pub async fn of_new(
+        connection: &mut Connection,
+        rules: &FileNames,
+        time_zone: &TimeZone,
+        new: &NewDocument,
+        owner: Option<i64>,
+    ) -> Result<Self, Error> {
+        let mut tags = new.tags.clone();
+        tags.extend(inbox_tags_for(connection, owner).await?);
+        let tree = Actor::system().visible(Kind::Tag);
+        let tree = Tree::read(connection, tree, Kind::Tag).await?;
+        let above: Vec<_> = tags.iter().flat_map(|tag| tree.ancestors(*tag)).collect();
+        tags.extend(above);
+        tags.sort_unstable();
+        tags.dedup();
+        let ids: Vec<_> = new.custom_fields.iter().map(|(id, _)| *id).collect();
+        let fields = read_fields(connection, &ids).await?;
+        let values = new.custom_fields.iter().filter_map(|(id, value)| {
+            let value = fields.get(id)?.read(value).unwrap_or_default();
+            Some((*id, value))
+        });
+        let related = Related {
+            owner,
+            correspondent: new.correspondent_id,
+            document_type: new.document_type_id,
+            storage_path: new.storage_path_id,
+            tags,
+            custom_fields: values.collect(),
+        };
+        let file = &new.file;
+        let time = moment(now());
+        let values = file_names::Document {
+            id: new.id,
+            title: new.title.clone(),
+            content: None,
+            page_count: file.page_count.map(Into::into),
+            created: day(new.created),
+            added: time,
+            modified: time,
+            archive_serial_number: new.archive_serial_number,
+            mime_type: file.mime_type.clone(),
+            checksum: file.checksum.clone(),
+            archive_checksum: file.archive.as_ref().map(|copy| copy.checksum.clone()),
+            filename: None,
+            archive_filename: None,
+            original_filename: Some(file.original_name.clone()),
+            owner: None,
+            correspondent: None,
+            document_type: None,
+            storage_path: None,
+            tags: Vec::new(),
+            custom_fields: Vec::new(),
+            added_on: time_zone.to_datetime(time).date(),
+        };
+        let values = with_names(connection, &Actor::system(), values, related, &fields).await?;
+        let path = values.storage_path.as_ref().map(|(_, path)| path);
+        let mut naming = Self {
+            template: path.or(rules.template.as_ref()).cloned(),
+            removes_missing: rules.removes_missing,
+            values,
+            version: None,
+        };
+        if naming.needs_content() {
+            naming.values.content = Some(file.text.clone());
+        }
+        Ok(naming)
+    }
+
+    /// For the next version of a document. It has the name of the document with
+    /// a number behind it.
+    pub async fn of_version(
+        archive: &Archive,
+        rules: &FileNames,
+        time_zone: &TimeZone,
+        document: i64,
+    ) -> Result<Self, Error> {
+        let actor = Actor::system();
+        let template = Template::OfDocument(rules.template.as_deref());
+        let (template, values) = data(archive, &actor, time_zone, document, template).await?;
+        let mut connection = archive.database().connection().await?;
+        let last = Query::select()
+            .column(Alias::new("last_version_number"))
+            .from(Alias::new(Kind::Document.place().table))
+            .and_where(Expr::col(Alias::new("id")).eq(document))
+            .take();
+        let last: Option<(i32,)> = connection.fetch_optional(&last).await?;
+        let (last,) = last.ok_or(Error::NotFound)?;
+        Ok(Self {
+            template,
+            removes_missing: rules.removes_missing,
+            values,
+            version: Some(last + 1),
+        })
+    }
+
+    fn needs_content(&self) -> bool {
+        let template = self.template.as_deref();
+        template.is_some_and(file_names::needs_content)
+    }
+
+    pub fn with_id(mut self, id: i64) -> Self {
+        self.values.id = id;
+        self
+    }
+
+    /// The version that this is for, unless it is the first file.
+    pub fn version(&self) -> Option<i32> {
+        self.version
+    }
+
+    /// The name that the template gives, without an extension. Nothing means
+    /// that there is no template. It blocks the thread, for up to some seconds
+    /// if the template is a bad one.
+    pub fn wanted(&self, runner: &mut Runner) -> Result<Option<String>, file_names::Error> {
+        let Some(template) = &self.template else {
+            return Ok(None);
+        };
+        let name = runner.name(template, &self.values, self.removes_missing)?;
+        Ok(Some(name + &self.suffix()))
+    }
+
+    /// The name without a template, also without an extension.
+    pub fn default(&self) -> String {
+        default_name(self.values.id, &self.suffix())
+    }
+
+    fn suffix(&self) -> String {
+        // The first file counts as the version 1 there.
+        let version = self.version.map(|number| format!("_v{}", number + 1));
+        version.unwrap_or_default()
+    }
+}
+
+/// Which template counts for a document.
+#[derive(Clone, Copy)]
+enum Template<'a> {
+    /// The one of its storage path, or this one.
+    OfDocument(Option<&'a str>),
+    This(&'a str),
+}
+
+/// The template that counts, and the data of a document for it, as far as the
+/// reader can see them. What is hidden from them counts as missing.
+async fn data(
+    archive: &Archive,
+    reader: &Actor,
+    time_zone: &TimeZone,
+    id: i64,
+    template: Template<'_>,
+) -> Result<(Option<String>, file_names::Document), Error> {
+    let stored = archive.stored_version(reader, id, Some(id)).await?;
+    let mut connection = archive.database().connection().await?;
+    let reading = Reading {
+        actor: reader,
+        order: &[],
+        sharing: SharingDetails::default(),
+        details: DocumentDetails {
+            version: Some(id),
+            ..Default::default()
+        },
+    };
+    let found: Found<Document> =
+        one(&mut connection, &reading, id, visible::<Document>(reader)).await?;
+    let document = found.object;
+    let file = document.first_file().ok_or(Error::NotFound)?;
+    let ids = document.custom_fields.iter().map(|field| field.field_id);
+    let fields = read_fields(&mut connection, &ids.collect::<Vec<_>>()).await?;
+    let custom_fields = document.custom_fields.iter();
+    let related = Related {
+        owner: found.sharing.and_then(|sharing| sharing.owner),
+        correspondent: document.correspondent_id,
+        document_type: document.document_type_id,
+        storage_path: document.storage_path_id,
+        tags: document.tags.clone(),
+        custom_fields: custom_fields
+            .map(|field| (field.field_id, field.value.clone()))
+            .collect(),
+    };
+    // The server itself has no number.
+    let has_shown_name = reader.user_id().is_none() || !stored.has_hidden_name();
+    let values = file_names::Document {
+        id,
+        title: document.title.clone(),
+        content: None,
+        page_count: file.page_count.map(Into::into),
+        created: day(document.created),
+        added: moment(document.added_at),
+        modified: moment(document.modified_at),
+        archive_serial_number: document.archive_serial_number,
+        mime_type: file.mime_type.clone(),
+        checksum: file.checksum.clone(),
+        archive_checksum: stored.archive_checksum.clone(),
+        filename: has_shown_name.then(|| stored.original_name()),
+        archive_filename: file.archive_path.clone().filter(|_| has_shown_name),
+        original_filename: file.original_name.clone(),
+        owner: None,
+        correspondent: None,
+        document_type: None,
+        storage_path: None,
+        tags: Vec::new(),
+        custom_fields: Vec::new(),
+        added_on: time_zone.to_datetime(moment(document.added_at)).date(),
+    };
+    let mut values = with_names(&mut connection, reader, values, related, &fields).await?;
+    let template = match template {
+        Template::This(template) => Some(template.to_owned()),
+        Template::OfDocument(other) => {
+            let path = values.storage_path.as_ref().map(|(_, path)| path.as_str());
+            path.or(other).map(Into::into)
+        }
+    };
+    if template.as_deref().is_some_and(file_names::needs_content) {
+        let mut text = texts(&mut connection, Text::All, &[id]).await?;
+        values.content = Some(text.remove(&id).unwrap_or_default());
+    }
+    Ok((template, values))
+}
+
+/// Adds the records that the reader can see.
+async fn with_names(
+    connection: &mut Connection,
+    reader: &Actor,
+    mut values: file_names::Document,
+    related: Related,
+    fields: &BTreeMap<i64, Definition>,
+) -> Result<file_names::Document, Error> {
+    let first = |labels: Vec<Label>| labels.into_iter().next();
+    let ids = related.correspondent;
+    values.correspondent = first(labels(connection, reader, Kind::Correspondent, ids).await?);
+    let ids = related.document_type;
+    values.document_type = first(labels(connection, reader, Kind::DocumentType, ids).await?);
+    values.tags = labels(connection, reader, Kind::Tag, related.tags).await?;
+    if let Some(id) = related.storage_path {
+        let path = reader
+            .visible(Kind::StoragePath)
+            .exprs(["name", "path"].map(|name| Kind::StoragePath.column(name)))
+            .and_where(Kind::StoragePath.column("id").eq(id))
+            .take();
+        let path: Option<(String, String)> = connection.fetch_optional(&path).await?;
+        values.storage_path = path.map(|(name, path)| (Label { id, name }, path));
+    }
+    let sees_users =
+        |id: &i64| reader.may(Right::To(Action::View, Kind::User)) || reader.user_id() == Some(*id);
+    if let Some(id) = related.owner.filter(sees_users) {
+        let name = Query::select()
+            .column(Alias::new("username"))
+            .from(Alias::new(Kind::User.place().table))
+            .and_where(Expr::col(Alias::new("id")).eq(id))
+            .take();
+        let name: Option<(String,)> = connection.fetch_optional(&name).await?;
+        values.owner = name.map(|(name,)| Label { id, name });
+    }
+    // A user without this right sees the numbers of the fields, and no names.
+    let sees_fields = reader.may(Right::To(Action::View, Kind::CustomField));
+    let custom_fields = related.custom_fields.into_iter().filter(|_| sees_fields);
+    let custom_fields = custom_fields.filter_map(|(id, value)| {
+        let field = fields.get(&id)?;
+        Some(CustomField {
+            name: field.name.clone(),
+            kind: field.kind().into(),
+            value: value.map(|value| in_template(field, value)),
+        })
+    });
+    values.custom_fields = custom_fields.collect();
+    Ok(values)
+}
+
+/// The names of these records that the reader can see.
+async fn labels(
+    connection: &mut Connection,
+    reader: &Actor,
+    kind: Kind,
+    ids: impl IntoIterator<Item = i64>,
+) -> Result<Vec<Label>, Error> {
+    let ids: Vec<_> = ids.into_iter().collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let these = connection.system().id_in_set(kind.column("id"), &ids);
+    let names = reader
+        .visible(kind)
+        .exprs(["id", "name"].map(|name| kind.column(name)))
+        .and_where(these)
+        .take();
+    let names: Vec<(i64, String)> = connection.fetch_all(&names).await?;
+    let names = names.into_iter().map(|(id, name)| Label { id, name });
+    Ok(names.collect())
+}
+
+/// A choice has its name in a template, and not its ID.
+fn in_template(field: &Definition, value: CustomValue) -> file_names::CustomValue {
+    match value {
+        CustomValue::Text(text) => {
+            let name = field.choice(&text).map(Into::into);
+            file_names::CustomValue::Text(name.unwrap_or(text))
+        }
+        CustomValue::Date(date) => file_names::CustomValue::Date(day(date)),
+        CustomValue::Boolean(value) => file_names::CustomValue::Boolean(value),
+        CustomValue::Integer(number) => file_names::CustomValue::Integer(number),
+        CustomValue::Number(number) => file_names::CustomValue::Float(number),
+        CustomValue::Documents(ids) => file_names::CustomValue::Documents(ids),
+    }
+}
+
+fn day(date: Date) -> civil::Date {
+    let day = i16::try_from(date.year()).ok().and_then(|year| {
+        civil::Date::new(
+            year,
+            u8::from(date.month()).cast_signed(),
+            date.day().cast_signed(),
+        )
+        .ok()
+    });
+    day.unwrap_or_default()
+}
+
+/// A time in microseconds since 1970.
+fn moment(time: i64) -> Timestamp {
+    Timestamp::from_microsecond(time).unwrap_or_default()
+}
+
+/// Why the files cannot have a name.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum NoName {
+    #[error(transparent)]
+    Name(#[from] Refusal),
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+    #[error("cannot ask the old database for its files: {0}")]
+    OldFiles(String),
+}
+
+/// The names of an original and of its archive file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Names {
+    pub original: String,
+    pub archive: Option<String>,
+}
+
+/// The names in one folder that differ only in their number.
+struct Series<'a> {
+    folder: Folder,
+    extension: &'a str,
+    /// The next number to try.
+    next: u32,
+    found: Option<String>,
+}
+
+impl Question<'_> {
+    /// Looks for names that are free on the disk and that nothing knows, see
+    /// [`holders`](super::holders): the base with the extension, and then with
+    /// `_01`, `_02` and so on. The archive file has a number of its own.
+    pub async fn free_names(
+        &self,
+        connection: &mut Connection,
+        base: &str,
+        extension: &str,
+        has_archive: bool,
+    ) -> Result<Result<Names, NoName>, Error> {
+        let mut series = vec![(Folder::Originals, extension)];
+        series.extend(has_archive.then_some((Folder::ArchiveFiles, ".pdf")));
+        let mut series: Vec<_> = series
+            .into_iter()
+            .map(|(folder, extension)| Series {
+                folder,
+                extension,
+                next: 0,
+                found: None,
+            })
+            .collect();
+        for series in &series {
+            if let Err(refusal) = check_length(&format!("{base}{}", series.extension)) {
+                return Ok(Err(refusal.into()));
+            }
+        }
+        let mut count = 1;
+        while series.iter().any(|series| series.found.is_none()) {
+            let open = series.iter().filter(|series| series.found.is_none());
+            let open: Vec<_> = open
+                .map(|series| (series.folder, series.extension.to_owned(), series.next))
+                .collect();
+            let (lock, base) = (Arc::clone(self.lock), base.to_owned());
+            let free = blocking(move || {
+                let free = open.into_iter().map(|(folder, extension, next)| {
+                    let names = lock.free_names(folder, &base, &extension, next, count)?;
+                    Ok::<_, StorageError>(names.into_iter().map(move |name| (folder, name)))
+                });
+                let free = free.collect::<Result<Vec<_>, _>>()?;
+                Ok::<Vec<_>, StorageError>(free.into_iter().flatten().collect())
+            });
+            let free = match free.await {
+                Ok(free) => free,
+                Err(error) => return Ok(Err(error.into())),
+            };
+            let places = free
+                .iter()
+                .map(|(folder, (_, name))| (*folder, name.clone()));
+            let taken = match self.holders(connection, &places.collect::<Vec<_>>()).await {
+                Ok(holders) => holders,
+                Err(Error::OldFilesUnknown(reason)) => return Ok(Err(NoName::OldFiles(reason))),
+                Err(error) => return Err(error),
+            };
+            let taken: HashSet<_> = taken.into_iter().map(|(_, place)| place).collect();
+            for (folder, (number, name)) in free {
+                let series = series.iter_mut().find(|series| series.folder == folder);
+                let Some(series) = series.filter(|series| series.found.is_none()) else {
+                    continue;
+                };
+                series.next = number + 1;
+                let place = (folder, name);
+                if !taken.contains(&place) {
+                    series.found = Some(place.1);
+                }
+            }
+            count = (count * 4).min(1000);
+        }
+        let mut names = series.into_iter().map(|series| series.found);
+        let names = Names {
+            original: names.next().flatten().unwrap_or_default(),
+            archive: names.next().flatten(),
+        };
+        for name in [Some(&names.original), names.archive.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            if let Err(refusal) = check_length(name) {
+                return Ok(Err(refusal.into()));
+            }
+        }
+        Ok(Ok(names))
+    }
+}
+
+/// The rules for the names belong to the imports, so this function is here and
+/// not at the archive.
+impl Imports {
+    /// The name that a template would give to the first file of a document, with
+    /// its extension. Nothing is stored or moved. The name can be empty, and
+    /// there is none if the template has a mistake or leads out of the folder.
+    ///
+    /// A record that the actor cannot see counts as missing. A user with more
+    /// requests waits for their first one, because a bad template takes time,
+    /// and all of them together have a few places. Imports need none of these.
+    pub async fn try_file_name(
+        &self,
+        actor: &Actor,
+        template: &str,
+        document: i64,
+    ) -> Result<Option<String>, Error> {
+        actor.require(Right::To(Action::View, Kind::Document))?;
+        let place = self.place_for_template(actor).await;
+        let settings = self.settings();
+        let (zone, this) = (&settings.time_zone, Template::This(template));
+        let data = data(self.archive(), actor, zone, document, this).await;
+        let (template, values) = data.map_err(|error| match error {
+            Error::NotFound | Error::Forbidden(_) => {
+                Problems::one("document", unknown(Kind::Document, document)).into()
+            }
+            error => error,
+        })?;
+        let naming = Naming {
+            template,
+            removes_missing: settings.names.removes_missing,
+            values,
+            version: None,
+        };
+        let extension = extension(&naming.values.mime_type, false);
+        let mut runner = Runner::new(self.processing().own_program().into());
+        let name = blocking(move || {
+            // The client can be gone, and the thread still works.
+            let _place = place;
+            naming.wanted(&mut runner)
+        });
+        match name.await {
+            Ok(name) => Ok(name.map(|name| name + &extension)),
+            Err(file_names::Error::Name(Refusal::Empty)) => Ok(Some(String::new())),
+            // This says nothing about the template.
+            Err(file_names::Error::Process(error)) => Err(Error::Processing(error.into())),
+            Err(error) => {
+                let reason = reasons(&error);
+                match error {
+                    file_names::Error::Template(failure) if failure.is_too_much() => {
+                        tracing::info!(user = actor.user_id(), "a tested template: {reason}");
+                    }
+                    _ => tracing::debug!("a tested template gives no name: {reason}"),
+                }
+                Ok(None)
+            }
+        }
+    }
+}

@@ -1675,3 +1675,107 @@
   depaper: 7
   issue: 164
   reason: Only Depaper has the parameter `is_top`. With it, a list of tags shows each tag once. v3.6.3 ignores the parameter.
+- case: "file-names/*"
+  field: headers.content-type
+  depaper: "application/json"
+  issue: 98
+  reason: A template with a mistake has the answer null, as JSON. The reference sends an answer without a content.
+- case: file-names/title with the mark of a missing value
+  field: body
+  reference: "anoneb/none.txt"
+  depaper: "a-none-b/none.txt"
+  issue: 138
+  reason: A title keeps the text -none-. The reference takes it for the mark of a missing value.
+- case: "file-names/differences: *2 * 200*"
+  field: body
+  reference: "1606938044258990275541962092341162602522202993782792835301376.pdf"
+  issue: 138
+  reason: A whole number has at most 128 bits, as in the library for the templates. A larger one is a mistake.
+- case: "file-names/differences: *lipsum()*"
+  field: body
+  reference: "True.pdf"
+  issue: 138
+  reason: The function lipsum is not there. A name with a random text would be another one at each change of the document.
+- case: "file-names/differences: *| random*"
+  field: body
+  reference: "1.pdf"
+  issue: 138
+  reason: The filter random is not there. A random name would be another one at each change of the document.
+- case: "file-names/differences: *| urlize*"
+  field: body
+  reference: "True.pdf"
+  issue: 138
+  reason: The filter urlize writes HTML, and is not there. A file name has no use for it.
+- case: "file-names/differences: *| xmlattr*"
+  field: body
+  reference: "a=\"1\".pdf"
+  issue: 138
+  reason: The filter xmlattr writes HTML, and is not there. A file name has no use for it.
+- case: "file-names/differences: *in document | string*"
+  field: body
+  reference: "False.pdf"
+  depaper: "True.pdf"
+  issue: 138
+  reason: A document as a whole shows its correspondent, type and storage path with their names. The reference shows texts from the inside of its program.
+- case: "file-names/differences: *localize_date('LLLL', 'ja')*"
+  field: body
+  reference: "3月 3月.pdf"
+  depaper: "3月 marts.pdf"
+  issue: 138
+  reason: The name of a month or a day outside a date (LLL, LLLL, ccc, cccc) is always in the language of the template. In the reference, it can have the language of a date that the same process has written before. With Japanese before it, this changed 785 of 2,680 dates, in 40 languages. So a file can get another name than in the old installation.
+- case: "file-names/differences: *l.append(l)*"
+  field: body
+  reference: "[1, [...]].pdf"
+  issue: 138
+  reason: A list cannot be inside itself. Each function that goes through a list would need a check for it, and no name needs such a list.
+- case: "file-names/differences: *localize_date('v', 'en_US')*"
+  field: body
+  reference: "Unknown Region (UTC) Time.pdf"
+  issue: 138
+  reason: The codes v and V for the name of a time zone are not there. All times are in UTC, so the reference always gives this text.
+- case: "file-names/differences: *localize_date('VVVV', 'en_US')*"
+  field: body
+  reference: "Unknown Region (UTC) Time.pdf"
+  issue: 138
+  reason: The codes v and V for the name of a time zone are not there. All times are in UTC, so the reference always gives this text.
+- case: "file-names/differences: *| truncate(5)*"
+  field: body
+  reference: "[1, 2].pdf"
+  issue: 138
+  reason: The filter truncate takes only a text. The reference gives a short list back as it is.
+- case: "file-names/differences: *| pprint*"
+  field: body
+  reference: "{'a': 2, 'b': 1}.pdf"
+  depaper: "{'b': 1, 'a': 2}.pdf"
+  issue: 138
+  reason: The filter pprint shows a map in its own order. The reference sorts it.
+- case: "file-names/differences: *EN DASH*"
+  field: body
+  reference: "–.pdf"
+  depaper: "\\N{EN DASH}.pdf"
+  issue: 138
+  reason: A text has no names of characters. Write the character itself.
+- case: "file-names/values of others: *{document.contract}*"
+  field: body
+  reference: "Marlow & Finch/Contract/Inbox,paid/editor/Rental contract.pdf"
+  depaper: "none/none/editor/Rental contract.pdf"
+  issue: 98
+  reason: The test of a template shows no correspondent, type, tag, storage path or owner that the user cannot see. They count as missing. The reference shows their names.
+- case: "file-names/values of others: *{document.invoice-march}*"
+  field: body
+  reference: "Hollow Pine Energy/Invoice/Inbox,Invoice,paid/none/Electricity March 2019.pdf"
+  depaper: "none/none/none/Electricity March 2019.pdf"
+  issue: 98
+  reason: The test of a template shows no correspondent, type, tag, storage path or owner that the user cannot see. They count as missing. The reference shows their names.
+- case: "file-names/values of others: *{document.recipe}*"
+  field: body
+  reference: "none/none/Inbox,private of the editor/editor/Apple cake.txt"
+  depaper: "none/none/private of the editor/editor/Apple cake.txt"
+  issue: 98
+  reason: The test of a template shows no correspondent, type, tag, storage path or owner that the user cannot see. They count as missing. The reference shows their names.
+- case: "file-names/values of others: *{document.report}*"
+  field: body
+  reference: "garden club/none/Inbox,shared by the editor/viewer/Annual report 2017.pdf"
+  depaper: "none/none/shared by the editor/viewer/Annual report 2017.pdf"
+  issue: 98
+  reason: The test of a template shows no correspondent, type, tag, storage path or owner that the user cannot see. They count as missing. The reference shows their names.

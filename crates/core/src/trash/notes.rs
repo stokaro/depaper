@@ -10,6 +10,7 @@ use depaper_database::{Connection, Error, FromRow, escaped};
 use depaper_storage::{Folder, Identity, default_name, extension, thumbnail_name};
 use serde::{Deserialize, Serialize};
 
+use super::FilePlace;
 use crate::access::column;
 use crate::document::parts::FILES;
 use crate::document::stored::{IDENTITIES, is_lost};
@@ -60,6 +61,10 @@ pub(super) struct NotedFile {
 }
 
 impl NotedFile {
+    pub fn place(&self) -> FilePlace {
+        (self.folder.folder(), self.path.clone())
+    }
+
     /// Whether Depaper has seen this file before, at its import or when its
     /// removal began.
     pub fn is(&self, found: &Identity) -> bool {
@@ -249,6 +254,24 @@ pub(super) async fn read(
             },
         );
     Ok(notes.collect())
+}
+
+/// The files in all notes, with the number of their version. Nobody follows a
+/// note that nobody can read, so it holds no name.
+pub(crate) async fn noted_places(
+    connection: &mut Connection,
+) -> Result<Vec<(i64, FilePlace)>, Error> {
+    let notes = Query::select()
+        .columns(["file_id", "note"].map(Alias::new))
+        .from(Alias::new(TABLE))
+        .take();
+    let notes: Vec<(i64, String)> = connection.fetch_all(&notes).await?;
+    let places = notes.into_iter().flat_map(|(version, text)| {
+        let files =
+            serde_json::from_str(&text).map_or_else(|_| Vec::new(), |note: Note| note.files);
+        files.into_iter().map(move |file| (version, file.place()))
+    });
+    Ok(places.collect())
 }
 
 #[cfg(test)]

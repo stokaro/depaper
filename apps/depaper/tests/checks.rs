@@ -289,6 +289,47 @@ async fn settings_with_a_risk_are_warnings() {
     assert!(!log.contains(HISTORY), "{log}");
 }
 
+/// Nobody loses access to their documents because of a template.
+#[tokio::test]
+async fn a_mistake_in_the_format_of_names_does_not_stop_the_start() {
+    const FORMAT: &str = "PAPERLESS_FILENAME_FORMAT";
+    let test = TestDatabase::create(System::Sqlite).await;
+    let mut serve = complete("serve", &test);
+    for (format, expected) in [
+        (
+            "{created_year}/{title}",
+            &[
+                "WARN depaper: PAPERLESS_FILENAME_FORMAT has the old form with single braces; \
+               write PAPERLESS_FILENAME_FORMAT=\"{{ created_year }}/{{ title }}\"",
+            ][..],
+        ),
+        (
+            "{created_year}/{nope}",
+            &[
+                "PAPERLESS_FILENAME_FORMAT=\"{{ created_year }}/{{ nope }}\"",
+                "WARN depaper: PAPERLESS_FILENAME_FORMAT has a mistake, so new files get their \
+                 default names: \"'nope' is unknown at character 23\"",
+            ],
+        ),
+        ("{{ title", &["PAPERLESS_FILENAME_FORMAT has a mistake"]),
+        (
+            "../{{ title }}",
+            &["PAPERLESS_FILENAME_FORMAT has a mistake"],
+        ),
+        // Nobody knows the custom fields of a document at the start.
+        ("{{ created_year }}/{{ custom_fields.Year.value }}", &[]),
+        ("{{ created_year }}/{{ title }}", &[]),
+        ("", &[]),
+    ] {
+        let server = Server::run(serve.env(FORMAT, format));
+        let (log, _) = server.read_until("listening on ");
+        contains(&log, expected);
+        if expected.is_empty() {
+            assert!(!log.contains(FORMAT), "{log}");
+        }
+    }
+}
+
 on_every_system! {
     async fn a_history_that_does_not_go_on_is_a_warning(test: TestDatabase) {
         let mut migrate = program("migrate", &test.settings);

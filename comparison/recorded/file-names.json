@@ -1,0 +1,6414 @@
+{
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.contract}\",\"path\":\"{{ custom_fields.Pages.value + 1 }} {{ '{:03}'.format(custom_fields.Pages.value) }}\"}": {
+    "checksum": "8a4afd07a493f74e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "3 002.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.contract}\",\"path\":\"{{ custom_fields.State.value }}/{{ custom_fields.Website.value }}\"}": {
+    "checksum": "2afd45c785e8f3d0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "open/https---example.org-contract.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% for name, field in custom_fields.items() | sort %}{{ name }}={{ field.value }};{…": {
+    "checksum": "f2ef8b5fbe2f4822",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Amount=EUR98.40;Checked=True;Due date=2019-04-16;Reference=2019-0317;.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% if custom_fields.Checked.value %}checked{% else %}open{% endif %}/{{ title }}\"}": {
+    "checksum": "d9e5be7101a0fc76",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "checked/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% if custom_fields.Nothing %}a{% else %}b{% endif %}\"}": {
+    "checksum": "e338c1ee7b5f91be",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'Amount' in custom_fields }} {{ 'Nothing' in custom_fields }}\"}": {
+    "checksum": "b000aa91a4e71232",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True False.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields | get_cf_value('Amount') | replace('EUR', '') | float * 2 }}\"}": {
+    "checksum": "709572b11dc5deee",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "196.8.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields | get_cf_value('Amount') }}\"}": {
+    "checksum": "ae49a7ed477d92ea",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "EUR98.40.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields | get_cf_value('Due date') }}\"}": {
+    "checksum": "45fa25270462016c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019-04-16.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields | get_cf_value('Nothing') }}\"}": {
+    "checksum": "7c933b5a528bd05e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "None.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields | get_cf_value('Nothing', 'no field') }}\"}": {
+    "checksum": "d1f16a51d90fe88a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "no field.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields | length }} {{ custom_fields.keys() | sort }}\"}": {
+    "checksum": "307cadbbf32ab88e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "4 ['Amount', 'Checked', 'Due date', 'Reference'].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields.Nothing.value | default('no field') }}\"}": {
+    "checksum": "30a5a8aa02ae9a5c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields.Reference.value }}/{{ title }}\"}": {
+    "checksum": "2c19ceab79f6c070",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019-0317/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields['Amount'] }}\"}": {
+    "checksum": "0067f53ba5c95f3a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "{'type': 'monetary', 'value': 'EUR98.40'}.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields['Due date'].type }}\"}": {
+    "checksum": "73cb82b245a7b076",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "date.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields['Due date'].value | datetime('%Y/%m') }}\"}": {
+    "checksum": "1d6634c4261ddc7e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019/04.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ custom_fields['Due date'].value.year }}\"}": {
+    "checksum": "30ce3b444109c3c1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.payslip}\",\"path\":\"{{ custom_fields.Hours.value }} {{ '%.2f' % custom_fields.Hours.value }} {{ custom_fields…": {
+    "checksum": "faa33280f1a4edee",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "160.5 160.50 160.0.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.report}\",\"path\":\"{{ custom_fields.Remark.value }}\"}": {
+    "checksum": "833ca4cbd94b86f7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Two lines-of text.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.report}\",\"path\":\"{{ custom_fields['Related documents'].type }}\"}": {
+    "checksum": "c1e4061222478b2b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "documentlink.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/custom fields: POST /api/storage_paths/test/ {\"document\":\"{document.tax}\",\"path\":\"{{ custom_fields.Reference.value }}\"}": {
+    "checksum": "683b88054374da97",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "47-113-0815.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"Q{{ (document.created.month - 1) // 3 + 1 }}\"}": {
+    "checksum": "97634128f2191d8f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Q1.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% if document.created.month >= 7 %}{{ document.created.year }}{% else %}{{ documen…": {
+    "checksum": "4ef13d5ac6b117be",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2018.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'yesterday' | datetime('%Y') }}\"}": {
+    "checksum": "7b293d2912d48cd4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ created | datetime('%Y/%m') }}\"}": {
+    "checksum": "5a0ab30b0044efc7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019/03.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ created | localize_date('full', 'it_IT') }}\"}": {
+    "checksum": "ff68741ad2df8763",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "domenica 17 marzo 2019 00:00:00 Tempo coordinato universale.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created < document.created.replace(2020) }} {{ document.created == crea…": {
+    "checksum": "e40583cba9f6aaaf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True False.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | datetime('%B %-d, %Y') }}\"}": {
+    "checksum": "77eb4df242a052be",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "March 17, 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('EEEE, d. MMMM yyyy', 'de') }}\"}": {
+    "checksum": "a762ddd41d601b5f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Sonntag, 17. März 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('HH:mm', 'de') }}\"}": {
+    "checksum": "2baac274f539636c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('MMMM', 'de') }}\"}": {
+    "checksum": "5539b3ab2014e950",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "März.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('MMMM', 'de-DE') }}\"}": {
+    "checksum": "62a36dc4de3f5efe",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('MMMM', 'xx') }}\"}": {
+    "checksum": "ce85fdd2736624e2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('d MMMM yyyy', 'ru_RU') }}\"}": {
+    "checksum": "f2e0763c2a49f5a1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "17 марта 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('full', 'ar') }}\"}": {
+    "checksum": "0711d06fcb691284",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "الأحد، 17 مارس 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('full', 'fr_FR') }}\"}": {
+    "checksum": "f4b22958f7f9ddc0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "dimanche 17 mars 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('full', 'pl') }}\"}": {
+    "checksum": "9f2096a615a7b51f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "niedziela, 17 marca 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('long', 'de_DE') }}\"}": {
+    "checksum": "0dda6de4692b20ee",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "17. März 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('long', 'zh_Hans_CN') }}\"}": {
+    "checksum": "8015e0c47bd4e10d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019年3月17日.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('medium', 'en_GB') }}\"}": {
+    "checksum": "f010c7f65cede8ae",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "17 Mar 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('short', 'en_US') }}\"}": {
+    "checksum": "6e43ead2e05ee702",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "3/17/19.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('yyyy-MM MMM', 'es_ES') }}\"}": {
+    "checksum": "0adea422c4eef935",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019-03 mar.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created.isocalendar()[1] }} {{ document.created.isocalendar().week }}\"}": {
+    "checksum": "66edeb2250e0f144",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "11 11.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created.replace(2019, 2, 29) }}\"}": {
+    "checksum": "8e4ea48708da45cc",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created.replace(day=1) }} {{ document.created.replace(2020, 2, 29) }}\"}": {
+    "checksum": "295f4aa38f20519d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019-03-01 2020-02-29.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created.strftime('%Y-%m-%d') }}\"}": {
+    "checksum": "3ea66ae6d4f27b9b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019-03-17.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created.strftime('%d.%m.%y %B %b %A %a %j %U %W %-d') }}\"}": {
+    "checksum": "357571b2c254864b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "17.03.19 March Mar Sunday Sun 076 11 10 17.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created.weekday() }} {{ document.created.isoweekday() }} {{ document.cr…": {
+    "checksum": "1fcb1ed62be92aa5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "6 7 2019-03-17.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/dates: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created.year + 1 }}\"}": {
+    "checksum": "90cca99028bc4c91",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2020.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% set l = [1] %}{% set _ = l.append(l) %}{{ l }}\"}": {
+    "checksum": "d0549a8f95a5cc08",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[1, [...]].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '<Correspondent: Hollow Pine Energy>' in document | string }}\"}": {
+    "checksum": "d87e7b3cc5c3bdfe",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "False.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '\\\\N{EN DASH}' }}\"}": {
+    "checksum": "b3365c0f7d5bd35d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "–.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'https://example.org' | urlize | length > 0 }}\"}": {
+    "checksum": "02d955d9a425f062",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 2 ** 200 }}\"}": {
+    "checksum": "d7bda6b3c0137735",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "1606938044258990275541962092341162602522202993782792835301376.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ [1, 2] | truncate(5) }}\"}": {
+    "checksum": "1ca9dcceeb1d556a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[1, 2].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ [1] | random }}\"}": {
+    "checksum": "d09cbd53294f7576",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "1.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.added | localize_date('VVVV', 'en_US') }}\"}": {
+    "checksum": "7f4cd77cbdbb5e01",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Unknown Region (UTC) Time.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.added | localize_date('v', 'en_US') }}\"}": {
+    "checksum": "8a9a9559fa727bfb",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Unknown Region (UTC) Time.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.added.strftime('%s') | length }}\"}": {
+    "checksum": "7a9e3b75c3d6f311",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "10.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created | localize_date('LLLL', 'ja') }} {{ document.created | localize…": {
+    "checksum": "bda7625341092edd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "3月 3月.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ lipsum() | length > 0 }}\"}": {
+    "checksum": "804b54a30ff41aad",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ {'a': 1} | xmlattr }}\"}": {
+    "checksum": "78e473492b178a03",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "a=\"1\".pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/differences: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ {'b': 1, 'a': 2} | pprint }}\"}": {
+    "checksum": "6f697818c34e7281",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "{'a': 2, 'b': 1}.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"a {%- if true %} b {% endif -%} c\"}": {
+    "checksum": "465261b22e5499ef",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "a b c.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"a\\n  {% if true %}\\n  b\\n  {% endif %}\\nc\\n\"}": {
+    "checksum": "fbaf044fce7d188c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "a  bc.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% filter upper %}a {{ title }}{% endfilter %}{# a comment #}\"}": {
+    "checksum": "278167fa976fc019",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "A ELECTRICITY MARCH 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% for n in range(1, 9) %}{% if n == 2 %}{% continue %}{% endif %}{% if n == 5 %}{%…": {
+    "checksum": "e7eaaefde38cb35f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "134.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% for tag in tag_name_list if tag != 'paid' %}{{ loop.index }}{{ tag }}{% else %}n…": {
+    "checksum": "4791cb91e441ae00",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "1Inbox2Invoice.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% macro part(name, end='-') %}[{{ name }}{{ end }}]{% endmacro %}{{ part(title) }}…": {
+    "checksum": "e1962c34238de632",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[Electricity March 2019-][x].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% raw %}{{ title }}{% endraw %} {title} { title }\"}": {
+    "checksum": "e8b2ef7df978da40",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "{{ title }} {title} { title }.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% set c = cycler('a', 'b') %}{{ c.next() }}{{ c.next() }}{{ c.next() }}{% set j = …": {
+    "checksum": "3ea5422b7280c6f3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "abax-y.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% set ns = namespace(found=false) %}{% for tag in tag_name_list %}{% if tag == 'pa…": {
+    "checksum": "69e85c043cdab894",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% set year = created_year %}{{ year }}/{% set name %}{{ title }}!{% endset %}{{ na…": {
+    "checksum": "c3150b8b4d30b79d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019/Electricity March 2019!.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% with a = 1, b = 2 %}{{ a + b }}{% endwith %} {{ range(3) | list }}\"}": {
+    "checksum": "7a676a2413129c20",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "3 [0, 1, 2].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'a' if document.page_count == 1 else 'b' }}{{ 'c' if document.page_count == 99 }…": {
+    "checksum": "b609bbba7201c596",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "a.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 3 is odd }} {{ 'a' is string }} {{ none is none }} {{ [] is iterable }} {{ 9 is …": {
+    "checksum": "141c54951b041f3d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True True True True True.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ not true }} {{ 1 and 0 }} {{ '' or 'x' }} {{ 'a' in 'abc' and 'z' not in 'abc' }…": {
+    "checksum": "71cbcca021fd9af3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "False 0 x True.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/language: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ true }} {{ None }} {{ [] }} {{ () }}\"}": {
+    "checksum": "b1821a5cdfc6082f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True None [] ().pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% for year, items in [{'y': 1}, {'y': 2}, {'y': 1}] | groupby('y') %}{{ year }}:{{…": {
+    "checksum": "69fae1ee1d6872a2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "1:2 2:1.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% set d = {'a': 1} %}{{ d.setdefault('b', 2) }}{{ d.pop('a') }}{{ d }}{{ d.popitem…": {
+    "checksum": "3dd3708212f967d9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "21{'b': 2}('b', 2){}.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% set d = {} %}{% set _ = d.update({'a': 1}) %}{{ d }}\"}": {
+    "checksum": "250b59e00e76f060",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% set l = [1, 2] %}{% set m = l %}{% set _ = l.extend([3]) %}{{ m }}{% set _ = l.r…": {
+    "checksum": "108c539138e1b47d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[1, 2, 3][3, 2, 1][].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% set names = [] %}{% for tag in tag_name_list %}{% if tag != 'paid' %}{% set _ = …": {
+    "checksum": "006185a4a0de9aac",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Inbox+Invoice.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ [1, 'a', none, true, 1.5, (1,), {'k': [2]}] }}\"}": {
+    "checksum": "94fe71018df31332",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[1, 'a', None, True, 1.5, (1,), {'k': [2]}].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ [1, 1, 2] | unique | list }} {{ [1, 2] | sum }} {{ [1, 2] | max }} {{ [1, 2] | m…": {
+    "checksum": "7bf054fc0344f577",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[1, 2] 3 2 1.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ [1, 2, 3, 4, 5] | batch(2) | list }} {{ [1, 2, 3] | slice(2) | list }}\"}": {
+    "checksum": "df357ea5c625ea35",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[[1, 2], [3, 4], [5]] [[1, 2], [3]].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ [1, 2][5] }}\"}": {
+    "checksum": "d8f0e43a3ee7b3e0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ [1].append(2) }} {% set l = [3, 1, 2] %}{% set _ = l.sort() %}{{ l }}{% set _ = …": {
+    "checksum": "116b8690cfb4f60c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "None [1, 2, 3][1, 9, 2, 3][1, 9, 3]3[1, 9].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ [3, 1, 2] | sort }} {{ ['b', 'A', 'c'] | sort }} {{ [3, 1] | sort(reverse=true) …": {
+    "checksum": "99d38e62333ff91b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[1, 2, 3] ['A', 'b', 'c'] [3, 1].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ [\\\"it's\\\", 'say \\\"x\\\"', 'a\\\\\\\\b', 'ä'] }}\"}": {
+    "checksum": "0b5fc61ec730703d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[\"it's\", 'say \"x\"', 'a\\\\b', 'ä'].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.tags | map(attribute='name') | sort | join('_') }}\"}": {
+    "checksum": "7fcdb28d84063603",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Inbox_Invoice_paid.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.tags | selectattr('name', 'equalto', 'paid') | list | length }}\"}": {
+    "checksum": "2925f2953807ef10",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "1.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ tag_name_list + ['x'] }} {{ [0] * 3 }} {{ [1, 2, 3][1:] }}\"}": {
+    "checksum": "45714058db538e5e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "['Inbox', 'Invoice', 'paid', 'x'] [0, 0, 0] [2, 3].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ tag_name_list | join('-') }} {{ tag_name_list | first }} {{ tag_name_list | last…": {
+    "checksum": "def03a656ed39a34",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Inbox-Invoice-paid Inbox paid 3.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ tag_name_list | map('lower') | list }} {{ tag_name_list | map('first') | join }}…": {
+    "checksum": "85f7a2929531925d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "['inbox', 'invoice', 'paid'] IIp.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ tag_name_list | reject('equalto', 'paid') | join(',') }}\"}": {
+    "checksum": "ec42d1c55efc1298",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Inbox,Invoice.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ tag_name_list.index('paid') }} {{ tag_name_list.count('paid') }}\"}": {
+    "checksum": "729f51504cbf8516",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2 1.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ tag_name_list.pop() is string }}{{ tag_name_list.remove('nosuch') }}\"}": {
+    "checksum": "21cee4de24c13323",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ {'Invoice': 'bills', 'Contract': 'contracts'}.get(document_type, 'other') }}/{{ …": {
+    "checksum": "de0df6af7e568249",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "bills/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ {'a': 1, 'b': none} | tojson }} {{ 'abc' | list }} {{ 'abc' | reverse }}\"}": {
+    "checksum": "683ef440fc161b5a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "{\"a\": 1, \"b\": null} ['a', 'b', 'c'] cba.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/lists and maps: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ {'b': 1, 'a': 2} | dictsort }} {{ {'a': 1}.get('b', 'x') }} {{ dict(a=1) }}\"}": {
+    "checksum": "7ee66637a6631c33",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[('a', 2), ('b', 1)] x {'a': 1}.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% extends 'base' %}\"}": {
+    "checksum": "133edbeea47e9c27",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% for tag in tag_name_list %}{{ tag }}\"}": {
+    "checksum": "81d75e72b4015e30",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% if %}\"}": {
+    "checksum": "4f26ae5059464444",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% import 'x' as y %}\"}": {
+    "checksum": "d4b32c7a16c4cacf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% include '/etc/passwd' %}\"}": {
+    "checksum": "43d49ce5d8655f27",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% nonsense %}\"}": {
+    "checksum": "4bc8b99fdea76efa",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ ''.__class__.__mro__ }}\"}": {
+    "checksum": "7dc02ca67a06fa5d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.delete() }}\"}": {
+    "checksum": "f9f938ce4f15d8e2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.save() }}\"}": {
+    "checksum": "13d4afd080cc08d4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.update({'title': 'x'}) }}\"}": {
+    "checksum": "76bda1b1d0f55ca4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ nosuch }}/{{ title }}\"}": {
+    "checksum": "1f7bdfeb0fe3e2f8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ nosuch.name }}\"}": {
+    "checksum": "d147f38c51b64c44",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ request }}\"}": {
+    "checksum": "544a59771ee58f04",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ settings }}\"}": {
+    "checksum": "6c7656964b6bae55",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title is nosuch }}\"}": {
+    "checksum": "ee13c8b1685ca51e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title | nosuch }}\"}": {
+    "checksum": "8abad0a4b8f9ba82",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title\"}": {
+    "checksum": "665a895016b16eb5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title.__class__ }}\"}": {
+    "checksum": "98dbabc2334e0f48",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/mistakes: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title.nosuch() }}\"}": {
+    "checksum": "62916fb163391d5e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of new files": {
+    "checksum": "85f5a790e5353fb9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_media_filename": null,
+              "media_filename": "archive/2018/Shed.txt"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_media_filename": null,
+              "media_filename": "archive/2018/Shed_01.txt"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_media_filename": "archive/2018/Shed.pdf",
+              "media_filename": "archive/2018/Shed.png"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_media_filename": null,
+              "media_filename": "archive/2018/Shed_v2.txt"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.first}",
+                "{document.scan}",
+                "{document.second}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.contract}\",\"path\":\"{{ document.storage_path.name }} {{ document.owner.username }}\"}": {
+    "checksum": "2eab3b131e36fce7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Archive by year editor.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.contract}\",\"path\":\"{{ document.storage_path.path }}\"}": {
+    "checksum": "2a7aeec90912e214",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "archive/{{ created_year }}/{{ title }}.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.contract}\",\"path\":\"{{ owner_username }}/{{ title }}\"}": {
+    "checksum": "55a98fb43d5a5a9a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "editor/Rental contract.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"\\n{% if document.archive_serial_number >= 0 and document.archive_serial_number <= 2…": {
+    "checksum": "aa7e2c7a39aa8173",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "asn-000-200/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% for tag in document.tags %}{{ tag.name }}{% if not loop.last %}+{% endif %}{% en…": {
+    "checksum": "dbd1022491cbd020",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Inbox+Invoice+paid/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% if 'Invoice' in tag_name_list %}invoices/{% endif %}{{ title }}\"}": {
+    "checksum": "b1eae9dd892b0fc2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "invoices/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{% if document.mime_type == 'application/pdf' %}pdf/{% else %}other/{% endif %}{{ t…": {
+    "checksum": "16d52a5388d52dc0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "pdf/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ added == added_year ~ '-' ~ added_month ~ '-' ~ added_day }}\"}": {
+    "checksum": "72264daec887503e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ added_year[2:] == added_year_short }} {{ added_month_name[:3] == added_month_nam…": {
+    "checksum": "b0da29d5bb161bda",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True True.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ asn }} {{ title }}\"}": {
+    "checksum": "301011559a7ca0bf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "101 Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ correspondent }}/{{ document_type }}/{{ created }} {{ title }}\"}": {
+    "checksum": "7d4bf22107c684e0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Hollow Pine Energy/Invoice/2019-03-17 Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ created_year }}/{{ correspondent }}/{{ title }}\"}": {
+    "checksum": "19120bee941dd398",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019/Hollow Pine Energy/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ created_year }}/{{ created_month }}/{{ title }}\"}": {
+    "checksum": "be2a4971c1ce1314",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019/03/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ created_year_short }}{{ created_month }}{{ created_day }}/{{ created_month_name …": {
+    "checksum": "7638b145d1a69eab",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "190317/March/Mar.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ doc_pk }}\"}": {
+    "checksum": "541fe78f859fcad1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "0000001.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.checksum | length }} {{ document.checksum == document.checksum | lower …": {
+    "checksum": "ed412bb52cd980d0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "64 True.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.content | length > 5 }}\"}": {
+    "checksum": "41ebcf389d0e9bb1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.correspondent.name }}/{{ document.document_type.name }}\"}": {
+    "checksum": "c7912ef965573696",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Hollow Pine Energy/Invoice.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.created.year }}/{{ document.created.month }}/{{ document.created.day }}…": {
+    "checksum": "8decd575e82ece4a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019/3/17.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.title }} {{ document.page_count }} {{ document.archive_serial_number }}…": {
+    "checksum": "ce2b1a412e714ba8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Electricity March 2019 1 101.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document_type }}/{{ created_year }}-{{ created_month }}-{{ created_day }}_{{ tit…": {
+    "checksum": "332055fc89345fa0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Invoice/2019-03-17_Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ original_name }}\"}": {
+    "checksum": "5ad46cf709e219fc",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "invoice-2019-03.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ owner_username }}/{{ title }}\"}": {
+    "checksum": "0e27eae44ae998e4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "none/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ tag_list }}/{{ title }}\"}": {
+    "checksum": "d51d0c932be27e0b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Inbox,Invoice,paid/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ tag_name_list }}\"}": {
+    "checksum": "4f974d7b59430a4c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "['Inbox', 'Invoice', 'paid'].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/names of the documentation: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"\\n{% if document.archive_serial_number is not none %}\\n  with/{{ title }}\\n{% else %}\\n  w…": {
+    "checksum": "c9e34e1eb0af40cb",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "without/washing machine.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.letter}\",\"path\":\"{{ custom_fields }}\"}": {
+    "checksum": "56cef0e4141a4275",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "{}.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"a{{ correspondent }}b\"}": {
+    "checksum": "2f15063b70c92277",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "anoneb.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{% if correspondent %}{{ correspondent }}{% else %}unknown{% endif %}/{{ title }}\"}": {
+    "checksum": "e3d803030bb46084",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "unknown/washing machine.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ asn }}/{{ tag_list }}/{{ title }}\"}": {
+    "checksum": "7ca8180e6d45f0a6",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "none/Inbox/washing machine.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ correspondent == 'none' }} {{ correspondent == '-none-' }} {{ correspondent == '' }}\"}": {
+    "checksum": "e7d7033dc2e10804",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True True False.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ correspondent or 'nobody' }}\"}": {
+    "checksum": "25b46c586b557da3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "nobody.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ correspondent | default('d') }} {{ correspondent | default('d', true) }}\"}": {
+    "checksum": "a48e2060eaa17151",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "none d.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ correspondent | upper }} {{ correspondent | length }}\"}": {
+    "checksum": "5e3843080905b673",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "-NONE- 6.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ correspondent }}/{{ document_type }}/{{ title }}\"}": {
+    "checksum": "26ba73de481fd6a9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "none/none/washing machine.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ document.correspondent }} {{ document.storage_path }} {{ document.archive_serial_number…": {
+    "checksum": "5e7368f5494f443d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "None None None.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ document.correspondent.name | default('no name') }}\"}": {
+    "checksum": "62c89e93b0ad6b7d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "no name.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ document.correspondent.name }}\"}": {
+    "checksum": "c444e5f9bc864093",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ document.owner.username if document.owner else 'shared' }}\"}": {
+    "checksum": "e621555eecdc6900",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "shared.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ nosuch | default('no name') }} {{ nosuch is defined }}\"}": {
+    "checksum": "196204fa5ad0c08e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "no name False.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/no value: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"{{ tag_name_list }}\"}": {
+    "checksum": "7a0efbeec3696c66",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "['Inbox'].txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '%05d' % document.archive_serial_number }}\"}": {
+    "checksum": "9837069faa20c684",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "00101.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '%05d' | format(document.archive_serial_number) }}\"}": {
+    "checksum": "4de71bd96fd1b47e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "00101.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'a' < 1 }}\"}": {
+    "checksum": "3b772dca04c5b995",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '{0}-{1}-{0}'.format('a', 'b') }} {{ '{year}'.format(year=created_year) }}\"}": {
+    "checksum": "9359ad2cc02fdfa9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "a-b-a 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '{:.2f} {:,} {:.0%} {:x} {:b} {:+d}'.format(2.345, 1234567, 0.25, 255, 5, 3) }}\"…": {
+    "checksum": "3bb85858c2338204",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2.35 1,234,567 25% ff 101 +3.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '{:05}'.format(document.archive_serial_number) }}\"}": {
+    "checksum": "cd5761398456a5ad",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "00101.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '{:>6}|{:<6}|{:^6}|{:*^7}'.format(1, 2, 3, 4) }}\"}": {
+    "checksum": "78bfe03af9f79e02",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "1|2     |  3   |***4***.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 0.1 + 0.2 }} {{ 1e22 }} {{ 1e16 }} {{ 1.0 }}\"}": {
+    "checksum": "e881387c07d597c2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "0.30000000000000004 1e+22 1e+16 1.0.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 1 / 0 }}\"}": {
+    "checksum": "d1eae9b021d3819b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 1 == 1.0 }} {{ '1' == 1 }} {{ 1 < 2 < 3 }} {{ true + 1 }}\"}": {
+    "checksum": "1de232efeac5fcfa",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True False True 2.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 13000 | filesizeformat }} {{ (-3) | abs }}\"}": {
+    "checksum": "5232126bce6e6047",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "13.0 kB 3.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 2 ** 100 }}\"}": {
+    "checksum": "98f64eb488ac6c45",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "1267650600228229401496703205376.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 42.55 | round }} {{ 42.55 | round(1, 'floor') }} {{ 2.5 | round }} {{ 42.7 | int…": {
+    "checksum": "65066a15172a0833",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "43.0 42.5 2.0 42.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 7 / 2 }} {{ 6 / 2 }} {{ 7 // 2 }} {{ -7 // 2 }} {{ -7 % 3 }} {{ 2 ** 10 }}\"}": {
+    "checksum": "5f38db0b91f3bea1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "3.5 3.0 3 -4 2 1024.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ asn.zfill(5) }}\"}": {
+    "checksum": "fcae04629c061d04",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "00101.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ created_year | int + 1 }} {{ 'x' | int }} {{ 'x' | int(5) }} {{ '2.7' | float }}…": {
+    "checksum": "5ddf9fef7f9486d0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2020 0 5 2.7.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/numbers: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ document.archive_serial_number // 100 * 100 }}-{{ document.archive_serial_number…": {
+    "checksum": "50dd31c599691081",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "100-199.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.contract}\",\"path\":\"{{ custom_fields | get_cf_value('Website') }}/{{ document.title }}\"}": {
+    "checksum": "5d3a337f68539a4a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "https---example.org-contract/Rental contract.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\" a / b / {{ title }} \"}": {
+    "checksum": "cd87b262831c2349",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "a/b/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"../{{ title }}\"}": {
+    "checksum": "6860e1acd518dde1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\".hidden/{{ title }}\"}": {
+    "checksum": "83a6fec99518f485",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": ".hidden/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"/\"}": {
+    "checksum": "10b6aed1e712ba7a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": ""
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"/absolute/{{ title }}\"}": {
+    "checksum": "efb733283229e1c3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "absolute/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"a-none-b/{{ title }}\"}": {
+    "checksum": "b4ea276bf1d6c8da",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "anoneb/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"a/../b\"}": {
+    "checksum": "fa7caa630f4817fe",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"a/..b/{{ title }}\"}": {
+    "checksum": "c8415e40af5165ec",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "a/..b/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"a//b/./c/{{ title }}\"}": {
+    "checksum": "8aaa367bf9809509",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "a/b/c/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"a\\nb\\tc\"}": {
+    "checksum": "9784a15eff73b179",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "ab\tc.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"con/nul/{{ title }}\"}": {
+    "checksum": "98509af82b9658df",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "con/nul/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"x{{ '-none-' }}y\"}": {
+    "checksum": "5edc7f5ce2922e79",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "xnoney.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ ' ' }}\"}": {
+    "checksum": "1cb80ea522d954f8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": ""
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '' }}\"}": {
+    "checksum": "13528a21cb95b137",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": ""
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'a:b*c?d\\\"e<f>g|h' }}\"}": {
+    "checksum": "e28119924691c508",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "a:b*c?d\"e<f>g|h.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'é' }}/{{ title }}\"}": {
+    "checksum": "03e5c2533fca6662",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "é/Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'x' * 300 }}\"}": {
+    "checksum": "e80bf075f823f99b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title }}.\"}": {
+    "checksum": "8acc46246ccb4f84",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Electricity March 2019..pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/rules for names: POST /api/storage_paths/test/ {\"document\":\"{document.tax}\",\"path\":\"{{ custom_fields.Reference.value }}/{{ title }}\"}": {
+    "checksum": "47aabb5fa5cd6948",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "47-113-0815/Tax notice 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/slugify: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'Größe & Übung_2  x-' | slugify }}\"}": {
+    "checksum": "a74cd2a9b63d4d83",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "groe-ubung_2-x.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/slugify: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'Größe & Übung_2  x-' | slugify(1) }}\"}": {
+    "checksum": "335fe1c0500e78ce",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "größe-übung_2-x.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/slugify: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'Größe & Übung_2  x-' | slugify(False) }}\"}": {
+    "checksum": "03072ab25932d88f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "groe-ubung_2-x.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/slugify: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'Größe & Übung_2  x-' | slugify(allow_unicode=True) }}\"}": {
+    "checksum": "f0ca905a9e6b6a61",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "größe-übung_2-x.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/slugify: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'Größe & Übung_2  x-' | slugify(allow_unicode=false) }}\"}": {
+    "checksum": "3b3c0b5bfca8613f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "groe-ubung_2-x.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/slugify: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'Größe & Übung_2  x-' | slugify(true) }}\"}": {
+    "checksum": "50f1bdb04fb51352",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "größe-übung_2-x.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/slugify: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'Größe' | slugify(true, true) }}\"}": {
+    "checksum": "2abb1918d1e1e1aa",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/slugify: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'Größe' | slugify(unicode=true) }}\"}": {
+    "checksum": "af298a1e44e6ebd8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/slugify: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 15 | slugify }}\"}": {
+    "checksum": "c2f6dc19c891f37b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "15.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '  x '.strip() }}|{{ 'xxaxx'.strip('x') }}|{{ 'xxaxx'.lstrip('x') }}|{{ 'xxaxx'.…": {
+    "checksum": "09cdacc150a4f7fa",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "x|a|axx|xxa.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ ', '.join(tag_name_list) }}\"}": {
+    "checksum": "8f43c82024c21834",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Inbox, Invoice, paid.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '2019'.isdigit() }} {{ 'a1'.isalnum() }} {{ 'Ab'.isupper() }} {{ ' '.isspace() }…": {
+    "checksum": "fa98a2cf5f4f1fbc",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True True False True.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '7'.zfill(3) }} {{ 'a'.center(5, '-') }} {{ 'a'.rjust(3, '.') }} {{ 'a'.ljust(3,…": {
+    "checksum": "818e53e88441b529",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "007 --a-- ..a a..|.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ '<b>x</b>' | striptags }} {{ 'a b&c' | urlencode }} {{ '<a>' }}\"}": {
+    "checksum": "f4659eeff2cd3a0d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "x a%20b%26c <a>.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'a,b,,c'.split(',') }} {{ 'a,b,,c'.rsplit(',', 1) }}\"}": {
+    "checksum": "717823072fab6735",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "['a', 'b', '', 'c'] ['a,b,', 'c'].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'a-b_c'.translate({45: ' ', 95: none}) }}\"}": {
+    "checksum": "dacdb1f013426c04",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "a bc.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'ab' * 3 }}\"}": {
+    "checksum": "8787a199adc72dd4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "ababab.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'family 👨‍👩‍👧' | length }} {{ 'é' | length }}\"}": {
+    "checksum": "aabbcd4e7cdb4dab",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "12 2.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'invoice 2019'.removeprefix('invoice ') }} {{ 'x.pdf'.removesuffix('.pdf') }}\"}": {
+    "checksum": "822df57e51083969",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "2019 x.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'one two three' | wordcount }} {{ 'one two three' | capitalize }} {{ 'x' | cente…": {
+    "checksum": "e363135b22638723",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "3 One two three   x  |.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ 'straße'.upper() }} {{ 'ΑΣ'.lower() }} {{ \\\"it's\\\".title() }} {{ \\\"it's\\\" | titl…": {
+    "checksum": "033c91b4efabd0aa",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "STRASSE ας It'S It's.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title + 1 }}\"}": {
+    "checksum": "e7d12de211222ee1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title | replace(' ', '_') | lower }}\"}": {
+    "checksum": "84232d52839ad39f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "electricity_march_2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title | slugify }}\"}": {
+    "checksum": "70e2dd694ab87ae2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "electricity-march-2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title | truncate(14) }}|{{ title | truncate(14, true, '') }}|{{ title | truncate…": {
+    "checksum": "8a181c8ccc9d82fd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Electricity...|Electricity Ma|El...pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title ~ '-' ~ document.archive_serial_number }}\"}": {
+    "checksum": "36ec8e36c0ac2575",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Electricity March 2019-101.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title.partition(' ') }}\"}": {
+    "checksum": "48e88019fa10c0a3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "('Electricity', ' ', 'March 2019').pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title.replace('Electricity', 'Power') }}\"}": {
+    "checksum": "7980690235b1170f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Power March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title.split(' ')[0] }} {{ title.split() }}\"}": {
+    "checksum": "ceb02fc30f3c8ab0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Electricity ['Electricity', 'March', '2019'].pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title.split(' ', 1)[1] }}\"}": {
+    "checksum": "3319c16edfd50d4a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title.startswith('Elec') }} {{ title.endswith('9') }} {{ title.find('March') }} …": {
+    "checksum": "1f8dfa42229ba123",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "True True 12 2.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title.upper() }} {{ title.lower() }} {{ title.title() }}\"}": {
+    "checksum": "0ed3bc077c589bc4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "ELECTRICITY MARCH 2019 electricity march 2019 Electricity March 2019.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ title[:11] }} {{ title[-4:] }} {{ title[0] }} {{ title[::-1] }}\"}": {
+    "checksum": "f7720850fb223221",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Electricity 2019 E 9102 hcraM yticirtcelE.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.letter}\",\"path\":\"{{ title | slugify }} {{ correspondent | slugify }}\"}": {
+    "checksum": "99876145fad01d79",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "zahlerstand stadtwerke-ubersee.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.letter}\",\"path\":\"{{ title | upper }} {{ title.casefold() }} {{ title | length }}\"}": {
+    "checksum": "655a661743388c61",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "ZÄHLERSTAND zählerstand 11.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.letter}\",\"path\":\"{{ title.encode('ascii', 'ignore').decode() }}\"}": {
+    "checksum": "e9706c3feab299c3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Zhlerstand.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/texts: POST /api/storage_paths/test/ {\"document\":\"{document.letter}\",\"path\":\"{{ title.translate(title.maketrans('äöüß', 'aous')) }}\"}": {
+    "checksum": "1d378d424180244b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Zahlerstand.pdf"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/title with the mark of a missing value": {
+    "checksum": "0d90e1e4a74d2fc1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "cache-control": "no-cache",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archive_media_filename": null,
+              "media_filename": "{document.mark}.txt"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "anoneb/none.txt"
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.mark}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{% set names = [] %}{% set _ = names.append(nosuch) %}{{ names | map('default', 'x') | joi…": {
+    "checksum": "80d1318161ac1444",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "x.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ 'a' in [nosuch] }}\"}": {
+    "checksum": "7fa936010fb41a2a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ 'yes' if correspondent | format else 'no' }}{{ (correspondent | format) == 'none' }}\"}": {
+    "checksum": "795928c927a49380",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "noTrue.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ 'yes' if correspondent | lower else 'no' }}{{ (correspondent | lower) == 'none' }}\"}": {
+    "checksum": "64c2b7cf1c0b922c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "yesFalse.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ 'yes' if correspondent | string else 'no' }}{{ (correspondent | string) == 'none' }}\"}": {
+    "checksum": "19c5d5b4e34fb57d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "noTrue.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ 'yes' if correspondent | truncate(20) else 'no' }}{{ (correspondent | truncate(20)) == …": {
+    "checksum": "91eb5e2600096ba4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "noTrue.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ 'yes' if correspondent.format() else 'no' }}\"}": {
+    "checksum": "069e2aff58ad95c5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "no.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ (correspondent | string) or title }}\"}": {
+    "checksum": "05a6433ef4e1b2e2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Apple cake.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ [document.correspondent.name, title] | select('defined') | join('-') }}\"}": {
+    "checksum": "145ee7f6a7842f52",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Apple cake.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ [nosuch, 'a'] | select('defined') | list }}\"}": {
+    "checksum": "460d7fbda448d23f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "['a'].txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ [nosuch] | join }}\"}": {
+    "checksum": "fbefe978ab168f62",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ [nosuch] | length }}{{ {'a': nosuch} | length }}{{ 'a' in {'a': nosuch} }}{{ {'a': nosu…": {
+    "checksum": "1cf2ab0419dba7ad",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "11TrueFalse.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ [nosuch] }} {{ {'a': nosuch} }}\"}": {
+    "checksum": "973c68e14151359a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "[Undefined] {'a': Undefined}.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ correspondent in tag_name_list }}\"}": {
+    "checksum": "1401c024331f094e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "False.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ document.correspondent.name in [] }}\"}": {
+    "checksum": "c08651cb6e2f2d80",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "False.txt"
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/unknown and missing values: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ document.correspondent.name in tag_name_list }}\"}": {
+    "checksum": "ecbdd5550e629409",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values of others: POST /api/storage_paths/test/ {\"document\":\"{document.contract}\",\"path\":\"{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}\"…": {
+    "checksum": "45656bd113d496af",
+    "results": [
+      {
+        "for": [
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Marlow & Finch/Contract/Inbox,paid/editor/Rental contract.pdf"
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values of others: POST /api/storage_paths/test/ {\"document\":\"{document.invoice-march}\",\"path\":\"{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ titl…": {
+    "checksum": "fc804008b08ec52b",
+    "results": [
+      {
+        "for": [
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Hollow Pine Energy/Invoice/Inbox,Invoice,paid/none/Electricity March 2019.pdf"
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values of others: POST /api/storage_paths/test/ {\"document\":\"{document.payslip}\",\"path\":\"{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}\"}": {
+    "checksum": "9e4fd5f8df030afc",
+    "results": [
+      {
+        "for": [
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values of others: POST /api/storage_paths/test/ {\"document\":\"{document.recipe}\",\"path\":\"{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}\"}": {
+    "checksum": "c7802ebb5d5c60e7",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "none/none/Inbox,private of the editor/editor/Apple cake.txt"
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values of others: POST /api/storage_paths/test/ {\"document\":\"{document.report}\",\"path\":\"{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}\"}": {
+    "checksum": "2baec8a890b34ba2",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "garden club/none/Inbox,shared by the editor/viewer/Annual report 2017.pdf"
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values of others: POST /api/storage_paths/test/ {\"document\":\"{document.ticket}\",\"path\":\"{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}\"}": {
+    "checksum": "668d84968cc5c5fc",
+    "results": [
+      {
+        "for": [
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: GET /api/storage_paths/test/": {
+    "checksum": "12207eae40b252d5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ [\"a\"]": {
+    "checksum": "26a3d1685d6754b3",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"document\":\"x\",\"path\":\"a\"}": {
+    "checksum": "a1d803538c1c1ea7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\" \"}": {
+    "checksum": "1036f3916aee17af",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "path": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":\"\"}": {
+    "checksum": "b17cec9e3b12b4ba",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "path": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":[\"a\"]}": {
+    "checksum": "85010e845d6b4b5d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "path": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"document\":\"{document.manual}\",\"path\":null}": {
+    "checksum": "3f7463231a6f9ffd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "path": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"document\":\"{document.old-offer}\",\"path\":\"a\"}": {
+    "checksum": "8c3d221b09c4b616",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"document\":4711,\"path\":\"a\"}": {
+    "checksum": "7f6010a811c77fa0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"document\":4711,\"path\":\"a\"} as nobody": {
+    "checksum": "87df4542947e3df0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 401,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "www-authenticate": "Token"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"document\":4711,\"path\":\"a\"} as stranger": {
+    "checksum": "a01cc1ffd3195b77",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"document\":null,\"path\":\"a\"}": {
+    "checksum": "ee947ab51a0bd4dc",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {\"path\":\"a\"}": {
+    "checksum": "b6819e87258dc409",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "file-names/values that are refused: POST /api/storage_paths/test/ {}": {
+    "checksum": "6bedb92ef4650297",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "document": [
+                "<text>"
+              ],
+              "path": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

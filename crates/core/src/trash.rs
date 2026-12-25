@@ -30,6 +30,7 @@ use crate::object::repeated;
 use crate::{Action, Actor, Archive, Error, Kind, Right, now, search};
 use entries::{Entry, hold};
 pub use entries::{TrashOrder, TrashSelection};
+pub(crate) use notes::noted_places;
 use removal::Removed;
 
 /// How long a request waits for the files after the database is final. An import
@@ -59,6 +60,16 @@ impl OldFiles {
         F: Future<Output = Result<Vec<FilePlace>, String>> + Send + 'static,
     {
         Self(Arc::new(move |files| Box::pin(question(files))))
+    }
+
+    pub(crate) async fn named(&self, files: Vec<FilePlace>) -> Result<Vec<FilePlace>, String> {
+        (self.0)(files).await
+    }
+}
+
+impl std::fmt::Debug for OldFiles {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("OldFiles").finish_non_exhaustive()
     }
 }
 

@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_core::{
-    Actor, Archive, Document, DocumentDetails, Error, Import, ImportFile, ImportSettings,
-    ImportTarget, Imports, SharingDetails,
+    Actor, Archive, Document, DocumentDetails, Error, FileNames, Import, ImportFile,
+    ImportSettings, ImportTarget, Imports, SharingDetails,
 };
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
@@ -74,6 +74,8 @@ pub fn settings() -> ImportSettings {
         largest_upload: None,
         thumbnails: ThumbnailSettings::default(),
         takes_office_files: true,
+        names: FileNames::default(),
+        old_files: None,
     }
 }
 
@@ -294,6 +296,16 @@ impl Importer {
             .get_details(actor, id, SharingDetails::default(), details)
             .await;
         found.unwrap().object
+    }
+
+    /// The name and the content of an original.
+    pub async fn original(&self, id: i64) -> (String, Vec<u8>) {
+        let system = Actor::system();
+        let stored = self.test.archive.stored_version(&system, id, Some(id));
+        let name = stored.await.unwrap().shown_original();
+        let path = self.path("media/documents/originals").join(&name);
+        let content = fs::read(path).unwrap_or_else(|error| panic!("{name}: {error}"));
+        (name, content)
     }
 
     pub async fn document_ids(&self) -> Vec<i64> {

@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use anyhow::Context;
-use depaper_core::{Archive, ImportSettings, Imports};
+use depaper_core::{Archive, FileNames, ImportSettings, Imports, OldFiles, escaped};
+use depaper_file_names::{Error as TemplateError, Runner};
 use depaper_processing::{Processing, Programs, Stop, remove_leftovers};
 use depaper_storage::{LOCK_LIMIT, MediaStore};
 use depaper_tasks::{Limits, Patience};
@@ -45,6 +46,7 @@ pub fn check(
     let (reading, arguments, warnings) = findings.keep(processing::settings(settings))?;
     findings.warnings.extend(warnings);
     tracing::debug!(?reading, ?arguments, "the settings for reading documents");
+    let names = file_names(settings, &programs.own, findings);
     let mut processing = Processing::new(programs, processing::limits(settings));
     let added = languages::folder(settings);
     if is_container && added.is_dir() {
@@ -80,8 +82,46 @@ pub fn check(
             largest_upload: settings.import.largest_upload,
             thumbnails,
             takes_office_files: settings.import.takes_office_files,
+            names,
+            old_files: None,
         },
     })
+}
+
+/// A mistake in the template is no reason to stay down: the documents are there
+/// to read, and new ones get their default names.
+fn file_names(
+    settings: &depaper_config::Settings,
+    own: &Path,
+    findings: &mut Findings,
+) -> FileNames {
+    const NAME: &str = "PAPERLESS_FILENAME_FORMAT";
+    let template = settings.file_name_format.as_deref().map(|format| {
+        let template = depaper_file_names::modern(format);
+        if template != format {
+            findings.warnings.push(format!(
+                "{NAME} has the old form with single braces; write {NAME}={}",
+                escaped(&template)
+            ));
+        }
+        let what = match Runner::new(own.into()).try_out(&template) {
+            Ok(()) => None,
+            Err(problem @ TemplateError::Process(_)) => Some((problem, "cannot be tested")),
+            Err(problem) => Some((
+                problem,
+                "has a mistake, so new files get their default names",
+            )),
+        };
+        if let Some((problem, what)) = what {
+            let warning = format!("{NAME} {what}: {}", escaped(problem));
+            findings.warnings.push(warning);
+        }
+        template.into_owned()
+    });
+    FileNames {
+        template,
+        removes_missing: settings.file_names_remove_missing,
+    }
 }
 
 fn explain_missing(missing: &[String], is_container: bool) -> String {
@@ -102,6 +142,7 @@ impl Engines {
         self,
         archive: Archive,
         settings: &depaper_config::Settings,
+        old_files: OldFiles,
     ) -> anyhow::Result<Imports> {
         let root = settings.directories.media.clone();
         let media = spawn_blocking(move || MediaStore::find(&root)).await??;
@@ -115,8 +156,9 @@ impl Engines {
         let data = &settings.directories.data;
         let Self {
             processing,
-            settings,
+            mut settings,
         } = self;
+        settings.old_files = Some(old_files);
         Ok(Imports::new(archive, media, data, processing, settings)?)
     }
 }

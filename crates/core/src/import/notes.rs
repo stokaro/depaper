@@ -6,6 +6,7 @@
 //! note: from then on, the files belong to the document, and the source can go.
 //! Whoever finds a note without a running import does what it says.
 
+use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
 
@@ -17,6 +18,7 @@ use serde_json::{Value, json};
 
 use super::area::Area;
 use super::place::Place;
+use crate::FilePlace;
 
 const TABLE: &str = "depaper_unfinished_imports";
 
@@ -56,13 +58,32 @@ impl OwnFile {
         Ok(is_ours)
     }
 
-    /// Deletes the file, and never another one with its name.
-    pub fn delete(&self, media: &MediaStore, lock: &MediaLock) -> Result<(), StorageError> {
-        if self.is_there(media)? {
-            lock.delete(self.folder, &self.name)?;
-            tracing::debug!(self.name, "removed a file of an unfinished import");
+    /// Deletes the file, and never another one with its name. `known` has the
+    /// names that something else knows.
+    pub fn delete(
+        &self,
+        media: &MediaStore,
+        lock: &MediaLock,
+        known: &HashSet<FilePlace>,
+    ) -> Result<(), StorageError> {
+        if !self.is_there(media)? {
+            return Ok(());
         }
+        if known.contains(&self.place()) {
+            tracing::warn!(
+                "{} is noted for an interrupted import, and something else knows its name, so it \
+                 stays",
+                self.path(media).display()
+            );
+            return Ok(());
+        }
+        lock.delete(self.folder, &self.name)?;
+        tracing::debug!(self.name, "removed a file of an unfinished import");
         Ok(())
+    }
+
+    pub fn place(&self) -> FilePlace {
+        (self.folder, self.name.clone())
     }
 
     fn path(&self, media: &MediaStore) -> PathBuf {
@@ -157,7 +178,16 @@ impl Note {
     /// The files go only while their source is there. Without it, one of them
     /// can be the last copy: the database is perhaps an old backup, and does
     /// not know the document yet.
-    pub fn follow(&self, media: &MediaStore, lock: &MediaLock, area: &Area) -> bool {
+    ///
+    /// `known` has the names that something else knows, see
+    /// [`holders`](crate::document::holders).
+    pub fn follow(
+        &self,
+        media: &MediaStore,
+        lock: &MediaLock,
+        area: &Area,
+        known: &HashSet<FilePlace>,
+    ) -> bool {
         let place = self.source.path(area);
         let place = escaped(place.display());
         let has_source = match self.source.is_there(area, &self.identity) {
@@ -179,7 +209,7 @@ impl Note {
                 }
                 continue;
             }
-            if let Err(error) = file.delete(media, lock) {
+            if let Err(error) = file.delete(media, lock, known) {
                 tracing::warn!("cannot remove a file of an unfinished import: {error}");
                 is_done = false;
             }
@@ -253,6 +283,23 @@ pub(super) async fn of_ended(
     Ok(notes.collect())
 }
 
+/// The files in all notes, with the number of their task. Nobody follows a note
+/// that nobody can read, so it holds no name.
+pub(crate) async fn noted_places(
+    connection: &mut Connection,
+) -> Result<Vec<(i64, FilePlace)>, depaper_database::Error> {
+    let notes = Query::select()
+        .columns(["task_id", "note"].map(Alias::new))
+        .from(Alias::new(TABLE))
+        .take();
+    let rows: Vec<Row> = connection.fetch_all(&notes).await?;
+    let places = rows.iter().flat_map(|row| {
+        let files = Note::read(&row.note).map_or_else(Vec::new, |note| note.files);
+        files.into_iter().map(|file| (row.task_id, file.place()))
+    });
+    Ok(places.collect())
+}
+
 /// The names in the storage area that a note mentions.
 pub(super) async fn sources(
     connection: &mut Connection,
@@ -300,6 +347,7 @@ mod tests {
         is_other: bool,
         delete_source: bool,
         is_replaced: bool,
+        known: &[&str],
     ) -> (bool, bool) {
         let folder = tempfile::tempdir().unwrap();
         let media = MediaStore::open(folder.path()).unwrap();
@@ -334,15 +382,17 @@ mod tests {
             delete_source,
             files: vec![own],
         };
-        assert!(note.follow(&media, &lock, &area));
-        assert!(note.follow(&media, &lock, &area));
+        let known = known.iter().map(|name| (Folder::Originals, (*name).into()));
+        let known = known.collect();
+        assert!(note.follow(&media, &lock, &area, &known));
+        assert!(note.follow(&media, &lock, &area, &known));
         let stored = media.open_file(Folder::Originals, "12.pdf");
         (path.exists(), stored.is_ok())
     }
 
     #[test]
     fn a_file_without_a_document_goes_only_while_its_source_is_there() {
-        let follow = |source, is_other, delete| follow(source, is_other, delete, false);
+        let follow = |source, is_other, delete| follow(source, is_other, delete, false, &[]);
         assert_eq!(follow(Some("the same"), false, false), (true, false));
         assert_eq!(follow(Some("the same"), false, true), (false, false));
         assert_eq!(follow(None, false, true), (false, true));
@@ -351,8 +401,17 @@ mod tests {
 
     #[test]
     fn the_file_of_another_program_with_the_same_name_stays() {
-        assert_eq!(follow(Some("the same"), false, false, true), (true, true));
-        assert_eq!(follow(Some("the same"), false, true, true), (false, true));
-        assert_eq!(follow(None, false, true, true), (false, true));
+        let follow = |source, delete| follow(source, false, delete, true, &[]);
+        assert_eq!(follow(Some("the same"), false), (true, true));
+        assert_eq!(follow(Some("the same"), true), (false, true));
+        assert_eq!(follow(None, true), (false, true));
+    }
+
+    /// The number of a file, its size and its time can come again.
+    #[test]
+    fn a_file_with_a_name_that_something_else_knows_stays() {
+        let follow = |known| follow(Some("the same"), false, true, false, known);
+        assert_eq!(follow(&["12.pdf"]), (false, true));
+        assert_eq!(follow(&["13.pdf"]), (false, false));
     }
 }

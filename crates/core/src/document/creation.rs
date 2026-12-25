@@ -33,6 +33,8 @@ pub(crate) struct NewDocument {
 
 #[derive(Clone, Debug)]
 pub(crate) struct NewFile {
+    /// The place of the original, unless it is the usual one for its number.
+    pub path: Option<String>,
     pub mime_type: String,
     pub checksum: String,
     pub original_name: String,
@@ -175,9 +177,8 @@ pub(super) async fn insert_file(
     file: &NewFile,
     added_at: i64,
 ) -> Result<(), Error> {
-    // Without a path, the original has the usual name for its number.
     let archive = file.archive.as_ref();
-    let row: [(&str, Expr); 13] = [
+    let row: [(&str, Expr); 14] = [
         ("id", id.into()),
         ("document_id", document.into()),
         ("version_number", number.into()),
@@ -188,6 +189,7 @@ pub(super) async fn insert_file(
         ("page_count", file.page_count.into()),
         ("original_name", file.original_name.as_str().into()),
         ("original_name_fold", folded(&file.original_name).into()),
+        ("original_path", file.path.as_deref().into()),
         (
             "archive_path",
             archive.map(|copy| copy.path.as_str()).into(),
@@ -286,7 +288,7 @@ async fn id_set(
 
 /// The inbox tags that the owner of the document can see. A document without an
 /// owner gets all of them.
-async fn inbox_tags_for(
+pub(super) async fn inbox_tags_for(
     connection: &mut Connection,
     owner: Option<i64>,
 ) -> Result<Vec<i64>, Error> {
