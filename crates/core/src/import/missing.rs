@@ -40,6 +40,7 @@ fn text(missing: Missing) -> Text {
         Missing::InsertedFiles { count } => Text::MissingInsertedFiles { count },
         Missing::Formulas { count } => Text::MissingResults { count },
         Missing::OldResults { count } => Text::OldResults { count },
+        Missing::EmptyResults { count } => Text::EmptyResults { count },
         Missing::OtherSheets { count } => Text::MissingSheets { count },
         Missing::Cells { count } => Text::MissingCells { count },
         Missing::Controls => Text::MissingControls,

@@ -23,7 +23,7 @@ pub use self::drawing::{Color, Corner, Form, Format, Letters, Picture, Place, Sh
 pub use self::link::Link;
 pub use self::page::{Headers, Page};
 use self::record::{Fields, Records};
-pub use self::sheet::{Cell, Comment, Kind, Sheet, Value};
+pub use self::sheet::{Cell, Comment, Formulas, Kind, Sheet, Value};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Book {

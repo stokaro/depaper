@@ -108,6 +108,8 @@ Depaper shows the results that a file has and calculates nothing, because a wron
 | --- | --- | --- |
 | a formula without a result, as `openpyxl` writes it | calculates | an empty cell, and a line with the number of these formulas |
 | 0 as the result of each formula, and the request to calculate when the file is opened, as XlsxWriter writes it | shows the 0 | shows the 0, and has a line that the results can be wrong |
+| `xls` with 0 as the result of each formula, as the Perl module `Spreadsheet::WriteExcel` writes it | calculates | shows the 0, and has a line that the results can be wrong |
+| 0 or an empty text as the result of each formula, and no such request, as `xlwt` writes it into an `xls` | calculates | shows what the file has, and has a line that the results can be right or wrong |
 
 LibreOffice ran in the container of Gotenberg 8.38, with its usual settings.
 

@@ -92,6 +92,11 @@ pub enum Missing {
     OldResults {
         count: u64,
     },
+    /// All formulas of the file have the result 0 or an empty text. Programs that
+    /// do not calculate write that, and it can be right too.
+    EmptyResults {
+        count: u64,
+    },
     /// Sheets that are no tables, for example one with only a chart.
     OtherSheets {
         count: u64,
@@ -200,6 +205,10 @@ impl fmt::Display for Missing {
             Self::OldResults { count } => {
                 let count = counted(*count, "formula");
                 write!(out, "with a result that the file calls old: {count}")
+            }
+            Self::EmptyResults { count } => {
+                let count = counted(*count, "formula");
+                write!(out, "with 0 or nothing as each result in the file: {count}")
             }
             Self::OtherSheets { count } => {
                 let count = counted(*count, "sheet");

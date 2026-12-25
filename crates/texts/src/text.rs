@@ -309,6 +309,7 @@ texts! {
     "missing-inserted-files" => MissingInsertedFiles { count: u64 },
     "missing-results" => MissingResults { count: u64 },
     "old-results" => OldResults { count: u64 },
+    "empty-results" => EmptyResults { count: u64 },
     "missing-sheets" => MissingSheets { count: u64 },
     "missing-cells" => MissingCells { count: u64 },
     "missing-controls" => MissingControls,

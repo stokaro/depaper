@@ -15,9 +15,11 @@ const MOST_RESTORED: usize = 1_000_000;
 
 #[derive(Default)]
 struct Found {
-    /// Formulas without a result, and those with one.
-    empty: u64,
+    /// Formulas without a result, those with one, and among these the ones with 0
+    /// or an empty text.
+    without: u64,
     calculated: u64,
+    empty: u64,
     /// The program that wrote the file wants a new calculation. Some programs
     /// write 0 as the result of each formula.
     is_old: bool,
@@ -41,9 +43,11 @@ pub fn complete(content: &[u8], workbook: &mut Workbook) -> Vec<Missing> {
             missing.push(part(count));
         }
     };
-    add(found.empty, |count| Missing::Formulas { count });
+    add(found.without, |count| Missing::Formulas { count });
     if found.is_old {
         add(found.calculated, |count| Missing::OldResults { count });
+    } else if found.empty == found.calculated {
+        add(found.empty, |count| Missing::EmptyResults { count });
     }
     add(found.other_sheets, |count| Missing::OtherSheets { count });
     add(found.unreadable, |count| Missing::Cells { count });
@@ -83,11 +87,15 @@ fn read(content: &[u8], workbook: &mut Workbook) -> Result<Found, Error> {
         let part = package.sheet(table, |row| {
             for cell in row.cells {
                 let has_value = cell.value != CellValue::Empty;
+                let value = cell.value.resolve(&strings, list.date_1904);
                 if cell.formula.is_some() {
-                    found.empty += u64::from(!has_value);
+                    found.without += u64::from(!has_value);
                     found.calculated += u64::from(has_value);
+                    let is_empty = matches!(&value, Saved::Number(0.0))
+                        || matches!(&value, Saved::Text(text) if text.is_empty());
+                    found.empty += u64::from(is_empty);
                 }
-                let value = match cell.value.resolve(&strings, list.date_1904) {
+                let value = match value {
                     Saved::Empty => {
                         found.unreadable += u64::from(has_value);
                         continue;

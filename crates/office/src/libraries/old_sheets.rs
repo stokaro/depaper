@@ -5,7 +5,8 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use depaper_old_sheets::{
-    self as old, Book, Cell, Color, Form, Format, Kind, Link, Page, Picture, Place, Shape, Value,
+    self as old, Book, Cell, Color, Form, Format, Formulas, Kind, Link, Page, Picture, Place,
+    Shape, Value,
 };
 use gridcraft_core::color::INDEXED;
 use gridcraft_core::{CellRef, Value as Result};
@@ -152,6 +153,7 @@ pub fn complete(content: &[u8], workbook: &mut Workbook) -> Rest {
         missing.push(Missing::HeaderPictures);
     }
     let dialogs = book.sheets.iter().filter(|it| it.kind == Kind::Dialog);
+    let formulas = formulas(&book);
     for (count, part) in [
         (
             lost.charts,
@@ -161,9 +163,9 @@ pub fn complete(content: &[u8], workbook: &mut Workbook) -> Rest {
         (dialogs.count() as u64, |count| Missing::OtherSheets {
             count,
         }),
-        (old_results(&book, workbook), |count| Missing::OldResults {
-            count,
-        }),
+        (formulas.lost, |count| Missing::Formulas { count }),
+        (formulas.empty, |count| Missing::EmptyResults { count }),
+        (formulas.old, |count| Missing::OldResults { count }),
     ] {
         if count > 0 {
             missing.push(part(count));
@@ -181,13 +183,24 @@ pub fn complete(content: &[u8], workbook: &mut Workbook) -> Rest {
     rest
 }
 
-/// The number of formulas whose results the file calls old.
-fn old_results(book: &Book, workbook: &Workbook) -> u64 {
-    let tables = book.sheets.iter().filter(|it| it.kind == Kind::Table);
-    let old = tables.filter(|sheet| book.is_old || sheet.is_old);
-    let old = old.filter_map(|sheet| workbook.sheet(workbook.sheet_index(&sheet.name)?));
-    let cells = old.flat_map(|sheet| sheet.cells.iter());
-    cells.filter(|(_, cell)| cell.formula.is_some()).count() as u64
+/// The numbers of formulas whose cells can lack something or be wrong.
+///
+/// Some programs do not calculate. They write 0 or an empty text as the result of
+/// each formula, and not all of them say so in the file.
+fn formulas(book: &Book) -> Formulas {
+    let mut formulas = Formulas::default();
+    for sheet in book.sheets.iter().filter(|it| it.kind == Kind::Table) {
+        let found = sheet.formulas;
+        let is_old = book.is_old || sheet.is_old;
+        formulas.all += found.all;
+        formulas.old += if is_old { found.all } else { found.old };
+        formulas.empty += found.empty;
+        formulas.lost += found.lost;
+    }
+    if formulas.old == formulas.all || formulas.empty + formulas.lost < formulas.all {
+        formulas.empty = 0;
+    }
+    formulas
 }
 
 fn add(sheet: &old::Sheet, book: &Book, own: &mut Sheet) -> (Vec<String>, Lost) {

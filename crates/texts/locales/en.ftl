@@ -542,6 +542,12 @@ old-results =
         [one] The result of a formula can be wrong. The file says that it has to be calculated again, and Depaper shows the saved one.
        *[other] The results of { $count } formulas can be wrong. The file says that they have to be calculated again, and Depaper shows the saved ones.
     }
+# It can also be right, for example in a form that nobody has filled in yet.
+empty-results =
+    { $count ->
+        [one] The result of the only formula is 0 or empty. If this is wrong, the program that wrote the file did not calculate it.
+       *[other] The results of all { $count } formulas are 0 or empty. If this is wrong, the program that wrote the file did not calculate them.
+    }
 missing-sheets =
     { $count ->
         [one] A sheet that is no table is left out, for example a sheet with only a chart.

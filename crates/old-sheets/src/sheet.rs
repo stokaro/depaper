@@ -42,8 +42,21 @@ pub struct Sheet {
     pub has_header_pictures: bool,
     /// The program that wrote the file did not calculate the formulas.
     pub is_old: bool,
+    pub formulas: Formulas,
     /// The file ends inside of the sheet.
     pub is_cut_off: bool,
+}
+
+/// The numbers of formulas. One can count for several of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Formulas {
+    pub all: u64,
+    /// With a result that has to be calculated again when somebody opens the file.
+    pub old: u64,
+    /// The result is 0 or an empty text.
+    pub empty: u64,
+    /// The result is a text that the file does not have.
+    pub lost: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -99,6 +112,7 @@ struct Reader {
     formulas: HashSet<Cell>,
     /// The record behind this one has the text of the result.
     waits_for_text: Option<Cell>,
+    is_text_open: bool,
     letters_wide: Option<u16>,
     own_width: Option<u16>,
 }
@@ -161,8 +175,15 @@ impl Reader {
             return Some(());
         }
         let mut fields = record.fields();
+        // The parts of a formula for several cells can stand before its text.
+        if !matches!(record.kind, 0x0207 | 0x0221 | 0x0236 | 0x04bc) {
+            self.sheet.formulas.lost += u64::from(std::mem::take(&mut self.is_text_open));
+        }
         match record.kind {
-            0x0006 => self.result(fields)?,
+            0x0006 => {
+                self.count(fields);
+                self.result(fields)?;
+            }
             0x001c => {
                 let [row, column, _, object] = fields.u16s()?;
                 let author = fields.text().unwrap_or_default();
@@ -179,6 +200,7 @@ impl Reader {
             0x00ec => record.parts().for_each(|part| self.drawing.extend(part)),
             0x01b8 => self.sheet.links.push(link::link(fields)?),
             0x0207 => {
+                self.is_text_open = false;
                 let cell = self.waits_for_text.take()?;
                 let length = fields.u16()?.into();
                 let first = std::iter::once(fields.0);
@@ -239,6 +261,21 @@ impl Reader {
         }
     }
 
+    fn count(&mut self, mut fields: Fields<'_>) {
+        const OLD: u16 = 2;
+        let formulas = &mut self.sheet.formulas;
+        let (Some(_), Some(result), Some(settings)) =
+            (fields.take(6), fields.take(8), fields.u16())
+        else {
+            return;
+        };
+        formulas.all += 1;
+        formulas.old += u64::from(settings & OLD != 0);
+        let is_empty = matches!(result, [0, 0, 0, 0, 0, 0, 0, 0] | [3, .., 0xff, 0xff]);
+        formulas.empty += u64::from(is_empty);
+        self.is_text_open = matches!(result, [0, .., 0xff, 0xff]);
+    }
+
     /// Keeps the result of a cell that belongs to the formula of another one.
     fn result(&mut self, mut fields: Fields<'_>) -> Option<()> {
         self.waits_for_text = None;
@@ -278,6 +315,7 @@ impl Reader {
 
     fn finish(self) -> Sheet {
         let mut sheet = self.sheet;
+        sheet.formulas.lost += u64::from(self.is_text_open);
         sheet.page = self.page.finish();
         sheet.column_width = match (self.own_width, self.letters_wide) {
             (Some(width), _) => Some(f64::from(width) / 256.0),

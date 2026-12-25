@@ -421,6 +421,11 @@ old-results =
         [one] Das Ergebnis einer Formel kann falsch sein. Laut der Datei muss es neu berechnet werden, und Depaper zeigt das gespeicherte.
        *[other] Die Ergebnisse von { $count } Formeln können falsch sein. Laut der Datei müssen sie neu berechnet werden, und Depaper zeigt die gespeicherten.
     }
+empty-results =
+    { $count ->
+        [one] Das Ergebnis der einzigen Formel ist 0 oder leer. Wenn das falsch ist, hat das Programm, das die Datei geschrieben hat, sie nicht berechnet.
+       *[other] Die Ergebnisse aller { $count } Formeln sind 0 oder leer. Wenn das falsch ist, hat das Programm, das die Datei geschrieben hat, sie nicht berechnet.
+    }
 missing-sheets =
     { $count ->
         [one] Ein Blatt, das keine Tabelle ist, fehlt, zum Beispiel ein Blatt nur mit einem Diagramm.

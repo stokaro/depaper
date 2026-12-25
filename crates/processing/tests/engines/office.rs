@@ -263,6 +263,7 @@ fn office(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> Office
 #[test]
 fn a_table_says_what_its_formulas_lack() {
     const BOOK: &str = "xl/workbook.xml";
+    const SHEET: &str = "xl/worksheets/sheet1.xml";
     let folder = folder("office-formulas");
     let cells = "<row r=\"20\"><c r=\"A20\"><f>1+1</f></c><c r=\"B20\"><f>1+2</f></c>\
                  <c r=\"C20\" t=\"str\"><f>\"\"</f><v></v></c></row>\
@@ -271,12 +272,7 @@ fn a_table_says_what_its_formulas_lack() {
                  <row r=\"22\"><c r=\"A22\" t=\"str\"><v>Arrayword</v></c>\
                  <c r=\"B22\" t=\"e\"><v>#DIV/0!</v></c></row></sheetData>";
     let mut parts = office::xlsx().parts;
-    change(
-        &mut parts,
-        "xl/worksheets/sheet1.xml",
-        "</sheetData>",
-        cells,
-    );
+    change(&mut parts, SHEET, "</sheetData>", cells);
     let table = office(&folder, "table.xlsx", XLSX, &pack(&parts));
     assert!(
         table.missing.contains(&Missing::Formulas { count: 2 }),
@@ -298,6 +294,12 @@ fn a_table_says_what_its_formulas_lack() {
         "{:?}",
         table.missing
     );
+
+    let mut parts = office::xlsx().parts;
+    change(&mut parts, SHEET, "<v>4711</v>", "<v>0</v>");
+    let table = office(&folder, "zero.xlsx", XLSX, &pack(&parts));
+    let line = Missing::EmptyResults { count: 1 };
+    assert!(table.missing.contains(&line), "{:?}", table.missing);
 }
 
 #[test]
@@ -430,9 +432,19 @@ fn each_part_that_an_old_table_loses_has_a_line() {
     };
     let header = old_table(&[], &[record(0x0866, &[0; 14])]);
     // Another program calculates the results when it opens the file.
-    let old = [
-        record(0x005e, &[0; 2]),
-        old_sheet::formula(1, 0, [0; 8], &[0x1e, 1, 0]),
+    let formula = |result: [u8; 8]| old_sheet::formula(1, 0, result, &[0x1e, 1, 0]);
+    let old = [record(0x005e, &[0; 2]), formula(7f64.to_le_bytes())];
+    let mut one_old = formula(7f64.to_le_bytes());
+    // The settings of the formula, behind the head of the record.
+    one_old[4 + 14] = 3;
+    // The programs that write these never calculate, and do not say so.
+    let empty = formula([3, 0, 0, 0, 0, 0, 0xff, 0xff]);
+    // The text of the result should follow, and does not.
+    let no_text = formula([0, 0, 0, 0, 0, 0, 0xff, 0xff]);
+    let good = [
+        formula([0; 8]),
+        empty.clone(),
+        old_sheet::formula(2, 0, 7f64.to_le_bytes(), &[0x1e, 7, 0]),
     ];
     let lines = [
         ("button", true, one(button), vec![Missing::Controls]),
@@ -461,6 +473,25 @@ fn each_part_that_an_old_table_loses_has_a_line() {
             old_table(&[], &old),
             vec![Missing::OldResults { count: 1 }],
         ),
+        (
+            "one-old",
+            false,
+            old_table(&[], &[one_old]),
+            vec![Missing::OldResults { count: 1 }],
+        ),
+        (
+            "zero",
+            false,
+            old_table(&[], &[formula([0; 8]), empty.clone()]),
+            vec![Missing::EmptyResults { count: 2 }],
+        ),
+        (
+            "no-text",
+            false,
+            old_table(&[], &[no_text]),
+            vec![Missing::Formulas { count: 1 }],
+        ),
+        ("good", false, old_table(&[], &good), vec![]),
     ];
     for (name, has_words, content, expected) in lines {
         let table = office(&folder, &format!("{name}.xls"), XLS, &content);
