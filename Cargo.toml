@@ -12,6 +12,11 @@ repository = "https://github.com/stokaro/depaper"
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
+# It looks for texts in all files of the image. Without optimization, this takes a
+# minute in each build of the image.
+[profile.dev.package.xtask]
+opt-level = 2
+
 # It draws and compresses pages. Without optimization, its tests take minutes.
 [profile.dev.package.depaper-test-documents]
 opt-level = 3
