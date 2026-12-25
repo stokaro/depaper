@@ -57,8 +57,8 @@ A database goes on with a statement when the client is gone, and the statement k
 
 `DocumentSelection` has the documents for one operation: a list of IDs, or everything that passes some filters. Use it for each operation on several documents. It never contains a document in the trash. With a search in the filters, `SelectionRequest` asks the index first, and refuses the request if the index is not complete.
 
-- In a list of IDs, an unknown document is a wrong value, and a hidden one is `Forbidden`. Nothing happens then.
-- With filters, the operation can change many documents. So `read_strictly` in `crates/http/src/api/filters.rs` refuses everything that the list ignores: an unknown filter, an empty value, a part of a list that is not a number. A spelling mistake would select documents that the user does not mean.
+- In a list of IDs, an unknown document is a wrong value. A hidden one gets the same answer, so nobody learns that it exists. Nothing happens then.
+- With filters, the operation can change many documents. So `read_strictly` in `crates/http/src/api/filters.rs` refuses everything that the list ignores: an unknown filter, an empty value, a part of a list that is not a number. A spelling mistake would select documents that the user does not mean. For the same reason, `all` without the field `filters` is an error, and an empty object finds all documents.
 - With a search in the filters, a client also sends the `ordering` of its list in `filters`. With a [threshold](search.md#typing-errors), a list in the order of the scores leaves out weak documents, and a list with another order shows them. Without `ordering`, the selection is the one of the first list, so an operation on a list by date would miss some documents. v3.6.3 leaves them out in both cases.
 
 ### Files
@@ -118,9 +118,30 @@ In one transaction, the function
 3. writes the entries of the history, see below,
 4. leaves a mark for the search index, see below.
 
-`Archive::change_documents` changes the tags and the custom fields of many documents in one transaction, for the bulk actions of the API (#91). The rules below hold there too. If one document cannot change, none does.
-
 The input is a difference and never a complete document. So two people who change different fields at the same time both keep their change.
+
+### Many documents at once
+
+`POST /api/documents/bulk_edit/` changes many documents: the correspondent, the type, the storage path, the tags, the custom fields, or the owner and the grants. `Archive::start_bulk_edit` checks the request and adds a task, and the answer has the number of the task. The queue does the work later. `document/bulk_task.rs` has the task, and `document/bulk.rs` the change.
+
+- **All or nothing.** The change, its entries in the history, the messages and the end of the task are one transaction. If the server dies during the work, nothing has changed, and the task gets the status `failure`. It does not start again by itself.
+- **The documents are the ones of the request.** A filter runs when the request arrives, and the task has the IDs. A document that passes the filter later does not change, and one that does not pass it anymore changes all the same.
+- **The rights count twice**: at the request, where the answer is 403, and when the work starts. If the user has lost a right in the meantime, or if a document is in the trash, the task fails and its text names the documents.
+- **The queue does one task after the other.** So a change waits until the imports before it are done, as in v3.6.3.
+- **No failure lasts, except that the database is away.** A task that tries the same thing again and again would stop the queue of everybody. `persist` in `crates/core/src/persistence.rs` has the rules, also for the [import](imports.md). After a conflict with another change, a task runs again up to 50 times, and an import up to 200. If the connection ends during the work, it runs up to 5 times while the database answers others, and 20 times at most. A change that is larger than the limit of MariaDB ends at once, with this reason. `Error::meaning` in `depaper-database` says which of these an error is. It names every variant, so whoever adds one has to decide.
+- **The user hears of the end** through the [live connection](live-connection.md#bulk_operation_status). Nobody else does.
+
+`change_all` has one statement for all documents wherever it can, because everybody else waits with SQLite. In a measurement with 10,000 documents, a release build and one processor, SQLite needed less than 0.3 seconds for each kind of change, and all other changes wait during this time. MariaDB needed about one second, and PostgreSQL up to four on a busy computer. There, only changes of the same documents and of documents that they link to wait.
+
+**One request has a limit**, and `too_large` in `document/bulk.rs` checks it before anything makes the new values. A small request can stand for millions of rows: 3,000 documents that link to the same 3,000 have 18 million ends of links. So a change can write 100,000 rows for tags, fields, grants and links. Each link has two, and the tags above a tag do not count. Its texts can have 32 MiB in all documents together, because the database has each text three times: the value, its form for the search, and the history. The answer is 400, and says what counts, what the limit is, and to select fewer documents. At the limit, with a release build and one processor, SQLite needed up to 3.0 seconds, MariaDB up to 1.9 and PostgreSQL up to 5.6.
+
+One simple thing has no limit, because a person who does it for the whole archive has no smaller request. These work for any number of documents: a correspondent, a type, a storage path or an owner, up to three tags with all tags above them, a field with a value of up to 1024 bytes or with one link, and one user or group in the grants. In an archive with 200,000 documents and SQLite, each of these for all documents took between 2.3 and 5.6 seconds, and all other changes waited up to 4 seconds. On a busy computer, they waited 5 to 13 seconds for 100,000 documents. MariaDB needed 9 to 18 seconds for the 200,000 and PostgreSQL 15 to 73, also on a busy computer, but other changes waited 0.2 seconds at most.
+
+`change_all` reads and writes the values of 100 documents at once, and the entries of the history go to the database in parts of one megabyte. So the memory does not grow with the size of a value times the number of documents. `crates/core/tests/bulk_memory.rs` has a limit for it.
+
+A change writes many rows in parts, and PostgreSQL would plan the statements of the later parts for the small table of the first ones. The same change took 4 seconds or almost two minutes then. `expect_growing_tables` turns this off for the transaction.
+
+`change_all` ends with one call of `touch` for all documents that really changed. Whatever has to follow from a change of any document belongs there.
 
 ### Rules for several documents
 
@@ -153,7 +174,7 @@ These rules also hold when a tag and its documents change at the same moment. Tw
 
 The [import](imports.md) creates a document without tags and then calls `change_document` in the same transaction, so these rules hold for new documents too. A new document also gets the inbox tags that its owner may see, and all of them if it has no owner. Only the rights for the single tag count. The global permission to view tags does not matter here, as in the reference.
 
-A bulk action names the tags to remove and the tags to add. It removes first, so an added tag brings back a tag above it that the same action removes.
+A bulk action names the tags to remove and the tags to add. It removes first, so an added tag brings back a tag above it that the same action removes. For custom fields it is the other way: a field in both lists goes away. Both are as in v3.6.3.
 
 ### Custom fields
 
@@ -201,6 +222,8 @@ The API gives the text back as the client sent it, without the spaces and line b
 `history::record` writes an entry in the transaction of the change. So there is no change without an entry, and no entry for a refused change. `Change` knows who did it, from which address, and whether the history is on (`PAPERLESS_AUDIT_LOG_ENABLED`).
 
 `changes` has the form of the API: a field with the old and the new value as texts, and tags as a list of names. The entry of a note has its number and not its text. A deleted correspondent or a moved tag writes an entry for each document too. The reference does not do that.
+
+A [change of many documents](#many-documents-at-once) writes the same form as a change of one. A document that had the value already gets no entry. The reference writes lists with the IDs then, for each document of the request. Such entries from an old installation stay as they are.
 
 ### Who sees what
 

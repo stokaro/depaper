@@ -376,6 +376,17 @@ impl Actor {
         &self,
         connection: &mut Connection,
         kind: Kind,
+        ids: BTreeSet<i64>,
+    ) -> Result<BTreeSet<i64>, Error> {
+        self.without(connection, Access::See, kind, ids).await
+    }
+
+    /// The IDs without an object that the actor may use in this way.
+    pub(crate) async fn without(
+        &self,
+        connection: &mut Connection,
+        access: Access,
+        kind: Kind,
         mut ids: BTreeSet<i64>,
     ) -> Result<BTreeSet<i64>, Error> {
         if ids.is_empty() {
@@ -386,6 +397,7 @@ impl Actor {
         let found = self
             .visible(kind)
             .expr(kind.column("id"))
+            .cond_where(self.condition(access, kind))
             .and_where(of_these)
             .take();
         let found: Vec<(i64,)> = connection.fetch_all(&found).await?;

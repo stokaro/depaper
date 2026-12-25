@@ -508,6 +508,7 @@ async fn the_description_is_open_and_complete() {
             "/api/document_types/",
             "/api/document_types/{id}/",
             "/api/documents/",
+            "/api/documents/bulk_edit/",
             "/api/documents/next_asn/",
             "/api/documents/post_document/",
             "/api/documents/selection_data/",

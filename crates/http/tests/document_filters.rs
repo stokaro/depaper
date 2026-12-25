@@ -415,10 +415,14 @@ async fn a_client_can_name_the_documents_to_count() {
     assert_eq!(count(&admin, json!({ "documents": [two] })).await, 0);
     assert_eq!(count(&admin, json!({ "documents": [] })).await, 0);
     assert_eq!(count(&anna, json!({ "documents": [two] })).await, 0);
-    let answer = anna.send("POST", COUNTS, json!({ "documents": [one, two] }));
-    answer.await.refused(403);
+    // Nobody learns that a hidden document exists.
+    let hidden = json!({ "documents": [one, two] });
+    let hidden = anna.send("POST", COUNTS, hidden).await;
+    hidden.wrong(&["documents"]);
+    let unknown = json!({ "documents": [two, 4711] });
+    assert_eq!(anna.send("POST", COUNTS, unknown).await.json, hidden.json);
     // `all` never contains a hidden document.
-    assert_eq!(count(&anna, json!({ "all": true })).await, 0);
+    assert_eq!(count(&anna, json!({ "all": true, "filters": {} })).await, 0);
     for (filters, excluded, expected) in [
         (json!({}), vec![], 1),
         (json!({}), vec![one], 0),
@@ -441,6 +445,9 @@ async fn a_client_can_name_the_documents_to_count() {
         (json!({ "documents": null }), "documents"),
         (json!({ "documents": [one, one] }), "documents"),
         (json!({ "documents": [999] }), "documents"),
+        // It could be a mistake in the name of the field.
+        (json!({ "all": true }), "filters"),
+        (json!({ "all": true, "filter": { "id": two } }), "filters"),
         (json!({ "all": true, "filters": null }), "filters"),
         (json!({ "all": true, "filters": "id=1" }), "filters"),
     ] {
@@ -468,7 +475,8 @@ async fn a_client_can_name_the_documents_to_count() {
         answer.wrong(&[name]);
     }
     let nobody = server.user("nobody", &["add_document", "view_tag"]).await;
-    let answer = nobody.send("POST", COUNTS, json!({ "all": true })).await;
+    let json = json!({ "all": true, "filters": {} });
+    let answer = nobody.send("POST", COUNTS, json).await;
     answer.refused(403);
 }
 

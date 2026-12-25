@@ -1,0 +1,191 @@
+# One change of many documents, in the background (#91). The answers come before
+# the work is done, so each case waits for its task.
+
+- case: fields and the record of the task
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Bulk one"]}, title: Bulk one}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: two.txt, pages: ["Bulk two"]}, title: Bulk two}, name: {task.two: $}}
+    - {request: "GET /api/tasks/?task_id={task.two}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    - sign_in: admin
+    - sign_in: editor
+    - listen: admin
+    - listen: editor
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.two}"], method: set_correspondent, parameters: {correspondent: "{correspondent.garden}"}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}}
+    - {heard: admin, until: {data.status: [success, failure]}}
+    - heard: editor
+    - {request: "GET /api/documents/?title__istartswith=bulk&ordering=title", only: ["results[].title", "results[].correspondent"]}
+    - {request: "GET /api/documents/{document.one}/history/", only: ["[0].action", "[0].changes", "[0].actor.username"]}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.two}"], method: set_correspondent, parameters: {correspondent: null}, from_webui: true}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.two}"], method: set_document_type, parameters: {document_type: "{document_type.contract}"}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].result_data", "results[].input_data"]}
+    - {request: "GET /api/documents/?title__istartswith=bulk&ordering=title", only: ["results[].title", "results[].correspondent", "results[].document_type"]}
+    - {request: "GET /api/documents/{document.one}/history/", only: ["[0].action", "[0].changes"]}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: "DELETE /api/documents/{document.two}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}", "{document.two}"], action: empty}}
+
+- case: tags with parents
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: bulk parent}, name: tag.parent}
+    - {request: POST /api/tags/, json: {name: bulk child, parent: "{tag.parent}"}, name: tag.child}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Bulk one"]}, title: Bulk one, tags: ["{tag.travel}"]}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.manual}"], method: add_tag, parameters: {tag: "{tag.child}"}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?tags__id={tag.parent}&ordering=title", only: ["results[].title", "results[].tags"]}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.manual}"], method: remove_tag, parameters: {tag: "{tag.parent}"}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].result_data"]}
+    - {request: "GET /api/documents/{document.one}/", only: [tags]}
+    - {request: "GET /api/documents/{document.manual}/", only: [tags]}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}"], method: modify_tags, parameters: {add_tags: ["{tag.child}"], remove_tags: ["{tag.travel}"]}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/{document.one}/", only: [tags]}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}"], action: empty}}
+    - {request: "DELETE /api/tags/{tag.child}/"}
+    - {request: "DELETE /api/tags/{tag.parent}/"}
+
+- case: custom fields
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Bulk one"]}, title: Bulk one, custom_fields: "{\"{custom_field.pages}\": 3}"}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: two.txt, pages: ["Bulk two"]}, title: Bulk two}, name: {task.two: $}}
+    - {request: "GET /api/tasks/?task_id={task.two}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.two}"], method: modify_custom_fields, parameters: {add_custom_fields: {"{custom_field.hours}": 1.5, "{custom_field.state}": "{option.done}"}, remove_custom_fields: []}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/{document.one}/", only: [custom_fields]}
+    - {request: "GET /api/documents/{document.two}/", only: [custom_fields]}
+    # A list of fields, and one of the documents has a value for one of them.
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.two}"], method: modify_custom_fields, parameters: {add_custom_fields: ["{custom_field.pages}"], remove_custom_fields: ["{custom_field.hours}"]}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/{document.one}/", only: [custom_fields]}
+    - {request: "GET /api/documents/{document.two}/", only: [custom_fields]}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}"], method: modify_custom_fields, parameters: {add_custom_fields: {"{custom_field.related}": ["{document.two}"]}, remove_custom_fields: ["{custom_field.pages}", "{custom_field.state}"]}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/{document.one}/", only: [custom_fields]}
+    - {request: "GET /api/documents/{document.two}/", only: [custom_fields]}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: "DELETE /api/documents/{document.two}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}", "{document.two}"], action: empty}}
+
+# Requests that say two things at once, or nothing new.
+- case: a field in both lists
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Bulk one"]}, title: Bulk one}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}"], method: modify_custom_fields, parameters: {add_custom_fields: {"{custom_field.pages}": 3, "{custom_field.hours}": 2}, remove_custom_fields: ["{custom_field.pages}"]}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status"]}
+    - {request: "GET /api/documents/{document.one}/", only: [custom_fields]}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}"], action: empty}}
+
+- case: permissions
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Bulk one"]}, title: Bulk one}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: two.txt, pages: ["Bulk two"]}, title: Bulk two}, name: {task.two: $}}
+    - {request: "GET /api/tasks/?task_id={task.two}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    - {request: "PATCH /api/documents/{document.two}/", json: {owner: null, set_permissions: {view: {users: ["{user.stranger}"], groups: []}, change: {users: [], groups: []}}}, only: [title]}
+    # Add rights, with an owner for the documents that have none.
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.two}"], method: set_permissions, parameters: {set_permissions: {view: {users: ["{user.viewer}"], groups: []}, change: {users: [], groups: ["{group.garden}"]}}, owner: "{user.editor}", merge: true}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?title__istartswith=bulk&ordering=title&full_perms=true", only: ["results[].title", "results[].owner", "results[].permissions"]}
+    # Other rights in place of the old ones, and no word about the owner.
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.two}"], method: set_permissions, parameters: {set_permissions: {view: {users: [], groups: ["{group.accounting}"]}, change: {users: [], groups: []}}}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?title__istartswith=bulk&ordering=title&full_perms=true", only: ["results[].title", "results[].owner", "results[].permissions"]}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.two}"], method: set_permissions, parameters: {set_permissions: {view: {users: [], groups: []}, change: {users: [], groups: []}}, owner: null}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?title__istartswith=bulk&ordering=title&full_perms=true", only: ["results[].title", "results[].owner", "results[].permissions"]}
+    # Only an owner.
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}"], method: set_permissions, parameters: {owner: "{user.editor}"}}}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: "DELETE /api/documents/{document.two}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}", "{document.two}"], action: empty}}
+
+- case: all documents of a filter
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Bulk one"]}, title: Bulk one}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: two.txt, pages: ["Bulk two"]}, title: Bulk two}, name: {task.two: $}}
+    - {request: "GET /api/tasks/?task_id={task.two}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/bulk_edit/, json: {all: true, filters: {title__istartswith: bulk}, excluded_documents: ["{document.two}"], method: add_tag, parameters: {tag: "{tag.paid}"}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?title__istartswith=bulk&ordering=title", only: ["results[].title", "results[].tags"]}
+    # An empty list changes nothing.
+    - {request: POST /api/documents/bulk_edit/, json: {documents: [], method: add_tag, parameters: {tag: "{tag.paid}"}}}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: "DELETE /api/documents/{document.two}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}", "{document.two}"], action: empty}}
+
+- case: rights
+  version: 10
+  as: editor
+  steps:
+    - {request: POST /api/tags/, as: admin, json: {name: bulk shared, owner: null}, name: tag.shared}
+    # The editor may change the first one, and only see the second one.
+    - {request: POST /api/documents/post_document/, as: admin, multipart: {document: {file: one.txt, pages: ["Bulk one"]}, title: Bulk one}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", as: admin, until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, as: admin, multipart: {document: {file: two.txt, pages: ["Bulk two"]}, title: Bulk two}, name: {task.two: $}}
+    - {request: "GET /api/tasks/?task_id={task.two}", as: admin, until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    - {request: "PATCH /api/documents/{document.one}/", as: admin, json: {set_permissions: {view: {users: ["{user.editor}"], groups: []}, change: {users: ["{user.editor}"], groups: []}}}, only: [title]}
+    - {request: "PATCH /api/documents/{document.two}/", as: admin, json: {set_permissions: {view: {users: ["{user.editor}"], groups: []}, change: {users: [], groups: []}}}, only: [title]}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}"], method: add_tag, parameters: {tag: "{tag.shared}"}}, name: {task.bulk: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.bulk}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].owner"]}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}"], method: set_permissions, parameters: {set_permissions: {view: {users: [], groups: []}, change: {users: [], groups: []}}}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.two}"], method: add_tag, parameters: {tag: "{tag.shared}"}}}
+    - {request: POST /api/documents/bulk_edit/, json: {all: true, filters: {title__istartswith: bulk}, method: add_tag, parameters: {tag: "{tag.shared}"}}}
+    # A document that the editor cannot see, and one that nobody has.
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", "{document.payslip}"], method: add_tag, parameters: {tag: "{tag.shared}"}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}", 4711], method: add_tag, parameters: {tag: "{tag.shared}"}}}
+    - {request: "GET /api/documents/?title__istartswith=bulk&ordering=title", only: ["results[].title", "results[].tags"]}
+    - {request: "DELETE /api/documents/{document.one}/", as: admin}
+    - {request: "DELETE /api/documents/{document.two}/", as: admin}
+    - {request: POST /api/trash/, as: admin, json: {documents: ["{document.one}", "{document.two}"], action: empty}}
+    - {request: "DELETE /api/tags/{tag.shared}/", as: admin}
+
+# The tag belongs to somebody else, and the editor does not see it.
+- case: a tag of somebody else
+  version: 10
+  as: editor
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Bulk one"]}, title: Bulk one}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.one}"], method: add_tag, parameters: {tag: "{tag.travel}"}}}
+    - {request: "DELETE /api/documents/{document.one}/", as: admin}
+    - {request: POST /api/trash/, as: admin, json: {documents: ["{document.one}"], action: empty}}
+
+- case: refused requests
+  version: 10
+  each:
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}", "{document.manual}"], method: add_tag, parameters: {tag: "{tag.paid}"}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], excluded_documents: ["{document.recipe}"], method: add_tag, parameters: {tag: "{tag.paid}"}}}
+    - {request: POST /api/documents/bulk_edit/, json: {method: add_tag, parameters: {tag: "{tag.paid}"}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: add_tag}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: add_tag, parameters: {}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: remove_tag, parameters: {tag: 4711}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: set_correspondent, parameters: {}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: set_correspondent, parameters: {correspondent: 4711}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: set_document_type, parameters: {document_type: 4711}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: set_storage_path, parameters: {storage_path: 4711}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: modify_tags, parameters: {add_tags: ["{tag.paid}"]}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: modify_tags, parameters: {add_tags: [4711], remove_tags: []}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: modify_custom_fields, parameters: {add_custom_fields: ["{custom_field.pages}"]}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: modify_custom_fields, parameters: {add_custom_fields: [4711], remove_custom_fields: []}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: modify_custom_fields, parameters: {add_custom_fields: {"{custom_field.pages}": many}, remove_custom_fields: []}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: set_permissions, parameters: {}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: set_permissions, parameters: {set_permissions: {view: {users: [4711], groups: []}, change: {users: [], groups: []}}}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: set_permissions, parameters: {owner: 4711, set_permissions: {view: {users: [], groups: []}, change: {users: [], groups: []}}}}}
+    - {request: POST /api/documents/bulk_edit/, json: {documents: ["{document.manual}"], method: run_workflow, parameters: {}}}
+    - {request: POST /api/documents/bulk_edit/, as: viewer, json: {documents: ["{document.manual}"], method: add_tag, parameters: {tag: "{tag.paid}"}}}
+    - {request: POST /api/documents/bulk_edit/, as: viewer, json: {documents: [4711], method: add_tag, parameters: {tag: "{tag.paid}"}}}
+    - {request: POST /api/documents/bulk_edit/, as: stranger, json: {documents: ["{document.manual}"], method: add_tag, parameters: {tag: "{tag.paid}"}}}

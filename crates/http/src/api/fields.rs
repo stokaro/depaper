@@ -351,6 +351,23 @@ impl Field<'_, '_> {
         self.list(Kind::Number, id)
     }
 
+    /// Objects that get a value or none: a list of IDs, or an object with an ID
+    /// and a value for each.
+    pub fn ids_with_values(self, wrong: Text) -> Option<Vec<(i64, Option<Value>)>> {
+        self.read(Kind::Any, |value| {
+            let of_key = |(key, value): (&String, &Value)| {
+                Some((key.trim().parse().ok()?, Some(value.clone())))
+            };
+            let ids = match value {
+                Value::Array(ids) => ids.iter().map(|id| Some((integer(id)?, None))).collect(),
+                Value::Object(values) => values.iter().map(of_key).collect(),
+                _ => None,
+            };
+            let ids: Option<Vec<_>> = ids;
+            ids.map_or_else(|| problem(wrong), Ok)
+        })
+    }
+
     pub fn texts(self) -> Option<Vec<String>> {
         self.list(Kind::Text { longest: None }, text)
     }

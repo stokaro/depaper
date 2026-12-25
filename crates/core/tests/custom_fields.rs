@@ -1,6 +1,8 @@
 //! Custom fields, and what a change of a field means for the documents.
 
 mod common;
+#[path = "common/many.rs"]
+mod many;
 
 use common::documents::insert;
 use common::{NewDocument, Test, TestDatabase, everything};
@@ -669,6 +671,10 @@ on_every_system! {
     async fn many_documents_change_at_once(test: TestDatabase) {
         let test = Test::new(test).await;
         let system = &test.system;
+        let administrator = &many::administrator(&test).await;
+        let change = async |actor: &Actor, documents: &[i64], input: &BulkInput| {
+            many::change_documents(&test, actor, documents, input).await
+        };
         let links = field(&test, "Links", DataType::DocumentLink).await;
         let text = field(&test, "Text", DataType::String).await;
         let old = field(&test, "Old", DataType::String).await;
@@ -683,7 +689,7 @@ on_every_system! {
             add_custom_fields: vec![(links, Some(json!([one, three]))), (text, None)],
             ..Default::default()
         };
-        test.archive.change_documents(system, &[two, one, two], &input).await.unwrap();
+        change(administrator, &[two, one], &input).await.unwrap().unwrap();
         let of = async |document| values(&test, document).await;
         assert_eq!(of(one).await, json!([[text, "keep"], [links, [three, two]]]));
         assert_eq!(of(two).await, json!([[links, [one, three]], [text, null]]));
@@ -707,21 +713,21 @@ on_every_system! {
             ..Default::default()
         };
         let before = (modified_at(&test, one).await, modified_at(&test, two).await);
-        test.archive.change_documents(system, &[one, two], &set("new".into())).await.unwrap();
+        change(administrator, &[one, two], &set("new".into())).await.unwrap().unwrap();
         assert!(modified_at(&test, one).await > before.0);
         assert!(modified_at(&test, two).await > before.1);
         assert_eq!(of(one).await, json!([[text, "new"], [links, [three, two]]]));
 
-        for (input, name) in [
-            (set(json!(5)), "add_custom_fields"),
-            (BulkInput { add_custom_fields: vec![(999, None)], ..Default::default() }, "add_custom_fields"),
-            (BulkInput { add_custom_fields: vec![(links, Some(json!([999])))], ..Default::default() }, "add_custom_fields"),
-            (BulkInput { remove_custom_fields: vec![999], ..Default::default() }, "remove_custom_fields"),
-            (BulkInput { add_tags: vec![999], ..Default::default() }, "add_tags"),
-            (BulkInput { remove_tags: vec![999], ..Default::default() }, "remove_tags"),
+        for input in [
+            set(json!(5)),
+            BulkInput { add_custom_fields: vec![(999, None)], ..Default::default() },
+            BulkInput { add_custom_fields: vec![(links, Some(json!([999])))], ..Default::default() },
+            BulkInput { remove_custom_fields: vec![999], ..Default::default() },
+            BulkInput { add_tags: vec![999], ..Default::default() },
+            BulkInput { remove_tags: vec![999], ..Default::default() },
         ] {
-            let result = test.archive.change_documents(system, &[one, two], &input).await;
-            assert_eq!(wrong(result), [name]);
+            let result = change(administrator, &[one, two], &input).await;
+            assert_eq!(wrong(result), ["non_field_errors"]);
         }
 
         // One document without the right stops all of them.
@@ -733,7 +739,7 @@ on_every_system! {
              can_change, can_delete) VALUES ('document', {two}, {bert}, true, false, false)"
         )).await;
         let bert = test.actor(bert).await;
-        let refused = test.archive.change_documents(&bert, &[one, two], &set("no".into())).await;
+        let refused = change(&bert, &[one, two], &set("no".into())).await;
         assert!(matches!(refused, Err(Error::Forbidden(_))), "{refused:?}");
         assert_eq!(of(one).await[0], json!([text, "new"]));
         // The same is true for a new link.
@@ -741,7 +747,7 @@ on_every_system! {
             add_custom_fields: vec![(links, Some(json!([two])))],
             ..Default::default()
         };
-        let refused = test.archive.change_documents(&bert, &[other], &link).await;
+        let refused = change(&bert, &[other], &link).await;
         assert!(matches!(refused, Err(Error::Forbidden(_))), "{refused:?}");
         assert_eq!(of(other).await, json!([[links, []]]));
     }

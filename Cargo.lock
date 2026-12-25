@@ -2512,6 +2512,7 @@ dependencies = [
  "depaper-mail",
  "depaper-processing",
  "depaper-storage",
+ "depaper-tasks",
  "depaper-texts",
  "form_urlencoded",
  "futures-util",

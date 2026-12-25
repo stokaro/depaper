@@ -2,6 +2,8 @@
 //! none.
 
 mod common;
+#[path = "common/many.rs"]
+mod many;
 
 use std::pin::pin;
 use std::time::Duration;
@@ -490,20 +492,21 @@ on_every_system! {
 
     async fn a_document_gets_a_label_while_many_go_away(test: TestDatabase) {
         let test = Test::new(test).await;
+        let administrator = &many::administrator(&test).await;
         for round in 0..8 {
             let one = new_tag(&test, &format!("one {round}"), None, None).await;
             let two = new_tag(&test, &format!("two {round}"), None, None).await;
             let document = NewDocument::default().insert(&test.database).await;
             let tag = async {
                 let change = depaper_core::BulkInput { add_tags: vec![two], ..Default::default() };
-                test.archive.change_documents(&test.system, &[document], &change).await
+                many::change_documents(&test, administrator, &[document], &change).await
             };
             let both = LabelSelection::<Tag>::Ids(vec![one, two]);
             let (gone, tagged) = tokio::join!(test.archive.delete_labels(&test.system, &both, None), tag);
             assert_eq!(gone.unwrap().ids, [one, two]);
             // The tag was there before, or it is missing now.
             let entries = test.history(document).await.len();
-            assert_eq!(entries, if tagged.is_ok() { 2 } else { 0 });
+            assert_eq!(entries, if matches!(tagged, Ok(Ok(()))) { 2 } else { 0 });
         }
     }
 

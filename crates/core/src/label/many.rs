@@ -150,7 +150,7 @@ impl Archive {
             LabelSelection::Ids(_) => selected.clone(),
         };
         require_each::<T>(&mut transaction, actor, Access::Share, &selected, &all).await?;
-        sharing::check(&mut transaction, input, GENERAL)
+        sharing::check(&mut transaction, input, ["owner", GENERAL])
             .await?
             .into_result(())?;
         let owner = match (way, input.owner) {

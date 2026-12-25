@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use depaper_database::{Changes, Trouble};
+use depaper_database::{Changes, Meaning, Trouble};
 use depaper_texts::Text;
 
 /// Why the archive did not do what an actor asked for.
@@ -30,6 +30,10 @@ pub enum Error {
     /// A deletion would take more than the caller has named.
     #[error("the deletion would take more objects than expected")]
     MoreThanExpected,
+
+    /// The selection has another number of documents than the user has seen.
+    #[error("the selection has {found} documents and not {expected}")]
+    OtherCount { expected: i64, found: i64 },
 
     #[error("too many sign-ins wait for the check of their password")]
     Busy,
@@ -212,6 +216,15 @@ impl Error {
                 Some(*limit)
             }
             _ => None,
+        }
+    }
+
+    /// What this means for somebody who can do the same again. An error that is
+    /// not about the database is a refusal.
+    pub(crate) fn meaning(&self) -> Meaning {
+        match self {
+            Self::Database(error) => error.meaning(),
+            _ => Meaning::Refusal,
         }
     }
 

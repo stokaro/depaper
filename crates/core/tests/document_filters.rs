@@ -540,12 +540,10 @@ on_every_system! {
         assert_eq!(tags(&as_bert, all(&[one, 999, hidden])).await, [(tag, 1)].into());
         assert_eq!(tags(&as_bert, DocumentSelection::Ids(vec![])).await, [(tag, 0)].into());
 
-        for wrong in [vec![one, one], vec![999], vec![trashed], vec![hidden, 999]] {
+        for wrong in [vec![one, one], vec![999], vec![trashed], vec![hidden, 999], vec![one, hidden]] {
             let result = count(&as_bert, DocumentSelection::Ids(wrong)).await;
             assert!(matches!(result, Err(Error::Invalid(_))), "{result:?}");
         }
-        let result = count(&as_bert, DocumentSelection::Ids(vec![one, hidden])).await;
-        assert!(matches!(result, Err(Error::Forbidden(_))), "{result:?}");
         let (nobody, _) = test.user("carl", &[]).await;
         let result = count(&test.actor(nobody).await, all(&[])).await;
         assert!(matches!(result, Err(Error::Forbidden(_))), "{result:?}");

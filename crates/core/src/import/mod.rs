@@ -28,15 +28,14 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
 use depaper_processing::{FileError, Processing, Processor, Stop, is_accepted, processor};
 use depaper_storage::MediaStore;
-use depaper_tasks::{
-    Bell, Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add,
-};
+use depaper_tasks::{Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add};
 use depaper_texts::Text;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 pub(crate) use self::missing::texts as missing_texts;
 use crate::document::custom_field::read_fields;
 use crate::document::version;
+use crate::work::Works;
 use crate::{
     Access, Action, Actor, Archive, CustomValue, Error, FileNames, Kind, OldFiles, Problems, Right,
 };
@@ -129,7 +128,6 @@ struct Inner {
     area: Area,
     processing: Processing,
     settings: ImportSettings,
-    bell: Bell,
     files: Semaphore,
     properties: PlacesById,
     templates: PlacesById,
@@ -159,7 +157,6 @@ impl Imports {
             area: Area::open(data)?,
             processing,
             settings,
-            bell: Bell::default(),
             files: Semaphore::new(FILES_AT_ONCE),
             properties: PlacesById::new(PROPERTIES_OF_USER),
             templates: PlacesById::new(TEMPLATES_OF_USER),
@@ -188,13 +185,13 @@ impl Imports {
         &self.0.settings
     }
 
-    /// Opens the queue that does the imports and the regular jobs. It first
-    /// closes the records of servers that are gone, and looks at the files that
-    /// they left.
-    pub async fn queue(&self, limits: Limits, jobs: Jobs) -> Result<Queue<Self>, Error> {
+    /// Opens the queue that does the imports, the changes of many documents and
+    /// the regular jobs. It first closes the records of servers that are gone,
+    /// and looks at the files that they left.
+    pub async fn queue(&self, limits: Limits, jobs: Jobs) -> Result<Queue<Works>, Error> {
         let database = self.0.archive.database().clone();
-        let bell = self.0.bell.clone();
-        let queue = Queue::open(database, self.clone(), jobs, limits, bell).await?;
+        let bell = self.0.archive.task_bell().clone();
+        let queue = Queue::open(database, Works::new(self.clone()), jobs, limits, bell).await?;
         self.clean_area().await?;
         Ok(queue)
     }
@@ -215,7 +212,7 @@ impl Imports {
         let mut transaction = self.0.archive.database().begin().await?;
         let added = add(&mut transaction, &task).await?;
         transaction.commit().await?;
-        self.0.bell.ring();
+        self.0.archive.task_bell().ring();
         Ok(added.task_id)
     }
 
@@ -399,7 +396,7 @@ impl Imports {
             // The import finds the file also under its first name.
             tracing::warn!("cannot rename a file that waits for its import: {error}");
         }
-        self.0.bell.ring();
+        self.0.archive.task_bell().ring();
         Ok(added.task_id)
     }
 

@@ -354,6 +354,7 @@ export interface Messages {
   'note-preview-empty': undefined;
   'note-add': undefined;
   'note-kept': undefined;
+  'note-not-allowed': undefined;
   'note-unanswered': undefined;
   'note-look': undefined;
   'note-more': undefined;

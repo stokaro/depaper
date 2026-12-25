@@ -977,6 +977,22 @@ impl Connection {
         ))
     }
 
+    /// Call this at the start of a transaction that writes many rows in parts.
+    ///
+    /// PostgreSQL plans a statement again for each of its first runs, and then
+    /// keeps one plan for all of the others. A transaction that fills a table
+    /// would keep the plan for a small one, and read the whole table for each
+    /// part. The setting ends with the transaction. The other systems have no
+    /// such plans.
+    pub async fn expect_growing_tables(&mut self) -> Result<(), Error> {
+        if let Link::Postgres(held) = &mut self.0 {
+            sqlx::raw_sql("SET LOCAL plan_cache_mode = force_custom_plan")
+                .execute(held.raw())
+                .await?;
+        }
+        Ok(())
+    }
+
     /// A change inside of a transaction is not final before its commit.
     fn noted<T>(&self, result: Result<T, Error>) -> Result<T, Error> {
         let is_final = match &self.0 {

@@ -161,6 +161,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/bulk_edit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_bulk_edit_bulk_edit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/next_asn/": {
         parameters: {
             query?: never;
@@ -864,6 +880,55 @@ export interface components {
             page: number;
             value: string;
         };
+        BulkEditDocumentsRequest: {
+            /** @description With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs. */
+            all?: boolean;
+            documents?: number[];
+            excluded_documents?: number[];
+            /** @description Only with `all`: the number of documents that the user has seen in the selection. If the selection has another number now, the answer is 409, and nothing changes. Only Depaper has it. */
+            expected_count?: number | null;
+            /** @description The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them. */
+            filters?: {
+                [key: string]: unknown;
+            };
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /** @enum {string} */
+            method: "set_correspondent" | "set_document_type" | "set_storage_path" | "add_tag" | "remove_tag" | "modify_tags" | "modify_custom_fields" | "set_permissions" | "run_workflow";
+            parameters?: {
+                /** @description For `modify_custom_fields`, which needs `remove_custom_fields` too. A list of IDs, or an object with the ID and the new value of each field. With a list, a document that has the field keeps its value. */
+                add_custom_fields?: unknown;
+                /** @description For `modify_tags`, which needs `add_tags` and `remove_tags` */
+                add_tags?: number[];
+                /** @description For the operation with this name. Null takes it away. */
+                correspondent?: number | null;
+                /** @description For the operation with this name. Null takes it away. */
+                document_type?: number | null;
+                /** @description For `set_permissions`. With `true`, the new permissions come to the old ones, and `owner` is only for documents without an owner. With `false`, the new ones take the place of the old ones. */
+                merge?: boolean;
+                /** @description For `set_permissions`. Null takes the owner away. Without this field, each document keeps its owner. */
+                owner?: number | null;
+                /** @description For `modify_custom_fields` */
+                remove_custom_fields?: number[];
+                /** @description For `modify_tags`, which needs `add_tags` and `remove_tags` */
+                remove_tags?: number[];
+                /** @description For `set_permissions`, which needs this, `owner` or both. A list that is missing here stays as it is. */
+                set_permissions?: {
+                    change?: {
+                        groups?: number[] | null;
+                        users?: number[] | null;
+                    };
+                    view?: {
+                        groups?: number[] | null;
+                        users?: number[] | null;
+                    };
+                };
+                /** @description For the operation with this name. Null takes it away. */
+                storage_path?: number | null;
+                /** @description For `add_tag` and `remove_tag` */
+                tag?: number;
+            };
+        };
         BulkEditObjectsRequest: {
             /** @description With `true`, all objects that pass the `filters` are selected, except the ones that you may not change or delete. Otherwise `objects` has the IDs. */
             all?: boolean;
@@ -905,6 +970,12 @@ export interface components {
             hidden_ids?: number[];
             /** @description `OK` */
             result: string;
+        };
+        BulkEditStarted: {
+            /** @description `OK` */
+            result: string;
+            /** @description The task that does the work. It is over when the task is */
+            task_id: string;
         };
         Correspondent: {
             /**
@@ -1182,7 +1253,7 @@ export interface components {
             all?: boolean;
             documents?: number[];
             excluded_documents?: number[];
-            /** @description The parameters of the list of documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them. */
+            /** @description The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them. */
             filters?: {
                 [key: string]: unknown;
             };
@@ -3499,6 +3570,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedDocumentList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_bulk_edit_bulk_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BulkEditDocumentsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BulkEditDocumentsRequest"];
+                "multipart/form-data": components["schemas"]["BulkEditDocumentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
                 };
             };
             /** @description The request has no success */

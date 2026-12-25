@@ -635,6 +635,159 @@
         ],
         "type": "object"
       },
+      "BulkEditDocumentsRequest": {
+        "properties": {
+          "all": {
+            "description": "With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs.",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "excluded_documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "expected_count": {
+            "description": "Only with `all`: the number of documents that the user has seen in the selection. If the selection has another number now, the answer is 409, and nothing changes. Only Depaper has it.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "description": "The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them.",
+            "type": "object"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "method": {
+            "enum": [
+              "set_correspondent",
+              "set_document_type",
+              "set_storage_path",
+              "add_tag",
+              "remove_tag",
+              "modify_tags",
+              "modify_custom_fields",
+              "set_permissions",
+              "run_workflow"
+            ],
+            "type": "string"
+          },
+          "parameters": {
+            "properties": {
+              "add_custom_fields": {
+                "description": "For `modify_custom_fields`, which needs `remove_custom_fields` too. A list of IDs, or an object with the ID and the new value of each field. With a list, a document that has the field keeps its value."
+              },
+              "add_tags": {
+                "description": "For `modify_tags`, which needs `add_tags` and `remove_tags`",
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "correspondent": {
+                "description": "For the operation with this name. Null takes it away.",
+                "nullable": true,
+                "type": "integer"
+              },
+              "document_type": {
+                "description": "For the operation with this name. Null takes it away.",
+                "nullable": true,
+                "type": "integer"
+              },
+              "merge": {
+                "description": "For `set_permissions`. With `true`, the new permissions come to the old ones, and `owner` is only for documents without an owner. With `false`, the new ones take the place of the old ones.",
+                "type": "boolean"
+              },
+              "owner": {
+                "description": "For `set_permissions`. Null takes the owner away. Without this field, each document keeps its owner.",
+                "nullable": true,
+                "type": "integer"
+              },
+              "remove_custom_fields": {
+                "description": "For `modify_custom_fields`",
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "remove_tags": {
+                "description": "For `modify_tags`, which needs `add_tags` and `remove_tags`",
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "set_permissions": {
+                "description": "For `set_permissions`, which needs this, `owner` or both. A list that is missing here stays as it is.",
+                "properties": {
+                  "change": {
+                    "properties": {
+                      "groups": {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "nullable": true,
+                        "type": "array"
+                      },
+                      "users": {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "nullable": true,
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "view": {
+                    "properties": {
+                      "groups": {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "nullable": true,
+                        "type": "array"
+                      },
+                      "users": {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "nullable": true,
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "storage_path": {
+                "description": "For the operation with this name. Null takes it away.",
+                "nullable": true,
+                "type": "integer"
+              },
+              "tag": {
+                "description": "For `add_tag` and `remove_tag`",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
       "BulkEditObjectsRequest": {
         "properties": {
           "all": {
@@ -758,6 +911,23 @@
         },
         "required": [
           "result"
+        ],
+        "type": "object"
+      },
+      "BulkEditStarted": {
+        "properties": {
+          "result": {
+            "description": "`OK`",
+            "type": "string"
+          },
+          "task_id": {
+            "description": "The task that does the work. It is over when the task is",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "task_id"
         ],
         "type": "object"
       },
@@ -1612,7 +1782,7 @@
           },
           "filters": {
             "additionalProperties": true,
-            "description": "The parameters of the list of documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them.",
+            "description": "The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them.",
             "type": "object"
           }
         },
@@ -7514,6 +7684,77 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedDocumentList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/bulk_edit/": {
+      "post": {
+        "operationId": "documents_bulk_edit_bulk_edit",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkEditDocumentsRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkEditDocumentsRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkEditDocumentsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
                 }
               }
             },

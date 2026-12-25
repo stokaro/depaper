@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Order, Query};
 use depaper_database::{Connection, FromRow};
 use depaper_texts::Text;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::access::column;
 use crate::object::LOCKS_AT_ONCE;
@@ -66,21 +67,33 @@ pub struct Holders {
 }
 
 /// A change of the owner and the grants. `None` keeps the value.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct SharingInput {
     /// In a new object, `None` makes the actor the owner.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub owner: Option<Option<i64>>,
     pub grants: Option<GrantsInput>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GrantsInput {
     pub view: HoldersInput,
     pub change: HoldersInput,
 }
 
+/// Reads a field that is there. `null` in it takes the value away, and only a
+/// missing field keeps it.
+pub(crate) fn present<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<i64>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
+}
+
 /// The complete new list of holders, or `None` to keep the old one.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct HoldersInput {
     pub users: Option<Vec<i64>>,
     pub groups: Option<Vec<i64>>,
@@ -88,9 +101,11 @@ pub struct HoldersInput {
 
 /// What a change of many objects does with the owner and the grants that they
 /// have already.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SharingWay {
     /// The new ones take their place. What the input leaves out stays.
+    #[default]
     Replace,
     /// The new grants come to the old ones, and the owner is only for objects
     /// without one.
@@ -247,18 +262,19 @@ impl Table {
 }
 
 /// Finds the users and groups in the input that do not exist, and IDs that
-/// occur twice. `field` has the grants in the request.
+/// occur twice. The names are the ones of the owner and of the grants in the
+/// request.
 pub(crate) async fn check(
     connection: &mut Connection,
     input: &SharingInput,
-    field: &'static str,
+    [of_owner, field]: [&'static str; 2],
 ) -> Result<Problems, Error> {
     // Everybody can share with accounts that they cannot see. The interface
     // shows such an account by its ID.
     let system = Actor::system();
     let owner = input.owner.flatten();
     let mut problems = system
-        .check_references(connection, "owner", Kind::User, &[], owner.as_slice())
+        .check_references(connection, of_owner, Kind::User, &[], owner.as_slice())
         .await?;
     let Some(grants) = &input.grants else {
         return Ok(problems);

@@ -14,8 +14,8 @@ use std::time::{Duration, SystemTime};
 use common::live::reader;
 use common::{HistoryEntry, TestDatabase, named};
 use depaper_core::{
-    Actor, Correspondent, Date, Error, ImportTarget, ImportValues, LiveMessage, Month,
-    SharingInput, Tag, TagInput, Trash, User, UserInput,
+    Actor, Correspondent, Date, Document, DocumentInput, Error, ImportTarget, ImportValues,
+    LiveMessage, Month, SharingInput, Tag, TagInput, Trash, User, UserInput,
 };
 use depaper_storage::MediaStore;
 use importer::{Importer, Record, Working, upload};
@@ -124,8 +124,11 @@ on_every_system! {
         let task = working.upload(&actor, "draft.txt", b"about a walrus", values).await.unwrap();
         let document = number_of(&importer, &task).await;
         // Without its inbox tag, the document is done.
-        let done = depaper_core::BulkInput { remove_tags: vec![inbox], ..Default::default() };
-        test.archive.change_documents(&test.system, &[document], &done).await.unwrap();
+        let mut tags = importer.document(&actor, document).await.tags;
+        tags.retain(|tag| *tag != inbox);
+        let done = DocumentInput { tags: Some(tags), ..Default::default() };
+        let opened = test.archive.open::<Document>(&test.system, document).await.unwrap();
+        opened.change(&done, &SharingInput::default(), Default::default()).await.unwrap();
         let before = importer.document(&actor, document).await;
         let files = media(&importer);
         test.search_updates().await;

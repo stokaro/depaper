@@ -80,7 +80,12 @@ pub(super) fn endpoint() -> Endpoint<Call> {
 async fn act(call: Call, body: Body<BulkObjectsInput>) -> Result<Json<ResultJson>, Failure> {
     let input = body.read(&call.request).await?;
     if input.has_empty_grants {
-        return Err(Failure::invalid(GENERAL, Text::PermissionsEmpty));
+        return Err(Failure::invalid(
+            GENERAL,
+            Text::PermissionsEmpty {
+                name: "permissions",
+            },
+        ));
     }
     // The body has both, see `BulkObjectsInput::read`.
     let operation = input.operation.unwrap_or(Operation::Share);

@@ -1,10 +1,12 @@
 //! The values of custom fields: which ones a type allows, and how the tables
 //! have them.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ptr;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
-use depaper_database::{Connection, folded_value};
+use depaper_database::{Connection, System, folded_value};
 use depaper_texts::Text;
 use serde_json::{Value, json};
 
@@ -12,7 +14,7 @@ use super::change::these;
 use super::parts::VALUES;
 use super::{CustomValue, Document, FieldValue, touch};
 use crate::custom_field::{DataType, choices};
-use crate::history::{CREATE, NOTHING, UPDATE};
+use crate::history::{CREATE, Entry, NOTHING, UPDATE};
 use crate::label::lock_these;
 use crate::object::{Change, lock_rows};
 use crate::{
@@ -300,6 +302,11 @@ impl Linked {
         Self(linked.collect())
     }
 
+    /// How many documents the lists have.
+    pub fn len(&self) -> usize {
+        self.0.iter().map(|(_, ids)| ids.len()).sum()
+    }
+
     /// The documents of the fields that have links.
     pub fn by(&self, fields: &BTreeMap<i64, Definition>) -> BTreeSet<i64> {
         let has_links = |field| fields.get(field).is_some_and(Definition::has_links);
@@ -308,8 +315,16 @@ impl Linked {
     }
 }
 
-/// The values of a document, with their fields.
-pub(super) type Values<'a> = Vec<(&'a Definition, Option<CustomValue>)>;
+/// The values of a document, with their fields. Many documents can get the same
+/// value, and it can be a long text, so they share it.
+pub(super) type Values<'a, 'v> = Vec<(&'a Definition, Option<Cow<'v, CustomValue>>)>;
+
+/// A document that gets new values in place of its old ones.
+pub(super) struct NewValues<'a, 'v> {
+    pub document: i64,
+    pub old: &'v [FieldValue],
+    pub new: Values<'a, 'v>,
+}
 
 /// Locks everything that a change of the values of these documents needs: first
 /// the custom fields, then the documents and the ones at the other end of a
@@ -398,12 +413,12 @@ pub(crate) async fn remove_links_to(
     let links: Vec<(i64, i64, i64)> = change.connection.fetch_all(&links).await?;
     let mut ends = OtherEnds::default();
     for (document, field, linked) in links {
-        let is_gone = remove_other_end(change.connection, field, document, linked).await?;
-        if let (true, Some(field)) = (is_gone, fields.get(&field)) {
-            ends.add(document, field, UPDATE);
+        // The caller has read the fields behind the same locks.
+        if let Some(field) = fields.get(&field) {
+            ends.of(document, field).lost.push(linked);
         }
     }
-    ends.finish(change).await
+    ends.write(change).await
 }
 
 /// The table, the wanted column and the column with the documents, for
@@ -441,7 +456,7 @@ pub(super) async fn read_list<'a>(
     (list, linked): (&[(i64, Value)], &Linked),
     fields: &'a BTreeMap<i64, Definition>,
     problems: &mut Problems,
-) -> Result<Values<'a>, Error> {
+) -> Result<Values<'a, 'static>, Error> {
     let sees_fields = actor.may(Right::To(Action::View, Kind::CustomField));
     // One question for all links, also the ones that the document has already.
     let unknown = actor.unknown(connection, Kind::Document, linked.by(fields));
@@ -479,7 +494,7 @@ pub(super) async fn read_list<'a>(
             problems.add_in_list(LIST, position, Problems::WHOLE, problem);
         }
         values.retain(|(other, _)| other.id != *id);
-        values.push((field, read));
+        values.push((field, read.map(Cow::Owned)));
     }
     Ok(values)
 }
@@ -511,14 +526,16 @@ fn new_links(current: Option<&CustomValue>, new: Option<&CustomValue>) -> Vec<i6
 pub(super) async fn check_new_links(
     connection: &mut Connection,
     actor: &Actor,
-    old: &Document,
-    new: &Values<'_>,
+    documents: &[NewValues<'_, '_>],
 ) -> Result<(), Error> {
-    let mut added = Vec::new();
-    for (field, value) in new {
-        let current = value_of(&old.custom_fields, field.id).flatten();
-        added.extend(new_links(current, value.as_ref()));
+    let mut added = BTreeSet::new();
+    for NewValues { old, new, .. } in documents {
+        for (field, value) in new {
+            let current = value_of(old, field.id).flatten();
+            added.extend(new_links(current, value.as_deref()));
+        }
     }
+    let added: Vec<_> = added.into_iter().collect();
     match added.is_empty() {
         true => Ok(()),
         false => {
@@ -536,109 +553,226 @@ fn value_of(values: &[FieldValue], field: i64) -> Option<Option<&CustomValue>> {
     found.map(|value| value.value.as_ref())
 }
 
-/// The documents at the other end of links that changed, with the field of the
-/// links and the action for the history. Many changed documents can link to the
-/// same one, and it gets one entry with its complete list.
+/// The documents at the other end of links that changed, by their ID and the one
+/// of the field. Many changed documents can link to the same one. It gets all of
+/// them at once, and one entry in the history with its complete list.
 #[derive(Default)]
-pub(super) struct OtherEnds<'a>(BTreeMap<(i64, i64), (&'a Definition, &'static str)>);
+pub(super) struct OtherEnds<'a>(BTreeMap<(i64, i64), OtherEnd<'a>>);
+
+struct OtherEnd<'a> {
+    field: &'a Definition,
+    /// The documents whose links to this one are gone, and the ones with a new
+    /// link.
+    lost: Vec<i64>,
+    new: Vec<i64>,
+}
 
 impl<'a> OtherEnds<'a> {
-    fn add(&mut self, document: i64, field: &'a Definition, action: &'static str) {
-        // The first action says whether the document had the field before.
+    fn of(&mut self, document: i64, field: &'a Definition) -> &mut OtherEnd<'a> {
         let end = self.0.entry((document, field.id));
-        end.or_insert((field, action));
+        end.or_insert(OtherEnd {
+            field,
+            lost: Vec::new(),
+            new: Vec::new(),
+        })
     }
 
-    /// The document gets an entry with its new value now. This one is about
-    /// everything that happened to the field until here.
-    fn replaced(&mut self, document: i64, field: i64, action: &'static str) -> &'static str {
-        let earlier = self.0.remove(&(document, field));
-        earlier.map_or(action, |(_, action)| action)
-    }
-
-    /// Everybody can see that these documents changed. Call this after the last
-    /// [`write`].
-    pub(super) async fn finish(self, change: &mut Change<'_>) -> Result<(), Error> {
-        if self.0.is_empty() {
+    /// Writes the links of these documents, and everybody can see that they
+    /// changed. Call this after the changed documents have their links.
+    pub(super) async fn write(self, change: &mut Change<'_>) -> Result<(), Error> {
+        let connection = &mut *change.connection;
+        let mut changed = Vec::new();
+        for ((document, _), OtherEnd { field, lost, new }) in self.0 {
+            let has_lost = !lost.is_empty()
+                && remove_other_ends(connection, field.id, document, &lost).await?;
+            let added = match new.is_empty() {
+                true => None,
+                false => add_other_ends(connection, field, document, &new).await?,
+            };
+            // The document had the field if it lost a link.
+            let action = if has_lost { Some(UPDATE) } else { added };
+            changed.extend(action.map(|action| (document, field, action)));
+        }
+        if changed.is_empty() {
             return Ok(());
         }
-        let documents: BTreeSet<_> = self.0.keys().map(|(document, _)| *document).collect();
+        let documents: BTreeSet<_> = changed.iter().map(|(document, ..)| *document).collect();
         let documents: Vec<_> = documents.into_iter().collect();
         let documents = these(change.connection.system(), &documents);
         touch(change.connection, documents.clone()).await?;
         search::update_later(change.connection, documents).await?;
-        for ((document, _), (field, action)) in self.0 {
+        let mut history = history::Entries::default();
+        for (document, field, action) in changed {
             let list = links(change.connection, document, field.id).await?;
             let list = CustomValue::Documents(list);
-            record(change, document, action, field, Some(&list)).await?;
+            let entry = entry(document, action, field, Some(&list));
+            history.add(change, entry).await?;
         }
-        Ok(())
+        history.finish(change).await
     }
 }
 
-/// Gives a document its new values in place of the old ones, with the other ends
-/// of all links. The caller has locked the documents, see [`hold`]. `fields` has
-/// at least the fields that the document loses.
+/// The documents that get the same row in the table of values.
+struct Rows<'v> {
+    field: &'v Definition,
+    /// The table has nothing of a list of links, so all lists are the same here.
+    value: Option<&'v CustomValue>,
+    /// The place of a new field in the list of the document. A field that is
+    /// there already keeps its place.
+    place: Option<i64>,
+    documents: Vec<i64>,
+}
+
+impl Rows<'_> {
+    fn has(&self, field: &Definition, value: Option<&CustomValue>, place: Option<i64>) -> bool {
+        let is_same_value = match (self.value, value) {
+            (Some(CustomValue::Documents(_)), Some(CustomValue::Documents(_))) => true,
+            // A comparison of long texts takes its time.
+            (Some(one), Some(other)) => ptr::eq(one, other) || one == other,
+            (one, other) => one.is_none() && other.is_none(),
+        };
+        self.field.id == field.id && self.place == place && is_same_value
+    }
+}
+
+/// The links of one document in one field, before and after a change.
+struct NewLinks<'v> {
+    document: i64,
+    old: &'v [i64],
+    new: &'v [i64],
+}
+
+/// Gives documents their new values in place of the old ones, with the other
+/// ends of all links. The caller has locked the documents, see [`hold`].
+/// `fields` has at least the fields that the documents lose.
 pub(super) async fn write<'a>(
     change: &mut Change<'_>,
-    document: i64,
-    old: &[FieldValue],
-    new: &Values<'a>,
+    documents: &[NewValues<'a, '_>],
     fields: &'a BTreeMap<i64, Definition>,
-    ends: &mut OtherEnds<'a>,
 ) -> Result<(), Error> {
-    let lost = old
-        .iter()
-        .filter(|old| new.iter().all(|(field, _)| field.id != old.field_id));
-    for FieldValue { field_id, value } in lost {
-        let Some(field) = fields.get(field_id) else {
-            continue;
-        };
-        let connection = &mut *change.connection;
-        write_links(
-            connection,
-            field,
-            document,
-            links_in(value.as_ref()),
-            &[],
-            ends,
-        )
-        .await?;
+    let all = documents.iter().map(|new| new.document).collect();
+    let mut ends = OtherEnds::default();
+    write_part(change, documents, fields, &all, &mut ends).await?;
+    ends.write(change).await
+}
+
+/// The same for a part of the changed documents, so that not all values are in
+/// memory at once. It returns the documents that got something else than they
+/// had. The caller writes the other ends after the last part.
+///
+/// A document at the other end can be one of `all` the changed ones. Then its
+/// new values have its links already, because each link has two ends.
+pub(super) async fn write_part<'a>(
+    change: &mut Change<'_>,
+    documents: &[NewValues<'a, '_>],
+    fields: &'a BTreeMap<i64, Definition>,
+    all: &BTreeSet<i64>,
+    ends: &mut OtherEnds<'a>,
+) -> Result<BTreeSet<i64>, Error> {
+    let mut lost: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    let mut rows: Vec<Rows<'_>> = Vec::new();
+    let mut links: BTreeMap<i64, (&'a Definition, Vec<NewLinks<'_>>)> = BTreeMap::new();
+    let mut entries = Vec::new();
+    for NewValues { document, old, new } in documents {
+        let gone = old
+            .iter()
+            .filter(|old| new.iter().all(|(field, _)| field.id != old.field_id));
+        for FieldValue { field_id, value } in gone {
+            let Some(field) = fields.get(field_id) else {
+                continue;
+            };
+            lost.entry(field.id).or_default().push(*document);
+            let (_, links) = links.entry(field.id).or_insert((field, Vec::new()));
+            links.push(NewLinks {
+                document: *document,
+                old: links_in(value.as_ref()),
+                new: &[],
+            });
+            entries.push((*document, UPDATE, field, None));
+        }
+        for (place, (field, value)) in (0..).zip(new) {
+            let current = value_of(old, field.id);
+            let value = value.as_deref();
+            let (place, action) = match current {
+                Some(current) if current == value => continue,
+                Some(_) => (None, UPDATE),
+                None => (Some(place), CREATE),
+            };
+            match rows.iter_mut().find(|rows| rows.has(field, value, place)) {
+                Some(rows) => rows.documents.push(*document),
+                None => rows.push(Rows {
+                    field,
+                    value,
+                    place,
+                    documents: vec![*document],
+                }),
+            }
+            let (_, links) = links.entry(field.id).or_insert((field, Vec::new()));
+            links.push(NewLinks {
+                document: *document,
+                old: links_in(current.flatten()),
+                new: links_in(value),
+            });
+            entries.push((*document, action, field, value));
+        }
+    }
+
+    for (field, documents) in lost {
         let delete = Query::delete()
             .from_table(Alias::new(VALUES))
-            .and_where(of_document(document, *field_id))
+            .and_where(of_documents(change.connection.system(), &documents, field))
             .take();
-        connection.execute(&delete).await?;
-        ends.replaced(document, field.id, UPDATE);
-        record(change, document, UPDATE, field, None).await?;
+        change.connection.execute(&delete).await?;
     }
-    for (position, (field, value)) in new.iter().enumerate() {
-        let current = value_of(old, field.id);
-        let value = value.as_ref();
-        let action = match current {
-            Some(current) if current == value => continue,
-            Some(_) => {
+    let added_at = now();
+    for Rows {
+        field,
+        value,
+        place,
+        documents,
+    } in rows
+    {
+        match place {
+            // The time keeps the order of the fields.
+            Some(place) => {
+                let added_at = added_at + place;
+                add_rows(change.connection, &documents, field, value, added_at).await?;
+            }
+            None => {
+                let of_documents = of_documents(change.connection.system(), &documents, field.id);
                 let update = Query::update()
                     .table(Alias::new(VALUES))
                     .values(columns(field, value).map(|(name, value)| (Alias::new(name), value)))
-                    .and_where(of_document(document, field.id))
+                    .and_where(of_documents)
                     .take();
                 change.connection.execute(&update).await?;
-                UPDATE
             }
-            None => {
-                // The time keeps the order of the fields.
-                let added_at = now() + i64::try_from(position).unwrap_or_default();
-                add_row(change.connection, document, field, value, added_at).await?;
-                CREATE
-            }
-        };
-        let (connection, current) = (&mut *change.connection, links_in(current.flatten()));
-        write_links(connection, field, document, current, links_in(value), ends).await?;
-        let action = ends.replaced(document, field.id, action);
-        record(change, document, action, field, value).await?;
+        }
     }
-    Ok(())
+    for (field, mut links) in links.into_values() {
+        links.retain(|links| links.old != links.new);
+        if !links.is_empty() {
+            write_links(change.connection, field, &links, all, ends).await?;
+        }
+    }
+    let mut changed = BTreeSet::new();
+    let mut history = history::Entries::default();
+    for (document, action, field, value) in entries {
+        // It has the whole value once more.
+        let entry = entry(document, action, field, value);
+        history.add(change, entry).await?;
+        changed.insert(document);
+    }
+    history.finish(change).await?;
+    Ok(changed)
+}
+
+/// The rows of these documents for one field.
+fn of_documents(system: System, documents: &[i64], field: i64) -> Expr {
+    let of_field = Expr::col(Alias::new("field_id")).eq(field);
+    system
+        .id_in_set(Expr::col(Alias::new("document_id")), documents)
+        .and(of_field)
 }
 
 fn of_document(document: i64, field: i64) -> Expr {
@@ -681,83 +815,96 @@ fn columns(field: &Definition, value: Option<&CustomValue>) -> [(&'static str, E
     ]
 }
 
-async fn add_row(
+/// Gives documents a field that they do not have, with the same value.
+async fn add_rows(
     connection: &mut Connection,
-    document: i64,
+    documents: &[i64],
     field: &Definition,
     value: Option<&CustomValue>,
     added_at: i64,
 ) -> Result<(), Error> {
-    let row: [(&str, Expr); 3] = [
-        ("document_id", document.into()),
-        ("field_id", field.id.into()),
-        ("added_at", added_at.into()),
-    ];
-    let row = row.into_iter().chain(columns(field, value));
-    let (columns, values): (Vec<_>, Vec<_>) = row.unzip();
+    let (names, values): (Vec<_>, Vec<_>) = columns(field, value).into_iter().unzip();
+    let names = ["document_id", "field_id", "added_at"]
+        .into_iter()
+        .chain(names);
+    let rows = these(connection.system(), documents)
+        .exprs([Expr::val(field.id), added_at.into()])
+        .exprs(values)
+        .take();
     let insert = Query::insert()
         .into_table(Alias::new(VALUES))
-        .columns(columns.into_iter().map(Alias::new))
-        .values_panic(values)
+        .columns(names.map(Alias::new))
+        .select_from(rows)
+        .expect("the query has all columns")
         .take();
     connection.execute(&insert).await?;
     Ok(())
 }
 
-/// Replaces the links of a document in one field, and changes the documents at
-/// the other end. An old installation can have a link of a document to itself,
-/// which is both ends at once.
+/// Replaces the links of documents in one field, and notes the documents at the
+/// other end. An old installation can have a link of a document to itself, which
+/// is both ends at once.
 async fn write_links<'a>(
     connection: &mut Connection,
     field: &'a Definition,
-    document: i64,
-    old: &[i64],
-    new: &[i64],
+    documents: &[NewLinks<'_>],
+    changed: &BTreeSet<i64>,
     ends: &mut OtherEnds<'a>,
 ) -> Result<(), Error> {
-    if old == new {
-        return Ok(());
-    }
+    let ids: Vec<_> = documents.iter().map(|links| links.document).collect();
     let delete = Query::delete()
         .from_table(Alias::new(LINKS))
-        .and_where(of_document(document, field.id))
+        .and_where(of_documents(connection.system(), &ids, field.id))
         .take();
     connection.execute(&delete).await?;
-    for (position, other) in (0..).zip(new) {
-        add_link(connection, field.id, document, *other, position).await?;
-    }
-    let [before, after] = [old, new].map(|ids| ids.iter().copied().collect::<BTreeSet<_>>());
-    for other in before.difference(&after) {
-        if remove_other_end(connection, field.id, *other, document).await? {
-            ends.add(*other, field, UPDATE);
+    let mut rows = Vec::new();
+    for links in documents {
+        rows.extend(
+            (0..)
+                .zip(links.new)
+                .map(|(place, other)| (links.document, *other, place)),
+        );
+        let [before, after] = [links.old, links.new].map(BTreeSet::from_iter);
+        for end in before
+            .difference(&after)
+            .filter(|end| !changed.contains(**end))
+        {
+            ends.of(**end, field).lost.push(links.document);
+        }
+        for end in after
+            .difference(&before)
+            .filter(|end| !changed.contains(**end))
+        {
+            ends.of(**end, field).new.push(links.document);
         }
     }
-    for other in after.difference(&before) {
-        if let Some(action) = add_other_end(connection, field, *other, document).await? {
-            ends.add(*other, field, action);
-        }
-    }
-    Ok(())
+    add_links(connection, field.id, &rows).await
 }
 
-async fn add_link(
+/// How many links one statement writes.
+const LINKS_AT_ONCE: usize = 2500;
+
+/// Each link has its document, the linked one, and the place in the list.
+async fn add_links(
     connection: &mut Connection,
     field: i64,
-    document: i64,
-    linked: i64,
-    position: i32,
+    links: &[(i64, i64, i32)],
 ) -> Result<(), Error> {
-    let insert = Query::insert()
-        .into_table(Alias::new(LINKS))
-        .columns(["document_id", "field_id", "linked_document_id", "position"].map(Alias::new))
-        .values_panic([
-            document.into(),
-            field.into(),
-            linked.into(),
-            position.into(),
-        ])
-        .take();
-    connection.execute(&insert).await?;
+    for links in links.chunks(LINKS_AT_ONCE) {
+        let mut insert = Query::insert()
+            .into_table(Alias::new(LINKS))
+            .columns(["document_id", "field_id", "linked_document_id", "position"].map(Alias::new))
+            .take();
+        for (document, linked, position) in links {
+            insert.values_panic([
+                (*document).into(),
+                field.into(),
+                (*linked).into(),
+                (*position).into(),
+            ]);
+        }
+        connection.execute(&insert).await?;
+    }
     Ok(())
 }
 
@@ -775,29 +922,33 @@ async fn links(connection: &mut Connection, document: i64, field: i64) -> Result
 
 /// The document gets the field if it does not have it, and its list keeps the
 /// links that it has. Without a change, there is no action for the history. The
-/// list can be long, so this does not read it.
-async fn add_other_end(
+/// list can be long, so this does not read all of it.
+async fn add_other_ends(
     connection: &mut Connection,
     field: &Definition,
     document: i64,
-    linked: i64,
+    linked: &[i64],
 ) -> Result<Option<&'static str>, Error> {
-    let position = || Alias::new("position");
-    let of_list = Query::select()
-        .column(position())
-        .from(Alias::new(LINKS))
-        .and_where(of_document(document, field.id))
+    let system = connection.system();
+    let of_list = |name| {
+        Query::select()
+            .column(Alias::new(name))
+            .from(Alias::new(LINKS))
+            .and_where(of_document(document, field.id))
+            .take()
+    };
+    let known = of_list("linked_document_id")
+        .and_where(system.id_in_set(Expr::col(Alias::new("linked_document_id")), linked))
         .take();
-    let link = of_list
-        .clone()
-        .and_where(Expr::col(Alias::new("linked_document_id")).eq(linked))
-        .take();
-    if connection.fetch_optional::<(i32,)>(&link).await?.is_some() {
+    let known: Vec<(i64,)> = connection.fetch_all(&known).await?;
+    let known: BTreeSet<_> = known.into_iter().map(|(id,)| id).collect();
+    let mut missing = linked.to_vec();
+    missing.retain(|id| !known.contains(id));
+    if missing.is_empty() {
         return Ok(None);
     }
-    let last = of_list
-        .clone()
-        .order_by(position(), Order::Desc)
+    let last = of_list("position")
+        .order_by(Alias::new("position"), Order::Desc)
         .limit(1)
         .take();
     let last: Option<(i32,)> = connection.fetch_optional(&last).await?;
@@ -818,41 +969,49 @@ async fn add_other_end(
         }
         None => {
             let value = CustomValue::Documents(Vec::new());
-            add_row(connection, document, field, Some(&value), now()).await?;
+            add_rows(connection, &[document], field, Some(&value), now()).await?;
             CREATE
         }
     };
-    let position = last.map_or(0, |(position,)| position + 1);
-    add_link(connection, field.id, document, linked, position).await?;
+    let first = last.map_or(0, |(position,)| position + 1);
+    let links = (first..).zip(missing);
+    let links: Vec<_> = links.map(|(place, id)| (document, id, place)).collect();
+    add_links(connection, field.id, &links).await?;
     Ok(Some(action))
 }
 
 /// The document keeps the field, perhaps with an empty list. The result says
-/// whether the link was there: an old installation can have a link with one end
+/// whether a link was there: an old installation can have a link with one end
 /// only.
-async fn remove_other_end(
+async fn remove_other_ends(
     connection: &mut Connection,
     field: i64,
     document: i64,
-    linked: i64,
+    linked: &[i64],
 ) -> Result<bool, Error> {
+    let linked = connection
+        .system()
+        .id_in_set(Expr::col(Alias::new("linked_document_id")), linked);
     let delete = Query::delete()
         .from_table(Alias::new(LINKS))
         .and_where(of_document(document, field))
-        .and_where(Expr::col(Alias::new("linked_document_id")).eq(linked))
+        .and_where(linked)
         .take();
     Ok(connection.execute(&delete).await? > 0)
 }
 
-async fn record(
-    change: &mut Change<'_>,
+/// The entry of the history for a new value.
+fn entry(
     document: i64,
     action: &'static str,
     field: &Definition,
     value: Option<&CustomValue>,
-) -> Result<(), Error> {
-    let changes = history::custom_field(field.id, &field.name, &field.in_words(value));
-    history::record(change, action, document, document, &changes).await
+) -> Entry {
+    Entry {
+        action,
+        document,
+        changes: history::custom_field(field.id, &field.name, &field.in_words(value)),
+    }
 }
 
 #[cfg(test)]

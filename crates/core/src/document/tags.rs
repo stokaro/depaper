@@ -4,9 +4,58 @@ use std::collections::BTreeSet;
 
 use crate::tree::Tree;
 
+/// What a client says about the tags of documents.
+#[derive(Clone, Copy)]
+pub(super) enum TagInput<'a> {
+    /// A complete new list, and tags to get rid of.
+    List(Option<&'a [i64]>, &'a [i64]),
+    /// The tags to remove, and the ones to add then. A tag takes all below it
+    /// along, also ones that the actor cannot see.
+    Named(&'a [i64], &'a [i64]),
+}
+
+/// The same with the tags above and below the named ones. They are the same for
+/// all documents, and there can be many of them.
+pub(super) enum TagRule<'a> {
+    List(Option<&'a [i64]>, &'a [i64]),
+    Named(BTreeSet<i64>, BTreeSet<i64>),
+}
+
+impl<'a> TagInput<'a> {
+    pub fn in_tree(self, tree: &Tree) -> TagRule<'a> {
+        match self {
+            Self::List(list, unwanted) => TagRule::List(list, unwanted),
+            Self::Named(removed, added) => {
+                let mut removed = removed.to_vec();
+                tree.add_descendants(&mut removed);
+                let removed = removed.into_iter().collect();
+                TagRule::Named(removed, with_ancestors(tree, added.iter()))
+            }
+        }
+    }
+}
+
+impl TagRule<'_> {
+    /// The tags that a document has then.
+    pub fn after(&self, tags: &Tags<'_>) -> BTreeSet<i64> {
+        match self {
+            Self::List(list, unwanted) => tags.after(*list, unwanted),
+            Self::Named(removed, added) => {
+                let kept = tags.current.difference(removed);
+                kept.chain(added).copied().collect()
+            }
+        }
+    }
+}
+
+fn with_ancestors<'i>(tree: &Tree, tags: impl Iterator<Item = &'i i64>) -> BTreeSet<i64> {
+    tags.flat_map(|tag| [vec![*tag], tree.ancestors(*tag)].concat())
+        .collect()
+}
+
 /// The tags of a document, and what decides about their change.
-pub(super) struct Tags {
-    pub tree: Tree,
+pub(super) struct Tags<'a> {
+    pub tree: &'a Tree,
     pub current: BTreeSet<i64>,
     /// The ones of `current` that the actor cannot see. A client cannot know
     /// that it lost one of them from its list, so a list without them keeps
@@ -14,7 +63,7 @@ pub(super) struct Tags {
     pub hidden: BTreeSet<i64>,
 }
 
-impl Tags {
+impl Tags<'_> {
     /// The tags after a client sent a complete new list, and wants to get rid
     /// of some more tags.
     ///
@@ -46,21 +95,8 @@ impl Tags {
         tags
     }
 
-    /// The tags after a client named the ones to remove, and the ones to add
-    /// then. A tag takes all below it along, also ones that the actor cannot
-    /// see.
-    pub fn without_and_with(&self, removed: &[i64], added: &[i64]) -> BTreeSet<i64> {
-        let mut removed = removed.to_vec();
-        self.tree.add_descendants(&mut removed);
-        let mut tags = self.current.clone();
-        tags.retain(|tag| !removed.contains(tag));
-        tags.extend(self.with_ancestors(added.iter()));
-        tags
-    }
-
     fn with_ancestors<'i>(&self, tags: impl Iterator<Item = &'i i64>) -> BTreeSet<i64> {
-        tags.flat_map(|tag| [vec![*tag], self.tree.ancestors(*tag)].concat())
-            .collect()
+        with_ancestors(self.tree, tags)
     }
 }
 
@@ -77,6 +113,10 @@ mod tests {
     const J: i64 = 6;
 
     fn after(current: &[i64], hidden: &[i64], list: Option<&[i64]>, unwanted: &[i64]) -> Vec<i64> {
+        with(current, hidden, TagInput::List(list, unwanted))
+    }
+
+    fn with(current: &[i64], hidden: &[i64], input: TagInput<'_>) -> Vec<i64> {
         let parents = [
             (P, None),
             (Q, Some(P)),
@@ -85,12 +125,13 @@ mod tests {
             (I, None),
             (J, Some(I)),
         ];
+        let tree = parents.into_iter().collect();
         let tags = Tags {
-            tree: parents.into_iter().collect(),
+            tree: &tree,
             current: current.iter().copied().collect(),
             hidden: hidden.iter().copied().collect(),
         };
-        tags.after(list, unwanted).into_iter().collect()
+        input.in_tree(&tree).after(&tags).into_iter().collect()
     }
 
     #[test]
@@ -129,6 +170,21 @@ mod tests {
         assert_eq!(after(&[P, Q, X], &[Q], Some(&[]), &[]), [P, Q]);
         assert_eq!(after(&[P, Q, X], &[P, Q], Some(&[X]), &[]), [P, Q, X]);
         assert_eq!(after(&[X, I], &[I], Some(&[X]), &[I]), [X]);
+    }
+
+    #[test]
+    fn named_tags_go_away_with_all_below_them_and_come_with_all_above() {
+        for (current, removed, added, expected) in [
+            (&[P, Q, S, X][..], &[Q][..], &[][..], &[P, X][..]),
+            (&[X], &[], &[S], &[P, Q, S, X]),
+            // The removal comes first.
+            (&[P, Q, S], &[P], &[Q], &[P, Q]),
+            (&[X], &[J], &[X], &[X]),
+        ] {
+            let named = TagInput::Named(removed, added);
+            assert_eq!(with(current, &[], named), expected, "{current:?}");
+            assert_eq!(with(current, current, named), expected, "{current:?}");
+        }
     }
 
     #[test]

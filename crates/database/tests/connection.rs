@@ -845,6 +845,41 @@ on_every_system! {
     }
 }
 
+/// PostgreSQL would keep the plan for the small table, and read all of the large
+/// one with each statement.
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_transaction_on_postgres_that_fills_a_table_keeps_no_plan() {
+    let test = TestDatabase::create(System::Postgres).await;
+    let database = test.with_model().await;
+    // A statement without parameters has only one plan.
+    let plans = Query::select()
+        .expr(Expr::cust(
+            "CAST(SUM(generic_plans) AS BIGINT), current_setting('plan_cache_mode') \
+             FROM pg_prepared_statements WHERE cardinality(parameter_types) > 0",
+        ))
+        .take();
+    for keeps_plans in [false, true] {
+        let mut transaction = database.begin().await.unwrap();
+        if !keeps_plans {
+            transaction.expect_growing_tables().await.unwrap();
+        }
+        for id in 0..20 {
+            let document = select_document(id);
+            let found = transaction.fetch_optional::<Document>(&document).await;
+            assert_eq!(found.unwrap(), None);
+        }
+        let (plans, mode): (i64, String) = transaction.fetch_one(&plans).await.unwrap();
+        // The setting is gone with its transaction, also for the same connection.
+        assert_eq!(
+            (plans > 0, mode == "auto"),
+            (keeps_plans, keeps_plans),
+            "{plans}, {mode}"
+        );
+        transaction.commit().await.unwrap();
+    }
+}
+
 /// A computer without power does not close its connection.
 async fn a_silent_transaction_ends(system: System) {
     let test = TestDatabase::create(system).await;

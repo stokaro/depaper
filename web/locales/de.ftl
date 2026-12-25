@@ -440,6 +440,7 @@ note-hint = Hier funktioniert Markdown, zum Beispiel **fett**, Listen und Links.
 note-preview-empty = Es gibt noch keinen Text.
 note-add = Notiz hinzufügen
 note-kept = Ihre Notiz ist nicht hinzugefügt. Der Text steht noch im Feld.
+note-not-allowed = Sie können diesem Dokument keine Notizen mehr hinzufügen. Ihr Text bleibt hier, bis Sie die Seite verlassen, damit Sie ihn kopieren können.
 note-unanswered = Der Server hat nicht geantwortet. Noch weiß niemand, ob er Ihre Notiz hat. Der Text steht noch hier. Sehen Sie in der Liste nach, bevor Sie ihn noch einmal hinzufügen.
 note-look = Notizen neu laden
 note-more = Ganze Notiz zeigen

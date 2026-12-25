@@ -86,6 +86,9 @@ impl From<depaper_core::Error> for Failure {
             Error::NoHistory => Self::bad_request(Text::HistoryOff),
             Error::ChangedMeanwhile => Self::Refused(StatusCode::CONFLICT, Text::ChangedMeanwhile),
             Error::MoreThanExpected => Self::Refused(StatusCode::CONFLICT, Text::MoreThanExpected),
+            Error::OtherCount { expected, found } => {
+                Self::Refused(StatusCode::CONFLICT, Text::OtherCount { expected, found })
+            }
             Error::Forbidden(detail) => Self::Refused(StatusCode::FORBIDDEN, detail),
             Error::Invalid(problems) => {
                 let mut fields = BTreeMap::new();

@@ -5,11 +5,11 @@ use depaper_database::{Connection, System, folded, sort_key};
 use depaper_texts::Text as Message;
 use serde_json::{Map, Value};
 
-use super::custom_field::{self, Linked, OtherEnds, Values};
+use super::custom_field::{self, Linked, NewValues, Values};
 use super::parts::{self, TAGS};
-use super::tags::Tags;
+use super::tags::{TagInput, Tags};
 use super::{Document, DocumentDetails, Text};
-use crate::history::UPDATE;
+use crate::history::{NOTHING, UPDATE};
 use crate::live::Event;
 use crate::object::{Change, existing, lock, lock_rows, new_owner, repeated, to_change, written};
 use crate::tree::Tree;
@@ -135,7 +135,12 @@ pub(super) async fn change_document(
         custom_fields = read.await?;
     }
     problems.into_result(())?;
-    custom_field::check_new_links(change.connection, actor, &old, &custom_fields).await?;
+    let custom_fields = [NewValues {
+        document: id,
+        old: &old.custom_fields,
+        new: custom_fields,
+    }];
+    custom_field::check_new_links(change.connection, actor, &custom_fields).await?;
     let owner = new_owner::<Document>(change.connection, actor, id, &old_sharing, sharing).await?;
 
     let mut values = Columns::default();
@@ -180,8 +185,7 @@ pub(super) async fn change_document(
     ];
     for (name, column, old, new) in numbers {
         if let Some(new) = new.filter(|new| *new != old) {
-            let text = |id: Option<i64>| id.map_or_else(|| "None".into(), |id| id.to_string());
-            values.set(name, &text(old), &text(new));
+            values.set(name, &id_in_words(old), &id_in_words(new));
             values.columns.push((column, new.into()));
         }
     }
@@ -230,18 +234,21 @@ pub(super) async fn change_document(
             unwanted.extend(inbox_tags(change.connection).await?);
         }
         let list = input.tags.as_deref();
-        change_tags(change, &old, |tags| tags.after(list, &unwanted)).await?;
+        change_tags(change, &[&old], TagInput::List(list, &unwanted)).await?;
     }
     if list.is_some() {
-        let (old, mut ends) = (&old.custom_fields, OtherEnds::default());
-        custom_field::write(change, id, old, &custom_fields, &fields, &mut ends).await?;
-        ends.finish(change).await?;
+        custom_field::write(change, &custom_fields, &fields).await?;
     }
     if let Some(grants) = &sharing.grants {
         sharing::write(change.connection, Kind::Document, id, grants).await?;
     }
     let this = Query::select().expr(Expr::val(id)).take();
     search::update_later(change.connection, this).await
+}
+
+/// The ID of another object in the history.
+pub(super) fn id_in_words(id: Option<i64>) -> String {
+    id.map_or_else(|| NOTHING.into(), |id| id.to_string())
 }
 
 /// The new values of columns, and the entry of the history about them.
@@ -288,7 +295,7 @@ async fn problems(
     input: &DocumentInput,
     sharing: &SharingInput,
 ) -> Result<Problems, Error> {
-    let mut problems = sharing::check(connection, sharing, "set_permissions").await?;
+    let mut problems = sharing::check(connection, sharing, ["owner", "set_permissions"]).await?;
     let title = input.title.as_deref().unwrap_or_default();
     if title.chars().count() > Document::LONGEST_TITLE {
         let characters = Document::LONGEST_TITLE;
@@ -436,74 +443,157 @@ pub(crate) async fn touch(
     Ok(Event::documents_changed(connection, &ids).await?)
 }
 
-/// Gives a document the tags that a rule says. The rule can run again when
-/// another change moves a tag at the same time.
+/// How many rows of the table between documents and tags one statement writes.
+const TAGS_AT_ONCE: usize = 5000;
+
+/// Gives each of these documents the tags that the input says. It returns the
+/// documents that have other tags now.
 pub(super) async fn change_tags(
     change: &mut Change<'_>,
-    old: &Document,
-    rule: impl Fn(&Tags) -> BTreeSet<i64>,
-) -> Result<(), Error> {
+    documents: &[&Document],
+    input: TagInput<'_>,
+) -> Result<BTreeSet<i64>, Error> {
     let connection = &mut *change.connection;
-    let of_document = connection
-        .system()
-        .id_in_set(Kind::Tag.column("id"), &old.tags);
+    let all: BTreeSet<_> = documents
+        .iter()
+        .flat_map(|document| &document.tags)
+        .collect();
+    let all: Vec<_> = all.into_iter().copied().collect();
+    let of_documents = connection.system().id_in_set(Kind::Tag.column("id"), &all);
     let seen = change
         .actor
         .visible(Kind::Tag)
         .expr(Kind::Tag.column("id"))
-        .and_where(of_document)
+        .and_where(of_documents)
         .take();
     let seen: Vec<(i64,)> = connection.fetch_all(&seen).await?;
     let seen: BTreeSet<_> = seen.into_iter().map(|(id,)| id).collect();
-    let current: BTreeSet<_> = old.tags.iter().copied().collect();
-    let hidden = current.difference(&seen).copied().collect();
-    let mut tags = Tags {
-        tree: Tree::default(),
-        current,
-        hidden,
-    };
-    let (added, removed): (Vec<_>, Vec<_>) = loop {
-        tags.tree = Tree::read(connection, existing::<Tag>(), Kind::Tag).await?;
-        let new = rule(&tags);
-        let added: Vec<_> = new.difference(&tags.current).copied().collect();
+
+    let changes: Vec<TagChange> = loop {
+        let tree = Tree::read(connection, existing::<Tag>(), Kind::Tag).await?;
+        // Another change can move a tag at the same time. Then this runs again.
+        let rule = input.in_tree(&tree);
+        let changes = documents.iter().map(|document| {
+            let current: BTreeSet<_> = document.tags.iter().copied().collect();
+            let tags = Tags {
+                tree: &tree,
+                hidden: current.difference(&seen).copied().collect(),
+                current,
+            };
+            let new = rule.after(&tags);
+            TagChange {
+                document: document.id,
+                added: new.difference(&tags.current).copied().collect(),
+                removed: tags.current.difference(&new).copied().collect(),
+            }
+        });
+        let changes: Vec<_> = changes.collect();
+        let added: BTreeSet<_> = changes.iter().flat_map(|change| &change.added).collect();
+        let added: Vec<_> = added.into_iter().copied().collect();
         // The tags that stay need no hold. Whoever moves or deletes one of them
         // locks all documents that have it, and so waits for this change.
-        if hold_places(connection, &tags.tree, &added).await? {
-            let removed = tags.current.difference(&new).copied();
-            break (added, removed.collect());
+        if hold_places(connection, &tree, &added).await? {
+            break changes;
         }
     };
 
-    if !removed.is_empty() {
-        let these = connection
+    let mut losers: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    for TagChange {
+        document, removed, ..
+    } in &changes
+    {
+        for tag in removed {
+            losers.entry(*tag).or_default().push(*document);
+        }
+    }
+    for (tag, documents) in &losers {
+        let of_these = connection
             .system()
-            .id_in_set(Expr::col(Alias::new("tag_id")), &removed);
+            .id_in_set(Expr::col(Alias::new("document_id")), documents);
         let delete = Query::delete()
             .from_table(Alias::new(TAGS))
-            .and_where(Expr::col(Alias::new("document_id")).eq(old.id))
-            .and_where(these)
+            .and_where(Expr::col(Alias::new("tag_id")).eq(*tag))
+            .and_where(of_these)
             .take();
         connection.execute(&delete).await?;
     }
-    if !added.is_empty() {
+    let new_rows = changes.iter();
+    let new_rows = new_rows.flat_map(
+        |TagChange {
+             document, added, ..
+         }| { added.iter().map(|tag| (*document, *tag)) },
+    );
+    let new_rows: Vec<_> = new_rows.collect();
+    for rows in new_rows.chunks(TAGS_AT_ONCE) {
         let mut insert = Query::insert()
             .into_table(Alias::new(TAGS))
             .columns(["document_id", "tag_id"].map(Alias::new))
             .take();
-        for tag in &added {
-            insert.values_panic([old.id.into(), (*tag).into()]);
+        for (document, tag) in rows {
+            insert.values_panic([(*document).into(), (*tag).into()]);
         }
         connection.execute(&insert).await?;
     }
-    for (are_new, tags) in [(true, added), (false, removed)] {
-        if tags.is_empty() {
-            continue;
-        }
-        let tags = label::read(change.connection, Kind::Tag, &tags).await?;
-        let changes = history::tags(are_new, &tags.iter().collect::<Vec<_>>());
-        history::record(change, UPDATE, old.id, old.id, &changes).await?;
+    record_tags(change, &changes).await?;
+    let changed = changes.iter().filter(|change| change.is_one());
+    Ok(changed.map(|change| change.document).collect())
+}
+
+/// The tags that a document gets and loses.
+struct TagChange {
+    document: i64,
+    added: Vec<i64>,
+    removed: Vec<i64>,
+}
+
+impl TagChange {
+    fn is_one(&self) -> bool {
+        !self.added.is_empty() || !self.removed.is_empty()
     }
-    Ok(())
+
+    /// The new tags and the lost ones.
+    fn both(&self) -> [(bool, &[i64]); 2] {
+        [(true, &self.added), (false, &self.removed)]
+    }
+}
+
+async fn record_tags(change: &mut Change<'_>, changes: &[TagChange]) -> Result<(), Error> {
+    let named: BTreeSet<_> = changes
+        .iter()
+        .flat_map(TagChange::both)
+        .flat_map(|(_, tags)| tags)
+        .copied()
+        .collect();
+    let named: Vec<_> = named.into_iter().collect();
+    // They follow their names, and so do the tags of an entry.
+    let labels = label::read(change.connection, Kind::Tag, &named).await?;
+    let mut known = BTreeMap::new();
+    let mut entries = Vec::new();
+    for change in changes {
+        for both in change.both() {
+            let (are_new, tags) = both;
+            if tags.is_empty() {
+                continue;
+            }
+            // Most documents have the same change.
+            known.entry(both).or_insert_with(|| {
+                let of_this: BTreeSet<_> = tags.iter().collect();
+                let labels = labels.iter().filter(|label| of_this.contains(&label.id));
+                history::tags(are_new, &labels.collect::<Vec<_>>())
+            });
+            entries.push((change.document, both));
+        }
+    }
+    let mut history = history::Entries::default();
+    for (document, tags) in entries {
+        let entry = history::Entry {
+            action: UPDATE,
+            document,
+            changes: known[&tags].clone(),
+        };
+        history.add(change, entry).await?;
+    }
+    history.finish(change).await
 }
 
 async fn inbox_tags(connection: &mut Connection) -> Result<Vec<i64>, Error> {
