@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use super::picture::Picture;
+use super::picture::{Picture, goal};
 use super::{Change, PICTURE, escaped};
 
 /// The forms that WordCraft draws.
@@ -251,10 +251,7 @@ impl Shape {
         if let Some((picture, _)) = self.picture {
             first += &settings(&LOOK_OF_PICTURE);
             if width >= 1.0 && height >= 1.0 {
-                let size = format!(
-                    "\\picwgoal{width:.0}\\pichgoal{height:.0}\\picscalex100\\picscaley100"
-                );
-                changes.push(at(picture, &size));
+                changes.push(at(picture, &goal([width, height])));
             }
         }
         if !self.drawn_words.is_empty() {

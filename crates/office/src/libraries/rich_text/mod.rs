@@ -2050,6 +2050,24 @@ mod tests {
                 None,
             ),
             (member, (5, 4), None),
+            // The shape and its picture say that another part is cut away.
+            (
+                shape("{\\sp{\\sn cropFromTop}{\\sv 32768}}")
+                    .replace("\\picscalex100", "\\piccropr567\\picscalex100"),
+                (5, 2),
+                None,
+            ),
+            // Larger than WordCraft makes a picture.
+            (
+                cut(right).replace("\\picscalex50", "\\picscalex1500"),
+                (5, 4),
+                Some((425.3, 56.7)),
+            ),
+            (
+                picture.replace("\\picwgoal1134", "\\picwgoal100\\picscalex2000"),
+                (10, 4),
+                Some((100.0, 56.7)),
+            ),
             // The copy of a shape that WordCraft does not know.
             (old_copy(&cut(right)), (5, 4), None),
         ] {

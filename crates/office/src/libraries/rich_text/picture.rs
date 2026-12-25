@@ -20,6 +20,9 @@ const POINT: f64 = 15.0;
 const POINTS: f64 = 150.0;
 const MOST_IN_A_LINE: f64 = 4_000.0;
 
+/// WordCraft makes no picture larger than this, in percent.
+const LAST_SCALE: i32 = 1000;
+
 #[derive(Debug, Default, PartialEq)]
 pub struct Picture {
     /// From its name to the end of its group.
@@ -53,11 +56,28 @@ impl Picture {
     pub fn change(&self, content: &[u8], pictures: &mut Pictures) -> Option<Change> {
         let is_cut =
             self.cut.iter().any(|cut| *cut > 0) || self.cut_of_shape.iter().any(|cut| *cut > 0.0);
-        is_cut.then(|| {
-            let rest = self.rest(content.get(self.place.clone())?, pictures);
-            let place = self.place.clone();
-            Some(Change::new(place, rest.as_deref().unwrap_or(NOTHING)))
-        })?
+        if !is_cut {
+            return self.enlarged();
+        }
+        let rest = self.rest(content.get(self.place.clone())?, pictures);
+        let place = self.place.clone();
+        Some(Change::new(place, rest.as_deref().unwrap_or(NOTHING)))
+    }
+
+    /// The last words for the size count.
+    fn enlarged(&self) -> Option<Change> {
+        let is_large = self.scale.iter().flatten().any(|it| *it > LAST_SCALE);
+        let [width, height] = self.size.map(|size| size.filter(|size| *size > 0));
+        let size = self.scaled([width?, height?].map(f64::from));
+        let end = self.place.end;
+        (is_large && self.size_of_shape.is_none()).then(|| Change::new(end..end, &goal(size)))
+    }
+
+    fn scaled(&self, size: [f64; 2]) -> [f64; 2] {
+        std::array::from_fn(|side| {
+            let scale = self.scale[side].filter(|scale| *scale > 0).unwrap_or(100);
+            size[side] * f64::from(scale) / 100.0
+        })
     }
 
     fn rest(&self, group: &[u8], pictures: &mut Pictures) -> Option<String> {
@@ -71,30 +91,25 @@ impl Picture {
         let part = |edge: usize| (f64::from(self.cut[edge]) / size[edge % 2]).max(0.0);
         let own: Cut = std::array::from_fn(part);
         let left = |side: usize| size[side] * (1.0 - own[side] - own[side + 2]);
-        let scale = self.scale.map(|scale| scale.filter(|scale| *scale > 0));
-        let scale = scale.map(|scale| scale.unwrap_or(100));
-        let drawn = [0, 1].map(|side| left(side) * f64::from(scale[side]) / 100.0);
+        let drawn = self.scaled([left(0), left(1)]);
         let drawn = self.size_of_shape.unwrap_or(drawn);
-        let is_cut_by_shape = self.cut_of_shape.iter().any(|cut| *cut > 0.0);
-        let cut = if is_cut_by_shape {
-            self.cut_of_shape
-        } else {
-            own
-        };
-        let cut = cut.map(|cut| cut.max(0.0));
+        // Both can say what nobody should see.
+        let cut: Cut = std::array::from_fn(|edge| own[edge].max(self.cut_of_shape[edge]));
         let most = drawn.map(|size| (size / INCH * POINTS).ceil().clamp(1.0, MOST_IN_A_LINE));
         let rest = pictures.shown(Arc::new(content), cut, most.map(|points| points as u32))?;
         let kind = match guess_format(&rest).ok()? {
             ImageFormat::Jpeg => "jpegblip",
             _ => "pngblip",
         };
-        let [width, height] = [left(0), left(1)].map(|size| size.round().max(1.0));
-        let [wide, high] = scale;
-        let start = format!(
-            "\\pict\\picwgoal{width}\\pichgoal{height}\\picscalex{wide}\\picscaley{high}\\{kind} "
-        );
+        let start = format!("\\pict{}\\{kind} ", goal(drawn));
         Some(start + &escaped_bytes(&rest))
     }
+}
+
+/// The words for the size of a picture.
+pub fn goal(size: [f64; 2]) -> String {
+    let [width, height] = size.map(|size| size.round().max(1.0));
+    format!("\\picwgoal{width}\\pichgoal{height}\\picscalex100\\picscaley100")
 }
 
 /// The bytes of a picture, which are numbers in most files.
