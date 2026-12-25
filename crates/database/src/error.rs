@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sqlx::error::DatabaseError;
 use sqlx::mysql::MySqlDatabaseError;
 use sqlx::sqlite::SqliteError;
 
@@ -202,27 +203,58 @@ impl Error {
     /// Whether the server gave an answer about the statement. Otherwise there is
     /// no connection, or the server starts, stops or has no place for one more
     /// connection, and the same statement can work later.
-    pub fn is_answer(&self) -> bool {
+    pub(crate) fn is_answer(&self) -> bool {
         let Self::Query(sqlx::Error::Database(error)) = self else {
             return false;
         };
         let code = error.code().unwrap_or_default();
-        let has_no_connection = ["08", "57P", "53300"]
-            .iter()
-            .any(|class| code.starts_with(class));
-        !is_locked_sqlite(&code) && !has_no_connection
+        !is_locked_sqlite(&code) && !ends_connection(&code) && code != "53300"
     }
 
-    /// Whether the connection ended during the statement. A database that
-    /// starts again is the usual reason.
-    pub fn is_connection_lost(&self) -> bool {
+    /// What this error means for somebody who can run the same transaction again.
+    ///
+    /// Name each variant here. A new one can be an error that never passes, and
+    /// a task that tries again without an end stops the work of everybody.
+    pub fn meaning(&self) -> Meaning {
         match self {
-            Self::Query(sqlx::Error::Io(_) | sqlx::Error::Protocol(_)) => true,
-            Self::Query(sqlx::Error::Database(error)) => {
-                let mariadb = error.try_downcast_ref::<MySqlDatabaseError>();
-                mariadb.is_some_and(|error| error.number() == 1153)
-            }
-            _ => false,
+            Self::Query(error) => match error {
+                sqlx::Error::Database(answer) => match &*answer.code().unwrap_or_default() {
+                    _ if self.is_conflict() => Meaning::Conflict,
+                    // "Connection was killed". It shares its code with others.
+                    _ if mariadb_number(&**answer) == Some(1927) => Meaning::Cut,
+                    code if is_locked_sqlite(code) => Meaning::Away,
+                    // The server starts, or has no place for one more connection.
+                    "57P03" | "53300" | "08004" => Meaning::Away,
+                    code if ends_connection(code) => Meaning::Cut,
+                    _ => Meaning::Refusal,
+                },
+                sqlx::Error::Io(_) | sqlx::Error::Protocol(_) | sqlx::Error::WorkerCrashed => {
+                    Meaning::Cut
+                }
+                sqlx::Error::PoolTimedOut | sqlx::Error::Tls(_) => Meaning::Away,
+                // The others are about the statement or the program. `sqlx` can
+                // get more of them, and this is the safe side.
+                _ => Meaning::Refusal,
+            },
+            Self::Connect { .. }
+            | Self::SignIn { .. }
+            | Self::NoConnection { .. }
+            | Self::NoTurn { .. }
+            | Self::SqliteFileGone { .. } => Meaning::Away,
+            Self::StatementTooLarge { bytes, limit } => Meaning::TooLarge {
+                bytes: *bytes,
+                limit: *limit,
+            },
+            Self::UnsupportedServer { .. }
+            | Self::Damaged { .. }
+            | Self::LockFile { .. }
+            | Self::SetupLockLost { .. }
+            | Self::AttemptLost
+            | Self::UnpackMigrations(_)
+            | Self::PtahMissing { .. }
+            | Self::PtahVersion { .. }
+            | Self::PtahAnswer { .. }
+            | Self::Migration { .. } => Meaning::Refusal,
         }
     }
 
@@ -248,6 +280,24 @@ impl Error {
     }
 }
 
+/// See [`Error::meaning`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Meaning {
+    /// Another change at the same time was the reason. The next try can succeed
+    /// at once.
+    Conflict,
+    /// The connection ended during the work. The database starts again, or it
+    /// ends the connection because of this very change.
+    Cut,
+    /// The database is not there, or it has too much to do. Nothing is wrong
+    /// with the change, and this can last.
+    Away,
+    /// The change is larger than the limit of the database, so it never works.
+    TooLarge { bytes: u64, limit: u64 },
+    /// Everything else. The next try probably has the same end.
+    Refusal,
+}
+
 /// See [`Error::trouble`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Trouble {
@@ -259,10 +309,73 @@ pub enum Trouble {
     Away,
 }
 
+fn mariadb_number(answer: &(dyn DatabaseError + 'static)) -> Option<u16> {
+    let error = answer.try_downcast_ref::<MySqlDatabaseError>();
+    error.map(MySqlDatabaseError::number)
+}
+
+/// Whether the connection is over after this answer. The server stops, or it
+/// could not read the statement.
+fn ends_connection(code: &str) -> bool {
+    code.starts_with("08") || code.starts_with("57P")
+}
+
 /// Whether another process kept the file locked for too long. SQLite has numbers
 /// as codes, and the last eight bits are 5 then. The codes of the servers have
 /// five characters.
 fn is_locked_sqlite(code: &str) -> bool {
     code.parse::<u32>()
         .is_ok_and(|code| code < 10_000 && code & 0xff == 5)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_database_that_is_away_can_last() {
+        let io = || sqlx::Error::Io(std::io::ErrorKind::ConnectionReset.into());
+        let target = || String::from("PostgreSQL");
+        for (error, meaning) in [
+            (Error::from(io()), Meaning::Cut),
+            (sqlx::Error::Protocol(String::new()).into(), Meaning::Cut),
+            (sqlx::Error::WorkerCrashed.into(), Meaning::Cut),
+            (sqlx::Error::PoolTimedOut.into(), Meaning::Away),
+            (
+                Error::Connect {
+                    target: target(),
+                    source: io(),
+                },
+                Meaning::Away,
+            ),
+            (
+                Error::NoTurn {
+                    needed: "a connection",
+                    waited: Duration::ZERO,
+                    others: 1,
+                },
+                Meaning::Away,
+            ),
+            (
+                Error::StatementTooLarge { bytes: 9, limit: 8 },
+                Meaning::TooLarge { bytes: 9, limit: 8 },
+            ),
+            // The same statement has the same end.
+            (sqlx::Error::RowNotFound.into(), Meaning::Refusal),
+            (
+                sqlx::Error::Decode("a wrong type".into()).into(),
+                Meaning::Refusal,
+            ),
+            (sqlx::Error::PoolClosed.into(), Meaning::Refusal),
+            (
+                Error::Damaged {
+                    path: PathBuf::new(),
+                    source: io(),
+                },
+                Meaning::Refusal,
+            ),
+        ] {
+            assert_eq!(error.meaning(), meaning, "{error:?}");
+        }
+    }
 }

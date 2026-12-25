@@ -244,7 +244,6 @@ object-not-allowed = Your rights for this object do not allow this.
 changed-meanwhile = Somebody else saved this document in the meantime. Nothing was changed. Read the document again and repeat the change.
 document-hidden = You cannot see this document.
 history-off = This archive keeps no history of changes.
-document-of-list-hidden = You cannot see one of these documents.
 tags-of-others = Below this tag are tags of other users that you cannot delete. Nothing was deleted.
 # Two answers to one change of many objects.
 lower-tags-of-others = Below one of these tags is a tag of another user, and your rights for it do not allow this. Nothing was changed.
@@ -462,13 +461,31 @@ documents-or-all = Name the `documents`, or set `all` to true.
 objects-or-all = Name the `objects`, or set `all` to true.
 objects-not-unique = One of these objects does not exist, or it is there more than once. Nothing was changed.
 filters-needed = `all` needs the `filters` too. An empty object finds everything.
-permissions-empty = `permissions` is empty. Leave it out, or name who may see or change the objects.
+# `name` is the name of the field.
+permissions-empty = `{ $name }` is empty. Leave it out, or name who may see or change the objects.
 storage-paths-stay = Depaper cannot delete storage paths yet.
 # The client has named everything that may go. `expected_ids` is the name of the field.
 more-than-expected = The deletion would take an object that is not in `expected_ids`, for example a tag that came below one of these in the meantime. Nothing was deleted.
 # `delete` is the name of an operation.
 expected-only-deleted = Only the operation `delete` can have this.
 excluded-without-all = `excluded_documents` works only together with `all`.
+# `expected_count` and `all` are names of fields.
+expected-without-all = `expected_count` works only together with `all`.
+# The client has named the number of documents that the user saw.
+other-count =
+    { $expected ->
+        [one] You have selected { $expected } document, but the selection has { $found } now. Nothing was changed.
+       *[other] You have selected { $expected } documents, but the selection has { $found } now. Nothing was changed.
+    }
+# `name` is a parameter of the API, and `method` is the name of the operation.
+parameter-missing = The operation { $method } needs the parameter `{ $name }`.
+# `set_permissions` and `owner` are names of parameters.
+permissions-or-owner = The operation set_permissions needs `set_permissions`, `owner` or both.
+fields-to-add-wrong = `add_custom_fields` must be a list of IDs, or an object with an ID and a value for each field.
+workflows-not-yet = Depaper cannot run workflows for documents yet.
+# `count` is the number of documents times the number of tags, custom fields, users, groups and links that each of them gets. A link counts twice.
+too-many-rows = This is too much for one change: it would write { $count } tags, custom fields, links or permissions, and { $most } is the limit. Select fewer documents, or send several changes. A link counts twice, because it appears in both documents.
+too-long-for-all = The new values are too long for one change. They need { $size } MiB in all selected documents together, and { $most } MiB is the limit. Select fewer documents, or send several changes.
 stored-file-missing = The file of this document is missing on the server. The log of the server says where it must be.
 stored-file-unreadable = The server cannot read the file of this document. Its log has the reason.
 # A browser asked for a part of a file, and the part begins after its end.

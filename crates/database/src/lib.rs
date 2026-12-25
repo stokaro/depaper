@@ -28,7 +28,7 @@ pub use changes::{Changes, go_first};
 pub use connection::{
     Connection, Database, Record, System, Transaction, is_starting, settle_encryption,
 };
-pub use error::{Error, Trouble};
+pub use error::{Error, Meaning, Trouble};
 pub use escaping::{counted, escaped};
 pub use file_paths::{PathColumn, folded_path, path_key};
 pub use folding::{folded, folded_value, sort_key};

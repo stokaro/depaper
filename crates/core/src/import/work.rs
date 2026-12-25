@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Connection, Error as DatabaseError, escaped};
+use depaper_database::{Connection, Meaning, escaped};
 use depaper_file_names::Runner;
 use depaper_processing::{
     Error as ProcessingError, FileError, Identified, Missing, Processed, Processor, Source, Stop,
@@ -21,7 +21,7 @@ use depaper_storage::{
 };
 use depaper_tasks::{ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Work};
 use depaper_texts::Text;
-use tokio::time::{sleep, timeout};
+use tokio::time::timeout;
 
 use super::area::{FOLDER, Incoming, checksum};
 use super::dates;
@@ -37,24 +37,18 @@ use crate::document::holders::{Asker, OldNames, Question};
 use crate::document::naming::{Names, Naming, NoName};
 use crate::document::version::{self, NewVersion, add_version};
 use crate::document::{NumberProblem, problem_of_number};
+use crate::persistence::{GaveUp, Tries, persist};
 use crate::{Actor, Error, FilePlace, ImportStep, reasons};
-
-/// How long an import waits after a failure of the database.
-const PAUSE: Duration = Duration::from_secs(2);
 
 /// After how many seconds the log says that an import waits for the lock of the
 /// media folder.
 const LONG_WAIT: u32 = 60;
 
-/// How often an import tries a statement that the database refuses, or that
-/// ends the connection while the database answers others.
-const REFUSALS: usize = 5;
-
-/// How often it tries again because of another change at the same moment. It
-/// has a finished document in its hands, so it is patient.
-const CONFLICTS: usize = 200;
-
-const PAUSE_AFTER_CONFLICT: Duration = Duration::from_millis(20);
+/// An import has a finished document in its hands, so it is patient.
+const TRIES: Tries = Tries {
+    refusals: 5,
+    conflicts: 200,
+};
 
 /// How long a stopped import tries to delete its files.
 const LONGEST_DISCARD: Duration = Duration::from_secs(2);
@@ -147,6 +141,7 @@ impl Work for Imports {
         &self,
         connection: &mut Connection,
         task: &Task,
+        _: &str,
     ) -> Result<(), depaper_database::Error> {
         progress::end(connection, task, ImportStep::Failed, None).await
     }
@@ -1234,54 +1229,11 @@ impl Imports {
     where
         F: Future<Output = Result<T, Error>>,
     {
-        let (mut refusals, mut conflicts, mut cuts) = (0, 0, 0);
-        let mut is_failing = false;
-        loop {
-            let error = match step().await {
-                Ok(value) => return Ok(value),
-                // The next try would have the same size.
-                Err(Error::Database(DatabaseError::StatementTooLarge { bytes, limit })) => {
-                    return Err(broken(name, &too_long(bytes, limit)));
-                }
-                Err(error) => error,
-            };
-            let is_cut = matches!(&error, Error::Database(error) if error.is_connection_lost());
-            // Otherwise the database is not there, and that can last.
-            let is_the_only_one = is_cut && self.0.archive.ping().await.is_ok();
-            cuts = if is_the_only_one { cuts + 1 } else { 0 };
-            let is_conflict = matches!(&error, Error::Database(error) if error.is_conflict());
-            let is_refusal = !matches!(&error, Error::Database(error) if !error.is_answer());
-            refusals += usize::from(is_refusal && !is_conflict);
-            conflicts += usize::from(is_conflict);
-            if refusals >= REFUSALS || conflicts >= CONFLICTS || cuts >= REFUSALS {
-                tracing::error!(
-                    file = %escaped(name),
-                    "the database refuses an import: {}",
-                    escaped(format!("{error:?}"))
-                );
-                let message = match cuts {
-                    0 => "The database refuses the document.",
-                    _ => "The database closes the connection at this document.",
-                };
-                let message = format!("{message} The log of the server has the reason.");
-                return Err(broken(name, &message));
-            }
-            if !is_conflict && !std::mem::replace(&mut is_failing, true) {
-                tracing::warn!(
-                    file = %escaped(name),
-                    "an import waits for the database: {}",
-                    escaped(format!("{error:?}"))
-                );
-            }
-            let pause = match is_conflict {
-                true => PAUSE_AFTER_CONFLICT,
-                false => PAUSE,
-            };
-            tokio::select! {
-                () = task.stopped() => return Err(End::Stopped),
-                () = sleep(pause) => {}
-            }
-        }
+        let result = persist(&self.0.archive, task, name, TRIES, step).await;
+        result.map_err(|end| match end {
+            GaveUp::Stopped => End::Stopped,
+            GaveUp::Failed(error) => not_stored(name, &error),
+        })
     }
 
     /// Does what the notes of ended imports say. Only one does it at a time.
@@ -1693,10 +1645,29 @@ fn end_of(name: &str, error: &ProcessingError) -> End {
     }
 }
 
-fn too_long(bytes: u64, limit: u64) -> String {
-    format!(
-        "The text of this document is too long for MariaDB. Its setting max_allowed_packet is \
-         {limit} bytes, and this text needs about {bytes}."
+/// The words after a step that the database did not do.
+fn not_stored(name: &str, error: &Error) -> End {
+    let message = match error.meaning() {
+        Meaning::TooLarge { bytes, limit } => {
+            let message = format!(
+                "The text of this document is too long for MariaDB. Its setting \
+                 max_allowed_packet is {limit} bytes, and this text needs about {bytes}."
+            );
+            return broken(name, &message);
+        }
+        Meaning::Cut => "The database closes the connection at this document.",
+        Meaning::Conflict | Meaning::Away | Meaning::Refusal => {
+            "The database refuses the document."
+        }
+    };
+    tracing::error!(
+        file = %escaped(name),
+        "the database refuses an import: {}",
+        escaped(format!("{error:?}"))
+    );
+    broken(
+        name,
+        &format!("{message} The log of the server has the reason."),
     )
 }
 

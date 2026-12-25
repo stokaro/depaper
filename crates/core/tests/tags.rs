@@ -1,6 +1,8 @@
 //! Tags, their tree, and what a change of the tree means for documents.
 
 mod common;
+#[path = "common/many.rs"]
+mod many;
 
 use std::time::Duration;
 
@@ -312,6 +314,7 @@ on_every_system! {
         }
 
         put_tags(&test, document, &[x]).await.unwrap();
+        let administrator = &many::administrator(&test).await;
         let both = [document, other];
         for (remove_tags, add_tags, expected) in [
             (vec![], vec![s], [&[p, q, s, x][..], &[p, q, s][..]]),
@@ -321,7 +324,8 @@ on_every_system! {
         ] {
             test.search_updates().await;
             let input = BulkInput { remove_tags, add_tags, ..Default::default() };
-            test.archive.change_documents(&test.system, &both, &input).await.unwrap();
+            let changed = many::change_documents(&test, administrator, &both, &input).await;
+            changed.unwrap().unwrap();
             for (document, expected) in both.iter().zip(expected) {
                 assert_eq!(tags_of(&test, *document).await, expected, "{input:?}");
             }

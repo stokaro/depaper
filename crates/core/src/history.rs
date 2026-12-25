@@ -47,16 +47,83 @@ pub(crate) async fn record(
     file: i64,
     changes: &Value,
 ) -> Result<(), Error> {
-    if !change.keeps_history {
+    let changes = changes.to_string();
+    write_entries(change, vec![(action, document, file, changes)]).await
+}
+
+/// A change of a document, for [`record_all`].
+pub(crate) struct Entry {
+    pub action: &'static str,
+    pub document: i64,
+    /// In the form of the API.
+    pub changes: Value,
+}
+
+/// How many entries one statement writes, and how many bytes of changes. A
+/// statement has a limit for its values, and MariaDB also one for its length.
+const ENTRIES_AT_ONCE: usize = 500;
+const BYTES_AT_ONCE: usize = 1 << 20;
+
+/// Records changes of many documents. The entries of a document follow the
+/// order of the list.
+pub(crate) async fn record_all(
+    change: &mut Change<'_>,
+    entries: impl IntoIterator<Item = Entry>,
+) -> Result<(), Error> {
+    let mut part = Entries::default();
+    for entry in entries {
+        part.add(change, entry).await?;
+    }
+    part.finish(change).await
+}
+
+/// Entries that wait for the next statement. Many entries with long texts are
+/// never in memory all at once.
+#[derive(Default)]
+pub(crate) struct Entries {
+    rows: Vec<(&'static str, i64, i64, String)>,
+    bytes: usize,
+}
+
+impl Entries {
+    pub async fn add(&mut self, change: &mut Change<'_>, entry: Entry) -> Result<(), Error> {
+        if !change.keeps_history {
+            return Ok(());
+        }
+        let changes = entry.changes.to_string();
+        if self.rows.len() == ENTRIES_AT_ONCE || self.bytes + changes.len() > BYTES_AT_ONCE {
+            write_entries(change, std::mem::take(&mut self.rows)).await?;
+            self.bytes = 0;
+        }
+        self.bytes += changes.len();
+        let document = entry.document;
+        self.rows.push((entry.action, document, document, changes));
+        Ok(())
+    }
+
+    /// Writes the last ones.
+    pub async fn finish(self, change: &mut Change<'_>) -> Result<(), Error> {
+        write_entries(change, self.rows).await
+    }
+}
+
+/// Each entry has its action, its document, the file and the changes.
+async fn write_entries(
+    change: &mut Change<'_>,
+    entries: Vec<(&'static str, i64, i64, String)>,
+) -> Result<(), Error> {
+    if !change.keeps_history || entries.is_empty() {
         return Ok(());
     }
-    let mut values = vec!["document".into(), document.into(), file.into()];
-    values.extend(circumstances(change, action, changes.to_string().into()));
-    let insert = Query::insert()
+    let mut insert = Query::insert()
         .into_table(Alias::new(ENTRIES))
         .columns(COLUMNS.map(Alias::new))
-        .values_panic(values)
         .take();
+    for (action, document, file, changes) in entries {
+        let mut values = vec!["document".into(), document.into(), file.into()];
+        values.extend(circumstances(change, action, changes.into()));
+        insert.values_panic(values);
+    }
     change.connection.execute(&insert).await?;
     Ok(())
 }

@@ -525,6 +525,8 @@ note-preview-empty = There is no text yet.
 note-add = Add note
 # After an error of the server.
 note-kept = Your note is not added. The text is still in the field.
+# In the place of the button "Add note", if the user loses the right while they write.
+note-not-allowed = You cannot add notes to this document anymore. Your text stays here until you leave the page, so you can copy it.
 note-unanswered = The server did not answer, so nobody knows yet whether it has your note. The text is still here. Look at the list below before you add it again.
 # A button beside the message above. It loads the notes again.
 note-look = Load the notes again

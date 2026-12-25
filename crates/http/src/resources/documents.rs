@@ -1,5 +1,6 @@
 //! Documents. `docs/documents.md` explains the rules behind a change.
 
+mod bulk;
 pub(crate) mod files;
 mod filters;
 mod history;
@@ -173,7 +174,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 12] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 13] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -200,9 +201,10 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 12] {
     let metadata = metadata::endpoint();
     let notes = notes::endpoint();
     let history = history::endpoint();
+    let bulk = bulk::endpoint();
     [
         list, one, next, root, download, preview, thumbnail, counts, version, metadata, notes,
-        history,
+        history, bulk,
     ]
 }
 

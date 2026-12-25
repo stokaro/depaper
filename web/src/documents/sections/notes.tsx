@@ -44,7 +44,8 @@ export function NotesSection({ id, notes }: NotesSectionProps) {
   };
   return (
     <section className={styles.section} aria-label={text('section-notes')}>
-      {notes.mayAdd && <NewNote notes={notes} />}
+      {/* Whoever loses the right while they write keeps the text, and can copy it. */}
+      {(notes.mayAdd || notes.hasDraft) && <NewNote notes={notes} />}
       {notes.notes.length === 0 && <p className={styles.soft}>{text('notes-none')}</p>}
       <section {...list}>
         <ol className={styles.list}>
@@ -114,14 +115,16 @@ function NoteText({ note: { note, format } }: { note: Note }) {
 function NewNote({ notes }: { notes: Notes }) {
   const { text } = useLanguage();
   const [isPreview, setPreview] = useState(false);
+  // The button goes away with the right, often right after somebody has pressed it.
+  const area = useFocusStays('textarea, button');
   const add = () => {
     if (!notes.hasDraft) return;
     notes.add();
     setPreview(false);
   };
-  useKeys(text('keys-document'), [{ key: 'Mod+Enter', meaning: text('note-add'), run: add }]);
+  useKeys(text('keys-document'), [notes.mayAdd && { key: 'Mod+Enter', meaning: text('note-add'), run: add }]);
   return (
-    <div className={styles.new}>
+    <section {...area} className={styles.new}>
       <ToggleButtonGroup
         aria-label={text('note-new')}
         className={styles.modes ?? ''}
@@ -146,9 +149,9 @@ function NewNote({ notes }: { notes: Notes }) {
           label={text('note-new')}
           value={notes.draft}
           onChange={notes.setDraft}
-          hint={text('note-hint')}
+          hint={notes.mayAdd ? text('note-hint') : undefined}
           // A text that comes during the request would be neither in this note nor in the next one.
-          isReadOnly={notes.isAdding}
+          isReadOnly={notes.isAdding || !notes.mayAdd}
         />
       )}
       {notes.isUnanswered && (
@@ -159,11 +162,17 @@ function NewNote({ notes }: { notes: Notes }) {
           {text('note-unanswered')}
         </Message>
       )}
-      {notes.error && <Failure error={notes.error}>{text('note-kept')}</Failure>}
-      <ActionButton main isDisabled={!notes.hasDraft || notes.isAdding} onPress={add}>
-        {text('note-add')}
-      </ActionButton>
-    </div>
+      {notes.mayAdd ? (
+        <>
+          {notes.error && <Failure error={notes.error}>{text('note-kept')}</Failure>}
+          <ActionButton main isDisabled={!notes.hasDraft || notes.isAdding} onPress={add}>
+            {text('note-add')}
+          </ActionButton>
+        </>
+      ) : (
+        <Message kind="info">{text('note-not-allowed')}</Message>
+      )}
+    </section>
   );
 }
 

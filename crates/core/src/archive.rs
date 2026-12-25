@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use depaper_database::{Connection, Database};
+use depaper_tasks::Bell;
 use ring::hmac;
 use tokio::sync::{Mutex, Semaphore};
 use tokio::time::timeout;
@@ -32,6 +33,7 @@ pub struct Archive {
     needs_confirmation: bool,
     search: Option<SearchIndex>,
     live: Live,
+    tasks: Bell,
 }
 
 impl Archive {
@@ -48,6 +50,7 @@ impl Archive {
             needs_confirmation: false,
             search: None,
             live: Live::default(),
+            tasks: Bell::default(),
         }
     }
 
@@ -173,6 +176,11 @@ impl Archive {
     /// stops it, the others leave the connections for other requests.
     pub(crate) fn renewals(&self) -> &Mutex<()> {
         &self.renewals
+    }
+
+    /// Tells the queue of this process about a new task.
+    pub(crate) fn task_bell(&self) -> &Bell {
+        &self.tasks
     }
 
     pub(crate) fn live(&self) -> &Live {

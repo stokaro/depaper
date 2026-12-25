@@ -37,7 +37,7 @@ struct Exception {
     is: fn(&Request) -> bool,
 }
 
-const EXCEPTIONS: [Exception; 5] = [
+const EXCEPTIONS: [Exception; 4] = [
     Exception {
         tells: "another user has an object with this name",
         because: "Somebody can create an object for another user, or give one away. One owner \
@@ -75,16 +75,6 @@ const EXCEPTIONS: [Exception; 5] = [
             let parts = ["/update_version/", "/versions/", "/notes/", "/history/"];
             let mut names = files.iter().chain(&parts);
             names.any(|name| request.path.contains(name))
-        },
-    },
-    Exception {
-        tells: "a document that a client names for a selection exists",
-        because: "The task asks for 403 for a hidden document and 400 for an unknown one (#33), \
-                  like v3.6.3. A user learns that the selection is refused because of a missing \
-                  right and not because of a typing mistake.",
-        is: |request| {
-            let json = request.json.as_ref();
-            json.is_some_and(|json| json["documents"] == json!([HIDDEN[0]]))
         },
     },
 ];
@@ -507,7 +497,26 @@ fn contents(schema: &Value, operation: &Value, text: &str) -> Vec<Value> {
         let name = json!({ "tags__name__icontains": WORD });
         let hidden = [HIDDEN[0], REFERRED];
         contents.push(json!({ "all": true, "filters": name }));
-        contents.push(json!({ "all": true, "excluded_documents": hidden }));
+        contents.push(json!({ "all": true, "filters": {}, "excluded_documents": hidden }));
+    }
+    // One change of many documents: each operation, with a hidden document or
+    // with hidden objects in its parameters.
+    if let Some(parameters) = fields.get("parameters") {
+        for method in fields["method"]["enum"].as_array().unwrap() {
+            for (document, id) in [
+                (HIDDEN[0], VISIBLE[0]),
+                (VISIBLE[0], HIDDEN[0]),
+                (VISIBLE[0], REFERRED),
+            ] {
+                let mut parameters = example(parameters, id, NEW);
+                parameters["add_custom_fields"] = json!([id]);
+                contents.push(json!({
+                    "documents": [document],
+                    "method": method,
+                    "parameters": parameters,
+                }));
+            }
+        }
     }
     if fields.contains_key("name") && fields.contains_key("owner") {
         let mut content = required;

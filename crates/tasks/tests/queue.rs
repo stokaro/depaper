@@ -107,14 +107,21 @@ impl Work for Script {
         )
     }
 
-    async fn failed(&self, connection: &mut Connection, task: &Task) -> Result<(), Error> {
+    async fn failed(
+        &self,
+        connection: &mut Connection,
+        task: &Task,
+        words: &str,
+    ) -> Result<(), Error> {
         // It is one transaction, so the record has its end already.
         let status = Query::select()
-            .column(Alias::new("status"))
+            .columns(["status", "result"].map(Alias::new))
             .from(Alias::new("depaper_tasks"))
             .and_where(Expr::col(Alias::new("id")).eq(task.id))
             .take();
-        let (status,): (String,) = connection.fetch_one(&status).await?;
+        let (status, result): (String, String) = connection.fetch_one(&status).await?;
+        let result: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(result["error_message"], words);
         let name = task.input_value("filename").unwrap();
         let line = format!("{} {} {status}", name.as_str().unwrap(), task.attempt);
         self.failures.lock().unwrap().push(line);

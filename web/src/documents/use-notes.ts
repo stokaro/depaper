@@ -1,7 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api, body, type Document, RequestError } from '../api/client.ts';
-import { documentQuery } from '../api/queries.ts';
+import { documentQuery, myselfQuery } from '../api/queries.ts';
 import { may } from '../pages/table.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 
@@ -70,16 +70,20 @@ export function useNotes(document: Document) {
   }
 
   const mayChange = document.user_access?.change === true;
+  const mayAdd = mayChange && may(myself, 'add_note');
+  const hasDraft = draft.trim() !== '';
+  // Loading the page again would lose the text. So whoever waits for the right looks for it in each visit.
+  useQuery({ ...myselfQuery, staleTime: 0, enabled: hasDraft && !mayAdd });
   return {
     /** The user can have switched the notes off, or may not see them. */
     isShown: isOn && may(myself, 'view_note'),
-    mayAdd: mayChange && may(myself, 'add_note'),
+    mayAdd,
     mayDelete: mayChange && may(myself, 'delete_note'),
     notes,
     draft,
     setDraft,
     /** What is typed is lost if the user leaves. */
-    hasDraft: draft.trim() !== '',
+    hasDraft,
     add: () => {
       if (!draft.trim() || add.isPending || isSending.current) return;
       isSending.current = true;

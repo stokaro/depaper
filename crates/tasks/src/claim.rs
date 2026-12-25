@@ -200,16 +200,23 @@ pub(crate) async fn close(
         return Ok(None);
     };
     let starts_again = task.starts_again();
-    let Failure(mut outcome) = work.explain(&task, cause);
+    let failure = work.explain(&task, cause);
+    let words = failure.message().to_owned();
+    let Failure(mut outcome) = failure;
     if starts_again {
         let next = task.add_again(&mut transaction).await?;
         // A client that follows the task goes on with the next one.
         outcome = outcome.with("next_task_id", next.task_id);
     }
-    let end = end(&task, process, Status::Failure, &outcome);
+    let mut end = end(&task, process, Status::Failure, &outcome);
+    // Only an import leaves something behind: its file, and the record knows
+    // where it is.
+    if task.kind != Kind::ConsumeFile {
+        end.value(Alias::new("private_input"), None::<String>);
+    }
     transaction.execute(&end).await?;
     if !starts_again {
-        work.failed(&mut transaction, &task).await?;
+        work.failed(&mut transaction, &task, &words).await?;
     }
     transaction.commit().await?;
     Ok(Some((task, starts_again)))

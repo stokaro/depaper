@@ -179,7 +179,6 @@ object-not-allowed = Ihre Rechte für dieses Objekt erlauben das nicht.
 changed-meanwhile = Jemand anders hat dieses Dokument inzwischen gespeichert. Es wurde nichts geändert. Lesen Sie das Dokument neu und wiederholen Sie die Änderung.
 document-hidden = Sie können dieses Dokument nicht sehen.
 history-off = Dieses Archiv zeichnet keinen Verlauf der Änderungen auf.
-document-of-list-hidden = Sie können eines dieser Dokumente nicht sehen.
 tags-of-others = Unter diesem Schlagwort sind Schlagwörter anderer Benutzer, die Sie nicht löschen können. Es wurde nichts gelöscht.
 lower-tags-of-others = Unter einem dieser Schlagwörter ist ein Schlagwort eines anderen Benutzers, und Ihre Rechte dafür erlauben das nicht. Es wurde nichts geändert.
 objects-not-allowed = Ihre Rechte für eines dieser Objekte erlauben das nicht. Es wurde nichts geändert.
@@ -353,13 +352,25 @@ documents-or-all = Nennen Sie die Dokumente in `documents`, oder setzen Sie `all
 objects-or-all = Nennen Sie die Objekte in `objects`, oder setzen Sie `all` auf true.
 objects-not-unique = Eines dieser Objekte gibt es nicht, oder es ist mehr als einmal in der Liste. Es wurde nichts geändert.
 filters-needed = `all` braucht auch die `filters`. Ein leeres Objekt findet alles.
-permissions-empty = `permissions` ist leer. Lassen Sie es weg, oder nennen Sie, wer die Objekte sehen oder ändern darf.
+permissions-empty = `{ $name }` ist leer. Lassen Sie es weg, oder nennen Sie, wer die Objekte sehen oder ändern darf.
 storage-paths-stay = Depaper kann Speicherpfade noch nicht löschen.
 # The client has named everything that may go. `expected_ids` is the name of the field.
 more-than-expected = Es würde auch ein Objekt gelöscht, das nicht in `expected_ids` steht, zum Beispiel ein Schlagwort, das inzwischen unter einem von diesen liegt. Es wurde nichts gelöscht.
 # `delete` is the name of an operation.
 expected-only-deleted = Das gibt es nur für die Operation `delete`.
 excluded-without-all = `excluded_documents` funktioniert nur zusammen mit `all`.
+expected-without-all = `expected_count` funktioniert nur zusammen mit `all`.
+other-count =
+    { $expected ->
+        [one] Sie haben { $expected } Dokument ausgewählt, die Auswahl hat jetzt aber { $found }. Es wurde nichts geändert.
+       *[other] Sie haben { $expected } Dokumente ausgewählt, die Auswahl hat jetzt aber { $found }. Es wurde nichts geändert.
+    }
+parameter-missing = Die Operation { $method } braucht den Parameter `{ $name }`.
+permissions-or-owner = Die Operation set_permissions braucht `set_permissions`, `owner` oder beides.
+fields-to-add-wrong = `add_custom_fields` muss eine Liste von IDs sein, oder ein Objekt mit einer ID und einem Wert für jedes Feld.
+workflows-not-yet = Depaper kann noch keine Workflows für Dokumente starten.
+too-many-rows = Das ist zu viel für eine einzige Änderung: Sie würde { $count } Tags, benutzerdefinierte Felder, Verknüpfungen oder Berechtigungen schreiben, möglich sind höchstens { $most }. Wählen Sie weniger Dokumente aus, oder teilen Sie die Änderung auf. Eine Verknüpfung zählt doppelt, weil sie in beiden Dokumenten steht.
+too-long-for-all = Die neuen Werte sind zu lang für eine einzige Änderung. In allen ausgewählten Dokumenten zusammen brauchen sie { $size } MiB, möglich sind höchstens { $most } MiB. Wählen Sie weniger Dokumente aus, oder teilen Sie die Änderung auf.
 stored-file-missing = Die Datei dieses Dokuments fehlt auf dem Server. Im Protokoll des Servers steht, wo sie sein muss.
 stored-file-unreadable = Der Server kann die Datei dieses Dokuments nicht lesen. Der Grund steht in seinem Protokoll.
 file-part-outside =

@@ -42,6 +42,7 @@ pub trait Work: Send + Sync + 'static {
     /// Adds what follows from a failure to the transaction that writes it. The
     /// queue calls it for each failure that it writes itself, unless the task
     /// starts again. After [`Running::fail`], this is the business of the work.
+    /// The words are the ones of the record.
     ///
     /// There is no default, so that a type around another `Work` cannot forget
     /// to pass it on.
@@ -49,6 +50,7 @@ pub trait Work: Send + Sync + 'static {
         &self,
         connection: &mut Connection,
         task: &Task,
+        words: &str,
     ) -> impl Future<Output = Result<(), depaper_database::Error>> + Send;
 
     /// Starts to remove what ended tasks left behind, and does not wait for it.
@@ -86,9 +88,10 @@ impl<W: Work> Work for Everything<W> {
         &self,
         connection: &mut Connection,
         task: &Task,
+        words: &str,
     ) -> Result<(), depaper_database::Error> {
         match self.work.kinds().contains(&task.kind) {
-            true => self.work.failed(connection, task).await,
+            true => self.work.failed(connection, task, words).await,
             false => Ok(()),
         }
     }
@@ -219,8 +222,8 @@ impl Running {
         outcome: &Outcome,
     ) -> Result<bool, depaper_database::Error> {
         let process = self.process.to_string();
-        // Only a task that starts again, or that the server interrupted too
-        // often, still needs its private input.
+        // Only an import that the server interrupted still needs its private
+        // input.
         let end = claim::end(&self.task, Some(&process), status, outcome)
             .value(Alias::new("private_input"), None::<String>)
             .take();
@@ -567,8 +570,12 @@ impl<W: Work> Supervisor<W> {
             let written = async {
                 let mut transaction = self.database.begin().await?;
                 let is_written = self.running.end(&mut transaction, status, outcome).await?;
-                if is_written && end.is_err() {
-                    self.work.failed(&mut transaction, &self.running).await?;
+                if let Err(failure) = end
+                    && is_written
+                {
+                    let words = failure.message();
+                    let consequences = self.work.failed(&mut transaction, &self.running, words);
+                    consequences.await?;
                 }
                 transaction.commit().await
             };

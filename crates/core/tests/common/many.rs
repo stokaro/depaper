@@ -1,0 +1,120 @@
+//! A change of many documents as the server does it: the request, and then its
+//! task in the queue.
+
+use std::time::Duration;
+
+use depaper_core::{
+    Actor, BulkEdit, BulkInput, DocumentSelection, Error, FileNames, ImportSettings, Imports,
+    Trigger, User, UserInput,
+};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_processing::{Processing, Programs, ThumbnailSettings};
+use depaper_storage::MediaStore;
+use depaper_tasks::{Jobs, Limits, Patience};
+use tokio::sync::oneshot;
+use tokio::time::sleep;
+
+use crate::common::Test;
+
+/// A user with all rights. The operations need an account, so `Test::system`
+/// cannot start them.
+pub async fn administrator(test: &Test) -> Actor {
+    let (user, _) = test.user("many-administrator", &[]).await;
+    let superuser = UserInput {
+        is_superuser: Some(true),
+        ..Default::default()
+    };
+    test.change::<User>(user, superuser).await;
+    test.actor(user).await
+}
+
+/// The outer error refuses the request. The inner one has the words of a task
+/// that failed.
+pub async fn change_documents(
+    test: &Test,
+    actor: &Actor,
+    documents: &[i64],
+    input: &BulkInput,
+) -> Result<Result<(), String>, Error> {
+    let edit = BulkEdit {
+        method: "test",
+        input: input.clone(),
+        expected_count: None,
+        trigger: Trigger::ApiUpload,
+    };
+    let selection = DocumentSelection::Ids(documents.into());
+    let task = test
+        .archive
+        .start_bulk_edit(actor, &selection, &edit)
+        .await?;
+
+    let folder = tempfile::tempdir().unwrap();
+    let limits = Limits {
+        at_once: 1,
+        time: Duration::from_mins(1),
+        patience: Patience {
+            own_lock: Duration::from_secs(5),
+            other_lock: Duration::from_secs(7),
+            stop: Duration::from_millis(500),
+        },
+    };
+    let imports = imports(test, folder.path());
+    let queue = imports.queue(limits, Jobs::default()).await.unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let end = async {
+        let end = end_of(test, &task).await;
+        let _ = stop.send(());
+        end
+    };
+    let ((), end) = tokio::join!(queue.run(async { drop(stopped.await) }), end);
+    Ok(end)
+}
+
+/// These tests import no file.
+fn imports(test: &Test, folder: &std::path::Path) -> Imports {
+    let media = folder.join("media");
+    std::fs::create_dir(&media).unwrap();
+    let limits = depaper_processing::Limits {
+        folder: folder.join("scratch"),
+        ..Default::default()
+    };
+    let settings = ImportSettings {
+        processing: depaper_processing::Settings::default(),
+        arguments: depaper_processing::UserArguments::default(),
+        time_zone: jiff::tz::TimeZone::UTC,
+        deletes_duplicates: false,
+        largest_upload: None,
+        thumbnails: ThumbnailSettings::default(),
+        takes_office_files: true,
+        names: FileNames::default(),
+        old_files: None,
+    };
+    Imports::new(
+        test.archive.clone(),
+        MediaStore::open(&media).unwrap(),
+        folder,
+        Processing::new(Programs::find(), limits),
+        settings,
+    )
+    .unwrap()
+}
+
+async fn end_of(test: &Test, task: &str) -> Result<(), String> {
+    let record = Query::select()
+        .columns(["status", "result"].map(Alias::new))
+        .from(Alias::new("depaper_tasks"))
+        .and_where(Expr::col(Alias::new("task_id")).eq(task))
+        .take();
+    for _ in 0..3000 {
+        let mut connection = test.database.connection().await.unwrap();
+        let (status, result): (String, Option<String>) =
+            connection.fetch_one(&record).await.unwrap();
+        drop(connection);
+        match &*status {
+            "success" => return Ok(()),
+            "failure" => return Err(result.unwrap()),
+            _ => sleep(Duration::from_millis(10)).await,
+        }
+    }
+    panic!("the task {task} has no end");
+}

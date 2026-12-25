@@ -76,7 +76,7 @@ Look at `document_type.rs` for a label with a name and a matching rule, and at `
 Some objects are connected with others. The base cannot know these cases, so take care of them yourself:
 
 - The input names other objects, for example the tags of a document. Call `Actor::check_references` in `check`. A hidden object gives the same problem as a missing one, and a reference that is there already stays allowed.
-- A bulk action changes a list of objects. Call `Actor::require_all` with all IDs first. One hidden object in the list is an error like a missing one, and then nothing changes. [Many labels in one request](#many-labels-in-one-request) already has its own functions.
+- A bulk action changes a list of objects. Call `Actor::require_all` with all IDs first. One hidden object in the list is an error like a missing one, and then nothing changes. [Many labels in one request](#many-labels-in-one-request) and [many documents](documents.md#many-documents-at-once) already have their own functions.
 - A filter or an order uses values of another object, for example the name of the correspondent. Build it from `reader.visible(kind)`. Without that, a user can find out a hidden name letter by letter.
 - The object contains other objects, for example the children of a tag. `complete` gets the reader for this.
 - A rule is about more than one row, for example that a tree has no loops. The base locks only the row of the object, so `check` must lock the others.
@@ -156,6 +156,7 @@ paperless-ngx does not have these. A client that does not know them gets the sam
 | `is_top=true` | the list of tags | Only the found tags without another found tag above them. The others are in `children`, so each tag is in the answer once. `is_root` is another question: it leaves out a tag whose parent the search does not find, or whose parent the user cannot see. |
 | `expected_ids` | `POST /api/bulk_edit_objects/` with the operation `delete` | Everything that may go, with the tags below the selected ones. If the deletion would take another object, the answer is 409 and nothing changes. The server compares behind the lock of the labels. So a client can ask a person with a number or with names, and nothing else goes away, although somebody can put a tag below a selected one in the meantime. A label that is only here and not in `objects` or below it stays. |
 | `changed_ids=true` | `POST /api/bulk_edit_objects/` | The answer also gets `changed_ids`, with the tags below the selected ones, and `hidden_ids`: the changed objects that this user cannot see anymore. It says what is true after the request. |
+| `expected_count` | `POST /api/documents/bulk_edit/` with `all` | The number of documents that the user has seen. If the selection has another number when the request arrives, the answer is 409, `detail` names both numbers, and nothing changes. So a document that somebody imports while a dialog is open does not change unseen. |
 
 ## Many labels in one request
 

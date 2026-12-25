@@ -230,6 +230,19 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'a note of somebody who has lost the right to add it',
+    prepare: async (page) => {
+      const document = ['view', 'change'].map((action) => `${action}_document`);
+      await asUser(page, { permissions: ['view_uisettings', 'view_note', 'add_note', ...document] });
+      await openNotes(page);
+      await page.getByRole('textbox', { name: 'New note' }).fill('**Bold** and a long text');
+      const set_permissions = { view: { users: [1], groups: [] }, change: { users: [], groups: [] } };
+      await page.request.patch('api/documents/101/', { data: { owner: 3, set_permissions } });
+      await comeBack(page);
+      await expect(page.getByText(/^You cannot add notes to this document anymore/)).toBeVisible();
+    },
+  },
+  {
     name: 'a history with private and long values',
     prepare: async (page) => {
       const change = (id: number, changes: object, actor: object | null = null) => ({

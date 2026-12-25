@@ -33,7 +33,7 @@ Each message is an object with a `type` and, except for the first one here, with
 | `status_update` | at each step of an import | who can see the new document. Before it exists: the owner of the import, superusers, and for an import without an owner everybody with the permission to view documents |
 | `document_updated` | after a change of a document, also when the change of another object caused it: a tag that gets a parent gives it to all of its documents, a link between two documents changes both, and a custom field or a choice that is deleted takes the values with it. A document that comes back from the trash, or loses a link because the other document goes for good, counts as changed too | who can see the document |
 | `documents_deleted` | after a move to the trash | who could see the document |
-| `bulk_operation_status` | at the end of an operation for many documents. No function of the server sends it yet ([#91](https://github.com/stokaro/depaper/issues/91)). | who started the operation |
+| `bulk_operation_status` | at the end of an [operation for many documents](documents.md#many-documents-at-once), in the transaction of the change | who started the operation |
 
 The server looks up the rights when it sends the message, and not when the connection opens. So somebody who gets access hears of the next change, and somebody who loses it hears nothing more.
 
@@ -87,10 +87,10 @@ The server looks up the rights when it sends the message, and not when the conne
 ### `bulk_operation_status`
 
 ```json
-{"type": "bulk_operation_status", "data": {"task_id": "0b1d6a1e-6f0c-4d6c-9f43-5a6d7c8e9f00", "status": "failure", "operation": "add_tag", "error": "A document is gone."}}
+{"type": "bulk_operation_status", "data": {"task_id": "0b1d6a1e-6f0c-4d6c-9f43-5a6d7c8e9f00", "status": "failure", "operation": "add_tag", "error": "Nothing was changed. You cannot see these documents anymore, or they are gone: 12, 15."}}
 ```
 
-`status` is `success` or `failure`, and `error` is empty after a success.
+`status` is `success` or `failure`, and `error` is empty after a success. The messages about the changed documents come first.
 
 ## How it works
 

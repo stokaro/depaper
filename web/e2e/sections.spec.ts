@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { serverSettings } from '../dev/trash.ts';
 import type { components } from '../src/api/schema.ts';
-import { asUser, expect, modKey, ownArchive, test } from './test.ts';
+import { asUser, comeBack, expect, modKey, ownArchive, test } from './test.ts';
 
 /** The notes, the history, the file data and the duplicates of a document. Each test has its own archive. */
 
@@ -269,6 +269,56 @@ test.describe('notes', () => {
     await expect(notes(page)).toBeVisible();
     await expect(newNote(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Delete note' })).toHaveCount(0);
+  });
+
+  test.describe('without the right anymore', () => {
+    test.use({ expectedMessages: [/403/] });
+
+    test('keep a text that somebody has written', async ({ page }) => {
+      const permissions = ['view_uisettings', 'view_document', 'view_note', 'change_document'];
+      const gone = page.getByText(/^You cannot add notes to this document anymore/);
+      await asUser(page, { id: 2, permissions: [...permissions, 'add_note'] });
+      await page.goto(`${address}/notes`);
+      await newNote(page).fill('Half of a thought');
+      // An administrator takes the right away meanwhile.
+      await asUser(page, { id: 2, permissions });
+      await page.route('**/notes/', (route) => route.fulfill({ status: 403, json: { detail: 'No.' } }));
+      await addNote(page).press('Enter');
+      await expect(gone).toBeVisible();
+      await expect(addNote(page)).toHaveCount(0);
+      await expect(newNote(page)).toHaveValue('Half of a thought');
+      await expect(newNote(page)).toHaveAttribute('readonly', '');
+      await expect(newNote(page)).toBeFocused();
+      // The text still counts as an entry that is not saved.
+      await page.getByRole('button', { name: 'Back to the list' }).click();
+      const question = page.getByRole('alertdialog', { name: 'Leave without saving?' });
+      await question.getByRole('button', { name: 'Stay here' }).click();
+
+      // With the right, it goes on where it was.
+      await asUser(page, { id: 2, permissions: [...permissions, 'add_note'] });
+      await page.unroute('**/notes/');
+      await comeBack(page);
+      await addNote(page).click();
+      await expect(notes(page)).toHaveText([/Half of a thought/]);
+      await expect(gone).toHaveCount(0);
+    });
+
+    for (const typed of ['Half of a thought', ''])
+      test(`${typed ? 'stay' : 'go away'} when the document gets another owner`, async ({ page }) => {
+        const permissions = ['view_uisettings', 'view_document', 'view_note', 'change_document', 'add_note'];
+        await asUser(page, { permissions });
+        await page.goto(`${address}/notes`);
+        await newNote(page).fill(typed);
+        const nobody = { users: [], groups: [] };
+        const set_permissions = { view: { users: [1], groups: [] }, change: nobody };
+        await page.request.patch(`api/documents/${id}/`, { data: { owner: 3, set_permissions } });
+        await comeBack(page);
+        await expect(addNote(page)).toHaveCount(0);
+        await expect(newNote(page)).toHaveCount(typed ? 1 : 0);
+        if (typed) await expect(newNote(page)).toHaveValue(typed);
+        // The keyboard has a place in the page in both cases.
+        await expect(page.locator('body')).not.toBeFocused();
+      });
   });
 });
 

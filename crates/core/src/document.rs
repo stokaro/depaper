@@ -2,6 +2,7 @@
 //! read and change them.
 
 mod bulk;
+pub(crate) mod bulk_task;
 mod change;
 pub(crate) mod creation;
 pub(crate) mod custom_field;
@@ -21,6 +22,7 @@ use depaper_database::sea_query::{Expr, ExprTrait};
 use depaper_database::{Connection, FromRow};
 
 pub use bulk::BulkInput;
+pub use bulk_task::BulkEdit;
 pub use change::DocumentInput;
 pub(crate) use change::{NumberProblem, problem_of_number, these, touch};
 pub use facts::{Barcode, FileFacts};

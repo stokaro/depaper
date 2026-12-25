@@ -159,7 +159,7 @@ An open page hears of each step through the [live connection](live-connection.md
 
 A failure of the installation is not a failure of the file. When Tesseract is missing, a disk is full or the media folder is read-only, the reason says so.
 
-While the database does not answer, an import waits and goes on later. It does not lose its work.
+While the database does not answer, an import waits and goes on later. It does not lose its work. If the database answers others and ends the connection at the same step five times, the import fails, so that the queue goes on.
 
 ### The file after a failure
 
@@ -270,6 +270,8 @@ A step that changes values during the import, such as matching ([#103](https://g
 ## Another kind of background work
 
 `depaper-tasks` runs every kind of task. An import starts again after an interruption. All other kinds only get the status `failure`, and the next scheduled time or a user starts them again. When the queue itself ends a task, for example at the time limit, it calls [`Work::failed`](../crates/tasks/src/queue.rs) in the same transaction. There a kind can write what belongs to its end.
+
+`Works` in [`work.rs`](../crates/core/src/work.rs) has everything that the queue does for users: the imports, and the [changes of many documents](documents.md#many-documents-at-once). Add another kind there. `Archive::task_bell` wakes the queue after the commit that adds a task.
 
 To add a regular job, write its function and add it in [`jobs.rs`](../apps/depaper/src/jobs.rs) of the program:
 

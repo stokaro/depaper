@@ -6,6 +6,8 @@
 mod common;
 #[path = "common/files.rs"]
 mod files;
+#[path = "common/many.rs"]
+mod many;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -15,9 +17,9 @@ use std::pin::Pin;
 use common::documents::insert;
 use common::{NewDocument, NewFile, Test, TestDatabase, named, random_password};
 use depaper_core::{
-    BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document, DocumentInput,
-    DocumentType, Editable, Group, GroupInput, LabelSelection, NewPassword, NoteInput,
-    SharingInput, Tag, TagInput, User, UserInput,
+    Actor, BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document,
+    DocumentInput, DocumentType, Editable, Group, GroupInput, LabelSelection, NewPassword,
+    NoteInput, SharingInput, Tag, TagInput, User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
@@ -180,6 +182,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::user_named",
     "Documents::messages",
     "Documents::of",
+    "Entries::add",
+    "Entries::finish",
     "Entries::next",
     "Entries::read",
     "Event::documents_changed",
@@ -223,7 +227,7 @@ const FOR_DOCUMENTS: [&str; 11] = [
     "Archive::add_note",
     "Archive::delete_note",
     "Opened::change",
-    "Archive::change_documents",
+    "Archive::start_bulk_edit",
     "Archive::delete_labels",
     "Archive::label_version",
     "Archive::move_version_to_trash",
@@ -382,7 +386,8 @@ async fn documents_of_events(test: &Test) -> Vec<i64> {
     let events: Vec<(String,)> = connection.fetch_all(&events).await.unwrap();
     let ids = events.iter().flat_map(|(event,)| {
         let event: serde_json::Value = serde_json::from_str(event).unwrap();
-        let ids = event["ids"].as_array().unwrap().clone();
+        // An event about a task has no list.
+        let ids = event["ids"].as_array().cloned().unwrap_or_default();
         ids.into_iter().map(|id| id.as_i64().unwrap())
     });
     ids.collect::<BTreeSet<_>>().into_iter().collect()
@@ -445,16 +450,14 @@ async fn change(test: &Test, id: i64, field: i64) {
     changed.await.unwrap();
 }
 
-async fn change_many(test: &Test, documents: &[i64], field: i64, tag: i64) {
+async fn change_many(test: &Test, administrator: &Actor, documents: &[i64], field: i64, tag: i64) {
     let input = BulkInput {
         add_tags: vec![tag],
         add_custom_fields: vec![(field, Some(documents.into()))],
         ..Default::default()
     };
-    let changed = test
-        .archive
-        .change_documents(&test.system, documents, &input);
-    changed.await.unwrap();
+    let changed = many::change_documents(test, administrator, documents, &input).await;
+    changed.unwrap().unwrap();
 }
 
 /// A field with these choices. Their IDs are the names in lower case.
@@ -509,11 +512,9 @@ async fn every_change_of_a_document_has_a_stamp() {
         add_custom_fields: vec![(state, Some("one".into()))],
         ..Default::default()
     };
-    let changed = test
-        .archive
-        .change_documents(&test.system, &[one], &input)
-        .await;
-    changed.unwrap();
+    let administrator = &many::administrator(test).await;
+    let changed = many::change_documents(test, administrator, &[one], &input).await;
+    changed.unwrap().unwrap();
     let links = CustomFieldInput {
         name: Some("Links".into()),
         data_type: Some(DataType::DocumentLink),
@@ -621,8 +622,8 @@ async fn every_change_of_a_document_has_a_stamp() {
             no_document,
         ),
         (
-            "Archive::change_documents",
-            Box::pin(change_many(test, both, links, done)),
+            "Archive::start_bulk_edit",
+            Box::pin(change_many(test, administrator, both, links, done)),
             both,
         ),
         (

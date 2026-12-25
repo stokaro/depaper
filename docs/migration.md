@@ -1,6 +1,6 @@
 # From paperless-ngx to Depaper
 
-**This guide is not complete.** It has the versions, the messages about them, the settings of the broker, Tika and Gotenberg, and the differences in the history and the notes. [#74](https://github.com/stokaro/depaper/issues/74) adds the rest. Depaper is in early development, and there is no release yet, so try it with a copy of your data only.
+**This guide is not complete.** It has the versions, the messages about them, the settings of the broker, Tika and Gotenberg, and the differences in the history, the notes, the duplicates and the changes of many documents. [#74](https://github.com/stokaro/depaper/issues/74) adds the rest. Depaper is in early development, and there is no release yet, so try it with a copy of your data only.
 
 [The record about the takeover](decisions/takeover.md) explains what Depaper does with an old database and how the way back works.
 
@@ -108,3 +108,24 @@ A script that expects a name in each entry can use the account of a superuser.
 ## Notes on documents
 
 All notes are there after the takeover, also those of a single version. `PUT` and `PATCH` for notes answer with the status 405 instead of 403, because nobody can change a note.
+
+## Duplicates
+
+`duplicate_documents` and the filter `has_duplicates` show a copy in the trash only to its owner. v3.6.3 shows the title of such a copy to everybody with whom the owner had shared it, although these users get 404 for the document itself.
+
+## Changes of many documents
+
+`POST /api/documents/bulk_edit/` works as before for scripts, with these differences:
+
+- `set_permissions` without `owner` keeps the owner of each document. v3.6.3 takes it away, and then every user with the permission to view documents can see them. Send `"owner": null` if you want that. A request that has only `owner` works too.
+- `modify_custom_fields` with a list of IDs keeps the values of documents that have the field already. v3.6.3 clears them. To clear a value, send an object with `null` for the field.
+- A document that the user cannot see gets the same answer as one that does not exist: 400. v3.6.3 answers 403. The same holds for `POST /api/documents/selection_data/`.
+- A tag, a correspondent or another object that the user cannot see counts as missing, as in a change of one document.
+- `all` needs the field `filters`. Without it, the answer is 400. v3.6.3 takes all documents of the archive then, also when a script writes `filter` by mistake. Send `"filters": {}` if you mean all of them. The same holds for `POST /api/documents/selection_data/`.
+- One request has a limit, and v3.6.3 has none. It can write 100,000 tags, fields, permissions and links in all selected documents together, and a link counts twice. The new values can have 32 MiB together. Above the limit, the answer is 400 and names it. Send several requests with fewer documents then. One simple thing works for any number of documents, for example one tag, one correspondent, one field with a short value or with one link, or one user in the permissions.
+- A document that has everything already keeps its `modified`. v3.6.3 does the same for one tag or one correspondent, but changes the time after `modify_tags` and `modify_custom_fields`.
+- A value that does not fit its field is an error under `non_field_errors`. v3.6.3 has it under `add_custom_fields`.
+- The operations are all or nothing. If the server stops during the work, no document has changed, and the task fails.
+- The history has the same form as after a change of one document, and no entry for a document that had the value already.
+- `run_workflow` answers 400, because Depaper cannot run workflows yet ([#206](https://github.com/stokaro/depaper/issues/206)).
+- The older operations of this path, for example `delete`, `rotate` or `merge`, are not there yet ([#189](https://github.com/stokaro/depaper/issues/189)). They answer 400.

@@ -63,7 +63,7 @@ impl From<DocumentCounts> for CountsJson {
 pub(super) struct SelectionRequest {
     documents: Option<Vec<i64>>,
     is_all: bool,
-    filters: Map<String, Value>,
+    filters: Option<Map<String, Value>>,
     excluded: Vec<i64>,
 }
 
@@ -75,7 +75,8 @@ impl Input for SelectionRequest {
     fn read(fields: &mut Fields<'_>) -> Self {
         let of_all = "With `true`, all documents that pass the `filters` are selected, except the \
                       `excluded_documents`. Otherwise `documents` has the IDs.";
-        let of_filters = "The parameters of the list of documents. With a search, send the \
+        let of_filters = "The parameters of the list of documents. `all` needs them, and an \
+                          empty object finds all documents. With a search, send the \
                           `ordering` of the list too. Without it, or with an order by `score`, \
                           the weak documents that such a list leaves out are not selected. A list \
                           with another order shows them.";
@@ -83,19 +84,28 @@ impl Input for SelectionRequest {
         Self {
             documents: fields.field("documents").ids(),
             is_all: fields.field("all").about(of_all).boolean().unwrap_or(false),
-            filters: filters.unwrap_or_default(),
+            filters,
             excluded: fields.field("excluded_documents").ids().unwrap_or_default(),
         }
     }
 }
 
 impl SelectionRequest {
+    pub fn is_all(&self) -> bool {
+        self.is_all
+    }
+
     pub async fn selection(self, call: &Call) -> Result<DocumentSelection, Failure> {
         let wrong = |problem| Err(Failure::invalid("non_field_errors", problem));
         if self.is_all {
+            // Without this, `filter` in place of `filters` would mean the whole
+            // archive.
+            let Some(given) = self.filters else {
+                return Err(Failure::invalid("filters", Text::FiltersNeeded));
+            };
             let zone = &call.request.state.settings.time_zone;
-            let mut filters = read_strictly(&self.filters, zone, filters::read)?;
-            if let Some(text) = search::read(|name| filter_text(self.filters.get(name)?))? {
+            let mut filters = read_strictly(&given, zone, filters::read)?;
+            if let Some(text) = search::read(|name| filter_text(given.get(name)?))? {
                 let result = search::search(call, &text).await?;
                 // The client cannot see here that documents are missing.
                 if let Some(warning) = result.warning {
@@ -103,7 +113,7 @@ impl SelectionRequest {
                     return Err(Failure::Refused(status, warning));
                 }
                 // The operation is for the documents of the list that the user saw.
-                let ordering = self.filters.get("ordering").and_then(filter_text);
+                let ordering = given.get("ordering").and_then(filter_text);
                 filters.push(result.filter(search::order(ordering.as_deref())));
             }
             return Ok(DocumentSelection::Matching {

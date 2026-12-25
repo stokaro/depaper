@@ -1,0 +1,557 @@
+//! `POST /api/documents/bulk_edit/` as a client sees it, see #91. The rules of
+//! the change have their tests in `crates/core/tests`, and those of the task in
+//! `apps/depaper/tests/bulk_edits.rs`, on every system.
+
+mod common;
+
+use std::time::Duration;
+
+use common::{NewDocument, Server, TestDatabase, User, grants};
+use depaper_database::System;
+use depaper_tasks::{Jobs, Limits, Patience};
+use serde_json::{Value, json};
+use tokio::task::JoinHandle;
+
+const PATH: &str = "/api/documents/bulk_edit/";
+const EDITOR: [&str; 7] = [
+    "view_document",
+    "change_document",
+    "view_tag",
+    "add_tag",
+    "view_correspondent",
+    "view_customfield",
+    "view_paperlesstask",
+];
+
+async fn server() -> Server {
+    Server::new(TestDatabase::create(System::Sqlite).await).await
+}
+
+/// Does the work of the tasks until the test ends.
+struct Working(JoinHandle<()>);
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+async fn work(server: &Server) -> Working {
+    let limits = Limits {
+        at_once: 1,
+        time: Duration::from_secs(60),
+        patience: Patience::default(),
+    };
+    let queue = server.imports.queue(limits, Jobs::default()).await.unwrap();
+    Working(tokio::spawn(queue.run(std::future::pending())))
+}
+
+fn request(documents: &[i64], method: &str, parameters: Value) -> Value {
+    json!({ "documents": documents, "method": method, "parameters": parameters })
+}
+
+fn with(mut request: Value, name: &str, value: Value) -> Value {
+    request[name] = value;
+    request
+}
+
+/// Starts the operation, and returns the record of its task after the end.
+async fn run(user: &User<'_>, request: Value) -> Value {
+    let answer = user.send("POST", PATH, request).await;
+    let answer = answer.ok();
+    assert_eq!(answer["result"], "OK");
+    let task = answer["task_id"].as_str().unwrap();
+    for _ in 0..300 {
+        let found = user.get(&format!("/api/tasks/?task_id={task}")).await;
+        let record = found.results()[0].clone();
+        if !["pending", "started"].contains(&record["status"].as_str().unwrap()) {
+            return record;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the task has no end");
+}
+
+async fn succeeds(user: &User<'_>, request: Value) {
+    let record = run(user, request).await;
+    assert_eq!(record["status"], "success", "{record}");
+}
+
+async fn document(user: &User<'_>, id: i64) -> Value {
+    let answer = user.get(&format!("/api/documents/{id}/")).await;
+    answer.ok().clone()
+}
+
+async fn titled(server: &Server, title: &str) -> i64 {
+    NewDocument::titled(title)
+        .insert(&server.test.database)
+        .await
+}
+
+async fn create(user: &User<'_>, list: &str, json: Value) -> i64 {
+    user.create(list, json).await["id"].as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn a_task_does_the_work() {
+    let server = server().await;
+    let _working = work(&server).await;
+    let admin = server.superuser("admin").await;
+    let ids = [titled(&server, "one").await, titled(&server, "two").await];
+    let bank = create(&admin, "/api/correspondents/", json!({ "name": "Bank" })).await;
+
+    let request = request(&ids, "set_correspondent", json!({ "correspondent": bank }));
+    let record = run(&admin, request.clone()).await;
+    let count = json!({ "document_count": 2, "operation": "set_correspondent" });
+    assert_eq!(
+        (&record["input_data"], &record["result_data"]),
+        (&count, &count)
+    );
+    assert_eq!(record["task_type"], "bulk_update");
+    assert_eq!(record["trigger_source"], "api_upload");
+    assert_eq!(record["status"], "success");
+    assert_eq!(record["related_document_ids"], json!([]));
+    for id in ids {
+        assert_eq!(document(&admin, id).await["correspondent"], bank);
+    }
+    let nobody = with(request, "parameters", json!({ "correspondent": null }));
+    let record = run(&admin, with(nobody, "from_webui", json!(true))).await;
+    assert_eq!(record["trigger_source"], "web_ui");
+    for id in ids {
+        assert_eq!(document(&admin, id).await["correspondent"], Value::Null);
+        let history = admin.get(&format!("/api/documents/{id}/history/")).await;
+        let changes: Vec<_> = history
+            .json
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["changes"]["correspondent"].clone())
+            .collect();
+        assert_eq!(
+            changes,
+            [
+                json!([bank.to_string(), "None"]),
+                json!(["None", bank.to_string()])
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn tags_change_with_their_parents() {
+    let server = server().await;
+    let _working = work(&server).await;
+    let admin = server.superuser("admin").await;
+    let tag = async |name: &str, parent: Option<i64>| {
+        create(
+            &admin,
+            "/api/tags/",
+            json!({ "name": name, "parent": parent }),
+        )
+        .await
+    };
+    let p = tag("P", None).await;
+    let q = tag("Q", Some(p)).await;
+    let s = tag("S", Some(q)).await;
+    let x = tag("X", None).await;
+    let id = NewDocument {
+        tags: vec![x],
+        ..Default::default()
+    };
+    let id = id.insert(&server.test.database).await;
+    for (method, parameters, expected) in [
+        ("add_tag", json!({ "tag": s }), vec![p, q, s, x]),
+        ("remove_tag", json!({ "tag": q }), vec![p, x]),
+        (
+            "modify_tags",
+            json!({ "add_tags": [s], "remove_tags": [p] }),
+            vec![p, q, s, x],
+        ),
+        (
+            "modify_tags",
+            json!({ "add_tags": [], "remove_tags": [] }),
+            vec![p, q, s, x],
+        ),
+        ("remove_tag", json!({ "tag": p }), vec![x]),
+    ] {
+        succeeds(&admin, request(&[id], method, parameters)).await;
+        let found = document(&admin, id).await["tags"].clone();
+        let mut found: Vec<_> = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tag| tag.as_i64().unwrap())
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, expected, "{method}");
+    }
+}
+
+#[tokio::test]
+async fn fields_change_with_and_without_a_value() {
+    let server = server().await;
+    let _working = work(&server).await;
+    let admin = server.superuser("admin").await;
+    let field = async |name: &str, kind: &str| {
+        create(
+            &admin,
+            "/api/custom_fields/",
+            json!({ "name": name, "data_type": kind }),
+        )
+        .await
+    };
+    let number = field("Number", "integer").await;
+    let links = field("Links", "documentlink").await;
+    let ids = [
+        titled(&server, "one").await,
+        titled(&server, "two").await,
+        titled(&server, "three").await,
+    ];
+    let [one, two, three] = ids;
+    let change = |ids: &[i64], add: Value, remove: Value| {
+        let parameters = json!({ "add_custom_fields": add, "remove_custom_fields": remove });
+        request(ids, "modify_custom_fields", parameters)
+    };
+    let values = async |id| {
+        let mut found = document(&admin, id).await["custom_fields"].take();
+        for value in found.as_array_mut().unwrap() {
+            if let Some(list) = value["value"].as_array_mut() {
+                list.sort_by_key(Value::as_i64);
+            }
+        }
+        found
+    };
+    let of = |field: i64| field.to_string();
+
+    let refused = admin
+        .send(
+            "POST",
+            PATH,
+            change(&ids, json!({ of(number): "abc" }), json!([])),
+        )
+        .await;
+    refused.wrong(&["non_field_errors"]);
+    assert_eq!(values(one).await, json!([]));
+    succeeds(&admin, change(&[one], json!({ of(number): 5 }), json!([]))).await;
+    // A list keeps the value of a document that has the field.
+    succeeds(&admin, change(&[one, two], json!([number]), json!([]))).await;
+    assert_eq!(values(one).await, json!([{ "field": number, "value": 5 }]));
+    assert_eq!(
+        values(two).await,
+        json!([{ "field": number, "value": null }])
+    );
+    succeeds(
+        &admin,
+        change(&[one], json!({ of(number): null }), json!([])),
+    )
+    .await;
+    assert_eq!(
+        values(one).await,
+        json!([{ "field": number, "value": null }])
+    );
+    succeeds(
+        &admin,
+        change(
+            &[one, two],
+            json!({ of(links): [one, three] }),
+            json!([number]),
+        ),
+    )
+    .await;
+    assert_eq!(
+        values(one).await,
+        json!([{ "field": links, "value": [two, three] }])
+    );
+    assert_eq!(
+        values(two).await,
+        json!([{ "field": links, "value": [one, three] }])
+    );
+    assert_eq!(
+        values(three).await,
+        json!([{ "field": links, "value": [one, two] }])
+    );
+}
+
+#[tokio::test]
+async fn filters_select_the_documents_of_the_moment() {
+    let server = server().await;
+    let _working = work(&server).await;
+    let admin = server.superuser("admin").await;
+    let tag = create(&admin, "/api/tags/", json!({ "name": "Tag" })).await;
+    let ids = [
+        titled(&server, "Acme one").await,
+        titled(&server, "ACME two").await,
+        titled(&server, "Acme three").await,
+        titled(&server, "Other").await,
+    ];
+    let tagged = async || {
+        let answer = admin
+            .get(&format!("/api/documents/?tags__id__all={tag}&ordering=id"))
+            .await;
+        answer.ids()
+    };
+    let all = |filters: Value, excluded: &[i64], method: &str| {
+        json!({
+            "all": true,
+            "filters": filters,
+            "excluded_documents": excluded,
+            "method": method,
+            "parameters": { "tag": tag },
+        })
+    };
+    let acme = json!({ "title__istartswith": "Acme" });
+    succeeds(&admin, all(acme.clone(), &ids[1..2], "add_tag")).await;
+    assert_eq!(tagged().await, [ids[0], ids[2]]);
+
+    let counted = with(
+        all(acme.clone(), &[], "add_tag"),
+        "expected_count",
+        json!(3),
+    );
+    succeeds(&admin, counted.clone()).await;
+    assert_eq!(tagged().await, ids[..3]);
+    let new = titled(&server, "Acme four").await;
+    let refused = admin.send("POST", PATH, counted).await;
+    refused.refused(409);
+    let detail = refused.json["detail"].as_str().unwrap();
+    assert!(detail.contains('3') && detail.contains('4'), "{detail}");
+    assert_eq!(tagged().await, ids[..3]);
+    succeeds(&admin, all(acme.clone(), &[], "add_tag")).await;
+    assert_eq!(tagged().await, [ids[0], ids[1], ids[2], new]);
+
+    for (filters, name) in [
+        (json!({ "nope": "x" }), "nope"),
+        (json!({ "tags__id__all": "abc" }), "tags__id__all"),
+    ] {
+        admin
+            .send("POST", PATH, all(filters, &[], "remove_tag"))
+            .await
+            .wrong(&[name]);
+    }
+    assert_eq!(tagged().await.len(), 4);
+}
+
+#[tokio::test]
+async fn a_user_needs_the_right_for_each_document() {
+    let server = server().await;
+    let _working = work(&server).await;
+    let admin = server.superuser("admin").await;
+    let anna = server.user("anna", &EDITOR).await;
+    let viewer = server.user("viewer", &["view_document"]).await;
+    let tag = create(
+        &admin,
+        "/api/tags/",
+        json!({ "name": "Tag", "owner": null }),
+    )
+    .await;
+    let of_admin = NewDocument {
+        owner: Some(admin.id),
+        ..Default::default()
+    };
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        ids.push(of_admin.insert(&server.test.database).await);
+    }
+    let [editable, shown, hidden] = ids[..] else {
+        unreachable!()
+    };
+    let free = titled(&server, "free").await;
+    for (id, change) in [(editable, vec![anna.id]), (shown, vec![])] {
+        let shared = json!({ "set_permissions": grants(&[anna.id], &change) });
+        admin
+            .send("PATCH", &format!("/api/documents/{id}/"), shared)
+            .await
+            .ok();
+    }
+    let add = |ids: &[i64]| request(ids, "add_tag", json!({ "tag": tag }));
+    let tags = async |id| document(&admin, id).await["tags"].clone();
+
+    // One that is hidden is like one that does not exist. With such a one, the
+    // answer does not depend on the others.
+    let unknown = anna.send("POST", PATH, add(&[free, 4711])).await;
+    unknown.wrong(&["documents"]);
+    for ids in [
+        vec![free, hidden],
+        vec![free, free],
+        vec![free, shown, hidden, 4711],
+    ] {
+        assert_eq!(
+            anna.send("POST", PATH, add(&ids)).await.json,
+            unknown.json,
+            "{ids:?}"
+        );
+    }
+    anna.send("POST", PATH, add(&[free, shown]))
+        .await
+        .refused(403);
+    viewer.send("POST", PATH, add(&[free])).await.refused(403);
+    for id in [free, editable, shown, hidden] {
+        assert_eq!(tags(id).await, json!([]));
+    }
+    succeeds(&anna, add(&[free, editable])).await;
+    assert_eq!(tags(editable).await, json!([tag]));
+
+    let share = |ids: &[i64], more: Value| request(ids, "set_permissions", more);
+    let everybody = json!({ "set_permissions": grants(&[viewer.id], &[]) });
+    anna.send("POST", PATH, share(&[editable], everybody.clone()))
+        .await
+        .refused(403);
+    succeeds(&anna, share(&[free], everybody.clone())).await;
+    succeeds(&admin, share(&[editable, free], everybody)).await;
+    assert_eq!(document(&admin, editable).await["owner"], admin.id);
+    assert_eq!(document(&admin, free).await["owner"], Value::Null);
+    let merged = json!({ "owner": anna.id, "merge": true });
+    succeeds(&admin, share(&[editable, free], merged)).await;
+    assert_eq!(document(&admin, editable).await["owner"], admin.id);
+    assert_eq!(document(&admin, free).await["owner"], anna.id);
+}
+
+#[tokio::test]
+async fn a_wrong_request_says_what_is_wrong() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let id = titled(&server, "one").await;
+    let tag = create(&admin, "/api/tags/", json!({ "name": "Tag" })).await;
+    let general = ["non_field_errors"].as_slice();
+    for (wrong, fields) in [
+        (json!({}), ["method"].as_slice()),
+        (request(&[id], "rotate", json!({})), &["method"]),
+        (json!({ "documents": [id], "method": "add_tag" }), general),
+        (request(&[id], "add_tag", json!({})), general),
+        (
+            request(&[id], "add_tag", json!({ "tag": null })),
+            &["parameters"],
+        ),
+        (
+            request(&[id], "add_tag", json!({ "tag": "red" })),
+            &["parameters"],
+        ),
+        (request(&[id], "add_tag", json!({ "tag": 4711 })), general),
+        (request(&[id], "set_correspondent", json!({})), general),
+        (
+            request(&[id], "set_document_type", json!({ "correspondent": null })),
+            general,
+        ),
+        (
+            request(&[id], "set_storage_path", json!({ "storage_path": 4711 })),
+            general,
+        ),
+        (
+            request(&[id], "modify_tags", json!({ "add_tags": [tag] })),
+            general,
+        ),
+        (
+            request(&[id], "modify_tags", json!({ "remove_tags": [tag] })),
+            general,
+        ),
+        (
+            request(
+                &[id],
+                "modify_custom_fields",
+                json!({ "add_custom_fields": [] }),
+            ),
+            general,
+        ),
+        (
+            request(
+                &[id],
+                "modify_custom_fields",
+                json!({ "add_custom_fields": "5", "remove_custom_fields": [] }),
+            ),
+            &["parameters"],
+        ),
+        (
+            request(
+                &[id],
+                "modify_custom_fields",
+                json!({ "add_custom_fields": { "five": 5 }, "remove_custom_fields": [] }),
+            ),
+            &["parameters"],
+        ),
+        (request(&[id], "set_permissions", json!({})), general),
+        (
+            request(&[id], "set_permissions", json!({ "merge": true })),
+            general,
+        ),
+        (
+            request(&[id], "set_permissions", json!({ "set_permissions": {} })),
+            general,
+        ),
+        (
+            request(&[id], "set_permissions", json!({ "owner": 4711 })),
+            general,
+        ),
+        (
+            request(&[id], "run_workflow", json!({ "workflow": 1 })),
+            general,
+        ),
+        (
+            json!({ "method": "add_tag", "parameters": { "tag": tag } }),
+            general,
+        ),
+        // A mistake in the name must not change the whole archive.
+        (
+            json!({
+                "all": true,
+                "filter": { "title__icontains": "two" },
+                "method": "add_tag",
+                "parameters": { "tag": tag },
+            }),
+            &["filters"],
+        ),
+        (
+            with(
+                request(&[id], "add_tag", json!({ "tag": tag })),
+                "expected_count",
+                json!(1),
+            ),
+            general,
+        ),
+        (
+            with(
+                request(&[id], "add_tag", json!({ "tag": tag })),
+                "excluded_documents",
+                json!([id]),
+            ),
+            general,
+        ),
+    ] {
+        let answer = admin.send("POST", PATH, wrong.clone()).await;
+        assert_eq!(answer.status.as_u16(), 400, "{wrong}");
+        answer.wrong(fields);
+    }
+    // The text names what is missing, or what does not work yet.
+    for (method, word) in [("modify_tags", "add_tags"), ("run_workflow", "workflows")] {
+        let answer = admin
+            .send("POST", PATH, request(&[id], method, json!({})))
+            .await;
+        assert!(answer.text.contains(word), "{}", answer.text);
+    }
+    assert_eq!(admin.get("/api/tasks/").await.results().len(), 0);
+    assert_eq!(server.get(PATH).send().await.status.as_u16(), 401);
+}
+
+#[tokio::test]
+async fn one_request_cannot_write_any_amount() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let mut ids = Vec::new();
+    for title in ["one", "two", "three"] {
+        ids.push(titled(&server, title).await);
+    }
+    let field = json!({ "name": "Text", "data_type": "longtext" });
+    let field = create(&admin, "/api/custom_fields/", field).await;
+    // The three documents would need 36 MiB together.
+    let values = json!({ field.to_string(): "x".repeat(12 << 20) });
+    let parameters = json!({ "add_custom_fields": values, "remove_custom_fields": [] });
+    let request = |ids: &[i64]| request(ids, "modify_custom_fields", parameters.clone());
+    let answer = admin.send("POST", PATH, request(&ids)).await;
+    answer.wrong(&["non_field_errors"]);
+    // The text names the size and the limit.
+    for word in ["36 MiB", "32 MiB"] {
+        assert!(answer.text.contains(word), "{}", answer.text);
+    }
+    assert_eq!(admin.get("/api/tasks/").await.results().len(), 0);
+    // Two of them are not too much.
+    admin.send("POST", PATH, request(&ids[..2])).await.ok();
+}

@@ -24,6 +24,7 @@ mod live;
 mod media;
 mod object;
 mod password;
+mod persistence;
 mod preferences;
 mod queue;
 mod random;
@@ -39,6 +40,7 @@ mod task;
 mod trash;
 mod tree;
 mod user;
+mod work;
 mod workflow;
 
 pub use access::Access;
@@ -57,9 +59,10 @@ pub use depaper_processing::{Error as ProcessingError, Property, has_properties}
 pub use depaper_search::{Language, SMALLEST_MEMORY, Within};
 pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{
-    Barcode, BulkInput, CustomValue, Document, DocumentCounts, DocumentDetails, DocumentInput,
-    DocumentSelection, Duplicate, FieldValue, FileCheck, FileFacts, FileNames, Location, Note,
-    NoteAuthor, NoteFormat, NoteInput, Offsets, Related, StoredVersion, Text, TimeOf, Version,
+    Barcode, BulkEdit, BulkInput, CustomValue, Document, DocumentCounts, DocumentDetails,
+    DocumentInput, DocumentSelection, Duplicate, FieldValue, FileCheck, FileFacts, FileNames,
+    Location, Note, NoteAuthor, NoteFormat, NoteInput, Offsets, Related, StoredVersion, Text,
+    TimeOf, Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};
@@ -96,6 +99,7 @@ pub use task::{DuplicateOfTask, TaskCounts, TaskDetails, TaskRecord, TaskSummary
 pub use time::{Date, Month};
 pub use trash::{FilePlace, OldFiles, Trash, TrashOrder, TrashSelection};
 pub use user::{NewPassword, User, UserInput, is_username};
+pub use work::Works;
 
 /// Makes a text safe for a line of the log. The queue for background work needs
 /// it too, so it is in the crate below both.

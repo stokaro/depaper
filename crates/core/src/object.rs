@@ -1095,7 +1095,7 @@ async fn checked<T: Editable>(
     sharing: &SharingInput,
 ) -> Result<T, Error> {
     let mut problems = match T::KIND.has_owner() {
-        true => sharing::check(connection, sharing, "set_permissions").await?,
+        true => sharing::check(connection, sharing, ["owner", "set_permissions"]).await?,
         false => Problems::default(),
     };
     match T::changed(old, input) {

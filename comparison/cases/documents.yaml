@@ -65,6 +65,12 @@
   version: 10
   each:
     - {request: POST /api/documents/selection_data/, json: {all: true, filters: {nonsense: "1"}}, only: [selected_storage_paths]}
+- case: selection without filters
+  version: 10
+  only: [selected_storage_paths]
+  each:
+    - {request: POST /api/documents/selection_data/, json: {all: true}}
+    - {request: POST /api/documents/selection_data/, json: {all: true, filter: {title__icontains: "2019"}}}
 - case: one document
   as: [admin, editor, viewer, stranger]
   each:

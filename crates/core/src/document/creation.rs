@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
@@ -8,7 +9,7 @@ use time::OffsetDateTime;
 
 use super::CustomValue;
 use super::change::{DocumentInput, NumberProblem, change_document, problem_of_number, write_text};
-use super::custom_field::{self, Definition, Linked, OtherEnds, Values, hold_fields};
+use super::custom_field::{self, Definition, Linked, NewValues, Values, hold_fields};
 use crate::history::{CREATE, UPDATE};
 use crate::label::lock_these;
 use crate::object::{Change, existing};
@@ -121,9 +122,12 @@ pub(crate) async fn create_document(
     let fields: Vec<_> = new.custom_fields.iter().map(|(id, _)| *id).collect();
     let fields = hold_fields(change.connection, &fields).await?;
     let fields = custom_fields(change.connection, new, &fields).await?;
-    let (lost, mut ends) = (BTreeMap::new(), OtherEnds::default());
-    custom_field::write(change, new.id, &[], &fields, &lost, &mut ends).await?;
-    ends.finish(change).await?;
+    let values = NewValues {
+        document: new.id,
+        old: &[],
+        new: fields,
+    };
+    custom_field::write(change, &[values], &BTreeMap::new()).await?;
     let mut values = references.map(|(name, _, id)| (name, id)).to_vec();
     values.push(("archive_serial_number", new.archive_serial_number));
     values.push(("owner", owner));
@@ -348,7 +352,7 @@ async fn custom_fields<'a>(
     connection: &mut Connection,
     new: &NewDocument,
     known: &'a BTreeMap<i64, Definition>,
-) -> Result<Values<'a>, Error> {
+) -> Result<Values<'a, 'static>, Error> {
     // All other ends of the links, in the order of their IDs.
     let values = new.custom_fields.iter();
     let linked = Linked::in_values(values.map(|(field, value)| (*field, value)));
@@ -373,7 +377,7 @@ async fn custom_fields<'a>(
         };
         // The last value counts.
         fields.retain(|(other, _)| other.id != *id);
-        fields.push((field, value));
+        fields.push((field, value.map(Cow::Owned)));
     }
     Ok(fields)
 }

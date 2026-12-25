@@ -4,6 +4,8 @@
 mod common;
 #[path = "common/files.rs"]
 mod files;
+#[path = "common/many.rs"]
+mod many;
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -163,13 +165,14 @@ impl Archive {
     }
 
     async fn link(&self, document: i64, field: i64, linked: Vec<i64>) {
-        let input = BulkInput {
-            add_custom_fields: vec![(field, Some(linked.into()))],
+        let input = DocumentInput {
+            custom_fields: Some(vec![(field, linked.into())]),
             ..Default::default()
         };
         let (archive, system) = (&self.test.archive, &self.test.system);
-        let documents = [document];
-        let changed = archive.change_documents(system, &documents, &input);
+        let document = archive.open::<Document>(system, document).await.unwrap();
+        let sharing = SharingInput::default();
+        let changed = document.change(&input, &sharing, Default::default());
         changed.await.unwrap();
     }
 }
@@ -685,6 +688,7 @@ async fn change_in_all_ways(archive: &Archive, [first, second]: [i64; 2], tag: i
     let test = &archive.test;
     let version = NewFile::default();
     let version = version.insert_version(&test.database, first).await;
+    let administrator = many::administrator(test).await;
     let steps = async {
         println!("change");
         let change = DocumentInput {
@@ -705,8 +709,8 @@ async fn change_in_all_ways(archive: &Archive, [first, second]: [i64; 2], tag: i
             ..Default::default()
         };
         let both = [second, first];
-        let changed = test.archive.change_documents(&test.system, &both, &bulk);
-        changed.await.unwrap();
+        let changed = many::change_documents(test, &administrator, &both, &bulk).await;
+        changed.unwrap().unwrap();
         println!("version");
         archive.delete_version(first, version).await;
         println!("trash");

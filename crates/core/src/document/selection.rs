@@ -16,8 +16,8 @@ use crate::{Action, Actor, Archive, Error, Kind, Problems, Right};
 /// them.
 #[derive(Clone)]
 pub enum DocumentSelection {
-    /// Exactly these ones. A missing one is an error, and so is one that the
-    /// actor cannot see.
+    /// Exactly these ones. A missing one is an error, and one that the actor
+    /// cannot see is the same error.
     Ids(Vec<i64>),
     /// All documents that the actor can see and that pass the filters.
     Matching {
@@ -45,6 +45,20 @@ impl DocumentSelection {
         }
     }
 
+    pub(crate) fn is_slow(&self) -> bool {
+        are_slow(self.filters())
+    }
+
+    /// The numbers of the selected documents.
+    pub(crate) async fn ids(
+        &self,
+        connection: &mut Connection,
+        actor: &Actor,
+    ) -> Result<Vec<i64>, Error> {
+        let rows = self.rows(connection, actor).await?;
+        ids::<Document>(connection, rows).await
+    }
+
     /// The rows of the selected documents, without any columns yet.
     pub(crate) async fn rows(
         &self,
@@ -69,29 +83,20 @@ impl DocumentSelection {
     }
 }
 
+/// Nobody learns here that a document exists which they cannot see.
 async fn check(connection: &mut Connection, actor: &Actor, ids: &[i64]) -> Result<(), Error> {
     let system = connection.system();
     let mut different = ids.to_vec();
     different.sort_unstable();
     different.dedup();
-    let mut counts = [0; 2];
-    for (count, rows) in counts
-        .iter_mut()
-        .zip([existing::<Document>(), visible::<Document>(actor)])
-    {
-        let rows = { rows }
-            .expr_as(Kind::Document.column("id").count(), Alias::new("count"))
-            .and_where(system.id_in_set(Kind::Document.column("id"), &different))
-            .take();
-        (*count,) = connection.fetch_one::<(i64,)>(&rows).await?;
-    }
-    let [exist, seen] = counts;
-    if exist != ids.len().cast_signed() as i64 {
-        return Err(Problems::one("documents", Text::DocumentsNotUnique).into());
-    }
-    match exist == seen {
+    let rows = visible::<Document>(actor)
+        .expr_as(Kind::Document.column("id").count(), Alias::new("count"))
+        .and_where(system.id_in_set(Kind::Document.column("id"), &different))
+        .take();
+    let (seen,): (i64,) = connection.fetch_one(&rows).await?;
+    match seen == ids.len().cast_signed() as i64 {
         true => Ok(()),
-        false => Err(Error::Forbidden(Text::DocumentOfListHidden)),
+        false => Err(Problems::one("documents", Text::DocumentsNotUnique).into()),
     }
 }
 
@@ -105,8 +110,7 @@ impl Archive {
     ) -> Result<DocumentCounts, Error> {
         actor.require(Right::To(Action::View, Kind::Document))?;
         let (actor, selection) = (actor.clone(), selection.clone());
-        let is_slow = are_slow(selection.filters());
-        self.read(is_slow, |mut connection| async move {
+        self.read(selection.is_slow(), |mut connection| async move {
             count_all(&mut connection, &actor, &selection).await
         })
         .await

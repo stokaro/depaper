@@ -554,6 +554,158 @@
   depaper: 8
   issue: 33
   reason: A filter tells nothing about a tag that the reader cannot see. Here it would tell that this tag is an inbox tag.
+- case: "documents-bulk/a tag of somebody else"
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 91
+  reason: A tag that the user cannot see counts as missing, as in a change of one document. The reference adds it.
+- case: "documents-bulk/a tag of somebody else"
+  field: body.result
+  reference: OK
+  issue: 91
+  reason: A tag that the user cannot see counts as missing, as in a change of one document. The reference adds it.
+- case: "documents-bulk/a tag of somebody else"
+  field: body.task_id
+  reference: <uuid>
+  issue: 91
+  reason: A tag that the user cannot see counts as missing, as in a change of one document. The reference adds it.
+- case: "documents-bulk/a tag of somebody else"
+  field: body.non_field_errors
+  depaper: ["<text>"]
+  issue: 91
+  reason: A tag that the user cannot see counts as missing, as in a change of one document. The reference adds it.
+- case: "documents-bulk/custom fields"
+  field: body.custom_fields[0].value
+  reference: null
+  depaper: 3
+  issue: 91
+  reason: A list of fields adds each one that is missing. A document that has the field already keeps its value. The reference clears it.
+- case: "documents-bulk/fields and the record of the task"
+  field: headers.set-cookie
+  reference: messages; HttpOnly; Path=/; SameSite=Lax | csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax
+  depaper: csrftoken; Expires; Max-Age=31449600; Path=/; SameSite=Lax | sessionid; Expires; HttpOnly; Max-Age=1814400; Path=/; SameSite=Lax | depaper_notice; Expires; Max-Age=60; Path=/; SameSite=Lax
+  issue: 59
+  reason: Depaper has no messages that wait in a cookie for the next page. A cookie of its own tells the interface to greet the user, and lasts one minute.
+- case: "documents-bulk/fields and the record of the task"
+  field: body["[0].changes"][0].correspondent[0]
+  reference: null
+  depaper: "None"
+  issue: 91
+  reason: The history has the same form after a change of one document and of many. The reference writes the IDs in another form after a change of many.
+- case: "documents-bulk/fields and the record of the task"
+  field: body["[0].changes"][0].correspondent[1]
+  reference: "{correspondent.garden}"
+  depaper: "'{correspondent.garden}'"
+  issue: 91
+  reason: The history has the same form after a change of one document and of many. The reference writes the IDs in another form after a change of many.
+- case: "documents-bulk/fields and the record of the task"
+  field: body["[0].changes"][0].correspondent[0]
+  reference: "{correspondent.garden}"
+  depaper: "'{correspondent.garden}'"
+  issue: 91
+  reason: The history has the same form after a change of one document and of many. The reference writes the IDs in another form after a change of many.
+- case: "documents-bulk/fields and the record of the task"
+  field: body["[0].changes"][0].correspondent[1]
+  reference: null
+  depaper: "None"
+  issue: 91
+  reason: The history has the same form after a change of one document and of many. The reference writes the IDs in another form after a change of many.
+- case: "documents-bulk/permissions"
+  field: body["results[].owner"][0]
+  reference: null
+  depaper: "{user.admin}"
+  issue: 91
+  reason: The owner changes only if the request has the field `owner`. Without it, the reference takes the owner away, and then every user with the permission to view documents can see them.
+- case: "documents-bulk/permissions"
+  field: body["results[].owner"][1]
+  reference: null
+  depaper: "{user.editor}"
+  issue: 91
+  reason: The owner changes only if the request has the field `owner`. Without it, the reference takes the owner away, and then every user with the permission to view documents can see them.
+- case: "documents-bulk/permissions"
+  field: status
+  reference: 400
+  depaper: 200
+  issue: 91
+  reason: A request can have only `owner`, and the shared access stays as it is. The reference wants both.
+- case: "documents-bulk/permissions"
+  field: body.non_field_errors
+  reference: ["<text>"]
+  issue: 91
+  reason: A request can have only `owner`, and the shared access stays as it is. The reference wants both.
+- case: "documents-bulk/permissions"
+  field: body.result
+  depaper: OK
+  issue: 91
+  reason: A request can have only `owner`, and the shared access stays as it is. The reference wants both.
+- case: "documents-bulk/permissions"
+  field: body.task_id
+  depaper: <uuid>
+  issue: 91
+  reason: A request can have only `owner`, and the shared access stays as it is. The reference wants both.
+- case: "documents-bulk/refused requests: *"
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "documents-bulk/refused requests: *"
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "documents-bulk/refused requests: *\"add_custom_fields\":{*"
+  field: body.add_custom_fields
+  reference: {"5": {"non_field_errors": ["<text>"]}}
+  issue: 91
+  reason: All problems with the parameters of a change of many documents have the key `non_field_errors`, as the reference has it for the other ones.
+- case: "documents-bulk/refused requests: *\"add_custom_fields\":{*"
+  field: body.non_field_errors
+  depaper: ["<text>"]
+  issue: 91
+  reason: All problems with the parameters of a change of many documents have the key `non_field_errors`, as the reference has it for the other ones.
+- case: "documents-bulk/rights"
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "documents-bulk/rights"
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "documents-bulk/refused requests: *\"documents\":[4711]*as viewer"
+  field: status
+  reference: 400
+  depaper: 403
+  issue: 91
+  reason: Somebody who may not change documents gets this answer first. The reference looks for the documents before.
+- case: "documents-bulk/refused requests: *\"documents\":[4711]*as viewer"
+  field: body.documents
+  reference: ["<text>"]
+  issue: 91
+  reason: Somebody who may not change documents gets this answer first. The reference looks for the documents before.
+- case: "documents-bulk/refused requests: *\"documents\":[4711]*as viewer"
+  field: body.detail
+  depaper: "<text>"
+  issue: 91
+  reason: Somebody who may not change documents gets this answer first. The reference looks for the documents before.
+- case: "documents-bulk/rights"
+  field: body
+  reference: "<page>"
+  depaper: {"documents": ["<text>"]}
+  issue: 91
+  reason: A document that the user cannot see has the answer of one that does not exist. The reference has another answer for it, and so everybody learns which documents exist.
+- case: "documents-bulk/rights"
+  field: status
+  reference: 403
+  depaper: 400
+  issue: 91
+  reason: A document that the user cannot see has the answer of one that does not exist. The reference has another answer for it, and so everybody learns which documents exist.
 - case: "documents-change/forms that only paperless-ngx takes: PATCH *"
   field: status
   reference: 200
@@ -644,9 +796,15 @@
 - case: "documents/selection of a user who does not see all labels: *"
   field: body
   reference: "<page>"
-  depaper: {"detail": "<text>"}
-  issue: 25
-  reason: An error of the API is always JSON.
+  depaper: {"documents": ["<text>"]}
+  issue: 91
+  reason: A document that the user cannot see has the answer of one that does not exist. The reference has another answer for it, and so everybody learns which documents exist.
+- case: "documents/selection of a user who does not see all labels: *"
+  field: status
+  reference: 403
+  depaper: 400
+  issue: 91
+  reason: A document that the user cannot see has the answer of one that does not exist. The reference has another answer for it, and so everybody learns which documents exist.
 - case: "documents/selection of a user who does not see all labels: *"
   field: headers.content-type
   reference: "text/html; charset=utf-8"
@@ -684,6 +842,22 @@
   depaper: ["<text>"]
   issue: 33
   reason: The reference ignores an unknown filter and then takes all documents. A selection can lead to a change of many documents, so Depaper refuses it.
+- case: "documents/selection without filters: *"
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 91
+  reason: Without filters, the reference takes all documents of the archive, also if a program writes the wrong name. A selection can lead to a change of many documents, so Depaper wants the field.
+- case: "documents/selection without filters: *"
+  field: body.selected_storage_paths
+  reference: [{"document_count": 1, "id": "{storage_path.archive}"}, {"document_count": 1, "id": "{storage_path.private}"}]
+  issue: 91
+  reason: Without filters, the reference takes all documents of the archive, also if a program writes the wrong name. A selection can lead to a change of many documents, so Depaper wants the field.
+- case: "documents/selection without filters: *"
+  field: body.filters
+  depaper: ["<text>"]
+  issue: 91
+  reason: Without filters, the reference takes all documents of the archive, also if a program writes the wrong name. A selection can lead to a change of many documents, so Depaper wants the field.
 - case: "document-files/file: GET /api/documents/{document.invoice-march}/download/"
   field: headers.content-disposition
   reference: "attachment; filename=\"2019-03-17 Hollow Pine Energy Electricity March 2019.pdf\"; filename*=utf-8''2019-03-17%20Hollow%20Pine%20Energy%20Electricity%20March%202019.pdf"
