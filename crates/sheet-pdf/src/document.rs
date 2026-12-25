@@ -196,6 +196,12 @@ fn draw(surface: &mut Surface<'_>, steps: Vec<Step>, fonts: &mut Fonts) {
                     *clips += 1;
                 }
             }
+            // `krilla` fills a form in black if it has neither.
+            Step::Shape {
+                fill: None,
+                line: None,
+                ..
+            } => {}
             Step::Shape { shape, fill, line } => {
                 if let Some(path) = path(shape) {
                     surface.set_fill(fill.map(self::fill));
