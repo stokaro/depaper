@@ -1710,6 +1710,23 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_number_is_right_in_a_header_and_in_a_cell() {
+        let entry =
+            |number: &str| format!("\\pard{{\\listtext {number}\\tab}}\\intbl\\ls1\\ilvl1 Words");
+        let row = format!(
+            "\\trowd\\cellx2000\\cellx4000{}\\cell{}\\cell\\row",
+            entry("1.2.3"),
+            entry("1.2.4")
+        );
+        let header = format!("{{\\header{}\\par}}", entry("7.").replace("\\intbl", ""));
+        let (text, open) = listed(&format!("{header}{row}\\pard End\\par"));
+        for number in ["1.2.3\tWords", "1.2.4\tWords", "7.\tWords"] {
+            assert_eq!(text.matches(number).count(), 1, "{text}");
+        }
+        assert_eq!(open, 0);
+    }
+
+    #[test]
     fn a_saved_bullet_is_a_real_one() {
         let bullet =
             "\\pard{\\pntext\\f1\\'B7\\tab}{\\*\\pn\\pnlvlblt\\pnf1{\\pntxtb\\'B7}}\\f0 One\\par";
