@@ -159,8 +159,12 @@ jobs:
       # Each week builds them again, because the base images change too.
       - run: |
           echo "week=$(date +%G-%V)" >>"$GITHUB_OUTPUT"
-          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
-          echo "state=image-dependencies-${{ matrix.platform }}-$rust" >>"$GITHUB_OUTPUT"
+          # Cargo sees a new compiler for Rust, but not a new one for C.
+          compiler=$({
+            sed -n '/^ARG RUST=/p; /AS compiler$/,/^$/p' image/Dockerfile
+            cat rust-toolchain.toml
+          } | sha256sum | cut -c 1-16)
+          echo "state=image-dependencies-${{ matrix.platform }}-$compiler" >>"$GITHUB_OUTPUT"
         id: names
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: tools
@@ -168,10 +172,9 @@ jobs:
           path: target/image-tools
           key: image-tools-${{ matrix.platform }}-${{ steps.names.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/shells/**', 'tools/go-licenses.sh', 'tools/install-ptah.sh', 'tools/install-tesseract.sh') }}
       # The dependencies of the server are large, so only main writes them. After a
-      # change of a file in the key, the build goes on from an older state. A new
-      # version of Rust compiles everything again, so it needs no older one. In each
-      # week, main begins once without any. This takes the new base images, and it
-      # shows what does not build any more.
+      # change of a file in the key, the build goes on from an older state of the same
+      # compilers. In each week, main begins once without any. This takes the new
+      # base images and packages of Alpine, and it shows what does not build any more.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: dependencies
         with:

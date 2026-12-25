@@ -353,10 +353,12 @@ A build of the image without a cache compiles about 1,000 packages of other proj
 | What | When it is made again |
 | --- | --- |
 | The tools of the image, from Tesseract to Ptah and its license texts | after a change of their versions or of `image/Dockerfile`, and each week |
-| The compiled packages of other projects, the stage `dependencies` | after a change of `Cargo.lock`, a `Cargo.toml`, `image/Dockerfile` or a package of others that Depaper has changed. The build then goes on from the last state, and Cargo compiles only what is different. Each week, `main` begins without an older state. |
+| The compiled packages of other projects, the stage `dependencies` | after a change of `Cargo.lock`, a `Cargo.toml`, `image/Dockerfile` or a package of others that Depaper has changed. The build then goes on from the last state, and Cargo compiles only what is different. After a change of the image with the compilers or of their stage in `image/Dockerfile`, it begins without an older state, and each week `main` does so too. |
 | The test documents | after a change in `crates/test-documents` |
 
 [`image/dependencies.sh`](../image/dependencies.sh) compiles the packages and removes what the build does not use, so nothing of an older version stays. It also protects the packages in `[patch]`, whose files are in this repository. Cargo sees a change only by the time of a file. The script gives an old time only to a file with exactly the content that was compiled, so a changed one is always compiled again.
+
+Cargo does not see a new compiler for C, which some packages need, for example SQLite. That is why the name of a state has the image with the compilers in it. The packages that `apk add` installs beside it can change without a new line in `image/Dockerfile`. Then only the new state of the next week has them.
 
 To build on top of an older state yourself, keep the stage as a folder and put it in the place of the empty stage `older`:
 
