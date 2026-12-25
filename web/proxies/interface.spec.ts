@@ -25,9 +25,9 @@ for (const { name, base } of places) {
 
     test('a bookmark leads to its page after the sign-in, with one greeting', async ({ page, request }) => {
       const user = await newUser(request, base, [...mine, 'view_tag', 'view_workflow']);
-      await page.goto(`${base}/tags?page=2`);
+      await page.goto(`${base}/tags?name=a`);
       await signIn(page, user);
-      await expect(page).toHaveURL(`${base}/attributes/tags?page=2`);
+      await expect(page).toHaveURL(`${base}/attributes/tags?name=a`);
       await expect(heading(page)).toHaveText('Tags');
       await expect(page).toHaveTitle('Tags – Depaper');
       await expect(page.getByText(/^Hello .Anna., you are signed in\.$/)).toBeVisible();

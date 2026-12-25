@@ -102,7 +102,7 @@ function randomNumbers(seed: number): () => number {
   };
 }
 
-function textColorOn(background: string): string {
+export function textColorOn(background: string): string {
   const [red, green, blue] = [1, 3, 5].map((start) => {
     const part = Number.parseInt(background.slice(start, start + 2), 16) / 255;
     return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;

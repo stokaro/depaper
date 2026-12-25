@@ -937,16 +937,22 @@ test('a document is deleted after a question', async ({ page, request }) => {
   await expect(page).toHaveURL(new RegExp(`/documents\\?tags__id__all=${tag}$`));
   await expect.poll(() => shownDocuments(page)).toEqual([other]);
   expect((await request.get(`api/documents/${id}/`)).status()).toBe(404);
+  await page.getByRole('alertdialog').getByRole('link', { name: 'Open the trash' }).click();
+  await expect(page).toHaveURL(/\/trash$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Trash' })).toBeVisible();
 });
 
-test('a new correspondent is made beside the field and chosen', async ({ page }) => {
+test('a new correspondent is made beside the field and chosen', async ({ page, request }) => {
   const id = ownDocument(37);
+  // Two people can have the same name for a correspondent, but one of them cannot have it twice.
+  const taken = `Office ${id} ${Math.random()}`;
+  await request.post('api/correspondents/', { data: { name: taken, owner: 1 } });
   await page.goto(`documents/${id}/details`);
   await title(page).fill('With a new correspondent');
   await page.getByRole('button', { name: 'New correspondent' }).click();
   const dialog = page.getByRole('dialog', { name: 'New correspondent' });
   const name = `Lighthouse ${id} ${Math.random()}`;
-  await dialog.getByRole('textbox', { name: 'Name' }).fill('Cobalt Telecom');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill(taken);
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(/already/);
   await dialog.getByRole('textbox', { name: 'Name' }).fill(name);

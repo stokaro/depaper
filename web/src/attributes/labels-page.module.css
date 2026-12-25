@@ -1,0 +1,111 @@
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  align-items: end;
+}
+
+.filter {
+  flex: 0 1 20rem;
+}
+
+.size {
+  flex: 0 0 auto;
+  min-width: 9rem;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* The old rows stay until the next ones are here. */
+.list[aria-busy="true"] > table {
+  opacity: 0.55;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.name {
+  display: grid;
+  justify-items: start;
+  max-width: 100%;
+}
+
+/* A block and no grid, because only a block has the dots at the end of a long name. */
+.open,
+.text {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open {
+  /* The smallest height that a finger or an unsteady hand can hit. */
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 550;
+  text-align: start;
+  cursor: pointer;
+}
+
+.open:hover {
+  color: var(--press);
+  text-decoration: underline;
+}
+
+.more {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.color {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.sample {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+}
+
+.why {
+  max-width: 16rem;
+  padding: var(--space-2) var(--space-3);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Both fields in one line, so that the list begins higher. */
+@media (width < 48rem) {
+  .tools {
+    flex-wrap: nowrap;
+  }
+
+  .filter {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}

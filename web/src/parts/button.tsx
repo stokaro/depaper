@@ -1,5 +1,6 @@
-import type { AnchorHTMLAttributes, ReactNode } from 'react';
+import { type AnchorHTMLAttributes, type ReactNode, useId } from 'react';
 import { Button, type ButtonProps, Focusable } from 'react-aria-components';
+import { notify } from '../notices/store.ts';
 import styles from './button.module.css';
 import { Hint } from './hint.tsx';
 
@@ -16,18 +17,36 @@ export function ActionButton({ main, ...props }: ButtonProps & { main?: boolean 
   return <Button {...reachable(props)} className={`${styles.button} ${main ? styles.main : ''}`} />;
 }
 
-/** A button with only a sign. Its label appears next to it when the pointer or the focus is there. */
+/**
+ * A button with only a sign. Its label appears next to it when the pointer or the focus is there. With a
+ * `reason`, it does nothing but say why: next to it for the pointer and the focus, as its description for a
+ * screen reader, and as a notice after a press, because a finger has no pointer.
+ */
 export function IconButton({
   label,
   icon,
+  reason,
   ...props
-}: Omit<ButtonProps, 'children'> & { label: string; icon: ReactNode }) {
+}: Omit<ButtonProps, 'children'> & { label: string; icon: ReactNode; reason?: string | undefined }) {
+  const reasonId = useId();
+  const refused = reason !== undefined && {
+    'aria-disabled': true,
+    'aria-describedby': reasonId,
+    onPress: () => void notify({ kind: 'info', text: reason }),
+  };
   return (
-    <Hint text={label}>
-      <Button {...reachable(props)} aria-label={label} className={styles.icon}>
-        {icon}
-      </Button>
-    </Hint>
+    <>
+      <Hint text={reason ?? label}>
+        <Button {...reachable(props)} {...refused} aria-label={label} className={styles.icon}>
+          {icon}
+        </Button>
+      </Hint>
+      {reason !== undefined && (
+        <span id={reasonId} hidden>
+          {reason}
+        </span>
+      )}
+    </>
   );
 }
 

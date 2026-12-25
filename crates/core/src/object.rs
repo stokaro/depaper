@@ -111,6 +111,20 @@ pub trait Editable: Object {
         async { Ok(()) }
     }
 
+    /// Locks the documents that the change or the deletion of an object writes
+    /// too, before anything locks the object. A change has the old object and
+    /// the input. The reason is in [`label::hold_documents`].
+    ///
+    /// [`label::hold_documents`]: crate::label::hold_documents
+    fn hold_documents(
+        connection: &mut Connection,
+        id: i64,
+        change: Option<(&Self, &Self::Input)>,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let _ = (connection, id, change);
+        async { Ok(()) }
+    }
+
     /// Writes what is in other tables, in the transaction of the change.
     fn save_parts(
         &self,
@@ -520,11 +534,13 @@ impl Archive {
 
     async fn try_to_delete<T: Editable>(&self, actor: &Actor, id: i64) -> Result<(), Error> {
         let mut transaction = self.database().begin().await?;
+        // A request that is refused must not hold the documents of others. It
+        // would also take longer than one for an object that does not exist, and
+        // so tell that there is a hidden one.
+        to_delete::<T>(&mut transaction, actor, id).await?;
+        T::hold_documents(&mut transaction, id, None).await?;
         lock::<T>(&mut transaction, id).await?;
-        let rows = visible::<T>(actor);
-        let found: Found<T> = one(&mut transaction, &plain(actor), id, rows).await?;
-        require_access::<T>(&mut transaction, actor, Access::Delete, id).await?;
-        T::check(&mut transaction, actor, Some(&found.object), None).await?;
+        let found = to_delete::<T>(&mut transaction, actor, id).await?;
         let mut change = self.change(&mut transaction, actor);
         found.object.before_deletion(&mut change).await?;
         let place = T::KIND.place();
@@ -577,6 +593,8 @@ impl<T: Editable> Opened<'_, T> {
     ) -> Result<Written<T>, Error> {
         let (actor, id) = (self.actor, self.old.object.id());
         let mut transaction = self.archive.database().begin().await?;
+        let writes = Some((&self.old.object, &input));
+        T::hold_documents(&mut transaction, id, writes).await?;
         lock::<T>(&mut transaction, id).await?;
         let old = to_change::<T>(&mut transaction, actor, id).await?;
         let new = checked::<T>(&mut transaction, Some(&old.object), input, sharing).await?;
@@ -933,6 +951,18 @@ pub(crate) async fn to_change<T: Object>(
         Some(sharing) if !sharing.may_change => Err(not_allowed()),
         _ => Ok(found),
     }
+}
+
+/// Like [`to_change`], for a deletion, with the rules of the kind.
+async fn to_delete<T: Editable>(
+    connection: &mut Connection,
+    actor: &Actor,
+    id: i64,
+) -> Result<Found<T>, Error> {
+    let found: Found<T> = one(connection, &plain(actor), id, visible::<T>(actor)).await?;
+    require_access::<T>(connection, actor, Access::Delete, id).await?;
+    T::check(connection, actor, Some(&found.object), None).await?;
+    Ok(found)
 }
 
 /// Makes two changes of one object wait for each other. A change of a tree

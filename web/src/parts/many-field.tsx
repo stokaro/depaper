@@ -1,7 +1,14 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, ComboBox, ComboBoxValue, Label, Tag, TagGroup, TagList } from 'react-aria-components';
 import { useLanguage } from '../text/language.tsx';
-import { type Choice, ChoiceInput, type ChoiceProps, Choices, useTyped } from './choice-fields.tsx';
+import {
+  type Choice,
+  ChoiceInput,
+  type ChoiceProps,
+  Choices,
+  opensWith,
+  useTyped,
+} from './choice-fields.tsx';
 import styles from './fields.module.css';
 import { Notes } from './fields.tsx';
 import { HiddenQuestion } from './hidden-question.tsx';
@@ -118,7 +125,7 @@ export function ManyField<Item extends Choice>({
         }}
         inputValue={typed?.text ?? ''}
         onInputChange={(next) => onTyped(next === '' ? undefined : { text: next, isLeft: false })}
-        menuTrigger={typed ? 'input' : 'manual'}
+        menuTrigger={opensWith(typed)}
         onBlur={() => settle(false)}
         isInvalid={!!(error || reason)}
         isReadOnly={isReadOnly}

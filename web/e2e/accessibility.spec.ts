@@ -18,7 +18,7 @@ import { violations } from './violations.ts';
 
 /** The rules of docs/accessibility.md. The pages and dialogs come from views.ts. */
 
-test.use({ expectedMessages: [/400|401|404|504/] });
+test.use({ expectedMessages: [/400|401|404|409|504/] });
 
 const sizes = [
   { colorScheme: 'light', width: 1440 },
@@ -268,7 +268,7 @@ test.describe('in the language with long and marked texts', () => {
  * come from the catalog too, but nothing writes them again.
  */
 const older =
-  /^(?:aria-label="Page |sorted by column |You do not have the right|\W*[\w ]+\.\w+\W* was not added\.)/;
+  /^(?:aria-label="Page |sorted by column |You do not have the right|This is not a regular expression|\W*[\w ]+\.\w+\W* was not added\.)/;
 
 const opened: Pick<View, 'name' | 'prepare' | 'again'>[] = [
   ...views,

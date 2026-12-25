@@ -68,6 +68,45 @@ async fn many_objects_are_deleted_or_none() {
 }
 
 #[tokio::test]
+async fn a_deletion_can_name_everything_that_may_go() {
+    let server = server().await;
+    let anna = server.user("anna", &EDITOR).await;
+    let above = create(&anna, TAGS, "above").await;
+    let below = json!({ "name": "below", "parent": above });
+    let below = anna.create(TAGS, below).await["id"].as_i64().unwrap();
+    let request = |expected: Value| {
+        json!({
+            "objects": [above],
+            "object_type": "tags",
+            "operation": "delete",
+            "expected_ids": expected,
+        })
+    };
+    for expected in [json!([]), json!([above])] {
+        let refused = anna.send("POST", PATH, request(expected)).await;
+        assert_eq!(refused.status, 409, "{:?}", refused.json);
+        assert!(refused.json["detail"].is_string());
+    }
+    let wrong = request(json!("all"));
+    anna.send("POST", PATH, wrong)
+        .await
+        .wrong(&["expected_ids"]);
+    // The other operation would not look at it.
+    let sharing = json!({ "operation": "set_permissions", "owner": anna.id });
+    let sharing = with(request(json!([above])), &sharing);
+    anna.send("POST", PATH, sharing)
+        .await
+        .wrong(&["expected_ids"]);
+    assert_eq!(anna.get(TAGS).await.ids(), [above, below]);
+
+    let gone = anna
+        .send("POST", PATH, request(json!([below, above])))
+        .await;
+    assert_eq!(gone.ok(), &json!({ "result": "OK" }));
+    assert!(anna.get(TAGS).await.ids().is_empty());
+}
+
+#[tokio::test]
 async fn a_request_that_is_not_clear_changes_nothing() {
     let server = server().await;
     let anna = server.user("anna", &EDITOR).await;
@@ -165,6 +204,34 @@ async fn a_client_can_hear_what_has_changed() {
     assert!(anna.get(TYPES).await.ids().is_empty());
     let again = anna.send("POST", &path, request).await;
     again.wrong(&["non_field_errors"]);
+}
+
+#[tokio::test]
+async fn a_tag_that_is_not_in_the_list_can_be_between_two_others() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let anna = server.user("anna", &EDITOR).await;
+    let bert = server.user("bert", &EDITOR).await;
+    let mut tags = Vec::new();
+    for name in ["old letters", "bank", "letters of 1990"] {
+        let tag = json!({ "name": name, "parent": tags.last() });
+        tags.push(anna.create(TAGS, tag).await["id"].as_i64().unwrap());
+    }
+    let [old, bank, of_1990] = tags[..] else {
+        unreachable!()
+    };
+    let list = async |query: &str| anna.get(&format!("{TAGS}?{query}")).await.ids();
+    // The lowest one is in the list already, two levels below the first one.
+    let found = "is_top=true&name__icontains=letters";
+    assert_eq!(list(found).await, [old]);
+
+    // Anna cannot see the one between them anymore. So nothing would lead her
+    // to the lowest one.
+    let given = json!({ "owner": bert.id });
+    let path = format!("{TAGS}{bank}/");
+    admin.send("PATCH", &path, given).await.ok();
+    assert_eq!(list("is_top=true").await, [of_1990, old]);
+    assert_eq!(list(found).await, [of_1990, old]);
 }
 
 #[tokio::test]

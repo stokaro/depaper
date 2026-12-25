@@ -22,6 +22,10 @@ pub enum Error {
     #[error("the object changed in the meantime")]
     ChangedMeanwhile,
 
+    /// A deletion would take more than the caller has named.
+    #[error("the deletion would take more objects than expected")]
+    MoreThanExpected,
+
     #[error("too many sign-ins wait for the check of their password")]
     Busy,
 

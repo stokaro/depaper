@@ -51,6 +51,7 @@ export function SharingDialog({
   };
   return (
     <Dialog
+      isForm
       title={
         isMany
           ? text('access-title-many', { count: target.count })

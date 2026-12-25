@@ -1,0 +1,27 @@
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.color {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.sample {
+  display: flex;
+  min-height: 1.5rem;
+  min-width: 0;
+}
+
+.access > summary {
+  width: fit-content;
+  min-height: 1.5rem;
+  color: var(--press);
+  cursor: pointer;
+}
+
+.access[open] > summary {
+  margin-block-end: var(--space-3);
+}

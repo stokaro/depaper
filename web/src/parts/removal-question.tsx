@@ -1,8 +1,22 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useLanguage } from '../text/language.tsx';
 import { ActionButton } from './button.tsx';
 import { Dialog } from './dialog.tsx';
-import { Failure } from './message.tsx';
+import { Failure, Message } from './message.tsx';
+
+/**
+ * Says that the question is another one now. The dialog gets the focus back from its button, so that nobody
+ * confirms with a second Enter what they have not read.
+ */
+function Change({ children }: { children: ReactNode }) {
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => place.current?.closest<HTMLElement>('[role=alertdialog]')?.focus(), []);
+  return (
+    <div ref={place}>
+      <Message kind="info">{children}</Message>
+    </div>
+  );
+}
 
 /**
  * The question before something is removed. The text names it, or says how much it is, and what happens to it.
@@ -15,6 +29,7 @@ export function RemovalQuestion({
   isOpen,
   isBusy = false,
   error,
+  change,
   onConfirm,
   onClose,
 }: {
@@ -26,6 +41,8 @@ export function RemovalQuestion({
   isBusy?: boolean;
   /** Why the server did not do it. */
   error?: Error | null;
+  /** The text has changed since the user has confirmed it. Nothing is removed yet. `count` is another one each time. */
+  change?: { count: number; text: string } | undefined;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -45,6 +62,7 @@ export function RemovalQuestion({
         </>
       }
     >
+      {change && <Change key={change.count}>{change.text}</Change>}
       {children}
       {error && <Failure error={error} />}
     </Dialog>

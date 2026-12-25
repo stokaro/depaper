@@ -280,6 +280,8 @@ texts! {
     "filters-needed" => FiltersNeeded,
     "permissions-empty" => PermissionsEmpty,
     "storage-paths-stay" => StoragePathsStay,
+    "more-than-expected" => MoreThanExpected,
+    "expected-only-deleted" => ExpectedOnlyDeleted,
     "excluded-without-all" => ExcludedWithoutAll,
     "stored-file-missing" => StoredFileMissing,
     "stored-file-unreadable" => StoredFileUnreadable,

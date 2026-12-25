@@ -38,6 +38,8 @@ export interface Typed {
   text: string;
   /** The user has gone on to something else. */
   isLeft: boolean;
+  /** The user has pressed Enter before the list was there. A part of a name is then enough when it arrives. */
+  isEntered?: boolean;
 }
 
 export interface ChoiceProps<Value, Item extends Choice<string | number>> extends FieldProps<Value> {
@@ -97,6 +99,13 @@ export function Choices<Item extends Choice<string | number>>({
   );
 }
 
+/**
+ * Typing opens the list. After Enter, the field waits for the names. The list would open again then, and hide
+ * the rest of the page from a screen reader.
+ */
+export const opensWith = (typed: Typed | undefined): 'input' | 'manual' =>
+  typed && !typed.isEntered ? 'input' : 'manual';
+
 /** What happens to the typed text with Enter, with Escape, and when the user leaves the field. */
 export function useTyped<Id extends string | number, Item extends Choice<Id>>({
   items,
@@ -113,17 +122,17 @@ export function useTyped<Id extends string | number, Item extends Choice<Id>>({
   const settle = (takesPart: boolean) => {
     if (!typed) return;
     if (!typed.text.trim()) return onTyped(undefined);
-    let found = named(items ?? [], typed.text);
-    if (!found.length && takesPart)
-      found = (items ?? []).filter((item) => hasWords(fullName(item), typed.text));
+    if (!items) return onTyped({ ...typed, isLeft: true, isEntered: takesPart || !!typed.isEntered });
+    let found = named(items, typed.text);
+    if (!found.length && takesPart) found = items.filter((item) => hasWords(fullName(item), typed.text));
     const [only] = found;
     if (only && found.length === 1) {
       onTyped(undefined);
       onTake(only.id);
-    } else if (!typed.isLeft) onTyped({ ...typed, isLeft: true });
+    } else if (!typed.isLeft || typed.isEntered) onTyped({ text: typed.text, isLeft: true });
   };
   // The names can come later than the text, and somebody can create the missing one.
-  const settleLater = useEffectEvent(() => typed?.isLeft && settle(false));
+  const settleLater = useEffectEvent(() => typed?.isLeft && settle(!!typed.isEntered));
   const count = items?.length;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new entry changes the number
   useEffect(() => {
@@ -240,7 +249,7 @@ export function ChoiceField<Id extends string | number, Item extends Choice<Id> 
           if (next === '' && chosen) onChange(null);
         }}
         // The list opens for a text of the user, and not when the name of a choice comes into the field.
-        menuTrigger={typed ? 'input' : 'manual'}
+        menuTrigger={opensWith(typed)}
         onBlur={() => settle(false)}
         isInvalid={!!(error || reason)}
         isReadOnly={isReadOnly}

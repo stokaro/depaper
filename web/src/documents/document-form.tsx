@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import { useHref } from 'react-router';
 import { api, body, type Document, type Name } from '../api/client.ts';
+import type { LabelKind } from '../attributes/kinds.ts';
 import { notify } from '../notices/store.ts';
 import { may, type Right } from '../pages/table.ts';
 import { ActionButton, IconButton, IconLink } from '../parts/button.tsx';
@@ -9,13 +10,13 @@ import { type Choice, ChoiceField, isMissing, type Typed } from '../parts/choice
 import { DateField } from '../parts/date-field.tsx';
 import { LongTextField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
 import { FilterIcon, NumberIcon, PlusIcon } from '../parts/icons.tsx';
+import { LaterDialog } from '../parts/later-dialog.tsx';
 import { Failure, Message, useFailureText } from '../parts/message.tsx';
 import { TagsField } from '../parts/tags-field.tsx';
 import type { Preference, PreferenceValue } from '../preferences/table.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
-import { CreateLabel, type NewKind } from './create-label.tsx';
 import { customIdOf, isCustomKey } from './custom-fields.ts';
 import { CustomFieldsSection } from './custom-fields-section.tsx';
 import styles from './document-form.module.css';
@@ -26,6 +27,15 @@ import type { CustomFields, SeenFields } from './use-custom-fields.ts';
 import type { DocumentFormState, Fields, OwnFields } from './use-document-form.ts';
 
 type Hidden = PreferenceValue<Extract<Preference, 'document_details.hidden_fields'>>[number];
+
+const loadLabelDialog = async () => (await import('../attributes/label-dialog.tsx')).LabelDialog;
+
+/** The field that gets a new label of each kind. */
+const targets = {
+  tags: { field: 'tags' },
+  correspondents: { field: 'correspondent' },
+  document_types: { field: 'document_type' },
+} as const satisfies Record<LabelKind, { field: NameField }>;
 
 const labels = {
   title: 'field-title',
@@ -86,7 +96,7 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
   const { text } = useLanguage();
   const myself = useMyself();
   const hidden = usePreference('document_details.hidden_fields');
-  const [creates, setCreates] = useState<{ kind: NewKind; name: string }>();
+  const [creates, setCreates] = useState<{ kind: LabelKind; name: string }>();
   const { values, reasons, change, typed, type } = form;
   const field = <Name extends keyof OwnFields>(name: Name) => ({
     label: text(labels[name] as 'field-title'),
@@ -100,7 +110,7 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
     typed: typed[name],
     onTyped: (next: Typed | undefined) => type(name, next),
   });
-  const plus = (kind: NewKind, name: NameField, label: MessageId) => (
+  const plus = (kind: LabelKind, name: NameField, label: MessageId) => (
     <IconButton
       label={text(label as 'new-tag')}
       icon={<PlusIcon />}
@@ -108,7 +118,7 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
     />
   );
   /** The way out of a name that is not in the list. */
-  const missing = (kind: NewKind, name: NameField, items: Choice[] | undefined) => {
+  const missing = (kind: LabelKind, name: NameField, items: Choice[] | undefined) => {
     const entry = typed[name];
     if (!isMissing(items, entry)) return undefined;
     const wanted = entry.text.trim();
@@ -122,7 +132,7 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
   const shows = (name: Hidden, right?: Right) =>
     form.conflicts.includes(name) || (!hidden.includes(name) && (!right || may(myself, right)));
 
-  const choice = (name: 'correspondent' | 'document_type' | 'storage_path', newKind?: NewKind) => {
+  const choice = (name: 'correspondent' | 'document_type' | 'storage_path', newKind?: LabelKind) => {
     const value = values[name];
     const items = names[name];
     const isPrivate = value !== null && !!items && !items.has(value);
@@ -138,7 +148,7 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
           <>
             {newKind &&
               mayChange &&
-              plus(newKind, name, newKind === 'correspondent' ? 'new-correspondent' : 'new-type')}
+              plus(newKind, name, newKind === 'correspondents' ? 'new-correspondent' : 'new-type')}
             {known && (
               <FilterLink
                 search={`${name}__id__in=${value}`}
@@ -175,16 +185,16 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
         <DateField {...field('created')} />
       </Line>
       {shows('correspondent', 'view_correspondent') &&
-        choice('correspondent', may(myself, 'add_correspondent') ? 'correspondent' : undefined)}
+        choice('correspondent', may(myself, 'add_correspondent') ? 'correspondents' : undefined)}
       {shows('document_type', 'view_documenttype') &&
-        choice('document_type', may(myself, 'add_documenttype') ? 'document_type' : undefined)}
+        choice('document_type', may(myself, 'add_documenttype') ? 'document_types' : undefined)}
       {shows('storage_path', 'view_storagepath') && choice('storage_path')}
       {shows('tags', 'view_tag') && (
         <Line
           {...line('tags')}
           controls={
             <>
-              {mayCreateTag && plus('tag', 'tags', 'new-tag')}
+              {mayCreateTag && plus('tags', 'tags', 'new-tag')}
               {values.tags.length > privateTags && (
                 <FilterLink
                   search={`tags__id__all=${values.tags.filter((id) => tags?.has(id)).join(',')}`}
@@ -193,7 +203,7 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
               )}
             </>
           }
-          help={mayCreateTag && missing('tag', 'tags', tagList)}
+          help={mayCreateTag && missing('tags', 'tags', tagList)}
         >
           <TagsField {...field('tags')} {...typing('tags')} items={tagList} />
         </Line>
@@ -205,19 +215,20 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
         seen={seenFields}
         mayChange={mayChange}
       />
-      {creates && (
-        <CreateLabel
-          kind={creates.kind}
-          suggested={creates.name}
-          onClose={() => setCreates(undefined)}
-          onCreated={(id) => {
-            const { kind } = creates;
-            if (kind === 'tag') form.addTag(id);
-            else change(kind, id);
-            type(kind === 'tag' ? 'tags' : kind, undefined);
-          }}
-        />
-      )}
+      <LaterDialog
+        load={loadLabelDialog}
+        kind={creates?.kind ?? 'tags'}
+        suggested={creates?.name ?? ''}
+        isOpen={!!creates}
+        onClose={() => setCreates(undefined)}
+        onSaved={(id) => {
+          if (!creates) return;
+          const { field } = targets[creates.kind];
+          if (field === 'tags') form.addTag(id);
+          else change(field, id);
+          type(field, undefined);
+        }}
+      />
     </>
   );
 }

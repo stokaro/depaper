@@ -819,6 +819,8 @@ export interface components {
         BulkEditObjectsRequest: {
             /** @description With `true`, all objects that pass the `filters` are selected, except the ones that you may not change or delete. Otherwise `objects` has the IDs. */
             all?: boolean;
+            /** @description Only for `delete`: everything that may go, with the tags below the selected ones. If another object would go too, the answer is 409, and nothing changes. Only Depaper has it. */
+            expected_ids?: number[];
             /** @description The parameters of the list of these objects. `all` needs them. An empty object finds everything. */
             filters?: {
                 [key: string]: unknown;

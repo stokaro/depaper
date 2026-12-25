@@ -15,7 +15,17 @@ export interface ChoiceColumn<Item> {
   isName?: boolean;
   /** Only screen readers get the title, for example of a column with a sign or with buttons. */
   hasNoTitle?: boolean;
+  /** A press on the title sorts the table. */
+  isSortable?: boolean;
   kind?: 'text' | 'sign' | 'actions';
+}
+
+/** The order of the rows. The caller decides what a press on a title changes, and asks the server. */
+export interface TableOrder {
+  /** Nothing while the user has chosen no order. */
+  column: string | undefined;
+  descending: boolean;
+  onSort: (column: string) => void;
 }
 
 /**
@@ -29,6 +39,7 @@ export function ChoiceTable<Item extends { id: number }>({
   nameOf,
   selection,
   isFixed = () => false,
+  order,
 }: {
   /** What the table lists. It is read by screen readers. */
   label: string;
@@ -38,6 +49,8 @@ export function ChoiceTable<Item extends { id: number }>({
   selection: RowSelection;
   /** The user can do nothing with this row, so nobody can choose it. */
   isFixed?: (item: Item) => boolean;
+  /** For a table with columns that can be sorted. */
+  order?: TableOrder;
 }) {
   const { text } = useLanguage();
   const widths = ['max-content', ...columns.map(({ width }) => width)];
@@ -54,13 +67,23 @@ export function ChoiceTable<Item extends { id: number }>({
       // Its preview still works.
       disabledBehavior="selection"
       disabledKeys={items.filter(isFixed).map(({ id }) => id)}
+      {...(order?.column && {
+        sortDescriptor: { column: order.column, direction: order.descending ? 'descending' : 'ascending' },
+      })}
+      onSortChange={({ column }) => order?.onSort(String(column))}
     >
       <TableHeader className={styles.head ?? ''}>
         <Column id="check" className={`${styles.column} ${styles.check}`}>
           <RowCheck aria-label={text('select-rows')} />
         </Column>
-        {columns.map(({ id, title, isName = false, hasNoTitle }) => (
-          <Column key={id} id={id} isRowHeader={isName} className={styles.column ?? ''}>
+        {columns.map(({ id, title, isName = false, hasNoTitle, isSortable = false }) => (
+          <Column
+            key={id}
+            id={id}
+            isRowHeader={isName}
+            allowsSorting={isSortable}
+            className={styles.column ?? ''}
+          >
             {hasNoTitle ? <span className={styles.unseen}>{title}</span> : title}
           </Column>
         ))}

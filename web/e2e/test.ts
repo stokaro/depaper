@@ -166,6 +166,20 @@ export async function ownUser(context: BrowserContext): Promise<void> {
   ]);
 }
 
+/**
+ * Lets this test work with a small archive of its own: 120 documents, and the usual tags, correspondents and
+ * document types. A test that changes a label needs it, because every page shows the labels. `page.request`
+ * works with the same archive.
+ */
+export async function ownArchive(page: Page): Promise<void> {
+  const { testId, project, repeatEachIndex, retry } = test.info();
+  const hash = createHash('sha256').update(`${testId} ${project.name} ${repeatEachIndex} ${retry}`);
+  const url = new URL('/', project.use.baseURL).href;
+  await page
+    .context()
+    .addCookies([{ name: 'test_archive', value: String(hash.digest().readUInt32BE()), url }]);
+}
+
 /** The changes that the page sends, in the order of the requests. */
 export function sentChanges(page: Page): unknown[] {
   const changes: unknown[] = [];
