@@ -1,0 +1,394 @@
+# The language of the templates and the rules for names (#138, #139), through the
+# test of a storage path (#98). The templates are written for this suite, from
+# the public documentation and from what people ask for.
+# The ways that the documentation names, with a document that has all values.
+- case: names of the documentation
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ created_year }}/{{ correspondent }}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ created_year }}/{{ created_month }}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent }}/{{ document_type }}/{{ created }} {{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document_type }}/{{ created_year }}-{{ created_month }}-{{ created_day }}_{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ created_year_short }}{{ created_month }}{{ created_day }}/{{ created_month_name }}/{{ created_month_name_short }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ asn }} {{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ doc_pk }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ tag_list }}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ tag_name_list }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ original_name }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ owner_username }}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ owner_username }}/{{ title }}", document: "{document.contract}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ added == added_year ~ '-' ~ added_month ~ '-' ~ added_day }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ added_year[2:] == added_year_short }} {{ added_month_name[:3] == added_month_name_short }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "\n{% if document.archive_serial_number >= 0 and document.archive_serial_number <= 200 %}\n  asn-000-200/{{ title }}\n{% elif document.archive_serial_number > 200 %}\n  asn-201/{{ title }}\n{% else %}\n  no-asn/{{ title }}\n{% endif %}\n", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "\n{% if document.archive_serial_number is not none %}\n  with/{{ title }}\n{% else %}\n  without/{{ title }}\n{% endif %}\n", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% if document.mime_type == 'application/pdf' %}pdf/{% else %}other/{% endif %}{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% if 'Invoice' in tag_name_list %}invoices/{% endif %}{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% for tag in document.tags %}{{ tag.name }}{% if not loop.last %}+{% endif %}{% endfor %}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.title }} {{ document.page_count }} {{ document.archive_serial_number }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created.year }}/{{ document.created.month }}/{{ document.created.day }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.correspondent.name }}/{{ document.document_type.name }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.storage_path.name }} {{ document.owner.username }}", document: "{document.contract}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.storage_path.path }}", document: "{document.contract}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.checksum | length }} {{ document.checksum == document.checksum | lower }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.content | length > 5 }}", document: "{document.invoice-march}"}}
+# The same values of a document that has almost none.
+- case: no value
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent }}/{{ document_type }}/{{ title }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ asn }}/{{ tag_list }}/{{ title }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ tag_name_list }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields }}", document: "{document.letter}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.correspondent }} {{ document.storage_path }} {{ document.archive_serial_number }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% if correspondent %}{{ correspondent }}{% else %}unknown{% endif %}/{{ title }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent == 'none' }} {{ correspondent == '-none-' }} {{ correspondent == '' }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent | upper }} {{ correspondent | length }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent | default('d') }} {{ correspondent | default('d', true) }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent or 'nobody' }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "a{{ correspondent }}b", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.correspondent.name }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.correspondent.name | default('no name') }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ nosuch | default('no name') }} {{ nosuch is defined }}", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.owner.username if document.owner else 'shared' }}", document: "{document.manual}"}}
+# One field of each type, and fields that a document does not have.
+- case: custom fields
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields.Reference.value }}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields | get_cf_value('Amount') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields | get_cf_value('Amount') | replace('EUR', '') | float * 2 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields | get_cf_value('Due date') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields['Due date'].value | datetime('%Y/%m') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields['Due date'].value.year }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields['Due date'].type }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% if custom_fields.Checked.value %}checked{% else %}open{% endif %}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields | get_cf_value('Nothing', 'no field') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields | get_cf_value('Nothing') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields.Nothing.value | default('no field') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'Amount' in custom_fields }} {{ 'Nothing' in custom_fields }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% if custom_fields.Nothing %}a{% else %}b{% endif %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields | length }} {{ custom_fields.keys() | sort }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% for name, field in custom_fields.items() | sort %}{{ name }}={{ field.value }};{% endfor %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields['Amount'] }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields.Pages.value + 1 }} {{ '{:03}'.format(custom_fields.Pages.value) }}", document: "{document.contract}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields.State.value }}/{{ custom_fields.Website.value }}", document: "{document.contract}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields.Hours.value }} {{ '%.2f' % custom_fields.Hours.value }} {{ custom_fields.Hours.value | round }}", document: "{document.payslip}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields.Reference.value }}", document: "{document.tax}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields.Remark.value }}", document: "{document.report}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields['Related documents'].type }}", document: "{document.report}"}}
+# What people do with a title: parts of it, other letters, other lengths.
+- case: texts
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title.upper() }} {{ title.lower() }} {{ title.title() }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title[:11] }} {{ title[-4:] }} {{ title[0] }} {{ title[::-1] }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title.split(' ')[0] }} {{ title.split() }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title.split(' ', 1)[1] }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title.replace('Electricity', 'Power') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title | replace(' ', '_') | lower }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title | truncate(14) }}|{{ title | truncate(14, true, '') }}|{{ title | truncate(4, false, '..') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title | slugify }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title | slugify }} {{ correspondent | slugify }}", document: "{document.letter}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title | upper }} {{ title.casefold() }} {{ title | length }}", document: "{document.letter}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title.encode('ascii', 'ignore').decode() }}", document: "{document.letter}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title.startswith('Elec') }} {{ title.endswith('9') }} {{ title.find('March') }} {{ title.count('r') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title.partition(' ') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '7'.zfill(3) }} {{ 'a'.center(5, '-') }} {{ 'a'.rjust(3, '.') }} {{ 'a'.ljust(3, '.') }}|", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'invoice 2019'.removeprefix('invoice ') }} {{ 'x.pdf'.removesuffix('.pdf') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '2019'.isdigit() }} {{ 'a1'.isalnum() }} {{ 'Ab'.isupper() }} {{ ' '.isspace() }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ ', '.join(tag_name_list) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'a-b_c'.translate({45: ' ', 95: none}) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title.translate(title.maketrans('äöüß', 'aous')) }}", document: "{document.letter}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '  x '.strip() }}|{{ 'xxaxx'.strip('x') }}|{{ 'xxaxx'.lstrip('x') }}|{{ 'xxaxx'.rstrip('x') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'a,b,,c'.split(',') }} {{ 'a,b,,c'.rsplit(',', 1) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'straße'.upper() }} {{ 'ΑΣ'.lower() }} {{ \"it's\".title() }} {{ \"it's\" | title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'family 👨‍👩‍👧' | length }} {{ 'é' | length }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title ~ '-' ~ document.archive_serial_number }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title + 1 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'ab' * 3 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '<b>x</b>' | striptags }} {{ 'a b&c' | urlencode }} {{ '<a>' }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'one two three' | wordcount }} {{ 'one two three' | capitalize }} {{ 'x' | center(5) }}|", document: "{document.invoice-march}"}}
+# Calculations and the forms of a number.
+- case: numbers
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '{:05}'.format(document.archive_serial_number) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '%05d' % document.archive_serial_number }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '%05d' | format(document.archive_serial_number) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ asn.zfill(5) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '{:>6}|{:<6}|{:^6}|{:*^7}'.format(1, 2, 3, 4) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '{:.2f} {:,} {:.0%} {:x} {:b} {:+d}'.format(2.345, 1234567, 0.25, 255, 5, 3) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '{0}-{1}-{0}'.format('a', 'b') }} {{ '{year}'.format(year=created_year) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.archive_serial_number // 100 * 100 }}-{{ document.archive_serial_number // 100 * 100 + 99 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 7 / 2 }} {{ 6 / 2 }} {{ 7 // 2 }} {{ -7 // 2 }} {{ -7 % 3 }} {{ 2 ** 10 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ created_year | int + 1 }} {{ 'x' | int }} {{ 'x' | int(5) }} {{ '2.7' | float }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 42.55 | round }} {{ 42.55 | round(1, 'floor') }} {{ 2.5 | round }} {{ 42.7 | int }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 0.1 + 0.2 }} {{ 1e22 }} {{ 1e16 }} {{ 1.0 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 1 == 1.0 }} {{ '1' == 1 }} {{ 1 < 2 < 3 }} {{ true + 1 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 13000 | filesizeformat }} {{ (-3) | abs }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 1 / 0 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'a' < 1 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 2 ** 100 }}", document: "{document.invoice-march}"}}
+# Dates in the forms of Python and of a language. No template here has a month
+# or a day outside a date (`LLLL`, `cccc`): see the case about them.
+- case: dates
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created.strftime('%Y-%m-%d') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created.strftime('%d.%m.%y %B %b %A %a %j %U %W %-d') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created.isocalendar()[1] }} {{ document.created.isocalendar().week }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created.weekday() }} {{ document.created.isoweekday() }} {{ document.created.isoformat() }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "Q{{ (document.created.month - 1) // 3 + 1 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created.year + 1 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% if document.created.month >= 7 %}{{ document.created.year }}{% else %}{{ document.created.year - 1 }}{% endif %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created.replace(day=1) }} {{ document.created.replace(2020, 2, 29) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created.replace(2019, 2, 29) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ created | datetime('%Y/%m') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | datetime('%B %-d, %Y') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'yesterday' | datetime('%Y') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('short', 'en_US') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('medium', 'en_GB') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('long', 'de_DE') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('full', 'fr_FR') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('MMMM', 'de') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('EEEE, d. MMMM yyyy', 'de') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('yyyy-MM MMM', 'es_ES') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('d MMMM yyyy', 'ru_RU') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('full', 'pl') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('long', 'zh_Hans_CN') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('full', 'ar') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ created | localize_date('full', 'it_IT') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('MMMM', 'de-DE') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('MMMM', 'xx') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('HH:mm', 'de') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created < document.created.replace(2020) }} {{ document.created == created }}", document: "{document.invoice-march}"}}
+# Lists, maps and the filters for them.
+- case: lists and maps
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ tag_name_list | join('-') }} {{ tag_name_list | first }} {{ tag_name_list | last }} {{ tag_name_list | length }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ tag_name_list | reject('equalto', 'paid') | join(',') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ tag_name_list | map('lower') | list }} {{ tag_name_list | map('first') | join }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.tags | map(attribute='name') | sort | join('_') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.tags | selectattr('name', 'equalto', 'paid') | list | length }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ tag_name_list + ['x'] }} {{ [0] * 3 }} {{ [1, 2, 3][1:] }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [1, 'a', none, true, 1.5, (1,), {'k': [2]}] }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [\"it's\", 'say \"x\"', 'a\\\\b', 'ä'] }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [3, 1, 2] | sort }} {{ ['b', 'A', 'c'] | sort }} {{ [3, 1] | sort(reverse=true) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [1, 1, 2] | unique | list }} {{ [1, 2] | sum }} {{ [1, 2] | max }} {{ [1, 2] | min }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [1, 2, 3, 4, 5] | batch(2) | list }} {{ [1, 2, 3] | slice(2) | list }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ {'b': 1, 'a': 2} | dictsort }} {{ {'a': 1}.get('b', 'x') }} {{ dict(a=1) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% for year, items in [{'y': 1}, {'y': 2}, {'y': 1}] | groupby('y') %}{{ year }}:{{ items | length }} {% endfor %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ {'Invoice': 'bills', 'Contract': 'contracts'}.get(document_type, 'other') }}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ tag_name_list.index('paid') }} {{ tag_name_list.count('paid') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [1, 2][5] }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ {'a': 1, 'b': none} | tojson }} {{ 'abc' | list }} {{ 'abc' | reverse }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% set names = [] %}{% for tag in tag_name_list %}{% if tag != 'paid' %}{% set _ = names.append(tag) %}{% endif %}{% endfor %}{{ names | sort | join('+') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [1].append(2) }} {% set l = [3, 1, 2] %}{% set _ = l.sort() %}{{ l }}{% set _ = l.insert(1, 9) %}{{ l }}{% set _ = l.remove(2) %}{{ l }}{{ l.pop() }}{{ l }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% set l = [1, 2] %}{% set m = l %}{% set _ = l.extend([3]) %}{{ m }}{% set _ = l.reverse() %}{{ m }}{% set _ = m.clear() %}{{ l }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% set d = {'a': 1} %}{{ d.setdefault('b', 2) }}{{ d.pop('a') }}{{ d }}{{ d.popitem() }}{{ d }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% set d = {} %}{% set _ = d.update({'a': 1}) %}{{ d }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ tag_name_list.pop() is string }}{{ tag_name_list.remove('nosuch') }}", document: "{document.invoice-march}"}}
+# Blocks, variables and functions of the language, and the spaces around them.
+- case: language
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{% set year = created_year %}{{ year }}/{% set name %}{{ title }}!{% endset %}{{ name }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% set ns = namespace(found=false) %}{% for tag in tag_name_list %}{% if tag == 'paid' %}{% set ns.found = true %}{% endif %}{% endfor %}{{ ns.found }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% for tag in tag_name_list if tag != 'paid' %}{{ loop.index }}{{ tag }}{% else %}none{% endfor %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% for n in range(1, 9) %}{% if n == 2 %}{% continue %}{% endif %}{% if n == 5 %}{% break %}{% endif %}{{ n }}{% endfor %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% macro part(name, end='-') %}[{{ name }}{{ end }}]{% endmacro %}{{ part(title) }}{{ part('x', end='') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% filter upper %}a {{ title }}{% endfilter %}{# a comment #}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% with a = 1, b = 2 %}{{ a + b }}{% endwith %} {{ range(3) | list }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% set c = cycler('a', 'b') %}{{ c.next() }}{{ c.next() }}{{ c.next() }}{% set j = joiner('-') %}{{ j() }}x{{ j() }}y", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'a' if document.page_count == 1 else 'b' }}{{ 'c' if document.page_count == 99 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "a {%- if true %} b {% endif -%} c", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "a\n  {% if true %}\n  b\n  {% endif %}\nc\n", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% raw %}{{ title }}{% endraw %} {title} { title }", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 3 is odd }} {{ 'a' is string }} {{ none is none }} {{ [] is iterable }} {{ 9 is divisibleby 3 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ not true }} {{ 1 and 0 }} {{ '' or 'x' }} {{ 'a' in 'abc' and 'z' not in 'abc' }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ true }} {{ None }} {{ [] }} {{ () }}", document: "{document.invoice-march}"}}
+# A template with a mistake has no name, and nothing outside the document can
+# be reached.
+- case: mistakes
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% if %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% for tag in tag_name_list %}{{ tag }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% nonsense %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ nosuch }}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ nosuch.name }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title | nosuch }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title is nosuch }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title.nosuch() }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title.__class__ }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ ''.__class__.__mro__ }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.delete() }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.save() }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.update({'title': 'x'}) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% include '/etc/passwd' %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% extends 'base' %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% import 'x' as y %}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ settings }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ request }}", document: "{document.invoice-march}"}}
+# What becomes of a text that is no good name for a file.
+- case: rules for names
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'a:b*c?d\"e<f>g|h' }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "/absolute/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "a//b/./c/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "../{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "a/../b", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "a/..b/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: " a / b / {{ title }} ", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "a\nb\tc", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title }}.", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: ".hidden/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ ' ' }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '' }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "/", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "con/nul/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'é' }}/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'x' * 300 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "x{{ '-none-' }}y", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "a-none-b/{{ title }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields.Reference.value }}/{{ title }}", document: "{document.tax}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ custom_fields | get_cf_value('Website') }}/{{ document.title }}", document: "{document.contract}"}}
+# The one argument of the filter, by its place and by its name.
+- case: slugify
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'Größe & Übung_2  x-' | slugify }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'Größe & Übung_2  x-' | slugify(true) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'Größe & Übung_2  x-' | slugify(allow_unicode=True) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'Größe & Übung_2  x-' | slugify(False) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'Größe & Übung_2  x-' | slugify(allow_unicode=false) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'Größe & Übung_2  x-' | slugify(1) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'Größe' | slugify(unicode=true) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'Größe' | slugify(true, true) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 15 | slugify }}", document: "{document.invoice-march}"}}
+# A name that nobody knows can be in a list, and only its use is a mistake. A
+# missing value stays missing if a filter leaves its text as it is.
+- case: unknown and missing values
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.correspondent.name in [] }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.correspondent.name in tag_name_list }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent in tag_name_list }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [document.correspondent.name, title] | select('defined') | join('-') }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [nosuch, 'a'] | select('defined') | list }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [nosuch] | length }}{{ {'a': nosuch} | length }}{{ 'a' in {'a': nosuch} }}{{ {'a': nosuch}.a is defined }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [nosuch] }} {{ {'a': nosuch} }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [nosuch] | join }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'a' in [nosuch] }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% set names = [] %}{% set _ = names.append(nosuch) %}{{ names | map('default', 'x') | join }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'yes' if correspondent | string else 'no' }}{{ (correspondent | string) == 'none' }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'yes' if correspondent | truncate(20) else 'no' }}{{ (correspondent | truncate(20)) == 'none' }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'yes' if correspondent | format else 'no' }}{{ (correspondent | format) == 'none' }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'yes' if correspondent.format() else 'no' }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'yes' if correspondent | lower else 'no' }}{{ (correspondent | lower) == 'none' }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ (correspondent | string) or title }}", document: "{document.recipe}"}}
+# What Depaper does in another way, see `differences.yaml`.
+- case: differences
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 2 ** 200 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ lipsum() | length > 0 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [1] | random }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ 'https://example.org' | urlize | length > 0 }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ {'a': 1} | xmlattr }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '<Correspondent: Hollow Pine Energy>' in document | string }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.created | localize_date('LLLL', 'ja') }} {{ document.created | localize_date('LLLL', 'da') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{% set l = [1] %}{% set _ = l.append(l) %}{{ l }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.added.strftime('%s') | length }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.added | localize_date('v', 'en_US') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ document.added | localize_date('VVVV', 'en_US') }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ [1, 2] | truncate(5) }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ {'b': 1, 'a': 2} | pprint }}", document: "{document.invoice-march}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ '\\N{EN DASH}' }}", document: "{document.invoice-march}"}}
+# A user sees no value of an object that they may not see, so some templates give
+# another name than in the reference.
+- case: values of others
+  as: [editor, viewer, stranger]
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}", document: "{document.contract}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}", document: "{document.payslip}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}", document: "{document.recipe}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}", document: "{document.ticket}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}", document: "{document.report}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ owner_username }}/{{ title }}", document: "{document.invoice-march}"}}
+- case: values that are refused
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/test/, json: {}}
+    - {request: POST /api/storage_paths/test/, json: {path: "", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: " ", document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: null, document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: [a], document: "{document.manual}"}}
+    - {request: POST /api/storage_paths/test/, json: {path: a}}
+    - {request: POST /api/storage_paths/test/, json: {path: a, document: null}}
+    - {request: POST /api/storage_paths/test/, json: {path: a, document: x}}
+    - {request: POST /api/storage_paths/test/, json: {path: a, document: 4711}}
+    - {request: POST /api/storage_paths/test/, json: {path: a, document: "{document.old-offer}"}}
+    - {request: POST /api/storage_paths/test/, json: [a]}
+    - {request: POST /api/storage_paths/test/, as: stranger, json: {path: a, document: 4711}}
+    - {request: POST /api/storage_paths/test/, as: nobody, json: {path: a, document: 4711}}
+    - GET /api/storage_paths/test/
+# The storage path gives all of them the same name. Each file takes the next one
+# that is free, the original and the archive file for themselves.
+- case: names of new files
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: shed.txt, pages: ["The key of the shed"]}, title: Shed, created: "2018-06-01", storage_path: "{storage_path.archive}"}
+      name: {task.first: $}
+    - request: GET /api/tasks/?task_id={task.first}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.first: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.first}/metadata/", only: [media_filename, archive_media_filename]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: garden.txt, pages: ["The key of the garden"]}, title: Shed, created: "2018-06-01", storage_path: "{storage_path.archive}"}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.second}/metadata/", only: [media_filename, archive_media_filename]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: shed.png, from: page.png}, title: Shed, created: "2018-06-01", storage_path: "{storage_path.archive}"}
+      name: {task.scan: $}
+    - request: GET /api/tasks/?task_id={task.scan}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.scan: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.scan}/metadata/", only: [media_filename, archive_media_filename]}
+    - request: "POST /api/documents/{document.second}/update_version/"
+      multipart: {document: {file: cellar.txt, pages: ["The key of the cellar"]}}
+      name: {task.version: $}
+    - request: GET /api/tasks/?task_id={task.version}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.second}/metadata/", only: [media_filename, archive_media_filename]}
+    - DELETE /api/documents/{document.first}/
+    - DELETE /api/documents/{document.second}/
+    - DELETE /api/documents/{document.scan}/
+    - {request: POST /api/trash/, json: {documents: ["{document.first}", "{document.second}", "{document.scan}"], action: empty}}
+# The mark for a missing value is an ordinary text in the title of a document.
+- case: title with the mark of a missing value
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: mark.txt, pages: ["A title with a mark"]}, title: "a-none-b", created: "2018-06-01"}
+      name: {task.mark: $}
+    - request: GET /api/tasks/?task_id={task.mark}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.mark: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.mark}/metadata/", only: [media_filename, archive_media_filename]}
+    - {request: POST /api/storage_paths/test/, json: {path: "{{ title }}/{{ correspondent }}", document: "{document.mark}"}}
+    - DELETE /api/documents/{document.mark}/
+    - {request: POST /api/trash/, json: {documents: ["{document.mark}"], action: empty}}

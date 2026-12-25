@@ -83,6 +83,8 @@ The last column has the main issues that build on the table.
 
 **Depaper knows its files by more than their paths.** `depaper_file_identities` has the number, the size and the time of the last change of each original, each archive file and each thumbnail, as the file system gives them, and the checksum of the thumbnail. The other two checksums are in `depaper_document_files`. It is a table of its own, because only the answer with a file and the comparison at the start read it. Whoever writes a new file changes the row in the same transaction. A new name needs no change. [takeover.md](decisions/takeover.md#files-that-both-programs-name) has the reasons.
 
+**Each path has a number for comparisons.** Some disks take `Rent.pdf` and `rent.pdf` for one file, so [the rule for names](decisions/file-names.md#names-that-are-almost-the-same) has to find paths without regard to case. `original_path_key` and `archive_path_key` have a number for the path in a common form, and an index. The number is 0 without a path. Several paths can have the same number, so compare the paths of the rows that you find. A row of an older version has no number until the next start. Such a row can have every path.
+
 **The text is in a table of its own.** It is often larger than all other columns together, and most queries do not need it.
 
 **The database answers the filters for a part of the text, and not the search index.** This concerns the four filters of `content` in #33, and `search` and `title_content`, which look for the same characters in the title and the text. They use `content_fold`. An index (#48) knows words, so it cannot say whether a text ends with some characters or has them in the middle of a word, and it can be behind the database after a crash. The searches `text`, `query` and `title_search` belong to the index. We measured 100,000 texts of 2,800 characters each, 280 MB together, with a word that no text has:
@@ -117,6 +119,7 @@ The price is space: the column is as large as the text itself.
 ## Rules for code that writes
 
 - A column that ends in `_sort` or `_fold` is written together with its source, with `sort_key` and `folded` of `depaper-database`. A filter sends the text of the user through `folded` too.
+- `original_path` and `archive_path` are written together with their keys. `PathColumn::values` of `depaper-database` gives both, and no other code writes these columns. A path with a wrong key looks free, and its file can be deleted.
 - `modified_at` of a document changes when the API says so (#34), and the server writes it.
 - A row in the trash has `deleted_at`. A document in the trash keeps its files, notes and values as they are. `deleted_at` of a file means that this version alone was deleted.
 - `current_file_id` and `last_version_number` change in the transaction that adds, deletes or restores a version.

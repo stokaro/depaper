@@ -52,8 +52,10 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
 | `depaper-mail` | Mails to an SMTP server, see [mail](../settings.md#mail). It knows no accounts and no documents | started, used for the mails about accounts |
 | `depaper-tasks` | Queue, claims, schedules and progress | started. The messages about the progress are in `depaper-core` |
-| `depaper-storage` | Files of documents: names, checksums, moves, trash | started, without filename formats |
-| `depaper-processing` | Child processes with limits, OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
+| `depaper-storage` | Files of documents: names, checksums, moves, trash | started, a new name for a stored file comes with #140 |
+| `depaper-file-names` | The language of the templates for [file names](../file-names.md), and the rules for a name. It knows no files and no database | started |
+| `depaper-child` | Child processes with limits, for documents and for templates. It knows neither of them | started |
+| `depaper-processing` | OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
 | `depaper-office` | Reads office files and draws their pages, see [office-files.md](office-files.md). It gets the content of a file and returns its type, or text, properties and a PDF. It knows no settings, no database and no server, and only `depaper-processing` uses it, in a child process | built for six types (#116) |
 | `gridcraft-pdf` (in `crates/sheet-pdf`), `epaint_default_fonts` (in `crates/last-font`) | They take the place of two crates that the libraries for office files use, see [office-files.md](office-files.md#changes-to-foreign-code) | started |
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208) and completion of words (#137) |
@@ -85,7 +87,7 @@ A crate is added when it has content. The dependencies go one way: `depaper-http
 - without a core dump when it ends badly, because its memory contains the document. The limit for the dump is 1 and not 0: Linux ignores 0 when it gives dumps to a program such as `systemd-coredump`.
 - under a limit for simultaneous child processes: one for whole documents, and a small one for short work
 
-The module is in `depaper-processing`. A program that is about to start cannot set its own limits without `unsafe` code, so Depaper starts itself first, sets the limits and then becomes the wanted program. The start of Ptah follows only the rules for arguments, environment and directory. On macOS there is no limit for memory, and the child processes do not end when the server is killed.
+The module is the crate `depaper-child`. A program that is about to start cannot set its own limits without `unsafe` code, so Depaper starts itself first, sets the limits and then becomes the wanted program. The start of Ptah follows only the rules for arguments, environment and directory. On macOS there is no limit for memory, and the child processes do not end when the server is killed.
 
 **One program.** `depaper serve` starts the server, `depaper migrate` only prepares the database. The maintenance commands become subcommands. The container can offer the command names of the reference as links to the same program, because the program can read the name that it was started with (#71).
 

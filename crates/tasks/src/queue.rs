@@ -203,6 +203,15 @@ impl Running {
         claim::has_status(connection, self.task.id, Status::Success).await
     }
 
+    /// Whether this process still has the work. Otherwise its time is over, or
+    /// another server has taken it, and perhaps works on it now.
+    pub async fn is_ours(
+        &self,
+        connection: &mut Connection,
+    ) -> Result<bool, depaper_database::Error> {
+        claim::is_held(connection, self.task.id, &self.process.to_string()).await
+    }
+
     async fn end(
         &self,
         connection: &mut Connection,

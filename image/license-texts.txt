@@ -8,7 +8,7 @@
 
 # part | texts
 
-depaper | depaper.txt, rust.txt: tokio, rust-library.html, font.txt, /usr/local/lib/depaper/web/licenses/packages.md, /usr/local/lib/depaper/web/licenses/commissioner-font.txt, /usr/local/lib/depaper/web/licenses/core-js.txt, /usr/local/lib/depaper/web/licenses/liberation-fonts.txt
+depaper | depaper.txt, rust.txt: tokio, rust-library.html, font.txt, date-names.txt, babel.txt, /usr/local/lib/depaper/web/licenses/packages.md, /usr/local/lib/depaper/web/licenses/commissioner-font.txt, /usr/local/lib/depaper/web/licenses/core-js.txt, /usr/local/lib/depaper/web/licenses/liberation-fonts.txt
 ptah | ptah/LICENSE, ptah/modules.txt: github.com/hashicorp/hcl/v2
 gosu | gosu/LICENSE, gosu/modules.txt: golang.org/x/sys
 pdfium | pdfium/LICENSE, pdfium/

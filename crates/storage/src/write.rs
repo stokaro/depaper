@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs::{File, Metadata};
 use std::io::{self, Read};
@@ -9,6 +10,7 @@ use rustix::fs::{
     AtFlags, Dir, DirEntry, FileType, Mode, OFlags, Stat, fstat, openat, renameat, statat, unlinkat,
 };
 use rustix::io::Errno;
+use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
 use crate::checksum::{CopyError, copy};
@@ -69,6 +71,86 @@ impl MediaLock {
             self.media.create(folder)?;
         }
         prepare(&place, source, modified)
+    }
+
+    /// The first `count` free names of the series `base`, `base_01`, `base_02`
+    /// and so on, each with its number. Numbers below `from` are left out.
+    ///
+    /// Everything in the folder takes a name, also a broken link. So does a name
+    /// that looks the same in another Unicode form: its file can belong to a
+    /// document that has this form in the database.
+    ///
+    /// The names stay free only as long as the caller has the lock and nobody
+    /// else writes into the folder.
+    ///
+    /// # Errors
+    ///
+    /// If no file can have such a name, for example because a part of it is a
+    /// symbolic link or is too long for the file system.
+    pub fn free_names(
+        &self,
+        folder: Folder,
+        base: &str,
+        extension: &str,
+        from: u32,
+        count: usize,
+    ) -> Result<Vec<(u32, String)>, Error> {
+        let root = self.media.folder(folder);
+        let names = (from..).map(|number| match number {
+            0 => (number, format!("{base}{extension}")),
+            _ => (number, format!("{base}_{number:02}{extension}")),
+        });
+        let first = format!("{base}{extension}");
+        let place = Place::new(&root, &first)?;
+        let open = match place.open_folder() {
+            // The first file creates it.
+            Err(Error::Missing { .. }) => None,
+            open => Some(open?),
+        };
+        let looks_like = match &open {
+            Some(open) if !place.file.is_ascii() => composed_names(open, &place)?,
+            _ => HashSet::new(),
+        };
+        let mut free = Vec::with_capacity(count);
+        for (number, name) in names {
+            let place = Place::new(&root, &name)?;
+            refuse_temporary(&place)?;
+            let is_taken = match &open {
+                Some(open) => {
+                    place.exists(open)?
+                        || looks_like.contains(&place.file.nfc().collect::<String>())
+                }
+                None => false,
+            };
+            if !is_taken {
+                free.push((number, name));
+            }
+            if free.len() == count {
+                break;
+            }
+        }
+        Ok(free)
+    }
+
+    /// Whether this disk has two names here, and not two forms of one. Ask it
+    /// for names that differ only in their case or in the Unicode form.
+    ///
+    /// Only the list of the folder can show it: the other name is there, exactly
+    /// as it is written, and this one is there too, or nothing is found under it.
+    /// The number of a file shows nothing, because some network disks invent one
+    /// for each name. If the file with the other name is missing, nobody knows,
+    /// and the answer is no.
+    ///
+    /// # Errors
+    ///
+    /// If the folder cannot be read.
+    pub fn tells_apart(&self, folder: Folder, name: &str, other: &str) -> Result<bool, Error> {
+        let root = self.media.folder(folder);
+        // Nobody can have a file with a name that is refused.
+        let (Ok(name), Ok(other)) = (Place::new(&root, name), Place::new(&root, other)) else {
+            return Ok(false);
+        };
+        name.is_apart_from(&other)
     }
 
     /// Gives a stored file another name in the same folder, and removes the
@@ -353,6 +435,20 @@ fn copy_and_delete(
     // that the move failed.
     let _ = sync_folder(from_folder);
     Ok(())
+}
+
+/// The names in a folder, each in the Unicode form in which one character is one
+/// code point.
+fn composed_names(folder: &File, place: &Place) -> Result<HashSet<String>, Error> {
+    let failed = |errno| Error::at(place.path(), errno);
+    let mut names = HashSet::new();
+    for entry in Dir::read_from(folder).map_err(failed)? {
+        let entry = entry.map_err(failed)?;
+        if let Ok(name) = entry.file_name().to_str() {
+            names.insert(name.nfc().collect());
+        }
+    }
+    Ok(names)
 }
 
 fn is_same(one: &Stat, other: &Stat) -> bool {

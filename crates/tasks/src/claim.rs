@@ -159,6 +159,21 @@ pub(crate) async fn has_status(
     Ok(found.is_some())
 }
 
+/// Whether the task runs in the hands of this process.
+pub(crate) async fn is_held(
+    connection: &mut Connection,
+    id: i64,
+    process: &str,
+) -> Result<bool, Error> {
+    let found = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new(TABLE))
+        .cond_where(is_running(id, Some(process)))
+        .take();
+    let found: Option<(i64,)> = connection.fetch_optional(&found).await?;
+    Ok(found.is_some())
+}
+
 fn is_running(id: i64, claimed_by: Option<&str>) -> Cond {
     Cond::all()
         .add(column("id").eq(id))

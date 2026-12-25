@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, OnConflict, Query};
-use depaper_database::{Connection, Database, Transaction};
+use depaper_database::{Connection, Database, PathColumn, Transaction, path_key};
 use depaper_storage::{Folder, MediaStore, default_name, extension};
 
 use super::STEP;
@@ -12,7 +12,7 @@ use super::versions::{FILES, IDENTITIES, Part, names};
 use crate::Error;
 
 /// The columns of the original and of the archive file.
-const PATHS: [&str; 2] = ["original_path", "archive_path"];
+const PATHS: [PathColumn; 2] = PathColumn::ALL;
 const OLD_PATHS: [&str; 2] = ["old_original_path", "old_archive_path"];
 const CHECKSUMS: [&str; 2] = ["checksum", "archive_checksum"];
 
@@ -134,9 +134,9 @@ pub async fn leave_held_places(database: &Database, checks: &mut [Check]) -> Res
         let mut holders: Vec<(String, Option<String>)> = Vec::new();
         for step in paths.chunks(STEP) {
             let find = Query::select()
-                .columns([PATHS[slot], CHECKSUMS[slot]].map(Alias::new))
+                .columns([PATHS[slot].name(), CHECKSUMS[slot]].map(Alias::new))
                 .from(Alias::new(FILES))
-                .and_where(Expr::col(Alias::new(PATHS[slot])).is_in(step.iter().copied()))
+                .and_where(Expr::col(Alias::new(PATHS[slot].name())).is_in(step.iter().copied()))
                 .take();
             holders.extend(database.connection().await?.fetch_all(&find).await?);
         }
@@ -162,7 +162,12 @@ async fn make_room(
     part: Part,
     checks: &[Check],
 ) -> Result<Vec<i64>, Error> {
-    let column = || Alias::new(PATHS[part as usize]);
+    let path = PATHS[part as usize];
+    let column = || Alias::new(path.name());
+    let values = |to: Option<&str>| {
+        let values = path.values(to).into_iter();
+        values.map(|(name, value)| (Alias::new(name), Expr::from(value)))
+    };
     let moved = checks.iter().filter_map(|check| {
         let path = check.moved_to(part)?;
         Some((check.id(), path))
@@ -171,7 +176,7 @@ async fn make_room(
     for step in moved.chunks(STEP) {
         let clear = Query::update()
             .table(Alias::new(FILES))
-            .value(column(), None::<String>)
+            .values(values(None))
             .and_where(Expr::col(Alias::new("id")).is_in(step.iter().map(|(id, _)| *id)))
             .take();
         transaction.execute(&clear).await?;
@@ -195,7 +200,7 @@ async fn make_room(
         });
         let change = Query::update()
             .table(Alias::new(FILES))
-            .value(column(), place)
+            .values(values(Some(&place)))
             .value(Alias::new("lost_files"), names(lost))
             .value(Alias::new("loss_is_known"), false)
             .and_where(Expr::col(Alias::new("id")).eq(holder.id))
@@ -233,7 +238,7 @@ async fn free_place(
         let find = Query::select()
             .column(Alias::new("id"))
             .from(Alias::new(FILES))
-            .and_where(Expr::col(Alias::new(PATHS[part as usize])).eq(name.as_str()))
+            .and_where(Expr::col(Alias::new(PATHS[part as usize].key())).eq(path_key(&name)))
             .take();
         let is_used = connection.fetch_optional::<(i64,)>(&find).await?.is_some();
         if !is_used && media.identity(folder, &name).is_none() {
@@ -254,7 +259,8 @@ async fn write_version(
     change.table(Alias::new(FILES));
     for part in Part::WITH_PATH {
         if let Some(path) = check.moved_to(part) {
-            change.value(Alias::new(PATHS[part as usize]), path);
+            let values = PATHS[part as usize].values(Some(path)).into_iter();
+            change.values(values.map(|(name, value)| (Alias::new(name), value.into())));
         }
     }
     if check.has_moved() {

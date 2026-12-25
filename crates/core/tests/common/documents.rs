@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use depaper_core::Date;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Connection, Database, folded, sort_key};
+use depaper_database::{Connection, Database, PathColumn, folded, sort_key};
 
 /// A file and its document. The default is a PDF without anything else.
 #[derive(Clone, Debug)]
@@ -167,8 +167,14 @@ impl NewFile {
             ("page_count", self.page_count.into()),
             ("original_name", original_name.into()),
             ("original_name_fold", original_name.map(folded).into()),
-            ("archive_path", archive_path.into()),
         ];
+        let paths = [
+            PathColumn::Original.values(None),
+            PathColumn::Archive.values(archive_path.as_deref()),
+        ];
+        let paths = paths.into_iter().flatten();
+        let paths = paths.map(|(column, value)| (column, value.into()));
+        let values = values.into_iter().chain(paths);
         insert(connection, "depaper_document_files", values).await;
         let values = [
             ("file_id", id.into()),

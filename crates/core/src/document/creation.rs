@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
-use depaper_database::{Connection, folded, sort_key};
+use depaper_database::{Connection, PathColumn, folded, sort_key};
 use depaper_storage::Identity;
 use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
@@ -33,6 +33,8 @@ pub(crate) struct NewDocument {
 
 #[derive(Clone, Debug)]
 pub(crate) struct NewFile {
+    /// The place of the original, unless it is the usual one for its number.
+    pub path: Option<String>,
     pub mime_type: String,
     pub checksum: String,
     pub original_name: String,
@@ -175,9 +177,8 @@ pub(super) async fn insert_file(
     file: &NewFile,
     added_at: i64,
 ) -> Result<(), Error> {
-    // Without a path, the original has the usual name for its number.
     let archive = file.archive.as_ref();
-    let row: [(&str, Expr); 13] = [
+    let row: [(&str, Expr); 12] = [
         ("id", id.into()),
         ("document_id", document.into()),
         ("version_number", number.into()),
@@ -189,16 +190,24 @@ pub(super) async fn insert_file(
         ("original_name", file.original_name.as_str().into()),
         ("original_name_fold", folded(&file.original_name).into()),
         (
-            "archive_path",
-            archive.map(|copy| copy.path.as_str()).into(),
-        ),
-        (
             "archive_checksum",
             archive.map(|copy| copy.checksum.as_str()).into(),
         ),
         ("has_own_thumbnail", true.into()),
     ];
-    insert(connection, "depaper_document_files", row).await?;
+    let archive_path = archive.map(|copy| copy.path.as_str());
+    let paths = [
+        PathColumn::Original.values(file.path.as_deref()),
+        PathColumn::Archive.values(archive_path),
+    ];
+    let paths = paths.into_iter().flatten();
+    let paths = paths.map(|(column, value)| (column, value.into()));
+    insert(
+        connection,
+        "depaper_document_files",
+        row.into_iter().chain(paths),
+    )
+    .await?;
     let notes = &file.notes;
     let text = |identity: &Option<Identity>| identity.as_ref().map(|i| i.as_str().to_owned());
     let identities: [(&str, Expr); 5] = [
@@ -286,7 +295,7 @@ async fn id_set(
 
 /// The inbox tags that the owner of the document can see. A document without an
 /// owner gets all of them.
-async fn inbox_tags_for(
+pub(super) async fn inbox_tags_for(
     connection: &mut Connection,
     owner: Option<i64>,
 ) -> Result<Vec<i64>, Error> {

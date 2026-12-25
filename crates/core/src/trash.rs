@@ -30,6 +30,7 @@ use crate::object::repeated;
 use crate::{Action, Actor, Archive, Error, Kind, Right, now, search};
 use entries::{Entry, hold};
 pub use entries::{TrashOrder, TrashSelection};
+pub(crate) use notes::noted_places;
 use removal::Removed;
 
 /// How long a request waits for the files after the database is final. An import
@@ -47,9 +48,10 @@ pub type FilePlace = (Folder, String);
 
 type Answer = Pin<Box<dyn Future<Output = Result<Vec<FilePlace>, String>> + Send>>;
 
-/// The question to the database of an old installation: which of these files does
-/// it name, for any of its documents? Without an old database, it names none.
-/// The error says why nobody knows it.
+/// The question to the database of an old installation: which names does it have,
+/// for any of its documents, that some disk takes for one of these? The answer
+/// has the names as they are in that database. Without an old database, there are
+/// none. The error says why nobody knows it.
 #[derive(Clone)]
 pub struct OldFiles(Arc<dyn Fn(Vec<FilePlace>) -> Answer + Send + Sync>);
 
@@ -59,6 +61,16 @@ impl OldFiles {
         F: Future<Output = Result<Vec<FilePlace>, String>> + Send + 'static,
     {
         Self(Arc::new(move |files| Box::pin(question(files))))
+    }
+
+    pub(crate) async fn named(&self, files: Vec<FilePlace>) -> Result<Vec<FilePlace>, String> {
+        (self.0)(files).await
+    }
+}
+
+impl std::fmt::Debug for OldFiles {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("OldFiles").finish_non_exhaustive()
     }
 }
 

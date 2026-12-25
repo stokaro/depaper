@@ -28,7 +28,7 @@ use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
 use depaper_core::{Archive, Imports, OldFiles, Trash, reasons};
 use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
-use depaper_processing::{CHILD_PROCESS, child_process};
+use depaper_processing::CHILD_PROCESS;
 use depaper_takeover::{Confirmed, Places};
 use rustix::io::Errno;
 use tokio::net::TcpListener;
@@ -157,11 +157,16 @@ enum OldDatabase {
 }
 
 fn main() -> ExitCode {
-    // Depaper starts itself to process documents. These processes have no
-    // settings, and nobody else needs the command.
+    // Depaper starts itself to process documents and to run the templates for
+    // file names. These processes have no settings, and nobody else needs the
+    // command.
     let mut arguments = std::env::args_os().skip(1).peekable();
     if arguments.next_if(|first| first == CHILD_PROCESS).is_some() {
-        return child_process(arguments);
+        let is_template = |task: &OsString| task == depaper_file_names::TASK;
+        return match arguments.next_if(is_template) {
+            Some(_) => depaper_file_names::child_process(arguments),
+            None => depaper_processing::child_process(arguments),
+        };
     }
     #[cfg(target_os = "linux")]
     if arguments
@@ -386,8 +391,11 @@ async fn run(
             administrator::explain_first_account(&archive).await?;
             let Parts { engines, web } = parts.expect("the server needs the installation");
             let engines = engines.expect("the checks found no error");
-            let imports = engines.imports(archive, settings).await?;
-            let trash = trash(settings, &imports);
+            let old_files = old_files(settings);
+            let imports = engines
+                .imports(archive, settings, old_files.clone())
+                .await?;
+            let trash = trash(settings, &imports, old_files);
             jobs::announce_removal(settings, &trash).await;
             let jobs = jobs::jobs(settings, imports.archive(), &trash);
             let kinds = jobs.kinds().collect();
@@ -496,17 +504,20 @@ fn news(settings: &Settings) -> Vec<String> {
     is_new.then_some(news).into_iter().collect()
 }
 
-/// The trash. Before it deletes a file, it asks the database of an old
-/// installation whether paperless-ngx still needs the file.
-fn trash(settings: &Settings, imports: &Imports) -> Trash {
+/// Before Depaper deletes a file, or gives a name to a new one, it asks the
+/// database of an old installation whether paperless-ngx still needs this name.
+fn old_files(settings: &Settings) -> OldFiles {
     let places = places(settings);
-    let old_files = OldFiles::new(move |files| {
+    OldFiles::new(move |files| {
         let places = places.clone();
         async move {
             let named = depaper_takeover::named_files(&places, files).await;
             named.map_err(|error| reasons(&error))
         }
-    });
+    })
+}
+
+fn trash(settings: &Settings, imports: &Imports, old_files: OldFiles) -> Trash {
     let folder = settings.directories.trash.clone();
     let (archive, media) = (imports.archive().clone(), imports.media().clone());
     Trash::new(archive, media, folder, Some(old_files))

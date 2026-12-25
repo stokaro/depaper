@@ -10,6 +10,7 @@ mod connection;
 mod error;
 mod escaping;
 mod file_identity;
+mod file_paths;
 mod folding;
 mod id_set;
 mod installation;
@@ -28,6 +29,7 @@ pub use connection::{
 };
 pub use error::Error;
 pub use escaping::{counted, escaped};
+pub use file_paths::{PathColumn, folded_path, path_key};
 pub use folding::{folded, folded_value, sort_key};
 pub use installation::{Attempt, Installation, Takeover, installation, register};
 pub use migration::migrate;

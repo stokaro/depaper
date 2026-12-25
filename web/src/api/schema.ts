@@ -401,6 +401,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/storage_paths/test/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["storage_paths_test_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/storage_paths/{id}/": {
         parameters: {
             query?: never;
@@ -1718,6 +1734,17 @@ export interface components {
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
         };
+        StoragePathTestRequest: {
+            document: number;
+            /** @description A template for the names of files. */
+            path: string;
+        };
+        /**
+         * @description The name that the first file of the document would get from the template. It
+         *     is `null` for a template with a mistake, and empty if the file would keep its
+         *     default name.
+         */
+        StoragePathTestResult: string | null;
         Tag: {
             /** @description The tags below this one, in the order of the list */
             children: components["schemas"]["Tag"][];
@@ -4612,6 +4639,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedStoragePathList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    storage_paths_test_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StoragePathTestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StoragePathTestRequest"];
+                "multipart/form-data": components["schemas"]["StoragePathTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoragePathTestResult"];
                 };
             };
             /** @description The request has no success */

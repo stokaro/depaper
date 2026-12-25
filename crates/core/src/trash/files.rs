@@ -9,17 +9,16 @@
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Expr, Query};
 use depaper_database::{Connection, counted};
 use depaper_storage::{
     Error as StorageError, Folder, Identity, LOCK_LIMIT, MediaLock, MediaStore, TrashFolder,
-    default_name, extension,
 };
 
 use super::notes::{self, Note, NotedFile};
 use super::{FilePlace, Inner, Trash};
+use crate::document::holders::{Asker, Holder, OldNames, Question};
 use crate::document::parts::FILES;
-use crate::document::stored::old_data;
 use crate::import::blocking;
 use crate::{Error, reasons};
 
@@ -51,17 +50,13 @@ struct MediaFolder {
 struct Kept {
     /// The old database names them.
     old: HashSet<FilePlace>,
-    /// They belong to a document that is there.
+    /// Something else knows them: a document that is there, or an import.
     in_use: HashSet<FilePlace>,
     /// These versions are there again.
     versions: BTreeSet<i64>,
 }
 
 impl NotedFile {
-    fn place(&self) -> FilePlace {
-        (self.folder.folder(), self.path.clone())
-    }
-
     fn shown(&self, media: &MediaStore) -> String {
         let path = media.folder(self.folder.folder()).join(&self.path);
         depaper_database::escaped(path.display())
@@ -236,7 +231,6 @@ impl Inner {
         if notes.is_empty() {
             return Ok(());
         }
-        let has_old_data: Option<(i32,)> = connection.fetch_optional(&old_data()).await?;
         drop(connection);
         if versions.is_none() {
             self.remove_unfinished_copies(&notes).await?;
@@ -248,8 +242,7 @@ impl Inner {
             let mut connection = self.archive.database().connection().await?;
             // Another server can have done the work until now.
             let notes = notes::read(&mut connection, Some(portion)).await?;
-            let kept = self.kept(&mut connection, &notes, has_old_data.is_some());
-            let kept = kept.await?;
+            let kept = self.kept(&mut connection, &lock, &notes).await?;
             drop(connection);
             for note in notes {
                 let is_known = note.waits;
@@ -294,21 +287,36 @@ impl Inner {
     async fn kept(
         &self,
         connection: &mut Connection,
+        lock: &Arc<MediaLock>,
         notes: &[Note],
-        has_old_data: bool,
     ) -> Result<Kept, Error> {
         let files = notes.iter().flat_map(|note| &note.files);
         let places: Vec<_> = files.map(NotedFile::place).collect();
-        let mut kept = in_use(connection, notes, &places).await?;
-        if has_old_data {
-            let unknown = |reason: String| Error::OldFilesUnknown(reason);
-            let Some(question) = &self.old_files else {
-                return Err(unknown("this program has not looked for it".into()));
+        let question = Question {
+            lock,
+            asker: Asker::Removal,
+            old: OldNames::Ask(self.old_files.as_ref()),
+        };
+        let (mut old, mut in_use) = (HashSet::new(), HashSet::new());
+        for (holder, place) in question.holders(connection, &places).await? {
+            match holder {
+                Holder::OldDatabase => old.insert(place),
+                _ => in_use.insert(place),
             };
-            let named = (question.0)(places).await.map_err(unknown)?;
-            kept.old = named.into_iter().collect();
         }
-        Ok(kept)
+        let id = || Expr::col(Alias::new("id"));
+        let versions: Vec<_> = notes.iter().map(|note| note.version).collect();
+        let versions = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new(FILES))
+            .and_where(connection.system().id_in_set(id(), &versions))
+            .take();
+        let versions: Vec<(i64,)> = connection.fetch_all(&versions).await?;
+        Ok(Kept {
+            old,
+            in_use,
+            versions: versions.into_iter().map(|(id,)| id).collect(),
+        })
     }
 
     /// Removes the files of one version. The result says whether some of them
@@ -381,7 +389,7 @@ impl Inner {
             let path = file.shown(media);
             match seen {
                 _ if kept.in_use.contains(&file.place()) => {
-                    tracing::warn!("{path} belongs to another document now, so it stays");
+                    tracing::warn!("{path} belongs to another document or import now, so it stays");
                 }
                 Seen::Own(identity) => {
                     file.begun = Some(identity.as_str().into());
@@ -495,54 +503,6 @@ impl Inner {
             }),
         }
     }
-}
-
-/// The files of these notes that belong to a version in the database.
-async fn in_use(
-    connection: &mut Connection,
-    notes: &[Note],
-    places: &[FilePlace],
-) -> Result<Kept, Error> {
-    let column = |name| Expr::col(Alias::new(name));
-    let paths = |folder| {
-        let paths = places.iter().filter(move |(of, _)| *of == folder);
-        paths.map(|(_, path)| path.clone()).collect::<Vec<_>>()
-    };
-    let (originals, archives) = (paths(Folder::Originals), paths(Folder::ArchiveFiles));
-    // A version without a stored path has the default name, with its number.
-    let numbers = originals
-        .iter()
-        .filter_map(|path| path.split('.').next()?.parse().ok());
-    let versions: Vec<i64> = notes.iter().map(|note| note.version).collect();
-    let numbers: Vec<i64> = numbers.chain(versions.iter().copied()).collect();
-    let numbers = connection.system().id_in_set(column("id"), &numbers);
-    let rows = Query::select()
-        .columns(["id", "mime_type", "original_path", "archive_path"].map(Alias::new))
-        .from(Alias::new(FILES))
-        .and_where(
-            column("original_path")
-                .is_in(originals)
-                .or(column("archive_path").is_in(archives))
-                .or(numbers),
-        )
-        .take();
-    let rows: Vec<(i64, String, Option<String>, Option<String>)> =
-        connection.fetch_all(&rows).await?;
-    let mut kept = Kept {
-        old: HashSet::new(),
-        in_use: HashSet::new(),
-        versions: BTreeSet::new(),
-    };
-    for (id, mime_type, original, archive) in rows {
-        if versions.contains(&id) {
-            kept.versions.insert(id);
-        }
-        let original = original.unwrap_or_else(|| default_name(id, &extension(&mime_type, false)));
-        kept.in_use.insert((Folder::Originals, original));
-        kept.in_use
-            .extend(archive.map(|path| (Folder::ArchiveFiles, path)));
-    }
-    Ok(kept)
 }
 
 #[cfg(test)]

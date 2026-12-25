@@ -52,11 +52,14 @@ async fn server_process() {
         .lock(Duration::from_secs(10))
         .unwrap()
         .remove_leftovers();
+    let mut settings = settings();
+    // All files want the same name, so each one needs a free number.
+    settings.names.template = Some("{{ created_year }}/Same".into());
     let imports = open(
         Archive::new(database),
         folder,
         &programs(),
-        &settings(),
+        &settings,
         Duration::from_secs(60),
     );
     let queue = imports.queue(LIMITS, Jobs::default()).await.unwrap();
@@ -142,8 +145,9 @@ async fn at_work(importer: &Importer) -> BTreeSet<String> {
 }
 
 /// Every file is a document, a version of one, or still there. Returns the
-/// numbers of the stored files by their names.
-async fn check(importer: &Importer, given: &[Given]) -> BTreeMap<String, i64> {
+/// numbers of the stored files by their names. Another server imported the main
+/// document, without a template.
+async fn check(importer: &Importer, given: &[Given], main: i64) -> BTreeMap<String, i64> {
     let system = Actor::system();
     let mut documents = BTreeMap::new();
     for id in importer.document_ids().await {
@@ -160,7 +164,14 @@ async fn check(importer: &Importer, given: &[Given]) -> BTreeMap<String, i64> {
                 assert_eq!(document.content.as_bytes(), given.content);
             }
             let media = importer.path("media/documents");
-            let original = fs::read(media.join(format!("originals/{id:07}.txt"))).unwrap();
+            let (path, original) = importer.original(id).await;
+            if document.id != main || file.version_number > 0 {
+                let version = match file.version_number {
+                    0 => String::new(),
+                    number => format!("_v{}", number + 1),
+                };
+                assert!(path.contains(&format!("/Same{version}")), "{path}");
+            }
             assert!(original == given.content, "{id} has another file");
             let thumbnail = format!("depaper-thumbnails/{id:07}.webp");
             assert!(media.join(thumbnail).exists());
@@ -304,7 +315,7 @@ on_every_system! {
                 interrupted += 1;
                 last_hit = Instant::now();
             }
-            let documents = check(&importer, &given).await;
+            let documents = check(&importer, &given, main_id).await;
             before_commit += usize::from(importer.files("media").len() > 2 * documents.len());
             let mut sources = importer.files("data");
             // These are copies of files in the folder.
@@ -317,7 +328,7 @@ on_every_system! {
         let records = wait_for_rest(&importer).await;
         assert!(importer.is_tidy().await);
         server.kill();
-        let documents = check(&importer, &given).await;
+        let documents = check(&importer, &given, main_id).await;
         // A file without a document was interrupted three times. The last record
         // says where it is.
         let missing = given.iter().filter(|given| !documents.contains_key(&given.name));

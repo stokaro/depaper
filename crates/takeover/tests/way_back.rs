@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-use common::{Installation, Log, open_sqlite};
+use common::{Installation, Log, open_sqlite, sorted};
 use depaper_database::{DatabaseSettings, System};
 use depaper_storage::{Folder, Identity, MediaStore};
 use depaper_takeover::{Confirmed, ignore, named_files, report, take_over};
@@ -634,7 +634,8 @@ on_both_systems! {
             assert_eq!(paths(&old).await[2], before[2].replace(TEXT, "renamed.txt"), "{change}");
             // Back to the state before.
             old.test.run_sql(&format!(
-                "UPDATE depaper_document_files SET original_path = '{TEXT}' WHERE id = 3;
+                "UPDATE depaper_document_files SET original_path = '{TEXT}', \
+                 original_path_key = NULL WHERE id = 3;
                  UPDATE depaper_installation SET old_installation_seen = '{}'", seen[0]
             )).await;
         }
@@ -786,8 +787,9 @@ on_both_systems! {
         let media_type = &old.old_rows("mime_type", "documents_document WHERE id = 6").await[0];
         assert_eq!(media_type, "text/plain");
         // The last one is a decomposed letter, as macOS writes it.
-        let named = originals(&[TEXT, "1999/a TEXT.txt", "0000006.txt", &WORKFLOW.replace('Ä', "A\u{308}")]);
-        let mut asked = named.clone();
+        let mut asked = originals(&[TEXT, "1999/a TEXT.txt", "0000006.txt", &WORKFLOW.replace('Ä', "A\u{308}")]);
+        // The answer has the names of the old database.
+        let named = originals(&["0000006.txt", TEXT, WORKFLOW]);
         asked.extend(originals(&["0000003.txt", "2026/Invoice 2.txt", "none.txt"]));
         // The same name in another folder is another file.
         asked.push((Folder::ArchiveFiles, TEXT.into()));
@@ -800,7 +802,7 @@ on_both_systems! {
         let named = named_files(&old.places, thumbnails).await.unwrap();
         assert_eq!(named, [thumbnail("0000001.webp")]);
         let archived = "documents_document WHERE archive_filename IS NOT NULL";
-        let archived = old.old_rows("archive_filename", archived).await;
+        let archived = sorted(old.old_rows("archive_filename", archived).await);
         let archived: Vec<_> = archived.into_iter().map(|name| (Folder::ArchiveFiles, name)).collect();
         assert!(!archived.is_empty());
         assert_eq!(named_files(&old.places, archived.clone()).await.unwrap(), archived);
@@ -895,10 +897,10 @@ async fn an_unfinished_import_does_not_own_the_files_of_paperless_on_mariadb() {
             .map(|name| (folder, (*name).to_owned()))
             .collect()
     };
-    let mut named = files(&["0000001.PDF", "0000002.png"], Folder::Originals);
+    let mut named = files(&["0000001.pdf", "0000002.png"], Folder::Originals);
     named.extend(files(&["a.pdf"], Folder::ArchiveFiles));
-    let mut asked = named.clone();
-    asked.extend(files(&["a.pdf"], Folder::Originals));
+    let mut asked = files(&["0000001.PDF", "0000002.png", "a.pdf"], Folder::Originals);
+    asked.extend(files(&["A.pdf"], Folder::ArchiveFiles));
     assert_eq!(named_files(&old.places, asked).await.unwrap(), named);
     // The first document has its original, and the second one has not.
     write(&old.original("0000001.txt"), "text");

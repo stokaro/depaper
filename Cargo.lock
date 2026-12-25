@@ -2350,6 +2350,7 @@ dependencies = [
  "depaper-config",
  "depaper-core",
  "depaper-database",
+ "depaper-file-names",
  "depaper-http",
  "depaper-processing",
  "depaper-storage",
@@ -2374,6 +2375,16 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "depaper-child"
+version = "0.0.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2427,6 +2438,7 @@ dependencies = [
  "argon2",
  "base64 0.22.1",
  "depaper-database",
+ "depaper-file-names",
  "depaper-processing",
  "depaper-search",
  "depaper-storage",
@@ -2461,6 +2473,7 @@ dependencies = [
  "sea-query-sqlx",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "sqlx",
  "tempfile",
  "thiserror 2.0.21",
@@ -2469,6 +2482,22 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "depaper-file-names"
+version = "0.0.0"
+dependencies = [
+ "caseless",
+ "depaper-child",
+ "jiff",
+ "minijinja",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "unicode-normalization",
+ "unicode-properties",
 ]
 
 [[package]]
@@ -2574,6 +2603,7 @@ dependencies = [
  "aho-corasick",
  "base64 0.22.1",
  "craft-heif",
+ "depaper-child",
  "depaper-office",
  "depaper-test-documents",
  "fax 0.3.0",
@@ -4762,6 +4792,17 @@ name = "mime2ext"
 version = "0.1.54"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cbf6f36070878c42c5233846cd3de24cf9016828fd47bc22957a687298bb21fc"
+
+[[package]]
+name = "minijinja"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
+dependencies = [
+ "indexmap",
+ "unicase",
+ "unicode-ident",
+]
 
 [[package]]
 name = "minimal-lexical"

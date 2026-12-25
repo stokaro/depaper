@@ -4,9 +4,7 @@
 use std::fs::Metadata;
 
 use depaper_database::FromRow;
-use depaper_database::sea_query::{
-    Alias, Condition, Expr, ExprTrait, OnConflict, Query, SelectStatement,
-};
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Query};
 use depaper_storage::{
     Error as StorageError, Folder, Identity, LoadedFile, MediaStore, default_name, extension,
     thumbnail_name,
@@ -14,6 +12,7 @@ use depaper_storage::{
 use depaper_texts::Text;
 
 use super::filter::Related;
+use super::holders::old_data;
 use super::parts::FILES;
 use crate::access::column;
 use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Right};
@@ -88,7 +87,7 @@ impl StoredVersion {
         Some(self.location(Folder::ArchiveFiles, name))
     }
 
-    fn original_name(&self) -> String {
+    pub(super) fn original_name(&self) -> String {
         let default = || default_name(self.id, &extension(&self.mime_type, false));
         self.original_path.clone().unwrap_or_else(default)
     }
@@ -262,20 +261,6 @@ fn hidden_names(reader: &Actor) -> Condition {
         related.any(related.id().is_not_null().and(is_hidden))
     });
     hidden.into_iter().fold(others, Condition::add)
-}
-
-/// Finds a row if this installation has taken an old database over, or began
-/// beside one. The start writes the second column as soon as it sees one.
-pub(crate) fn old_data() -> SelectStatement {
-    Query::select()
-        .expr(Expr::val(1))
-        .from(Alias::new("depaper_installation"))
-        .cond_where(
-            Condition::any()
-                .add(Expr::col(Alias::new("takeover")).is_in(["finished", "declined"]))
-                .add(Expr::col(Alias::new("old_installation_seen")).is_not_null()),
-        )
-        .take()
 }
 
 impl Archive {

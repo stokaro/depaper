@@ -298,6 +298,8 @@ RUN set -eu; \
     cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" \
         /out/licenses/rust-library.html; \
     cp crates/processing/fonts/LICENSE /out/licenses/font.txt; \
+    cp crates/file-names/data/LICENSE-UNICODE /out/licenses/date-names.txt; \
+    cp crates/file-names/data/LICENSE-BABEL /out/licenses/babel.txt; \
     cp LICENSE /out/licenses/depaper.txt; \
     { \
         echo "depaper $(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)" \

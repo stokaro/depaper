@@ -353,6 +353,11 @@ tables:
       original_path: { type: VARCHAR(1024) }
       # The place below archive. Without a value there is no archive file.
       archive_path: { type: VARCHAR(1024) }
+      # Numbers for the two paths without regard to case and Unicode form. Some
+      # disks take such paths for one file. 0 means that there is no path. Without
+      # a value, the row comes from an older version, and the next start sets it.
+      original_path_key: { type: BIGINT }
+      archive_path_key: { type: BIGINT }
       archive_checksum: { type: VARCHAR(64) }
       # True if Depaper made the thumbnail. It is in the folder of Depaper then,
       # and otherwise in the one of paperless-ngx.
@@ -371,6 +376,8 @@ tables:
       depaper_document_files_version: { fields: [document_id, version_number], unique: true }
       depaper_document_files_original_path: { fields: [original_path], unique: true }
       depaper_document_files_archive_path: { fields: [archive_path], unique: true }
+      depaper_document_files_original_path_key: { fields: [original_path_key] }
+      depaper_document_files_archive_path_key: { fields: [archive_path_key] }
       depaper_document_files_deleted: { fields: [deleted_at] }
       depaper_document_files_checksum: { fields: [checksum] }
       depaper_document_files_archive_checksum: { fields: [archive_checksum] }

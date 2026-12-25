@@ -262,8 +262,10 @@ async fn a_short_version_takes_the_place_of_a_long_document() {
     assert!(after.content.contains("canoes") && !after.content.contains("Blythe"));
     let pictures = [before.id, version].map(|id| thumbnail(&importer, id));
     assert_ne!(pictures[0], pictures[1]);
-    let originals = [before.id, version].map(|id| stored(&importer, "originals", id, "pdf"));
-    assert_eq!(originals, [Some(long), Some(short)]);
+    assert_eq!(importer.original(before.id).await.1, long);
+    let (name, content) = importer.original(version).await;
+    assert_eq!(name, format!("{:07}_v2.pdf", before.id));
+    assert_eq!(content, short);
 
     let search = async |word: &str| {
         let words = Some((word.to_owned(), Within::TitleAndContent));

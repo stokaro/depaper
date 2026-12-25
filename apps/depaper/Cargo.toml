@@ -18,6 +18,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 depaper-config = { path = "../../crates/config" }
 depaper-core = { path = "../../crates/core" }
 depaper-database = { path = "../../crates/database" }
+depaper-file-names = { path = "../../crates/file-names" }
 depaper-http = { path = "../../crates/http" }
 depaper-processing = { path = "../../crates/processing" }
 depaper-storage = { path = "../../crates/storage" }

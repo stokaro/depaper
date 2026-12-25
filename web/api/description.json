@@ -3508,6 +3508,28 @@
         ],
         "type": "object"
       },
+      "StoragePathTestRequest": {
+        "properties": {
+          "document": {
+            "type": "integer"
+          },
+          "path": {
+            "description": "A template for the names of files.",
+            "maxLength": 16384,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "document"
+        ],
+        "type": "object"
+      },
+      "StoragePathTestResult": {
+        "description": "The name that the first file of the document would get from the template. It\nis `null` for a template with a mistake, and empty if the file would keep its\ndefault name.",
+        "nullable": true,
+        "type": "string"
+      },
       "Tag": {
         "properties": {
           "children": {
@@ -9509,6 +9531,77 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedStoragePathList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "storage_paths"
+        ]
+      }
+    },
+    "/api/storage_paths/test/": {
+      "post": {
+        "operationId": "storage_paths_test_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoragePathTestRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/StoragePathTestRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StoragePathTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoragePathTestResult"
                 }
               }
             },

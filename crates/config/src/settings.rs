@@ -56,6 +56,11 @@ pub struct Settings {
     pub ocr: Ocr,
     pub import: Import,
     pub connections: Connections,
+    /// The template for the names of the files, as the administrator wrote it.
+    /// It can have a mistake.
+    pub file_name_format: Option<String>,
+    /// Whether a missing value disappears from the name of a file.
+    pub file_names_remove_missing: bool,
     /// The search finds all forms of a word in this language. Without it, only
     /// the same form.
     pub search_language: Option<Language>,
@@ -296,6 +301,10 @@ impl Settings {
             ocr,
             import: Import::read(values),
             connections: Connections::read(values),
+            file_name_format: values.get_filled("PAPERLESS_FILENAME_FORMAT"),
+            file_names_remove_missing: values
+                .get("PAPERLESS_FILENAME_FORMAT_REMOVE_NONE")
+                .unwrap_or(false),
             thumbnail_font: values.get_filled("PAPERLESS_THUMBNAIL_FONT_NAME"),
             max_image_pixels: values.get("PAPERLESS_MAX_IMAGE_PIXELS"),
             threads_per_worker: values.get("PAPERLESS_THREADS_PER_WORKER"),

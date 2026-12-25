@@ -25,6 +25,10 @@ Never run paperless-ngx and Depaper at the same time on the same data. Each star
 
 Do not change other files in the media folder by hand after the takeover. Depaper cannot tell your new file from one of another program, and does not show it. Upload it as a new document. You can move or copy the whole folder.
 
+## File names
+
+`PAPERLESS_FILENAME_FORMAT` and the storage paths go on working for new documents. The files that you have keep their names. [A few templates](file-names.md#differences-from-paperless-ngx) give another name than in paperless-ngx, for example one with `lipsum()`. Look at the log of the first start: it names a mistake in your format, and shows the new form of an old one.
+
 ## Versions
 
 Depaper takes over databases of paperless-ngx **v3.6.0 to v3.6.3**. With another version it changes nothing and says what it found. [This record](decisions/reference-versions.md) has the reasons.

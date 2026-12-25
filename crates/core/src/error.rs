@@ -75,8 +75,12 @@ pub enum Error {
     OldFilesUnknown(String),
 
     /// The programs that read documents do not work.
-    #[error("cannot examine the file: {0}")]
+    #[error("cannot examine the file")]
     Processing(#[source] depaper_processing::Error),
+
+    /// No template of any user can run, so this one is not the reason.
+    #[error("cannot test the template for file names")]
+    TemplateProcess(#[source] depaper_file_names::Error),
 
     #[error(transparent)]
     Storage(#[from] depaper_storage::Error),
@@ -214,5 +218,21 @@ impl std::fmt::Display for Problems {
             )?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_has_each_reason_once() {
+        let mut runner = depaper_file_names::Runner::new("/nowhere/depaper".into());
+        let error = Error::TemplateProcess(runner.try_out("{{ title }}").unwrap_err());
+        let reasons = crate::causes(&error);
+        let start = "cannot test the template for file names: the process for file names did not \
+                     run: ";
+        assert!(reasons.starts_with(start), "{reasons}");
+        assert_eq!(reasons.matches("did not run").count(), 1, "{reasons}");
     }
 }

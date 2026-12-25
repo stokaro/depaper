@@ -45,7 +45,7 @@ impl Context<'_> {
             threads: 1,
             leads_group: false,
         };
-        run(call, &Stop::new())
+        Ok(run(call, &Stop::new())?)
     }
 
     pub fn file(&self, name: &str) -> PathBuf {

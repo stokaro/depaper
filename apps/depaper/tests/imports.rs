@@ -19,8 +19,8 @@ use depaper_core::{
     Actor, Correspondent, Date, Error, ImportValues, Month, SharingInput, Tag, TagInput, Trash,
     User, UserInput,
 };
-use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
+use depaper_database::{PathColumn, System};
 use depaper_storage::{Folder, MediaStore};
 use importer::{Importer, upload};
 use serde_json::{Value, json};
@@ -402,9 +402,10 @@ on_every_system! {
         fs::write(importer.path("media/documents/archive").join(&name), "readable").unwrap();
         let media = MediaStore::open(&importer.path("media")).unwrap();
         let checksum = media.checksum(Folder::ArchiveFiles, &name).unwrap().sha256;
+        let path = PathColumn::Archive.values(Some(&name)).into_iter();
         let update = Query::update()
             .table(Alias::new("depaper_document_files"))
-            .value(Alias::new("archive_path"), name)
+            .values(path.map(|(column, value)| (Alias::new(column), value.into())))
             .value(Alias::new("archive_checksum"), checksum)
             .and_where(Expr::col(Alias::new("id")).eq(document))
             .take();

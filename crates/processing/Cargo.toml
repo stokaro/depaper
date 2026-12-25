@@ -20,6 +20,7 @@ engine-tests = []
 ab_glyph = "0.2.33"
 aho-corasick = "1.1.5"
 craft-heif = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", optional = true }
+depaper-child = { path = "../child" }
 depaper-office = { path = "../office" }
 fax = "0.3.0"
 flate2 = "1.1.5"

@@ -20,7 +20,9 @@ use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use depaper_core::{Action, Archive, ImportSettings, Imports, Kind, Right, SearchIndex, UserInput};
+use depaper_core::{
+    Action, Archive, FileNames, ImportSettings, Imports, Kind, Right, SearchIndex, UserInput,
+};
 use depaper_http::Settings;
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
 use depaper_storage::MediaStore;
@@ -71,6 +73,8 @@ fn imports(archive: Archive, folder: &Path, change: impl FnOnce(&mut ImportSetti
         largest_upload: None,
         thumbnails: ThumbnailSettings::default(),
         takes_office_files: true,
+        names: FileNames::default(),
+        old_files: None,
     };
     change(&mut settings);
     let media = MediaStore::open(&media).unwrap();
