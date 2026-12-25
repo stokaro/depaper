@@ -1700,6 +1700,41 @@ async fn the_old_names_of_a_document_go_after_it_became_a_version() {
     assert_eq!(world.open().await, 0);
 }
 
+/// A damaged database or a later version can have such a text. It can be the only
+/// way to a file, so nobody writes over it.
+#[tokio::test]
+async fn a_note_that_nobody_can_read_stays() {
+    for (column, has_mark) in [("note", false), ("note", true), ("old_names", false)] {
+        let mut world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+        let id = stopped_at(&world, Stop::Links).await;
+        let other = world.add("Contract", "other.pdf").await;
+        let mark = if has_mark { "mark" } else { "NULL" };
+        let damage = format!(
+            "UPDATE depaper_unfinished_moves SET mark = {mark}, note = NULL, {column} = '{{'"
+        );
+        world.test.sql(&damage).await;
+        let texts = format!("depaper_unfinished_moves WHERE {column} = '{{'");
+        let before = world.right(id).await;
+
+        world.moves.repair().await.unwrap();
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(world.right(other).await, both("2024/Contract"));
+        assert_eq!(count(&world, &texts).await, 1, "{column} {has_mark}");
+        let actor = many::administrator(&world.test).await;
+        for (root, one) in [(id, other), (other, id)] {
+            let joined = many::join_documents(&world.test, &actor, root, &[one], None).await;
+            let words = joined.unwrap().unwrap_err();
+            assert!(words.contains("The log of the server"), "{words}");
+        }
+        world.start();
+        world.rename(id, "Third").await;
+        world.rename(other, "Lease").await;
+        assert_eq!(world.right(other).await, both("2024/Lease"));
+        assert_eq!(world.right(id).await, before, "{column} {has_mark}");
+        assert_eq!(count(&world, &texts).await, 1, "{column} {has_mark}");
+    }
+}
+
 /// On some disks, `A.pdf` and `a.pdf` are one file. As long as another document
 /// has one of them without a file, nobody can say which disk this is.
 #[tokio::test]

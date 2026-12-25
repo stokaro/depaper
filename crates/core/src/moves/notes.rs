@@ -98,9 +98,18 @@ pub(crate) struct Row {
     pub waits: bool,
     pub note: Option<Note>,
     pub old_names: Vec<OldName>,
+    /// Nobody can read the texts, so `note` and `old_names` are empty here. The
+    /// table keeps them, and the files stay as they are.
+    pub is_unreadable: bool,
 }
 
 impl Row {
+    /// Whether nobody may begin a move of these files. A note that is still there
+    /// after a look at it has files that nobody could move back.
+    pub fn stops_moves(&self) -> bool {
+        self.note.is_some() || self.is_unreadable
+    }
+
     fn is_done(&self) -> bool {
         self.mark.is_none() && self.note.is_none() && self.old_names.is_empty()
     }
@@ -212,6 +221,7 @@ pub(crate) fn is_open(document: Expr) -> Expr {
 }
 
 /// What is known about these documents. One without a row is not in the result.
+/// Look at [`Row::is_unreadable`] before you take a row for an empty one.
 pub(crate) async fn read(
     connection: &mut Connection,
     documents: &[i64],
@@ -223,28 +233,29 @@ pub(crate) async fn read(
         .and_where(connection.system().id_in_set(id, documents))
         .take();
     let rows: Vec<TextRow> = connection.fetch_all(&rows).await?;
-    let rows = rows.into_iter().filter_map(|row| {
+    let rows = rows.into_iter().map(|row| {
         let id = row.document_id;
-        let note = match row.note {
-            Some(text) => Some(read_text(id, &text)?),
-            None => None,
-        };
-        let old_names = match row.old_names {
-            Some(text) => read_text(id, &text)?,
-            None => Vec::new(),
+        let note = row.note.map(|text| read_text(id, &text));
+        let old_names = row.old_names.map(|text| read_text(id, &text));
+        let is_unreadable = matches!(note, Some(None)) || matches!(old_names, Some(None));
+        let (note, old_names) = match is_unreadable {
+            true => (None, None),
+            false => (note.flatten(), old_names.flatten()),
         };
         let row = Row {
             mark: row.mark,
             waits: row.waits,
             note,
-            old_names,
+            old_names: old_names.unwrap_or_default(),
+            is_unreadable,
         };
-        Some((id, row))
+        (id, row)
     });
     Ok(rows.collect())
 }
 
-/// Writes what is left to do for a document. Without anything, the row goes.
+/// Writes what is left to do for a document. Without anything, the row goes. One
+/// that nobody can read stays as it is.
 ///
 /// Read the row in the same transaction, after the lock of the document. Then no
 /// new mark gets lost, and a removed document does not get a row again.
@@ -253,6 +264,9 @@ pub(crate) async fn write(
     document: i64,
     row: &Row,
 ) -> Result<(), Error> {
+    if row.is_unreadable {
+        return Ok(());
+    }
     if row.is_done() {
         let delete = Query::delete()
             .from_table(Alias::new(TABLE))
@@ -393,6 +407,11 @@ pub(crate) async fn hand_over(
 ) -> Result<(), crate::Error> {
     let all: Vec<_> = documents.iter().copied().chain([to]).collect();
     let mut rows = read(connection, &all).await?;
+    // Its text belongs to one document, and nobody can give it to another one.
+    let unreadable = rows.iter().find(|(_, row)| row.is_unreadable);
+    if let Some((document, _)) = unreadable {
+        return Err(crate::Error::UnreadableNote(*document));
+    }
     let mut row = rows.remove(&to).unwrap_or_default();
     for other in rows.values_mut() {
         row.old_names.append(&mut other.old_names);
@@ -406,11 +425,9 @@ pub(crate) async fn hand_over(
     row.waits = false;
     write(connection, to, &row).await?;
     let id = Expr::col(Alias::new("document_id"));
-    // A text that nobody can read stays, see `read_text`.
-    let read: Vec<_> = rows.into_keys().collect();
     let delete = Query::delete()
         .from_table(Alias::new(TABLE))
-        .and_where(connection.system().id_in_set(id, &read))
+        .and_where(connection.system().id_in_set(id, documents))
         .take();
     connection.execute(&delete).await?;
     Ok(())

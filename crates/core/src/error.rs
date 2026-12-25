@@ -84,6 +84,10 @@ pub enum Error {
     #[error("cannot ask the old database for its files: {0}")]
     OldFilesUnknown(String),
 
+    /// The files of a document can have names that only this note knows.
+    #[error("nobody can read the note about the names of the files of the document {0}")]
+    UnreadableNote(i64),
+
     /// The programs that read documents do not work.
     #[error("cannot examine the file")]
     Processing(#[source] depaper_processing::Error),

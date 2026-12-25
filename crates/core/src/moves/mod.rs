@@ -52,6 +52,7 @@ use crate::import::blocking;
 use crate::{Error, Imports, Kind, reasons};
 use clean::Clean;
 use lock::Use;
+use notes::Row;
 use plan::{Version, Which, versions};
 use trouble::{GivenUp, Trouble};
 use turn::Outcome;
@@ -195,8 +196,7 @@ impl Inner {
                 Wish::Marked => mark.is_some() && !row.is_some_and(|row| row.waits),
                 Wish::Names | Wish::Numbers => true,
             };
-            // A note that is still there has files that nobody could move back.
-            if !is_wanted || row.is_some_and(|row| row.note.is_some()) {
+            if !is_wanted || row.is_some_and(Row::stops_moves) {
                 continue;
             }
             let Some(plan) = self.plan(turn, *document, mark).await? else {

@@ -9,7 +9,7 @@ use depaper_storage::{Error as StorageError, Identity, MediaLock};
 
 use super::clean::Clean;
 use super::files::{self, Given, Way};
-use super::notes::{self, Note, NotedMove, OldName, Part};
+use super::notes::{self, Note, NotedMove, OldName, Part, Row};
 use super::plan::{self, Candidate, Decision, Which, path_of, versions};
 use super::trouble::{Trouble, check_folder};
 use super::{Inner, Plan, Progress, Turn, Wish};
@@ -236,7 +236,7 @@ impl Inner {
         for plan in plans {
             let row = rows.get(&plan.document);
             let has_changed = row.and_then(|row| row.mark) != plan.mark
-                || row.is_some_and(|row| row.note.is_some())
+                || row.is_some_and(Row::stops_moves)
                 || now.remove(&plan.document).as_ref() != Some(&plan.versions);
             if has_changed {
                 progress.again.push(plan.document);
@@ -304,6 +304,7 @@ impl Inner {
                 let mark = outcomes.get(document).and_then(|outcome| outcome.mark);
                 if there.contains_key(document)
                     && row.mark == mark
+                    && !row.is_unreadable
                     && files.iter().all(|file| is_there(*document, file))
                 {
                     row.note = Some(Note {
