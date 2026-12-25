@@ -8,6 +8,7 @@
 
 use std::ops::Range;
 
+use super::picture::Picture;
 use super::{Change, PICTURE, escaped};
 
 /// The forms that WordCraft draws.
@@ -59,8 +60,10 @@ pub struct Shape {
     kind: i32,
     line_color: i64,
     has_words: bool,
-    /// The end of the picture.
-    picture: Option<usize>,
+    /// The end of the picture, and its place in the list of all.
+    picture: Option<(usize, usize)>,
+    /// The parts of the picture that somebody cut away.
+    cut: Area,
     /// Words with a look that only the program can draw.
     drawn_words: String,
     /// The pictures that fill the area. WordCraft leaves them out.
@@ -159,6 +162,8 @@ impl Shape {
             self.member[edge] = number.into();
         } else if let (Some(edge), Some(number)) = (edge("group"), number) {
             self.inner[edge] = number.into();
+        } else if let (Some(edge), Some(number)) = (edge("cropFrom"), number) {
+            self.cut[edge] = f64::from(number) / f64::from(1 << 16);
         } else if name == "shapeType" {
             self.kind = number.unwrap_or_default();
         } else if name == "lineColor" {
@@ -180,8 +185,8 @@ impl Shape {
         }
     }
 
-    pub fn picture(&mut self, end: usize) {
-        self.picture = Some(end);
+    pub fn picture(&mut self, end: usize, number: usize) {
+        self.picture = Some((end, number));
     }
 
     /// The pictures that no page has.
@@ -199,11 +204,28 @@ impl Shape {
     }
 
     /// The parts of the shape end at `end`. `around` has the groups that it is in.
-    pub fn end(&self, end: usize, around: &[Self], changes: &mut Vec<Change>) {
+    pub fn end(
+        &self,
+        end: usize,
+        around: &[Self],
+        changes: &mut Vec<Change>,
+        pictures: &mut [Picture],
+    ) {
         let at = |place: usize, text: &str| Change::new(place..place, text);
         let drawn = escaped(&self.drawn_words);
         if self.form == Form::Group {
             return;
+        }
+        let group = around.last().filter(|it| it.form == Form::Group);
+        let area = group.map_or(self.area, |group| group.outside(self.member, around));
+        let [left, top, right, bottom] = area;
+        let (width, height) = (right - left, bottom - top);
+        if let Some(picture) = self
+            .picture
+            .and_then(|(_, number)| pictures.get_mut(number))
+        {
+            picture.cut_of_shape = self.cut;
+            picture.size_of_shape = (width >= 1.0 && height >= 1.0).then_some([width, height]);
         }
         if self.is_flat {
             if !self.drawn_words.is_empty() {
@@ -213,8 +235,6 @@ impl Shape {
         }
         let mut first = String::new();
         let mut last = String::new();
-        let group = around.last().filter(|it| it.form == Form::Group);
-        let area = group.map_or(self.area, |group| group.outside(self.member, around));
         if group.is_some() {
             first += &words(area);
             first += around
@@ -228,10 +248,8 @@ impl Shape {
         } else if self.is_flat_line(area) {
             last = settings(&flat_line(self.line_color));
         }
-        if let Some(picture) = self.picture {
+        if let Some((picture, _)) = self.picture {
             first += &settings(&LOOK_OF_PICTURE);
-            let [left, top, right, bottom] = area;
-            let (width, height) = (right - left, bottom - top);
             if width >= 1.0 && height >= 1.0 {
                 let size = format!(
                     "\\picwgoal{width:.0}\\pichgoal{height:.0}\\picscalex100\\picscaley100"

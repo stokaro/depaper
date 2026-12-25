@@ -116,6 +116,7 @@ WordCraft reads the words, tables and notes of an `rtf` file, and leaves out oth
 | Pictures in PNG and JPEG, in the text and beside it | on the pages |
 | Pictures in WMF and EMF | on the pages. If WordCraft cannot do each step of the drawing, there is a line. |
 | Pictures in the formats of Windows 3 and of the old Macintosh | missing, with a line |
+| What the author cut away from a picture | not on the pages, as [in a table](#tables-of-excel-97-to-2003). A cut picture in WMF or EMF is missing and has a line, because nobody can cut it. |
 | Text boxes, also those of Word 95 | on the pages |
 | Other shapes with words, and words that are drawn as a picture (WordArt) | a plain box with the words |
 | Level and upright lines | on the pages, as a flat rectangle, because WordCraft has no lines |

@@ -774,6 +774,10 @@ fn a_page_does_not_show_what_was_cut_from_a_picture() {
         )
     };
     let cut = "<a:srcRect l=\"50000\"/>";
+    let letter = |words: &str| {
+        let picture = rich_text::drawn(words, &two_colors());
+        format!("{}{picture}\\par}}", rich_text::HEAD).into_bytes()
+    };
     for (name, media_type, content, expected) in [
         ("whole.xls", XLS, old(0), [true, true]),
         ("cut.xls", XLS, old(0x8000), [false, true]),
@@ -787,6 +791,13 @@ fn a_page_does_not_show_what_was_cut_from_a_picture() {
             "cut.xlsx",
             XLSX,
             table_with_picture(two_colors(), cut),
+            [false, true],
+        ),
+        ("whole.rtf", RTF, letter("pngblip"), [true, true]),
+        (
+            "cut.rtf",
+            RTF,
+            letter("piccropl567\\pngblip"),
             [false, true],
         ),
     ] {
@@ -959,6 +970,21 @@ fn each_part_that_a_rich_text_loses_has_a_line() {
                     .concat(),
             ),
             vec![],
+        ),
+        // The star has a copy as a picture, and the other picture is lost.
+        (
+            "copy",
+            format!(
+                "{}{}",
+                shape(12, "").replacen("}}}}", &format!("}}}}}}{{\\shprslt{good}}}}}"), 1),
+                picture("macpict")
+            ),
+            vec![pictures()],
+        ),
+        (
+            "address",
+            "{\\field{\\*\\fldinst INCLUDEPICTURE a.png}{\\fldrslt }}".into(),
+            vec![pictures()],
         ),
         // A check mark is in the place of the letter "u with two dots".
         (

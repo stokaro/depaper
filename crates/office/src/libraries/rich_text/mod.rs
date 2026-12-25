@@ -6,6 +6,7 @@
 
 mod formula;
 mod lists;
+mod picture;
 mod shape;
 
 use std::borrow::Cow;
@@ -18,7 +19,9 @@ use encoding_rs::Encoding;
 
 use self::formula::Part;
 use self::lists::{Entry, Lists, NOTHING, Paragraph};
+use self::picture::Picture;
 use self::shape::{Form, Shape};
+use super::pictures::Pictures;
 
 /// Deeper groups change the state of this one.
 const DEEPEST: usize = 10_000;
@@ -67,6 +70,8 @@ pub struct RichText {
     /// Whether all groups have an end.
     pub is_whole: bool,
     changes: Vec<Change>,
+    /// Those that somebody can have cut.
+    pictures: Vec<Picture>,
 }
 
 /// What else than words a file shows.
@@ -75,6 +80,8 @@ pub struct Counts {
     pub pictures: u64,
     /// Lines, boxes and other drawn things.
     pub shapes: u64,
+    /// Pictures of shapes, for programs that do not know the shape.
+    pub copies: u64,
     /// Files of other programs that have no picture or text to show.
     pub objects: u64,
     /// Places whose words a program has to calculate, for example the day on which
@@ -88,6 +95,7 @@ impl std::ops::AddAssign for Counts {
     fn add_assign(&mut self, other: Self) {
         self.pictures += other.pictures;
         self.shapes += other.shapes;
+        self.copies += other.copies;
         self.objects += other.objects;
         self.open_places += other.open_places;
         self.open_numbers += other.open_numbers;
@@ -110,7 +118,13 @@ impl Change {
 
 impl RichText {
     /// The file with the parts of it that WordCraft does not read in another form.
-    pub fn for_word_craft<'a>(&self, content: &'a [u8]) -> Cow<'a, [u8]> {
+    pub fn for_word_craft<'a>(&mut self, content: &'a [u8]) -> Cow<'a, [u8]> {
+        let mut pictures = Pictures::new(1.0);
+        let cut = self.pictures.iter();
+        let cut = cut.filter_map(|picture| picture.change(content, &mut pictures));
+        self.changes.extend(cut);
+        // The first of two for one place stays the first.
+        self.changes.sort_by_key(|change| change.place.start);
         if self.changes.is_empty() {
             return content.into();
         }
@@ -138,6 +152,9 @@ enum Place {
     Edge(Pages),
     /// Nobody sees them.
     Nowhere,
+    /// What old programs show in place of a shape.
+    Copy,
+    Picture,
     Fonts,
     Styles,
     Lists,
@@ -177,6 +194,7 @@ enum Shown {
     Letter(u8),
     /// WordCraft knows the number.
     PageNumber,
+    Picture,
     /// Nobody can say it without the program.
     Open,
 }
@@ -216,6 +234,7 @@ impl Field {
                 let letter = rest.split_whitespace().next()?.parse().ok();
                 Some(letter.map_or(Shown::Open, Shown::Letter))
             }
+            "INCLUDEPICTURE" => Some(Shown::Picture),
             // An empty result can be right, also in a form.
             _ if self.end.is_some() || self.kind != 0 => None,
             _ if self.is_page_number() => Some(Shown::PageNumber),
@@ -349,6 +368,7 @@ struct Reader {
     field: Field,
     /// The word that comes now, with its star.
     at: Range<usize>,
+    picture: Picture,
     letters: Letters,
     /// The shapes that are open now, from the outside.
     shapes: Vec<Shape>,
@@ -483,8 +503,6 @@ impl Reader {
             }
         }
         self.found.counts.open_numbers = self.lists.finish(&mut self.found.changes);
-        // The first of two for one place stays the first.
-        self.found.changes.sort_by_key(|change| change.place.start);
         self.found
     }
 
@@ -573,7 +591,7 @@ impl Reader {
         let is_shown = matches!(self.now.place, Place::Text | Place::Edge(_));
         match self.now.place {
             Place::Text | Place::Edge(_) | Place::Formula | Place::Field => {}
-            Place::Nowhere => return ANSI,
+            Place::Nowhere | Place::Copy | Place::Picture => return ANSI,
             _ => return self.page,
         }
         let usual = || self.fonts.get(&self.default_font).copied();
@@ -668,6 +686,11 @@ impl Reader {
         }
         if ended.place != before.place {
             match ended.place {
+                Place::Picture => {
+                    self.picture.place.end = at - 1;
+                    let picture = std::mem::take(&mut self.picture);
+                    self.found.pictures.push(picture);
+                }
                 Place::Property(key) => {
                     let value = std::mem::take(&mut self.value);
                     self.add(key, value);
@@ -711,13 +734,15 @@ impl Reader {
             Kind::Object(before) if self.count() == before => self.counts().objects += 1,
             Kind::Object(_) => {}
             Kind::PictureOfShape => {
-                if let Some(shape) = self.shapes.last_mut() {
-                    shape.picture(inside);
+                let number = self.found.pictures.len().checked_sub(1);
+                if let (Some(shape), Some(number)) = (self.shapes.last_mut(), number) {
+                    shape.picture(inside, number);
                 }
             }
             Kind::PartsOfShape => {
                 if let Some((shape, around)) = self.shapes.split_last() {
-                    shape.end(inside, around, &mut self.found.changes);
+                    let found = &mut self.found;
+                    shape.end(inside, around, &mut found.changes, &mut found.pictures);
                     // LibreOffice writes the picture of a frame two times.
                     self.counts[ended.pages as usize].pictures += shape.lost_pictures();
                     let words = shape.drawn_words().to_owned();
@@ -783,6 +808,7 @@ impl Reader {
                 None => self.counts().open_places += 1,
             },
             Some(Shown::PageNumber) => self.change(at - 1..at - 1, "{\\fldrslt 1}"),
+            Some(Shown::Picture) => self.counts().pictures += 1,
             Some(Shown::Open) => self.counts().open_places += 1,
         }
     }
@@ -865,6 +891,21 @@ impl Reader {
                 if let Some(around) = self.open.last_mut() {
                     around.entry.is_described = false;
                 }
+                return;
+            }
+            Place::Picture if is_first => {
+                // What the program says about the picture.
+                self.now.place = Place::Nowhere;
+                return;
+            }
+            Place::Picture => return self.picture.word(name, number),
+            Place::Copy => {
+                match name {
+                    "pict" => self.counts().copies += 1,
+                    "nonshppict" => {}
+                    _ => return,
+                }
+                self.now.place = Place::Nowhere;
                 return;
             }
             Place::Nowhere | Place::Choice | Place::Name | Place::Sign => return,
@@ -1017,7 +1058,8 @@ impl Reader {
             }
             "pict" => {
                 self.counts().pictures += 1;
-                Place::Nowhere
+                self.start_picture();
+                Place::Picture
             }
             // WordCraft leaves out the whole group, also the picture of the file.
             "object" => {
@@ -1117,10 +1159,11 @@ impl Reader {
             }
             // A copy for old programs.
             "shprslt" => {
+                self.now.place = Place::Copy;
                 if shape.is_open() {
+                    self.now.place = Place::Nowhere;
                     self.change(at, HIDDEN);
                 }
-                self.now.place = Place::Nowhere;
             }
             _ => {
                 shape.place(name, number);
@@ -1136,11 +1179,18 @@ impl Reader {
         }
         self.now.place = Place::Nowhere;
         if self.property == PICTURE {
+            self.start_picture();
+            self.now.place = Place::Picture;
             self.now.kind = Kind::PictureOfShape;
             self.counts().pictures += 1;
         } else if let Some(shape) = self.shapes.last_mut() {
             shape.pictures_in_area += 1;
         }
+    }
+
+    fn start_picture(&mut self) {
+        self.picture = Picture::default();
+        self.picture.place = self.at.clone();
     }
 
     fn letter_of(&mut self, name: &str) -> bool {
@@ -1347,6 +1397,12 @@ fn encoding(page: u16) -> Option<&'static Encoding> {
     Encoding::for_label(name.as_bytes())
 }
 
+fn escaped_bytes(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let digits = |byte: &u8| [byte >> 4, byte & 15].map(|digit| char::from(DIGITS[digit as usize]));
+    bytes.iter().flat_map(digits).collect()
+}
+
 /// Letters as Rich Text, in a group of their own.
 fn escaped(text: &str) -> String {
     let mut rich = String::from("{\\uc1");
@@ -1360,7 +1416,10 @@ fn escaped(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use depaper_test_documents::rich_text::{drawn, letter};
+    use image::{ImageFormat, Rgb, RgbImage};
     use wordcraft_doc::{Document, InlineObject};
 
     use super::*;
@@ -1522,7 +1581,8 @@ mod tests {
     /// What WordCraft shows of the file, after the changes for it.
     fn shown(file: &str) -> Document {
         let file = file.as_bytes();
-        let changed = read(file).for_word_craft(file).into_owned();
+        let mut read = read(file);
+        let changed = read.for_word_craft(file).into_owned();
         wordcraft_formats::import("rtf", &changed).unwrap().unwrap()
     }
 
@@ -1719,6 +1779,78 @@ mod tests {
             ("\\pard{\\*\\pn\\pnlvlcont}One\\par", 0),
         ] {
             assert_eq!(listed(body).1, expected, "{body}");
+        }
+    }
+
+    /// Red at the left and blue at the right, 10 points wide and 4 high.
+    fn half_red(kind: &str, form: ImageFormat) -> String {
+        let color = |x, _| Rgb(if x < 5 { [255, 0, 0] } else { [0, 0, 255] });
+        let mut content = Cursor::new(Vec::new());
+        let picture = RgbImage::from_fn(10, 4, color);
+        picture.write_to(&mut content, form).unwrap();
+        drawn(kind, content.get_ref())
+    }
+
+    #[test]
+    fn what_was_cut_from_a_picture_is_not_in_the_document() {
+        let picture = half_red("pngblip", ImageFormat::Png);
+        let cut = |words: &str| picture.replace("\\picscalex100", &format!("\\picscalex50{words}"));
+        // The picture is 1134 wide.
+        let right = "\\piccropr567\\piccropl-20";
+        let shape = |sides: &str| {
+            format!(
+                "{{\\shp{{\\*\\shpinst\\shpleft0\\shptop0\\shpright600\\shpbottom400\
+                 {{\\sp{{\\sn shapeType}}{{\\sv 75}}}}{{\\sp{{\\sn pib}}{{\\sv {picture}}}}}{sides}}}}}"
+            )
+        };
+        let member = format!(
+            "{{\\shpgrp{{\\*\\shpinst\\shpleft0\\shptop0\\shpright600\\shpbottom400{}}}}}",
+            shape("{\\sp{\\sn cropFromRight}{\\sv 32768}}")
+        );
+        for (body, points, size) in [
+            (picture.clone(), (10, 4), Some((56.7, 56.7))),
+            (cut("\\piccropb-9"), (10, 4), Some((28.35, 56.7))),
+            (cut(right), (5, 4), Some((14.2, 56.7))),
+            (cut("\\piccropt567"), (10, 2), Some((28.35, 28.4))),
+            (shape(""), (10, 4), None),
+            (
+                shape("{\\sp{\\sn cropFromRight}{\\sv 32768}}"),
+                (5, 4),
+                None,
+            ),
+            (member, (5, 4), None),
+        ] {
+            let document = shown(&format!("{{\\rtf1 a{body}}}"));
+            let media: Vec<_> = document.media.values().collect();
+            assert_eq!(media.len(), 1, "{body}");
+            let picture = image::load_from_memory(media[0]).unwrap().to_rgb8();
+            assert_eq!(picture.dimensions(), points, "{body}");
+            let is_blue = picture.pixels().any(|point| point[2] > 200);
+            assert_eq!(is_blue, points.0 == 10);
+            let mut sizes = Vec::new();
+            document.objects_in_reading_order(&mut |object| {
+                if let InlineObject::Image { w, h, .. } = object {
+                    sizes.push((*w, *h));
+                }
+            });
+            if let Some((width, height)) = size {
+                let (w, h) = sizes[0];
+                assert!(
+                    (w - width).abs() < 0.1 && (h - height).abs() < 0.1,
+                    "{sizes:?}"
+                );
+            }
+        }
+        // Nobody can cut them, so the line about pictures counts them.
+        let drawing = drawn("wmetafile8", b"").replace("\\picwgoal", "\\piccropr9\\picwgoal");
+        for body in [
+            drawing,
+            cut("\\piccropr1134"),
+            cut(right).replace("8950", "0000"),
+        ] {
+            let file = format!("{{\\rtf1 a{body}}}");
+            assert_eq!(read(file.as_bytes()).counts.pictures, 1);
+            assert!(shown(&file).media.is_empty(), "{body}");
         }
     }
 

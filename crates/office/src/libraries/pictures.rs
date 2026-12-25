@@ -1,4 +1,4 @@
-//! The pictures of tables.
+//! The pictures of tables, and those that somebody cut.
 //!
 //! GridCraft leaves an empty place where it cannot draw a picture, and says nothing.
 //! It also draws the parts that the author of the table cut away, and these can be

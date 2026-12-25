@@ -16,8 +16,8 @@ use crate::{Converted, Error, Kind, Missing, Names, Result};
 
 pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
     let inserted = Inserted::default();
-    let rich_text = (kind == Kind::Rtf).then(|| rich_text::read(content));
-    let changed = rich_text.as_ref().map(|it| it.for_word_craft(content));
+    let mut rich_text = (kind == Kind::Rtf).then(|| rich_text::read(content));
+    let changed = rich_text.as_mut().map(|it| it.for_word_craft(content));
     let document = read(changed.as_deref().unwrap_or(content), kind, &inserted)?;
     let options = PdfOptions::default();
     let layout = wordcraft_layout::layout(
@@ -224,9 +224,11 @@ fn lost_from(rich_text: &RichText, document: &Document, missing: &mut Vec<Missin
         object.text_boxes()
     });
     let own = &rich_text.counts;
-    // Some shapes have a picture of them for old programs, which is on the page.
-    let copies = pictures.saturating_sub(own.pictures);
-    let lost = own.pictures.saturating_sub(pictures) + own.objects;
+    // WordCraft shows the copy of a shape that it does not know.
+    let not_drawn = own.shapes.saturating_sub(shapes);
+    let copies = own.copies.min(not_drawn);
+    let more = pictures.saturating_sub(own.pictures);
+    let lost = (own.pictures + copies).saturating_sub(pictures) + own.objects;
     let known = missing.iter_mut().find_map(|part| match part {
         Missing::Pictures(pictures) => Some(pictures),
         _ => None,
@@ -239,7 +241,7 @@ fn lost_from(rich_text: &RichText, document: &Document, missing: &mut Vec<Missin
         })),
         None => {}
     }
-    let count = own.shapes.saturating_sub(shapes + copies);
+    let count = not_drawn - copies.max(more).min(not_drawn);
     missing.extend((count > 0).then_some(Missing::Shapes { count }));
     missing.extend((!rich_text.is_whole).then_some(Missing::DamagedParts { count: 1 }));
     let count = own.open_numbers;
