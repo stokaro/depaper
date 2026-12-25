@@ -5,12 +5,15 @@
 //! It has no limits of its own for time and memory, so the caller runs it in a
 //! process that has them. It starts no program and opens no connection.
 
+mod damage;
 mod libraries;
 
 use std::fmt;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+
+pub use self::damage::Damage;
 
 /// A type of office file that this crate reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +112,12 @@ pub enum Missing {
     Words(Names),
     WordsOnlyInText(Names),
     WordsOnlyOnPages(Names),
+    /// The libraries read a damaged part up to the damage, or not at all.
+    DamagedParts {
+        count: u64,
+    },
+    /// Nobody could look whether words are lost.
+    NotCompared,
     /// Something that only a sentence of a library describes. The sentence can
     /// have words of the document, and only its developers understand it.
     Other,
@@ -140,14 +149,12 @@ impl Missing {
 impl fmt::Display for Missing {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Letters(Names { count, names }) => {
-                let codes = names.iter().flat_map(|name| name.chars());
-                let codes: Vec<_> = codes.map(code).collect();
-                let codes = codes.join(", ");
+            // In Korean or Chinese, a letter can be a word, and a few are a name.
+            Self::Letters(Names { count, .. }) => {
+                let count = counted(*count, "letter");
                 write!(
                     out,
-                    "no font has {}, and the pages have empty boxes in their place: {codes}",
-                    counted(*count, "letter")
+                    "no font has {count}, and the pages have empty boxes in their place"
                 )
             }
             // The name can be a path on the computer of the author.
@@ -209,16 +216,19 @@ impl fmt::Display for Missing {
             Self::WordsOnlyOnPages(Names { count, .. }) => {
                 write!(out, "only on the pages: {}", counted(*count, "word"))
             }
+            Self::DamagedParts { count } => {
+                write!(out, "damaged in the file: {}", counted(*count, "part"))
+            }
+            Self::NotCompared => out.write_str(
+                "nobody knows whether words are missing, because the file cannot be read for the \
+                 comparison",
+            ),
             Self::Other => out.write_str(
                 "the converter did not read all of the file, so something can be missing or look \
                  different",
             ),
         }
     }
-}
-
-fn code(letter: char) -> String {
-    format!("U+{:04X}", u32::from(letter))
 }
 
 fn counted(count: u64, name: &str) -> String {
@@ -244,9 +254,8 @@ pub enum Error {
     /// The formats of these programs are different ones.
     #[error("the file is from a version of Office before 97")]
     TooOld,
-    /// The words of the library.
     #[error("{0}")]
-    Unreadable(String),
+    Unreadable(Damage),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -319,8 +328,9 @@ mod tests {
         }
         let line = Missing::Pictures(names(&["Secretword.png"])).to_string();
         assert_eq!(line, "not on the pages: 1200 pictures");
-        let line = Missing::Letters(names(&["\u{13000}", "\u{41}"])).to_string();
-        assert!(line.ends_with("U+13000, U+0041"), "{line}");
+        let line = Missing::Letters(names(&["\u{ae40}", "\u{cca0}"])).to_string();
+        assert!(line.contains("1200 letters") && line.is_ascii(), "{line}");
+        assert!(!line.contains("U+"), "{line}");
         assert_eq!(counted(1, "word"), "1 word");
     }
 }

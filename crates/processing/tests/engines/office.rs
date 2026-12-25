@@ -294,6 +294,78 @@ fn a_sheet_that_is_only_a_chart_has_a_line() {
     assert_eq!(table.missing, expected);
 }
 
+/// No page has them, and the library does not say so.
+#[test]
+fn a_button_of_a_table_has_a_line() {
+    const SHEET: &str = "xl/worksheets/sheet1.xml";
+    let folder = folder("office-button");
+    let button = "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" \
+                  xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><v:shape id=\"_x0000_s1025\">\
+                  <v:textbox><div>Buttonword</div></v:textbox><x:ClientData ObjectType=\"Button\">\
+                  <x:Anchor>1, 0, 6, 0, 3, 0, 7, 0</x:Anchor></x:ClientData></v:shape></xml>";
+    let mut parts = office::xlsx().parts;
+    let media_type = "application/vnd.openxmlformats-officedocument.vmlDrawing";
+    let link = [SHEET, "rId90", "vmlDrawing", media_type];
+    add(&mut parts, "xl/drawings/button.vml", button.into(), link);
+    let end = "<legacyDrawing r:id=\"rId90\"/></worksheet>";
+    change(&mut parts, SHEET, "</worksheet>", end);
+    let table = office(&folder, "table.xlsx", XLSX, &pack(&parts));
+    assert!(!see(&table.pdf).text.contains("Buttonword"));
+    let missing = table.missing;
+    assert!(missing.contains(&Missing::Controls), "{missing:?}");
+}
+
+/// The libraries read such a part up to the damage, or not at all, and say
+/// nothing.
+#[test]
+fn a_damaged_part_of_a_file_has_a_line() {
+    let folder = folder("office-damaged-part");
+    let check = |name: &str, media_type: &str, content: &[u8]| {
+        let file = office(&folder, name, media_type, content);
+        let missing = file.missing;
+        let damaged = Missing::DamagedParts { count: 1 };
+        assert!(missing.contains(&damaged), "{name}: {missing:?}");
+        // The word stands before the damage.
+        let is_named = |missing: &Missing| match missing {
+            Missing::Words(words) => words.names.iter().any(|word| word == "Headingword"),
+            _ => false,
+        };
+        let is_there = file.text.contains("Headingword");
+        assert!(
+            is_there || missing.iter().any(is_named),
+            "{name}: {missing:?}"
+        );
+    };
+    let slide = "ppt/slides/slide1.xml";
+    let talk = office::pptx();
+    let cut = |parts: &Parts, name: &str| {
+        let mut parts = parts.clone();
+        let (_, content) = parts.iter_mut().find(|(part, _)| part == name).unwrap();
+        content.truncate(content.len() * 2 / 3);
+        pack(&parts)
+    };
+    check("cut.pptx", PPTX, &cut(&talk.parts, slide));
+    for (name, damage) in [("sign", " & "), ("end", "</a:x>"), ("name", "&nobody;")] {
+        let word = format!("Celltwo{damage}");
+        let talk = changed(&talk, slide, "Celltwo", &word);
+        check(&format!("{name}.pptx"), PPTX, &talk);
+    }
+    let footer = cut(&office::docx().parts, "word/footer1.xml");
+    check("footer.docx", DOCX, &footer);
+
+    // The file itself is right, but ArcForge does not read it.
+    let mut longer = pack(&office::docx().parts);
+    longer.push(b'\n');
+    let letter = office(&folder, "longer.docx", DOCX, &longer);
+    assert!(letter.text.contains("Headingword"));
+    let expected = [Missing::NotCompared, Missing::CommentsOnlyInText];
+    let missing = letter.missing;
+    assert!(
+        expected.iter().all(|it| missing.contains(it)) && missing.len() == 2,
+        "{missing:?}"
+    );
+}
+
 /// Word takes such a file into the letter when it opens it.
 #[test]
 fn a_file_that_is_inserted_into_a_letter_is_not_lost_in_silence() {
@@ -1184,8 +1256,13 @@ fn a_file_with_a_password_and_an_old_file_have_reasons_of_their_own() {
         let is_old = matches!(reason, FileError::OfficeTooOld);
         assert!(is_old, "{name}: {reason}");
     }
-    // Nothing here is for the users of another program.
+    // Nothing here is for the users of another program, and nothing has a word of
+    // the file.
+    let letter = |old: &str, new: &str| changed(&office::docx(), "word/document.xml", old, new);
     for (name, media_type, content) in [
+        ("entity.docx", DOCX, letter("Headingword", "&Mustermann;")),
+        ("end.docx", DOCX, letter("Headingword", "</Mustermann>")),
+        ("root.docx", DOCX, letter("<w:document", "<Mustermann")),
         ("other.xls", XLS, compound_file("WordDocument", b"")),
         ("damaged.xls", XLS, compound_file("Workbook", b"\x01")),
         ("damaged.doc", DOC, compound_file("WordDocument", b"\x01")),
@@ -1200,5 +1277,6 @@ fn a_file_with_a_password_and_an_old_file_have_reasons_of_their_own() {
         let text = reason.to_string();
         assert!(is_damaged && !text.contains("GridCraft"), "{name}: {text}");
         assert!(!text.contains("file.xls"), "{name}: {text}");
+        assert!(!text.contains("Mustermann"), "{name}: {text}");
     }
 }

@@ -22,32 +22,61 @@ pub struct Source {
     pub missing: Vec<Missing>,
 }
 
-/// Nothing for a format that is no package of XML files, for a table, and for a
-/// file whose parts are damaged or too large.
+/// Nothing for a table, and for a format that has no comparison.
+///
+/// The libraries read a damaged part up to the damage, and most of them do not
+/// say so. So such a part is a loss of its own.
 pub fn read(file: &Path, kind: Kind) -> Option<Source> {
     let has_words = match kind {
         Kind::Docx => is_part_of_text,
         Kind::Pptx => is_part_of_slides,
         Kind::Odt => |name: &str| name == "content.xml",
         Kind::Ppt => {
-            let text = old_slides::words(&std::fs::read(file).ok()?)?;
-            let missing = Vec::new();
+            let content = std::fs::read(file).ok();
+            let text = content.and_then(|content| old_slides::words(&content));
+            let missing = Vec::from_iter(text.is_none().then_some(Missing::NotCompared));
+            let text = text.unwrap_or_default();
             return Some(Source { text, missing });
         }
         _ => return None,
     };
-    let package = Package::open(file)?;
+    // ArcForge is stricter than the libraries, for example about a file with a
+    // byte after its end.
+    let Some(package) = Package::open(file) else {
+        return Some(Source {
+            missing: vec![Missing::NotCompared],
+            ..Source::default()
+        });
+    };
     let mut left = MOST_BYTES;
     let mut words = Words::new(kind);
+    let mut is_compared = true;
+    let mut damaged = 0;
     for name in package.names() {
-        if !has_words(&name) {
+        let has_words = has_words(&name);
+        if !has_words && !is_at_the_edge(&name, kind) {
             continue;
         }
-        let content = package.read(&name, left)?;
+        let content = package.read(&name, left);
+        let Some(content) = content.and_then(|content| String::from_utf8(content).ok()) else {
+            is_compared = false;
+            continue;
+        };
         left -= content.len() as u64;
-        words.read(&content)?;
+        let is_whole = if has_words {
+            words.read(&content)
+        } else {
+            Words::new(kind).read(&content)
+        };
+        damaged += u64::from(!is_whole);
     }
     let mut missing = Vec::new();
+    if damaged > 0 {
+        missing.push(Missing::DamagedParts { count: damaged });
+    }
+    if !is_compared {
+        missing.push(Missing::NotCompared);
+    }
     let mut not_drawn = Names::default();
     for object in std::mem::take(&mut words.objects) {
         let content = package.read(&format!("{object}/content.xml"), left);
@@ -67,7 +96,7 @@ pub fn read(file: &Path, kind: Kind) -> Option<Source> {
         not_drawn.names.push(object);
         words.text.push('\n');
         // The object is lost in any case, and not only its words.
-        let _ = words.read(&content);
+        let _ = words.read(&String::from_utf8_lossy(&content));
     }
     if not_drawn.count > 0 {
         missing.push(Missing::Pictures(not_drawn));
@@ -89,7 +118,19 @@ fn has_usual_picture(package: &Package, object: &str) -> bool {
     picture.is_some_and(|picture| !picture.is_empty() && !picture.starts_with(b"VCLMTF"))
 }
 
-/// Headers and footers are not here: a file can have some that no page uses.
+/// Headers and footers. A file can have some that no page uses, so nobody looks
+/// for their words. They must only be whole.
+fn is_at_the_edge(name: &str, kind: Kind) -> bool {
+    let is_in_word = |part: &str| part.starts_with("header") || part.starts_with("footer");
+    match kind {
+        Kind::Docx => name
+            .strip_prefix("word/")
+            .is_some_and(|name| name.ends_with(".xml") && is_in_word(name)),
+        Kind::Odt => name == "styles.xml",
+        _ => false,
+    }
+}
+
 fn is_part_of_text(name: &str) -> bool {
     let parts = ["document", "footnotes", "endnotes", "comments"];
     let is_drawing =
@@ -134,14 +175,20 @@ impl Words {
         }
     }
 
-    /// Adds the words of one part. Nothing if it is no XML file.
-    fn read(&mut self, content: &[u8]) -> Option<()> {
-        let content = std::str::from_utf8(content).ok()?;
+    /// Adds the words of one part, up to its first mistake. Says whether the part
+    /// has none.
+    #[must_use]
+    fn read(&mut self, content: &str) -> bool {
         let mut reader = Reader::from_str(content);
         let (mut text_boxes, mut tables, mut inside, mut skipped) = (0_usize, 0_usize, 0_usize, 0);
+        let (mut open, mut is_whole) = (0_usize, true);
         loop {
-            match reader.read_event().ok()? {
+            let Ok(event) = reader.read_event() else {
+                return false;
+            };
+            match event {
                 Event::Start(start) => {
+                    open += 1;
                     let name = start.local_name();
                     let name = name.as_ref();
                     if skipped > 0 || self.is_skipped(name) {
@@ -164,6 +211,7 @@ impl Words {
                     self.deepest_table = self.deepest_table.max(tables);
                 }
                 Event::End(end) => {
+                    open -= 1;
                     if skipped > 0 {
                         skipped -= 1;
                         continue;
@@ -201,9 +249,12 @@ impl Words {
                     self.text += &text.xml10_content();
                 }
                 Event::GeneralRef(name) if self.is_read(inside, skipped) => {
-                    self.text.extend(letter(&name));
+                    let letter = letter(&name);
+                    is_whole &= letter.is_some();
+                    self.text.extend(letter);
                 }
-                Event::Eof => return Some(()),
+                // The reader does not mind elements without an end.
+                Event::Eof => return is_whole && open == 0,
                 _ => {}
             }
         }
@@ -272,8 +323,22 @@ mod tests {
 
     fn read(kind: Kind, content: &str) -> Words {
         let mut words = Words::new(kind);
-        words.read(content.as_bytes()).unwrap();
+        assert!(words.read(content));
         words
+    }
+
+    #[test]
+    fn a_damaged_part_gives_its_words_up_to_the_damage() {
+        for damaged in [
+            "<p><t>One</t></p><p><t>Two</t>",
+            "<p><t>One</t></p><p><t>Two</t></",
+            "<p><t>One</t></p><p><t>Two</t></x>",
+            "<p><t>One</t></p><p><t>Two</t><t>&nobody;</t></p>",
+        ] {
+            let mut words = Words::new(Kind::Pptx);
+            assert!(!words.read(damaged), "{damaged}");
+            assert_eq!(words.text.trim(), "One\nTwo", "{damaged}");
+        }
     }
 
     #[test]

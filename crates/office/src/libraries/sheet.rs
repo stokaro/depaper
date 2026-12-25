@@ -30,6 +30,14 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         Vec::new()
     };
     missing.extend(lost.iter().filter_map(|sentence| loss(sentence)));
+    // GridCraft can save them, so it does not say that no page has them.
+    if workbook
+        .sheets
+        .iter()
+        .any(|sheet| !sheet.controls.is_empty())
+    {
+        missing.push(Missing::Controls);
+    }
     let options = PrintOptions {
         all_sheets: true,
         ..PrintOptions::default()

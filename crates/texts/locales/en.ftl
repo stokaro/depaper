@@ -535,6 +535,12 @@ missing-cells =
     }
 missing-controls = The form fields and the embedded objects of the table are left out.
 missing-header-pictures = The pictures in the headers and footers of the table are left out.
+missing-parts =
+    { $count ->
+        [one] A part of the file is damaged, and what stands after the damage can be missing. Compare the pages with the original.
+       *[other] { $count } parts of the file are damaged, and what stands after the damage can be missing. Compare the pages with the original.
+    }
+missing-not-known = Depaper could not check whether the document has all words of the file.
 missing-other = Depaper could not read all of the file, so something can be missing or look different. Compare the pages with the original.
 only-text-comments = The comments are only in the text, and not on the pages.
 only-text-notes = The notes are only in the text, and not on the pages.

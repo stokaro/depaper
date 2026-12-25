@@ -418,6 +418,12 @@ missing-cells =
     }
 missing-controls = Die Formularfelder und die eingebetteten Objekte der Tabelle fehlen.
 missing-header-pictures = Die Bilder in den Kopf- und Fußzeilen der Tabelle fehlen.
+missing-parts =
+    { $count ->
+        [one] Ein Teil der Datei ist beschädigt, und was hinter der beschädigten Stelle steht, kann fehlen. Vergleichen Sie die Seiten mit dem Original.
+       *[other] { $count } Teile der Datei sind beschädigt, und was hinter den beschädigten Stellen steht, kann fehlen. Vergleichen Sie die Seiten mit dem Original.
+    }
+missing-not-known = Depaper konnte nicht prüfen, ob das Dokument alle Wörter der Datei hat.
 missing-other = Depaper konnte nicht die ganze Datei lesen, deshalb kann etwas fehlen oder anders aussehen. Vergleichen Sie die Seiten mit dem Original.
 only-text-comments = Die Kommentare stehen nur im Text und nicht auf den Seiten.
 only-text-notes = Die Notizen stehen nur im Text und nicht auf den Seiten.

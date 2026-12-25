@@ -42,8 +42,8 @@ pub fn convert(
         depaper_office::Error::Io(error) => cannot_read(&error),
         depaper_office::Error::Password => FileError::OfficeNeedsPassword.into(),
         depaper_office::Error::TooOld => FileError::OfficeTooOld.into(),
-        depaper_office::Error::Unreadable(reason) => {
-            let reason = plain(&without_names(&reason));
+        depaper_office::Error::Unreadable(damage) => {
+            let reason = damage.to_string();
             Error::from(FileError::OfficeNotReadable { reason })
         }
     })?;
@@ -169,17 +169,6 @@ fn is_lost(arrived: u64, nowhere: u64) -> bool {
     nowhere >= FEW && nowhere > arrived
 }
 
-/// A library can name a part of the document in its reason, for example a sheet.
-/// The reason goes into the log, and the log has no words of a document.
-fn without_names(reason: &str) -> String {
-    match (reason.find('"'), reason.rfind('"')) {
-        (Some(start), Some(end)) if start < end => {
-            format!("{}\"...\"{}", &reason[..start], &reason[end + 1..])
-        }
-        _ => reason.into(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use depaper_office::Names;
@@ -214,18 +203,6 @@ mod tests {
         let mut missing = vec![Missing::Other; 5_000];
         missing.push(Missing::Comments);
         assert_eq!(limited(missing), [Missing::Other, Missing::Comments]);
-    }
-
-    #[test]
-    fn a_reason_for_the_log_has_no_name_from_the_file() {
-        let reason = "the sheet \"Salaries \"2013\"\" has more than 5 cells";
-        assert_eq!(
-            without_names(reason),
-            "the sheet \"...\" has more than 5 cells"
-        );
-        for reason in ["bad ZIP file", "an open \" sign"] {
-            assert_eq!(without_names(reason), reason);
-        }
     }
 
     #[test]

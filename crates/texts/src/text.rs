@@ -300,6 +300,8 @@ texts! {
     "missing-cells" => MissingCells { count: u64 },
     "missing-controls" => MissingControls,
     "missing-header-pictures" => MissingHeaderPictures,
+    "missing-parts" => MissingParts { count: u64 },
+    "missing-not-known" => MissingNotKnown,
     "missing-other" => MissingOther,
     "only-text-comments" => OnlyTextComments,
     "only-text-notes" => OnlyTextNotes,

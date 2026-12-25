@@ -114,13 +114,24 @@ fn inserted(links: &str) -> Vec<String> {
         if value("Type").is_some_and(|kind| kind.ends_with("/aFChunk"))
             && let Some(target) = value("Target")
         {
-            files.push(match target.strip_prefix('/') {
-                Some(place) => place.into(),
-                None => format!("word/{target}"),
-            });
+            files.push(place(&target));
         }
     }
     files
+}
+
+/// Where a part is that a part in the folder `word` names.
+fn place(target: &str) -> String {
+    let start = (!target.starts_with('/')).then_some("word");
+    let mut place = Vec::from_iter(start);
+    for step in target.split('/') {
+        match step {
+            "" | "." => {}
+            ".." => _ = place.pop(),
+            step => place.push(step),
+        }
+    }
+    place.join("/")
 }
 
 #[cfg(test)]
@@ -137,5 +148,7 @@ mod tests {
              </Relationships>"
         );
         assert_eq!(inserted(&links), ["word/a.htm", "other/c.rtf"]);
+        assert_eq!(place("../a.htm"), "a.htm");
+        assert_eq!(place("./sub/../more/a.htm"), "word/more/a.htm");
     }
 }

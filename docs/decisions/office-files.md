@@ -65,7 +65,9 @@ A file whose text is lost without a report must not enter the archive as if it w
 - WordCraft reads text boxes that stand inside each other only to the fourth level, and draws tables inside each other only to the ninth. Both cases have a line.
 - An `odt` file can have a table of LibreOffice Calc inside of it, with its picture in a format that only LibreOffice reads. WordCraft draws an empty grid there. The file has a line with the name of the object, and one with its words.
 - A Word file can take in other files (`w:altChunk`). Word files, web pages, plain texts and web archives come into the document. An RTF file comes in without its pictures. It has a line, and so do a web page with a picture from outside, a damaged file and another format. A web archive that names a picture without having it gets no line.
-- The libraries describe some losses only in sentences for their own developers. These sentences can have words of the document. So neither the log nor a person gets them: Depaper knows the usual ones and has its own text for them, and the others have one general text.
+- The libraries read a damaged part of a file up to the damage, and most of them do not say so. So Depaper reads the parts with text, the headers and the footers itself, and a file with a damaged part has a line. If the comparison is not possible, another line says so. This happened with 4 of the 1,198 files, and none of them is damaged: three have one byte after the end of the ZIP file, and one names a part twice. ArcForge refuses both, and the converter does not. Depaper finds no date and no properties in the three either.
+- The libraries describe some losses, and all reasons for a failure, only in sentences for their own developers. These sentences can have words of the document. So neither the log nor a person gets them. Depaper has its own text for each usual loss and one general text for the others, and eight reasons why a file cannot be read.
+- The log has only numbers. It does not name letters without a font either, because a few letters in Korean or Chinese can be the name of a person.
 - Comments with their authors, notes, hidden slides and hidden sheets are in the text and not on the pages, and each kind has a line. Deleted text of tracked changes is in neither.
 
 A file with such lines is imported, because the original is stored too. The task has the lines in the language of the reader. The log has them without words of the document.
@@ -132,7 +134,7 @@ So 1,198 of the 1,309 files became a PDF. These are the other 111, and what a pe
 
 | Files | What they are | Text |
 | --- | --- | --- |
-| 71 | damaged on purpose by a program that searches for crashes | "Depaper cannot read this office file", with the reason of the library |
+| 71 | damaged on purpose by a program that searches for crashes | "Depaper cannot read this office file", with one of the eight reasons |
 | 16 | with a password, and no damage | "the office file needs a password" |
 | 14 | from before Office 97: 7 `xls`, 4 `doc`, 3 `ppt` | "the office file is from a version of Office before 97, which Depaper does not read; save it in a newer format, for example DOCX, XLSX or PPTX, and import it again" |
 | 6 | others that LibreOffice does not read either: cut off, or not valid | "Depaper cannot read this office file", with the reason |

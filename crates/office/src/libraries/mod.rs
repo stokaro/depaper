@@ -15,7 +15,7 @@ use std::path::Path;
 
 pub use self::properties::read as properties;
 pub use self::recognize::recognize;
-use crate::{Converted, Error, Kind, Result};
+use crate::{Converted, Damage, Error, Kind, Result};
 
 pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
     let content = std::fs::read(file)?;
@@ -41,5 +41,5 @@ fn comment(author: &str, words: &str) -> String {
 }
 
 fn unreadable(error: impl std::fmt::Display) -> Error {
-    Error::Unreadable(error.to_string())
+    Error::Unreadable(Damage::of(&error.to_string()))
 }

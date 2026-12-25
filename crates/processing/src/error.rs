@@ -63,8 +63,8 @@ pub enum FileError {
     )]
     OfficeKilled,
     #[error(
-        "Depaper finds nearly nothing of the text of this office file, so it does not import it; \
-         {words} words are missing"
+        "Depaper does not import this office file, because most of its text would be missing: \
+         {words} words are neither in the text nor on the pages"
     )]
     OfficeTextLost { words: u64 },
     /// The file is damaged, or it is of a version that Depaper does not know.
