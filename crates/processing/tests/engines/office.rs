@@ -607,6 +607,115 @@ fn the_shapes_of_a_group_have_their_own_places() {
     assert!(last.1 > lower.1 + 40.0, "{lower:?} {last:?}");
 }
 
+/// Red at the left and blue at the right.
+fn two_colors() -> Vec<u8> {
+    let color = |x, _| image::Rgb(if x < 20 { [255, 0, 0] } else { [0, 0, 255] });
+    let mut png = std::io::Cursor::new(Vec::new());
+    let picture = image::RgbImage::from_fn(40, 20, color);
+    picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    png.into_inner()
+}
+
+/// Whether the pages have red and blue.
+fn colors(file: &Path) -> [bool; 2] {
+    let pages = draw(file, 100, false);
+    let points = || pages.iter().flat_map(|page| page.pixels.as_chunks::<3>().0);
+    let has = |color: [u8; 3]| points().any(|point| *point == color);
+    [has([255, 0, 0]), has([0, 0, 255])]
+}
+
+/// An XLSX file with a picture. `cut` stands behind its content.
+fn table_with_picture(picture: Vec<u8>, cut: &str) -> Vec<u8> {
+    const DRAWING: &str = "xl/drawings/drawing9.xml";
+    const SHEET: &str = "xl/worksheets/sheet1.xml";
+    let drawing = format!(
+        "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/\
+         spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
+         xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\
+         <xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff>\
+         <xdr:row>9</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>\
+         <xdr:ext cx=\"1000000\" cy=\"500000\"/><xdr:pic><xdr:nvPicPr>\
+         <xdr:cNvPr id=\"2\" name=\"Picture\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill>\
+         <a:blip r:embed=\"rId1\"/>{cut}<a:stretch/></xdr:blipFill><xdr:spPr/></xdr:pic>\
+         <xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>"
+    );
+    let links = "<Relationships \
+                 xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+                 </Relationships>";
+    let mut parts = office::xlsx().parts;
+    let media_type = "application/vnd.openxmlformats-officedocument.drawing+xml";
+    let link = [SHEET, "rId99", "drawing", media_type];
+    add(&mut parts, DRAWING, drawing.into(), link);
+    parts.push(("xl/drawings/_rels/drawing9.xml.rels".into(), links.into()));
+    let link = [DRAWING, "rId1", "image", "image/png"];
+    add(&mut parts, "xl/media/picture.png", picture, link);
+    let end = "<drawing r:id=\"rId99\"/></worksheet>";
+    change(&mut parts, SHEET, "</worksheet>", end);
+    pack(&parts)
+}
+
+/// It can be the part that nobody should see.
+#[test]
+fn a_page_does_not_show_what_was_cut_from_a_picture() {
+    let folder = folder("office-cut");
+    let old = |cut: u32| {
+        let settings = vec![(0x4104, 1), (0x0102, cut)];
+        let shape = Shape {
+            settings,
+            ..shape(old_sheet::PICTURE, 75)
+        };
+        old_table(
+            &[(0x6e0, 0xf01e, two_colors())],
+            &[old_sheet::shapes(&[shape])],
+        )
+    };
+    let cut = "<a:srcRect l=\"50000\"/>";
+    for (name, media_type, content, expected) in [
+        ("whole.xls", XLS, old(0), [true, true]),
+        ("cut.xls", XLS, old(0x8000), [false, true]),
+        (
+            "whole.xlsx",
+            XLSX,
+            table_with_picture(two_colors(), ""),
+            [true, true],
+        ),
+        (
+            "cut.xlsx",
+            XLSX,
+            table_with_picture(two_colors(), cut),
+            [false, true],
+        ),
+    ] {
+        let table = office(&folder, name, media_type, &content);
+        assert_eq!(colors(&table.pdf), expected, "{name}");
+    }
+}
+
+#[test]
+fn a_damaged_picture_of_a_table_has_a_line() {
+    let folder = folder("office-damaged-picture");
+    let mut half = two_colors();
+    half.truncate(half.len() / 2);
+    let shape = Shape {
+        settings: vec![(0x4104, 1)],
+        ..shape(old_sheet::PICTURE, 75)
+    };
+    let shapes = old_sheet::shapes(&[shape]);
+    let old = old_table(&[(0x6e0, 0xf01e, half.clone())], &[shapes]);
+    let new = table_with_picture(half, "");
+    for (name, media_type, content, place) in [
+        ("table.xls", XLS, old, "First!B2"),
+        ("table.xlsx", XLSX, new, "First!B10"),
+    ] {
+        let missing = office(&folder, name, media_type, &content).missing;
+        let line = Missing::Pictures(Names {
+            count: 1,
+            names: vec![place.into()],
+        });
+        assert!(missing.contains(&line), "{name}: {missing:?}");
+    }
+}
+
 /// A table is imported completely, or the person reads the reason.
 #[test]
 fn an_old_table_that_is_not_complete_is_refused() {

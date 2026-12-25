@@ -38,6 +38,9 @@ pub struct Shape {
     /// The number of a picture in the file, from 1.
     pub(crate) picture_number: Option<u32>,
     pub picture: Option<Picture>,
+    /// The parts of the picture that its author cut away, from 0 to 1: left, top,
+    /// right and bottom.
+    pub cut: [f64; 4],
     /// Whether an object of Excel belongs to the shape.
     pub(crate) has_object: bool,
 }
@@ -277,6 +280,7 @@ fn shape(record: Record<'_>, group: Option<Group>) -> Option<Shape> {
     shape.turn = settings.turn;
     shape.picture_number = settings.picture.filter(|number| *number > 0);
     shape.text = settings.text;
+    shape.cut = settings.cut;
     if !matches!(shape.form, Form::Group | Form::Picture) {
         let has_area = shape.form != Form::Line;
         shape.fill = (has_area && settings.has_fill).then_some(settings.fill);
@@ -323,6 +327,7 @@ fn inside(group: Group, own: [f64; 4]) -> Option<Place> {
 /// What a shape says about itself. All other shapes have these values too.
 struct Settings {
     picture: Option<u32>,
+    cut: [f64; 4],
     /// The words of a shape that is made of letters.
     text: String,
     turn: f64,
@@ -337,6 +342,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             picture: None,
+            cut: [0.0; 4],
             text: String::new(),
             turn: 0.0,
             is_hidden: false,
@@ -366,8 +372,14 @@ impl Settings {
             };
             // Two halves: the values of 16 flags, and whether they count.
             let flag = |bit: u32| (value >> (bit + 16) & 1 != 0).then_some(value >> bit & 1 != 0);
+            let part = f64::from(value.cast_signed()) / 65_536.0;
             match head & 0x3fff {
-                0x0004 => self.turn = f64::from(value.cast_signed()) / 65_536.0,
+                0x0004 => self.turn = part,
+                // A number below 0 makes the frame larger than the picture.
+                0x0100 => self.cut[1] = part.clamp(0.0, 1.0),
+                0x0101 => self.cut[3] = part.clamp(0.0, 1.0),
+                0x0102 => self.cut[0] = part.clamp(0.0, 1.0),
+                0x0103 => self.cut[2] = part.clamp(0.0, 1.0),
                 0x00c0 if is_long => self.text = wide_text(content),
                 0x0104 if !is_long => self.picture = Some(value),
                 0x0181 => self.fill = color(value),

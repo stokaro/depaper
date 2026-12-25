@@ -15,16 +15,15 @@ use gridcraft_model::{
     ShapeFormat, ShapeKind, ShapeTextAlign, ShapeTextAnchor, Sheet, Workbook,
 };
 use image::codecs::bmp::BmpDecoder;
-use image::{DynamicImage, ImageFormat, ImageReader};
+use image::{DynamicImage, ImageDecoder};
 
+use super::pictures::{self, Cut};
 use crate::{Missing, Names};
 
 /// A link can be for a whole column.
 const MOST_LINKS: usize = 10_000;
 /// Each of them is a step in the drawing of each page.
 const MOST_SHAPES: usize = 10_000;
-/// GridCraft draws no larger picture.
-const MOST_POINTS: u64 = 60_000_000;
 
 /// The sizes of paper that GridCraft knows, by their number in a file.
 const PAPERS: [(u16, &str); 27] = [
@@ -264,7 +263,7 @@ fn add(sheet: &old::Sheet, book: &Book, own: &mut Sheet) -> (Vec<String>, Lost) 
 /// The result says whether the text of the shape is on the page.
 fn draw(shape: &Shape, anchor: Anchor, book: &Book, own: &mut Sheet, lost: &mut Lost) -> bool {
     if let Some(picture) = &shape.picture {
-        if let Some((mime, data)) = drawable(picture) {
+        if let Some((mime, data)) = drawable(picture, shape.cut) {
             own.images.push(Image {
                 id: own.images.len() as u32 + 1,
                 anchor,
@@ -354,29 +353,21 @@ fn draw(shape: &Shape, anchor: Anchor, book: &Book, own: &mut Sheet, lost: &mut 
 }
 
 /// A picture that GridCraft can draw, with its type.
-fn drawable(picture: &Picture) -> Option<(&'static str, Arc<Vec<u8>>)> {
+fn drawable(picture: &Picture, cut: Cut) -> Option<(&'static str, Arc<Vec<u8>>)> {
     let content = &picture.content;
     let mime = match picture.format {
         Format::Png => "image/png",
         Format::Jpeg => "image/jpeg",
         Format::Bitmap => {
             let decoder = BmpDecoder::new_without_file_header(Cursor::new(content)).ok()?;
-            let points = image::ImageDecoder::dimensions(&decoder);
-            is_small(points).then_some(())?;
+            pictures::is_small(decoder.dimensions()).then_some(())?;
             let picture = DynamicImage::from_decoder(decoder).ok()?;
-            let mut png = Cursor::new(Vec::new());
-            picture.write_to(&mut png, ImageFormat::Png).ok()?;
-            return Some(("image/png", Arc::new(png.into_inner())));
+            return Some(("image/png", pictures::png(&picture, cut)?));
         }
         Format::Tiff | Format::Other => return None,
     };
-    let reader = ImageReader::new(Cursor::new(content));
-    let points = reader.with_guessed_format().ok()?.into_dimensions().ok()?;
-    is_small(points).then(|| (mime, Arc::new(content.to_vec())))
-}
-
-fn is_small((width, height): (u32, u32)) -> bool {
-    u64::from(width) * u64::from(height) <= MOST_POINTS
+    let content = pictures::shown(Arc::new(content.to_vec()), cut)?;
+    Some((mime, content))
 }
 
 fn rgb(color: Color, palette: &[[u8; 3]]) -> u32 {
