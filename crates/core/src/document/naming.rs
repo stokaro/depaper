@@ -24,7 +24,7 @@ use crate::object::{one, visible};
 use crate::tree::Tree;
 use crate::{
     Action, Actor, Archive, Date, Error, FilePlace, Found, Imports, Kind, Problems, Reading, Right,
-    SharingDetails, now, reasons,
+    SharingDetails, moves, now, reasons,
 };
 
 /// The rules of an installation for the names of files.
@@ -667,7 +667,14 @@ impl Question<'_> {
             .filter_map(|(file, spelled)| Some((file.folder, spelled.as_ref()?.1.clone())))
             .collect();
         places.extend(also);
-        let holders = self.holders(database, &places).await?;
+        // With a mark for each of 100,000 documents, this question reads them all.
+        // So it is there once, and not for each series.
+        let moves = moves::noted_places(&mut database.connection().await?).await?;
+        let holders = self.holders_beside(database, &places, Some(&moves)).await?;
+        let holders = holders
+            .into_iter()
+            .map(|(holder, place, _)| (holder, place));
+        let holders: Vec<_> = holders.collect();
         let is_of_others = |file: &NamedFile, holders: &[(Holder, FilePlace)], name: &str| {
             holders.iter().any(|(holder, (folder, held))| {
                 *folder == file.folder && held == name && *holder != Holder::Version(file.version)
@@ -697,7 +704,8 @@ impl Question<'_> {
         // with the name `Rent_01`. So all series share one list.
         let mut given = Given::new();
         for open in series.into_values() {
-            self.number_series(database, &files, open, taken, &mut answers, &mut given)
+            let answers = (&mut *answers, &mut given);
+            self.number_series((database, &moves), &files, open, taken, answers)
                 .await?;
         }
         let answers = answers.into_iter().zip(spelled);
@@ -713,12 +721,11 @@ impl Question<'_> {
     /// folder does not have them yet.
     async fn number_series(
         &self,
-        database: &Database,
+        (database, moves): (&Database, &[(i64, FilePlace)]),
         files: &[NamedFile],
         mut open: Vec<Open>,
         taken: &mut Taken,
-        answers: &mut [Option<NewName>],
-        given: &mut Given,
+        (answers, given): (&mut [Option<NewName>], &mut Given),
     ) -> Result<(), Error> {
         let Some(NamedFile {
             folder,
@@ -758,8 +765,9 @@ impl Question<'_> {
                 }
             };
             let places = free.iter().map(|(_, name)| (folder, name.clone()));
-            let holders = self.holders(database, &places.collect::<Vec<_>>()).await?;
-            let held: HashSet<_> = holders.iter().map(|(_, (_, name))| name).collect();
+            let places: Vec<_> = places.collect();
+            let holders = self.holders_beside(database, &places, Some(moves)).await?;
+            let held: HashSet<_> = holders.iter().map(|(_, (_, name), _)| name).collect();
             for (number, name) in &free {
                 *next = number + 1;
                 open.retain(|(_, limit)| limit > number);

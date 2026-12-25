@@ -137,6 +137,18 @@ impl Question<'_> {
         database: &Database,
         places: &[FilePlace],
     ) -> Result<Vec<(Holder, FilePlace, String)>, Error> {
+        self.holders_beside(database, places, None).await
+    }
+
+    /// The same, if the caller knows the names of the files on their way already.
+    /// They stay the same as long as it has the lock, and one that a removal
+    /// takes over meanwhile only looks used for longer.
+    pub(super) async fn holders_beside(
+        &self,
+        database: &Database,
+        places: &[FilePlace],
+        moves: Option<&[(i64, FilePlace)]>,
+    ) -> Result<Vec<(Holder, FilePlace, String)>, Error> {
         if places.is_empty() {
             return Ok(Vec::new());
         }
@@ -158,8 +170,12 @@ impl Question<'_> {
                 add(Holder::Import(task), place);
             }
         }
-        for (document, place) in moves::noted_places(&mut connection).await? {
-            add(Holder::Move(document), place);
+        let read = match moves {
+            Some(_) => Vec::new(),
+            None => moves::noted_places(&mut connection).await?,
+        };
+        for (document, place) in moves.unwrap_or(&read) {
+            add(Holder::Move(*document), place.clone());
         }
         for (version, place) in versions_with(&mut connection, places).await? {
             add(Holder::Version(version), place);

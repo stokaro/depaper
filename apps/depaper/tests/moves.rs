@@ -14,17 +14,18 @@ mod many;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use common::{NewDocument, NewFile, Test, TestDatabase, named};
 use depaper_core::{
     BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document, DocumentDetails,
     DocumentInput, DocumentType, Error, FileCheck, FileNames, LabelSelection, Moves, NotOpened,
-    Renamed, SharingInput, StoredVersion, Tag, TagInput,
+    OldFiles, Renamed, SharingInput, StoredVersion, Tag, TagInput,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{PathColumn, System};
-use depaper_storage::{ARCHIVE_MARKER, Folder};
+use depaper_storage::{ARCHIVE_MARKER, Error as StorageError, Folder};
 use files::{Files, OldDatabase};
 use importer::{programs, settings};
 use log::Log;
@@ -77,6 +78,7 @@ impl World {
         // Each start of a server does this. If the disk takes no change, it goes on
         // without the markers.
         files.media.mark();
+        let old = old.map(OldDatabase::question);
         let moves = moves(&test, &files, template, old);
         Self {
             test,
@@ -215,13 +217,13 @@ impl Drop for World {
     }
 }
 
-fn moves(test: &Test, files: &Files, template: &str, old: Option<&OldDatabase>) -> Moves {
+fn moves(test: &Test, files: &Files, template: &str, old: Option<OldFiles>) -> Moves {
     let mut settings = settings();
     settings.names = FileNames {
         template: Some(template.into()).filter(|text: &String| !text.is_empty()),
         removes_missing: false,
     };
-    settings.old_files = old.map(OldDatabase::question);
+    settings.old_files = old;
     let time = Duration::from_secs(60);
     let archive = test.archive.clone();
     let imports = importer::open(archive, files.root(), &programs(), &settings, time);
@@ -865,6 +867,12 @@ async fn a_note_stays_until_its_files_are_there() {
         world.start();
         world.rename(id, "Third").await;
         assert_eq!(count(&world, notes).await, 1, "{stop:?} {has_others}");
+        if has_others {
+            // In most cases, only the note knows the first name.
+            world.rename(other, "New").await;
+            let names = world.right(other).await;
+            assert_eq!(names, both("2024/New_01"), "{stop:?}");
+        }
 
         away.come_back();
         world.read(&mut world.stored_version(id).await).await;
@@ -994,6 +1002,57 @@ async fn two_names_that_meet_in_one_turn_become_different() {
         for (id, before) in ids.iter().zip(before) {
             assert_eq!(world.right(*id).await, before);
         }
+    }
+}
+
+on_every_system! {
+    /// A turn reads the names in the notes about moves only once. After that, it
+    /// asks the old database for the first time, so others work at that moment.
+    async fn a_name_that_somebody_takes_during_a_turn_stays_theirs(database: TestDatabase) {
+        let world = World::without_worker(database, "{{ title }}", None).await;
+        world.test.sql("UPDATE depaper_installation SET takeover = 'finished'").await;
+        let id = world.add("New", "Rent.pdf").await;
+        let (database, media) = (world.test.database.clone(), world.files.media.clone());
+        let imported = Arc::new(OnceLock::new());
+        let by_hand = world.files.path(Folder::Originals, "New_01.pdf");
+        let (new, path) = (Arc::clone(&imported), by_hand.clone());
+        let others = OldFiles::new(move |places| {
+            let (database, media, new) = (database.clone(), media.clone(), Arc::clone(&new));
+            let path = path.clone();
+            async move {
+                // Other servers and new imports cannot take a name without it.
+                let lock = media.lock(Duration::ZERO);
+                assert!(matches!(lock, Err(StorageError::LockTimeout { .. })));
+                let asks = |name: &str| places.contains(&(Folder::Originals, name.into()));
+                // An import had the name in its note, and ends now. Only the
+                // database knows the name, because the file is gone again.
+                if asks("Rent.pdf") && new.get().is_none() {
+                    let id = NewDocument::titled("New").insert(&database).await;
+                    let path = PathColumn::Original.values(Some("New.pdf")).into_iter();
+                    let update = Query::update()
+                        .table(Alias::new("depaper_document_files"))
+                        .values(path.map(|(column, value)| (Alias::new(column), value.into())))
+                        .and_where(Expr::col(Alias::new("id")).eq(id))
+                        .take();
+                    database.connection().await.unwrap().execute(&update).await.unwrap();
+                    new.set(id).unwrap();
+                }
+                // The turn has seen in the folder that this name is free.
+                if asks("New_01.pdf") && !path.exists() {
+                    fs::write(&path, "by hand").unwrap();
+                }
+                Ok(Vec::new())
+            }
+        });
+        let moves = moves(&world.test, &world.files, "{{ title }}", Some(others));
+        let renamed = moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!((renamed.moved, renamed.failed), (1, 0));
+        assert_eq!(world.right(id).await, ("New_02.pdf".into(), "New.pdf".into()));
+        assert_eq!(fs::read_to_string(&by_hand).unwrap(), "by hand");
+        let version = world.stored_version(*imported.get().unwrap()).await;
+        assert_eq!(version.shown_original(), "New.pdf");
+        assert!(!world.files.path(Folder::Originals, "New.pdf").exists());
+        assert_eq!(world.open().await, 0);
     }
 }
 
@@ -1344,7 +1403,12 @@ async fn a_file_of_the_old_database_keeps_its_name_too() {
     assert_eq!(world.right(id).await, both("Last"));
     assert_eq!(world.open().await, 1);
     old.names(&[]);
-    let renamed = moves(&world.test, &world.files, "{{ title }}", Some(&old));
+    let renamed = moves(
+        &world.test,
+        &world.files,
+        "{{ title }}",
+        Some(old.question()),
+    );
     let renamed = renamed.rename_all(|_, _| ()).await.unwrap();
     assert_eq!((renamed.moved, renamed.failed, renamed.waiting), (1, 0, 0));
     assert_eq!(world.right(id).await, both("Unknown"));

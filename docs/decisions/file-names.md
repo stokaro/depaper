@@ -90,6 +90,20 @@ Measured with a debug build on a busy arm64 computer, with 5,000 documents that 
 
 So 10,000 documents need one to two minutes.
 
+A turn reads the notes about moves only once, because 100,000 marks are in the same table. Only the holder of the lock writes such a note, so they cannot get a new name meanwhile. The names of documents, imports and removals can change, so the turn asks for them each time it looks for free names.
+
+The deletion of a correspondent with 100,000 documents was measured in the same way, for seven minutes. Four clients listed, changed, downloaded and uploaded documents. The values are the median and the longest one:
+
+| | SQLite | PostgreSQL 18 | PostgreSQL 18, `document_renamer` in place of the deletion |
+| --- | --- | --- | --- |
+| documents with new names in one second | 106 | 53 | 55 |
+| a list meanwhile | 0.06 and 0.4 s | 0.04 and 0.4 s | 0.09 and 0.3 s |
+| a download meanwhile | 5 ms and 1.5 s | 4 ms and 0.3 s | 3 ms and 0.2 s |
+| a change of one document meanwhile, with the move of its files | 1.5 and 3.6 s | 1.4 and 4.8 s | 0.4 and 2.4 s |
+| an upload, until the document is there | 0.2 and 2.1 s | 0.5 and 4.2 s | 0.4 and 3.0 s |
+
+So 100,000 documents need 16 to 32 minutes at this speed. Nobody waits so long that the worker needs a pause between its turns.
+
 **The second modification time.** `modified_at` changes when the files have moved, perhaps after the answer. Nobody else has changed the document, so this must not look like it. The database has the time before the move, and a client that sends that one as `unchanged_since` gets no conflict. The page of a document compares the values of the fields and not the time.
 
 **The deletion of a label.** It marks the documents of the label in its transaction, for a tag, a correspondent and a document type, alone or with many. v3.6.3 moves files only at the next change of each document, except for a single storage path, where it moves them at once. Depaper has one rule for all of them. The reason is privacy: the owner of a document does not see its path as long as it has a label that is hidden from them. After the deletion nobody knows anymore that the label was hidden, and the path still has its name. The mark hides the path until the files have moved. A new name of a label moves nothing, as in v3.6.3, because the label is still there and says who may see it.
