@@ -233,7 +233,8 @@ fn frame(main: &str, types: &[(&str, &str)], title: &str) -> Parts {
 }
 
 /// A red square of 8 x 8 pixels.
-pub(crate) fn picture() -> Vec<u8> {
+#[must_use]
+pub fn picture() -> Vec<u8> {
     let mut file = Vec::new();
     let mut encoder = png::Encoder::new(&mut file, 8, 8);
     encoder.set_color(png::ColorType::Rgb);

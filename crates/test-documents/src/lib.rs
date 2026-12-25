@@ -20,6 +20,7 @@ pub mod old_sheet;
 mod pdf;
 mod profile;
 mod raster;
+pub mod rich_text;
 mod sheet;
 mod text;
 
