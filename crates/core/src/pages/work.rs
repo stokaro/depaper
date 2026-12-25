@@ -2,12 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
-use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::{Mutex, PoisonError};
 
 use depaper_processing::{Error as ProcessingError, FileError, PageChoice, Stop};
-use depaper_storage::{Error as StorageError, Folder};
+use depaper_storage::Error as StorageError;
 use depaper_tasks::{Cause, Failure, Outcome, Running, Task};
 use depaper_texts::{Language, Text};
 use serde::{Deserialize, Serialize};
@@ -16,15 +15,12 @@ use serde_json::{Map, Value, json};
 use super::end::{End, patiently};
 use super::follow::{Group, Old, Settlement};
 use super::source::{self, Chosen, Rights, Selected};
+use super::stored::Wanted;
 use super::versions::{self, Joining};
 use super::{Merge, PageOutput, SourceMode};
 use crate::document::bulk_task::{has_succeeded, message, of_database, refused};
-use crate::import::{
-    Made, MadeFile, blocking, check_waiting, clean_name, values_like, write_unneeded,
-};
-use crate::{
-    Actor, BulkEnd, Error, FileCheck, ImportTarget, ImportValues, Imports, Location, reasons,
-};
+use crate::import::{Made, MadeFile, check_waiting, clean_name, values_like, write_unneeded};
+use crate::{Actor, BulkEnd, Error, ImportTarget, ImportValues, Imports, reasons};
 
 pub(super) const PDF: &str = "application/pdf";
 
@@ -251,8 +247,21 @@ async fn join_versions(
     joining: &Joining,
 ) -> Result<Outcome, Failure> {
     let (archive, operation) = (imports.archive(), &assignment.operation);
-    let joined = patiently(archive, task, operation, || {
-        versions::attempt(archive, task, assignment, joining)
+    let joined = patiently(archive, task, operation, || async {
+        let stop = Stop::new();
+        let mut lock = pin!(imports.wait_for_lock(&stop));
+        let lock = tokio::select! {
+            lock = &mut lock => lock,
+            () = task.stopped() => {
+                stop.stop();
+                lock.await
+            }
+        };
+        let _lock = match lock {
+            Err(StorageError::LockTimeout { .. }) => return Err(End::Stopped),
+            lock => lock?,
+        };
+        versions::attempt(archive, task, assignment, joining).await
     });
     match joined.await {
         Ok(()) => archive.ring(),
@@ -260,6 +269,7 @@ async fn join_versions(
         Err(End::Lost) if has_succeeded(archive, task).await => {}
         Err(error) => return Err(explained(imports, assignment, error).await),
     }
+    archive.follow_names_later();
     Ok(assignment.outcome())
 }
 
@@ -353,7 +363,7 @@ async fn current_files(imports: &Imports, assignment: &Assignment) -> Result<Vec
     Ok(chosen.into_iter().flatten().collect())
 }
 
-enum MakeError {
+pub(super) enum MakeError {
     Stopped,
     Failed(Error),
 }
@@ -400,26 +410,16 @@ async fn make(
         Work::Turn { degrees: 0, .. } => {}
         Work::Turn { degrees, .. } => {
             for chosen in chosen {
-                let path = match imports.pdf_of(chosen.document, chosen.file, false).await? {
-                    Ok(path) => path,
+                let (processing, degrees, stop) = (imports.clone(), *degrees, stop.clone());
+                let turned = imports.with_pdf((chosen.document, chosen.file), move |path| {
+                    processing.processing().turn_pages(path, degrees, &stop)
+                });
+                let file = match turned.await? {
+                    Ok(file) => file,
                     Err(problem) => {
                         results.problems.push((chosen.document, problem));
                         continue;
                     }
-                };
-                let (processing, degrees, stop) = (imports.clone(), *degrees, stop.clone());
-                let turned = blocking(move || {
-                    let processing = processing.processing();
-                    processing.turn_pages(&path, degrees, &stop)
-                });
-                let file = match turned.await {
-                    Ok(file) => file,
-                    Err(ProcessingError::File(error)) => {
-                        let problem = Problem::of(chosen.document, &error);
-                        results.problems.push((chosen.document, problem));
-                        continue;
-                    }
-                    Err(error) => return Err(error.into()),
                 };
                 results.files.push(NewFile {
                     file: MadeFile::New(imports.take_in(file).await?),
@@ -470,34 +470,23 @@ async fn choose_pages(
     results: &mut Results,
 ) -> Result<(), MakeError> {
     let document = chosen.document;
-    let path = match imports.pdf_of(document, chosen.file, false).await? {
-        Ok(path) => path,
-        Err(problem) => {
-            results.problems.push((document, problem));
-            return Ok(());
-        }
-    };
     let mut files = Vec::with_capacity(new.len());
     for (index, pages) in new.iter().enumerate() {
         let pages = pages.iter();
         let pages: Vec<_> = pages
             .map(|&(page, turn)| PageChoice { page, turn })
             .collect();
-        let (processing, path, stop) = (imports.clone(), path.clone(), stop.clone());
-        let chosen = blocking(move || {
-            let processing = processing.processing();
-            processing.choose_pages(&path, &pages, &stop)
+        let (processing, stop) = (imports.clone(), stop.clone());
+        let chosen = imports.with_pdf((document, chosen.file), move |path| {
+            processing.processing().choose_pages(path, &pages, &stop)
         });
-        let file = match chosen.await {
+        let file = match chosen.await? {
             Ok(file) => file,
-            Err(ProcessingError::File(error)) => {
+            Err(problem) => {
                 // Either all new files, or none.
-                results
-                    .problems
-                    .push((document, Problem::of(document, &error)));
+                results.problems.push((document, problem));
                 return Ok(());
             }
-            Err(error) => return Err(error.into()),
         };
         let name = match output.is_version {
             true => format!("{document}_edited.pdf"),
@@ -516,40 +505,45 @@ async fn join(
     stop: &Stop,
     results: &mut Results,
 ) -> Result<(), MakeError> {
+    let wanted: Vec<_> = chosen
+        .iter()
+        .map(|chosen| Wanted {
+            document: chosen.document,
+            file: chosen.file,
+            archive_too: merge.takes_archive_files,
+        })
+        .collect();
+    let (processing, stop) = (imports.clone(), stop.clone());
+    let merged = imports.with_pdfs(&wanted, move |paths| {
+        let there: Vec<_> = paths.iter().flatten().cloned().collect();
+        let merged = processing.processing().merge(&there, &stop)?;
+        Ok((merged, paths))
+    });
+    let (merged, paths) = merged.await?;
     let mut sources = Vec::new();
-    for chosen in chosen {
-        let archive_too = merge.takes_archive_files;
-        match imports
-            .pdf_of(chosen.document, chosen.file, archive_too)
-            .await?
-        {
-            Ok(path) => sources.push((chosen, path)),
+    for (chosen, path) in chosen.iter().zip(paths) {
+        match path {
+            Ok(_) => sources.push(chosen),
             Err(problem) => results.problems.push((chosen.document, problem)),
         }
     }
-    let paths: Vec<PathBuf> = sources.iter().map(|(_, path)| path.clone()).collect();
-    let (processing, stop) = (imports.clone(), stop.clone());
-    let merged = blocking(move || processing.processing().merge(&paths, &stop)).await?;
     for (index, error) in &merged.left_out {
-        let document = sources[*index].0.document;
+        let document = sources[*index].document;
         results
             .problems
             .push((document, Problem::of(document, error)));
     }
     let without = merged.without_bookmarks.iter();
-    results.without_bookmarks = without.map(|index| sources[*index].0.document).collect();
+    results.without_bookmarks = without.map(|index| sources[*index].document).collect();
     let Some(file) = merged.file else {
         return Ok(());
     };
     let is_used = |index: &usize| !merged.left_out.iter().any(|(left, _)| left == index);
     let used: Vec<_> = (0..sources.len()).filter(is_used).collect();
-    let numbers = used.iter().map(|index| sources[*index].0.number);
+    let numbers = used.iter().map(|index| sources[*index].number);
     let name = merged_name(&numbers.collect::<Vec<_>>());
     if merge.deletes_originals {
-        let mut old: Vec<_> = used
-            .iter()
-            .map(|index| Old::of(sources[*index].0))
-            .collect();
+        let mut old: Vec<_> = used.iter().map(|index| Old::of(sources[*index])).collect();
         // The number of this one counts first.
         old.sort_by_key(|old| Some(old.document) != merge.metadata_from);
         let mut known = BTreeSet::new();
@@ -828,59 +822,6 @@ pub(crate) async fn failed(
     let end = BulkEnd::Failure(words.into());
     let event = message(task, assignment.user, &assignment.operation, end);
     event.write(connection).await
-}
-
-impl Imports {
-    /// The place of a stored PDF. It is the archive file only if the original is
-    /// no PDF and the caller takes one.
-    pub(crate) async fn pdf_of(
-        &self,
-        document: i64,
-        file: i64,
-        archive_too: bool,
-    ) -> Result<Result<PathBuf, Problem>, Error> {
-        let system = Actor::system();
-        let archive = self.archive();
-        let stored = archive
-            .stored_version(&system, document, Some(file))
-            .await?;
-        let location = match stored.mime_type == PDF {
-            true => stored.original(),
-            false => match stored.archive().filter(|_| archive_too) {
-                Some(archive) => archive,
-                None => return Ok(Err(Problem::NotAPdf)),
-            },
-        };
-        let Location::At(folder, name) = location else {
-            return Ok(Err(Problem::FileMissing));
-        };
-        let media = self.media().clone();
-        let found = blocking(move || {
-            let opened = media.open_file(folder, &name)?;
-            let metadata = opened.metadata().map_err(StorageError::ReadSource)?;
-            Ok(match stored.check(&media, folder, &name, &metadata)? {
-                FileCheck::Known | FileCheck::Copied(_) => Some(media.folder(folder).join(&name)),
-                FileCheck::Other => None,
-            })
-        });
-        match found.await {
-            Ok(Some(path)) => Ok(Ok(path)),
-            Ok(None) => Ok(Err(Problem::FileMissing)),
-            Err(error) => {
-                let error: StorageError = error;
-                let what = match folder {
-                    Folder::Originals => "original",
-                    _ => "archive file",
-                };
-                tracing::error!(
-                    document,
-                    "cannot read the {what} of a document: {}",
-                    reasons(&error)
-                );
-                Ok(Err(Problem::FileMissing))
-            }
-        }
-    }
 }
 
 #[cfg(test)]

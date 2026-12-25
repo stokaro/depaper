@@ -1,6 +1,6 @@
 //! Makes one document of several ones: each of the others becomes a version of
 //! the first. No file changes, so this is one transaction, and there is no way
-//! back.
+//! back. The files get the names of versions later.
 
 use std::collections::BTreeMap;
 
@@ -22,7 +22,9 @@ use crate::document::version::{choose_newest, finish};
 use crate::history;
 use crate::live::Event;
 use crate::object::Change;
-use crate::{Actor, Archive, Audience, BulkEnd, Error, Kind, Problems, access, search, sharing};
+use crate::{
+    Actor, Archive, Audience, BulkEnd, Error, Kind, Problems, access, moves, search, sharing,
+};
 
 const SHARE_LINKS: &str = "depaper_share_links";
 const BUNDLED: &str = "depaper_share_link_bundle_documents";
@@ -88,7 +90,8 @@ pub(super) async fn check(
     }
 }
 
-/// Does the work, and writes the end of the task in the same transaction.
+/// Does the work, and writes the end of the task in the same transaction. The
+/// caller holds the lock of the media folder, see [`moves::hand_over`].
 pub(super) async fn attempt(
     archive: &Archive,
     task: &Running,
@@ -185,6 +188,7 @@ async fn join(
         .and_where(system.id_in_set(column("id"), others))
         .take();
     connection.execute(&delete).await?;
+    moves::hand_over(connection, others, root).await?;
 
     let mut update = Query::update();
     update

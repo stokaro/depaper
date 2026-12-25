@@ -381,6 +381,41 @@ pub(crate) async fn give_up(
     Ok(names)
 }
 
+/// These documents become versions of another one, and their files belong to it
+/// now. So their notes do too, because a version has a file only once. The
+/// caller has locked the documents, and holds the lock of the media folder.
+/// Otherwise somebody could just move the files, and write into a row that is
+/// gone.
+pub(crate) async fn hand_over(
+    connection: &mut Connection,
+    documents: &[i64],
+    to: i64,
+) -> Result<(), crate::Error> {
+    let all: Vec<_> = documents.iter().copied().chain([to]).collect();
+    let mut rows = read(connection, &all).await?;
+    let mut row = rows.remove(&to).unwrap_or_default();
+    for other in rows.values_mut() {
+        row.old_names.append(&mut other.old_names);
+        if let Some(note) = other.note.take() {
+            let files = &mut row.note.get_or_insert_default().files;
+            files.extend(note.files);
+        }
+    }
+    // The names say which version a file is, so they are others now.
+    row.mark = Some(new_mark()?);
+    row.waits = false;
+    write(connection, to, &row).await?;
+    let id = Expr::col(Alias::new("document_id"));
+    // A text that nobody can read stays, see `read_text`.
+    let read: Vec<_> = rows.into_keys().collect();
+    let delete = Query::delete()
+        .from_table(Alias::new(TABLE))
+        .and_where(connection.system().id_in_set(id, &read))
+        .take();
+    connection.execute(&delete).await?;
+    Ok(())
+}
+
 /// Which rows [`next`] finds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Backlog {

@@ -1627,6 +1627,79 @@ async fn a_document_comes_back_from_the_trash_after_a_move_that_stopped() {
     }
 }
 
+async fn join(world: &World, root: i64, other: i64) {
+    let actor = many::administrator(&world.test).await;
+    let others = [other];
+    let joined = many::join_documents(&world.test, &actor, root, &others, None);
+    joined.await.unwrap().unwrap();
+}
+
+/// The files of a document belong to another one from one moment to the next, and
+/// some of them have only the names in the note.
+#[tokio::test]
+async fn a_document_becomes_a_version_after_a_move_that_stopped() {
+    for stop in Stop::ALL {
+        let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+        let id = stopped_at(&world, stop).await;
+        let root = world.add("Contract", "root.pdf").await;
+        join(&world, root, id).await;
+        let (archive, system) = (&world.test.archive, &world.test.system);
+        let version = archive.stored_version(system, root, Some(id)).await;
+        world.read(&mut version.unwrap()).await;
+
+        world.moves.repair().await.unwrap();
+        world.right(id).await;
+        for path in stop.left() {
+            fs::remove_file(world.files.root().join("media/documents").join(path)).unwrap();
+        }
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(world.right(root).await, both("2024/Contract"), "{stop:?}");
+        assert_eq!(world.right(id).await, both("2024/Contract_v2"), "{stop:?}");
+        assert_eq!(world.stored().len(), 4, "{stop:?} {:?}", world.stored());
+        assert_eq!(world.open().await, 0, "{stop:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_old_names_of_a_document_go_after_it_became_a_version() {
+    let old = OldDatabase::default();
+    let world = World::beside(sqlite().await, "{{ title }}", Some(&old)).await;
+    let root = world.add("Contract", "Contract.pdf").await;
+    let id = world.add("Rent", "Rent.pdf").await;
+    let archive = world.paths(id).await.1;
+    old.names(&[
+        (Folder::Originals, "Rent.pdf"),
+        (Folder::ArchiveFiles, &archive),
+    ]);
+    world.rename(id, "New").await;
+    join(&world, root, id).await;
+    // Nobody asks for the new names, so the server has to see the work itself.
+    until("the version has its name", async || {
+        world.paths(id).await == both("Contract_v2")
+    })
+    .await;
+    let old_name = "originals/Rent.pdf".to_owned();
+    assert!(world.stored().contains(&old_name));
+
+    old.names(&[]);
+    let renamed = moves(
+        &world.test,
+        &world.files,
+        "{{ title }}",
+        Some(old.question()),
+    );
+    renamed.rename_all(|_, _| ()).await.unwrap();
+    let expected = [
+        "archive/Contract.pdf",
+        "archive/Contract_v2.pdf",
+        "originals/Contract.pdf",
+        "originals/Contract_v2.pdf",
+    ];
+    assert_eq!(world.stored(), expected);
+    world.right(id).await;
+    assert_eq!(world.open().await, 0);
+}
+
 /// On some disks, `A.pdf` and `a.pdf` are one file. As long as another document
 /// has one of them without a file, nobody can say which disk this is.
 #[tokio::test]

@@ -14,6 +14,7 @@ mod end;
 mod follow;
 mod request;
 mod source;
+mod stored;
 mod versions;
 mod work;
 

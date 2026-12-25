@@ -10,12 +10,12 @@ use depaper_texts::Text;
 
 use super::source::{self, Chosen, Rights, Selected};
 use super::versions::{self, Joining};
-use super::work::{Assignment, Problem, Unlocked, Work};
+use super::work::{Assignment, MakeError, Problem, Unlocked, Work};
 use super::{FilePassword, PageEdit, PageRequest, VersionMerge};
 use crate::access::not_allowed;
 use crate::document::EndOfRequest;
 use crate::document::version::checked_label;
-use crate::import::{MOST_WAITING, MadeFile, blocking, check_waiting};
+use crate::import::{MOST_WAITING, MadeFile, check_waiting};
 use crate::object::repeated;
 use crate::{Action, Actor, DocumentSelection, Error, Imports, Kind, Problems, Right};
 
@@ -240,20 +240,19 @@ impl Imports {
         password: &FilePassword,
         stop: &Stop,
     ) -> Result<Result<MadeFile, Problem>, Error> {
-        let path = match self.pdf_of(chosen.document, chosen.file, false).await? {
-            Ok(path) => path,
-            Err(problem) => return Ok(Err(problem)),
-        };
         let (imports, password, stop) = (self.clone(), password.clone(), stop.clone());
-        let unlocked = blocking(move || {
+        let unlocked = self.with_pdf((chosen.document, chosen.file), move |path| {
             let processing = imports.processing();
-            processing.without_password(&path, &password.0, &stop)
+            processing.without_password(path, &password.0, &stop)
         });
-        match unlocked.await {
+        let unlocked = unlocked.await.map_err(|error| match error {
+            MakeError::Stopped => Error::Processing(ProcessingError::Canceled),
+            MakeError::Failed(error) => error,
+        });
+        match unlocked? {
             Ok(Some(file)) => Ok(Ok(MadeFile::New(self.take_in(file).await?))),
             Ok(None) => Ok(Err(Problem::NoPassword)),
-            Err(ProcessingError::File(error)) => Ok(Err(Problem::of(chosen.document, &error))),
-            Err(error) => Err(Error::Processing(error)),
+            Err(problem) => Ok(Err(problem)),
         }
     }
 }

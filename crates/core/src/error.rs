@@ -251,9 +251,7 @@ impl Error {
             ) => true,
             Self::Storage(error) => error.of_the_disk().is_some(),
             // As long as nobody knows what paperless-ngx still needs, all files stay.
-            Self::OldFilesUnknown(_)
-            | Self::NoRandomNumbers
-            | Self::MediaMissing { .. } => true,
+            Self::OldFilesUnknown(_) | Self::NoRandomNumbers | Self::MediaMissing { .. } => true,
             _ => self.is_disk_full(),
         }
     }

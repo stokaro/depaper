@@ -1156,9 +1156,17 @@ impl Imports {
         written.await
     }
 
-    /// Waits for the lock until the import has to stop. Nobody may break the
-    /// lock of another program, also when that program hangs.
     async fn lock_media(&self, name: &str, stop: &Stop) -> Result<MediaLock, End> {
+        let lock = self.wait_for_lock(stop).await;
+        lock.map_err(|error| self.cannot_store(name, &error))
+    }
+
+    /// Waits for the lock until the task has to stop. Nobody may break the lock of
+    /// another program, also when that program hangs.
+    pub(crate) async fn wait_for_lock(
+        &self,
+        stop: &Stop,
+    ) -> Result<MediaLock, depaper_storage::Error> {
         let (media, stop) = (self.0.media.clone(), stop.clone());
         let lock = blocking(move || {
             let mut seconds = 0;
@@ -1168,7 +1176,7 @@ impl Imports {
                         seconds += 1;
                         if seconds == LONG_WAIT {
                             tracing::warn!(
-                                "an import waits for {}; another program holds this lock, \
+                                "a task waits for {}; another program holds this lock, \
                                  perhaps a server that hangs or a paused container",
                                 path.display()
                             );
@@ -1178,7 +1186,7 @@ impl Imports {
                 }
             }
         });
-        lock.await.map_err(|error| self.cannot_store(name, &error))
+        lock.await
     }
 
     fn cannot_store(&self, name: &str, error: &depaper_storage::Error) -> End {

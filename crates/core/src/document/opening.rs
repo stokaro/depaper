@@ -160,6 +160,12 @@ impl Archive {
         }
     }
 
+    /// Whether the files of this version can have other names since somebody
+    /// asked for it. Whoever reads a file by its path asks this afterward.
+    pub(crate) async fn has_moved(&self, version: &StoredVersion) -> Result<bool, Error> {
+        Ok(self.names_now(version.id).await?.is_after(version))
+    }
+
     async fn names_now(&self, version: i64) -> Result<Now, Error> {
         let (documents, notes) = (Kind::Document.place().table, "depaper_unfinished_moves");
         let [original, archive] = PathColumn::ALL.map(PathColumn::name);
