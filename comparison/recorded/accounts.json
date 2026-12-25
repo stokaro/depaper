@@ -608,6 +608,147 @@
       }
     ]
   },
+  "accounts/choices of others for new objects after a deletion": {
+    "checksum": "279b8ac6ede3dbd1",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.chosen}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [],
+              "username": "chosen"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "id": "{group.chosen}",
+              "name": "chosen",
+              "permissions": []
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "success": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.permissions": {
+                "default_edit_groups": [
+                  "{group.chosen}"
+                ],
+                "default_edit_users": [
+                  "{user.chosen}"
+                ],
+                "default_owner": "{user.chosen}",
+                "default_view_groups": [
+                  "{group.chosen}",
+                  "{group.garden}"
+                ],
+                "default_view_users": [
+                  "{user.chosen}",
+                  "{user.viewer}"
+                ]
+              }
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.permissions": {
+                "default_edit_groups": [],
+                "default_edit_users": [],
+                "default_owner": null,
+                "default_view_groups": [
+                  "{group.garden}"
+                ],
+                "default_view_users": [
+                  "{user.viewer}"
+                ]
+              }
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "success": true
+            }
+          }
+        ]
+      }
+    ]
+  },
   "accounts/create, change and delete a group": {
     "checksum": "583c62c0ac2e671b",
     "results": [
