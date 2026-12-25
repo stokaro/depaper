@@ -33,6 +33,11 @@ impl Loss {
         })
     }
 
+    /// paperless-ngx deletes the thumbnail together with its document.
+    pub fn is_only_thumbnail(&self) -> bool {
+        self.lost_files == Part::Thumbnail.name()
+    }
+
     pub async fn read(settings: &DatabaseSettings, only_news: bool) -> Result<Vec<Self>, Error> {
         let mut snapshot = Snapshot::open(settings).await?;
         let condition = match (only_news, snapshot.system()) {
@@ -69,23 +74,15 @@ pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Erro
     for (version, old) in lost.iter().zip(old_places) {
         let old_paths = [old.old_original_path, old.old_archive_path, None];
         for (part, old_path) in Part::ALL.into_iter().zip(old_paths) {
-            let Some(path) = &version.paths[part as usize] else {
+            let Some(place) = version.place(part, &places.media_directory) else {
                 continue;
             };
             if !version.is_lost[part as usize] {
                 continue;
             }
-            let folder = places.media_directory.join(version.folder(part).path());
-            let _ = write!(text, "  document {}", version.document_id);
-            if version.id != version.document_id {
-                let _ = write!(text, ", version {}", version.id);
-            }
-            let name = match part {
-                Part::Archive => "archive file",
-                part => part.name(),
-            };
-            let _ = write!(text, ", {name}: {}", escaped(folder.join(path).display()));
+            let _ = write!(text, "  {}: {place}", version.named(part));
             if let Some(old_path) = old_path {
+                let folder = places.media_directory.join(version.folder(part).path());
                 let old_path = escaped(folder.join(old_path).display());
                 let _ = write!(
                     text,
@@ -122,13 +119,17 @@ pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Erro
     if !gone.is_empty() {
         let _ = writeln!(
             text,
-            "{place} does not have the documents and versions with these IDs anymore. Depaper has \
-             given other names to their files, so it still has them. If nobody should have them, \
-             delete them in Depaper too, and empty the trash:"
+            "{place} does not have these documents and versions anymore. Depaper has given other \
+             names to their files, so it still has them. If nobody should have them, delete them \
+             in Depaper too, and empty the trash:"
         );
     }
-    for (id,) in gone {
-        let _ = writeln!(text, "  {id}");
+    for version in gone {
+        for part in Part::WITH_PATH {
+            if let Some(place) = version.place(part, &places.media_directory) {
+                let _ = writeln!(text, "  {}: {place}", version.named(part));
+            }
+        }
     }
     let new = documents.new;
     if new.is_empty() {

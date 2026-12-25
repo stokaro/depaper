@@ -2,9 +2,11 @@
 //! still the right one.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
+use std::path::Path;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Connection, DatabaseSettings, Snapshot};
+use depaper_database::{Connection, DatabaseSettings, Snapshot, escaped};
 use depaper_storage::{Folder, Identity, default_name, extension, thumbnail_name};
 use futures_util::TryStreamExt;
 use serde::{Deserialize, Serialize};
@@ -117,6 +119,26 @@ impl Version {
             Part::Thumbnail if self.has_own_thumbnail => Folder::Thumbnails,
             Part::Thumbnail => Folder::OldThumbnails,
         }
+    }
+
+    /// Where a file is, for a message.
+    pub fn place(&self, part: Part, media_directory: &Path) -> Option<String> {
+        let folder = media_directory.join(self.folder(part).path());
+        let path = folder.join(self.paths[part as usize].as_ref()?);
+        Some(escaped(path.display()).to_string())
+    }
+
+    /// The version and one of its files, for a list.
+    pub fn named(&self, part: Part) -> String {
+        let mut text = format!("document {}", self.document_id);
+        if self.id != self.document_id {
+            let _ = write!(text, ", version {}", self.id);
+        }
+        let name = match part {
+            Part::Archive => "archive file",
+            part => part.name(),
+        };
+        text + ", " + name
     }
 
     /// All versions in the order of their numbers, or only those with a lost

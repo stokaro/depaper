@@ -18,20 +18,21 @@ mod report;
 mod versions;
 mod write;
 
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Database, DatabaseSettings, Snapshot, counted};
 use depaper_storage::MediaStore;
 
-use crate::check::{OldDatabase, numbers, place, traces};
+use crate::check::{OldDatabase, first, numbers, place, traces};
 use crate::error::{IGNORE, REPORT, TAKE_OVER_AGAIN};
 use crate::{Error, Places};
 use disk::{Check, Progress};
 use hints::{Hints, OldDocuments, TakenOver, milliseconds, newest_change};
 use notes::{Note, keep_files_of_old_documents};
 use report::Loss;
-use versions::{FILES, Stored, Version};
+use versions::{FILES, Part, Stored, Version};
 
 pub use first::note_files;
 use removed::only_in_depaper;
@@ -304,7 +305,11 @@ impl Start<'_> {
             true => other_way(places) + " ",
             false => String::new(),
         };
-        let lost = Loss::read(&places.database, true).await?;
+        let gone = only_in_depaper(&places.database, &plan.gone).await?;
+        let mut lost = Loss::read(&places.database, true).await?;
+        // The message about these documents says it.
+        let deleted: HashSet<_> = gone.iter().map(|version| version.id).collect();
+        lost.retain(|loss| !(loss.is_only_thumbnail() && deleted.contains(&loss.id)));
         let (lost, unknown): (Vec<_>, Vec<_>) = lost.into_iter().partition(Loss::is_known);
         if !unknown.is_empty() {
             tracing::warn!(
@@ -318,33 +323,35 @@ impl Start<'_> {
             );
         }
         if !lost.is_empty() {
-            let ids: Vec<_> = lost.iter().map(|loss| (loss.id,)).collect();
+            let ids: BTreeSet<_> = lost.iter().map(|loss| (loss.id,)).collect();
+            let mut with_loss = Version::read(&places.database, true).await?;
+            with_loss.retain(|version| ids.contains(&(version.id,)));
+            let ids: Vec<_> = ids.into_iter().collect();
             tracing::warn!(
-                "files of {} are lost: those with the {}. They are not at their places, or other \
-                 files are there. Paperless-ngx or somebody else has deleted or replaced them. \
+                "files of {} are lost: those with the {}. These files are not at their places, or \
+                 other files are there: {}. Paperless-ngx or somebody else has deleted or replaced them. \
                  Depaper answers that these files are missing, and does not touch what is at \
                  their places now. \"{REPORT}\" names every file and its place. If you have a \
                  copy, put it there and start Depaper again, or upload the original as a new \
                  document. {other_way}To stop this message, run \"{IGNORE}\"",
                 versions(lost.len()),
-                numbers(&ids)
+                numbers(&ids),
+                self.files(&with_loss, true)
             );
         }
         // Later starts do not repeat it, because the report has it too.
-        let gone = match plan.is_complete {
-            true => only_in_depaper(&places.database, &plan.gone).await?,
-            false => Vec::new(),
-        };
-        if !gone.is_empty() {
+        if plan.is_complete && !gone.is_empty() {
+            let ids: Vec<_> = gone.iter().map(|version| (version.id,)).collect();
             tracing::warn!(
                 "{} does not have {} from the takeover anymore: those with the {}. Paperless-ngx \
                  has deleted them, or this is another database. Depaper has given other names to \
-                 their files, so it still has the documents and the files. If nobody should have \
-                 them, delete them in Depaper too, and empty the trash. \"{REPORT}\" names them \
-                 all",
+                 their files, so it still has the documents and these files: {}. Their thumbnails \
+                 can be missing. If nobody should have these documents, delete them in Depaper \
+                 too, and empty the trash. \"{REPORT}\" names all files",
                 place(places),
                 versions(gone.len()),
-                numbers(&gone)
+                numbers(&ids),
+                self.files(&gone, false)
             );
         }
         let ignored = milliseconds(self.last.ignored);
@@ -364,6 +371,21 @@ impl Start<'_> {
             );
         }
         Ok(())
+    }
+}
+
+impl Start<'_> {
+    /// The places of the first files of these versions that are lost, or that are
+    /// not. For the others, nobody needs the thumbnails.
+    fn files(&self, versions: &[Version], is_lost: bool) -> String {
+        let files = versions.iter().flat_map(|version| {
+            let parts = Part::ALL.into_iter().filter(move |part| {
+                let is_wanted = is_lost || *part != Part::Thumbnail;
+                is_wanted && version.is_lost[*part as usize] == is_lost
+            });
+            parts.filter_map(|part| version.place(part, &self.places.media_directory))
+        });
+        first(&files.collect::<Vec<_>>())
     }
 }
 

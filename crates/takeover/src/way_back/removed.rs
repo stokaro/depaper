@@ -167,18 +167,16 @@ pub async fn old_names(database: &DatabaseSettings, media: &Path) -> Result<Stri
 pub async fn only_in_depaper(
     database: &DatabaseSettings,
     gone: &[i64],
-) -> Result<Vec<(i64,)>, Error> {
+) -> Result<Vec<Version>, Error> {
     let mut snapshot = Snapshot::open(database).await?;
     let mut columns = snapshot.columns().await?.into_iter();
     if gone.is_empty() || !columns.any(|(table, _)| table == MOVES) {
         return Ok(Vec::new());
     }
-    let versions = Version::with_old_names(&mut snapshot).await?;
-    let there = gone.iter().filter(|id| {
-        let version = versions.get(id);
-        version.is_some_and(|version| !version.is_lost[Part::Original as usize])
-    });
-    Ok(there.map(|id| (*id,)).collect())
+    let mut versions = Version::with_old_names(&mut snapshot).await?;
+    let gone = gone.iter().filter_map(|id| versions.remove(id));
+    let there = gone.filter(|version| !version.is_lost[Part::Original as usize]);
+    Ok(there.collect())
 }
 
 /// Takes the names away that Depaper has given to the files of the old

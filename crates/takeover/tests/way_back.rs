@@ -352,12 +352,16 @@ on_both_systems! {
         let lines = log.lines(GONE_THERE);
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].contains(": those with the ID 3. "), "{lines:?}");
+        assert!(lines[0].contains("documents/originals/2024/New 3.txt\". Their"), "{lines:?}");
+        // paperless-ngx has deleted the thumbnail, and this is no news.
+        assert_eq!(lost(&old).await, ["3|thumbnail"]);
+        assert_eq!(log.lines(LOST), [""; 0]);
         assert_eq!(paths(&old).await, before);
         assert_eq!(start(&old).await.lines(GONE_THERE), [""; 0]);
         let text = report(&old.places).await.unwrap();
-        let (_, list) = text.split_once("does not have the documents").unwrap();
-        assert!(list.contains("empty the trash:\n  3\n"), "{text}");
-        assert!(!list.contains("  5\n"), "{text}");
+        let (_, list) = text.split_once("does not have these documents").unwrap();
+        assert!(list.contains("empty the trash:\n  document 3, original: \""), "{text}");
+        assert!(!list.contains("  document 5"), "{text}");
 
         // Nobody would know this file after a new takeover.
         let confirmed = Confirmed { delete_depaper_data: true, delete_changes_since_takeover: true };
@@ -430,6 +434,7 @@ on_both_systems! {
             assert_eq!(lines.len(), 1);
             for text in [
                 "files of 2 documents and versions are lost: those with the IDs 2, 5. ",
+                "documents/archive/archive/none/Picture.pdf\", \"",
                 "\"depaper old-database report\"",
                 "--delete-changes-since-takeover",
                 "removes all documents that were added in Depaper",
@@ -905,6 +910,7 @@ on_both_systems! {
         add(&old, 200, "200.txt").await;
         let log = start(&old).await;
         assert!(log.lines(LOST)[0].contains("108, 109 and 2 more. "));
+        assert!(log.lines(LOST)[0].contains("documents/thumbnails/0000104.webp\" and 14 more. "));
         let text = report(&old.places).await.unwrap();
         for line in [
             "  document 100, original: ",
