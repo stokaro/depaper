@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use common::{Demand, TestDatabase, random_password, reveals};
-use depaper_database::{Database, DatabaseSettings, Password, System, installation};
+use depaper_database::{Database, DatabaseSettings, Password, System, Trouble, installation};
 use program::{Server, failure, get, program};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
@@ -250,7 +250,9 @@ on_every_server! {
         let address = server.wait_for("listening on ");
         relay.stop().await;
         std::thread::scope(|scope| {
-            for _ in 0..3 {
+            // The first ones wait ten seconds for a connection. The others still
+            // wait in the line after 20 seconds, and must read the same.
+            for _ in 0..30 {
                 scope.spawn(|| {
                     let page = get(&address, "/accounts/login/");
                     assert!(page.starts_with("HTTP/1.1 503 "), "{page}");
@@ -386,4 +388,37 @@ async fn the_older_variables_can_demand_a_known_postgresql_and_show_a_certificat
     }
     let log = failure(serve.env("PAPERLESS_DBSSLROOTCERT", &files.other_authority));
     assert!(log.contains("invalid peer certificate"), "{log}");
+}
+
+/// Otherwise everybody who waits in a crowd reads that the database is away,
+/// until the next start.
+async fn a_crowd_has_its_own_reason_when_the_database_is_back(system: System) {
+    let test = TestDatabase::create(system).await;
+    let mut relay = Relay::start(&test).await;
+    let database = Database::connect(&relay.settings(&test)).await.unwrap();
+    let trouble = async || database.connection().await.err().unwrap().trouble();
+    relay.stop().await;
+    // Nobody has to wait for the limits.
+    tokio::time::pause();
+    assert_eq!(trouble().await, Some(Trouble::Away));
+    tokio::time::resume();
+    relay.restart().await;
+    let mut in_use = Vec::new();
+    for _ in 0..database.most_connections() {
+        in_use.push(database.connection().await.unwrap());
+    }
+    tokio::time::pause();
+    assert_eq!(trouble().await, Some(Trouble::Crowd));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_crowd_has_its_own_reason_when_the_database_is_back_on_postgres() {
+    a_crowd_has_its_own_reason_when_the_database_is_back(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_crowd_has_its_own_reason_when_the_database_is_back_on_mariadb() {
+    a_crowd_has_its_own_reason_when_the_database_is_back(System::MariaDb).await;
 }

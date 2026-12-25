@@ -7,6 +7,7 @@ mod log;
 #[path = "common/mailbox.rs"]
 mod mailbox;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
@@ -14,10 +15,11 @@ use common::browser::{Browser, CODE, LOGIN};
 use common::{Answer, App, Server, TestDatabase, User, random_password};
 use depaper_core::UserInput;
 use depaper_database::System;
+use futures_util::future::join_all;
 use log::Log;
 use mailbox::{Behavior, Catcher, NAME, PUBLIC, letters, server_on, server_with_mail};
 use serde_json::json;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 const ASK: &str = "/accounts/password/reset/";
 const SENT: &str = "/accounts/password/reset/done/";
@@ -61,6 +63,52 @@ async fn open_link(browser: &Browser<'_>, link: &str) -> Answer {
         page.content()
     );
     page
+}
+
+/// A stranger can ask for mails as often as they like, and the answer comes
+/// before the work. The work must not pass the requests that wait.
+#[tokio::test]
+async fn a_mail_waits_for_the_database_like_a_request() {
+    const LISTS: usize = 40;
+    let catcher = Catcher::start(Behavior::default()).await;
+    let server = server_with_mail(&catcher, &[URL]).await;
+    let token = format!("Token {}", server.superuser("admin").await.token);
+    user(&server, "anna", "anna@example.org").await;
+    let browser = Browser::at(&server, NAME);
+    let page = browser.get(ASK).await;
+    let database = &server.test.database;
+    let mut in_use = Vec::new();
+    for _ in 0..database.most_connections() {
+        in_use.push(database.connection().await.unwrap());
+    }
+    let done = AtomicUsize::new(0);
+    let list = async || {
+        sleep(Duration::from_millis(100)).await;
+        let list = server.request_to(NAME, "GET", "/api/tags/");
+        list.header("authorization", &token).send().await.ok();
+        done.fetch_add(1, Ordering::Relaxed);
+    };
+    let mail = async {
+        let answer = browser.fill_in(&page, &[("email", "anna@example.org")]);
+        assert_eq!(answer.await.leads_to(), SENT);
+        let before = done.load(Ordering::Relaxed);
+        letters(&catcher, 1).await;
+        (before, done.load(Ordering::Relaxed))
+    };
+    let requests = async { tokio::join!(mail, join_all((0..LISTS).map(|_| list()))) };
+    let turns = async {
+        sleep(Duration::from_millis(300)).await;
+        loop {
+            in_use.pop();
+            in_use.push(database.connection().await.unwrap());
+            sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let ((before, after), _) = tokio::select! {
+        done = requests => done,
+        () = turns => unreachable!(),
+    };
+    assert!(before < LISTS / 2 && after > LISTS / 2, "{before}, {after}");
 }
 
 fn is_over(page: &Answer) -> bool {
