@@ -11,7 +11,8 @@ Approval: the owner decided on 2026-12-24 that the ArtCraft libraries take the p
 | Work | Part | Decision |
 | --- | --- | --- |
 | Word and OpenDocument texts, RTF | WordCraft | use now |
-| Excel and OpenDocument tables | GridCraft, with an own page output, and an own reader for a part of `xls` | use now |
+| Excel tables | GridCraft, with an own page output, and an own reader for a part of `xls` | use now |
+| OpenDocument tables | an own reader, and GridCraft with the own page output draws the pages | use now, see [OpenDocument tables](#opendocument-tables) |
 | PowerPoint | DeckCraft | use now |
 | OpenDocument presentations and drawings | an own reader, and DeckCraft draws the pages | use now, see [presentations and drawings](#opendocument-presentations-and-drawings) |
 | The HTML part of a mail (#117) | WordCraft | use with #117, see [mail](#the-html-part-of-a-mail) |
@@ -31,7 +32,7 @@ Projects outside of ArtCraft that the issue named:
 | [DiaCraft](https://github.com/intergrado/diacraft) | do not use now | It drew an `odg` file without a lost word, with its own changed copy of craft-libs. [#300](https://github.com/stokaro/depaper/issues/300) has the details. |
 | [`litchi`](https://github.com/DevExzh/litchi) | do not use | It reads files and draws no pages. It was not built. |
 
-The import takes `docx`, `doc`, `odt`, `rtf`, `xlsx`, `xls`, `pptx`, `ppsx`, `ppt`, `odp` and `odg`. It refuses the other types with the reason "not yet" until the issue of the type is closed, see [what is missing](#what-is-missing). [imports.md](../imports.md#office-files) describes what a person sees.
+The import takes `docx`, `doc`, `odt`, `rtf`, `xlsx`, `xls`, `ods`, `pptx`, `ppsx`, `ppt`, `odp` and `odg`. [imports.md](../imports.md#office-files) describes what a person sees, and [what is missing](#what-is-missing) has the parts that a type loses.
 
 ### The boundary
 
@@ -168,7 +169,7 @@ Measured with invented files that LibreOffice 26.8 wrote, about 700 to 1,100 wor
 | `rtf` | WordCraft | 0.04 s, 45 MB | 4 (4) | 0 of 1,119 | pictures and metadata were missing. See [the RTF files](#rtf-files) for today. |
 | `xlsx` | GridCraft | 0.04 s, 36 MB | 6 (5) | 2 of 708, at the edge of the page as in LibreOffice | good enough |
 | `xls` | GridCraft | 0.02 s, 35 MB | 6 (5) | 4 of 708 | header, footer, paper size, comments and charts were missing. See [the tables](#tables) for today. |
-| `ods` | GridCraft | 0.03 s, 34 MB | 7 (5) | 374 of 708 | formats and widths are missing |
+| `ods` | GridCraft | 0.03 s, 34 MB | 7 (5) | 374 of 708 | formats and widths were missing. An own reader takes its place, see [below](#opendocument-tables). |
 | `pptx`, `ppsx` | DeckCraft | 0.13 s, 98 MB | 3 (3) | 0 of 89 | notes in plain text boxes are missing |
 | `ppt` | DeckCraft | 0.14 s, 100 MB | 3 (3) | 0 of 89 | date fields and some line breaks are missing |
 | `odp`, `odg` | own reader, DeckCraft | 0.17 s, 104 MB and 0.14 s, 109 MB | 3 (3), 2 (2) | 0 of 59, 0 of 45 | good enough, see [below](#opendocument-presentations-and-drawings) |
@@ -277,7 +278,6 @@ The issues are in the order of their use:
 | [#348](https://github.com/stokaro/depaper/issues/348) charts, drawings and colors on the pages | `xls` | Depaper |
 | [#349](https://github.com/stokaro/depaper/issues/349) Excel 5 and 95 | `xls` | craft-libs |
 | [#359](https://github.com/stokaro/depaper/issues/359) tables in tables, formulas, drawn lines, old pictures | `rtf` | craft-libs, WordCraft |
-| [#298](https://github.com/stokaro/depaper/issues/298) formats and widths | `ods` | GridCraft |
 | [#355](https://github.com/stokaro/depaper/issues/355) inserted documents, SVG pictures, 3D and other rare things | `odp`, `odg` | Depaper, DeckCraft |
 | [#330](https://github.com/stokaro/depaper/issues/330) results of formulas that the file does not have | `xlsx` | Depaper, and GridCraft for wrong results |
 | [#339](https://github.com/stokaro/depaper/issues/339) each shared crate once | all | Depaper, and a wish to ArtCraft |
@@ -379,9 +379,9 @@ These differences from LibreOffice are visible:
 
 ## OpenDocument tables
 
-The import does not take `ods` yet. This section has the decision about the reader. The measurements follow with [#298](https://github.com/stokaro/depaper/issues/298).
+Issue: [#298](https://github.com/stokaro/depaper/issues/298). An own reader, [`depaper-odf-sheets`](../../crates/odf-sheets), reads the file into the workbook of GridCraft, and the [own page output for tables](#own-page-output-for-tables) draws the pages. It was written from the standard, OpenDocument 1.3. LibreOffice was only used as a program: small tables that we made show how it reads what the standard leaves open. Its source was not read.
 
-An own reader, [`depaper-odf-sheets`](../../crates/odf-sheets), reads the file into the workbook of GridCraft. The own page output for tables draws the pages. The other way was the reader in the open pull request 4046 of craft-libs. It was read, and none of its code is here.
+The other way was the reader in the open pull request 4046 of craft-libs. It was read, and none of its code is here.
 
 What pull request 4046 does well: it keeps the text that each cell shows, the names of all styles, the styles themselves, notes, drawings, joined cells, printed ranges and rules for colors. It has limits for hostile files, and it does not repeat empty cells in the memory.
 
@@ -392,6 +392,31 @@ The reasons for the own reader:
 - It is not merged. Depaper depends on no fork of a stranger.
 
 If it becomes a part of craft-libs, a change to it is a question for later.
+
+What it reads:
+
+- Values with the text that the author saw. This text is on the page, also if GridCraft would write the number in another way. A cell without a text gets one from its value and its form.
+- Fonts, colors, lines, joined cells, turned and wrapped text, widths of columns, heights of rows, and colors that depend on values.
+- Paper, margins, direction, headers and footers with their fields, printed ranges, rows and columns that repeat, page breaks, and a sheet that is made smaller to fit on a number of pages. Any size of paper works.
+- Pictures with their cut and their turn, simple shapes with their text, and charts. A chart is the picture that DeckCraft draws, under the same rules as in [a presentation](#opendocument-presentations-and-drawings). Its addresses name the cells of any sheet, or the copy of the numbers inside of the chart. Both work.
+- Comments, hidden sheets, and hidden rows and columns. They are only in the text, with a line, as for `xlsx`.
+
+LibreOffice decides which cells are on a page, and the reader does the same: it leaves out a page without a value, a line and a drawing, prints up to 83 empty rows and 29 empty columns with lines, and shows a sheet that the author did not want on paper only if no other one is printed.
+
+Depaper calculates nothing. A formula without a result in the file has an empty cell and a line. What is not on the pages has a line too: form fields, drawings that are more than a simple shape, inserted documents, a chart that nobody here can draw right, pictures in a header, a color rule that the reader cannot read, and older values of changed cells. The text has their words.
+
+The limits below the 1 GB and the 5 minutes of the child process:
+
+| Part | Limit | Behind it |
+| --- | --- | --- |
+| Cells with a value | 1,000,000 | left out, with the number of them in a line |
+| Sheets | 1,000 | left out, with a line |
+| Pages | 2,000, as for `xlsx` | only in the text, with a line |
+| Rows and columns with a size of their own | 2,000,000 | have the usual size |
+| Drawings | 20,000 | only in the text, with a line |
+| Charts | 1,000 in a file, with 3,000,000 cells together and 400,000 each | the picture from the file, or only the text, with a line |
+| Points of all charts | 40 million. Many charts are less sharp than a few, down to 54 points for each inch. | only the text, with a line |
+| Pictures of one PDF | a picture gets at most a 16th of the room that is left | the later pictures are coarser |
 
 ## Compared with paperless-ngx v3.6.3
 
