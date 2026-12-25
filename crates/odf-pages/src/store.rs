@@ -293,7 +293,7 @@ pub fn local(link: &str) -> Option<&str> {
     (!is_outside).then_some(name)
 }
 
-fn base64(text: &str) -> Vec<u8> {
+pub fn base64(text: &str) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
     let (mut bits, mut count) = (0_u32, 0);
     for letter in text.bytes() {

@@ -22,7 +22,7 @@ pub struct Source {
     pub missing: Vec<Missing>,
 }
 
-/// Nothing for a table, and for a format that has no comparison.
+/// Nothing for a format that has no comparison, for example a table of Excel.
 ///
 /// The libraries read a damaged part up to the damage, and most of them do not
 /// say so. So such a part is a loss of its own.
@@ -30,7 +30,7 @@ pub fn read(file: &Path, kind: Kind) -> Option<Source> {
     let has_words = match kind {
         Kind::Docx => is_part_of_text,
         Kind::Pptx => is_part_of_slides,
-        Kind::Odt | Kind::Odp | Kind::Odg => |name: &str| name == "content.xml",
+        Kind::Odt | Kind::Ods | Kind::Odp | Kind::Odg => |name: &str| name == "content.xml",
         Kind::Ppt => {
             let content = std::fs::read(file).ok();
             let text = content.and_then(|content| old_slides::words(&content));
@@ -78,7 +78,7 @@ pub fn read(file: &Path, kind: Kind) -> Option<Source> {
         missing.push(Missing::NotCompared);
     }
     let mut not_drawn = Names::default();
-    let is_of_pages = matches!(kind, Kind::Odp | Kind::Odg);
+    let is_of_pages = matches!(kind, Kind::Ods | Kind::Odp | Kind::Odg);
     if is_of_pages {
         // The reader of these files has its own list.
         words.objects.clear();
@@ -131,7 +131,7 @@ fn is_at_the_edge(name: &str, kind: Kind) -> bool {
         Kind::Docx => name
             .strip_prefix("word/")
             .is_some_and(|name| name.ends_with(".xml") && is_in_word(name)),
-        Kind::Odt | Kind::Odp | Kind::Odg => name == "styles.xml",
+        Kind::Odt | Kind::Ods | Kind::Odp | Kind::Odg => name == "styles.xml",
         _ => false,
     }
 }
@@ -286,7 +286,7 @@ impl Words {
     }
 
     fn is_open(&self) -> bool {
-        matches!(self.kind, Kind::Odt | Kind::Odp | Kind::Odg)
+        matches!(self.kind, Kind::Odt | Kind::Ods | Kind::Odp | Kind::Odg)
     }
 
     /// The numbers of slides and today's date are fields. The others are about
@@ -305,6 +305,26 @@ impl Words {
                     | "automatic-styles"
                     | "font-face-decls"
                     | "binary-data"
+            ),
+            // The help for somebody who fills a cell is in no cell.
+            Kind::Ods => matches!(
+                name,
+                "tracked-changes"
+                    | "creator"
+                    | "date"
+                    | "title"
+                    | "desc"
+                    | "forms"
+                    | "scripts"
+                    | "automatic-styles"
+                    | "font-face-decls"
+                    | "binary-data"
+                    | "content-validations"
+                    | "dde-links"
+                    | "page-number"
+                    | "page-count"
+                    | "sheet-name"
+                    | "file-name"
             ),
             // A page without a footer can have the text of one all the same.
             Kind::Odp | Kind::Odg => matches!(

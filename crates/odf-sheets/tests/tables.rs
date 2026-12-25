@@ -1,0 +1,434 @@
+//! Small tables, from the parts of the file to the workbook and its pages.
+
+use std::collections::HashMap;
+
+use depaper_odf_pages::Files;
+use depaper_odf_sheets::{Read, layouts, read};
+use gridcraft_core::{CellRef, RangeRef, Value};
+use gridcraft_engine::display::cell_text;
+use gridcraft_model::{Color, Fill, HAlign, Orientation, Style, Visibility};
+
+struct Parts(HashMap<&'static str, String>);
+
+impl Files for Parts {
+    fn read(&mut self, name: &str) -> Option<Vec<u8>> {
+        self.0.get(name).map(|part| part.clone().into_bytes())
+    }
+}
+
+/// Adds the names that every file declares at its start.
+fn part(inner: &str) -> String {
+    let names = craft_odf::NAMESPACES.iter();
+    let names: String = names
+        .map(|(prefix, uri)| format!(r#" xmlns:{prefix}="{uri}""#))
+        .collect();
+    format!("<office:document-content{names}>{inner}</office:document-content>")
+}
+
+fn open_with(common: &str, own: &str, sheets: &str) -> Option<Read> {
+    let content = part(&format!(
+        "<office:automatic-styles>{own}</office:automatic-styles>\
+         <office:body><office:spreadsheet>{sheets}</office:spreadsheet></office:body>"
+    ));
+    let mut files = Parts([("content.xml", content), ("styles.xml", part(common))].into());
+    read(&mut files)
+}
+
+/// A file with one sheet.
+fn open(styles: &str, rows: &str) -> Read {
+    let sheet = format!(r#"<table:table table:name="One">{rows}</table:table>"#);
+    open_with("", styles, &sheet).unwrap()
+}
+
+fn row(cells: &str) -> String {
+    format!("<table:table-row>{cells}</table:table-row>")
+}
+
+/// A cell with these attributes and this text.
+fn cell(attributes: &str, text: &str) -> String {
+    format!("<table:table-cell {attributes}><text:p>{text}</text:p></table:table-cell>")
+}
+
+fn number(value: &str, attributes: &str, text: &str) -> String {
+    let value = format!(r#"office:value-type="float" office:value="{value}" {attributes}"#);
+    cell(&value, text)
+}
+
+fn at(place: &str) -> CellRef {
+    CellRef::parse(place).unwrap()
+}
+
+/// The words that a page shows in a cell.
+fn shown(read: &Read, place: &str) -> String {
+    let sheet = &read.workbook.sheets[0];
+    cell_text(&read.workbook, sheet, at(place))
+}
+
+fn style(read: &Read, place: &str) -> Style {
+    let cell = read.workbook.sheets[0].cell(at(place)).unwrap();
+    read.workbook.styles.get(cell.style).clone()
+}
+
+fn cell_style(name: &str, properties: &str) -> String {
+    format!(
+        r#"<style:style style:name="{name}" style:family="table-cell">{properties}</style:style>"#
+    )
+}
+
+#[test]
+fn a_number_looks_as_the_file_says() {
+    let money = r#"<number:number-style style:name="N1"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1"/></number:number-style>
+        <style:style style:name="a" style:family="table-cell" style:data-style-name="N1"/>"#;
+    let date = r#"office:value-type="date" office:date-value="2013-12-23""#;
+    let read = open(
+        money,
+        &row(&[
+            number("1.5", r#"table:style-name="a""#, "1.50"),
+            number("1.5", r#"table:style-name="a""#, "1,50 \u{20ac}"),
+            number("-0.25", "", "\u{2212}25 %"),
+            cell(date, "Monday, 23. Dezember"),
+        ]
+        .concat()),
+    );
+    assert_eq!(shown(&read, "A1"), "1.50");
+    // The text of the file wins over the form that this program would use.
+    assert_eq!(shown(&read, "B1"), "1,50 \u{20ac}");
+    assert_eq!(shown(&read, "C1"), "\u{2212}25 %");
+    assert_eq!(shown(&read, "D1"), "Monday, 23. Dezember");
+    // All of them stand on the right side, as numbers do.
+    let is_right = |place| {
+        let align = style(&read, place).align.h;
+        matches!(align, HAlign::Right | HAlign::General)
+    };
+    assert!(is_right("A1") && is_right("B1") && is_right("D1"));
+    assert_eq!(style(&read, "B1").align.h, HAlign::Right);
+    assert_eq!(read.lost, Default::default());
+}
+
+#[test]
+fn a_value_without_a_text_is_still_on_the_page() {
+    let only = |attributes: &str| format!("<table:table-cell {attributes}/>");
+    let read = open(
+        "",
+        &row(&[
+            only(r#"office:value-type="float" office:value="12.5""#),
+            only(r#"office:value-type="string" office:string-value="words""#),
+            only(r#"office:value-type="boolean" office:boolean-value="true""#),
+            only(r#"office:value-type="percentage" office:value="0.07""#),
+            only(r#"office:value-type="date" office:date-value="2013-12-23""#),
+        ]
+        .concat()),
+    );
+    assert_eq!(shown(&read, "A1"), "12.5");
+    assert_eq!(shown(&read, "B1"), "words");
+    assert_eq!(shown(&read, "C1"), "TRUE");
+    assert_eq!(shown(&read, "D1"), "7%");
+    assert!(
+        shown(&read, "E1").contains("2013"),
+        "{}",
+        shown(&read, "E1")
+    );
+}
+
+#[test]
+fn a_hidden_number_and_a_missing_result_are_not_lost_in_silence() {
+    let hidden = r#"<number:number-style style:name="N1"><number:text/></number:number-style>
+        <style:style style:name="a" style:family="table-cell" style:data-style-name="N1"/>
+        <style:style style:name="b" style:family="table-cell"><style:table-cell-properties style:print-content="false"/></style:style>"#;
+    let read = open(
+        hidden,
+        &row(&[
+            r#"<table:table-cell table:formula="of:=[.B1]*2"/>"#.to_owned(),
+            cell(
+                r#"table:style-name="b" office:value-type="string""#,
+                "secret",
+            ),
+            number("7", "", "7"),
+        ]
+        .concat()),
+    );
+    assert_eq!(read.lost.formulas, 1);
+    assert_eq!(read.texts, [(0, "secret".to_owned())]);
+    assert_eq!(shown(&read, "B1"), "");
+    assert_eq!(shown(&read, "C1"), "7");
+}
+
+#[test]
+fn repeated_cells_have_an_end() {
+    let words =
+        |attributes: &str| cell(&format!(r#"office:value-type="string" {attributes}"#), "a");
+    let read = open(
+        "",
+        &format!(
+            r#"{}<table:table-row table:number-rows-repeated="3">{}</table:table-row>
+            <table:table-row table:number-rows-repeated="1048570"><table:table-cell table:number-columns-repeated="16384"/></table:table-row>"#,
+            row(r#"<table:table-cell table:number-columns-repeated="2"/>"#),
+            words(r#"table:number-columns-repeated="2""#),
+        ),
+    );
+    let used = read.workbook.sheets[0].used_range().unwrap();
+    assert_eq!(used, RangeRef::new(at("A2"), at("B4")));
+    assert_eq!(read.lost.cells, 0);
+    // Each row of the paper says the same word very many times.
+    let read = open(
+        "",
+        &format!(
+            r#"<table:table-row table:number-rows-repeated="1048576">{}</table:table-row>"#,
+            words(r#"table:number-columns-repeated="16384""#)
+        ),
+    );
+    assert_eq!(read.lost.cells, 1_048_576 * 16_384 - 1_000_000);
+    assert_eq!(read.workbook.sheets[0].cells.len(), 1_000_000);
+}
+
+#[test]
+fn joined_cells_notes_and_links_stay() {
+    let read = open(
+        "",
+        &row(concat!(
+            r#"<table:table-cell table:number-columns-spanned="2" table:number-rows-spanned="3" office:value-type="string"><text:p>wide</text:p></table:table-cell>"#,
+            r#"<table:covered-table-cell/>"#,
+            r#"<table:table-cell office:value-type="string"><office:annotation><dc:creator>Ada</dc:creator><text:p>look here</text:p></office:annotation><text:p><text:a xlink:href="https://example.org/">there</text:a></text:p></table:table-cell>"#,
+        )),
+    );
+    let sheet = &read.workbook.sheets[0];
+    assert_eq!(sheet.merges, [RangeRef::new(at("A1"), at("B3"))]);
+    let note = &sheet.comments[&at("C1")];
+    assert_eq!(
+        (note.author.as_str(), note.text.as_str()),
+        ("Ada", "look here")
+    );
+    assert_eq!(shown(&read, "C1"), "there");
+    assert_eq!(sheet.hyperlinks[&at("C1")].target, "https://example.org/");
+}
+
+#[test]
+fn rows_and_columns_have_the_size_of_the_file() {
+    let styles = r#"<style:style style:name="c" style:family="table-column"><style:table-column-properties style:column-width="7.2cm"/></style:style>
+        <style:style style:name="fixed" style:family="table-row"><style:table-row-properties style:row-height="0.5cm" style:use-optimal-row-height="false"/></style:style>
+        <style:style style:name="free" style:family="table-row"><style:table-row-properties style:row-height="0.45cm" style:use-optimal-row-height="true"/></style:style>"#;
+    let lines = r#"<table:table-cell office:value-type="string"><text:p>one</text:p><text:p>two</text:p><text:p>three</text:p></table:table-cell>"#;
+    let read = open(
+        styles,
+        &format!(
+            r#"<table:table-column table:style-name="c"/><table:table-column table:visibility="collapse"/>
+            <table:table-row table:style-name="fixed">{lines}</table:table-row>
+            <table:table-row table:style-name="free">{lines}</table:table-row>
+            <table:table-row table:visibility="collapse">{lines}</table:table-row>"#
+        ),
+    );
+    let sheet = &read.workbook.sheets[0];
+    let points = |pixels: f32| f64::from(pixels) * 0.75;
+    assert!((points(sheet.col_width(0)) - 204.1).abs() < 0.1);
+    assert!(sheet.cols[&1].hidden && sheet.rows[&2].hidden);
+    // The author chose this height, so the lines do not change it.
+    assert!((points(sheet.row_height(0)) - 14.17).abs() < 0.1);
+    assert!(
+        points(sheet.row_height(1)) > 30.0,
+        "{}",
+        sheet.row_height(1)
+    );
+}
+
+const PAGE: &str = r#"<office:automatic-styles><style:page-layout style:name="p">
+    <style:page-layout-properties fo:page-width="29.7cm" fo:page-height="21cm" fo:margin="1cm" style:print-orientation="landscape" style:first-page-number="5" style:scale-to="80%" style:table-centering="horizontal" style:print="objects charts grid"/>
+    <style:header-style><style:header-footer-properties fo:min-height="1cm" fo:margin-bottom="0.5cm"/></style:header-style>
+    </style:page-layout></office:automatic-styles>
+    <office:master-styles><style:master-page style:name="m" style:page-layout-name="p">
+    <style:header><style:region-left><text:p>R&amp;D</text:p></style:region-left><style:region-right><text:p>Page <text:page-number>1</text:page-number> of <text:page-count>9</text:page-count></text:p></style:region-right></style:header>
+    <style:footer style:display="false"><text:p>nobody sees this</text:p></style:footer>
+    </style:master-page></office:master-styles>"#;
+const ON_PAGE: &str =
+    r#"<style:style style:name="t" style:family="table" style:master-page-name="m"/>"#;
+
+#[test]
+fn a_sheet_has_the_paper_of_its_master_page() {
+    let cells = row(&number("0", "", "0")) + &row(&number("3", "", "3"));
+    let sheet =
+        format!(r#"<table:table table:name="One" table:style-name="t">{cells}</table:table>"#);
+    let mut read = open_with(PAGE, ON_PAGE, &sheet).unwrap();
+    let setup = read.workbook.sheets[0].print.clone();
+    assert_eq!(setup.orientation, Orientation::Landscape);
+    assert_eq!(
+        (setup.scale, setup.center_h, setup.gridlines),
+        (80, true, true)
+    );
+    assert!(setup.header.contains("R&&D"), "{}", setup.header);
+    assert!(setup.header.contains("Page &P of &N"), "{}", setup.header);
+    assert_eq!(setup.footer, "");
+    // The author does not print them.
+    assert!(!read.workbook.sheets[0].show_zeros);
+
+    let pages = layouts(&mut read.workbook, &read.prints);
+    assert_eq!(pages.len(), 1);
+    let page = &pages[0];
+    assert!((page.page_w - 841.89).abs() < 0.1 && (page.page_h - 595.28).abs() < 0.1);
+    let [left, right, top, bottom, ..] = page.margins;
+    assert!((left - 28.35).abs() < 0.1 && (right - 28.35).abs() < 0.1);
+    assert!(
+        top > 28.35 + 28.0 && (bottom - 28.35).abs() < 0.1,
+        "{top} {bottom}"
+    );
+    // The first page of the sheet has the number 5.
+    assert!(
+        page.settings.header.contains("&P+4"),
+        "{}",
+        page.settings.header
+    );
+}
+
+#[test]
+fn a_page_without_anything_is_left_out() {
+    let empty = |count: u32| {
+        format!(
+            r#"<table:table-row table:number-rows-repeated="{count}"><table:table-cell/></table:table-row>"#
+        )
+    };
+    let colored = r#"<table:table-row table:number-rows-repeated="9"><table:table-cell table:style-name="a"/></table:table-row>"#;
+    let word = |word: &str| row(&cell(r#"office:value-type="string""#, word));
+    let pages = |look: &str, rows: &str| {
+        let mut read = open(&cell_style("a", look), rows);
+        let layouts = layouts(&mut read.workbook, &read.prints);
+        assert_eq!(layouts.len(), 1);
+        let layout = &layouts[0];
+        let rows = layout.pages.iter().map(|page| layout.row_bands[page.0].0);
+        rows.collect::<Vec<_>>()
+    };
+    let ground = r##"<style:table-cell-properties fo:background-color="#ffff00"/>"##;
+    let line = r##"<style:table-cell-properties fo:border="1pt solid #000000"/>"##;
+    let rows = [
+        word("first"),
+        empty(60),
+        colored.to_owned(),
+        empty(60),
+        word("last"),
+    ]
+    .concat();
+    let with_line = pages(line, &rows);
+    assert_eq!(with_line.len(), 3);
+    assert_eq!(pages(ground, &rows), [0, with_line[2]]);
+    // The pages begin at the first cell, also if it is empty.
+    let late = pages(ground, &(empty(100) + &word("late")));
+    assert_eq!(late, [with_line[1]]);
+    // A long text goes on over the next page.
+    let long = pages(ground, &word(&"word ".repeat(40)));
+    assert_eq!(long, [0, 0, 0]);
+}
+
+#[test]
+fn only_the_printed_ranges_are_on_a_page() {
+    let cells: String = (1..=9)
+        .map(|value: u32| row(&number(&value.to_string(), "", &value.to_string())))
+        .collect();
+    let sheets = format!(
+        r#"<table:table table:name="A b" table:print-ranges="$'A b'.A1:$'A b'.A2 'A b'.A5:'A b'.A6">{cells}</table:table>
+        <table:table table:name="No" table:print="false">{cells}</table:table>
+        <table:table table:name="All">{cells}</table:table>"#
+    );
+    let mut read = open_with("", "", &sheets).unwrap();
+    let pages = layouts(&mut read.workbook, &read.prints);
+    let areas: Vec<_> = pages.iter().map(|it| (it.sheet, it.area.a1())).collect();
+    let all = [(0, "A1:A2"), (0, "A5:A6"), (2, "A1:A9")];
+    assert_eq!(areas, all.map(|(sheet, area)| (sheet, area.to_owned())));
+}
+
+#[test]
+fn colors_that_depend_on_values_come_from_the_numbers() {
+    let common = format!(
+        "<office:styles>{}</office:styles>",
+        cell_style(
+            "Bad",
+            r##"<style:table-cell-properties fo:background-color="#ff0000"/>"##
+        )
+    );
+    let rule = |value: &str| {
+        format!(
+            r#"<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address="One.A1:One.A2"><calcext:condition calcext:apply-style-name="Bad" calcext:value="{value}" calcext:base-cell-address="One.A1"/></calcext:conditional-format></calcext:conditional-formats>"#
+        )
+    };
+    let sheet = |value: &str| {
+        let cells = row(&number("1", "", "one")) + &row(&number("9", "", "nine"));
+        format!(
+            r#"<table:table table:name="One">{cells}{}</table:table>"#,
+            rule(value)
+        )
+    };
+    let read = open_with(&common, "", &sheet("&gt;5")).unwrap();
+    let one = &read.workbook.sheets[0];
+    assert_eq!(one.cond_formats.len(), 1);
+    // The number is there for the rule, and the page still has the text.
+    assert_eq!(one.value(at("A2")), Value::Number(9.0));
+    assert_eq!(shown(&read, "A2"), "nine");
+    assert!(!read.lost.has_rules);
+    let read = open_with(&common, "", &sheet("something-new(1)")).unwrap();
+    assert!(read.lost.has_rules);
+
+    // Older files and other programs have the rule in the style of the cells.
+    let own = r#"<style:style style:name="a" style:family="table-cell"><style:map style:condition="cell-content()&gt;5" style:apply-style-name="Bad" style:base-cell-address="One.A1"/></style:style>"#;
+    let cells: String = [1, 9, 10]
+        .map(|value| row(&number(&value.to_string(), r#"table:style-name="a""#, "n")))
+        .concat();
+    let table = format!(r#"<table:table table:name="One">{cells}</table:table>"#);
+    let read = open_with(&common, own, &table).unwrap();
+    let formats = &read.workbook.sheets[0].cond_formats;
+    assert_eq!(formats.len(), 1);
+    assert_eq!(formats[0].ranges, [RangeRef::new(at("A1"), at("A3"))]);
+    // LibreOffice does not look at them if it finds rules of its own first.
+    let read = open_with(&common, own, &(sheet("&gt;5") + &table)).unwrap();
+    assert!(read.workbook.sheets[1].cond_formats.is_empty());
+}
+
+#[test]
+fn letters_without_a_color_are_white_on_a_dark_ground() {
+    let ground =
+        |color: &str| format!(r#"<style:table-cell-properties fo:background-color="{color}"/>"#);
+    let styles = cell_style("dark", &ground("#000080")) + &cell_style("light", &ground("#ffff00"));
+    let read = open(
+        &styles,
+        &row(&[
+            cell(r#"table:style-name="dark" office:value-type="string""#, "a"),
+            cell(
+                r#"table:style-name="light" office:value-type="string""#,
+                "b",
+            ),
+        ]
+        .concat()),
+    );
+    let color = |place| style(&read, place).font.color;
+    assert_eq!(color("A1"), Color::rgb(255, 255, 255));
+    assert_eq!(color("B1"), Color::Auto);
+    let dark = Fill::solid(Color::rgb(0, 0, 0x80));
+    assert_eq!(style(&read, "A1").fill, dark);
+}
+
+#[test]
+fn a_hidden_sheet_is_on_no_page() {
+    let styles = r#"<style:style style:name="h" style:family="table"><style:table-properties table:display="false"/></style:style>"#;
+    let cells = row(&number("1", "", "1"));
+    let hidden =
+        format!(r#"<table:table table:name="H" table:style-name="h">{cells}</table:table>"#);
+    let seen = format!(r#"<table:table table:name="S">{cells}</table:table>"#);
+    let mut read = open_with("", styles, &(hidden.clone() + &seen)).unwrap();
+    assert_eq!(read.workbook.sheets[0].visibility, Visibility::Hidden);
+    let pages = layouts(&mut read.workbook, &read.prints);
+    assert_eq!(pages.iter().map(|it| it.sheet).collect::<Vec<_>>(), [1]);
+    // A file whose sheets are all hidden has a mistake, and not nothing to show.
+    let mut read = open_with("", styles, &hidden).unwrap();
+    assert_eq!(layouts(&mut read.workbook, &read.prints).len(), 1);
+}
+
+#[test]
+fn a_damaged_file_keeps_what_comes_before_the_damage() {
+    let whole = part(&format!(
+        r#"<office:body><office:spreadsheet><table:table table:name="One">{}</table:table></office:spreadsheet></office:body>"#,
+        row(&number("1", "", "1")).repeat(5)
+    ));
+    let end = whole.rfind("<table:table-row>").unwrap() + 30;
+    let mut files = Parts([("content.xml", whole[..end].to_owned())].into());
+    let read = read(&mut files).unwrap();
+    assert!(read.lost.is_cut);
+    assert_eq!(read.workbook.sheets[0].cells.len(), 4);
+    // A letter has no sheets.
+    assert!(open_with("", "", "<text:p>words</text:p>").is_none());
+    assert!(depaper_odf_sheets::read(&mut Parts(HashMap::new())).is_none());
+}

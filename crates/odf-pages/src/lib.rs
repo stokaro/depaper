@@ -27,5 +27,9 @@ mod text;
 mod values;
 mod xml;
 
+pub use self::chart::{Drawn, chart};
 pub use self::page::{Pages, pages};
-pub use self::store::{Files, Lost};
+pub use self::paint::is_dark;
+pub use self::path::{transform, turned};
+pub use self::store::{Files, Lost, base64, local};
+pub use self::values::saved;

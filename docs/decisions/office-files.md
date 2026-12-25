@@ -377,6 +377,22 @@ These differences from LibreOffice are visible:
 | An object on a layer that only the settings of the program hide | missing | on the page |
 | A part of a text that the file calls hidden (`text:hidden-text`) | on the page | only in the text, with a line |
 
+## OpenDocument tables
+
+The import does not take `ods` yet. This section has the decision about the reader. The measurements follow with [#298](https://github.com/stokaro/depaper/issues/298).
+
+An own reader, [`depaper-odf-sheets`](../../crates/odf-sheets), reads the file into the workbook of GridCraft. The own page output for tables draws the pages. The other way was the reader in the open pull request 4046 of craft-libs. It was read, and none of its code is here.
+
+What pull request 4046 does well: it keeps the text that each cell shows, the names of all styles, the styles themselves, notes, drawings, joined cells, printed ranges and rules for colors. It has limits for hostile files, and it does not repeat empty cells in the memory.
+
+The reasons for the own reader:
+
+- It would replace only a part of the code, by estimate a fifth. The pull request gives names and trees. It does not interpret fonts, colors, forms of numbers, sizes, the setup of the page, headers, drawings and charts, and it does not fill the workbook of GridCraft.
+- It refuses a file with a mistake in its XML. The own reader keeps what stands before the mistake, and the report has a line. Nothing may be lost without a line.
+- It is not merged. Depaper depends on no fork of a stranger.
+
+If it becomes a part of craft-libs, a change to it is a question for later.
+
 ## Compared with paperless-ngx v3.6.3
 
 26 files of the twelve types went through both: invented ones that LibreOffice, `python-docx`, `openpyxl` and `python-pptx` wrote, and files of Word, PowerPoint and OpenOffice from the public tests of [Apache Tika](https://github.com/apache/tika) (Apache-2.0). v3.6.3 ran with Tika 3.3.1 and Gotenberg 8.38. 17 of the 21 files that Depaper imports have the same number of pages. These differences are visible:

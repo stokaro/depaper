@@ -111,7 +111,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
         (
             "application/vnd.oasis.opendocument.spreadsheet",
             &["ods"],
-            OfficeLater,
+            Office,
         ),
         ("application/vnd.oasis.opendocument.text", &["odt"], Office),
         (

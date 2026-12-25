@@ -15,7 +15,8 @@ const MOST_BYTES: u64 = 256 << 20;
 /// usual resolution would need more memory than the process has.
 const MOST_PIXELS: f64 = 16e6;
 
-struct Parts(Package);
+/// The parts of an OpenDocument file.
+pub struct Parts(Package);
 
 impl Files for Parts {
     fn read(&mut self, name: &str) -> Option<Vec<u8>> {
@@ -23,7 +24,8 @@ impl Files for Parts {
     }
 }
 
-pub fn convert(file: &Path) -> Result<Converted> {
+/// Opens a file that has something in it and needs no password.
+pub fn open(file: &Path) -> Result<Parts> {
     let package = Package::open(file).ok_or(Error::Unreadable(Damage::Container))?;
     let manifest = package.read("META-INF/manifest.xml", MOST_BYTES);
     if manifest.is_some_and(|manifest| {
@@ -35,7 +37,11 @@ pub fn convert(file: &Path) -> Result<Converted> {
     if package.read("content.xml", MOST_BYTES).is_none() {
         return Err(Error::Unreadable(Damage::MissingPart));
     }
-    let pages = pages(&mut Parts(package)).ok_or(Error::Unreadable(Damage::OtherFormat))?;
+    Ok(Parts(package))
+}
+
+pub fn convert(file: &Path) -> Result<Converted> {
+    let pages = pages(&mut open(file)?).ok_or(Error::Unreadable(Damage::OtherFormat))?;
     if pages.parts.is_empty() {
         return Err(Error::Unreadable(Damage::NoPages));
     }

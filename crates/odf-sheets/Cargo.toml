@@ -1,0 +1,24 @@
+[package]
+name = "depaper-odf-sheets"
+description = "Reads OpenDocument tables into the workbook of GridCraft"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+craft-odf = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+deckcraft-model = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
+deckcraft-render = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
+depaper-odf-pages = { path = "../odf-pages" }
+gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
+gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
+gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
+gridcraft-pdf = { path = "../sheet-pdf" }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+[lints]
+workspace = true

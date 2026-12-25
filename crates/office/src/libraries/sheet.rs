@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use gridcraft_core::{CellRef, Value};
 use gridcraft_engine::cmd::print::{
-    HfContext, MAX_PAGES, PrintOptions, expand_header_footer, layouts, render_pdf,
+    HfContext, MAX_PAGES, PrintOptions, SheetLayout, expand_header_footer, layouts, render_pdf,
 };
 use gridcraft_engine::display::cell_text;
 use gridcraft_model::{Anchor, AnchorMode, Chart, ShapeKind, Sheet, StyleId, Visibility, Workbook};
@@ -31,7 +31,6 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         _ => {}
     }
     let name = match kind {
-        Kind::Ods => "file.ods",
         Kind::Xls => "file.xls",
         _ => "file.xlsx",
     };
@@ -78,7 +77,18 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     let pages = layouts(&workbook, &options);
     let places = pictures::take_away_the_last(&mut workbook, &pages, pictures::MOST_ON_PAGES);
     add_pictures(&mut missing, places);
-    let pdf = render_pdf(&workbook, &pages, "", "").map_err(unreadable)?;
+    draw(&workbook, &pages, &texts, missing)
+}
+
+/// Draws the pages of a workbook. `texts` has words that no page shows, with the
+/// numbers of their sheets.
+pub fn draw(
+    workbook: &Workbook,
+    pages: &[SheetLayout],
+    texts: &[(usize, String)],
+    mut missing: Vec<Missing>,
+) -> Result<Converted> {
+    let pdf = render_pdf(workbook, pages, "", "").map_err(unreadable)?;
     if has_left_out_pictures() {
         // For example a damaged picture inside of a cell.
         missing.push(Missing::Other);
@@ -88,7 +98,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         let most = MAX_PAGES as u64;
         missing.push(Missing::LastPagesOnlyInText { most });
     }
-    let text = self::text(&workbook, Some(&texts));
+    let text = self::text(workbook, Some(texts));
     let letters = letters_without_font(&text);
     if !letters.is_empty() {
         missing.push(Missing::Letters(Names {
@@ -109,7 +119,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     }
     Ok(Converted {
         text,
-        shown: self::text(&workbook, None),
+        shown: self::text(workbook, None),
         source: None,
         pdfs: vec![pdf.bytes],
         missing,
