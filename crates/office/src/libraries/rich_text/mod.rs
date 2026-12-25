@@ -190,8 +190,8 @@ struct Field {
 /// What a field shows that has no result in the file.
 enum Shown {
     Words(String),
-    /// A letter in the font of the result.
-    Letter(u8),
+    /// A letter in the font of the result, and whether this font has signs.
+    Letter(u8, bool),
     /// WordCraft knows the number.
     PageNumber,
     Picture,
@@ -232,7 +232,8 @@ impl Field {
             }
             "SYMBOL" => {
                 let letter = rest.split_whitespace().next()?.parse().ok();
-                Some(letter.map_or(Shown::Open, Shown::Letter))
+                let is_sign = FONTS_WITH_SIGNS.iter().any(|font| rest.contains(font));
+                Some(letter.map_or(Shown::Open, |letter| Shown::Letter(letter, is_sign)))
             }
             "INCLUDEPICTURE" => Some(Shown::Picture),
             // An empty result can be right, also in a form.
@@ -800,10 +801,14 @@ impl Reader {
                     self.change(at..at, &escaped(&words));
                 }
             }
-            Some(Shown::Letter(letter)) => match end {
+            Some(Shown::Letter(letter, is_sign)) => match end {
                 Some((end, _)) => {
                     self.change(end..end, &format!("\\'{letter:02x}"));
-                    self.letter(char::from(letter));
+                    self.letter(if is_sign {
+                        '\u{2022}'
+                    } else {
+                        char::from(letter)
+                    });
                 }
                 None => self.counts().open_places += 1,
             },
@@ -1520,6 +1525,8 @@ mod tests {
             text(&format!("{fonts}{words}")),
             "a\u{2022}\u{2022}\u{f0fc}\u{2022}\u{fc}"
         );
+        let field = "{\\field{\\*\\fldinst SYMBOL 252 \\\\f \"Wingdings\"}{\\fldrslt\\f2}}";
+        assert_eq!(text(&format!("{fonts}a{field}")), "a\u{2022}");
     }
 
     #[test]
