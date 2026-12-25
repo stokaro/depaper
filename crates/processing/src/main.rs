@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use depaper_processing::{
-    CHILD_PROCESS, Limits, Preview, Processing, Processor, Programs, Settings, Stop, child_process,
+    CHILD_PROCESS, Limits, MailLayout, MailPages, Preview, Processing, Processor, Programs,
+    Settings, Stop, child_process,
 };
+use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -103,9 +105,17 @@ fn process(
                 "missing": office.missing,
             }));
         }
-        Processor::Mail => return Err("Depaper does not read mails yet".into()),
+        Processor::Mail => depaper_processing::Source::Pdf,
     };
-    let processed = processing.process(file, source, settings, &stop)?;
+    let processed = if identified.processor == Processor::Mail {
+        let pages = MailPages {
+            layout: MailLayout::default(),
+            zone: TimeZone::UTC,
+        };
+        processing.process_mail(file, &pages, settings, &stop)?
+    } else {
+        processing.process(file, source, settings, &stop)?
+    };
     std::fs::write(folder.join("text.txt"), &processed.text)?;
     std::fs::write(folder.join("report.txt"), processed.report.to_string())?;
     let has_archive = processed.archive.is_some();

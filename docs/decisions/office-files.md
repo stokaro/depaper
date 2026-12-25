@@ -15,7 +15,7 @@ Approval: the owner decided on 2026-12-24 that the ArtCraft libraries take the p
 | OpenDocument tables | an own reader, and GridCraft with the own page output draws the pages | use now, see [OpenDocument tables](#opendocument-tables) |
 | PowerPoint | DeckCraft, with an [own page output](#own-page-output-for-presentations) | use now |
 | OpenDocument presentations and drawings | an own reader, and DeckCraft draws the pages | use now, see [presentations and drawings](#opendocument-presentations-and-drawings) |
-| The HTML part of a mail (#117) | WordCraft | use with #117, see [mail](#the-html-part-of-a-mail) |
+| The HTML part of a mail (#117) | WordCraft | in use, see [mail](#the-html-part-of-a-mail) |
 | HEIC pictures | `craft-heif` | use now, see [HEIC pictures](#heic-pictures) |
 | Rotate, sort, split, merge and unlock PDF files (#92, #93, #217) | `organize` of PdfCraft | later, when it keeps form fields and attached files. qpdf stays, see [page operations](#page-operations) |
 | Notes and marks, forms, signatures, blacking out | `annot`, `forms`, `sign`, `redact` of PdfCraft | later, after phase 1, if the editor of PDF.js is not enough, see [work in the browser](#work-in-the-browser) |
@@ -602,7 +602,23 @@ Decided: WordCraft.
 - `fullbleed` opened no connection either, but it takes the address of a picture as the name of a file and tries to open it. So a mail could name a file of the server.
 - Pages look simpler than in a browser: some widths, colors behind text and frames are different.
 
-Depaper still removes scripts, forms and addresses itself, and the drawing runs in a child process with limits. Mails with traps in the HTML were not made here. They are a part of the tests of #117.
+### How Depaper uses it
+
+`crates/office/src/libraries/mail` reads the mail, and the child process for office files runs it with the same limits.
+
+- **`mail-parser` reads the mail.** It is under the MIT License or the Apache License 2.0. It opens each part, also the ones of a mail inside a mail, and it decodes the names and the subject. Depaper decodes the texts itself, because many mails name a wrong charset or none, and because no library here reads `iso-2022-kr`, `iso-2022-cn` and `hz-gb-2312`.
+- **Depaper writes new HTML, and cuts nothing out of the old one.** The tokenizer of `craft-html` reads the HTML. For each element and attribute in a fixed list, Depaper writes a new one and escapes its value. The words of all other elements stay. A mistake in this list leaves out something for the eye. The other way, a list of what to remove, would let through what nobody thought of.
+- **No address of the mail gets to the drawing.** A picture gets a number as its new address, and WordCraft asks Depaper for this number. It is one of the parts of the mail, in a format with pixels. The address of a link is only text in the PDF.
+- **The header and the HTML are two documents.** So the styles of the mail cannot change the header. PDFium joins the pages, as for presentations.
+- **The words are compared.** What the new HTML has and no page shows is a line in `missing`.
+- **A cell with `rowspan` can be longer than its page.** WordCraft does not divide it, and the rest would stand below the paper. Depaper sees this in the layout, puts the whole cell into its first row, and draws the pages again.
+
+Two choices differ from paperless-ngx v3.6.3, seen from outside with 71 invented mails:
+
+- A mail without a date gets the day of the import. The reference gives 1900-01-01.
+- Texts with a wrong charset keep their letters. In the reference, `Köln` becomes `Kln` if the mail names UTF-8 and has the letters of Windows.
+
+Mails with traps in the HTML are a part of the tests: scripts, frames, pictures and style sheets on a server, names of files as addresses, and HTML that is damaged, nested 30,000 times or many megabytes long. Such a mail is imported, not refused, as long as it stays within the limits for time and memory. The unit tests also cut these mails into pieces, join them 20,000 times, and read each result by strict rules of their own.
 
 ## HEIC pictures
 

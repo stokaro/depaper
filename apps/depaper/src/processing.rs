@@ -4,7 +4,9 @@
 use std::path::Path;
 use std::time::Duration;
 
-use depaper_config::{ArchiveFileGeneration, Cleaning, ColorConversion, OcrMode, OutputType};
+use depaper_config::{
+    ArchiveFileGeneration, Cleaning, ColorConversion, MailLayout, OcrMode, OutputType,
+};
 use depaper_processing::{
     ArchiveFiles, Clean, Colors, Languages, Limits, Mode, Output, Pages, Settings, SettingsError,
     ThumbnailSettings, UserArguments,
@@ -128,6 +130,17 @@ fn pages_at_once(settings: &depaper_config::Settings) -> usize {
     match settings.threads_per_worker {
         Some(count) if count > 0 => count as usize,
         _ => std::thread::available_parallelism().map_or(1, usize::from),
+    }
+}
+
+/// The pages of a mail for the number that the administrator chose.
+pub fn mail_layout(layout: MailLayout) -> depaper_processing::MailLayout {
+    use depaper_processing::MailLayout as Pages;
+    match layout {
+        MailLayout::HeaderFirst => Pages::HeaderFirst,
+        MailLayout::HtmlFirst => Pages::HtmlFirst,
+        MailLayout::OnlyHtml => Pages::OnlyHtml,
+        MailLayout::OnlyHeader => Pages::OnlyHeader,
     }
 }
 

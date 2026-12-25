@@ -8,6 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use depaper_processing::{Error, InstallationError, Preview, Source, Stop};
+use jiff::tz::TimeZone;
 
 use crate::common::*;
 
@@ -133,7 +134,7 @@ fn a_picture_does_not_wait_for_properties() {
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
-                let read = processing.properties(&files, &stop);
+                let read = processing.properties(&files, &TimeZone::UTC, &stop);
                 assert!(read.is_ok_and(|read| read[0].is_err()) || stop.is_stopped());
                 ended.fetch_add(1, Ordering::SeqCst);
             });

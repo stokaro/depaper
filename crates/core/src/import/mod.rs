@@ -32,7 +32,7 @@ use std::sync::Arc;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
-use depaper_processing::{FileError, Processing, Processor, Stop, is_accepted, processor};
+use depaper_processing::{FileError, MailLayout, Processing, Stop, is_accepted};
 use depaper_storage::{Apart, MediaStore};
 use depaper_tasks::{
     Added, Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add,
@@ -91,7 +91,8 @@ pub struct ImportSettings {
     pub processing: depaper_processing::Settings,
     /// More options for the text recognition, unless others are saved.
     pub arguments: depaper_processing::UserArguments,
-    /// For the date of a document that has no other one.
+    /// For the date of a document that has no other one, and for the times on
+    /// the pages of a mail.
     pub time_zone: jiff::tz::TimeZone,
     /// Whether a file that the archive has already is refused and deleted.
     /// Otherwise it becomes a second document.
@@ -101,6 +102,7 @@ pub struct ImportSettings {
     pub thumbnails: depaper_processing::ThumbnailSettings,
     /// Whether office files are imported.
     pub takes_office_files: bool,
+    pub mail_layout: MailLayout,
     pub names: FileNames,
     /// It knows the folders of Depaper, so that no file from there is imported and
     /// deleted.
@@ -383,8 +385,8 @@ impl Imports {
         let takes_office_files = self.0.settings.takes_office_files;
         let media_type = match media_type {
             Ok(media_type) => {
-                let refusal = refusal_of(&media_type, &name, takes_office_files);
-                if let Some(problem) = refusal.filter(|_| is_upload) {
+                if is_upload && !is_accepted(&media_type, &name, takes_office_files) {
+                    let problem = Text::ImpossibleFileType { media_type };
                     return Err(Problems::one("document", problem).into());
                 }
                 media_type
@@ -531,18 +533,6 @@ impl Imports {
             })
             .chain(made)
             .collect())
-    }
-}
-
-/// Why an upload cannot have this type. There is no import for mails (#117) yet.
-fn refusal_of(media_type: &str, name: &str, office: bool) -> Option<Text> {
-    let media_type = || media_type.to_owned();
-    match processor(&media_type(), office) {
-        Some(Processor::Depaper(_) | Processor::Office) => None,
-        None if is_accepted(&media_type(), name, office) => None,
-        Some(Processor::Mail) | None => Some(Text::ImpossibleFileType {
-            media_type: media_type(),
-        }),
     }
 }
 

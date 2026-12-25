@@ -16,6 +16,7 @@
 
 pub mod contract;
 mod images;
+pub mod mail;
 pub mod office;
 pub mod old_sheet;
 pub mod open;

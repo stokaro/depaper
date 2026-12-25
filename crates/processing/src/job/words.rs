@@ -42,9 +42,9 @@ impl Text {
     pub fn numbers(&self) -> impl Fn(&str) -> bool + use<> {
         const LONGEST_NUMBER: usize = 3;
         let is_digit = |letter: char| letter.is_ascii_digit();
-        let known: HashSet<_> = self.words().map(str::to_lowercase).collect();
+        let known: HashSet<_> = self.words().map(small).collect();
         move |word| {
-            let word = word.to_lowercase();
+            let word = small(word);
             let forms = [
                 word.trim_end_matches(is_digit),
                 word.trim_end_matches(['i', 'v', 'x']),
@@ -60,18 +60,15 @@ impl Text {
     /// The words of this text that no other one has, in the order of this text.
     /// `matters` says which words count.
     pub fn lost_in(&self, others: &[&Self], matters: impl Fn(&str) -> bool) -> Names {
-        let small: Vec<_> = others
-            .iter()
-            .map(|other| other.letters.to_lowercase())
-            .collect();
+        let small: Vec<_> = others.iter().map(|other| small(&other.letters)).collect();
         let known: HashSet<_> = small.iter().flat_map(|text| words(text)).collect();
         let mut seen = HashSet::new();
         let mut doubts = Vec::new();
         for word in self.words().filter(|word| matters(word)) {
-            let small = word.to_lowercase();
-            if !known.contains(small.as_str()) && !seen.contains(&small) {
+            let form = self::small(word);
+            if !known.contains(form.as_str()) && !seen.contains(&form) {
                 doubts.push(word);
-                seen.insert(small);
+                seen.insert(form);
             }
         }
         drop(known);
@@ -102,7 +99,7 @@ impl Text {
 fn divided(doubts: &[&str], texts: &[String]) -> HashSet<usize> {
     let mut places: HashMap<String, usize> = HashMap::new();
     for (number, word) in doubts.iter().take(MOST_DOUBTS).enumerate() {
-        places.insert(word.to_lowercase(), number);
+        places.insert(small(word), number);
     }
     let patterns: Vec<_> = places.iter().collect();
     // Without an answer every doubt is a lost word.
@@ -121,6 +118,11 @@ fn divided(doubts: &[&str], texts: &[String]) -> HashSet<usize> {
         }
     }
     found
+}
+
+/// The Turkish `İ` becomes an `i` and a point of its own, which would divide its word.
+fn small(text: &str) -> String {
+    text.to_lowercase().replace('\u{307}', "")
 }
 
 /// Letters and digits that stand together. Some scripts have no spaces, so each
@@ -192,6 +194,15 @@ mod tests {
         assert_eq!(
             lost("The Contract from Hamburg, from Hamburg!", page),
             ["from", "Hamburg"]
+        );
+    }
+
+    #[test]
+    fn a_turkish_letter_does_not_divide_its_word() {
+        let page = "\u{130}zmir ve \u{130}STANBUL";
+        assert_eq!(
+            lost("\u{130}zmir \u{130}stanbul izmir \u{130}znik", page),
+            ["\u{130}znik"]
         );
     }
 

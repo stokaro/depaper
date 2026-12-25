@@ -1,7 +1,7 @@
 //! Plain text and CSV files. Their content is stored as it is.
 
 use std::fs::File;
-use std::io::{ErrorKind, Read};
+use std::io::{BufRead as _, BufReader, ErrorKind, Read};
 use std::path::Path;
 
 use crate::error::{FileError, Result};
@@ -58,6 +58,54 @@ pub fn is_rich(file: &Path) -> Result<bool> {
         .and_then(|file| file.take(START.len() as u64).read_to_end(&mut start))
         .map_err(|error| cannot_read(&error))?;
     Ok(start == START)
+}
+
+/// Whether the file is one mail that names its sender. In a file with many mails, a line
+/// with `From ` is before each of them.
+pub fn is_mail(file: &Path) -> Result<bool> {
+    const LONGEST_LINE: u64 = 1 << 20;
+    let mut file = BufReader::new(File::open(file).map_err(|error| cannot_read(&error))?);
+    let mut next = || {
+        let mut line = Vec::new();
+        let mut part = file.by_ref().take(LONGEST_LINE);
+        let read = part.read_until(b'\n', &mut line);
+        read.map_err(|error| cannot_read(&error)).map(|_| line)
+    };
+    let mut line = next()?;
+    let is_mailbox = line.starts_with(b"From ");
+    if is_mailbox {
+        line = next()?;
+    }
+    let mut has_sender = false;
+    while let Some(name) = name_of_line(&line) {
+        has_sender |= name.eq_ignore_ascii_case(b"from");
+        line = next()?;
+    }
+    if !is_mailbox {
+        return Ok(has_sender);
+    }
+    let mut is_after_empty = false;
+    while !line.is_empty() {
+        let is_start = is_after_empty && line.starts_with(b"From ");
+        is_after_empty = line.trim_ascii().is_empty();
+        line = next()?;
+        // A sentence can begin with this word too.
+        if is_start && name_of_line(&line).is_some_and(|name| !name.is_empty()) {
+            return Ok(false);
+        }
+    }
+    Ok(has_sender)
+}
+
+/// The name in a line of a header. It is empty if the line goes on with the one before.
+fn name_of_line(line: &[u8]) -> Option<&[u8]> {
+    if line.starts_with(b" ") || line.starts_with(b"\t") {
+        return Some(b"");
+    }
+    let end = line.iter().position(|sign| *sign == b':')?;
+    // A space before the colon is an old form.
+    let name = line.get(..end)?.trim_ascii_end();
+    (!name.is_empty() && name.iter().all(u8::is_ascii_graphic)).then_some(name)
 }
 
 /// Bell, backspace, tab, the ends of lines and pages, and escape.

@@ -14,7 +14,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, Meaning, escaped};
 use depaper_file_names::Runner;
 use depaper_processing::{
-    Error as ProcessingError, FileError, Identified, Missing, Processed, Processing, Processor,
+    Error as ProcessingError, FileError, Identified, MailPages, Missing, Processed, Processor,
     Settings, Source, Stop, neutral_thumbnail,
 };
 use depaper_storage::{
@@ -300,6 +300,11 @@ impl Imports {
             created,
             ..
         } = processed;
+        // The file of a mail has the time of its copy.
+        let file_time = match identified.processor {
+            Processor::Mail => SystemTime::now(),
+            _ => file.modified,
+        };
         let media_type = identified.media_type;
         let contents = Arc::new(Contents {
             file: Arc::clone(&file),
@@ -334,7 +339,7 @@ impl Imports {
                 created: values
                     .created
                     .or(own_date)
-                    .unwrap_or_else(|| dates::day_of(file.modified, zone)),
+                    .unwrap_or_else(|| dates::day_of(file_time, zone)),
                 correspondent_id: values.correspondent_id,
                 document_type_id: values.document_type_id,
                 storage_path_id: values.storage_path_id,
@@ -807,12 +812,7 @@ impl Imports {
                 ..
             } = &*imports.0;
             let office = settings.takes_office_files;
-            let found = processing.identify(&opened.path, &name_of_file, office, &stop)?;
-            let media_type = found.media_type.clone();
-            match found.processor {
-                Processor::Depaper(_) | Processor::Office => Ok(found),
-                Processor::Mail => Err(FileError::Unsupported { media_type }.into()),
-            }
+            processing.identify(&opened.path, &name_of_file, office, &stop)
         });
         found.await.map_err(|error| end_of(name, &error))
     }
@@ -837,9 +837,8 @@ impl Imports {
                 media_type,
                 processor,
             } = &identified;
-            let processing = &imports.0.processing;
             read_file(
-                processing,
+                &imports,
                 &opened.path,
                 media_type,
                 *processor,
@@ -889,7 +888,7 @@ impl Imports {
         let (source, path) = match (&processed.archive, processor) {
             (None, Processor::Depaper(source)) => (source, file.path.clone()),
             (Some(archive), _) => (Source::Pdf, archive.to_path_buf()),
-            // An office file always has an archive file.
+            // An office file and a mail always have an archive file.
             (None, _) => return Ok(neutral_thumbnail().webp),
         };
         let (imports, file, stop) = (self.clone(), Arc::clone(file), stop.clone());
@@ -1689,16 +1688,28 @@ impl Prepared {
 
 /// The text and the archive file of a document.
 pub(crate) fn read_file(
-    processing: &Processing,
+    imports: &Imports,
     path: &Path,
     media_type: &str,
     processor: Processor,
     settings: &Settings,
     stop: &Stop,
 ) -> Result<Processed, ProcessingError> {
+    let Inner {
+        processing,
+        settings: own,
+        ..
+    } = &*imports.0;
     match processor {
         Processor::Depaper(source) => processing.process(path, source, settings, stop),
-        _ => processing.process_office(path, media_type, settings, stop),
+        Processor::Office => processing.process_office(path, media_type, settings, stop),
+        Processor::Mail => {
+            let pages = MailPages {
+                layout: own.mail_layout,
+                zone: own.time_zone.clone(),
+            };
+            processing.process_mail(path, &pages, settings, stop)
+        }
     }
 }
 
