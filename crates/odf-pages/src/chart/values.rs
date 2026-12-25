@@ -42,8 +42,10 @@ pub struct Row {
     pub pile: Pile,
     pub empty: Empty,
     pub numbers: Option<Numbers>,
-    /// It has no line in the legend.
+    /// It is there only for a number or for a part of a line.
     pub is_extra: bool,
+    /// The author took it out of the legend.
+    pub is_unlisted: bool,
 }
 
 impl Row {
@@ -52,8 +54,21 @@ impl Row {
     }
 
     /// A column or an area on others, which can cover them.
-    fn is_piled_block(&self) -> bool {
+    pub fn is_piled_block(&self) -> bool {
         self.pile != Pile::No && self.kind != ChartType::Line
+    }
+
+    /// Whether one of its parts shows what is behind it.
+    pub fn is_clear(&self) -> bool {
+        let is_faint = |color: &ColorRef| color.alpha() < 0.5;
+        let is_clear = |fill: &Fill| match fill {
+            Fill::Solid { color } => is_faint(color),
+            Fill::Pattern(pattern) => is_faint(&pattern.bg),
+            Fill::Gradient(gradient) => gradient.stops.iter().any(|stop| is_faint(&stop.color)),
+            _ => true,
+        };
+        let points = self.series.point_fills.iter().map(|(_, fill)| fill);
+        points.chain(&self.series.fill).any(is_clear)
     }
 }
 
@@ -67,7 +82,7 @@ const MOST_COLORS: usize = 500;
 /// one begins at the first place of the chart.
 const MOST_PLACES: usize = 1_000_000;
 
-fn longest(rows: &[Row]) -> usize {
+pub fn longest(rows: &[Row]) -> usize {
     let lengths = rows.iter().map(|row| row.series.values.len());
     lengths.max().unwrap_or(0)
 }
@@ -292,6 +307,12 @@ pub fn numbers(
                 (3.5 + letter * 0.84) / (height * 0.75)
             };
             let way = if way.is_finite() { way } else { 0.0 };
+            // The axis of the file ends before this part, so the number would stand in
+            // another one.
+            let space = (high - low) * 1e-9;
+            if *place < low - space || *place > high + space {
+                return None;
+            }
             // Behind the ends, the point would make the axis longer.
             let place = (place - way * (high - low)).clamp(low, high);
             if is_lying && place < 0.0 {

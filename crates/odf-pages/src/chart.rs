@@ -16,7 +16,7 @@ use deckcraft_model::numfmt;
 use deckcraft_model::style::{ColorRef, Fill};
 
 use self::known::Fit;
-use self::values::{Empty, Numbers, Pile, Row};
+use self::values::{Empty, Numbers, Pile, Row, longest};
 use crate::paint::Paint;
 use crate::styles::{Layers, Styles};
 use crate::values::{color, length, number, percent};
@@ -62,6 +62,8 @@ struct Reader<'a> {
     lacks_numbers: std::cell::Cell<bool>,
     /// The kind of the numbers at the axis under the points.
     form: std::cell::Cell<Option<Kind>>,
+    /// Set if the names under the axis are days, and the first one is not 1.
+    has_days: std::cell::Cell<bool>,
 }
 
 pub struct Drawn {
@@ -102,6 +104,7 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
         fit: Fit::Right.into(),
         lacks_numbers: element.child("loext:data-table").is_some().into(),
         form: None.into(),
+        has_days: false.into(),
     };
     reader.mark(known::parts(element, |part| reader.look(part)));
     let class = element.attr("chart:class")?;
@@ -342,7 +345,12 @@ impl<'a> Reader<'a> {
             self.lacks_parts.set(true);
             None
         };
-        paint.fill(&get, &mut picture, (100.0, 100.0))
+        let fill = paint.fill(&get, &mut picture, (100.0, 100.0));
+        match fill {
+            // DeckCraft draws the colors of a chart without their opacity.
+            Some(Fill::Solid { color }) if color.alpha() < 0.05 => Some(Fill::None),
+            fill => fill,
+        }
     }
 
     fn cells(&self, address: &str) -> Vec<Cell> {
@@ -434,6 +442,7 @@ impl<'a> Reader<'a> {
         // Other numbers, for example years, are only names there.
         let is_found = kind == Some("auto") && has_scale && form.is_some();
         if kind == Some("date") || is_found {
+            self.has_days.set(true);
             let days: Vec<_> = cells.iter().filter_map(|cell| cell.value).collect();
             let steps = days.windows(2).map(|pair| pair[1] - pair[0]);
             let (least, most) = steps.fold((f64::INFINITY, 0.0_f64), |(least, most), step| {
@@ -473,7 +482,12 @@ impl<'a> Reader<'a> {
                 let cells = cells.unwrap_or_default().into_iter();
                 cells.map(|cell| cell.value).collect()
             };
-            let values = numbers(element.attr("chart:values-cell-range-address"));
+            let address = element.attr("chart:values-cell-range-address");
+            if address.is_none() {
+                // LibreOffice looks for the values in the next column of the table.
+                self.mark(Fit::Wrong);
+            }
+            let values = numbers(address);
             let name = element.attr("chart:label-cell-address").map(|label| {
                 let cells = self.cells(label).into_iter().map(|cell| cell.text);
                 cells.collect::<Vec<_>>().join(" ").trim().to_owned()
@@ -515,6 +529,9 @@ impl<'a> Reader<'a> {
                         .is_some_and(|axis| axis.starts_with("secondary")),
                     ..Series::default()
                 },
+                // The legend of a circle has its parts.
+                is_unlisted: !matches!(kind, ChartType::Pie | ChartType::Doughnut)
+                    && element.attr("loext:hide-legend") == Some("true"),
                 ..Row::default()
             };
             if matches!(kind, ChartType::Scatter | ChartType::Bubble) {
@@ -564,6 +581,15 @@ impl<'a> Reader<'a> {
                 // Low, high and close, or open and these. Another one is the volume.
                 // DeckCraft wants the high ones before the low ones.
                 if !matches!(rows.len(), 3 | 4) {
+                    return None;
+                }
+                // DeckCraft leaves out the closing value of a day without an opening one, and
+                // it turns the names of an axis without the prices.
+                let mut days = (0..longest(&rows)).map(|at| {
+                    let value = |row: &Row| row.series.values.get(at).copied().flatten();
+                    rows.iter().filter(|row| value(row).is_some()).count()
+                });
+                if chart.cat_reversed || days.any(|count| count != 0 && count != rows.len()) {
                     return None;
                 }
                 chart.up_down_bars = rows.len() > 3;
@@ -640,7 +666,8 @@ impl<'a> Reader<'a> {
             _ if is_combo => ChartType::Combo,
             _ => first,
         };
-        let extra = rows.iter().enumerate().filter(|(_, row)| row.is_extra);
+        let extra = rows.iter().enumerate();
+        let extra = extra.filter(|(_, row)| row.is_extra || row.is_unlisted);
         chart.legend_entries = extra
             .filter_map(|(at, _)| {
                 Some(LegendEntry {
@@ -805,7 +832,7 @@ impl<'a> Reader<'a> {
             let shows = |name: &str| equation.is_some_and(|it| it.attr(name) == Some("true"));
             // Through all points, there is no higher one.
             let highest = u32::try_from(points).map_or(u32::MAX, |points| points.saturating_sub(1));
-            let trend = Trendline {
+            let mut trend = Trendline {
                 kind: kind.unwrap_or_default(),
                 name: None,
                 order: count("max-degree").map(|order| order.min(highest)),
@@ -818,8 +845,21 @@ impl<'a> Reader<'a> {
                 disp_eq: shows("chart:display-equation"),
                 disp_r_sqr: shows("chart:display-r-square"),
             };
+            // LibreOffice calculates with the number of a day, and DeckCraft with 1, 2, 3.
+            // These lines have the same way in both, but not the same equation.
+            let is_same = trend.intercept.is_none()
+                && [trend.forward, trend.backward]
+                    .iter()
+                    .all(|it| it.unwrap_or(0.0) == 0.0)
+                && !matches!(trend.kind, TrendlineType::Log | TrendlineType::Power);
+            let has_days = self.has_days.get();
+            if has_days && (trend.disp_eq || trend.disp_r_sqr) {
+                (trend.disp_eq, trend.disp_r_sqr) = (false, false);
+                self.mark(Fit::Less);
+            }
             // DeckCraft has limits of its own, and says nothing about them.
             let is_drawn = kind.is_some()
+                && (is_same || !has_days)
                 && trend.order.is_none_or(|order| (2..=6).contains(&order))
                 && trend
                     .period

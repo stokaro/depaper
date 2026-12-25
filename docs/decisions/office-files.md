@@ -313,12 +313,13 @@ A chart must not say something wrong. So the reader has [a list](../../crates/od
 - bubbles, several rings, surfaces, and a circle with a part in a second circle or with a negative value
 - lines with steps, lines that lie, points in the order of their x values, and nets on each other or with a missing value
 - columns of a hundred percent with lines over them, and a chart with everything on the second axis
-- stock charts with the volume
+- stock charts with the volume, with an axis that goes the other way, or with a day that has only some of its prices
+- stacked columns and areas with a part that has no color and others on it, for example a waterfall or the bars of a Gantt chart
 - points whose numbers on the x axis DeckCraft would write wrong: years, small steps such as 0.02, and dates
 
 DeckCraft draws some charts in another way than LibreOffice, so [the reader](../../crates/odf-pages/src/chart/values.rs) changes their form. It adds up the values of stacked columns, lines and areas for each axis, and calculates the shares of a hundred percent. The numbers in stacked columns are series of their own that have no line in the legend. A line with a missing value becomes two lines. The fixed end of an axis is left out if a point would stand behind it. On a logarithmic axis, the smallest column gets a height, so the axis can begin one step lower. Of a circle with several series, only the first one is on the page. LibreOffice does the same. If the names under an axis have no space, some of them are only in the text.
 
-A chart is drawn and has a line if a part of it is missing or simpler: a label of a single point, with words, or at a point or an area; a bar for errors; the line of a mean value; a trend line that DeckCraft cannot calculate as LibreOffice does; the table of the values below it; a drawing on top; a picture as a color; days without the same time between them; an axis for values that goes the other way; or a second axis for columns that lie. A chart with depth is drawn flat, without a line. [#355](https://github.com/stokaro/depaper/issues/355) has the list.
+A chart is drawn and has a line if a part of it is missing or simpler: a label of a single point, with words, or at a point or an area; a bar for errors; the line of a mean value; a trend line that DeckCraft cannot calculate as LibreOffice does, and the equation of one over dates; the numbers of stacked columns if the axis ends before one of them; the table of the values below it; a drawing on top; a picture as a color; days without the same time between them; an axis for values that goes the other way; or a second axis for columns that lie. A chart with depth is drawn flat, without a line. [#355](https://github.com/stokaro/depaper/issues/355) has the list.
 
 Depaper calculates no field and no cell. It shows the result that the file has: its text, or its value if there is no text. A field with neither is empty, and has a line. A date that changes every day often has no text in the file. It gets the day of the last save, because the author saw that one.
 

@@ -75,6 +75,8 @@ impl File<'_> {
               <style:style style:name="p" style:family="chart"><style:chart-properties {plot}/></style:style>
               <style:style style:name="y" style:family="chart"><style:chart-properties {axis}/></style:style>
               <style:style style:name="day" style:family="chart" style:data-style-name="N1"/>
+              <style:style style:name="back" style:family="chart">
+                <style:chart-properties chart:reverse-direction="true"/></style:style>
               <style:style style:name="line" style:family="chart">
                 <style:chart-properties chart:regression-type="linear"/></style:style>
               <style:style style:name="mean" style:family="chart">
@@ -504,4 +506,160 @@ fn names_do_not_stand_on_each_other() {
     assert!((5..45).contains(&shown), "{shown}");
     assert_eq!(many.others.len(), 90 - shown, "the text has the others");
     assert!(!many.is_simpler);
+}
+
+/// Behind the properties of a series, for its look.
+const CLEAR: &str = r#"/><style:graphic-properties draw:fill="none""#;
+const FAINT: &str = r##"/><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="20%""##;
+
+#[test]
+fn a_part_of_a_stack_needs_a_color_to_cover_the_others() {
+    let is_drawn = |class: &str, plot: &str, looks: [&str; 3]| {
+        let values: &[f64] = &[1.0, 2.0];
+        let lines = looks.map(|look| ("", look, "", values));
+        draw(class, plot, &lines).is_some()
+    };
+    for class in ["bar", "area"] {
+        assert!(is_drawn(class, STACKED, ["", "", ""]));
+        for look in [CLEAR, FAINT] {
+            assert!(!is_drawn(class, STACKED, [look, "", ""]), "{class} {look}");
+            assert!(!is_drawn(class, SHARES, ["", look, ""]), "{class} {look}");
+        }
+    }
+    // Nothing stands on the last one.
+    assert!(is_drawn("bar", STACKED, ["", "", CLEAR]));
+    assert!(is_drawn("bar", "", [CLEAR, "", ""]));
+    // DeckCraft would give it a color.
+    assert!(!is_drawn("area", "", ["", "", CLEAR]));
+    let gone = FAINT.replace("20%", "0%");
+    assert!(!is_drawn("area", "", ["", "", &gone]));
+    let point = r#"<chart:data-point/><chart:data-point chart:style-name="s1"/>"#;
+    let lines: [Line<'_>; 3] = [
+        ("", "", point, &[1.0, 2.0]),
+        ("", CLEAR, "", &[3.0, 4.0]),
+        ("", "", "", &[5.0, 6.0]),
+    ];
+    assert!(draw("bar", "", &lines).is_some());
+    let lines = [lines[0], lines[2]].map(|line| (line.0, CLEAR, line.2, line.3));
+    assert!(draw("bar", STACKED, &lines).is_none());
+}
+
+#[test]
+fn a_number_outside_of_the_axis_is_in_no_other_part() {
+    let read = |axis: &str| {
+        let lines: &[Line<'_>] = &[
+            ("", NUMBERS, "", &[10.0, 20.0]),
+            ("", NUMBERS, "", &[30.0, 5.0]),
+        ];
+        let (class, plot) = ("bar", STACKED);
+        let file = File {
+            class,
+            plot,
+            axis,
+            lines,
+            ..File::default()
+        };
+        file.read().unwrap()
+    };
+    assert_eq!(numbers(&read("")).len(), 4);
+    let cut = read(r#"chart:minimum="15" chart:maximum="45""#);
+    assert!(cut.is_simpler && numbers(&cut).is_empty());
+    assert_eq!(cut.others, ["Line 0 10 20", "Line 1 30 5"]);
+    assert_eq!(numbers(&read(r#"chart:minimum="0""#)).len(), 4);
+}
+
+#[test]
+fn a_trend_over_days_has_no_equation() {
+    let read = |kind: &str, trend: &str| {
+        let day = |day: u32| {
+            format!(
+                r#"<table:table-cell office:value="{day}"><text:p>{day}</text:p></table:table-cell>"#
+            )
+        };
+        let look = format!(r#"chart:regression-type="{trend}""#);
+        let curve = r#"<chart:regression-curve chart:style-name="s1"><chart:equation
+            chart:display-equation="true" chart:display-r-square="true"/></chart:regression-curve>"#;
+        let lines: &[Line<'_>] = &[
+            ("", "", curve, &[10.0, 30.0, 40.0]),
+            ("", &look, "", &[1.0, 2.0, 3.0]),
+        ];
+        let names = format!(r#"chart:style-name="day" chartooo:axis-type="{kind}""#);
+        let days = [45000, 45001, 45002].map(day).to_vec();
+        let file = File {
+            class: "bar",
+            names: (&names, "", days),
+            lines,
+            ..File::default()
+        };
+        let mut drawn = file.read().unwrap();
+        let trends = std::mem::take(&mut drawn.chart.series[0].trendlines);
+        let shown = trends.iter().map(|it| it.disp_eq || it.disp_r_sqr);
+        (shown.collect::<Vec<_>>(), drawn.is_simpler)
+    };
+    assert_eq!(read("text", "linear"), (vec![true], false));
+    assert_eq!(read("date", "linear"), (vec![false], true));
+    // The line has another way over 45000 than over 1.
+    assert_eq!(read("text", "logarithmic"), (vec![true], false));
+    assert_eq!(read("date", "logarithmic"), (vec![], true));
+}
+
+#[test]
+fn a_series_without_an_address_is_not_an_empty_chart() {
+    let lines: &[Line<'_>] = &[("", "", "", &[1.0, 2.0]), ("", "", "", &[3.0, 4.0])];
+    assert!(draw("bar", "", lines).is_some());
+    let text = r#"<d><office:body><office:chart><chart:chart chart:class="chart:bar"><chart:plot-area>
+        <chart:series/></chart:plot-area><table:table table:name="local-table"><table:table-row>
+        <table:table-cell office:value="1"/></table:table-row></table:table>
+        </chart:chart></office:chart></office:body></d>"#;
+    let read = |text: &str| {
+        let root = crate::xml::parse(text.as_bytes()).unwrap();
+        chart(&root, None, false).is_some()
+    };
+    assert!(!read(text));
+    let own = r#"<chart:series chart:values-cell-range-address="local-table.A1"/>"#;
+    assert!(read(&text.replace("<chart:series/>", own)));
+}
+
+#[test]
+fn a_stock_chart_has_all_prices_under_their_names() {
+    let read = |look: &str, values: &[[f64; 3]]| {
+        let lines: Vec<Line<'_>> = values.iter().map(|own| ("", "", "", &own[..])).collect();
+        let file = File {
+            class: "stock",
+            names: (look, "", Vec::new()),
+            lines: &lines,
+            ..File::default()
+        };
+        file.read().is_some()
+    };
+    let whole = [
+        [5.0, 6.0, 7.0],
+        [2.0, 3.0, 4.0],
+        [9.0, 8.0, 9.0],
+        [4.0, 5.0, 6.0],
+    ];
+    assert!(read("", &whole) && read("", &whole[1..]));
+    let back = r#"chart:style-name="back""#;
+    assert!(!read(back, &whole) && !read(back, &whole[1..]));
+    // A day without any price is a holiday.
+    assert!(read("", &whole.map(|[first, _, last]| [first, NO, last])));
+    let mut open = whole;
+    open[0][1] = NO;
+    assert!(!read("", &open));
+}
+
+#[test]
+fn a_series_can_be_left_out_of_the_legend() {
+    let lines: &[Line<'_>] = &[
+        ("", "", "", &[1.0]),
+        (r#"loext:hide-legend="true""#, "", "", &[3.0]),
+    ];
+    for class in ["bar", "line"] {
+        let chart = draw(class, "", lines).unwrap().chart;
+        let hidden: Vec<_> = chart.legend_entries.iter().map(|entry| entry.idx).collect();
+        assert_eq!(hidden, [1], "{class}");
+        assert_eq!(chart.series[1].name, "Line 1");
+        // One point is seen only with its symbol.
+        assert_eq!(chart.series[1].marker.is_none(), class == "line");
+    }
 }
