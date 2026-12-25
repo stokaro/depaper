@@ -289,6 +289,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 - **All tests share one server, also its names.** A tag or a custom field that a test creates gets a name that comes last, for example `Zz` and a random number. `ownTag()` does this for tags. Otherwise another test finds it at the first place of a list.
 - **A test that changes a tag, a correspondent or a document type begins with `ownArchive(page)`.** Every page shows these names, so the test gets a small archive of its own.
+- **Give a field the focus before `fill()` right after a dialog has opened**: `await field.focus()`. In WebKit, `fill()` alone sets the focus and types before React has drawn the change of the focus, and that drawing takes the text away again. A person cannot be that fast.
 - **A test that changes a document takes its own number**, `ownDocument(number)` from `e2e/test.ts`. No other test may use the same number. The comment there says which ones are free. Numbers from 200 to 279 are plain documents without tags or an owner, so a test writes into them what it needs.
 - **A test waits for what a person sees**, for example the message "Saved.", and then asks the server. It does not wait for a time or for a request.
 - `asUser(page, { permissions })` signs in a user with only these rights. The server of the tests then follows these rights for documents, and answers 403 and 404 as the real one does.

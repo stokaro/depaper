@@ -107,7 +107,7 @@ export function SharingFields({
         isReadOnly={isReadOnly}
         hint={isPrivate ? text('private-value') : value.owner === null ? text('access-no-owner') : undefined}
       />
-      {isGivenAway(storedOwner, value.owner, myself.id) && (
+      {isGivenAway(storedOwner, value.owner, myself) && (
         <Message kind="info">{text('access-given-away')}</Message>
       )}
       {holders('view')}

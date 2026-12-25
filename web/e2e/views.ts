@@ -330,6 +330,7 @@ const documentViews: View[] = [
     name: 'the access of an own document that goes to somebody else',
     prepare: async (page) => {
       const id = ownDocument(244);
+      await asUser(page, { is_superuser: false });
       await page.request.patch(`api/documents/${id}/`, { data: { owner: 1 } });
       await page.goto(`documents/${id}/details`);
       await page.getByRole('button', { name: 'Owner and access' }).click();
@@ -342,6 +343,7 @@ const documentViews: View[] = [
     name: 'the question about entries that are not saved, when a document goes to somebody else',
     prepare: async (page) => {
       const id = ownDocument(266);
+      await asUser(page, { is_superuser: false });
       await page.request.patch(`api/documents/${id}/`, { data: { owner: 1 } });
       await page.goto(`documents/${id}/details`);
       await page.getByRole('textbox', { name: 'Title' }).fill('Typed before');

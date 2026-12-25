@@ -11,7 +11,7 @@ type Known<Item extends Name> = ReadonlyMap<number, Item> | null | undefined;
 export interface People {
   users: Known<Person>;
   groups: Known<Name>;
-  myself: Person;
+  myself: Person & { isSuperuser: boolean };
   failed: { error: unknown; again: () => void } | undefined;
 }
 
@@ -31,7 +31,7 @@ export function usePeople(isNeeded = true): People {
   return {
     users: seesUsers ? users.data : null,
     groups: seesGroups ? groups.data : null,
-    myself: nameOfMyself(myself),
+    myself: { ...nameOfMyself(myself), isSuperuser: myself.user.is_superuser },
     failed: broken.length
       ? { error: broken[0]?.error, again: () => broken.forEach((query) => void query.refetch()) }
       : undefined,

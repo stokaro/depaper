@@ -301,6 +301,7 @@ test.describe('the owner and the access of a document', () => {
   test('warn a user who gives the own document away, before anything is saved', async ({ page, request }) => {
     const id = ownDocument(232);
     await change(request, id, { owner: 1 });
+    await asUser(page, { is_superuser: false });
     const changes = await open(page, id);
     const warning = dialog(page).getByRole('status').filter({ hasText: 'you may lose your own access' });
     await expect(warning).toHaveCount(0);

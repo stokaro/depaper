@@ -18,7 +18,7 @@ import { MatchingFields } from '../parts/matching-fields.tsx';
 import { hasMouse } from '../parts/media.ts';
 import { Failure, Message, useFailureText } from '../parts/message.tsx';
 import { usePeople } from '../parts/people.ts';
-import { isGivenAway, type Sharing } from '../parts/sharing.ts';
+import type { Sharing } from '../parts/sharing.ts';
 import { SharingFields } from '../parts/sharing-fields.tsx';
 import { useTagOptions } from '../parts/tag-options.tsx';
 import { possibleParents } from '../parts/tag-tree.ts';
@@ -229,10 +229,11 @@ function Access({ form, values }: { form: LabelForm; values: Values }) {
   const isByChoice = !!form.draft && 'owner' in form.draft.edits;
   const note = () => {
     if (!form.isNew || isByChoice) return undefined;
-    if (values.owner === null) return 'new-without-owner';
-    return isGivenAway(user.id, values.owner, user.id) ? 'new-for-other-owner' : undefined;
+    if (values.owner === null) return text('new-without-owner');
+    if (values.owner === user.id) return undefined;
+    return text('new-for-other-owner', { reader: user.is_superuser ? 'administrator' : 'user' });
   };
-  const name = note();
+  const words = note();
   return (
     <>
       <details
@@ -253,7 +254,7 @@ function Access({ form, values }: { form: LabelForm; values: Values }) {
           />
         )}
       </details>
-      {name && <Message kind="info">{text(name)}</Message>}
+      {words && <Message kind="info">{words}</Message>}
     </>
   );
 }

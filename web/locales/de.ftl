@@ -454,7 +454,10 @@ new-correspondent = Neuer Korrespondent
 new-type = Neue Dokumentart
 new-tag = Neues Schlagwort
 new-without-owner = Nach Ihren Einstellungen bekommt es keinen Eigentümer. Alle mit dem Recht für diese Art von Objekten können es sehen und ändern.
-new-for-other-owner = Nach Ihren Einstellungen gehört es jemand anderem. Vielleicht können Sie es dann nicht sehen.
+new-for-other-owner = { $reader ->
+    [administrator] Nach Ihren Einstellungen gehört es jemand anderem.
+   *[user] Nach Ihren Einstellungen gehört es jemand anderem. Vielleicht können Sie es dann nicht sehen.
+}
 name-missing = Diesen Namen gibt es in der Liste nicht.
 name-several = Mehrere Einträge haben diesen Namen. Wählen Sie einen aus der Liste.
 create-name = „{ $name }“ anlegen

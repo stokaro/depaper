@@ -193,6 +193,8 @@ interface Account {
   id?: number;
   username?: string;
   first_name?: string;
+  /** Without `permissions`, the server still treats the user as the administrator. */
+  is_superuser?: boolean;
   permissions?: string[];
   settings?: Record<string, unknown>;
   /** What the server adds to the preferences in each answer. Nobody stores it. */

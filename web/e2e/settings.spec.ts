@@ -593,7 +593,7 @@ test.describe('new objects', () => {
   });
 
   test('need a name that exists', async ({ page }) => {
-    const stored = await asUser(page, { settings: {} });
+    const stored = await asUser(page, { is_superuser: false, settings: {} });
     await open(page, 'settings/permissions');
     const owner = page.getByRole('combobox', { name: 'Owner' });
     // Without a choice, new objects belong to their author.

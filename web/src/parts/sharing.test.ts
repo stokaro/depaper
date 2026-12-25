@@ -26,13 +26,17 @@ describe('the shared access', () => {
   });
 
   it('can end for a user who gives an own object or a free one to somebody else', () => {
-    const [me, ben, eve] = [1, 2, 3];
-    expect(isGivenAway(me, ben, me)).toBe(true);
+    const [me, ben, eve] = [{ id: 1, isSuperuser: false }, 2, 3];
+    expect(isGivenAway(me.id, ben, me)).toBe(true);
     expect(isGivenAway(null, ben, me)).toBe(true);
     // Without an owner, everybody has access.
-    expect(isGivenAway(me, null, me)).toBe(false);
-    expect(isGivenAway(null, me, me)).toBe(false);
-    expect(isGivenAway(me, me, me)).toBe(false);
+    expect(isGivenAway(me.id, null, me)).toBe(false);
+    expect(isGivenAway(null, me.id, me)).toBe(false);
+    expect(isGivenAway(me.id, me.id, me)).toBe(false);
+    // An administrator keeps the access to everything.
+    const administrator = { ...me, isSuperuser: true };
+    expect(isGivenAway(me.id, ben, administrator)).toBe(false);
+    expect(isGivenAway(null, ben, administrator)).toBe(false);
     // Many objects have no common owner. An administrator changes the owner of somebody else.
     expect(isGivenAway(undefined, ben, me)).toBe(false);
     expect(isGivenAway(ben, eve, me)).toBe(false);

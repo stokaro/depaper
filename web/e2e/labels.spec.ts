@@ -137,6 +137,31 @@ test('selects and deletes the entries of all pages, and the question says how ma
   expect(sent.map(({ objects }) => objects.toSorted((one, other) => one - other))).toEqual([ids]);
 });
 
+test('knows on the next page that a chosen entry is gone', async ({ page }) => {
+  const present: { results: { id: number }[] } = await (
+    await page.request.get('api/correspondents/?page_size=100')
+  ).json();
+  const objects = present.results.map(({ id }) => id);
+  await page.request.post('api/bulk_edit_objects/', {
+    data: { object_type: 'correspondents', operation: 'delete', objects },
+  });
+  const ids: number[] = [];
+  for (let index = 1; index <= 30; index += 1)
+    ids.push(await create(page, 'correspondents', { name: `Office ${String(index).padStart(2, '0')}` }));
+  const sent = manyChanges(page);
+  await page.goto('attributes/correspondents');
+  await selectAll(page);
+  await expect(line(page, /30\W* of \W*30\W* selected/)).toBeVisible();
+  await page.request.delete(`api/correspondents/${ids[2]}/`);
+  await button(page, 'Next page').click();
+  await expect(line(page, /29\W* of \W*29\W* selected/)).toBeVisible();
+  await deleteButton(page).click();
+  await expect(question(page)).toContainText(/29\W* correspondents go away/);
+  await question(page).getByRole('button', { name: 'Delete' }).click();
+  await expect(notice(page, /29\W* correspondents deleted/)).toBeVisible();
+  expect(sent).toHaveLength(1);
+});
+
 test('shows each name, also beside a long pattern and on the last level', async ({ page }) => {
   const pattern = '^(invoice|bill|rechnung)\\s+\\d+.*from the (water|power) company of the whole country$';
   await change(page, 'tags', 5, { matching_algorithm: 4, match: pattern });
@@ -343,6 +368,7 @@ test('changes the access of several entries together', async ({ page }) => {
 });
 
 test('warns before own entries go to somebody else', async ({ page }) => {
+  await asUser(page, { is_superuser: false });
   await change(page, 'tags', 5, { owner: 1 });
   await change(page, 'tags', 4, { owner: 1 });
   await change(page, 'tags', 2, { owner: null });
@@ -367,6 +393,19 @@ test('warns before own entries go to somebody else', async ({ page }) => {
   await expect((await open('Car', free)).getByText(warning)).toBeVisible();
 });
 
+test('does not warn an administrator, who keeps the access to everything', async ({ page }) => {
+  await change(page, 'tags', 5, { owner: 1 });
+  await page.goto('attributes/tags');
+  await choose(page, 'Car');
+  await button(page, 'Change access').click();
+  const dialog = page.getByRole('dialog', { name: /^Owner and access of/ });
+  await dialog.getByText('Keep the present access').click();
+  await dialog.getByRole('combobox', { name: 'Owner' }).fill('bert');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('combobox', { name: 'Owner' })).toHaveValue('bert');
+  await expect(dialog.getByText('you may lose your own access')).toHaveCount(0);
+});
+
 test('keeps what the user changes in the access of several entries while the server saves', async ({
   page,
 }) => {
@@ -386,6 +425,7 @@ test('keeps what the user changes in the access of several entries while the ser
   const users = dialog
     .getByRole('group', { name: 'Who may see it' })
     .getByRole('combobox', { name: 'Users' });
+  await users.focus();
   await users.fill('bert');
   await users.press('Enter');
   await dialog.getByRole('button', { name: 'Save' }).click();

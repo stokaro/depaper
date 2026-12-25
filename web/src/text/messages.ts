@@ -369,7 +369,7 @@ export interface Messages {
   'new-type': undefined;
   'new-tag': undefined;
   'new-without-owner': undefined;
-  'new-for-other-owner': undefined;
+  'new-for-other-owner': { reader: 'administrator' | 'user' };
   'name-missing': undefined;
   'name-several': undefined;
   'create-name': { name: string | number };
