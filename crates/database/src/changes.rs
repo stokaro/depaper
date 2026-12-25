@@ -1,7 +1,8 @@
 //! Notes how far a request is with its work in the database.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
 
 tokio::task_local! {
     static NOTES: Arc<Notes>;
@@ -13,6 +14,8 @@ struct Notes {
     /// Not a change that its transaction can still undo.
     is_a_change_final: AtomicBool,
     has_had_connection: AtomicBool,
+    /// Milliseconds in the lines for connections and for the turn to write.
+    waited: AtomicU64,
 }
 
 /// Tells whether the work that it watches has begun to change something.
@@ -66,32 +69,41 @@ impl Changes {
     }
 }
 
+/// How long the current request has waited in all lines, with this time.
+/// Without a request, it is only this time.
+pub(crate) fn waited(more: Duration) -> Duration {
+    let more_ms = u64::try_from(more.as_millis()).unwrap_or(u64::MAX);
+    let before = NOTES.try_with(|notes| notes.waited.fetch_add(more_ms, Ordering::Relaxed));
+    before.map_or(more, |before| more + Duration::from_millis(before))
+}
+
 /// Who gets the next free connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Rank {
-    /// Work that nobody watches: imports, regular jobs and the health check.
-    /// There is only a little of it at the same time. When a request starts work
-    /// that goes on without it, watch that work too, so that a visitor cannot
-    /// fill this rank.
-    Server,
+    /// It has little time, and there is only one at once.
+    HealthCheck,
     /// A change that has its turn to write. All other changes wait for these
     /// few.
     Writer,
     /// A request that has had a connection before. When these go first, only a
     /// few requests are on their way, and the others wait before they begin.
+    ///
+    /// Work that nobody watches also has this rank: imports and regular jobs.
+    /// There is only a little of it at the same time. When a request starts work
+    /// that goes on without it, watch that work too, so that a visitor cannot
+    /// fill this rank.
     Begun,
     New,
 }
 
 impl Rank {
-    pub const ALL: [Self; 4] = [Self::Server, Self::Writer, Self::Begun, Self::New];
+    pub const ALL: [Self; 4] = [Self::HealthCheck, Self::Writer, Self::Begun, Self::New];
 
     /// The rank of the current work for its next connection.
     pub fn of_this_work() -> Self {
         let has_begun = NOTES.try_with(|notes| notes.has_had_connection.load(Ordering::Relaxed));
         match has_begun {
-            Err(_) => Self::Server,
-            Ok(true) => Self::Begun,
+            Err(_) | Ok(true) => Self::Begun,
             Ok(false) => Self::New,
         }
     }

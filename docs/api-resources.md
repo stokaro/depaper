@@ -200,20 +200,20 @@ The database has only a few connections, and SQLite writes only one change at a 
 
 | Order | Who |
 | --- | --- |
-| 1 | The own work of the server, such as imports and regular jobs, and the health check |
+| 1 | The health check, which has only two seconds |
 | 2 | Changes that have their turn to write and need a connection, because all other changes wait for them |
-| 3 | Requests that have had a connection before, and those that send a password or a code |
+| 3 | Requests that have had a connection before, those that send a password or a code, and the own work of the server, such as imports and regular jobs |
 | 4 | New requests |
 
-No group can shut out another one. After three places for the groups above, the next one goes to a lower group where somebody waits. This holds for the connections and for the turn to write. With four connections or more, requests cannot have all of them: one is only for the first group. Strangers can ask for the health check, so all requests for it that come at the same time share one check. When a request starts work in a task of its own, wrap that work in `Changes::watch`. Otherwise it counts as work of the server, and a visitor could fill the first group.
+No group can shut out another one. After three places for the groups above, the next one goes to a lower group where somebody waits. This holds for the connections and for the turn to write. With four connections or more, one of them is only for the health check. Strangers can ask for that check, so all requests for it that come at the same time share one. When a request starts work in a task of its own, wrap that work in `Changes::watch`. Otherwise it counts as work of the server, and goes before new requests.
 
-So under load, few requests are on their way at the same time, and the others wait before they begin. A new request waits 20 seconds for a connection, and gets 503 after that. With SQLite, a change waits longer for the turn to write: as long as the setting `timeout`, which is 30 seconds. A request that has changed something for good waits up to a minute, because its end should not be an error.
+So under load, few requests are on their way at the same time, and the others wait before they begin. A new request waits 20 seconds for a connection, and gets 503 after that. With SQLite, a change waits longer for the turn to write: as long as the setting `timeout`, which is 30 seconds. All these waits of one request together end after 30 seconds, or after `timeout` if that is longer, because many proxies give up after a minute. Only another program that keeps a lock in the SQLite file can add the time of `timeout` once more. A request that has changed something for good waits up to a minute for each connection, because its end should not be an error.
 
 Whoever wants to change something first waits for the turn to write, and only then takes a connection. With SQLite, one has this turn. With PostgreSQL and MariaDB, about two thirds of the connections can have it. Otherwise, all connections would soon wait for each other's locks, and nobody could read.
 
 - Take `Database::begin` or `Database::writer` for a change, and `Database::connection` only for reading.
 - Take the next connection only after the last one is back.
-- Do not hold a connection while you wait for something else: a file, a lock, another program or the client.
+- Do not hold a connection while you wait for something else: a file, a lock, another program or the client. The media folder can be a slow network share.
 - PostgreSQL and MariaDB can end one of two changes that wait for each other. `repeated` in `crates/core/src/object.rs` runs such a change again for up to 30 seconds, with short random pauses.
 
 One place makes the 503: `Error::trouble` in `depaper-core` tells the kind, and `Failure` has the status, the text and the log. The log gets the error at most once in a minute for each kind:

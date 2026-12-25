@@ -6,7 +6,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
-use common::{Answer, Call, Server, TestDatabase, file};
+use common::browser::{Browser, CODE, LOGIN};
+use common::{Answer, App, Call, Server, TestDatabase, file};
 use depaper_database::{Connection, System};
 use futures_util::future::join_all;
 use serde_json::json;
@@ -60,7 +61,7 @@ on_every_system! {
         let detail = |answer: &Answer| answer.json["detail"].as_str().unwrap().to_owned();
         assert!(detail(&answers[0]).starts_with("The server has too much to do"));
         assert!(detail(&answers[6]).starts_with("Der Server hat im Moment zu viel zu tun"));
-        let page = server.get("/accounts/login/").send().await;
+        let page = server.get(LOGIN).send().await;
         assert_busy(&page);
         assert!(page.text.contains("The server has too much to do"), "{}", page.text);
 
@@ -77,6 +78,12 @@ on_every_system! {
         let server = Server::new(test).await;
         let admin = server.superuser("admin").await;
         let credentials = json!({ "username": "admin", "password": admin.password });
+        let with_app = server.user("anna", &[]).await;
+        App::turn_on(&server.test, with_app.id).await;
+        let browser = Browser::new(&server);
+        let form = browser.first_step(LOGIN, "anna", &with_app.password).await;
+        let token = form.field("csrfmiddlewaretoken");
+        let code = [("csrfmiddlewaretoken", &*token), ("code", "31415926")];
         let mut in_use = leave(&server, 0).await;
         let done = Mutex::new(Vec::new());
         let note = async |name, wait, call: Call<'_>| {
@@ -90,8 +97,9 @@ on_every_system! {
                 join_all(lists),
                 note("health", 100, server.get("/healthz")),
                 // Strangers can ask for the page as often as they like.
-                note("page", 100, server.get("/accounts/login/")),
+                note("page", 100, server.get(LOGIN)),
                 note("password", 200, server.post("/api/token/", &credentials)),
+                note("code", 200, browser.request("POST", CODE).form(&code)),
             )
         };
         // The check of a password takes its time, so the turns come slowly.
@@ -111,6 +119,7 @@ on_every_system! {
         let place = |name| done.iter().position(|other| *other == name).unwrap();
         assert_eq!(place("health"), 0, "{done:?}");
         assert!(place("password") < LISTS, "{done:?}");
+        assert!(place("code") < LISTS, "{done:?}");
         assert!(place("page") > LISTS / 2, "{done:?}");
     }
 

@@ -36,11 +36,11 @@ pub enum Error {
     #[error("there is no connection to {target}: {reason}")]
     NoConnection { target: Arc<str>, reason: String },
 
-    #[error("nobody gave {needed} back within {limit:?}, and {waiting} others wait for it too")]
+    #[error("nobody gave {needed} back within {waited:.0?}, and {others} others wait for it too")]
     NoTurn {
         needed: &'static str,
-        limit: Duration,
-        waiting: usize,
+        waited: Duration,
+        others: usize,
     },
 
     #[error(

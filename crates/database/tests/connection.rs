@@ -14,7 +14,7 @@ use depaper_database::sea_query::{
     SelectStatement,
 };
 use depaper_database::{
-    Changes, Connections, Database, DatabaseSettings, Error, FromRow, System, go_first,
+    Changes, Connections, Database, DatabaseSettings, Error, FromRow, System, Trouble, go_first,
 };
 use time::{Date, Month};
 
@@ -621,6 +621,54 @@ on_every_system! {
         Changes::default().watch(alone).await;
     }
 
+    /// The database has undone it, so the client can send the request again.
+    async fn a_refused_change_is_not_final(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut writer = database.writer().await.unwrap();
+        let first = writer.insert(&new_document("a")).await.unwrap();
+        let second = writer.insert(&new_document("b")).await.unwrap();
+        drop(writer);
+        let same_id = Query::update()
+            .table(ModelDocuments::Table)
+            .value(ModelDocuments::Id, first)
+            .and_where(Expr::col(ModelDocuments::Id).eq(second))
+            .take();
+        let alone = async {
+            database.writer().await.unwrap().execute(&same_id).await.unwrap_err();
+            assert!(!Changes::are_final());
+        };
+        Changes::default().watch(alone).await;
+        let with_limit = async {
+            let limit = Duration::from_secs(5);
+            database.execute_within(limit, &same_id).await.unwrap_err();
+            assert!(!Changes::are_final());
+        };
+        Changes::default().watch(with_limit).await;
+    }
+
+    async fn a_request_that_has_begun_goes_before_a_new_one(test: TestDatabase) {
+        let database = test.with_model().await;
+        let begun = Changes::default();
+        begun.watch(async { drop(database.connection().await.unwrap()) }).await;
+        let mut in_use = Vec::new();
+        for _ in 0..database.most_connections() {
+            in_use.push(database.connection().await.unwrap());
+        }
+        let done = Mutex::new(Vec::new());
+        let request = async |name, wait| {
+            tokio::time::sleep(Duration::from_millis(wait)).await;
+            let _connection = database.connection().await.unwrap();
+            done.lock().unwrap().push(name);
+        };
+        let end = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            in_use.pop();
+        };
+        let new = Changes::default().watch(request("new", 0));
+        tokio::join!(new, begun.watch(request("begun", 50)), end);
+        assert_eq!(*done.lock().unwrap(), ["begun", "new"]);
+    }
+
     /// The health check has only two seconds, and a request that waits already
     /// can stand in a long line.
     async fn the_health_check_goes_before_waiting_requests(test: TestDatabase) {
@@ -648,7 +696,7 @@ on_every_system! {
     }
 
     /// Many requests can wait for one lock, and the server is healthy meanwhile.
-    async fn requests_leave_a_connection_for_the_health_check(test: TestDatabase) {
+    async fn work_leaves_a_connection_for_the_health_check(test: TestDatabase) {
         let database = test.with_model().await;
         let mut in_use = Vec::new();
         let limit = Duration::from_millis(200);
@@ -656,7 +704,7 @@ on_every_system! {
         while let Ok(connection) = tokio::time::timeout(limit, next()).await {
             in_use.push(connection.unwrap());
         }
-        assert_eq!(in_use.len(), database.most_connections() as usize - 1);
+        assert_eq!(in_use.len(), database.most_connections() as usize);
         database.ping().await.unwrap();
     }
 
@@ -696,7 +744,10 @@ on_every_system! {
         while let Ok(writer) = tokio::time::timeout(limit, database.writer()).await {
             writers.push(writer.unwrap());
         }
-        assert!((1..database.most_connections() as usize).contains(&writers.len()));
+        match database.system() {
+            System::Sqlite => assert_eq!(writers.len(), 1),
+            _ => assert!((2..database.most_connections() as usize).contains(&writers.len())),
+        }
         let mut connection = database.connection().await.unwrap();
         connection.fetch_all::<(i64,)>(&select_document(1)).await.unwrap();
     }
@@ -720,7 +771,11 @@ on_every_system! {
             let start = Instant::now();
             let limit = Duration::from_millis(limit);
             let result = database.execute_within(limit, &rename("late")).await;
-            result.unwrap_err();
+            let error = result.unwrap_err();
+            if database.system() == System::Sqlite {
+                // It has waited in the line, and not for the lock in the file.
+                assert_eq!(error.trouble(), Some(Trouble::Crowd), "{error}");
+            }
             let time = start.elapsed();
             assert!(time >= limit && time < Duration::from_secs(5), "{time:?}");
         }

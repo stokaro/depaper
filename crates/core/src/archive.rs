@@ -198,6 +198,21 @@ mod tests {
         Archive::new(Database::connect(&settings).await.unwrap())
     }
 
+    /// Many clients leave while a list waits.
+    #[tokio::test]
+    async fn a_slow_read_waits_only_with_its_client() {
+        let folder = tempfile::tempdir().unwrap();
+        let archive = archive(&folder).await;
+        let places = archive.slow_reads.available_permits();
+        let mut in_use = Vec::new();
+        for _ in 0..archive.database.most_connections() {
+            in_use.push(archive.database.connection().await.unwrap());
+        }
+        let list = archive.read(true, async |_| Ok(()));
+        timeout(Duration::from_millis(50), list).await.unwrap_err();
+        assert_eq!(archive.slow_reads.available_permits(), places);
+    }
+
     #[tokio::test]
     async fn slow_reads_leave_connections_for_the_others() {
         let folder = tempfile::tempdir().unwrap();

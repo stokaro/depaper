@@ -21,7 +21,7 @@ use crate::access::not_allowed;
 use crate::random::random_bytes;
 use crate::sharing::{self, Allowed, Sharing, SharingDetails, SharingInput};
 use crate::tree::Tree;
-use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right, escaped, workflow};
+use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right, reasons, workflow};
 
 /// So many quick filters together are slow.
 const MANY_FILTERS: usize = 10;
@@ -670,7 +670,7 @@ where
         if is_over {
             tracing::warn!(
                 "a change gave up after conflicts with others: {}",
-                escaped(&error)
+                reasons(&error)
             );
             return Err(error.into());
         }

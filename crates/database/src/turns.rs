@@ -3,16 +3,16 @@
 //! The pool of `sqlx` has one line, and a request needs several connections one
 //! after the other. Under load, it would go to the end of the line each time,
 //! behind requests that have only just come. So a request that has begun goes
-//! before a new one, and the work of the server itself goes before both.
+//! before a new one. The health check goes before all of them.
 //!
 //! No rank can keep a lower one waiting for ever. After three places for higher
 //! ranks, the next one goes to a lower rank where somebody waits. So a crowd in
 //! one rank, for example of strangers who send passwords, never shuts out the
 //! others.
 //!
-//! Requests cannot have all connections. They could all wait for one lock, and
-//! then the health check would call the server broken. So one connection is only
-//! for the server itself.
+//! Work cannot have all connections. It could all wait for one lock, and then
+//! the health check would call the server broken. So one connection is only for
+//! the health check.
 //!
 //! A transaction that waits for a lock inside of the database keeps its
 //! connection. SQLite has one writer at a time, so soon all connections of the
@@ -24,14 +24,19 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::oneshot::{Receiver, Sender, channel};
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout};
 
-use crate::changes::Rank;
+use crate::changes::{Rank, waited};
 use crate::{Changes, Error};
 
 /// How long a request waits that has changed something already. Nobody could
 /// tell its client what is done and what is not.
 const LONGEST_AFTER_CHANGE: Duration = Duration::from_secs(60);
+
+/// How long any other request waits in all lines together, if no single limit is
+/// longer. Many proxies give up after a minute, and then nobody knows whether
+/// something has changed.
+const LONGEST_OF_REQUEST: Duration = Duration::from_secs(30);
 
 /// How many places go to higher ranks while a lower one waits.
 const MOST_BEFORE_LOWER: u32 = 3;
@@ -51,9 +56,9 @@ struct Shared {
 struct State {
     /// The places that nobody uses.
     free: usize,
-    /// How many places requests use, and the most that they can have.
-    of_requests: usize,
-    most_of_requests: usize,
+    /// How many places the health check does not use, and the most of these.
+    of_work: usize,
+    most_of_work: usize,
     waiting: [Waiting; Rank::ALL.len()],
 }
 
@@ -71,17 +76,17 @@ struct Waiting {
 #[derive(Debug)]
 pub(crate) struct Place {
     line: Line,
-    is_of_request: bool,
+    is_of_work: bool,
 }
 
 impl Line {
-    /// Some of the places are only for the server itself.
-    pub fn new(places: u32, of_server: u32, name: &'static str) -> Self {
+    /// Some more places are only for the health check.
+    pub fn new(places: u32, for_health_check: u32, name: &'static str) -> Self {
         Self(Arc::new(Shared {
             name,
             state: Mutex::new(State {
-                free: places as usize,
-                most_of_requests: (places - of_server) as usize,
+                free: (places + for_health_check) as usize,
+                most_of_work: places as usize,
                 ..State::default()
             }),
         }))
@@ -99,17 +104,23 @@ impl Line {
         };
         let limit = match Changes::are_final() {
             true => limit.max(LONGEST_AFTER_CHANGE),
-            false => limit,
+            false => {
+                let longest = limit.max(LONGEST_OF_REQUEST);
+                limit.min(longest.saturating_sub(waited(Duration::ZERO)))
+            }
         };
-        if let Ok(Ok(place)) = timeout(limit, turn).await {
+        let start = Instant::now();
+        let place = timeout(limit, turn).await;
+        let waited = waited(start.elapsed());
+        if let Ok(Ok(place)) = place {
             return Ok(place);
         }
         let mut state = self.lock();
         state.remove_gone();
         Err(Error::NoTurn {
             needed: self.0.name,
-            limit,
-            waiting: state.waiting.iter().map(|rank| rank.work.len()).sum(),
+            waited,
+            others: state.waiting.iter().map(|rank| rank.work.len()).sum(),
         })
     }
 
@@ -124,7 +135,7 @@ impl Drop for Place {
         let next = {
             let mut state = self.line.lock();
             state.free += 1;
-            state.of_requests -= usize::from(self.is_of_request);
+            state.of_work -= usize::from(self.is_of_work);
             let next = state.next();
             next.map(|(rank, work)| (work, state.take(&self.line, rank)))
         };
@@ -144,16 +155,16 @@ impl State {
     }
 
     fn has_place_for(&self, rank: Rank) -> bool {
-        self.free > 0 && (rank == Rank::Server || self.of_requests < self.most_of_requests)
+        self.free > 0 && (rank == Rank::HealthCheck || self.of_work < self.most_of_work)
     }
 
     fn take(&mut self, line: &Line, rank: Rank) -> Place {
-        let is_of_request = rank != Rank::Server;
+        let is_of_work = rank != Rank::HealthCheck;
         self.free -= 1;
-        self.of_requests += usize::from(is_of_request);
+        self.of_work += usize::from(is_of_work);
         Place {
             line: line.clone(),
-            is_of_request,
+            is_of_work,
         }
     }
 
@@ -232,24 +243,24 @@ mod tests {
         for task in tasks {
             task.await.unwrap();
         }
-        assert_eq!(*done.lock().unwrap(), ["import", "begun", "new 1", "new 2"]);
+        assert_eq!(*done.lock().unwrap(), ["begun", "import", "new 1", "new 2"]);
     }
 
     /// Otherwise a crowd of requests that go first would shut out all others.
     #[test]
     fn no_rank_shuts_out_a_lower_one() {
-        use Rank::{Begun, New, Server, Writer};
+        use Rank::{Begun, HealthCheck, New, Writer};
         for ranks in [
-            &[Server, Writer][..],
-            &[Server, New],
+            &[HealthCheck, Writer][..],
+            &[HealthCheck, New],
             &[Writer, Begun],
             &[Begun, New],
-            &[Server, Begun, New],
+            &[Writer, Begun, New],
             &Rank::ALL,
         ] {
             let mut state = State {
                 free: 1,
-                most_of_requests: 1,
+                most_of_work: 1,
                 ..State::default()
             };
             let mut receivers = Vec::new();
@@ -270,21 +281,21 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn requests_leave_a_place_for_the_server() {
-        let line = Line::new(4, 1, "a test");
-        let of_request = || line.place(Rank::New, LIMIT);
+    async fn work_leaves_a_place_for_the_health_check() {
+        let line = Line::new(3, 1, "a test");
+        let of_work = || line.place(Rank::New, LIMIT);
         let _places = [
-            of_request().await.unwrap(),
-            of_request().await.unwrap(),
-            of_request().await.unwrap(),
+            of_work().await.unwrap(),
+            of_work().await.unwrap(),
+            of_work().await.unwrap(),
         ];
-        of_request().await.unwrap_err();
-        let of_server = line.place(Rank::Server, LIMIT).await.unwrap();
-        let (waiting, late) = tokio::join!(of_request(), async {
+        of_work().await.unwrap_err();
+        let health = line.place(Rank::HealthCheck, LIMIT).await.unwrap();
+        let (waiting, late) = tokio::join!(of_work(), async {
             yield_now().await;
-            // The request that waits does not get this place either.
-            drop(of_server);
-            line.place(Rank::Server, LIMIT).await
+            // The work that waits does not get this place either.
+            drop(health);
+            line.place(Rank::HealthCheck, LIMIT).await
         });
         waiting.unwrap_err();
         late.unwrap();
@@ -303,6 +314,22 @@ mod tests {
         gone.await.unwrap_err();
         drop(first);
         let _place = line.place(Rank::New, Duration::ZERO).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_waits_of_a_request_have_one_limit() {
+        let line = line();
+        let _first = line.place(Rank::New, LIMIT).await.unwrap();
+        let start = Instant::now();
+        let work = async {
+            for _ in 0..5 {
+                line.place(Rank::of_this_work(), LIMIT * 2)
+                    .await
+                    .unwrap_err();
+            }
+        };
+        Changes::default().watch(work).await;
+        assert_eq!(start.elapsed().as_secs(), LONGEST_OF_REQUEST.as_secs());
     }
 
     #[tokio::test(start_paused = true)]

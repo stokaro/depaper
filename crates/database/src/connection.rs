@@ -146,6 +146,12 @@ impl Pool {
             Self::MariaDb(pool) => pool.options().get_max_connections(),
         }
     }
+
+    /// The other connection, if there is one, is only for the health check.
+    fn connections_for_work(&self) -> u32 {
+        let all = self.most_connections();
+        all - u32::from(all >= 4)
+    }
 }
 
 /// The file that the connections have open.
@@ -358,7 +364,7 @@ impl Database {
     /// Writers can wait for a lock of each other, and keep their connections
     /// meanwhile. So some connections are only for reading.
     fn of_server(pool: Pool, settings: &DatabaseSettings) -> Self {
-        let all = pool.most_connections();
+        let all = pool.connections_for_work();
         Self::new(pool, settings, (all - all / 3).max(1), LONGEST_TURN)
     }
 
@@ -369,8 +375,9 @@ impl Database {
         longest_for_writer: Duration,
     ) -> Self {
         let all = pool.most_connections();
+        let of_work = pool.connections_for_work();
         let lines = Lines {
-            connections: Line::new(all, u32::from(all >= 4), "a connection"),
+            connections: Line::new(of_work, all - of_work, "a connection"),
             writers: Line::new(writers, 0, "the turn to write"),
             longest_for_writer,
             target: settings.to_string().into(),
@@ -539,9 +546,10 @@ impl Database {
         }
     }
 
-    /// The most connections at the same time.
+    /// The most connections at the same time, without the one for the health
+    /// check.
     pub fn most_connections(&self) -> u32 {
-        self.0.most_connections()
+        self.0.connections_for_work()
     }
 
     pub async fn begin(&self) -> Result<Transaction, Error> {
@@ -576,7 +584,7 @@ impl Database {
         }
         // Much to do is not a failure, so the health check does not wait behind
         // the requests.
-        let turn = self.turn(Rank::Server, false).await?;
+        let turn = self.turn(Rank::HealthCheck, false).await?;
         let mut connection = self.plain(turn).await?;
         match &mut connection.0 {
             Link::Sqlite(held) => held.raw().ping().await?,
@@ -1030,6 +1038,25 @@ fn supports_mariadb(version: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// If a commit gets no answer, the change can be there. Then nobody may tell
+    /// the client that nothing has changed.
+    #[tokio::test]
+    async fn a_change_is_final_when_its_answer_is_lost() {
+        let lost = std::io::Error::from(std::io::ErrorKind::UnexpectedEof);
+        for (error, is_final) in [
+            (sqlx::Error::Io(lost), true),
+            (sqlx::Error::WorkerCrashed, true),
+            (sqlx::Error::PoolTimedOut, false),
+        ] {
+            let work = async {
+                Changes::start();
+                settled::<()>(Err(error.into())).unwrap_err();
+                Changes::are_final()
+            };
+            assert_eq!(Changes::default().watch(work).await, is_final);
+        }
+    }
 
     #[test]
     fn servers_from_postgresql_14_are_supported() {
