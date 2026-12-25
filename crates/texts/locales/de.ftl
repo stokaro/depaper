@@ -151,6 +151,8 @@ too-many-requests =
         [one] Zu viele Anfragen. Versuchen Sie es in { $seconds } Sekunde erneut.
        *[other] Zu viele Anfragen. Versuchen Sie es in { $seconds } Sekunden erneut.
     }
+server-overloaded = Der Server hat im Moment zu viel zu tun, und es hat sich nichts geändert. Warten Sie ein paar Sekunden und versuchen Sie es erneut.
+database-away = Der Server erreicht seine Datenbank nicht, und es hat sich nichts geändert. Versuchen Sie es später erneut. Den Grund findet ein Administrator im Protokoll.
 passwords-busy = Der Server prüft im Moment viele Passwörter. Versuchen Sie es später erneut.
 searches-busy = Im Moment laufen zu viele langsame Suchen. Versuchen Sie es später erneut.
 too-many-pages = Sie haben { $most } Seiten dieses Servers geöffnet, und weitere bekommen keine Live-Nachrichten. Schließen Sie einige, die Sie nicht brauchen.

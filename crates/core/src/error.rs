@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use depaper_database::{Changes, Trouble};
 use depaper_texts::Text;
 
 /// Why the archive did not do what an actor asked for.
@@ -202,6 +203,15 @@ impl Error {
             Self::Database(error) => error.is_disk_full(),
             _ => false,
         }
+    }
+
+    /// Why the database does not do its work at the moment. Then nothing has
+    /// changed, and the same request can succeed later.
+    pub fn trouble(&self) -> Option<Trouble> {
+        let Self::Database(error) = self else {
+            return None;
+        };
+        error.trouble().filter(|_| !Changes::are_final())
     }
 }
 

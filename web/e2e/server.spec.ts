@@ -133,13 +133,13 @@ test('a busy server takes neither a save nor a file, and both can be sent again'
   await page.getByRole('textbox', { name: 'Title' }).fill('A new title');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   const notice = page.getByRole('main').getByRole('alert');
-  await expect(notice).toContainText('The server has too much to do. Try again in a moment.');
+  await expect(notice).toContainText('The server cannot do this now. Try again in a moment.');
   await expect(notice).toContainText('The database is locked.');
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('A new title');
   const bill = { name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('bill') };
   await page.locator('input[type=file]').first().setInputFiles([bill]);
   const entry = page.getByRole('region', { name: 'Import status' }).getByRole('listitem');
-  await expect(entry).toContainText('The server has too much to do. Try again in a moment.');
+  await expect(entry).toContainText('The server cannot do this now. Try again in a moment.');
   isBusy = false;
   await entry.getByRole('button', { name: 'Send it again' }).click();
   await expect(entry.getByRole('link', { name: 'bill' })).toBeVisible();
@@ -163,7 +163,7 @@ for (const [name, refusals] of [
     await page.goto('documents');
     const notice = page.getByRole('alert');
     if (refusals > 1) {
-      await expect(notice).toContainText('The server has too much to do. Try again in a moment.');
+      await expect(notice).toContainText('The server cannot do this now. Try again in a moment.');
       await expect(notice).toContainText('Too many slow searches run at the moment.');
       expect(requests).toBe(2);
       await notice.getByRole('button', { name: 'Try again' }).click();

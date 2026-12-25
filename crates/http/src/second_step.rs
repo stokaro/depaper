@@ -11,7 +11,7 @@ use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
-use depaper_core::{CodeCheck, PasswordOnly, same_account};
+use depaper_core::{CodeCheck, PasswordOnly, go_first, same_account};
 
 use crate::address::Visit;
 use crate::api::{Query, Values};
@@ -75,6 +75,10 @@ async fn second_step(state: &State, request: Request) -> Response {
         Ok(form) => form,
         Err(failure) => return server_problem(state, headers, failure),
     };
+    // The limit for codes needs the name of the user, which the database has.
+    if form.get("code").is_some() {
+        go_first();
+    }
     let query = Query::parse(parts.uri.query().unwrap_or_default());
     let next = form.get("next").and_then(serde_json::Value::as_str);
     let to = Destination::read(state, &visit, next.or(query.get("next")));

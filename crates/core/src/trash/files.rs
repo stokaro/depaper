@@ -9,8 +9,8 @@
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
+use depaper_database::counted;
 use depaper_database::sea_query::{Alias, Expr, Query};
-use depaper_database::{Connection, counted};
 use depaper_storage::{
     Error as StorageError, Folder, Identity, LOCK_LIMIT, MediaLock, MediaStore, TrashFolder,
 };
@@ -242,8 +242,8 @@ impl Inner {
             let mut connection = self.archive.database().connection().await?;
             // Another server can have done the work until now.
             let notes = notes::read(&mut connection, Some(portion)).await?;
-            let kept = self.kept(&mut connection, &lock, &notes).await?;
             drop(connection);
+            let kept = self.kept(&lock, &notes).await?;
             for note in notes {
                 let is_known = note.waits;
                 let waits = self.finish_note(&lock, note, &kept, &mut folder).await?;
@@ -284,12 +284,7 @@ impl Inner {
     }
 
     /// Finds the files of these notes that somebody else has.
-    async fn kept(
-        &self,
-        connection: &mut Connection,
-        lock: &Arc<MediaLock>,
-        notes: &[Note],
-    ) -> Result<Kept, Error> {
+    async fn kept(&self, lock: &Arc<MediaLock>, notes: &[Note]) -> Result<Kept, Error> {
         let files = notes.iter().flat_map(|note| &note.files);
         let places: Vec<_> = files.map(NotedFile::place).collect();
         let question = Question {
@@ -298,7 +293,8 @@ impl Inner {
             old: OldNames::Ask(self.old_files.as_ref()),
         };
         let (mut old, mut in_use) = (HashSet::new(), HashSet::new());
-        for (holder, place) in question.holders(connection, &places).await? {
+        let database = self.archive.database();
+        for (holder, place) in question.holders(database, &places).await? {
             match holder {
                 Holder::OldDatabase => old.insert(place),
                 _ => in_use.insert(place),
@@ -309,8 +305,9 @@ impl Inner {
         let versions = Query::select()
             .column(Alias::new("id"))
             .from(Alias::new(FILES))
-            .and_where(connection.system().id_in_set(id(), &versions))
+            .and_where(database.system().id_in_set(id(), &versions))
             .take();
+        let mut connection = database.connection().await?;
         let versions: Vec<(i64,)> = connection.fetch_all(&versions).await?;
         Ok(Kept {
             old,
@@ -485,7 +482,7 @@ impl Inner {
     }
 
     async fn save(&self, note: &Note) -> Result<(), Error> {
-        let mut connection = self.archive.database().connection().await?;
+        let mut connection = self.archive.database().writer().await?;
         Ok(note.save(&mut connection).await?)
     }
 

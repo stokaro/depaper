@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::{Connection, Database};
 use depaper_file_names::{self as file_names, CustomField, Label, Refusal, Runner, check_length};
 use depaper_storage::{Error as StorageError, Folder, default_name, extension};
 use jiff::{Timestamp, civil, tz::TimeZone};
@@ -415,7 +415,7 @@ impl Question<'_> {
     /// `_01`, `_02` and so on. The archive file has a number of its own.
     pub async fn free_names(
         &self,
-        connection: &mut Connection,
+        database: &Database,
         base: &str,
         extension: &str,
         has_archive: bool,
@@ -458,7 +458,7 @@ impl Question<'_> {
             let places = free
                 .iter()
                 .map(|(folder, (_, name))| (*folder, name.clone()));
-            let taken = match self.holders(connection, &places.collect::<Vec<_>>()).await {
+            let taken = match self.holders(database, &places.collect::<Vec<_>>()).await {
                 Ok(holders) => holders,
                 Err(Error::OldFilesUnknown(reason)) => return Ok(Err(NoName::OldFiles(reason))),
                 Err(error) => return Err(error),

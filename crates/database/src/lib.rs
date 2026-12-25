@@ -21,13 +21,14 @@ mod refill;
 mod settings;
 mod setup_lock;
 mod snapshot;
+mod turns;
 
 pub use calendar::DatePart;
-pub use changes::Changes;
+pub use changes::{Changes, go_first};
 pub use connection::{
     Connection, Database, Record, System, Transaction, is_starting, settle_encryption,
 };
-pub use error::Error;
+pub use error::{Error, Trouble};
 pub use escaping::{counted, escaped};
 pub use file_paths::{PathColumn, folded_path, path_key};
 pub use folding::{folded, folded_value, sort_key};

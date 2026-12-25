@@ -1,14 +1,27 @@
 //! Requests without success, and their answers.
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
+use std::time::Duration;
 
 use axum::http::header::{RETRY_AFTER, SET_COOKIE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use depaper_core::{Problem, reasons};
+use depaper_config::Rate;
+use depaper_core::{Problem, Trouble, reasons};
 
 use super::values::JSON;
+use crate::limit::Limit;
 use crate::texts::{self, Text, Texts};
+
+/// The lines in the log for each kind of trouble with the database. Every
+/// request can end with it.
+static LINES: LazyLock<Limit<Trouble>> = LazyLock::new(|| {
+    Limit::new(Rate {
+        count: 1,
+        period: Duration::from_secs(60),
+    })
+});
 
 /// Why a request has no success. Each one becomes an answer in the common form
 /// of the API.
@@ -53,6 +66,17 @@ impl Failure {
 impl From<depaper_core::Error> for Failure {
     fn from(error: depaper_core::Error) -> Self {
         use depaper_core::Error;
+        if let Some(trouble) = error.trouble() {
+            if LINES.count(trouble).is_ok() {
+                let reasons = reasons(&error);
+                tracing::warn!("requests get the status 503 because of the database: {reasons}");
+            }
+            let detail = match trouble {
+                Trouble::Crowd | Trouble::Lock => Text::ServerOverloaded,
+                Trouble::Away => Text::DatabaseAway,
+            };
+            return Self::Refused(StatusCode::SERVICE_UNAVAILABLE, detail);
+        }
         match error {
             Error::NotFound => Self::not_found(),
             Error::NoHistory => Self::bad_request(Text::HistoryOff),

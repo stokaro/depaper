@@ -27,14 +27,15 @@ impl Archive {
         }
     }
 
-    /// What should be in the folder, if nothing is there.
+    /// What should be in the folder, if nothing is there. A look into the folder
+    /// can take long, so no connection is held meanwhile.
     pub(crate) async fn missing_media(&self, media: &MediaStore) -> Result<Option<PathBuf>, Error> {
-        let mut connection = self.database().connection().await?;
+        let database = self.database();
         let last = Query::select()
             .column(Alias::new("last_document_id"))
             .from(Alias::new("depaper_installation"))
             .take();
-        let (last,): (i64,) = connection.fetch_one(&last).await?;
+        let (last,): (i64,) = database.connection().await?.fetch_one(&last).await?;
         if last == 0 {
             return Ok(None);
         }
@@ -57,7 +58,8 @@ impl Archive {
             if let Some(below) = below {
                 files.and_where(id().lt(below));
             }
-            let files: Vec<(i64, String, Option<String>)> = connection.fetch_all(&files).await?;
+            let files: Vec<(i64, String, Option<String>)> =
+                database.connection().await?.fetch_all(&files).await?;
             let Some((lowest, ..)) = files.last() else {
                 return Ok(newest);
             };

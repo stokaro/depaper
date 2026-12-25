@@ -236,7 +236,7 @@ impl Archive {
     /// Notes that the user can read the mail of the address. The result is
     /// `false` if the link does not work, see [`Archive::confirmation`].
     pub async fn confirm_address(&self, key: &str) -> Result<bool, Error> {
-        let mut connection = self.database().connection().await?;
+        let mut connection = self.database().writer().await?;
         let waiting = self.checked_confirmation(&mut connection, key).await?;
         let (Some(waiting), Some((user, ..))) = (waiting, read_confirmation(key, seconds())) else {
             return Ok(false);

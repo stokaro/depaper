@@ -411,7 +411,8 @@ impl Imports {
             true => Asker::Import(task.id),
             false => Asker::Nobody,
         };
-        match self.known_beside(&mut connection, asker, lock, files).await {
+        drop(connection);
+        match self.known_beside(asker, lock, files).await {
             Err(Error::OldFilesUnknown(_)) => Ok(files.iter().map(OwnFile::place).collect()),
             known => known,
         }
@@ -419,7 +420,6 @@ impl Imports {
 
     async fn known_beside(
         &self,
-        connection: &mut Connection,
         asker: Asker,
         lock: &Arc<MediaLock>,
         files: &[OwnFile],
@@ -430,7 +430,8 @@ impl Imports {
             old: OldNames::Ask(self.0.settings.old_files.as_ref()),
         };
         let places: Vec<_> = files.iter().map(OwnFile::place).collect();
-        let holders = question.holders(connection, &places).await?;
+        let database = self.0.archive.database();
+        let holders = question.holders(database, &places).await?;
         Ok(holders.into_iter().map(|(_, place)| place).collect())
     }
 
@@ -553,31 +554,15 @@ impl Imports {
             let mut connection = database.connection().await?;
             duplicate::find(&mut connection, &file.checksum).await
         });
-        let found = found.await?;
-        let (media, checksum) = (self.0.media.clone(), file.checksum.clone());
-        let (found, lost) = blocking(move || {
-            let mut lost = Vec::new();
-            let mut found = found.into_iter();
-            let found = found.find(|found| {
-                let has_content = found.has_content(&media, &checksum);
-                if !has_content {
-                    lost.push(found.file_id);
-                }
-                has_content
-            });
-            (found, lost)
-        })
-        .await;
+        let checksum = file.checksum.clone();
+        let has_content =
+            move |found: &Match, media: &MediaStore| found.has_content(media, &checksum);
+        let (found, lost) = self.first_with(found.await?, has_content).await;
         let Some(found) = found else {
             return Ok(lost);
         };
         if self.0.settings.deletes_duplicates {
-            let step = self.persist(task, name, || async {
-                let mut connection = database.connection().await?;
-                let reader = Actor::for_messages(&mut connection, task.owner_id).await?;
-                found.step(&mut connection, &reader).await
-            });
-            return Err(refused(name, file, &found, step.await?));
+            return Err(self.refuse_duplicate(task, name, file, &found).await);
         }
         tracing::warn!(
             file = %escaped(name),
@@ -585,6 +570,46 @@ impl Imports {
             "the archive has this file already, and gets it once more"
         );
         Ok(lost)
+    }
+
+    /// The first match whose file is in order, and the versions before it.
+    async fn first_with(
+        &self,
+        found: Vec<Match>,
+        is_in_order: impl Fn(&Match, &MediaStore) -> bool + Send + 'static,
+    ) -> (Option<Match>, Vec<i64>) {
+        let media = self.0.media.clone();
+        let look = move || {
+            let mut lost = Vec::new();
+            for found in found {
+                if is_in_order(&found, &media) {
+                    return (Some(found), lost);
+                }
+                lost.push(found.file_id);
+            }
+            (None, lost)
+        };
+        blocking(look).await
+    }
+
+    async fn refuse_duplicate(
+        &self,
+        task: &Running,
+        name: &str,
+        file: &Opened,
+        found: &Match,
+    ) -> End {
+        let database = self.0.archive.database();
+        let step = self.persist(task, name, || async {
+            let mut connection = database.connection().await?;
+            let owner = progress::owner(&mut connection, task).await?;
+            let reader = Actor::for_messages(&mut connection, owner).await?;
+            found.step(&mut connection, &reader).await
+        });
+        match step.await {
+            Ok(step) => refused(name, file, found, step),
+            Err(end) => end,
+        }
     }
 
     /// The final transaction checks it again. This check saves the work.
@@ -931,7 +956,6 @@ impl Imports {
     ) -> Result<Result<Prepared, NoName>, End> {
         let database = self.0.archive.database();
         let names = self.persist(task, name, || async {
-            let mut connection = database.connection().await?;
             let question = Question {
                 lock,
                 asker: Asker::Import(task.id),
@@ -942,7 +966,7 @@ impl Imports {
             };
             let has_archive = contents.archive.is_some();
             question
-                .free_names(&mut connection, base, &contents.extension, has_archive)
+                .free_names(database, base, &contents.extension, has_archive)
                 .await
         });
         let names = match names.await? {
@@ -1042,15 +1066,31 @@ impl Imports {
     ) -> Result<bool, End> {
         let name = file_name(task);
         let is_unclear = AtomicBool::new(false);
-        let committed = self.persist(task, &name, || async {
-            let answer = self.try_to_commit(task, new, outcome, file, lost, &is_unclear);
-            match answer.await {
-                // This is an end, and not a failure of the database.
-                Err(Refused::Database(error)) => Err(error),
-                other => Ok(other),
+        let mut lost = lost.to_vec();
+        let committed = loop {
+            let committed = self.persist(task, &name, || async {
+                let answer = self.try_to_commit(task, new, outcome, file, &lost, &is_unclear);
+                match answer.await {
+                    // This is an end, and not a failure of the database.
+                    Err(Refused::Database(error)) => Err(error),
+                    other => Ok(other),
+                }
+            });
+            let found = match committed.await {
+                Ok(Err(Refused::Duplicate(found))) => found,
+                other => break other,
+            };
+            // The transaction saw the record, so nothing is unclear now.
+            traces.is_commit_unclear = false;
+            // Another import has stored the file since the first look, and that
+            // one has read the content.
+            let has_file = |found: &Match, media: &MediaStore| found.has_file(media);
+            let (found, others) = self.first_with(found, has_file).await;
+            if let Some(found) = found {
+                return Err(self.refuse_duplicate(task, &name, file, &found).await);
             }
-        });
-        let committed = committed.await;
+            lost.extend(others);
+        };
         traces.is_commit_unclear = is_unclear.into_inner();
         match committed? {
             Ok(()) => {
@@ -1063,10 +1103,9 @@ impl Imports {
                 traces.is_commit_unclear = false;
                 Err(End::Stopped)
             }
-            Err(Refused::Duplicate(found, step)) => Err(refused(&name, file, &found, step)),
             Err(Refused::Number(number, problem)) => Err(number_refused(&name, number, problem)),
             Err(Refused::Version) => Err(no_version(&name)),
-            Err(Refused::Database(_)) => unreachable!("it was repeated"),
+            Err(Refused::Database(_) | Refused::Duplicate(_)) => unreachable!("it was repeated"),
         }
     }
 
@@ -1100,16 +1139,9 @@ impl Imports {
         if self.0.settings.deletes_duplicates {
             let mut found = duplicate::find(&mut transaction, &file.checksum).await?;
             found.retain(|found| !lost.contains(&found.file_id));
+            // Others wait for this transaction, so nobody looks for the files now.
             if !found.is_empty() {
-                // Another import has stored it since the first look. That one
-                // has read the content, and others wait for this transaction.
-                let media = self.0.media.clone();
-                let found =
-                    blocking(move || found.into_iter().find(|found| found.has_file(&media)));
-                if let Some(found) = found.await {
-                    let step = found.step(&mut transaction, &reader).await?;
-                    return Err(Refused::Duplicate(found, step));
-                }
+                return Err(Refused::Duplicate(found));
             }
         }
         let id = match new {
@@ -1284,13 +1316,12 @@ impl Imports {
             return Ok(());
         };
         let lock = Arc::new(lock);
-        let mut connection = database.connection().await?;
         // Another server can have done the work until now, and the task can run
         // again.
-        for (task, note) in notes::of_ended(&mut connection).await? {
+        let ended = notes::of_ended(&mut database.connection().await?).await?;
+        for (task, note) in ended {
             let asker = Asker::Import(task);
-            let known = self.known_beside(&mut connection, asker, &lock, &note.files);
-            let known = match known.await {
+            let known = match self.known_beside(asker, &lock, &note.files).await {
                 Ok(known) => known,
                 Err(Error::OldFilesUnknown(reason)) => {
                     tracing::warn!(
@@ -1308,7 +1339,7 @@ impl Imports {
                 note.follow(media, &lock, area, &known)
             });
             if is_done.await {
-                notes::delete(&mut connection, task).await?;
+                notes::delete(&mut database.writer().await?, task).await?;
             }
         }
         Ok(())
@@ -1563,7 +1594,8 @@ fn is_possible(result: Result<(), Error>) -> Result<bool, Error> {
 enum Refused {
     /// Another server has the work, or its time is over.
     Lost,
-    Duplicate(Match, ImportStep),
+    /// These versions have the same file, if it is still there.
+    Duplicate(Vec<Match>),
     Number(i64, NumberProblem),
     /// The document cannot get a version now.
     Version,

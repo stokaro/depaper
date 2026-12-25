@@ -137,6 +137,8 @@ texts! {
     "answer-formats" => AnswerFormats { formats: String },
     "api-versions" => ApiVersions,
     "too-many-requests" => TooManyRequests { seconds: u64 },
+    "server-overloaded" => ServerOverloaded,
+    "database-away" => DatabaseAway,
     "passwords-busy" => PasswordsBusy,
     "searches-busy" => SearchesBusy,
     "too-many-pages" => TooManyPages { most: usize },

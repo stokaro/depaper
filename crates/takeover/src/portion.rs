@@ -126,7 +126,7 @@ impl<'a> Writer<'a> {
     /// Writes the mark "takeover finished".
     pub async fn finish(mut self) -> Result<(), Error> {
         self.lock.check().await?;
-        let mut connection = self.database.connection().await?;
+        let mut connection = self.database.writer().await?;
         self.attempt.finish(&mut connection).await?;
         Ok(())
     }

@@ -1350,7 +1350,8 @@ failure-signed-out = Your session has ended. Sign in again.
 failure-forbidden = You do not have the right to do this.
 failure-missing = This does not exist, or you may not see it.
 failure-refused = The server does not accept this.
-failure-busy = The server has too much to do. Try again in a moment.
+# The server has too much to do, or does not reach its database. In most places, its own words stand below.
+failure-busy = The server cannot do this now. Try again in a moment.
 failure-full = The disk of the server is full.
 failure-broken = The server has a problem. Its log has the reason.
 failure-here = Something went wrong on this page.

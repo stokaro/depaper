@@ -24,7 +24,7 @@ mod texts;
 mod web;
 
 use std::net::IpAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::extract::Request;
@@ -38,6 +38,8 @@ use depaper_config::{
 };
 use depaper_core::{Appearance, Archive, Imports, TaskKind, Trash};
 use depaper_storage::MediaStore;
+use futures_util::FutureExt;
+use futures_util::future::{BoxFuture, WeakShared};
 use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
@@ -259,6 +261,7 @@ fn state(imports: Imports, mut settings: Settings, requests: &Requests) -> Arc<S
 
 fn router_for(state: &Arc<State>) -> Router {
     let archive = state.archive.clone();
+    let checks = Arc::new(OneAtATime::new());
     let (for_logo, for_web) = (Arc::clone(state), Arc::clone(state));
     let (for_old, for_live) = (Arc::clone(state), Arc::clone(state));
     let logo = move |request: Request| {
@@ -274,7 +277,10 @@ fn router_for(state: &Arc<State>) -> Router {
         None => web::answer(&for_old, request).await,
     };
     let server = Router::new()
-        .route("/healthz", get(move || health(archive.clone())))
+        .route(
+            "/healthz",
+            get(move || health(archive.clone(), Arc::clone(&checks))),
+        )
         .route("/logo/", get(logo.clone()))
         .route("/logo/{*name}", get(logo))
         .route("/logo", get(to_logo))
@@ -293,17 +299,55 @@ fn router_for(state: &Arc<State>) -> Router {
 
 /// Tells a container or a load balancer whether the server can do its work.
 /// The reason for a failure is in the log, not in the answer.
-async fn health(archive: Archive) -> Response {
+async fn health(archive: Archive, checks: Arc<OneAtATime<bool>>) -> Response {
+    if checks.result(|| is_healthy(archive)).await {
+        return Json(json!({ "status": "ok" })).into_response();
+    }
+    let answer = Json(json!({ "status": "unavailable" }));
+    (StatusCode::SERVICE_UNAVAILABLE, answer).into_response()
+}
+
+async fn is_healthy(archive: Archive) -> bool {
     // This drops a statement, which other code must not do. But it changes
     // nothing, and the pool checks the connection before somebody else gets it.
     let failure = match tokio::time::timeout(HEALTH_TIMEOUT, archive.ping()).await {
-        Ok(Ok(())) => return Json(json!({ "status": "ok" })).into_response(),
+        Ok(Ok(())) => return true,
         Ok(Err(error)) => format!("{error:?}"),
         Err(_) => format!("no answer within {HEALTH_TIMEOUT:?}"),
     };
     tracing::error!(failure, "the database is not available");
-    let answer = Json(json!({ "status": "unavailable" }));
-    (StatusCode::SERVICE_UNAVAILABLE, answer).into_response()
+    false
+}
+
+/// Work that runs only once at the same time. Whoever wants it meanwhile gets
+/// the same result. The health check goes before all requests, and strangers can
+/// ask for it, so a crowd of them must not cost more than one connection.
+#[derive(Debug)]
+struct OneAtATime<T: Clone>(Mutex<Option<WeakShared<BoxFuture<'static, T>>>>);
+
+impl<T: Clone> OneAtATime<T> {
+    fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+
+    /// The work goes on as long as somebody waits for its result.
+    async fn result<F>(&self, start: impl FnOnce() -> F) -> T
+    where
+        F: Future<Output = T> + Send + 'static,
+    {
+        let work = {
+            let mut current = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let running = current.as_ref().and_then(WeakShared::upgrade);
+            running
+                .filter(|work| work.peek().is_none())
+                .unwrap_or_else(|| {
+                    let work = start().boxed().shared();
+                    *current = work.downgrade();
+                    work
+                })
+        };
+        work.await
+    }
 }
 
 /// Leads a browser to another address with the status 302. The address is
@@ -323,6 +367,7 @@ mod password;
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use axum::body::Body;
     use axum::http::Request;
@@ -386,6 +431,32 @@ mod tests {
             r#"{"status":"unavailable"}"#.into(),
         );
         assert_eq!(health_of(database, directory.path()).await, expected);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_crowd_shares_one_health_check() {
+        let (checks, count) = (OneAtATime::new(), Arc::new(AtomicUsize::new(0)));
+        let check = || {
+            let count = Arc::clone(&count);
+            async move {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                count.fetch_add(1, Ordering::Relaxed) + 1
+            }
+        };
+        // The first one goes away, and the others still get the result.
+        let first = tokio::time::timeout(Duration::from_millis(500), checks.result(check));
+        let others = futures_util::future::join_all((0..50).map(|_| checks.result(check)));
+        let (first, others) = tokio::join!(first, others);
+        assert!(first.is_err());
+        assert_eq!(others, [1; 50]);
+        // A result is not for those who ask later, also while somebody has not
+        // taken it yet.
+        assert_eq!(checks.result(check).await, 2);
+        let mut slow = Box::pin(checks.result(check));
+        assert!(futures_util::poll!(&mut slow).is_pending());
+        assert_eq!(checks.result(check).await, 3);
+        assert_eq!(checks.result(check).await, 4);
+        assert_eq!(slow.await, 3);
     }
 
     #[tokio::test]

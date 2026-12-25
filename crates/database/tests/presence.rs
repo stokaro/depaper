@@ -13,21 +13,7 @@ async fn disturb(database: &TestDatabase, presence: &Presence) {
             let name = format!("depaper.process-{}", presence.id());
             std::fs::remove_file(database.directory.path().join(name)).unwrap();
         }
-        System::Postgres => {
-            database
-                .run_sql(
-                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
-                     WHERE datname = current_database() AND pid <> pg_backend_pid()",
-                )
-                .await;
-        }
-        System::MariaDb => {
-            let depaper_database::DatabaseSettings::MariaDb(server) = &database.settings else {
-                unreachable!();
-            };
-            let kill = format!("KILL CONNECTION USER {}", server.name);
-            database.run_sql(&kill).await;
-        }
+        System::Postgres | System::MariaDb => database.end_connections().await,
     }
 }
 

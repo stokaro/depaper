@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use sqlx::mysql::MySqlDatabaseError;
 use sqlx::sqlite::SqliteError;
@@ -29,6 +31,17 @@ pub enum Error {
 
     #[error("a database query failed")]
     Query(#[from] sqlx::Error),
+
+    /// The program may open one more connection, and the server gives none.
+    #[error("there is no connection to {target}: {reason}")]
+    NoConnection { target: Arc<str>, reason: String },
+
+    #[error("nobody gave {needed} back within {waited:.0?}, and {others} others wait for it too")]
+    NoTurn {
+        needed: &'static str,
+        waited: Duration,
+        others: usize,
+    },
 
     #[error(
         "cannot read the SQLite file {}; if it is damaged, restore it from a backup",
@@ -153,6 +166,32 @@ impl Error {
         matches!(error.code().as_deref(), Some("53100" | "13"))
     }
 
+    /// Why the database does not do its work at the moment, although nothing is
+    /// wrong with the statement. The transaction is undone, and the same one can
+    /// succeed later.
+    pub fn trouble(&self) -> Option<Trouble> {
+        let error = match self {
+            Self::NoConnection { .. } => return Some(Trouble::Away),
+            Self::NoTurn { .. } | Self::Query(sqlx::Error::PoolTimedOut) => {
+                return Some(Trouble::Crowd);
+            }
+            Self::Query(sqlx::Error::Database(error)) => error,
+            _ => return None,
+        };
+        let mariadb = error.try_downcast_ref::<MySqlDatabaseError>();
+        match mariadb.map(MySqlDatabaseError::number) {
+            // "Record has changed since last read".
+            Some(1020) => return Some(Trouble::Crowd),
+            Some(1205) => return Some(Trouble::Lock),
+            _ => {}
+        }
+        match &*error.code().unwrap_or_default() {
+            "40P01" | "40001" => Some(Trouble::Crowd),
+            "55P03" => Some(Trouble::Lock),
+            code => is_locked_sqlite(code).then_some(Trouble::Lock),
+        }
+    }
+
     /// Whether the server gave an answer about the statement. Otherwise there is
     /// no connection, or the server starts, stops or has no place for one more
     /// connection, and the same statement can work later.
@@ -161,15 +200,10 @@ impl Error {
             return false;
         };
         let code = error.code().unwrap_or_default();
-        // SQLite has numbers. The last eight bits of 5 mean that another
-        // process kept the file locked for too long.
-        let is_busy = code
-            .parse::<u32>()
-            .is_ok_and(|code| code < 10_000 && code & 0xff == 5);
         let has_no_connection = ["08", "57P", "53300"]
             .iter()
             .any(|class| code.starts_with(class));
-        !is_busy && !has_no_connection
+        !is_locked_sqlite(&code) && !has_no_connection
     }
 
     /// Whether the connection ended during the statement. A database that
@@ -206,4 +240,23 @@ impl Error {
         let has_changed = mariadb.is_some_and(|error| error.number() == 1020);
         is_deadlock || has_changed || error.is_foreign_key_violation()
     }
+}
+
+/// See [`Error::trouble`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Trouble {
+    /// Too many want something at the same time.
+    Crowd,
+    /// Somebody keeps a lock for too long, perhaps another program.
+    Lock,
+    /// There is no connection, and no new one comes.
+    Away,
+}
+
+/// Whether another process kept the file locked for too long. SQLite has numbers
+/// as codes, and the last eight bits are 5 then. The codes of the servers have
+/// five characters.
+fn is_locked_sqlite(code: &str) -> bool {
+    code.parse::<u32>()
+        .is_ok_and(|code| code < 10_000 && code & 0xff == 5)
 }

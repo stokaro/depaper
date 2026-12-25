@@ -99,7 +99,7 @@ pub use user::{NewPassword, User, UserInput, is_username};
 
 /// Makes a text safe for a line of the log. The queue for background work needs
 /// it too, so it is in the crate below both.
-pub use depaper_database::{Changes, counted, escaped};
+pub use depaper_database::{Changes, Trouble, counted, escaped, go_first};
 
 /// The error and its causes for the log. The text of a database error can have
 /// a value from a request or from a document.

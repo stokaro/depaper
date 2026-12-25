@@ -4,6 +4,7 @@ mod common;
 
 use std::future::poll_fn;
 use std::pin::pin;
+use std::sync::Mutex;
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
@@ -12,7 +13,9 @@ use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, Iden, InsertStatement, LockType, OnConflict, Order, Query,
     SelectStatement,
 };
-use depaper_database::{Changes, Connections, Database, DatabaseSettings, Error, FromRow, System};
+use depaper_database::{
+    Changes, Connections, Database, DatabaseSettings, Error, FromRow, System, Trouble, go_first,
+};
 use time::{Date, Month};
 
 #[derive(Clone, Copy, Iden)]
@@ -586,6 +589,169 @@ on_every_system! {
         assert!(changes.have_begun());
     }
 
+    /// Until then, an error means that nothing has changed.
+    async fn a_change_is_final_after_its_commit(test: TestDatabase) {
+        let database = test.with_model().await;
+        let work = async {
+            let mut transaction = database.begin().await.unwrap();
+            transaction.insert(&new_document("a")).await.unwrap();
+            drop(transaction);
+            assert!(!Changes::are_final(), "the transaction has no commit");
+            let transaction = database.begin().await.unwrap();
+            transaction.commit().await.unwrap();
+        };
+        Changes::default().watch(work).await;
+        let reading = async {
+            database.begin().await.unwrap().commit().await.unwrap();
+            assert!(!Changes::are_final(), "the transaction has changed nothing");
+        };
+        Changes::default().watch(reading).await;
+        let in_transaction = async {
+            let mut transaction = database.begin().await.unwrap();
+            transaction.insert(&new_document("b")).await.unwrap();
+            transaction.commit().await.unwrap();
+            assert!(Changes::are_final());
+        };
+        Changes::default().watch(in_transaction).await;
+        let alone = async {
+            let mut writer = database.writer().await.unwrap();
+            writer.insert(&new_document("c")).await.unwrap();
+            assert!(Changes::are_final());
+        };
+        Changes::default().watch(alone).await;
+    }
+
+    /// The database has undone it, so the client can send the request again.
+    async fn a_refused_change_is_not_final(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut writer = database.writer().await.unwrap();
+        let first = writer.insert(&new_document("a")).await.unwrap();
+        let second = writer.insert(&new_document("b")).await.unwrap();
+        drop(writer);
+        let same_id = Query::update()
+            .table(ModelDocuments::Table)
+            .value(ModelDocuments::Id, first)
+            .and_where(Expr::col(ModelDocuments::Id).eq(second))
+            .take();
+        let alone = async {
+            database.writer().await.unwrap().execute(&same_id).await.unwrap_err();
+            assert!(!Changes::are_final());
+        };
+        Changes::default().watch(alone).await;
+        let with_limit = async {
+            let limit = Duration::from_secs(5);
+            database.execute_within(limit, &same_id).await.unwrap_err();
+            assert!(!Changes::are_final());
+        };
+        Changes::default().watch(with_limit).await;
+    }
+
+    async fn a_request_that_has_begun_goes_before_a_new_one(test: TestDatabase) {
+        let database = test.with_model().await;
+        let begun = Changes::default();
+        begun.watch(async { drop(database.connection().await.unwrap()) }).await;
+        let mut in_use = Vec::new();
+        for _ in 0..database.most_connections() {
+            in_use.push(database.connection().await.unwrap());
+        }
+        let done = Mutex::new(Vec::new());
+        let request = async |name, wait| {
+            tokio::time::sleep(Duration::from_millis(wait)).await;
+            let _connection = database.connection().await.unwrap();
+            done.lock().unwrap().push(name);
+        };
+        let end = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            in_use.pop();
+        };
+        let new = Changes::default().watch(request("new", 0));
+        tokio::join!(new, begun.watch(request("begun", 50)), end);
+        assert_eq!(*done.lock().unwrap(), ["begun", "new"]);
+    }
+
+    /// The health check has only two seconds, and a request that waits already
+    /// can stand in a long line.
+    async fn the_health_check_goes_before_waiting_requests(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut in_use = Vec::new();
+        for _ in 0..database.most_connections() {
+            in_use.push(database.connection().await.unwrap());
+        }
+        let done = Mutex::new(Vec::new());
+        let request = async {
+            let _connection = database.connection().await.unwrap();
+            done.lock().unwrap().push("request");
+        };
+        let health = async {
+            database.ping().await.unwrap();
+            done.lock().unwrap().push("health check");
+        };
+        let end = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            in_use.pop();
+        };
+        let (request, health) = (Changes::default().watch(request), Changes::default().watch(health));
+        tokio::join!(request, health, end);
+        assert_eq!(*done.lock().unwrap(), ["health check", "request"]);
+    }
+
+    /// Many requests can wait for one lock, and the server is healthy meanwhile.
+    async fn work_leaves_a_connection_for_the_health_check(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut in_use = Vec::new();
+        let limit = Duration::from_millis(200);
+        let next = || Changes::default().watch(database.connection());
+        while let Ok(connection) = tokio::time::timeout(limit, next()).await {
+            in_use.push(connection.unwrap());
+        }
+        assert_eq!(in_use.len(), database.most_connections() as usize);
+        database.ping().await.unwrap();
+    }
+
+    /// All other changes wait for the one that has the turn to write.
+    async fn a_change_with_its_turn_gets_the_next_connection(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut in_use = Vec::new();
+        for _ in 0..database.most_connections() {
+            in_use.push(database.connection().await.unwrap());
+        }
+        let done = Mutex::new(Vec::new());
+        let reader = async {
+            go_first();
+            let _connection = database.connection().await.unwrap();
+            done.lock().unwrap().push("reader");
+        };
+        let writer = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let _connection = database.writer().await.unwrap();
+            done.lock().unwrap().push("writer");
+        };
+        let end = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            in_use.pop();
+        };
+        let (reader, writer) = (Changes::default().watch(reader), Changes::default().watch(writer));
+        tokio::join!(reader, writer, end);
+        assert_eq!(*done.lock().unwrap(), ["writer", "reader"]);
+    }
+
+    /// Otherwise they would wait for each other inside of the database, and
+    /// nobody could read meanwhile.
+    async fn writers_leave_connections_for_readers(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut writers = Vec::new();
+        let limit = Duration::from_millis(200);
+        while let Ok(writer) = tokio::time::timeout(limit, database.writer()).await {
+            writers.push(writer.unwrap());
+        }
+        match database.system() {
+            System::Sqlite => assert_eq!(writers.len(), 1),
+            _ => assert!((2..database.most_connections() as usize).contains(&writers.len())),
+        }
+        let mut connection = database.connection().await.unwrap();
+        connection.fetch_all::<(i64,)>(&select_document(1)).await.unwrap();
+    }
+
     /// Whoever needs a change only sometimes does not wait for a lock.
     async fn a_change_with_a_limit_does_not_wait_for_a_lock(test: TestDatabase) {
         let database = test.with_model().await;
@@ -605,7 +771,11 @@ on_every_system! {
             let start = Instant::now();
             let limit = Duration::from_millis(limit);
             let result = database.execute_within(limit, &rename("late")).await;
-            result.unwrap_err();
+            let error = result.unwrap_err();
+            if database.system() == System::Sqlite {
+                // It has waited in the line, and not for the lock in the file.
+                assert_eq!(error.trouble(), Some(Trouble::Crowd), "{error}");
+            }
             let time = start.elapsed();
             assert!(time >= limit && time < Duration::from_secs(5), "{time:?}");
         }
@@ -724,6 +894,40 @@ async fn a_silent_transaction_ends_on_postgres() {
 #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
 async fn a_silent_transaction_ends_on_mariadb() {
     a_silent_transaction_ends(System::MariaDb).await;
+}
+
+/// The change can be there when the answer to its commit is lost. So this error
+/// must not become a 503, which says that nothing has changed.
+async fn a_change_without_an_answer_counts_as_final(system: System) {
+    let test = TestDatabase::create(system).await;
+    let database = test.with_model().await;
+    let commit = async {
+        let mut transaction = database.begin().await.unwrap();
+        transaction.insert(&new_document("a")).await.unwrap();
+        test.end_connections().await;
+        let error = transaction.commit().await.unwrap_err();
+        assert!(Changes::are_final(), "{error:?}");
+    };
+    Changes::default().watch(commit).await;
+    let alone = async {
+        let mut writer = database.writer().await.unwrap();
+        test.end_connections().await;
+        let error = writer.insert(&new_document("b")).await.unwrap_err();
+        assert!(Changes::are_final(), "{error:?}");
+    };
+    Changes::default().watch(alone).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_change_without_an_answer_counts_as_final_on_postgres() {
+    a_change_without_an_answer_counts_as_final(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_change_without_an_answer_counts_as_final_on_mariadb() {
+    a_change_without_an_answer_counts_as_final(System::MariaDb).await;
 }
 
 /// PostgreSQL accepts connections before it answers queries, for example while

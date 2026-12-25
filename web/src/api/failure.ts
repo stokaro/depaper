@@ -8,7 +8,7 @@ import type { components } from './schema.ts';
  * - `forbidden`: the user has not the right.
  * - `missing`: there is no such object, or the user may not see it.
  * - `refused`: a value is wrong. The reasons belong to the fields of the form.
- * - `busy`: too much to do. The same request can succeed later.
+ * - `busy`: the server cannot do it now, and has said why. The same request can succeed later.
  * - `full`: no space on the disk. The transaction of the request has changed nothing.
  * - `broken`: an error of the server.
  */

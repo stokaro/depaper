@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use axum::http::HeaderMap;
 use depaper_config::{Confirmation as Setting, Proxy, Rate};
-use depaper_core::{Confirmation, NewPasswordLink, reasons};
+use depaper_core::{Changes, Confirmation, NewPasswordLink, reasons};
 use depaper_mail::{Mail, Mailer};
 use tokio::sync::Semaphore;
 
@@ -232,6 +232,8 @@ async fn afterward(
         return;
     };
     let running = state.requests.place().await;
+    // A stranger can ask for this, so it waits for the database like a request.
+    let work = Changes::default().watch(work);
     tokio::spawn(async move {
         work.await;
         drop((place, running));

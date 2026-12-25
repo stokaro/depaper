@@ -120,7 +120,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
     let database = migrate(&places.database, ptah).await?;
     lock.check().await?;
     let Some(mut old) = old else {
-        register(&mut database.connection().await?, version).await?;
+        register(&mut database.writer().await?, version).await?;
         let is_taken_over = state.mark == Some(Takeover::Finished);
         way_back::look(places, &database, is_taken_over, is_beside_old_data).await?;
         return Ok(database);
@@ -218,7 +218,7 @@ pub async fn ignore(places: &Places) -> Result<(), Error> {
     if state.mark == Some(Takeover::Finished) {
         way_back::ignore_documents(places, &database).await?;
     } else {
-        Takeover::decline(&mut database.connection().await?).await?;
+        Takeover::decline(&mut database.writer().await?).await?;
     }
     way_back::ignore_losses(&database).await?;
     database.close().await;
@@ -269,7 +269,7 @@ pub async fn take_over(places: &Places, confirmed: Confirmed) -> Result<(), Erro
         });
     }
     let database = Database::connect(&places.database).await?;
-    Attempt::begin(&mut database.connection().await?).await?;
+    Attempt::begin(&mut database.writer().await?).await?;
     database.close().await;
     Ok(())
 }

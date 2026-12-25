@@ -166,7 +166,7 @@ impl Timetable {
             .from_table(Alias::new(TABLE))
             .and_where(column("job").is_not_in(names))
             .take();
-        database.connection().await?.execute(&others).await?;
+        database.writer().await?.execute(&others).await?;
         let time = (jobs.clock)().to_zoned_datetime(jobs.zone.clone());
         for job in &jobs.timed {
             if job.cron.last_until(&time).is_none() {

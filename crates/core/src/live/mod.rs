@@ -92,6 +92,6 @@ async fn remove_old(database: &Database) -> Result<(), Error> {
         .from_table(Alias::new(TABLE))
         .and_where(Expr::col(Alias::new("created_at")).lte(now().saturating_sub(keep)))
         .take();
-    database.connection().await?.execute(&delete).await?;
+    database.writer().await?.execute(&delete).await?;
     Ok(())
 }

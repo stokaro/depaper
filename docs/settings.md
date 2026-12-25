@@ -119,12 +119,17 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 | `sslrootcert`, `sslcert`, `sslkey` | PostgreSQL | `PAPERLESS_DBSSLROOTCERT`, `PAPERLESS_DBSSLCERT`, `PAPERLESS_DBSSLKEY` | Files: certificate authority, client certificate and its key. `sslrootcert=system` takes the authorities of the operating system. |
 | `ssl_mode` | MariaDB | `PAPERLESS_DBSSLMODE` | `DISABLED`, `PREFERRED` (default), `REQUIRED`, `VERIFY_CA` or `VERIFY_IDENTITY` |
 | `ssl.ca` | MariaDB | `PAPERLESS_DBSSLROOTCERT` | File: certificate authority |
-| `pool.max_size`, `pool.min_size` | PostgreSQL, MariaDB | `PAPERLESS_DB_POOLSIZE` for the maximum | Connections of the server while it answers requests, at most 10 by default. One of them only shows other servers that this one runs, so the server needs two, also when the setting says 1. Use 3 or more: with 2, a slow search or list takes the only connection for the work, and all other requests that need the database wait until it ends. |
+| `pool.max_size`, `pool.min_size` | PostgreSQL, MariaDB | `PAPERLESS_DB_POOLSIZE` for the maximum | Connections of the server while it answers requests, at most 10 by default. One of them only shows other servers that this one runs, so the server needs two, also when the setting says 1. Use 5 or more. Then one connection is only for the health check, and a busy server does not look broken. With 2, a slow search or list takes the only connection for the work, and all other requests that need the database wait until it ends. |
 | `connect_timeout` | PostgreSQL, MariaDB | `PAPERLESS_DB_TIMEOUT` | Seconds until an attempt to connect ends, 10 by default |
 | `timeout` | SQLite | `PAPERLESS_DB_TIMEOUT` | Seconds that a change waits for another one, 30 by default |
 
 - An option wins over the older variable. The older variables still work, and the log asks you to replace each of them.
 - An option that Depaper does not know has no effect, and the log names it. The log also says which part of the text has no `=`.
+- When the database does not get on with its work, requests get the status 503. The log names the reason at most once in a minute, in a line with "the status 503 because of the database":
+  - "nobody gave a connection back within 20s": usually the machine is too slow for the work, or the disk is. More connections help only with PostgreSQL and MariaDB, and only when their server has free processors.
+  - "there is no connection to": the database server is away, or refuses the connection. The text after it is the answer of that server, or of the network.
+  - "database is locked": another program changes the SQLite file and does not come to an end.
+- [api-resources.md](api-resources.md#a-server-with-too-much-to-do) says what a client does then.
 - `init_command` and `transaction_mode` for SQLite have no effect. Depaper sets the journal and the transactions itself.
 - **Depaper does not support a client certificate for MariaDB (`ssl.cert`, `ssl.key`) yet** and does not start with one.
 - `VERIFY_CA` for MariaDB also checks the host name.
@@ -216,6 +221,8 @@ At a maximum, the server closes one connection for each new one. First it takes 
 - The client does not take its answer as fast as the server sends it.
 
 The address with the most of these connections loses one first. For a request through a trusted proxy, this is the address of the visitor. Of one address, the client goes that is slow for the longest time. 4 KiB in a second are enough not to be slow.
+
+A crowd with a new address for each connection can still take the place of a visitor who pauses, because no address has many connections then. Only a firewall or a proxy in front of Depaper helps against that.
 
 These never lose their connection because of a maximum: an upload that the user may send, an answer of the API to a signed-in user, for example a download, and a request while the server works on it. If there is none to close, a new connection of an address with too many is refused, and any other one waits for a place. The log has one line in a minute for each maximum.
 

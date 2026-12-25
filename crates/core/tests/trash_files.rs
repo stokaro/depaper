@@ -10,6 +10,7 @@ mod log;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use common::{NewDocument, NewFile, Test, TestDatabase};
 use depaper_core::{Document, Error, FilePlace, OldFiles, Trash};
@@ -19,6 +20,7 @@ use depaper_storage::{Folder, Identity};
 use files::Files;
 use log::Log;
 use serde_json::{Value, json};
+use tokio::time::timeout;
 
 /// The name of a copy that is not complete.
 const LEFTOVER: &str = ".depaper-tmp-0123456789abcdef0123456789abcdef";
@@ -725,6 +727,38 @@ async fn a_file_that_the_old_database_names_waits() {
     old.names(&[]);
     trash.finish().await;
     assert_eq!(archive.files.stored(), stored(there, "There.pdf"));
+    assert!(archive.notes().await.is_empty());
+}
+
+/// The old database can be slow. The question about its names must not take a
+/// connection from the other work.
+#[tokio::test]
+async fn the_question_for_old_names_holds_no_connection() {
+    let archive = Archive::new().await;
+    archive.have_old_database().await;
+    let document = archive.document("Rent.pdf").await;
+    archive.delete(document).await;
+    let database = archive.test.database.clone();
+    let question = OldFiles::new(move |_| {
+        let database = database.clone();
+        async move {
+            let mut all = Vec::new();
+            for _ in 0..database.most_connections() {
+                let connection = timeout(Duration::from_secs(5), database.connection()).await;
+                all.push(connection.map_err(|_| "a connection is in use")?);
+            }
+            Ok(Vec::new())
+        }
+    });
+    let trash = archive.files.trash_beside(&archive.test.archive, question);
+    archive.empty(&trash).await;
+    assert!(
+        archive
+            .files
+            .stored()
+            .iter()
+            .all(|name| name.ends_with('/'))
+    );
     assert!(archive.notes().await.is_empty());
 }
 

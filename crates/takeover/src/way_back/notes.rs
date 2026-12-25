@@ -79,7 +79,7 @@ pub async fn keep_files_of_old_documents(
                 .value(Alias::new("note"), content.to_string())
                 .and_where(Expr::col(Alias::new("task_id")).eq(task))
                 .take();
-            database.connection().await?.execute(&change).await?;
+            database.writer().await?.execute(&change).await?;
         }
     }
     Ok(())

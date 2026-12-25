@@ -83,7 +83,7 @@ pub async fn look(
         .table(Alias::new(INSTALLATION))
         .value(Alias::new("old_installation_seen"), plan.seen.clone())
         .take();
-    database.connection().await?.execute(&seen).await?;
+    database.writer().await?.execute(&seen).await?;
     start.report(&plan, &moved).await
 }
 
@@ -442,7 +442,7 @@ pub async fn ignore_losses(database: &Database) -> Result<(), Error> {
         .value(Alias::new("loss_is_known"), true)
         .and_where(Expr::col(Alias::new("lost_files")).is_not_null())
         .take();
-    database.connection().await?.execute(&known).await?;
+    database.writer().await?.execute(&known).await?;
     Ok(())
 }
 
@@ -459,7 +459,7 @@ pub async fn ignore_documents(places: &Places, database: &Database) -> Result<()
         .table(Alias::new(INSTALLATION))
         .value(Alias::new("ignored_old_added_at"), newest)
         .take();
-    database.connection().await?.execute(&ignored).await?;
+    database.writer().await?.execute(&ignored).await?;
     Ok(())
 }
 

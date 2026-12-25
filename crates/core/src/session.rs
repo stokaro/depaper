@@ -248,7 +248,7 @@ impl Archive {
     }
 
     async fn end(&self, key: &str, purpose: Purpose<'_>) -> Result<(), Error> {
-        let mut connection = self.database().connection().await?;
+        let mut connection = self.database().writer().await?;
         let delete = Query::delete()
             .from_table(Alias::new("depaper_sessions"))
             .and_where(Expr::col(Alias::new("key_hash")).eq(self.key_hash(key, purpose)))
@@ -259,7 +259,7 @@ impl Archive {
 
     /// Removes the rows of sessions that are over, and returns their number.
     pub async fn remove_expired_sessions(&self) -> Result<u64, Error> {
-        let mut connection = self.database().connection().await?;
+        let mut connection = self.database().writer().await?;
         let delete = Query::delete()
             .from_table(Alias::new("depaper_sessions"))
             .and_where(Expr::col(Alias::new("expires_at")).lte(now()))

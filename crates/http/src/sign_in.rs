@@ -11,7 +11,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use depaper_config::Rate;
-use depaper_core::{PasswordCheck, same_account};
+use depaper_core::{PasswordCheck, go_first, same_account};
 use url::Position;
 
 use crate::account_pages::INACTIVE;
@@ -354,6 +354,7 @@ async fn check_form(state: &Arc<State>, request: Request) -> Response {
         Ok(started) => started,
         Err(alarm) => return attempt.refused(alarm).await,
     };
+    go_first();
     let check =
         authentication::check_password(state, &attempt.username, password, visit.client).await;
     // Nothing may wait between the check and this line. Otherwise a client that

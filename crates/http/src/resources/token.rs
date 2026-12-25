@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use axum::Json;
-use depaper_core::{PasswordCheck, same_account};
+use depaper_core::{PasswordCheck, go_first, same_account};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
@@ -54,6 +54,7 @@ async fn create(request: ApiRequest, body: Body<Credentials>) -> Result<Json<Tok
     // It is for all requests of an address, with a right password too, so a
     // client that leaves does not take its request back.
     state.token_limit.count(client).map_err(too_many)?;
+    go_first();
     let input = body.read(&request).await?;
     let (Some(username), Some(password)) = (input.username, input.password) else {
         return Err(Failure::invalid(
