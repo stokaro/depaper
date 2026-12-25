@@ -83,11 +83,15 @@ test('tags, a type and a field of many documents change, and everything else sta
     await expect.poll(async () => (await archive.read(id)).custom_fields).toEqual([{ field, value: 7 }]);
 });
 
-test('a document that arrives before the confirmation is a new question', async ({ page, request }) => {
+test('a document that arrives before the confirmation is a new question, and one can stay out', async ({
+  page,
+  request,
+}) => {
   const archive = await Archive.open(page, request, base);
   const mark = randomBytes(4).toString('hex');
   const inbox = await archive.createTag(`Inbox ${mark}`);
   const read = await archive.createTag(`Read ${mark}`);
+  const type = await archive.create('document_types', { name: `Letter ${mark}` });
   const more = { tags: String(inbox) };
   const ids = [
     await archive.import('one.txt', `One ${mark}\n`, more),
@@ -108,9 +112,23 @@ test('a document that arrives before the confirmation is a new question', async 
   await confirm(page, 3);
   await expect(done(page, 3)).toBeVisible();
   for (const id of ids) expect((await archive.read(id)).tags).toContain(read);
+
+  // The selection is still the whole list. Without one document, the request names only this one.
+  const left = ids[1] ?? 0;
+  // A place in the card where no control is.
+  await page.locator(`[data-document="${left}"]`).click({ position: { x: 3, y: 12 } });
+  await expect(count(page)).toHaveText(/2.*selected$/);
+  await openMenu(page, 'Document type');
+  await entry(page, `Letter ${mark}`).click();
+  await button(page, 'Apply').click();
+  const sent = page.waitForRequest(/\/bulk_edit\/$/);
+  await confirm(page, 2);
+  expect((await sent).postDataJSON()).toMatchObject({ all: true, excluded_documents: [left] });
+  await expect(done(page, 2)).toBeVisible();
+  for (const id of ids) expect((await archive.read(id)).document_type).toBe(id === left ? null : type);
 });
 
-test('the access of many documents is added or replaced, and one of somebody else stops everything', async ({
+test('the access of many documents is added or replaced, and only the owner changes it', async ({
   page,
   request,
   browser,
@@ -133,6 +151,11 @@ test('the access of many documents is added or replaced, and one of somebody els
     await users.fill(user);
     await users.press('Enter');
   };
+  const give = async (user: string) => {
+    const owner = access.getByRole('combobox', { name: 'Owner' });
+    await owner.fill(user);
+    await owner.press('Enter');
+  };
   const viewers = async (id: number) => (await archive.read(id)).permissions.view.users.toSorted();
 
   await openMenu(page, 'Owner and access');
@@ -147,13 +170,20 @@ test('the access of many documents is added or replaced, and one of somebody els
   await openMenu(page, 'Owner and access');
   await access.getByRole('checkbox', { name: /^Keep the present access/ }).press('Space');
   await share(bert.user.username);
-  const owner = access.getByRole('combobox', { name: 'Owner' });
-  await owner.fill(archive.user.username);
-  await owner.press('Enter');
+  await give(archive.user.username);
   await button(page, 'Save').click();
   await expect(access).toHaveCount(0);
   await expect.poll(() => viewers(two)).toEqual([bert.user.id]);
   expect(await viewers(one)).toEqual([bert.user.id]);
+
+  // With the present access, only a document without an owner gets the new one.
+  await archive.change(two, { owner: null });
+  await openMenu(page, 'Owner and access');
+  await give(clara.user.username);
+  await button(page, 'Save').click();
+  await expect(access).toHaveCount(0);
+  await expect.poll(async () => (await clara.read(two)).owner).toBe(clara.user.id);
+  expect((await archive.read(one)).owner).toBe(archive.user.id);
 
   // Bert may only look. The button says so, and the server says it to everybody who asks in another way.
   const own = await bert.import('own.txt', `Of Bert ${randomBytes(4).toString('hex')}\n`);
@@ -166,4 +196,30 @@ test('the access of many documents is added or replaced, and one of somebody els
   await expect(tags).toHaveAccessibleDescription(/./);
   await otherPage.close();
   await thirdPage.close();
+});
+
+test('a document that belongs to somebody else in the meantime stops the whole change', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const otherPage = await browser.newPage();
+  const bert = await Archive.open(otherPage, request, base);
+  await otherPage.close();
+  const archive = await Archive.open(page, request, base, ['view_user', 'view_group']);
+  const [one = 0, two = 0] = await open(page, archive, 2, 'p');
+  await openMenu(page, 'Owner and access');
+  const access = page.getByRole('dialog', { name: /^Owner and access of/ });
+  const users = access
+    .getByRole('group', { name: 'Who may see it' })
+    .getByRole('combobox', { name: 'Users' });
+  await users.fill(bert.user.username);
+  await users.press('Enter');
+  const own = { users: [archive.user.id], groups: [] };
+  await archive.change(one, { owner: bert.user.id, set_permissions: { view: own, change: own } });
+  await button(page, 'Save').click();
+  await expect(access.getByRole('alert')).toContainText('You do not have the right to do this.');
+  await expect(access).toContainText(bert.user.username);
+  expect((await archive.read(two)).permissions.view.users).toEqual([]);
+  expect((await bert.read(one)).permissions.view.users).toEqual([archive.user.id]);
 });
