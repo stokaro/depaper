@@ -51,14 +51,17 @@ pub fn convert(
         text,
         shown,
         source,
-        pdf,
+        pdfs,
         mut missing,
     } = converted;
     if text.len() as u64 > MOST_TEXT {
         return Err(FileError::TextTooLong { limit: MOST_TEXT }.into());
     }
-    std::fs::write(output, &pdf)?;
-    drop(pdf);
+    match pdfs.as_slice() {
+        [pdf] => std::fs::write(output, pdf)?,
+        parts => viewer.join(parts, output)?,
+    }
+    drop(pdfs);
     let facts = document::facts(viewer, context, output).map_err(|error| match error {
         // The PDF is from this process, and not from a user.
         Error::File(_) => FileError::Defect.into(),

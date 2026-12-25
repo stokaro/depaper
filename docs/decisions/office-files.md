@@ -13,7 +13,7 @@ Approval: the owner decided on 2026-12-24 that the ArtCraft libraries take the p
 | Word and OpenDocument texts, RTF | WordCraft | use now |
 | Excel and OpenDocument tables | GridCraft, with an own page output, and an own reader for a part of `xls` | use now |
 | PowerPoint | DeckCraft | use now |
-| OpenDocument presentations and drawings | nothing is good enough | refused until a reader exists ([#299](https://github.com/stokaro/depaper/issues/299), [#300](https://github.com/stokaro/depaper/issues/300)) |
+| OpenDocument presentations and drawings | an own reader, and DeckCraft draws the pages | use now, see [presentations and drawings](#opendocument-presentations-and-drawings) |
 | The HTML part of a mail (#117) | WordCraft | use with #117, see [mail](#the-html-part-of-a-mail) |
 | HEIC pictures | `craft-heif` | use now, see [HEIC pictures](#heic-pictures) |
 | Rotate, sort, split, merge and unlock PDF files (#92, #93, #217) | `organize` of PdfCraft | later, when it keeps form fields and attached files. qpdf stays, see [page operations](#page-operations) |
@@ -31,7 +31,7 @@ Projects outside of ArtCraft that the issue named:
 | [DiaCraft](https://github.com/intergrado/diacraft) | do not use now | It drew an `odg` file without a lost word, with its own changed copy of craft-libs. [#300](https://github.com/stokaro/depaper/issues/300) has the details. |
 | [`litchi`](https://github.com/DevExzh/litchi) | do not use | It reads files and draws no pages. It was not built. |
 
-The import takes `docx`, `doc`, `odt`, `rtf`, `xlsx`, `xls`, `pptx`, `ppsx` and `ppt`. It refuses the other types with the reason "not yet" until the issue of the type is closed, see [what is missing](#what-is-missing). [imports.md](../imports.md#office-files) describes what a person sees.
+The import takes `docx`, `doc`, `odt`, `rtf`, `xlsx`, `xls`, `pptx`, `ppsx`, `ppt`, `odp` and `odg`. It refuses the other types with the reason "not yet" until the issue of the type is closed, see [what is missing](#what-is-missing). [imports.md](../imports.md#office-files) describes what a person sees.
 
 ### The boundary
 
@@ -61,11 +61,12 @@ A file whose text is lost without a report must not enter the archive as if it w
 - A type that is not good enough is refused with a reason.
 - `missing` has one line for each kind of thing that the converter left out: pictures that cannot be read, letters without a font, pages after the limit. A line has the number of all, and at most 50 names.
 - The text of a file has a limit of 64 MB, and a file above it is refused. A property of a file is cut after 10,000 bytes, and a file has at most 200 of them.
-- `depaper-processing` compares the words of the text with the words on the pages, in both directions. For `docx`, `odt`, `rtf`, `pptx`, `ppsx` and `ppt` it also reads the words of the file itself, without the libraries, and looks for them in the text and on the pages. In the files of Apache POI, this found four `ppt` files that lose words, one of them 27. `xlsx` and `xls` files have no such comparison, see [what the tables lose](#tables). Words that are not there have a line with their number and the first 50 of them.
+- `depaper-processing` compares the words of the text with the words on the pages, in both directions. For `docx`, `odt`, `rtf`, `pptx`, `ppsx`, `ppt`, `odp` and `odg` it also reads the words of the file itself, without the libraries, and looks for them in the text and on the pages. In the files of Apache POI, this found four `ppt` files that lose words, one of them 27. `xlsx` and `xls` files have no such comparison, see [what the tables lose](#tables). Words that are not there have a line with their number and the first 50 of them.
 - WordCraft reads text boxes that stand inside each other only to the fourth level, and draws tables inside each other only to the ninth. Both cases have a line.
 - An `odt` file can have a table of LibreOffice Calc inside of it, with its picture in a format that only LibreOffice reads. WordCraft draws an empty grid there. The file has a line with the name of the object, and one with its words.
 - A Word file can take in other files (`w:altChunk`). Word files, web pages, plain texts and web archives come into the document. An RTF file comes in without its pictures. It has a line, and so do a web page with a picture from outside, a damaged file and another format. A web archive that names a picture without having it gets no line.
 - GridCraft leaves out some pictures of a table and does not say so. The pages of one file get at most 512 MB of picture points, and Depaper takes away the pictures above this limit before the pages are drawn. A picture can also be only an address, which Depaper never loads, or the area of a shape in an `xlsx` file. Each of them has its cell in the line about pictures. A picture in a group of shapes has only a general line. Photos can reach the limit of 1 GB for the memory before: a table with 30 photos of 1240 x 930 points passes, and one with 60 is refused with this reason ([#374](https://github.com/stokaro/depaper/issues/374)).
+- DeckCraft writes the day of the conversion into each date field of a slide. It would look like a date of the document, so Depaper puts the date back that the author saw. A `ppt` file has no such text. Its field is empty, and has a line.
 - The libraries read a damaged part of a file up to the damage, and most of them do not say so. So Depaper reads the parts with text, the headers and the footers itself, and a file with a damaged part has a line. If the comparison is not possible, another line says so. This happened with 4 of the 1,198 files, and none of them is damaged: three have one byte after the end of the ZIP file, and one names a part twice. ArcForge refuses both, and the converter does not. Depaper finds no date and no properties in the three either.
 - The libraries describe some losses, and all reasons for a failure, only in sentences for their own developers. These sentences can have words of the document. So neither the log nor a person gets them. Depaper has its own text for each usual loss and one general text for the others, and eight reasons why a file cannot be read.
 - The log has only numbers. It does not name letters without a font either, because a few letters in Korean or Chinese can be the name of a person.
@@ -170,8 +171,7 @@ Measured with invented files that LibreOffice 26.8 wrote, about 700 to 1,100 wor
 | `ods` | GridCraft | 0.03 s, 34 MB | 7 (5) | 374 of 708 | formats and widths are missing |
 | `pptx`, `ppsx` | DeckCraft | 0.13 s, 98 MB | 3 (3) | 0 of 89 | notes in plain text boxes are missing |
 | `ppt` | DeckCraft | 0.14 s, 100 MB | 3 (3) | 0 of 89 | date fields and some line breaks are missing |
-| `odp` | none | | | | refused |
-| `odg` | none | | | | refused |
+| `odp`, `odg` | own reader, DeckCraft | 0.17 s, 104 MB and 0.14 s, 109 MB | 3 (3), 2 (2) | 0 of 59, 0 of 45 | good enough, see [below](#opendocument-presentations-and-drawings) |
 
 ### Real files
 
@@ -278,13 +278,104 @@ The issues are in the order of their use:
 | [#349](https://github.com/stokaro/depaper/issues/349) Excel 5 and 95 | `xls` | craft-libs |
 | [#359](https://github.com/stokaro/depaper/issues/359) tables in tables, formulas, drawn lines, old pictures | `rtf` | craft-libs, WordCraft |
 | [#298](https://github.com/stokaro/depaper/issues/298) formats and widths | `ods` | GridCraft |
-| [#299](https://github.com/stokaro/depaper/issues/299) a reader | `odp` | DeckCraft |
-| [#300](https://github.com/stokaro/depaper/issues/300) a reader | `odg` | DeckCraft |
+| [#355](https://github.com/stokaro/depaper/issues/355) inserted documents, SVG pictures, 3D and other rare things | `odp`, `odg` | Depaper, DeckCraft |
 | [#330](https://github.com/stokaro/depaper/issues/330) results of formulas that the file does not have | `xlsx` | Depaper, and GridCraft for wrong results |
 | [#339](https://github.com/stokaro/depaper/issues/339) each shared crate once | all | Depaper, and a wish to ArtCraft |
 | [#360](https://github.com/stokaro/depaper/issues/360) the words of files inside of a file | all | Depaper |
 
 Nobody has asked the ArtCraft project yet. Each contribution needs a yes of the owner first.
+
+## OpenDocument presentations and drawings
+
+Issues: [#299](https://github.com/stokaro/depaper/issues/299), [#300](https://github.com/stokaro/depaper/issues/300). A page of a talk and a page of a drawing have the same elements in OpenDocument, so one reader serves both. It is the crate [`depaper-odf-pages`](../../crates/odf-pages). It fills the model of DeckCraft, and DeckCraft draws the pages. It was written from the standard, OpenDocument 1.3. LibreOffice was only used as a program: small drawings that we made show how it reads what the standard leaves open. Its source was not read.
+
+| Way | Result |
+| --- | --- |
+| The reader for `odp` in the open pull request 524 of DeckCraft and the ones after it | not used. It reads the usual talk without a lost word. It reads no drawing, and formulas, rare shapes and objects disappear without a sign. Its model for this has no place, so most of it would be new. The idea to turn an inserted chart into a chart of DeckCraft comes from there. |
+| `xxun-odp`, DiaCraft | not used, see [the table above](#decision) |
+| An own reader | used |
+
+What it reads:
+
+- Text with all levels of lists, links, fields, columns, and the styles of the page, the master page and the template. Letters without a color are black or white, after the ground below them.
+- Frames, boxes, circles, polygons, paths, lines, connectors with their arrows, measures, groups, layers, and custom shapes with their formulas.
+- Text that is bent into a form, which LibreOffice calls Fontwork. Five of these forms are drawn as the form of DeckCraft that looks the same. Another form becomes straight lines, with a line in the report.
+- Tables with their templates, pictures, charts, backgrounds, gradients, patterns, transparency and shadows.
+- Notes, comments and hidden slides. They are only in the text, as for `pptx`. The same is true for an object or a layer that the author hid or that only the screen or only the printer shows, where LibreOffice leaves it out of its PDF, and for a hidden text or paragraph. The report names the words, or counts an object without words.
+- Numbers of lists with the words around them, in the scripts that LibreOffice offers. A number in a script that the reader does not know has the digits 1, 2, 3, and the report has a line.
+
+A PDF of DeckCraft has pages of one size. A drawing can have others, so the converter makes one PDF for each run of pages with the same size, and PDFium joins them. The result goes through the same checks as every other PDF. Such a file has its fonts once for each run, and no links from one page to another. Links to an address stay.
+
+What is not on the pages has a line: 3D scenes, the depth of a shape, form fields and videos, pictures in a format that DeckCraft does not read (SVG and PDF), other amounts of red, green, blue or gamma in a picture, a chart whose numbers stand in another file, a shape without a readable outline, and the end of a page over 5 m. An inserted letter or table is drawn again if its picture has the format of LibreOffice, which no library here reads. It is simpler then, and only the first sheet is on the page, so it has a line too. The text has all words of it. A formula is one line of text without fractions and roots, and has a line too.
+
+A chart must not say something wrong. So the reader has [a list](../../crates/odf-pages/src/chart/known.rs) of what is drawn: the kinds of series, which of them can stand together, and each property with its values. We made 189 small charts with LibreOffice, and compared the pages one by one. A chart with anything that is not in the list is not drawn. The page has its picture from the file, or nothing, with a line, and the text has its names and numbers. LibreOffice saves this picture as a StarView metafile, which Depaper cannot read, so the place stays empty for its files. These charts are not drawn today:
+
+- bubbles, several rings, surfaces, and a circle with a part in a second circle or with a negative value
+- lines with steps, lines that lie, points in the order of their x values, and nets on each other or with a missing value
+- columns of a hundred percent with lines over them, and a chart with everything on the second axis
+- stock charts with the volume, with an axis that goes the other way, or with a day that has only some of its prices
+- stacked columns and areas with a part that has no color and others on it, for example a waterfall or the bars of a Gantt chart
+- points whose numbers on the x axis DeckCraft would write wrong: years, small steps such as 0.02, and dates
+
+DeckCraft draws some charts in another way than LibreOffice, so [the reader](../../crates/odf-pages/src/chart/values.rs) changes their form. It adds up the values of stacked columns, lines and areas for each axis, and calculates the shares of a hundred percent. The numbers in stacked columns are series of their own that have no line in the legend. A line with a missing value becomes two lines. The fixed end of an axis is left out if a point would stand behind it. On a logarithmic axis, the smallest column gets a height, so the axis can begin one step lower. Of a circle with several series, only the first one is on the page. LibreOffice does the same. If the names under an axis have no space, some of them are only in the text.
+
+A chart is drawn and has a line if a part of it is missing or simpler: a label of a single point, with words, or at a point or an area; a bar for errors; the line of a mean value; a trend line that DeckCraft cannot calculate as LibreOffice does, and the equation of one over dates; the numbers of stacked columns if the axis ends before one of them; the table of the values below it; a drawing on top; a picture as a color; days without the same time between them; an axis for values that goes the other way; or a second axis for columns that lie. A chart with depth is drawn flat, without a line. [#355](https://github.com/stokaro/depaper/issues/355) has the list.
+
+Depaper calculates no field and no cell. It shows the result that the file has: its text, or its value if there is no text. A field with neither is empty, and has a line. A date that changes every day often has no text in the file. It gets the day of the last save, because the author saw that one.
+
+A picture, a chart or an inserted table never changes its form by accident. If the file leaves out the width or the height, the picture itself says the other one.
+
+Nothing read these files here before, so the reader has limits of its own below the 1 GB and the 5 minutes of the child process:
+
+| Part | Limit | Behind it |
+| --- | --- | --- |
+| XML of one part | 1,500,000 elements, 3,000,000 attributes, 256 levels | the rest is not read, with a line |
+| Objects on one page and on all pages, with those that a master page repeats | 40,000 and 150,000 | only in the text, with a line. An object of a master page is left out. DeckCraft itself draws 100,000 shapes on a page and is silent about the others. |
+| Formulas of a custom shape | 2,000 with 10,000 letters each, 256 levels deep | the formula has no value, with a line after the first 2,000 |
+| Outline of a custom shape | 100,000 words | the rest is not drawn, with a line |
+| Table | 100,000 cells, 1,000 columns, 500 copies of a row | left out, with a line |
+| Inserted table | 200 rows, 100 columns | only in the text, with a line |
+| Chart | 200,000 cells, 500 series | left out, with a line |
+| Columns or parts of a circle in a chart | 20,000 | only in the text, with a line |
+| Numbers in the stacked columns of a chart | 500 | only in the text, with a line |
+| Levels of lists, of styles | 10, 64 | the last level counts |
+| Side of a page | 5.08 m | cut, with a line |
+
+Each formula is calculated once. One that names itself has no value, a division by zero gives 0, and a value that is no number never gets into a path. 43 invented files with one trap each and 800 files with random changes end only their own call. A picture, an object or a program that a file names outside of itself is never opened.
+
+Measured with the 422 public test files of LibreOffice, the ODF Toolkit and Apache Tika that have one of the two formats. They are not in this repository. LibreOffice 26.8 of Gotenberg 8.38 made the pages to compare with.
+
+| | `odp` | `odg` |
+| --- | --- | --- |
+| Files, with 3 templates | 358 | 64 |
+| Became a PDF | 356 | 63 |
+| Refused with a reason, because they are damaged on purpose | 2 | 1 |
+| Compared with the PDF of LibreOffice | 343 | 64 |
+| Another number of pages | 0 | 0 |
+| Another size of the page | 2: one names the size 0, and for the other one LibreOffice takes the size of a hidden page | 1, which is longer than 5 m |
+| Words of LibreOffice that are missing without a line | 0 | 0 |
+| Files with a line about something that is missing or simpler on a page | 54 | 6 |
+
+"Without a line" leaves out what is no loss: the date of today and the path of the file, which LibreOffice writes into fields, and the numbers of axes and most numbers of lists, which are drawn but have no text in the PDF. The slowest file has 1,000 pages and needs about two minutes. It is a test of the ODF Toolkit for speed.
+
+These differences from LibreOffice are visible:
+
+| Part | LibreOffice | Depaper |
+| --- | --- | --- |
+| Bullets of a list | as large as the font has them | a little smaller |
+| Lines of a text | | can end one word earlier or later, because the widths of some fonts differ |
+| A field for the date of today, or for the name of the file | the day of the conversion, the path of a temporary copy | what the author saw at the last save |
+| A cell of a table with a value and no text | empty | the value |
+| A picture without a width or a height in the file | a thin line | with the ratio of the picture |
+| Charts | | the axes can end at another number, the grid is lighter, labels stand at other places, and the parts of a circle or a net go round the other way. Their words cannot be selected in the PDF, as for `pptx`. |
+| An inserted letter or table with a picture that only LibreOffice reads | its picture | the text, or the used cells of the first sheet |
+| A formula | with fractions and roots | one line of text |
+| 3D | drawn | missing, or only the front |
+| A text that is stretched to its box | wider or higher letters | letters as large as the box allows, in their usual form |
+| An object without any style | in the green of LibreOffice | without a color |
+| A picture that is not in the file, but has a color as a second choice | the color | nothing, with a line |
+| An object on a layer that only the settings of the program hide | missing | on the page |
+| A part of a text that the file calls hidden (`text:hidden-text`) | on the page | only in the text, with a line |
 
 ## Compared with paperless-ngx v3.6.3
 

@@ -58,6 +58,9 @@ fn text(missing: Missing) -> Text {
         Missing::WordsOnlyOnPages(names) => {
             named(names, |count, names| Text::OnlyPagesWords { count, names })
         }
+        Missing::Objects { count } => Text::MissingObjects { count },
+        Missing::Equations { count } => Text::SimpleFormulas { count },
+        Missing::Fields { count } => Text::EmptyFields { count },
         Missing::DamagedParts { count } => Text::MissingParts { count },
         Missing::NotCompared => Text::MissingNotKnown,
         Missing::Other => Text::MissingOther,

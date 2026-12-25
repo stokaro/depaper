@@ -111,7 +111,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         text,
         shown: self::text(&workbook, None),
         source: None,
-        pdf: pdf.bytes,
+        pdfs: vec![pdf.bytes],
         missing,
     })
 }

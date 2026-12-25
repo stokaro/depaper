@@ -466,6 +466,21 @@ missing-list-numbers =
     }
 missing-rules = Farben, die von den Werten der Zellen abhängen, fehlen.
 missing-macros = Die Datei enthält Makros. Depaper führt sie nicht aus, und sie sind nur im Original.
+missing-objects =
+    { $count ->
+        [one] Ein Objekt steht nicht so auf den Seiten, wie die Datei es zeigt, zum Beispiel ein eingefügtes Dokument, eine 3D-Szene, ein Formularfeld oder ein Video.
+       *[other] { $count } Objekte stehen nicht so auf den Seiten, wie die Datei sie zeigt, zum Beispiel eingefügte Dokumente, 3D-Szenen, Formularfelder oder Videos.
+    }
+simple-formulas =
+    { $count ->
+        [one] Eine Formel steht als eine Zeile Text auf den Seiten.
+       *[other] { $count } Formeln stehen als je eine Zeile Text auf den Seiten.
+    }
+empty-fields =
+    { $count ->
+        [one] Ein Feld ist auf den Seiten leer, zum Beispiel ein Datum oder eine berechnete Zahl. Die Datei enthält kein gespeichertes Ergebnis dafür.
+       *[other] { $count } Felder sind auf den Seiten leer, zum Beispiel Datumsangaben oder berechnete Zahlen. Die Datei enthält keine gespeicherten Ergebnisse dafür.
+    }
 missing-parts =
     { $count ->
         [one] Ein Teil der Datei ist beschädigt, und was hinter der beschädigten Stelle steht, kann fehlen. Vergleichen Sie die Seiten mit dem Original.

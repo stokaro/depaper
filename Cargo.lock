@@ -2581,6 +2581,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "depaper-odf-pages"
+version = "0.0.0"
+dependencies = [
+ "craft-math 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-odf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-xml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "deckcraft-geom",
+ "deckcraft-model",
+ "deckcraft-render",
+ "deckcraft-text",
+ "image",
+ "kurbo",
+]
+
+[[package]]
 name = "depaper-office"
 version = "0.0.0"
 dependencies = [
@@ -2594,6 +2609,7 @@ dependencies = [
  "deckcraft-pdf",
  "deckcraft-ppt",
  "deckcraft-pptx",
+ "depaper-odf-pages",
  "depaper-old-sheets",
  "depaper-test-documents",
  "encoding_rs",

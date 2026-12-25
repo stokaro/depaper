@@ -106,7 +106,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
         (
             "application/vnd.oasis.opendocument.presentation",
             &["odp"],
-            OfficeLater,
+            Office,
         ),
         (
             "application/vnd.oasis.opendocument.spreadsheet",
@@ -117,7 +117,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
         (
             "application/vnd.oasis.opendocument.graphics",
             &["odg"],
-            OfficeLater,
+            Office,
         ),
         (RICH_TEXT, &["rtf"], Office),
     ]
