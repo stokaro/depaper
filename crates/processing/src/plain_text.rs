@@ -49,6 +49,17 @@ pub fn is_text(file: &Path) -> Result<bool> {
     }
 }
 
+/// Whether the file is Rich Text. `file` knows it only with the number of a
+/// version behind the first word, which some programs do not write.
+pub fn is_rich(file: &Path) -> Result<bool> {
+    const START: &[u8] = br"{\rtf";
+    let mut start = Vec::new();
+    File::open(file)
+        .and_then(|file| file.take(START.len() as u64).read_to_end(&mut start))
+        .map_err(|error| cannot_read(&error))?;
+    Ok(start == START)
+}
+
 /// Bell, backspace, tab, the ends of lines and pages, and escape.
 fn is_of_text(byte: u8) -> bool {
     matches!(byte, 0x07..=0x0d | 0x1b | 0x20..=0x7e | 0x80..)
