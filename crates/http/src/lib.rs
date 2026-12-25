@@ -449,8 +449,14 @@ mod tests {
         let (first, others) = tokio::join!(first, others);
         assert!(first.is_err());
         assert_eq!(others, [1; 50]);
-        // A result is not for those who ask later.
+        // A result is not for those who ask later, also while somebody has not
+        // taken it yet.
         assert_eq!(checks.result(check).await, 2);
+        let mut slow = Box::pin(checks.result(check));
+        assert!(futures_util::poll!(&mut slow).is_pending());
+        assert_eq!(checks.result(check).await, 3);
+        assert_eq!(checks.result(check).await, 4);
+        assert_eq!(slow.await, 3);
     }
 
     #[tokio::test]

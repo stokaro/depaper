@@ -411,7 +411,8 @@ impl Imports {
             true => Asker::Import(task.id),
             false => Asker::Nobody,
         };
-        match self.known_beside(&mut connection, asker, lock, files).await {
+        drop(connection);
+        match self.known_beside(asker, lock, files).await {
             Err(Error::OldFilesUnknown(_)) => Ok(files.iter().map(OwnFile::place).collect()),
             known => known,
         }
@@ -419,7 +420,6 @@ impl Imports {
 
     async fn known_beside(
         &self,
-        connection: &mut Connection,
         asker: Asker,
         lock: &Arc<MediaLock>,
         files: &[OwnFile],
@@ -430,7 +430,8 @@ impl Imports {
             old: OldNames::Ask(self.0.settings.old_files.as_ref()),
         };
         let places: Vec<_> = files.iter().map(OwnFile::place).collect();
-        let holders = question.holders(connection, &places).await?;
+        let database = self.0.archive.database();
+        let holders = question.holders(database, &places).await?;
         Ok(holders.into_iter().map(|(_, place)| place).collect())
     }
 
@@ -955,7 +956,6 @@ impl Imports {
     ) -> Result<Result<Prepared, NoName>, End> {
         let database = self.0.archive.database();
         let names = self.persist(task, name, || async {
-            let mut connection = database.connection().await?;
             let question = Question {
                 lock,
                 asker: Asker::Import(task.id),
@@ -966,7 +966,7 @@ impl Imports {
             };
             let has_archive = contents.archive.is_some();
             question
-                .free_names(&mut connection, base, &contents.extension, has_archive)
+                .free_names(database, base, &contents.extension, has_archive)
                 .await
         });
         let names = match names.await? {
@@ -1321,12 +1321,7 @@ impl Imports {
         let ended = notes::of_ended(&mut database.connection().await?).await?;
         for (task, note) in ended {
             let asker = Asker::Import(task);
-            let known = async {
-                let mut connection = database.connection().await?;
-                let known = self.known_beside(&mut connection, asker, &lock, &note.files);
-                known.await
-            };
-            let known = match known.await {
+            let known = match self.known_beside(asker, &lock, &note.files).await {
                 Ok(known) => known,
                 Err(Error::OldFilesUnknown(reason)) => {
                     tracing::warn!(

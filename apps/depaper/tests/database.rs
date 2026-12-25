@@ -265,8 +265,9 @@ on_every_server! {
         server.process.kill().unwrap();
         let log = server.rest_of_log();
         let reason = "the status 503 because of the database: \"there is no connection to the ";
-        assert_eq!(log.matches(reason).count(), 1, "{log}");
-        assert!(log.contains("Connection refused"), "{log}");
+        let lines: Vec<_> = log.lines().filter(|line| line.contains(reason)).collect();
+        assert_eq!(lines.len(), 1, "{log}");
+        assert!(lines[0].contains("Connection refused"), "{log}");
     }
 
     async fn a_wrong_password_is_reported_without_the_password(test: TestDatabase) {

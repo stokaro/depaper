@@ -113,7 +113,6 @@ impl Database {
     /// Gives the rows of an older version their keys. SQL cannot fold a path in
     /// the same way. An interrupted run goes on at the next start.
     pub(crate) async fn fill_path_keys(&self) -> Result<(), Error> {
-        let mut connection = self.connection().await?;
         let column = |name| Expr::col(Alias::new(name));
         let [original, archive] = PathColumn::ALL;
         let (mut count, mut last) = (0, i64::MIN);
@@ -129,7 +128,7 @@ impl Database {
                 .limit(PORTION)
                 .take();
             let rows: Vec<(i64, Option<String>, Option<String>)> =
-                connection.fetch_all(&open).await?;
+                self.connection().await?.fetch_all(&open).await?;
             let Some((highest, ..)) = rows.last() else {
                 break;
             };
@@ -149,7 +148,7 @@ impl Database {
                 .and_where(column("id").is_in(rows.iter().map(|(id, ..)| *id)))
                 .and_where(column(original.key()).is_null())
                 .take();
-            connection.execute(&fill).await?;
+            self.writer().await?.execute(&fill).await?;
             count += rows.len();
         }
         if count > 0 {

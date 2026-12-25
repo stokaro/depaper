@@ -48,7 +48,7 @@ use std::sync::Arc;
 use depaper_database::sea_query::{
     Alias, Condition, Expr, ExprTrait, Query, SelectStatement, UnionType,
 };
-use depaper_database::{Connection, PathColumn, folded_path, path_key};
+use depaper_database::{Connection, Database, PathColumn, folded_path, path_key};
 use depaper_storage::{Folder, MediaLock, default_name, extension, thumbnail_name};
 
 use super::parts::FILES;
@@ -109,12 +109,15 @@ impl Question<'_> {
     /// transaction, a database can show the same moment for all questions, and
     /// that moment can be before the lock.
     ///
+    /// It takes its own connection, and gives it back before it asks the old
+    /// database or looks into the folder. Both can take long.
+    ///
     /// # Errors
     ///
     /// [`Error::OldFilesUnknown`] if nobody can ask the old database.
     pub async fn holders(
         &self,
-        connection: &mut Connection,
+        database: &Database,
         places: &[FilePlace],
     ) -> Result<Vec<(Holder, FilePlace)>, Error> {
         if places.is_empty() {
@@ -132,28 +135,34 @@ impl Question<'_> {
                 found.push((holder, (*place).clone(), path.clone()));
             }
         };
-        for (task, place) in import::noted_places(connection).await? {
+        let mut connection = database.connection().await?;
+        for (task, place) in import::noted_places(&mut connection).await? {
             if self.asker != Asker::Import(task) {
                 add(Holder::Import(task), place);
             }
         }
-        for (version, place) in versions_with(connection, places).await? {
+        for (version, place) in versions_with(&mut connection, places).await? {
             add(Holder::Version(version), place);
         }
         if self.asker != Asker::Removal {
-            for (version, place) in trash::noted_places(connection).await? {
+            for (version, place) in trash::noted_places(&mut connection).await? {
                 add(Holder::Removal(version), place);
             }
         }
-        if let OldNames::Ask(question) = self.old {
-            let has_old_data = connection.fetch_optional::<(i32,)>(&old_data()).await?;
-            if has_old_data.is_some() {
-                let unknown = |reason: String| Error::OldFilesUnknown(reason);
-                let question =
-                    question.ok_or_else(|| unknown("this program has not looked for it".into()))?;
-                for place in question.named(places.to_vec()).await.map_err(unknown)? {
-                    add(Holder::OldDatabase, place);
-                }
+        let old = match self.old {
+            OldNames::Ask(question) => {
+                let has_old_data = connection.fetch_optional::<(i32,)>(&old_data()).await?;
+                has_old_data.map(|_| question)
+            }
+            OldNames::Impossible => None,
+        };
+        drop(connection);
+        if let Some(question) = old {
+            let unknown = |reason: String| Error::OldFilesUnknown(reason);
+            let question =
+                question.ok_or_else(|| unknown("this program has not looked for it".into()))?;
+            for place in question.named(places.to_vec()).await.map_err(unknown)? {
+                add(Holder::OldDatabase, place);
             }
         }
         if found.iter().any(|(_, place, path)| place.1 != *path) {
