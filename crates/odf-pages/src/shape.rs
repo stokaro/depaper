@@ -1138,7 +1138,12 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
         {
             let common = self.inside(object, "styles.xml");
             let common = common.and_then(|common| crate::xml::read(&common).root);
-            let chart = crate::chart::chart(root, common.as_ref(), self.around.setup.has_tenths);
+            let chart = crate::chart::chart(
+                root,
+                common.as_ref(),
+                self.around.setup.has_tenths,
+                &|_, _| None,
+            );
             let Some(drawn) = chart else {
                 return false;
             };

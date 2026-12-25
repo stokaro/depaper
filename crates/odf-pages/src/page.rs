@@ -148,7 +148,7 @@ fn slide_id(at: usize) -> SlideId {
 }
 
 /// A presentation with a master that has nothing on it.
-fn empty(size: Size, first: usize) -> Presentation {
+pub fn empty(size: Size, first: usize) -> Presentation {
     let mut part = blank_presentation(size, Theme::default(), false);
     part.first_slide_number = u32::try_from(first + 1).unwrap_or(1);
     for master in &mut part.masters {

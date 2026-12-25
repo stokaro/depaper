@@ -1,7 +1,8 @@
 //! What GridCraft draws on a page. It is only noted down here, because
 //! GridCraft goes back to earlier pages, and a PDF file is written page by page.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use krilla::image::Image;
@@ -48,8 +49,9 @@ pub(crate) enum Target {
 
 /// The pictures of all pages.
 pub(crate) struct Images {
-    /// A sheet can show the same picture on each page.
-    known: HashSet<Image>,
+    /// A sheet can show the same picture on each page. The keys are checksums of the
+    /// pictures as they came.
+    known: HashMap<u64, Image>,
     /// How many bytes more they may have.
     pub room: u64,
     /// GridCraft asks for the room before each picture that it draws.
@@ -57,10 +59,14 @@ pub(crate) struct Images {
     drawn: u64,
 }
 
+/// A picture takes at most this part of the room that is left. So there is always
+/// some, and the last pictures are only coarser than the first ones.
+const PART: u64 = 16;
+
 impl Images {
     pub fn new(room: u64) -> Arc<Mutex<Self>> {
         Arc::new(Mutex::new(Self {
-            known: HashSet::new(),
+            known: HashMap::new(),
             room,
             asked: 0,
             drawn: 0,
@@ -70,6 +76,60 @@ impl Images {
     pub fn has_left_out(&self) -> bool {
         self.asked > self.drawn
     }
+
+    fn add(&mut self, points: &[u8], [width, height]: [u32; 2]) -> Image {
+        let image = Image::from_rgba8(points.to_vec(), width, height);
+        let mut key = DefaultHasher::new();
+        image.hash(&mut key);
+        let key = key.finish();
+        if let Some(known) = self.known.get(&key) {
+            return known.clone();
+        }
+        let most = (self.room / PART).max(4);
+        let bytes = |[width, height]: [u32; 2]| u64::from(width) * u64::from(height) * 4;
+        let mut step = 1;
+        let mut size = [width, height];
+        while bytes(size) > most {
+            step += 1;
+            size = [width.div_ceil(step), height.div_ceil(step)];
+        }
+        let image = if step == 1 {
+            image
+        } else {
+            Image::from_rgba8(coarser(points, [width, height], step), size[0], size[1])
+        };
+        self.room -= bytes(size).min(self.room);
+        self.known.insert(key, image.clone());
+        image
+    }
+}
+
+/// One point for each square of `step` times `step` points.
+fn coarser(points: &[u8], [width, height]: [u32; 2], step: u32) -> Vec<u8> {
+    let at = |x: u32, y: u32| {
+        let start = (y as usize * width as usize + x as usize) * 4;
+        [0, 1, 2, 3].map(|part| u64::from(points[start + part]))
+    };
+    let mut new = Vec::new();
+    for top in (0..height).step_by(step as usize) {
+        for left in (0..width).step_by(step as usize) {
+            let (mut colors, mut seen, mut count) = ([0; 3], 0, 0);
+            for y in top..(top + step).min(height) {
+                for x in left..(left + step).min(width) {
+                    let [red, green, blue, opacity] = at(x, y);
+                    // A point that nobody can see has no color to give.
+                    for (sum, color) in colors.iter_mut().zip([red, green, blue]) {
+                        *sum += color * opacity;
+                    }
+                    seen += opacity;
+                    count += 1;
+                }
+            }
+            new.extend(colors.map(|sum| (sum / seen.max(1)) as u8));
+            new.push((seen / count) as u8);
+        }
+    }
+    new
 }
 
 pub struct Page {
@@ -242,31 +302,23 @@ impl Page {
         room(text).map(|(above, below)| (above * size, below * size))
     }
 
-    /// How many bytes of pictures the file may still get.
+    /// GridCraft leaves a picture out, without a word, if there is no room for it.
+    /// There always is: see [`Self::image_rgba`].
     pub fn image_room(&self) -> u64 {
         let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
         images.asked += 1;
-        images.room
+        u64::MAX
     }
 
     /// Each point of the picture has four bytes, the last one for how much of
-    /// it can be seen.
+    /// it can be seen. With many pictures, the later ones get fewer points.
     pub fn image_rgba(&mut self, place: Rect, points: &[u8], [width, height]: [u32; 2]) {
         let bytes = u64::from(width) * u64::from(height) * 4;
         if bytes == 0 || points.len() as u64 != bytes {
             return;
         }
-        let image = Image::from_rgba8(points.to_vec(), width, height);
         let mut images = self.images.lock().unwrap_or_else(PoisonError::into_inner);
-        let image = match images.known.get(&image) {
-            Some(known) => known.clone(),
-            None if images.room < bytes => return,
-            None => {
-                images.room -= bytes;
-                images.known.insert(image.clone());
-                image
-            }
-        };
+        let image = images.add(points, [width, height]);
         images.drawn += 1;
         drop(images);
         self.steps.push(Step::Image(place, image));
@@ -300,4 +352,43 @@ fn stroke(color: Rgb, width: f32, dash: &[f32]) -> Option<Stroke> {
         width: width.max(0.1),
         dash: if is_usable { dash.to_vec() } else { Vec::new() },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_coarser_picture_keeps_its_colors() {
+        let (red, blue, none) = ([255, 0, 0, 255], [0, 0, 255, 255], [0, 255, 0, 0]);
+        let points = [red, red, blue, red, red, blue, none, red, none].concat();
+        let coarser = coarser(&points, [3, 3], 2);
+        let expected = [red, blue, [255, 0, 0, 127], none].concat();
+        // Of the point without a color, only the opacity counts.
+        assert_eq!(coarser[..12], expected[..12]);
+        assert_eq!(coarser[15], 0);
+    }
+
+    #[test]
+    fn many_pictures_all_have_a_place() {
+        let images = Images::new(16 * 400);
+        let mut page = Page::new(100.0, 100.0, images.clone());
+        let place = Rect::new(0.0, 0.0, 10.0, 10.0);
+        for color in 0..100 {
+            let points = [color, 0, 0, 255].repeat(100);
+            page.image_rgba(place, &points, [10, 10]);
+            // A picture that is there already needs no more room.
+            page.image_rgba(place, &points, [10, 10]);
+        }
+        assert_eq!(page.steps.len(), 200);
+        let images = images.lock().unwrap();
+        assert_eq!(images.known.len(), 100);
+        let sizes = page.steps.iter().map(|step| match step {
+            Step::Image(_, image) => image.size(),
+            _ => (0, 0),
+        });
+        let sizes = sizes.collect::<Vec<_>>();
+        assert_eq!((sizes[0], sizes[1]), ((10, 10), (10, 10)));
+        assert!(sizes[199].0 < 10 && sizes[199].0 > 0);
+    }
 }

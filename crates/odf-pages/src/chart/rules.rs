@@ -94,7 +94,7 @@ impl File<'_> {
               </chart:chart></office:chart></office:body></d>"#
         );
         let root = crate::xml::parse(text.as_bytes()).unwrap();
-        chart(&root, None, false)
+        chart(&root, None, false, &|_, _| None)
     }
 }
 
@@ -613,7 +613,7 @@ fn a_series_without_an_address_is_not_an_empty_chart() {
         </chart:chart></office:chart></office:body></d>"#;
     let read = |text: &str| {
         let root = crate::xml::parse(text.as_bytes()).unwrap();
-        chart(&root, None, false).is_some()
+        chart(&root, None, false, &|_, _| None).is_some()
     };
     assert!(!read(text));
     let own = r#"<chart:series chart:values-cell-range-address="local-table.A1"/>"#;

@@ -339,16 +339,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_picture_without_room_is_noticed() {
+    fn a_picture_that_is_not_drawn_is_noticed() {
         let place = Rect::new(10.0, 10.0, 50.0, 50.0);
         let mut file = PdfDoc::new();
-        // Room for two of them.
-        file.set_image_budget(35);
-        for (color, is_drawn) in [(1, true), (2, true), (1, true), (3, false)] {
+        for is_readable in [true, false] {
             let page = file.add_page(100.0, 100.0);
             // As GridCraft does it.
-            if page.image_room() >= 16 || is_drawn {
-                page.image_rgba(place, &[color; 16], [2, 2]);
+            if page.image_room() >= 16 && is_readable {
+                page.image_rgba(place, &[1; 16], [2, 2]);
             }
         }
         file.finish().unwrap();

@@ -6,13 +6,11 @@ use std::sync::Arc;
 use craft_odf::style::{Properties, Styles};
 use craft_odf::units;
 use craft_xml::El;
-use deckcraft_model::chart::{Chart as Drawn, ChartType, Series as Row};
-use deckcraft_model::style::{ColorBase, ColorRef, Fill};
-use depaper_odf_pages::{Files, base64, chart, local, transform, turned};
+use deckcraft_model::chart::Chart;
+use depaper_odf_pages::{Files, Sheets, base64, chart, local, picture, transform, turned};
 use gridcraft_core::CellRef;
 use gridcraft_model::{
-    Anchor, Chart, ChartKind, Color, Image, LegendPos, Series, Shape, ShapeFormat, ShapeKind,
-    ShapeTextAlign, ShapeTextAnchor, Sheet,
+    Anchor, Color, Image, Shape, ShapeFormat, ShapeKind, ShapeTextAlign, ShapeTextAnchor, Sheet,
 };
 use gridcraft_pdf::{Font, text_width};
 use image::{ImageFormat, RgbaImage};
@@ -28,6 +26,36 @@ const PARAGRAPH: &str = "style:paragraph-properties";
 const DEEPEST: usize = 30;
 /// Drawings on all sheets.
 const MOST_DRAWINGS: usize = 20_000;
+/// The pixels of a point in the picture of a chart. GridCraft prints 150 for an inch.
+const SCALE: f64 = 150.0 / 72.0;
+/// With less, nobody can read the words of a chart.
+const LEAST_SCALE: f64 = 0.75;
+/// The pixels of all charts.
+const MOST_PIXELS: f64 = 40e6;
+
+/// The pixels of a point for all charts of a file, and how many pixels they may have.
+pub struct Sharp {
+    scale: f64,
+    left: f64,
+}
+
+/// The picture of a very long chart has not more points on a side.
+fn area(place: Place) -> f64 {
+    let side = |length: f64| length.clamp(0.0, 2_000.0);
+    side(place.width) * side(place.height)
+}
+
+impl Sharp {
+    /// Many charts are less sharp than a few.
+    pub fn new<'a>(frames: impl Iterator<Item = &'a El>) -> Self {
+        let areas = frames.filter_map(place).map(area);
+        let whole = (MOST_PIXELS / areas.sum::<f64>().max(1.0)).sqrt();
+        Self {
+            scale: whole.clamp(LEAST_SCALE, SCALE),
+            left: MOST_PIXELS,
+        }
+    }
+}
 
 pub struct Drawer<'a> {
     pub files: &'a mut dyn Files,
@@ -35,6 +63,8 @@ pub struct Drawer<'a> {
     pub lost: &'a mut Lost,
     /// Texts that stand on no page.
     pub texts: &'a mut Vec<String>,
+    /// Frames with a chart, which can need the cells of a later sheet.
+    pub waiting: &'a mut Vec<(El, Option<CellRef>)>,
 }
 
 /// A place in points, from the cell or from the sheet that the drawing belongs to.
@@ -71,7 +101,7 @@ impl Drawer<'_> {
     }
 
     fn any(&mut self, element: &El, cell: Option<CellRef>, sheet: &mut Sheet, depth: usize) {
-        let drawn = sheet.shapes.len() + sheet.images.len() + sheet.charts.len();
+        let drawn = sheet.shapes.len() + sheet.images.len() + self.waiting.len();
         if depth > DEEPEST || drawn >= MOST_DRAWINGS {
             self.lost.shapes += 1;
             self.keep(element);
@@ -113,17 +143,18 @@ impl Drawer<'_> {
     }
 
     fn frame(&mut self, frame: &El, cell: Option<CellRef>, sheet: &mut Sheet) {
-        let Some(place) = place(frame) else { return };
-        let has = |name: &str| frame.child(name).is_some();
-        if has("draw:text-box") {
+        if frame.child("draw:text-box").is_some() {
             self.shape(frame, cell, sheet);
-            return;
+        } else if frame.child("draw:object").is_some() {
+            self.waiting.push((frame.clone(), cell));
+        } else {
+            self.image(frame, cell, sheet);
         }
-        if let Some(object) = frame.child("draw:object")
-            && self.object(object, place, cell, sheet)
-        {
-            return;
-        }
+    }
+
+    /// The picture in a frame.
+    pub fn image(&mut self, frame: &El, cell: Option<CellRef>, sheet: &mut Sheet) {
+        let Some(place) = place(frame) else { return };
         let is_object = [
             "draw:object",
             "draw:object-ole",
@@ -131,7 +162,7 @@ impl Drawer<'_> {
             "draw:applet",
         ]
         .iter()
-        .any(|name| has(name));
+        .any(|name| frame.child(*name).is_some());
         // A program can write the same picture in several formats.
         let mut images = frame.children("draw:image");
         let picture = images.find_map(|image| Some((image, self.picture(image)?)));
@@ -150,7 +181,11 @@ impl Drawer<'_> {
         let look = self.look(frame);
         let clip = look.get(GRAPHIC, "fo:clip").map(str::to_owned);
         let Some((mime, data)) = drawable(bytes, clip.as_deref(), place.turn) else {
-            self.lose(image);
+            if is_object {
+                self.lost.objects += 1;
+            } else {
+                self.lose(image);
+            }
             return;
         };
         sheet.images.push(Image {
@@ -180,14 +215,17 @@ impl Drawer<'_> {
         self.lost.pictures.push(name.to_owned());
     }
 
-    /// A chart, or the words of another document. True if it is drawn.
-    fn object(
+    /// The chart in a frame, drawn by DeckCraft. Of another document, or of a chart
+    /// that nobody here can draw, only the words are there.
+    pub fn chart(
         &mut self,
-        object: &El,
-        place: Place,
+        frame: &El,
         cell: Option<CellRef>,
-        sheet: &mut Sheet,
-    ) -> bool {
+        sheet: &Sheet,
+        sheets: &Sheets<'_>,
+        sharp: &mut Sharp,
+    ) -> Option<Image> {
+        let object = frame.child("draw:object")?;
         let mut part = |part: &str| {
             let name = object.attr("xlink:href").and_then(local)?;
             let name = name.trim_end_matches('/');
@@ -196,25 +234,33 @@ impl Drawer<'_> {
         };
         let (content, common) = (part("content.xml"), part("styles.xml"));
         // The element can also have the document inside of it.
-        let content = content.or_else(|| object.elements().next().cloned());
-        let Some(content) = content else { return false };
-        let is_chart = content
-            .child("office:body")
-            .is_some_and(|body| body.child("office:chart").is_some());
-        let drawn = chart(&content, common.as_ref(), false);
-        let Some(drawn) = drawn.filter(|_| is_chart) else {
+        let content = content.or_else(|| object.elements().next().cloned())?;
+        let drawn = place(frame).and_then(|place| {
+            let drawn = chart(&content, common.as_ref(), false, sheets)?;
+            let words = words_of(&drawn.chart);
+            let size = (place.width, place.height);
+            sharp.left -= area(place) * sharp.scale.powi(2);
+            if sharp.left < 0.0 {
+                return None;
+            }
+            let (width, height, pixels) = picture(drawn.chart, size, sharp.scale)?;
+            let mut data = Cursor::new(Vec::new());
+            let pixels = RgbaImage::from_raw(width, height, pixels)?;
+            pixels.write_to(&mut data, ImageFormat::Png).ok()?;
+            self.lost.charts += u64::from(drawn.is_simpler || drawn.is_cut);
+            self.texts.extend(words.into_iter().chain(drawn.others));
+            Some(Image {
+                id: sheet.images.len() as u32 + 1,
+                anchor: anchor(place, cell, sheet),
+                data: Arc::new(data.into_inner()),
+                mime: "image/png".into(),
+                alt: String::new(),
+            })
+        });
+        if drawn.is_none() {
             self.keep(&content);
-            return false;
-        };
-        let is_simpler = !drawn.others.is_empty() || drawn.is_simpler || drawn.is_cut;
-        let Some(own) = grid_chart(&drawn.chart, anchor(place, cell, sheet), sheet) else {
-            self.keep(&content);
-            return false;
-        };
-        self.lost.charts += u64::from(is_simpler);
-        self.texts.extend(drawn.others);
-        sheet.charts.push(own);
-        true
+        }
+        drawn
     }
 
     fn look(&self, element: &El) -> Look {
@@ -447,6 +493,15 @@ impl Drawer<'_> {
     }
 }
 
+/// The words of a chart, which are only a picture on the page.
+fn words_of(chart: &Chart) -> Vec<String> {
+    let titles = [&chart.title, &chart.axis_titles.0, &chart.axis_titles.1];
+    let titles = titles.into_iter().flatten().cloned();
+    let names = chart.series.iter().map(|series| series.name.clone());
+    let words = titles.chain(names).chain(chart.categories.iter().cloned());
+    words.filter(|word| !word.trim().is_empty()).collect()
+}
+
 /// White letters need a ground.
 fn readable(color: Option<Color>, ground: Option<Color>) -> Option<Color> {
     let is_light = |color: &Color| match color {
@@ -577,109 +632,6 @@ fn sides(clip: &str) -> [f64; 4] {
         .filter(|part| !part.is_empty())
         .map(|part| units::length_pt(part).unwrap_or(0.0).max(0.0));
     [(); 4].map(|()| lengths.next().unwrap_or(0.0))
-}
-
-fn grid_chart(chart: &Drawn, anchor: Anchor, sheet: &Sheet) -> Option<Chart> {
-    let kind = kind(chart.kind)?;
-    let text = |text: &str| format!("\"{}\"", text.replace('"', "\"\""));
-    let list = |parts: Vec<String>| (!parts.is_empty()).then(|| format!("{{{}}}", parts.join(",")));
-    let numbers = |values: &[Option<f64>]| {
-        let number = |value: &Option<f64>| value.map_or("#N/A".to_owned(), |it| it.to_string());
-        list(values.iter().map(number).collect())
-    };
-    let labels: Vec<_> = chart.categories.iter().map(|label| text(label)).collect();
-    let labels = list(labels);
-    let is_circle = matches!(chart.kind, ChartType::Pie | ChartType::Doughnut);
-    let series = |row: &Row| {
-        let x = numbers(&row.x_values);
-        let line = row.line.as_ref().and_then(|line| line.fill.as_ref());
-        let color = match row.kind.unwrap_or(chart.kind) {
-            ChartType::Line
-            | ChartType::LineMarkers
-            | ChartType::StackedLine
-            | ChartType::Scatter
-            | ChartType::Radar => line.or(row.fill.as_ref()),
-            _ => row.fill.as_ref(),
-        };
-        Series {
-            name: Some(text(&row.name)),
-            categories: x.or_else(|| labels.clone()),
-            values: numbers(&row.values).unwrap_or_default(),
-            bubble_sizes: numbers(&row.sizes),
-            color: color.and_then(solid).filter(|_| !is_circle),
-            secondary: row.secondary_axis,
-            kind: row.kind.and_then(self::kind),
-            smooth: row.smooth,
-            quartiles: Default::default(),
-            trendlines: Vec::new(),
-            number_format: row.number_format.clone().or(chart.y_format.clone()),
-            innermost_categories: false,
-        }
-    };
-    let title = |title: &Option<String>| title.clone().filter(|title| !title.trim().is_empty());
-    Some(Chart {
-        id: sheet.charts.len() as u32 + 1,
-        kind,
-        anchor,
-        title: title(&chart.title),
-        series: chart.series.iter().map(series).collect(),
-        legend: match chart.legend.as_deref() {
-            None => LegendPos::None,
-            Some("l") => LegendPos::Left,
-            Some("t") => LegendPos::Top,
-            Some("b") => LegendPos::Bottom,
-            Some(_) => LegendPos::Right,
-        },
-        data_labels: chart.data_labels
-            || chart.series.iter().any(|row| row.data_labels == Some(true)),
-        data_table: None,
-        gridlines: chart.gridlines,
-        style: 2,
-        hole_size: 50,
-        first_slice_angle: 0,
-        x_title: title(&chart.axis_titles.0),
-        y_title: title(&chart.axis_titles.1),
-        source: None,
-        by_rows: false,
-        pivot: None,
-    })
-}
-
-fn solid(fill: &Fill) -> Option<Color> {
-    match fill {
-        Fill::Solid {
-            color:
-                ColorRef {
-                    base: ColorBase::Rgb { rgb },
-                    ..
-                },
-        } => Some(Color::rgb(rgb.r, rgb.g, rgb.b)),
-        _ => None,
-    }
-}
-
-fn kind(kind: ChartType) -> Option<ChartKind> {
-    Some(match kind {
-        ChartType::Column => ChartKind::ColumnClustered,
-        ChartType::StackedColumn => ChartKind::ColumnStacked,
-        ChartType::PercentColumn => ChartKind::ColumnStacked100,
-        ChartType::Bar => ChartKind::BarClustered,
-        ChartType::StackedBar => ChartKind::BarStacked,
-        ChartType::PercentBar => ChartKind::BarStacked100,
-        ChartType::Line => ChartKind::Line,
-        ChartType::LineMarkers => ChartKind::LineMarkers,
-        ChartType::StackedLine => ChartKind::LineStacked,
-        ChartType::Area => ChartKind::Area,
-        ChartType::StackedArea => ChartKind::AreaStacked,
-        ChartType::Pie => ChartKind::Pie,
-        ChartType::Doughnut => ChartKind::Doughnut,
-        ChartType::Scatter => ChartKind::Scatter,
-        ChartType::Bubble => ChartKind::Bubble,
-        ChartType::Radar | ChartType::FilledRadar => ChartKind::Radar,
-        ChartType::Stock => ChartKind::Stock,
-        ChartType::Combo => ChartKind::Combo,
-        _ => return None,
-    })
 }
 
 #[cfg(test)]

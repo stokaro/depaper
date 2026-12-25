@@ -27,7 +27,7 @@ mod text;
 mod values;
 mod xml;
 
-pub use self::chart::{Drawn, chart};
+pub use self::chart::{Cell, Drawn, Sheets, chart, picture};
 pub use self::page::{Pages, pages};
 pub use self::paint::is_dark;
 pub use self::path::{transform, turned};

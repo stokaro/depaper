@@ -87,6 +87,7 @@ fn a_number_looks_as_the_file_says() {
             number("1.5", r#"table:style-name="a""#, "1,50 \u{20ac}"),
             number("-0.25", "", "\u{2212}25 %"),
             cell(date, "Monday, 23. Dezember"),
+            cell(date, "41631"),
         ]
         .concat()),
     );
@@ -95,6 +96,8 @@ fn a_number_looks_as_the_file_says() {
     assert_eq!(shown(&read, "B1"), "1,50 \u{20ac}");
     assert_eq!(shown(&read, "C1"), "\u{2212}25 %");
     assert_eq!(shown(&read, "D1"), "Monday, 23. Dezember");
+    // The number of the day is not the text of a date.
+    assert_eq!(shown(&read, "E1"), "2013-12-23");
     // All of them stand on the right side, as numbers do.
     let is_right = |place| {
         let align = style(&read, place).align.h;
@@ -521,4 +524,124 @@ fn a_damaged_file_keeps_what_comes_before_the_damage() {
     // A letter has no sheets.
     assert!(open_with("", "", "<text:p>words</text:p>").is_none());
     assert!(depaper_odf_sheets::read(&mut Parts(HashMap::new())).is_none());
+}
+
+/// A chart of columns. `look` is for the whole chart, and `own` is its own table.
+fn chart(look: &str, names: &str, values: &str, own: &str) -> String {
+    part(&format!(
+        r#"<office:automatic-styles><style:style style:name="p" style:family="chart">
+          <style:chart-properties {look}/></style:style></office:automatic-styles>
+        <office:body><office:chart><chart:chart chart:class="chart:bar" svg:width="8cm" svg:height="5cm">
+          <chart:title><text:p>Rain</text:p></chart:title>
+          <chart:plot-area chart:style-name="p"><chart:axis chart:dimension="x">
+            <chart:categories table:cell-range-address="{names}"/></chart:axis>
+          <chart:axis chart:dimension="y"/>
+          <chart:series chart:values-cell-range-address="{values}"/></chart:plot-area>{own}
+        </chart:chart></office:chart></office:body>"#
+    ))
+}
+
+/// A sheet with a chart, and one with these rows behind it.
+fn with_chart(chart: String, rows: &str) -> Read {
+    let content = part(&format!(
+        r##"<office:body><office:spreadsheet><table:table table:name="One"><table:shapes>
+          <draw:frame svg:width="8cm" svg:height="5cm"><draw:object xlink:href="./Object 1"/></draw:frame>
+        </table:shapes></table:table><table:table table:name="My data">{rows}</table:table>
+        </office:spreadsheet></office:body>"##
+    ));
+    let mut files = Parts([("content.xml", content), ("Object 1/content.xml", chart)].into());
+    read(&mut files).unwrap()
+}
+
+/// The picture of a chart that has these values in a table of its own.
+fn picture_of(values: &[(&str, &str)]) -> Vec<u8> {
+    let rows = values
+        .iter()
+        .map(|(name, value)| row(&[cell("", name), number(value, "", value)].concat()));
+    let own = rows.collect::<String>();
+    let own = format!(r#"<table:table table:name="local-table">{own}</table:table>"#);
+    let last = values.len();
+    let places = ["A", "B"].map(|column| format!("local-table.{column}1:.{column}{last}"));
+    let read = with_chart(chart("", &places[0], &places[1], &own), "");
+    read.workbook.sheets[0].images[0].data.to_vec()
+}
+
+#[test]
+fn a_chart_reads_the_cells_of_a_later_sheet() {
+    let rows = [("May", "1.5"), ("June", "4")]
+        .map(|(name, value)| row(&[cell("", name), number(value, "", value)].concat()));
+    let (names, values) = ("'My data'.$A$1:'My data'.$A$2", "'My data'.$B$1:.$B$2");
+    let read = with_chart(chart("", names, values, ""), &rows.concat());
+    assert_eq!(read.lost, Default::default());
+    let images = &read.workbook.sheets[0].images;
+    assert_eq!(images.len(), 1);
+    assert!(*images[0].data == picture_of(&[("May", "1.5"), ("June", "4")]));
+    assert!(*images[0].data != picture_of(&[("May", "4"), ("June", "1.5")]));
+    // The page has only a picture of these words.
+    let words: Vec<_> = read.texts.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(words, ["Rain", "May", "June"]);
+    // The sheet with the chart has a page.
+    let mut read = read;
+    let pages = layouts(&mut read.workbook, &read.prints).layouts;
+    assert!(pages.iter().any(|layout| layout.sheet == 0));
+}
+
+#[test]
+fn a_chart_has_the_numbers_and_not_their_texts() {
+    let rows = [
+        row(&[cell("", "A"), number("1.5", "", "1,50 \u{20ac}")].concat()),
+        row(&[cell("", "B"), number("1.5", "", "")].concat()),
+    ];
+    // The second row stands there three times.
+    let twice = row(&[cell("", "C"), number("4", "", "4 kg")].concat()).replacen(
+        "<table:table-row",
+        r#"<table:table-row table:number-rows-repeated="3""#,
+        1,
+    );
+    let (names, values) = (
+        "'My data'.A1:'My data'.A5",
+        "'My data'.B1:'My data'.B1048576",
+    );
+    let read = with_chart(chart("", names, values, ""), &(rows.concat() + &twice));
+    let expected = [
+        ("A", "1.5"),
+        ("B", "1.5"),
+        ("C", "4"),
+        ("C", "4"),
+        ("C", "4"),
+    ];
+    assert!(*read.workbook.sheets[0].images[0].data == picture_of(&expected));
+}
+
+#[test]
+fn a_chart_shows_hidden_rows_only_if_the_file_wants_it() {
+    let filtered = |name: &str, value: &str| {
+        let row = row(&[cell("", name), number(value, "", value)].concat());
+        row.replacen(
+            "<table:table-row",
+            r#"<table:table-row table:visibility="filter""#,
+            1,
+        )
+    };
+    let rows = [
+        row(&[cell("", "A"), number("1", "", "1")].concat()),
+        filtered("B", "9"),
+        row(&[cell("", "C"), number("3", "", "3")].concat()),
+    ];
+    let read = |look: &str| {
+        let chart = chart(look, "'My data'.A1:.A3", "'My data'.B1:.B3", "");
+        let read = with_chart(chart, &rows.concat());
+        read.workbook.sheets[0].images[0].data.to_vec()
+    };
+    let hidden = r#"chart:include-hidden-cells="false""#;
+    assert!(read(hidden) == picture_of(&[("A", "1"), ("C", "3")]));
+    assert!(read("") == picture_of(&[("A", "1"), ("B", "9"), ("C", "3")]));
+}
+
+#[test]
+fn a_chart_without_its_numbers_is_only_in_the_text() {
+    let read = with_chart(chart("", "Gone.A1:.A3", "Gone.B1:.B3", ""), "");
+    assert!(read.workbook.sheets[0].images.is_empty());
+    assert_eq!(read.lost.objects, 1);
+    assert_eq!(read.texts, [(0, "Rain".to_owned())]);
 }

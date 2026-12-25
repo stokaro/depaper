@@ -2,6 +2,7 @@
 //! its cells.
 
 mod known;
+mod picture;
 #[cfg(test)]
 mod rules;
 mod values;
@@ -16,6 +17,7 @@ use deckcraft_model::numfmt;
 use deckcraft_model::style::{ColorRef, Fill};
 
 use self::known::Fit;
+pub use self::picture::picture;
 use self::values::{Empty, Numbers, Pile, Row, longest};
 use crate::paint::Paint;
 use crate::styles::{Layers, Styles};
@@ -33,11 +35,15 @@ const MOST_BLOCKS: usize = 20_000;
 /// Numbers of one series that are only in the text.
 const MOST_NUMBERS: usize = 10_000;
 
-#[derive(Clone, Default)]
-struct Cell {
-    value: Option<f64>,
-    text: String,
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cell {
+    pub value: Option<f64>,
+    pub text: String,
 }
+
+/// The cells of an address on the sheets around a chart, row by row. The second part
+/// says if hidden ones count. Nothing if there is no such place.
+pub type Sheets<'a> = dyn Fn(&str, bool) -> Option<Vec<Cell>> + 'a;
 
 /// The table with the values.
 struct Table {
@@ -53,6 +59,8 @@ struct Reader<'a> {
     styles: Styles<'a>,
     formats: DataStyles,
     table: Table,
+    sheets: &'a Sheets<'a>,
+    with_hidden: bool,
     has_tenths: bool,
     /// Set if the chart names values or a picture that are not in it.
     lacks_parts: std::cell::Cell<bool>,
@@ -81,7 +89,12 @@ pub struct Drawn {
 
 /// Nothing for a part without a chart, and for one that is not in the list of what
 /// DeckCraft draws right. The picture in the file is better then.
-pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> {
+pub fn chart(
+    root: &El,
+    common: Option<&El>,
+    has_tenths: bool,
+    sheets: &Sheets<'_>,
+) -> Option<Drawn> {
     let element = root
         .child("office:body")?
         .child("office:chart")?
@@ -95,10 +108,12 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
             }
         }
     }
-    let reader = Reader {
+    let mut reader = Reader {
         styles: Styles::new(common, Some(root)),
         formats,
         table: Table::read(element.child("table:table")),
+        sheets,
+        with_hidden: true,
         has_tenths,
         lacks_parts: false.into(),
         fit: Fit::Right.into(),
@@ -109,6 +124,7 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
     reader.mark(known::parts(element, |part| reader.look(part)));
     let class = element.attr("chart:class")?;
     let look = reader.look(area);
+    reader.with_hidden = look.get(CHART, "chart:include-hidden-cells") != Some("false");
     let (kind, _) = kind(class, class, &look)?;
     let own = reader.look(element);
     let mut chart = Chart {
@@ -355,6 +371,7 @@ impl<'a> Reader<'a> {
 
     fn cells(&self, address: &str) -> Vec<Cell> {
         let cells = self.table.cells(address);
+        let cells = cells.or_else(|| (self.sheets)(address, self.with_hidden));
         if cells.is_none() {
             self.lacks_parts.set(true);
         }
@@ -1063,7 +1080,7 @@ mod tests {
               </chart:chart></office:chart></office:body></d>"##
         );
         let root = crate::xml::parse(text.as_bytes()).unwrap();
-        chart(&root, None, false)
+        chart(&root, None, false, &|_, _| None)
     }
 
     const BOTH: &str = r#"

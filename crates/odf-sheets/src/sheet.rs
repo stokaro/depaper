@@ -6,6 +6,7 @@ use std::sync::Arc;
 use craft_odf::style::Styles;
 use craft_odf::units;
 use craft_xml::El;
+use depaper_odf_pages::Cell as Point;
 use depaper_odf_pages::Files;
 use gridcraft_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use gridcraft_engine::cmd::print::print_range;
@@ -14,7 +15,7 @@ use gridcraft_model::{
     Cell, Color, Comment, Hyperlink, LineInfo, NumFmt, Sheet, StyleId, Visibility, Workbook,
 };
 
-use crate::drawing::Drawer;
+use crate::drawing::{Drawer, Sharp};
 use crate::edge::{self, Part};
 use crate::heights;
 use crate::looks::{Form, Looks, Own, PIXEL, usual};
@@ -31,6 +32,8 @@ const MOST_SHEETS: usize = 1_000;
 const MOST_MERGED: usize = 100_000;
 /// Ranges of a sheet with rules in their styles.
 const MOST_RULED: usize = 10_000;
+/// Cells that one series of a chart reads.
+const MOST_POINTS: usize = 200_000;
 /// Numbers of a sheet that need a style of their own, because a rule reads them.
 const MOST_FIXED: usize = 20_000;
 /// The usual width of a column and height of a row in LibreOffice, in points.
@@ -76,12 +79,23 @@ struct Open {
     first_header: (Option<u32>, Option<u32>),
     /// Numbers that stand in the workbook as a text.
     shown: BTreeMap<CellRef, (f64, String, String)>,
+    /// The same numbers for the charts, and those that no page shows.
+    numbers: BTreeMap<CellRef, f64>,
     drawings: Vec<(El, Option<CellRef>)>,
     texts: Vec<String>,
     rules: Vec<El>,
     /// The ranges of each style that has rules.
     ruled: BTreeMap<String, Vec<RangeRef>>,
     ruled_ranges: usize,
+}
+
+/// What a sheet needs again when all others are there.
+struct Closed {
+    /// The last row and column of the joined cells.
+    joined: (u32, u32),
+    numbers: BTreeMap<CellRef, f64>,
+    /// The frames with charts.
+    waiting: Vec<(El, Option<CellRef>)>,
 }
 
 pub struct Reader<'f> {
@@ -92,6 +106,7 @@ pub struct Reader<'f> {
     texts: Vec<(usize, String)>,
     lost: Lost,
     open: Option<Open>,
+    closed: Vec<Closed>,
     has_usual: bool,
     /// A sheet has rules in a part of their own. LibreOffice looks at no rules in
     /// styles from there on.
@@ -113,6 +128,7 @@ impl<'f> Reader<'f> {
             texts: Vec::new(),
             lost: Lost::default(),
             open: None,
+            closed: Vec::new(),
             has_usual: false,
             has_own_rules: false,
             cells: 0,
@@ -241,6 +257,7 @@ impl<'f> Reader<'f> {
             joined: (0, 0),
             first_header: (None, None),
             shown: BTreeMap::new(),
+            numbers: BTreeMap::new(),
             drawings: Vec::new(),
             texts: Vec::new(),
             rules: Vec::new(),
@@ -367,6 +384,7 @@ impl<'f> Reader<'f> {
                 }
             }
             let id = self.looks.id(&style, own, &mut self.workbook.styles);
+            let number = open.numbers.get(&CellRef::new(first, start)).copied();
             'rows: for row in first..first + count {
                 for column in start..start + wide {
                     if self.cells >= MOST_CELLS {
@@ -378,6 +396,9 @@ impl<'f> Reader<'f> {
                     self.cells += 1;
                     let place = CellRef::new(row, column);
                     open.sheet.set_cell(place, Cell::styled(value.clone(), id));
+                    if let Some(number) = number {
+                        open.numbers.insert(place, number);
+                    }
                 }
             }
             open.reach(first + count - 1, (start, start + wide - 1));
@@ -559,6 +580,9 @@ impl<'f> Reader<'f> {
         let look = self.looks.look(style);
         if look.is_not_printed {
             open.texts.push(found.text);
+            if let Saved::Number(number) | Saved::Date(number) | Saved::Time(number) = saved {
+                open.numbers.insert(place, number);
+            }
             return None;
         }
         if let Some(target) = &found.link {
@@ -614,14 +638,18 @@ impl<'f> Reader<'f> {
             style: letters,
             ..
         } = found;
+        // Some programs write the number of the day as the text of a date.
+        let is_bare = matches!(saved, Saved::Date(_) | Saved::Time(_))
+            && text.trim().parse().is_ok_and(|bare: f64| bare == number);
         let text = match saved {
-            _ if is_there => text,
+            _ if is_there && !is_bare => text,
             _ if code != "General" => own.clone(),
             // The program that wrote the file leaves the text to the reader.
             _ => depaper_odf_pages::saved(cell).unwrap_or_else(|| own.clone()),
         };
         if text.is_empty() {
-            // The form of the cell hides its number.
+            // The form of the cell hides its number. A chart shows it.
+            open.numbers.insert(place, number);
             if !own.trim().is_empty() {
                 open.texts.push(own);
             }
@@ -635,6 +663,7 @@ impl<'f> Reader<'f> {
             };
             return Some((value, own));
         }
+        open.numbers.insert(place, number);
         open.shown
             .insert(place, (number, style.to_owned(), text.clone()));
         shown(number, text, color, letters)
@@ -676,29 +705,22 @@ impl<'f> Reader<'f> {
                 self.set_rows(&mut open.sheet, first, count, &info);
             }
         }
+        let mut waiting = Vec::new();
         let mut drawer = Drawer {
             files: self.files,
             styles: &self.looks.styles,
             lost: &mut self.lost,
             texts: &mut open.texts,
+            waiting: &mut waiting,
         };
         for (shape, cell) in &open.drawings {
             drawer.draw(shape, *cell, &mut open.sheet);
         }
-        let first = CellRef::new(0, 0);
-        let joined = CellRef::new(open.joined.0, open.joined.1);
-        if print_range(&open.sheet).is_some() {
-            // The pages of LibreOffice go from the first cell to the last joined one,
-            // and the ones of GridCraft to the last cell that is not a usual one.
-            let mut look = self.workbook.styles.get(StyleId::default()).clone();
-            look.num_fmt = NumFmt::new("@");
-            let id = self.workbook.styles.intern(look);
-            for place in [first, joined] {
-                if open.sheet.cell(place).is_none() {
-                    open.sheet.set_style(place, id);
-                }
-            }
-        }
+        self.closed.push(Closed {
+            joined: open.joined,
+            numbers: open.numbers,
+            waiting,
+        });
         self.texts
             .extend(open.texts.into_iter().map(|text| (number, text)));
         self.prints.push(open.print);
@@ -763,12 +785,62 @@ impl<'f> Reader<'f> {
         }
     }
 
+    /// The charts, which can read the cells of all sheets.
+    fn charts(&mut self) {
+        let frames = self.closed.iter().flat_map(|sheet| &sheet.waiting);
+        let mut sharp = Sharp::new(frames.map(|(frame, _)| frame));
+        for index in 0..self.closed.len() {
+            for (frame, cell) in std::mem::take(&mut self.closed[index].waiting) {
+                let (mut texts, mut none) = (Vec::new(), Vec::new());
+                let mut drawer = Drawer {
+                    files: self.files,
+                    styles: &self.looks.styles,
+                    lost: &mut self.lost,
+                    texts: &mut texts,
+                    waiting: &mut none,
+                };
+                let (workbook, closed) = (&self.workbook, &self.closed);
+                let sheets = |address: &str, with_hidden: bool| {
+                    points(workbook, closed, address, with_hidden)
+                };
+                let sheet = &workbook.sheets[index];
+                let picture = drawer.chart(&frame, cell, sheet, &sheets, &mut sharp);
+                if let Some(sheet) = self.workbook.sheet_mut(index) {
+                    match picture {
+                        Some(picture) => sheet.images.push(picture),
+                        None => drawer.image(&frame, cell, sheet),
+                    }
+                }
+                self.texts
+                    .extend(texts.into_iter().map(|text| (index, text)));
+            }
+        }
+    }
+
     /// Nothing if the file has no table.
     pub fn finish(mut self, is_whole: bool) -> Option<Read> {
         self.close();
         self.lost.is_cut |= !is_whole;
         if self.workbook.sheets.is_empty() {
             return None;
+        }
+        self.charts();
+        let mut look = self.workbook.styles.get(StyleId::default()).clone();
+        look.num_fmt = NumFmt::new("@");
+        let id = self.workbook.styles.intern(look);
+        for (index, closed) in self.closed.iter().enumerate() {
+            let sheet = self.workbook.sheet_mut(index)?;
+            if print_range(sheet).is_none() {
+                continue;
+            }
+            // The pages of LibreOffice go from the first cell to the last joined one,
+            // and the ones of GridCraft to the last cell that is not a usual one.
+            for (row, column) in [(0, 0), closed.joined] {
+                let place = CellRef::new(row, column);
+                if sheet.cell(place).is_none() {
+                    sheet.set_style(place, id);
+                }
+            }
         }
         Some(Read {
             workbook: self.workbook,
@@ -777,6 +849,58 @@ impl<'f> Reader<'f> {
             lost: self.lost,
         })
     }
+}
+
+/// The cells of a chart. Nothing if one of its ranges does not exist.
+fn points(
+    workbook: &Workbook,
+    closed: &[Closed],
+    address: &str,
+    with_hidden: bool,
+) -> Option<Vec<Point>> {
+    let mut points = Vec::new();
+    for part in address::parts(address) {
+        let (name, range) = address::range(part)?;
+        let name = name?;
+        let index = workbook.sheets.iter().position(|it| it.name == name)?;
+        let (sheet, numbers) = (&workbook.sheets[index], &closed.get(index)?.numbers);
+        let is_hidden = |line: Option<&LineInfo>| !with_hidden && line.is_some_and(|it| it.hidden);
+        // Whole columns go on to the end of the sheet.
+        let used = sheet.used_range().map_or(range.start, |used| used.end);
+        let last_row = range.end.row.min(used.row.max(range.start.row));
+        let last_column = range.end.col.min(used.col.max(range.start.col));
+        for row in range.start.row..=last_row {
+            if is_hidden(sheet.rows.get(&row)) {
+                continue;
+            }
+            for column in range.start.col..=last_column {
+                if is_hidden(sheet.cols.get(&column)) {
+                    continue;
+                }
+                if points.len() >= MOST_POINTS {
+                    return Some(points);
+                }
+                let place = CellRef::new(row, column);
+                let number = numbers.get(&place).copied();
+                let cell = sheet.cell(place);
+                let text = match cell.map(|cell| &cell.value) {
+                    Some(Value::Text(text)) => text.to_string(),
+                    Some(value @ Value::Number(_)) => {
+                        let style = cell.map(|cell| cell.style).unwrap_or_default();
+                        let form = &workbook.styles.get(style).num_fmt;
+                        value_text_as(workbook, value, form.as_str())
+                    }
+                    _ => String::new(),
+                };
+                let value = match cell.map(|cell| &cell.value) {
+                    Some(Value::Number(number)) => Some(*number),
+                    _ => number,
+                };
+                points.push(Point { value, text });
+            }
+        }
+    }
+    Some(points)
 }
 
 impl Open {

@@ -51,15 +51,20 @@ pub fn range(text: &str) -> Option<(Option<String>, RangeRef)> {
     Some((name, RangeRef::new(cell(first)?, cell(last)?)))
 }
 
-/// Ranges with spaces between them.
-pub fn ranges(text: &str) -> Vec<RangeRef> {
+/// The parts of a list with spaces between them.
+pub fn parts(text: &str) -> impl Iterator<Item = &str> {
     let mut is_quoted = false;
-    let parts = text.split(|letter: char| {
+    let parts = text.split(move |letter: char| {
         is_quoted ^= letter == '\'';
         letter == ' ' && !is_quoted
     });
-    let parts = parts.filter(|part| !part.is_empty());
-    parts.filter_map(|part| Some(range(part)?.1)).collect()
+    parts.filter(|part| !part.is_empty())
+}
+
+/// Ranges with spaces between them.
+pub fn ranges(text: &str) -> Vec<RangeRef> {
+    let ranges = parts(text).filter_map(|part| Some(range(part)?.1));
+    ranges.collect()
 }
 
 #[cfg(test)]
