@@ -3,13 +3,15 @@
 mod common;
 
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use common::{TestMedia, content, names, tree};
-use depaper_storage::{Error, Folder, MediaStore, free_space};
+use depaper_storage::{Error, Folder, MediaStore, SecondName, free_space};
 
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -291,4 +293,134 @@ fn after_power_failure(file: &Path) -> Vec<u8> {
         .unwrap();
     assert!(read.status.success(), "{read:?}");
     read.stdout
+}
+
+#[test]
+#[ignore = "needs a disk without links, run `tools/test-disks.sh mount`"]
+fn a_disk_without_links_refuses_a_second_name_and_a_move_works() {
+    let media = TestMedia::new_in(&test_disk("no-links"));
+    let folder = Folder::Originals;
+    for name in ["a.pdf", "b.pdf"] {
+        media.put(folder, name, name.as_bytes());
+    }
+    let lock = media.store.lock(LIMIT).unwrap();
+    let added = lock.add_name(folder, "a.pdf", "new/a.pdf").unwrap();
+    assert_eq!(added, SecondName::Refused);
+    let originals = media.store.folder(folder);
+    assert_eq!(names(&originals), ["a.pdf", "b.pdf"]);
+
+    // Without links and without a rename that keeps files, one would be lost.
+    match lock.move_file(folder, "a.pdf", "b.pdf") {
+        Err(Error::AlreadyExists { .. }) => {}
+        other => panic!("{other:?}"),
+    }
+    lock.move_file(folder, "a.pdf", "new/a.pdf").unwrap();
+    assert_eq!(names(&originals), ["b.pdf", "new", "new/a.pdf"]);
+    assert_eq!(media.read(folder, "new/a.pdf").unwrap(), b"a.pdf");
+    assert_eq!(media.read(folder, "b.pdf").unwrap(), b"b.pdf");
+}
+
+/// The disk can make links, and the system refuses one for this file. After a
+/// takeover, the files can belong to another user.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a file of another user, run `tools/test-disks.sh mount`"]
+fn a_file_of_another_user_refuses_a_second_name_and_a_move_works() {
+    let protected = fs::read_to_string("/proc/sys/fs/protected_hardlinks").unwrap();
+    assert_eq!(protected.trim(), "1", "this system allows every link");
+    let root = std::env::temp_dir().join("depaper-test-disks/other-user/media");
+    let store = MediaStore::open(&root).unwrap();
+    let folder = Folder::Originals;
+    let originals = store.folder(folder);
+    let own = fs::metadata(&originals).unwrap().uid();
+    let owner = fs::metadata(originals.join("a.txt")).unwrap().uid();
+    assert_ne!(owner, own);
+    let lock = store.lock(LIMIT).unwrap();
+    fs::write(originals.join("own.txt"), "own").unwrap();
+    for (name, expected) in [
+        ("a.txt", SecondName::Refused),
+        ("own.txt", SecondName::Linked),
+    ] {
+        let added = lock.add_name(folder, name, "new/a.txt").unwrap();
+        assert_eq!(added, expected, "{name}");
+        if added == SecondName::Linked {
+            lock.delete(folder, "new/a.txt").unwrap();
+            lock.delete(folder, "own.txt").unwrap();
+        }
+    }
+    assert_eq!(names(&originals), ["a.txt"]);
+    for (from, to) in [("a.txt", "new/a.txt"), ("new/a.txt", "a.txt")] {
+        lock.move_file(folder, from, to).unwrap();
+        assert_eq!(store.checksum(folder, to).unwrap().size, 8);
+    }
+    assert_eq!(names(&originals), ["a.txt"]);
+}
+
+const TARGET: &str = "DEPAPER_STORAGE_TEST_TARGET";
+
+/// Copies a file to another disk and back until it is killed.
+#[test]
+fn process_that_moves_to_another_disk() {
+    let (Some(root), Ok(target)) = (std::env::var_os(common::CHILD), std::env::var(TARGET)) else {
+        return;
+    };
+    let store = MediaStore::open(root.as_ref()).unwrap();
+    println!("\nready");
+    let (here, folder) = (target.replacen("small/", "", 1), Folder::Originals);
+    loop {
+        let lock = store.lock(LIMIT).unwrap();
+        lock.move_file(folder, &here, &target).unwrap();
+        lock.move_file(folder, &target, &here).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "needs a small disk, run `tools/test-disks.sh mount`"]
+fn a_process_that_is_killed_while_it_copies_leaves_a_complete_file() {
+    let (disk, _guard) = small_disk();
+    let content: Vec<u8> = (0..1_500_000).map(|n| (n / 251 + n) as u8).collect();
+    let mut leftovers = 0;
+    for round in 0..200 {
+        if round >= 40 && leftovers > 0 {
+            return;
+        }
+        let media = TestMedia::new();
+        let originals = media.store.folder(Folder::Originals);
+        fs::remove_dir(&originals).unwrap();
+        symlink(disk.parent().unwrap(), &originals).unwrap();
+        let own = media.directory.path().file_name().unwrap().to_str();
+        let here = format!("{}/a.pdf", own.unwrap());
+        let there = format!("small/{here}");
+        media.put(Folder::Originals, &here, &content);
+        let mut process = common::child("process_that_moves_to_another_disk", &media.root)
+            .env(TARGET, &there)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(process.stdout.take().unwrap()).lines();
+        assert!(lines.any(|line| line.unwrap() == "ready"));
+        std::thread::sleep(Duration::from_micros(700 * round));
+        process.kill().unwrap();
+        process.wait().unwrap();
+
+        let lock = media.store.lock(LIMIT).unwrap();
+        let folders = [&here, &there].map(|name| originals.join(name).with_file_name(""));
+        let mut complete = 0;
+        for folder in folders.iter().filter(|folder| folder.exists()) {
+            for name in names(folder) {
+                if depaper_storage::is_temporary_name(&name) {
+                    leftovers += 1;
+                    continue;
+                }
+                assert!(fs::read(folder.join(name)).unwrap() == content, "damaged");
+                complete += 1;
+            }
+        }
+        assert!((1..=2).contains(&complete), "{complete}");
+        drop(lock);
+        for folder in folders.iter().filter(|folder| folder.exists()) {
+            fs::remove_dir_all(folder).unwrap();
+        }
+    }
+    panic!("no process was killed during a copy");
 }

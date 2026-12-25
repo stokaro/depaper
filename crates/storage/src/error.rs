@@ -89,6 +89,14 @@ pub enum Error {
         found: String,
     },
 
+    #[error(
+        "the copy of {} at {} does not have the same content, so Depaper has deleted the copy and \
+         keeps the old file; check the disk or the network share of the copy",
+        path.display(),
+        copy.display()
+    )]
+    BadCopy { path: PathBuf, copy: PathBuf },
+
     #[error("cannot read the file that is to be stored")]
     ReadSource(#[source] io::Error),
 

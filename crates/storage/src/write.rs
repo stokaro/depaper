@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::checksum::{CopyError, copy};
 use crate::marker::mark;
-use crate::place::{OPEN_FOLDER, Place};
+use crate::place::{OPEN_FILE, OPEN_FOLDER, Place};
 use crate::rename::{rename_new, sync_folder};
 use crate::{Error, Folder, MediaLock, Refusal, StoredFile};
 
@@ -326,6 +326,30 @@ impl PreparedFile {
         self.entry.finish()?;
         Ok(self.stored)
     }
+
+    /// The same for a file whose source goes after this. It first reads all of
+    /// the copy again and compares it.
+    ///
+    /// The system forgets the bytes in its memory before that, so they come from
+    /// the disk or from the file server. These can have a memory of their own,
+    /// and nobody outside can see that.
+    fn finish_checked(self, source: &Place) -> Result<StoredFile, Error> {
+        let to = self.entry.path();
+        let failed = |error: io::Error| Error::at(&to, error);
+        let (folder, name) = (&self.entry.folder, &*self.entry.current);
+        let copy = openat(folder, name, OPEN_FILE, Mode::empty());
+        let mut copy = File::from(copy.map_err(|errno| failed(errno.into()))?);
+        forget_content(&copy);
+        let found = self::copy(&mut copy, &mut io::sink());
+        let found = found.map_err(|(CopyError::Read(e) | CopyError::Write(e))| failed(e))?;
+        if found != self.stored {
+            return Err(Error::BadCopy {
+                path: source.path(),
+                copy: to,
+            });
+        }
+        self.finish()
+    }
 }
 
 /// The name of a new file, which disappears unless it becomes the final one.
@@ -424,15 +448,32 @@ fn join_names(
     Err(Error::AlreadyExists { path: to.path() })
 }
 
+/// Lets the next read of a file come from the disk, as far as the system allows
+/// it. Only bytes that are on the disk already can be forgotten.
+fn forget_content(file: &File) {
+    #[cfg(target_os = "linux")]
+    let _ = rustix::fs::fadvise(file, 0, None, rustix::fs::Advice::DontNeed);
+    #[cfg(target_vendor = "apple")]
+    let _ = rustix::fs::fcntl_nocache(file, true);
+}
+
+/// Stores a copy of a file, which stays. The copy is complete, on the disk, and
+/// read again.
+pub(crate) fn copy_file(from: &Place, to: &Place) -> Result<(StoredFile, Metadata), Error> {
+    let mut file = from.open_file()?;
+    let modified = file.metadata().and_then(|metadata| metadata.modified());
+    let copy = prepare(to, &mut file, modified.ok())?;
+    let metadata = copy.metadata()?;
+    Ok((copy.finish_checked(from)?, metadata))
+}
+
 fn copy_and_delete(
     from: &Place,
     from_folder: &File,
     to: &Place,
     to_folder: &File,
 ) -> Result<(), Error> {
-    let mut file = from.open_file()?;
-    let modified = file.metadata().and_then(|metadata| metadata.modified());
-    prepare(to, &mut file, modified.ok())?.finish()?;
+    copy_file(from, to)?;
     if let Err(errno) = unlinkat(from_folder, from.file, AtFlags::empty()) {
         let _ = unlinkat(to_folder, to.file, AtFlags::empty());
         return Err(Error::at(from.path(), errno));
@@ -458,13 +499,13 @@ fn composed_names(folder: &File, place: &Place) -> Result<HashSet<String>, Error
     Ok(names)
 }
 
-fn is_same(one: &Stat, other: &Stat) -> bool {
+pub(crate) fn is_same(one: &Stat, other: &Stat) -> bool {
     one.st_dev == other.st_dev && one.st_ino == other.st_ino
 }
 
 /// Whether the folder has an entry with exactly these bytes. Opening the name
 /// does not tell this on a file system that ignores the case.
-fn has_entry(folder: &File, name: &str) -> Result<bool, Errno> {
+pub(crate) fn has_entry(folder: &File, name: &str) -> Result<bool, Errno> {
     for entry in Dir::read_from(folder)? {
         if entry?.file_name().to_bytes() == name.as_bytes() {
             return Ok(true);
@@ -572,6 +613,33 @@ mod tests {
             assert_eq!(fs::read(directory.path().join(new)).unwrap(), b"content");
             assert!(has_entry(&folder, new).unwrap());
             assert!(!has_entry(&folder, old).unwrap());
+        }
+    }
+
+    #[test]
+    fn a_damaged_copy_goes_and_the_file_stays() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(directory.path().join("old"), "content").unwrap();
+        let from = Place::new(directory.path(), "old").unwrap();
+        let to = Place::new(directory.path(), "deep/new").unwrap();
+        for damage in ["CONTENT", "cont", ""] {
+            let copy = prepare(&to, &mut from.open_file().unwrap(), None).unwrap();
+            let unfinished = directory.path().join("deep").join(&copy.entry.current);
+            fs::write(unfinished, damage).unwrap();
+            let error = copy.finish_checked(&from).unwrap_err();
+            let text = error.to_string();
+            assert!(matches!(error, Error::BadCopy { .. }), "{text}");
+            for name in ["old", "deep/new"] {
+                let path = directory.path().join(name);
+                assert!(text.contains(path.to_str().unwrap()), "{text}");
+            }
+            assert!(!directory.path().join("deep").exists());
+        }
+        let (stored, _) = copy_file(&from, &to).unwrap();
+        assert_eq!(stored.size, 7);
+        for name in ["old", "deep/new"] {
+            let content = fs::read(directory.path().join(name)).unwrap();
+            assert_eq!(content, b"content");
         }
     }
 

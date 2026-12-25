@@ -16,7 +16,7 @@ pub(crate) fn rename_new(from_folder: &File, from: &str, to_folder: &File, to: &
     }
     match link_and_unlink(from_folder, from, to_folder, to) {
         // File systems without hard links answer with different errors.
-        Err(errno) if is_unsupported(errno) || [Errno::PERM, Errno::MLINK].contains(&errno) => {}
+        Err(errno) if refuses_links(errno) => {}
         done => return done,
     }
     check_and_rename(from_folder, from, to_folder, to)
@@ -24,6 +24,14 @@ pub(crate) fn rename_new(from_folder: &File, from: &str, to_folder: &File, to: &
 
 pub(crate) fn is_unsupported(errno: Errno) -> bool {
     [Errno::INVAL, Errno::NOSYS, Errno::NOTSUP, Errno::OPNOTSUPP].contains(&errno)
+}
+
+/// Whether a file cannot have a second name. This is an answer about one file
+/// and not about the disk: Linux refuses a link to a file of another user, with
+/// the same error as a file system without links. A file also has a largest
+/// number of names.
+pub(crate) fn refuses_links(errno: Errno) -> bool {
+    is_unsupported(errno) || [Errno::PERM, Errno::MLINK].contains(&errno)
 }
 
 /// The system refuses a link to a name that exists.

@@ -10,7 +10,9 @@ use std::process::Stdio;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::{TestMedia, child, names};
-use depaper_storage::{Folder, MediaStore, is_temporary_name};
+use depaper_storage::{
+    Extra, Folder, Identity, MediaLock, MediaStore, NameRemoved, SecondName, is_temporary_name,
+};
 
 const LIMIT: Duration = Duration::from_secs(20);
 const SIZE: usize = 700_000;
@@ -29,6 +31,22 @@ fn second_name(id: usize) -> String {
     format!("out/{}/{id}", id % 2)
 }
 
+/// Every second file gets its new name beside the old one, and the old one goes
+/// later.
+fn change_name(store: &MediaStore, lock: &MediaLock, id: usize) {
+    let (first, second) = (first_name(id), second_name(id));
+    if id.is_multiple_of(2) {
+        return lock.move_file(Folder::Originals, &first, &second).unwrap();
+    }
+    let path = |name: &str| store.folder(Folder::Originals).join(name);
+    let known = Identity::of(&fs::metadata(path(&first)).unwrap());
+    let added = lock.add_name(Folder::Originals, &first, &second).unwrap();
+    assert_eq!(added, SecondName::Linked);
+    let first = (&*first, Extra::Known(&known));
+    let removed = lock.remove_name(Folder::Originals, first, (&second, &known));
+    assert_eq!(removed.unwrap(), NameRemoved::Yes);
+}
+
 /// Stores, moves and deletes files until it is killed. It writes a line to the
 /// journal when a file is stored, and before it deletes one.
 #[test]
@@ -41,18 +59,23 @@ fn busy_process() {
     println!("\nready");
     for id in 0..100_000 {
         let lock = store.lock(LIMIT).unwrap();
-        let (first, second) = (first_name(id), second_name(id));
-        lock.store(Folder::Originals, &first, &mut content(id).as_slice(), None)
-            .unwrap();
+        let content = content(id);
+        lock.store(
+            Folder::Originals,
+            &first_name(id),
+            &mut content.as_slice(),
+            None,
+        )
+        .unwrap();
         journal
             .write_all(format!("stored {id}\n").as_bytes())
             .unwrap();
-        lock.move_file(Folder::Originals, &first, &second).unwrap();
+        change_name(&store, &lock, id);
         if id % 3 == 0 {
             journal
                 .write_all(format!("deleting {id}\n").as_bytes())
                 .unwrap();
-            lock.delete(Folder::Originals, &second).unwrap();
+            lock.delete(Folder::Originals, &second_name(id)).unwrap();
         }
     }
 }

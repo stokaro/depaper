@@ -56,6 +56,10 @@
 //! its record then, and deletes a record first and its file then. A crash
 //! between the two leaves a file without a record, never the opposite.
 //!
+//! A file gets another name in the same order: [`MediaLock::add_name`] gives it
+//! a second one, the caller commits the record, and [`MediaLock::remove_name`]
+//! takes the first one away.
+//!
 //! # The folder for removed originals
 //!
 //! An administrator can name a folder that gets the originals of removed
@@ -77,6 +81,7 @@ mod names;
 mod place;
 mod removal;
 mod rename;
+mod second_name;
 mod source;
 mod space;
 mod trash;
@@ -90,6 +95,7 @@ pub use marker::ARCHIVE_MARKER;
 pub use media::{Folder, LoadedFile, MediaStore};
 pub use names::{bundle_name, default_name, extension, thumbnail_name};
 pub use removal::{Imported, Removed, Why, invented_name, is_removal_name, removal_identity};
+pub use second_name::{Extra, NameRemoved, SecondName};
 pub use source::{Entry, SourceFolder};
 pub use space::free_space;
 pub use trash::TrashFolder;
