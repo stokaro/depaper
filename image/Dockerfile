@@ -293,10 +293,13 @@ COPY rust-toolchain.toml ./
 RUN rustup toolchain install
 COPY image/dependencies.sh /
 
-# Empty, but CI puts the last result of the stage `dependencies` in its place. Then
+# CI puts the last result of the stage `dependencies` in the place of this one. Then
 # Cargo compiles only what has changed since. docs/image.md says why a release is
-# always built without it.
+# always built without it. The file has no use of its own: Docker takes the copies of
+# an empty stage and of a full one as the same step, so a build without an older state
+# would get the result of the one before it.
 FROM scratch AS older
+COPY rust-toolchain.toml /older
 
 FROM compiler AS compiled
 COPY --from=older / /

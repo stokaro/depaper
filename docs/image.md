@@ -360,7 +360,7 @@ A build of the image without a cache compiles about 1,000 packages of other proj
 
 Cargo does not see a new compiler for C, which some packages need, for example SQLite. That is why the name of a state has the image with the compilers in it. The packages that `apk add` installs beside it can change without a new line in `image/Dockerfile`. Then only the new state of the next week has them.
 
-To build on top of an older state yourself, keep the stage as a folder and put it in the place of the empty stage `older`:
+To build on top of an older state yourself, keep the stage as a folder and put it in the place of the stage `older`:
 
 ```sh
 docker buildx build --file image/Dockerfile --target dependencies \
@@ -369,4 +369,4 @@ docker buildx build --file image/Dockerfile \
     --build-context older=oci-layout://$PWD/target/older --tag depaper .
 ```
 
-**A release is always built without these caches.** They come from another run, and nobody can see from the finished image what was in them. A build without a cache is the only one where each part comes from the sources that this repository names. The two ways should give the same program, and this is only for tests.
+**A release is always built without these caches, and with `--no-cache`.** They come from another run, and nobody can see from the finished image what was in them. A build without a cache is the only one where each part comes from the sources that this repository names. The two ways should give the same program, and this is only for tests.
