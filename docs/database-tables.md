@@ -40,8 +40,8 @@ The last column has the main issues that build on the table.
 | `depaper_document_tags` | Tags of documents | #32, #33 |
 | `depaper_custom_field_values` | The value of a field on a document | #100, #190, #218 |
 | `depaper_document_links` | Links between documents, for fields of the type `documentlink` | #100 |
-| `depaper_notes` | Notes on documents | [Notes](documents.md#notes) |
-| `depaper_history_entries` | Who changed what | [History](documents.md#history) |
+| `depaper_notes` | Notes on documents | #88 |
+| `depaper_history_entries` | Who changed what | #89 |
 | `depaper_search_stamps` | The state of each changed document for the search index, see [search.md](search.md#how-the-index-follows-the-database) | #48 |
 | `depaper_share_links` | Public links to one document | #96 |
 | `depaper_share_link_bundles` | Public links to a ZIP file with several documents | #188 |
