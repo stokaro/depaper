@@ -80,6 +80,46 @@ fn the_case_matters_where_the_file_system_says_so() {
     assert_eq!(free(&media, "rent", 0, 1).unwrap(), [wanted]);
 }
 
+/// Whether the folder shows that these are two names.
+fn tells_apart(media: &TestMedia, name: &str, other: &str) -> bool {
+    let lock = media.store.lock(LIMIT).unwrap();
+    lock.tells_apart(Folder::Originals, name, other).unwrap()
+}
+
+#[test]
+fn only_the_list_of_the_folder_tells_two_names_apart() {
+    let media = TestMedia::new();
+    // The folder is not there.
+    assert!(!tells_apart(&media, "Bank/Rent.pdf", "Bank/rent.pdf"));
+    put(&media, "Bank/Rent.pdf");
+    let ignores_case = media.path(Folder::Originals, "Bank/RENT.pdf").exists();
+    // Nobody knows where the file of the other one is.
+    assert!(!tells_apart(&media, "Bank/Rent.pdf", "Bank/rent.pdf"));
+    // The other one is there, and nothing answers to the new name.
+    assert_eq!(
+        tells_apart(&media, "Bank/rent.pdf", "Bank/Rent.pdf"),
+        !ignores_case
+    );
+    assert_eq!(
+        tells_apart(&media, "BANK/new.pdf", "Bank/lost.pdf"),
+        !ignores_case
+    );
+    assert!(!tells_apart(&media, "Bank/Rent.pdf", "Bank/Rent.pdf"));
+    assert!(!tells_apart(&media, "Bank/Rent.pdf", "bank/../Rent.pdf"));
+    if ignores_case {
+        return;
+    }
+    put(&media, "Bank/rent.pdf");
+    put(&media, "BANK/Rent.pdf");
+    for (name, other) in [
+        ("Bank/Rent.pdf", "Bank/rent.pdf"),
+        ("BANK/Rent.pdf", "Bank/Rent.pdf"),
+    ] {
+        assert!(tells_apart(&media, name, other));
+        assert!(tells_apart(&media, other, name));
+    }
+}
+
 #[test]
 fn a_folder_outside_or_a_file_in_place_of_a_folder_gives_no_name() {
     let media = TestMedia::new();

@@ -297,7 +297,7 @@ fn a_process_that_needs_too_much_ends_only_its_template() {
         .name(large, &document, false)
         .unwrap_err()
         .to_string();
-    assert!(error.contains("MB of memory"), "{error}");
+    assert!(error.contains("its limit of 256 MB of memory"), "{error}");
     assert_eq!(
         runner.name("{{ title }}", &document, false).unwrap(),
         "Letter"

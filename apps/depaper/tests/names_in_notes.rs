@@ -7,12 +7,13 @@ mod common;
 mod importer;
 
 use std::fs;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use common::TestDatabase;
 use depaper_core::{Actor, FileNames, ImportValues, Trash};
-use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
+use depaper_database::{Connection, PathColumn, System};
 use depaper_storage::{Folder, Identity, MediaStore};
 use importer::{Importer, Working};
 use serde_json::{Value, json};
@@ -117,8 +118,12 @@ impl World {
         self.leave("depaper_unfinished_imports", task, note).await;
     }
 
+    fn path(&self, name: &str) -> PathBuf {
+        self.media.folder(Folder::Originals).join(name)
+    }
+
     fn has_original(&self, name: &str) -> bool {
-        self.media.folder(Folder::Originals).join(name).exists()
+        self.path(name).exists()
     }
 
     /// Whether an import copies its files at this moment. It has the lock of the
@@ -148,12 +153,7 @@ impl World {
         if transaction.execute(&take).await.unwrap() == 0 {
             return false;
         }
-        let give = Query::update()
-            .table(Alias::new("depaper_document_files"))
-            .value(Alias::new("original_path"), name)
-            .and_where(id().eq(document))
-            .take();
-        assert_eq!(transaction.execute(&give).await.unwrap(), 1);
+        give(&mut transaction, document, name).await;
         transaction.commit().await.unwrap();
         true
     }
@@ -223,7 +223,109 @@ impl World {
     }
 }
 
+/// Gives an original another name in the database, and not on the disk.
+async fn give(connection: &mut Connection, version: i64, name: &str) {
+    let path = PathColumn::Original.values(Some(name)).into_iter();
+    let give = Query::update()
+        .table(Alias::new("depaper_document_files"))
+        .values(path.map(|(column, value)| (Alias::new(column), value.into())))
+        .and_where(Expr::col(Alias::new("id")).eq(version))
+        .take();
+    assert_eq!(connection.execute(&give).await.unwrap(), 1);
+}
+
+/// The media folder comes to a disk that takes two names for one, for example
+/// on a Mac. Only one of the two files is there then.
+async fn one_file_for_two_names(world: &World) {
+    let working = world.importer.start().await;
+    world.add(&working, "Main").await;
+    for (name, other_name, new_title) in [
+        ("Rent", "rent", "RENT"),
+        ("Müller", "MU\u{308}LLER", "müller"),
+        ("Straße", "STRASSE", "strasse"),
+    ] {
+        for has_key in [true, false] {
+            let removed = world.add(&working, name).await.0;
+            let (other, own_name) = world.add(&working, "Other").await;
+            fs::remove_file(world.path(&own_name)).unwrap();
+            let database = &world.importer.test.database;
+            let mut connection = database.connection().await.unwrap();
+            give(&mut connection, other, &format!("{other_name}.txt")).await;
+            drop(connection);
+            if !has_key {
+                // A row of an older version. The next start gives it a key.
+                let forget = "UPDATE depaper_document_files SET original_path_key = NULL";
+                world
+                    .importer
+                    .test
+                    .sql(&format!("{forget} WHERE id = {other}"))
+                    .await;
+            }
+            world.remove(removed).await;
+            let path = world.path(&format!("{name}.txt"));
+            assert_eq!(fs::read(&path).unwrap(), CONTENT, "{name}");
+            // The name is taken too, although its own file is not there.
+            let (new, new_name) = world.add(&working, new_title).await;
+            assert_eq!(new_name, format!("{new_title}_01.txt"));
+            world.remove(new).await;
+            world.remove(other).await;
+            let _ = fs::remove_file(&path);
+        }
+    }
+    working.stop().await;
+}
+
+/// This is the disk of a Mac, and of many network shares.
+#[tokio::test]
+#[ignore = "needs a disk that ignores case, run `tools/test-disks.sh mount`"]
+async fn a_disk_that_ignores_case_has_one_file_for_two_names() {
+    let disk = std::env::temp_dir().join("depaper-test-disks/any-case/media");
+    assert!(disk.exists(), "run tools/test-disks.sh mount");
+    let directory = tempfile::tempdir_in(disk).unwrap();
+    let world = World::new(TestDatabase::create(System::Sqlite).await).await;
+    let media = world.importer.path("media");
+    fs::remove_dir_all(&media).unwrap();
+    std::os::unix::fs::symlink(directory.path(), &media).unwrap();
+    MediaStore::open(&media).unwrap();
+    one_file_for_two_names(&world).await;
+
+    let working = world.importer.start().await;
+    let (removed, _) = world.add(&working, "Rent").await;
+    let (other, own_name) = world.add(&working, "Other").await;
+    fs::remove_file(world.path(&own_name)).unwrap();
+    let database = &world.importer.test.database;
+    give(&mut database.connection().await.unwrap(), other, "rent.txt").await;
+    // The disk finds the one file under both names.
+    world.name(removed).await;
+    world.name(other).await;
+    world.remove(removed).await;
+    assert_eq!(world.name(other).await, "rent.txt");
+    working.stop().await;
+}
+
 on_every_system! {
+    async fn a_name_in_other_letters_is_the_same_one(database: TestDatabase) {
+        one_file_for_two_names(&World::new(database).await).await;
+    }
+
+    async fn two_files_that_differ_in_case_stay_two(database: TestDatabase) {
+        let world = World::new(database).await;
+        let working = world.importer.start().await;
+        let (upper, name) = world.add(&working, "RENT").await;
+        if world.has_original("rent.txt") {
+            // This disk has only one file for both.
+            working.stop().await;
+            return;
+        }
+        // The template gives the same names as in paperless-ngx.
+        let (lower, other_name) = world.add(&working, "rent").await;
+        assert_eq!([&*name, &*other_name], ["RENT.txt", "rent.txt"]);
+        world.remove(upper).await;
+        assert!(!world.has_original("RENT.txt"));
+        world.name(lower).await;
+        working.stop().await;
+    }
+
     /// The server has stopped between the file and its note.
     async fn a_stale_note_about_a_removal_takes_no_new_file(database: TestDatabase) {
         let world = World::new(database).await;

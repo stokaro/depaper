@@ -30,7 +30,11 @@ struct Insert {
 
 impl Portion {
     /// All rows of a table must have the same columns.
-    pub fn add<const N: usize>(&mut self, table: &'static str, row: [(&'static str, Value); N]) {
+    pub fn add(
+        &mut self,
+        table: &'static str,
+        row: impl IntoIterator<Item = (&'static str, Value)>,
+    ) {
         let (columns, values): (Vec<_>, Vec<_>) = row.into_iter().unzip();
         self.rows += 1;
         self.bytes += values.iter().map(size).sum::<usize>();

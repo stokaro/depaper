@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{TestDatabase, prepare, ptah};
+use common::{TestDatabase, check_path_keys, prepare, ptah};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, Value};
 use depaper_database::{Connection, Database, Error};
 use time::{Date, Month};
@@ -95,6 +95,36 @@ on_every_system! {
         }
         numbers.sort_unstable();
         assert_eq!(numbers, (1..=20).collect::<Vec<i64>>());
+    }
+
+    /// An older version of Depaper has written rows without keys, also ones with
+    /// the usual names.
+    async fn the_start_gives_older_rows_their_keys(test: TestDatabase) {
+        let database = prepare(&test.settings, &ptah().await, "1.0.0").await.unwrap();
+        let document = import(database.clone(), path("a")).await.unwrap();
+        let mut transaction = database.begin().await.unwrap();
+        for number in 1..1200_i64 {
+            let original = (number % 3 > 0).then(|| format!("Bank/RENT Ä {number}.pdf"));
+            let archive = (number % 2 > 0).then(|| format!("Straße/{number}.pdf"));
+            let version = vec![
+                ("id", (document + number).into()),
+                ("document_id", document.into()),
+                ("version_number", number.into()),
+                ("added_at", 0_i64.into()),
+                ("mime_type", "application/pdf".into()),
+                ("checksum", "0".repeat(64).into()),
+                ("original_path", original.into()),
+                ("archive_path", archive.into()),
+            ];
+            add(&mut transaction, "depaper_document_files", version).await.unwrap();
+        }
+        transaction.commit().await.unwrap();
+        database.close().await;
+        for _ in 0..2 {
+            let database = prepare(&test.settings, &ptah().await, "1.0.0").await.unwrap();
+            assert_eq!(check_path_keys(&database).await, 1200);
+            database.close().await;
+        }
     }
 
     async fn a_bundle_has_a_document_and_its_versions_once_each(test: TestDatabase) {

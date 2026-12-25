@@ -140,6 +140,47 @@ impl<'a> Place<'a> {
         }
     }
 
+    /// The first part in which the names differ, for this place and the other
+    /// one. The parts before it are the same.
+    fn first_difference(&self, other: &Self) -> Option<(usize, &'a str, &'a str)> {
+        let parts = |place: &Self| {
+            let folders = place.folders.iter().copied();
+            folders.chain([place.file]).collect::<Vec<_>>()
+        };
+        let (own, others) = (parts(self), parts(other));
+        let mut pairs = own.iter().zip(&others).enumerate();
+        let (depth, (own_part, other_part)) = pairs.find(|(_, (own, other))| own != other)?;
+        (own.len() == others.len()).then_some((depth, own_part, other_part))
+    }
+
+    /// Whether the folder has both names, see [`MediaLock::tells_apart`].
+    ///
+    /// [`MediaLock::tells_apart`]: crate::MediaLock::tells_apart
+    pub fn is_apart_from(&self, other: &Self) -> Result<bool, Error> {
+        let Some((depth, own_part, other_part)) = self.first_difference(other) else {
+            return Ok(false);
+        };
+        let folder = match self.open_first(depth) {
+            Err(Error::Missing { .. }) => return Ok(false),
+            folder => folder?,
+        };
+        let error = |errno| Error::at(self.path_of(depth), errno);
+        let (mut has_own, mut has_other) = (false, false);
+        for entry in Dir::read_from(&folder).map_err(error)? {
+            let entry = entry.map_err(error)?;
+            has_own |= entry.file_name().to_bytes() == own_part.as_bytes();
+            has_other |= entry.file_name().to_bytes() == other_part.as_bytes();
+        }
+        if has_own || !has_other {
+            return Ok(has_other);
+        }
+        match statat(&folder, own_part, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(_) => Ok(false),
+            Err(Errno::NOENT) => Ok(true),
+            Err(errno) => Err(error(errno)),
+        }
+    }
+
     /// What is known about the file, in its open folder.
     pub fn stat(&self, folder: &File) -> Result<Stat, Error> {
         let depth = self.folders.len();

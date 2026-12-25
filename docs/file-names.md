@@ -115,7 +115,7 @@ A name is taken if anything in the folder has it, also a broken link. It is also
 
 So no file is ever replaced, a file that comes back from a backup finds its place free, and an old removal never takes the file of a new document. `crates/core/src/document/holders.rs` has this rule for the code. If Depaper cannot read the old database, it takes default names, and the log says so.
 
-Depaper asks the file system whether a name is free. If this one does not distinguish `Invoice` and `INVOICE`, the second one gets a number.
+Some disks do not distinguish `Invoice` and `INVOICE`, for example those of a Mac and many network shares. The second document gets a number there. Where the disk distinguishes them, both documents get their names, as in paperless-ngx. Only the list of files in the folder shows this. If the file of the first document is missing, or if Depaper cannot read the folder, the second one gets a number too. The same holds for `ß` and `ss`, for the two Unicode forms of a letter, and for characters that nobody sees.
 
 Each folder has at most 255 bytes, and the complete name at most 1,024 characters. A letter with an accent has two bytes in most cases, and other characters up to four. A folder that is a symbolic link is refused, because the files would leave the media folder. To keep the documents on another disk, mount it.
 

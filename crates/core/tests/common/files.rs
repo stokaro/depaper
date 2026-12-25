@@ -6,8 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use depaper_core::{Archive, OldFiles, Trash};
-use depaper_database::Database;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::{Database, PathColumn};
 use depaper_storage::{Folder, MediaStore};
 use tempfile::TempDir;
 
@@ -94,11 +94,15 @@ impl Files {
             noted.push(self.media.read_identity(folder, name).unwrap());
         }
         let mut connection = database.connection().await.unwrap();
+        let paths = [
+            PathColumn::Original.values(Some(original)),
+            PathColumn::Archive.values(Some(&archive)),
+        ];
+        let paths = paths.into_iter().flatten();
         let update = Query::update()
             .table(Alias::new("depaper_document_files"))
-            .value(Alias::new("original_path"), original)
+            .values(paths.map(|(column, value)| (Alias::new(column), value.into())))
             .value(Alias::new("checksum"), noted[0].1.as_str())
-            .value(Alias::new("archive_path"), archive)
             .value(Alias::new("archive_checksum"), noted[1].1.as_str())
             .value(Alias::new("has_own_thumbnail"), true)
             .and_where(Expr::col(Alias::new("id")).eq(version))

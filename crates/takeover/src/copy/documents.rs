@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use depaper_database::sea_query::Value;
-use depaper_database::{folded, folded_value, sort_key};
+use depaper_database::{PathColumn, folded, folded_value, sort_key};
 use time::Date;
 use time::macros::format_description;
 
@@ -64,25 +64,26 @@ impl Copy<'_, '_> {
         .await?;
         self.each("ORDER BY id", |known, portion, file: File| {
             let place = &places[&file.id];
-            portion.add(
-                "depaper_document_files",
-                row! {
-                    id: file.id,
-                    document_id: known.files[&file.id],
-                    version_number: place.number,
-                    version_label: file.version_label,
-                    added_at: file.added,
-                    deleted_at: place.deleted_at,
-                    mime_type: file.mime_type,
-                    checksum: file.checksum,
-                    page_count: file.page_count,
-                    original_name_fold: file.original_filename.as_deref().map(folded),
-                    original_name: file.original_filename,
-                    original_path: file.filename,
-                    archive_path: file.archive_filename,
-                    archive_checksum: file.archive_checksum,
-                },
-            );
+            let paths = [
+                PathColumn::Original.values(file.filename.as_deref()),
+                PathColumn::Archive.values(file.archive_filename.as_deref()),
+            ];
+            let row = row! {
+                id: file.id,
+                document_id: known.files[&file.id],
+                version_number: place.number,
+                version_label: file.version_label,
+                added_at: file.added,
+                deleted_at: place.deleted_at,
+                mime_type: file.mime_type,
+                checksum: file.checksum,
+                page_count: file.page_count,
+                original_name_fold: file.original_filename.as_deref().map(folded),
+                original_name: file.original_filename,
+                archive_checksum: file.archive_checksum,
+            };
+            let row = row.into_iter().chain(paths.into_iter().flatten());
+            portion.add("depaper_document_files", row);
             portion.add(
                 "depaper_document_texts",
                 row! {

@@ -21,6 +21,20 @@
 //! show whose it is. Somebody can import the same content again, and a file
 //! system gives the number of a removed file to a new one.
 //!
+//! # Names that are almost the same
+//!
+//! `Rent.txt` and `rent.txt` are two files on one disk, and one file on another
+//! one. An administrator can move the media folder between them. So two names
+//! are the same if [`folded_path`] is the same, for each of the four that know
+//! names.
+//!
+//! Only the folder itself can say something else, under the lock and just before
+//! the work, see [`MediaLock::tells_apart`]. Its list must have the other name,
+//! and the wanted name must be in it too, or an open of it must find nothing.
+//! Everything else is a doubt, and then the two are one name: the other file is
+//! missing, or the folder cannot be read. So the name is not given again, and
+//! the file is not deleted.
+//!
 //! # The lock
 //!
 //! Ask with [`Question::holders`], and do the work under the same lock of the
@@ -31,12 +45,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query, SelectStatement};
-use depaper_database::{Connection, folded};
+use depaper_database::sea_query::{
+    Alias, Condition, Expr, ExprTrait, Query, SelectStatement, UnionType,
+};
+use depaper_database::{Connection, PathColumn, folded_path, path_key};
 use depaper_storage::{Folder, MediaLock, default_name, extension, thumbnail_name};
 
 use super::parts::FILES;
-use crate::{Error, FilePlace, OldFiles, import, trash};
+use crate::import::{self, blocking};
+use crate::{Error, FilePlace, OldFiles, trash};
 
 /// Something that knows a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,9 +99,8 @@ pub(crate) struct Question<'a> {
 }
 
 impl Question<'_> {
-    /// Who knows these names, except for the asker. Two names that differ only
-    /// in their case count as the same in the notes, because some disks have
-    /// only one file for both.
+    /// Who knows these names, except for the asker. A holder can have the name in
+    /// another form, for example with other capital letters.
     ///
     /// Do not call it in a transaction. A name can move while this function asks:
     /// an import gives its names to its document, and a removal gives those of a
@@ -106,14 +122,15 @@ impl Question<'_> {
         }
         let mut wanted: HashMap<_, Vec<_>> = HashMap::new();
         for place in places {
-            let key = (place.0, folded(&place.1));
+            let key = (place.0, folded_path(&place.1));
             wanted.entry(key).or_default().push(place);
         }
         let mut found = Vec::new();
         let mut add = |holder: Holder, (folder, path): FilePlace| {
-            let these = wanted.get(&(folder, folded(&path)));
-            let these = these.into_iter().flatten();
-            found.extend(these.map(|place| (holder, (*place).clone())));
+            let these = wanted.get(&(folder, folded_path(&path)));
+            for place in these.into_iter().flatten() {
+                found.push((holder, (*place).clone(), path.clone()));
+            }
         };
         for (task, place) in import::noted_places(connection).await? {
             if self.asker != Asker::Import(task) {
@@ -134,11 +151,24 @@ impl Question<'_> {
                 let unknown = |reason: String| Error::OldFilesUnknown(reason);
                 let question =
                     question.ok_or_else(|| unknown("this program has not looked for it".into()))?;
-                let named = question.named(places.to_vec()).await.map_err(unknown)?;
-                found.extend(named.into_iter().map(|place| (Holder::OldDatabase, place)));
+                for place in question.named(places.to_vec()).await.map_err(unknown)? {
+                    add(Holder::OldDatabase, place);
+                }
             }
         }
-        Ok(found)
+        if found.iter().any(|(_, place, path)| place.1 != *path) {
+            let lock = Arc::clone(self.lock);
+            found = blocking(move || {
+                let is_apart = |(folder, name): &FilePlace, path: &String| {
+                    name != path && lock.tells_apart(*folder, name, path).unwrap_or(false)
+                };
+                found.retain(|(_, place, path)| !is_apart(place, path));
+                found
+            })
+            .await;
+        }
+        let found = found.into_iter().map(|(holder, place, _)| (holder, place));
+        Ok(found.collect())
     }
 }
 
@@ -152,9 +182,9 @@ async fn versions_with(
     places: &[FilePlace],
 ) -> Result<Vec<(i64, FilePlace)>, Error> {
     let column = |name| Expr::col(Alias::new(name));
-    let paths = |folder| {
+    let keys = |folder| {
         let paths = places.iter().filter(move |(of, _)| *of == folder);
-        paths.map(|(_, path)| path.clone()).collect::<Vec<_>>()
+        paths.map(|(_, path)| path_key(path)).collect::<Vec<_>>()
     };
     // A version without a stored path has the default name, with its number, and
     // so does every thumbnail.
@@ -162,26 +192,37 @@ async fn versions_with(
         .iter()
         .filter(|(folder, _)| *folder != Folder::ArchiveFiles);
     let numbers = numbered.filter_map(|(_, path)| path.split('.').next()?.parse().ok());
-    let numbers: Vec<i64> = numbers.collect();
-    let numbers = connection.system().id_in_set(column("id"), &numbers);
+    let [original, archive] = PathColumn::ALL;
+    let sets = [
+        ("id", numbers.collect::<Vec<i64>>()),
+        (original.key(), keys(Folder::Originals)),
+        (archive.key(), keys(Folder::ArchiveFiles)),
+    ];
+    let mut conditions = vec![column(original.key()).is_null()];
+    for (name, set) in sets.into_iter().filter(|(_, set)| !set.is_empty()) {
+        conditions.push(connection.system().id_in_set(column(name), &set));
+    }
+    // One question for each condition: with `OR`, a database can read the whole
+    // table.
     let columns = [
         "id",
         "mime_type",
-        "original_path",
-        "archive_path",
+        original.name(),
+        archive.name(),
         "has_own_thumbnail",
     ];
-    let rows = Query::select()
-        .columns(columns.map(Alias::new))
-        .from(Alias::new(FILES))
-        .and_where(
-            column("original_path")
-                .is_in(paths(Folder::Originals))
-                .or(column("archive_path").is_in(paths(Folder::ArchiveFiles)))
-                .or(numbers),
-        )
-        .take();
-    let rows: Vec<Row> = connection.fetch_all(&rows).await?;
+    let mut rows = conditions.into_iter().map(|condition| {
+        Query::select()
+            .columns(columns.map(Alias::new))
+            .from(Alias::new(FILES))
+            .and_where(condition)
+            .take()
+    });
+    let mut all = rows.next().expect("there is always the first condition");
+    for more in rows {
+        all.union(UnionType::All, more);
+    }
+    let rows: Vec<Row> = connection.fetch_all(&all).await?;
     let places =
         rows.into_iter()
             .flat_map(|(id, mime_type, original, archive, has_own_thumbnail)| {

@@ -135,7 +135,10 @@ struct Inner {
     templates: PlacesById,
     all_templates: Arc<Semaphore>,
     incoming: PlacesById,
-    /// One place for each document that gets a new version.
+    /// One place for each document that gets a new version, so that two versions
+    /// do not plan the same number. The server imports one document at a time
+    /// until it has several workers (#182). Tests run several at once already,
+    /// and two servers find out in the last transaction.
     versions: PlacesById,
     tidying: Mutex<()>,
 }

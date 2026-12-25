@@ -147,7 +147,14 @@ impl Runner {
         }
         let longest = question.len().max(QUESTION);
         let mut process = (self.start(longest)?, longest);
-        let answer = process.0.ask(&question);
+        let mut answer = process.0.ask(&question);
+        // Probably the memory of the computer was full. The limits of this process
+        // are small, so the template is not the reason, and the next process can
+        // live. It gets one try, because the server waits.
+        if let Err(ProcessError::Killed { .. }) = answer {
+            process = (self.start(longest)?, longest);
+            answer = process.0.ask(&question);
+        }
         self.read(process, answer)
     }
 
@@ -166,6 +173,15 @@ impl Runner {
         process: (Worker, usize),
         answer: Result<Vec<u8>, ProcessError>,
     ) -> Result<String, Error> {
+        let answer = answer.map_err(|error| match error {
+            // The limit of the process has the stack and the question too. The
+            // documentation names what is left for the template.
+            ProcessError::OutOfMemory { program, .. } => ProcessError::OutOfMemory {
+                program,
+                megabytes: MEMORY >> 20,
+            },
+            error => error,
+        });
         match answer {
             Ok(answer) => {
                 self.process = Some(process);

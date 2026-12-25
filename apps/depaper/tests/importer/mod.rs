@@ -22,7 +22,7 @@ use tempfile::TempDir;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-use crate::common::{Test, TestDatabase};
+use crate::common::{Test, TestDatabase, check_path_keys};
 
 pub struct Importer {
     pub test: Test,
@@ -279,6 +279,7 @@ impl Importer {
 
     /// Waits until the notes about files are done.
     pub async fn is_tidy(&self) -> bool {
+        check_path_keys(&self.test.database).await;
         for _ in 0..100 {
             if self.notes().await.is_empty() {
                 return true;

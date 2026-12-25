@@ -132,6 +132,27 @@ impl MediaLock {
         Ok(free)
     }
 
+    /// Whether this disk has two names here, and not two forms of one. Ask it
+    /// for names that differ only in their case or in the Unicode form.
+    ///
+    /// Only the list of the folder can show it: the other name is there, exactly
+    /// as it is written, and this one is there too, or nothing is found under it.
+    /// The number of a file shows nothing, because some network disks invent one
+    /// for each name. If the file with the other name is missing, nobody knows,
+    /// and the answer is no.
+    ///
+    /// # Errors
+    ///
+    /// If the folder cannot be read.
+    pub fn tells_apart(&self, folder: Folder, name: &str, other: &str) -> Result<bool, Error> {
+        let root = self.media.folder(folder);
+        // Nobody can have a file with a name that is refused.
+        let (Ok(name), Ok(other)) = (Place::new(&root, name), Place::new(&root, other)) else {
+            return Ok(false);
+        };
+        name.is_apart_from(&other)
+    }
+
     /// Gives a stored file another name in the same folder, and removes the
     /// folders that are empty then.
     ///

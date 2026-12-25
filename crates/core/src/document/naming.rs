@@ -538,7 +538,7 @@ impl Imports {
             Ok(name) => Ok(name.map(|name| name + &extension)),
             Err(file_names::Error::Name(Refusal::Empty)) => Ok(Some(String::new())),
             // This says nothing about the template.
-            Err(file_names::Error::Process(error)) => Err(Error::Processing(error.into())),
+            Err(error @ file_names::Error::Process(_)) => Err(Error::TemplateProcess(error)),
             Err(error) => {
                 let reason = reasons(&error);
                 match error {

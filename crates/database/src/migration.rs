@@ -18,6 +18,7 @@ pub async fn migrate(settings: &DatabaseSettings, ptah: &Ptah) -> Result<Databas
     let directory = unpack(settings.system()).map_err(Error::UnpackMigrations)?;
     let outcome = ptah.migrate(settings, directory.path()).await?;
     tracing::info!(system = %settings.system(), ?outcome, "the database schema is ready");
+    database.fill_path_keys().await?;
     Ok(database)
 }
 

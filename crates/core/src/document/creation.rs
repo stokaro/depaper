@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query, SelectStatement};
-use depaper_database::{Connection, folded, sort_key};
+use depaper_database::{Connection, PathColumn, folded, sort_key};
 use depaper_storage::Identity;
 use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
@@ -178,7 +178,7 @@ pub(super) async fn insert_file(
     added_at: i64,
 ) -> Result<(), Error> {
     let archive = file.archive.as_ref();
-    let row: [(&str, Expr); 14] = [
+    let row: [(&str, Expr); 12] = [
         ("id", id.into()),
         ("document_id", document.into()),
         ("version_number", number.into()),
@@ -189,18 +189,25 @@ pub(super) async fn insert_file(
         ("page_count", file.page_count.into()),
         ("original_name", file.original_name.as_str().into()),
         ("original_name_fold", folded(&file.original_name).into()),
-        ("original_path", file.path.as_deref().into()),
-        (
-            "archive_path",
-            archive.map(|copy| copy.path.as_str()).into(),
-        ),
         (
             "archive_checksum",
             archive.map(|copy| copy.checksum.as_str()).into(),
         ),
         ("has_own_thumbnail", true.into()),
     ];
-    insert(connection, "depaper_document_files", row).await?;
+    let archive_path = archive.map(|copy| copy.path.as_str());
+    let paths = [
+        PathColumn::Original.values(file.path.as_deref()),
+        PathColumn::Archive.values(archive_path),
+    ];
+    let paths = paths.into_iter().flatten();
+    let paths = paths.map(|(column, value)| (column, value.into()));
+    insert(
+        connection,
+        "depaper_document_files",
+        row.into_iter().chain(paths),
+    )
+    .await?;
     let notes = &file.notes;
     let text = |identity: &Option<Identity>| identity.as_ref().map(|i| i.as_str().to_owned());
     let identities: [(&str, Expr); 5] = [

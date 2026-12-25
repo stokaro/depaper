@@ -5,9 +5,10 @@ mod password;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use depaper_database::sea_query::{Alias, Query};
 use depaper_database::{
-    ClientCertificate, Database, DatabaseSettings, Error, Password, Ptah, ServerSettings,
-    SetupLock, System, migrate, register, settle_encryption,
+    ClientCertificate, Database, DatabaseSettings, Error, Password, PathColumn, Ptah,
+    ServerSettings, SetupLock, System, migrate, path_key, register, settle_encryption,
 };
 use sqlx::{AssertSqlSafe, Connection, MySqlConnection, PgConnection, SqliteConnection};
 use tempfile::TempDir;
@@ -44,6 +45,33 @@ macro_rules! on_every_system {
             }
         }
     )*};
+}
+
+/// Each path has its key. A wrong one makes a name free that a document has.
+/// The result is the number of rows.
+#[allow(dead_code, reason = "not every test file needs it")]
+pub async fn check_path_keys(database: &Database) -> usize {
+    let [original, archive] = PathColumn::ALL;
+    let columns = [
+        original.name(),
+        original.key(),
+        archive.name(),
+        archive.key(),
+    ];
+    let rows = Query::select()
+        .columns(columns.map(Alias::new))
+        .from(Alias::new("depaper_document_files"))
+        .take();
+    type Row = (Option<String>, Option<i64>, Option<String>, Option<i64>);
+    let mut connection = database.connection().await.unwrap();
+    let rows: Vec<Row> = connection.fetch_all(&rows).await.unwrap();
+    for (original, original_key, archive, archive_key) in &rows {
+        for (path, key) in [(original, original_key), (archive, archive_key)] {
+            let expected = path.as_deref().map_or(0, path_key);
+            assert_eq!(*key, Some(expected), "{path:?}");
+        }
+    }
+    rows.len()
 }
 
 /// Creates the tables, or brings them to the newest state, as a server does it

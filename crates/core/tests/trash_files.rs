@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 
 use common::{NewDocument, NewFile, Test, TestDatabase};
 use depaper_core::{Document, Error, FilePlace, OldFiles, Trash};
-use depaper_database::System;
 use depaper_database::sea_query::{Alias, Query};
+use depaper_database::{System, folded_path};
 use depaper_storage::{Folder, Identity};
 use files::Files;
 use log::Log;
@@ -122,14 +122,14 @@ impl OldDatabase {
 
     fn question(&self) -> OldFiles {
         let old = self.clone();
+        let form = |file: &FilePlace| (file.0, folded_path(&file.1));
         OldFiles::new(move |files| {
             let named = old.0.lock().unwrap().clone();
             async move {
-                let named = named.ok_or("it is locked")?;
-                Ok(files
-                    .into_iter()
-                    .filter(|file| named.contains(file))
-                    .collect())
+                let asked: Vec<_> = files.iter().map(form).collect();
+                let mut named = named.ok_or("it is locked")?;
+                named.retain(|file| asked.contains(&form(file)));
+                Ok(named)
             }
         })
     }
@@ -665,7 +665,10 @@ async fn a_file_that_another_document_has_now_stays() {
     assert_eq!(default, 2);
     archive
         .test
-        .sql("UPDATE depaper_document_files SET original_path = NULL WHERE id = 2")
+        .sql(
+            "UPDATE depaper_document_files SET original_path = NULL, original_path_key = 0 \
+             WHERE id = 2",
+        )
         .await;
     let file = archive.noted(Folder::Originals, "0000002.pdf");
     archive.note(78, &json!({ "files": [file] })).await;
@@ -723,6 +726,34 @@ async fn a_file_that_the_old_database_names_waits() {
     trash.finish().await;
     assert_eq!(archive.files.stored(), stored(there, "There.pdf"));
     assert!(archive.notes().await.is_empty());
+}
+
+/// An administrator has moved the media folder. Some disks have one file for two
+/// names of the old installation, and others have two.
+#[tokio::test]
+async fn an_old_name_in_other_letters_keeps_a_file_without_its_own() {
+    let archive = Archive::new().await;
+    archive.have_old_database().await;
+    let document = archive.document("Rent.pdf").await;
+    archive.document("There.pdf").await;
+    archive.delete(document).await;
+    let old = OldDatabase::default();
+    old.names(&[(Folder::Originals, "RENT.pdf")]);
+    let trash = archive
+        .files
+        .trash_beside(&archive.test.archive, old.question());
+    archive.empty(&trash).await;
+    let path = archive.files.path(Folder::Originals, "Rent.pdf");
+    assert!(path.exists());
+    let other = archive.files.path(Folder::Originals, "RENT.pdf");
+    if other.exists() {
+        // This disk has only one file for both.
+        return;
+    }
+    fs::write(&other, "the other one").unwrap();
+    trash.finish().await;
+    assert!(!path.exists());
+    assert_eq!(fs::read_to_string(&other).unwrap(), "the other one");
 }
 
 /// Nobody knows what the old installation needs.

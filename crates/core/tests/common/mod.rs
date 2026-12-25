@@ -23,6 +23,8 @@ use depaper_database::{Database, FromRow, System};
 use ring::pbkdf2;
 use tokio::time::sleep;
 
+#[allow(unused_imports, reason = "only the tests of imports need it")]
+pub use database::check_path_keys;
 #[allow(
     unused_imports,
     reason = "only a test that starts the program needs it"

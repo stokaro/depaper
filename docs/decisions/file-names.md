@@ -41,6 +41,23 @@ A process costs little here. It is the program of the server itself, and one pro
 
 The table does not follow new versions of the CLDR. They change short names, spaces and dots, and each change would move files of people who changed nothing. [Its page](../../crates/file-names/data/README.md) has the licenses and the script that writes it.
 
+## Names that are almost the same
+
+An administrator can move the media folder to a Mac or to a network share. `Rent.txt` and `rent.txt` are one file there. If Depaper compared the paths exactly, the removal of the first document would delete the only file of the second one. So two names count as the same if some file system takes them for one: without regard to case, to `ß` and `ss`, to the Unicode form, and to characters that nobody sees. This holds for documents, for the notes of imports and removals, and for the old database.
+
+Linux keeps both files, and there the rule alone would be too strict. The file of a removed document would stay forever, and a new document would get another name than in v3.6.3. So Depaper looks at the list of the folder. If it has both names, they are two files. In doubt they are one, and the file stays. The number of a file is no proof, because some network disks invent one for each name.
+
+SQL cannot compare names in this way. So each path has a [number](../database-tables.md#main-choices) in the database, which Depaper calculates from its common form. The question comes with each import, with each removal, and later with each change of a document (#140). Measured with 100,000 versions on an arm64 computer, with the median of 50 questions:
+
+| | SQLite | PostgreSQL 18 | MariaDB 12.3 |
+| --- | --- | --- | --- |
+| who has this name | 0.01 ms | 0.1 ms | 0.04 ms |
+| who has one of these 150 names | 1.1 ms | 1.4 ms | 1.7 ms |
+| the same without the numbers, because Depaper reads all paths | 300 ms | 250 ms | 320 ms |
+| the first start after the update, which calculates the numbers | 4.7 s | 6.5 s | 3.8 s |
+
+PostgreSQL needs 10 ms for a question until it has its statistics about the new numbers. It makes them by itself.
+
 ## Where Depaper differs on purpose
 
 - `lipsum`, `random`, `urlize` and `xmlattr` are left out. The first two give a new name at each save, and nobody needs HTML in a file name.

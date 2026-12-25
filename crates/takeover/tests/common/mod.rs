@@ -19,7 +19,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection, SqliteConnection};
 
 #[allow(unused_imports, reason = "not every test file needs all")]
-pub use database::{TestDatabase, ptah, ptah_program, random_password, reveals};
+pub use database::{TestDatabase, check_path_keys, ptah, ptah_program, random_password, reveals};
 #[allow(unused_imports, reason = "not every test file needs it")]
 pub use log::Log;
 
@@ -159,7 +159,9 @@ impl Installation {
     }
 
     pub async fn start(&self) -> Result<Database, Error> {
-        prepare(&self.places, &ptah().await, "1.0.0").await
+        let database = prepare(&self.places, &ptah().await, "1.0.0").await?;
+        check_path_keys(&database).await;
+        Ok(database)
     }
 
     /// Starts, and expects a message with all of the texts.

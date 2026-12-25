@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use depaper_database::{DatabaseSettings, Snapshot, System, escaped, folded};
+use depaper_database::{DatabaseSettings, Snapshot, System, escaped, folded_path};
 use depaper_storage::{Folder, default_name, extension, thumbnail_name};
 use futures_util::TryStreamExt;
 use serde_json::Value;
@@ -23,11 +23,9 @@ const FOLDERS: [(&str, Folder); 4] = [
     ("old_thumbnails", Folder::OldThumbnails),
 ];
 
-/// Which of these files the old database names, for any of its documents. The
-/// names are below their folders. Without an old database, it is none of them.
-///
-/// Two names that differ only in their case, or in the Unicode form, can be one
-/// file, so they count as the same.
+/// The names in the old database, for any of its documents, that some disk takes
+/// for one of these names. They are below their folders, and in the form that the
+/// old database has. Without an old database, there are none.
 pub async fn named_files(
     places: &Places,
     files: Vec<(Folder, String)>,
@@ -43,13 +41,12 @@ pub async fn named_files(
     };
     let wanted: HashSet<_> = files
         .iter()
-        .map(|(folder, path)| (*folder, folded(path)))
+        .map(|(folder, path)| (*folder, folded_path(path)))
         .collect();
     let mut named = HashSet::new();
     let mut add = |folder, path: &str| {
-        let file = (folder, folded(path));
-        if wanted.contains(&file) {
-            named.insert(file);
+        if wanted.contains(&(folder, folded_path(path))) {
+            named.insert((folder, path.to_owned()));
         }
     };
     for (folder, column) in [
@@ -77,9 +74,9 @@ pub async fn named_files(
             add(Folder::Originals, &path);
         }
     }
-    let files = files.into_iter();
-    let files = files.filter(|(folder, path)| named.contains(&(*folder, folded(path))));
-    Ok(files.collect())
+    let mut named: Vec<_> = named.into_iter().collect();
+    named.sort_by(|one, other| one.1.cmp(&other.1));
+    Ok(named)
 }
 
 /// The part of the report about files that wait until the old data is gone.

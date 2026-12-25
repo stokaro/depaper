@@ -243,7 +243,10 @@ on_every_system! {
         fs::remove_file(originals.join("Rent.txt")).unwrap();
         assert_eq!(name_for(&importer, &working, "Rent").await, "Rent_01.txt");
         // The usual name of a file without a stored one is its name too.
-        let usual = format!("UPDATE depaper_document_files SET original_path = NULL WHERE id = {first}");
+        let usual = format!(
+            "UPDATE depaper_document_files SET original_path = NULL, original_path_key = 0 \
+             WHERE id = {first}"
+        );
         importer.test.sql(&usual).await;
         let title = format!("{first:07}");
         assert_eq!(name_for(&importer, &working, &title).await, format!("{title}_01.txt"));
