@@ -266,9 +266,10 @@ on_every_system! {
         assert!(records.iter().all(|(_, record)| record.status == "failure"), "{records:?}");
         assert_eq!(fs::read(&path).unwrap(), b"text");
 
-        // Somebody has put it there again while no server ran.
-        fs::remove_file(&path).unwrap();
-        importer.file("other", b"");
+        // Somebody has put it there again while no server ran. The old file is not
+        // deleted, because the disk could give its number to the new one. Then Depaper
+        // takes the two for one file with a new time.
+        fs::rename(&path, importer.path("taken out")).unwrap();
         importer.file("a.txt", b"text");
         touch(&path);
         let record = end_of(&importer, offer_path(&files, &path, true).await).await;
