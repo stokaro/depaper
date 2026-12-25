@@ -90,15 +90,19 @@ GridCraft reads the cells of an `xls` file, and leaves out what stands around th
 | Size and direction of the paper, edges, scale, order of the pages, page breaks | on the pages |
 | Headers and footers | on the pages, and in the text. A picture in them is missing and has a line. |
 | Comments | in the text with their authors |
-| Pictures in PNG, JPEG and BMP, text boxes, rectangles, triangles, ellipses and lines | on the pages, and the words of the shapes also in the text |
+| Pictures in PNG, JPEG and BMP, text boxes, rectangles, triangles, ellipses and lines | on the pages, and the words of the shapes also in the text. A damaged picture has a line. |
 | Links | on the pages, but only to `http`, `https` and `mailto` addresses |
 | Charts | not on the pages ([#348](https://github.com/stokaro/depaper/issues/348)). Their words are in the text, and they have a line. |
 | Pictures in other formats, for example WMF and EMF, other shapes, buttons and lists, files of other programs, colors that depend on values, macros | missing, with one line for each kind |
 | The reading of Japanese words that Excel keeps beside a cell | missing without a line, because neither Excel nor LibreOffice prints it |
 
+Excel does not allow each name for a sheet, for example not `2012/13`, but other programs write such names. GridCraft refuses the whole file then. So it gets the same sheets under other names, and the pages and the text have the real ones.
+
 It is written from the open specifications of Microsoft, MS-XLS, MS-ODRAW and MS-OSHARED. Four open pull requests of craft-libs, 5087, 5174, 5182 and 5186, close a part of these gaps. They were read, and none of their code is here. They change the reader for the cells itself, so each update of the libraries would need them again. None of them has text boxes or the words of charts.
 
-**The width of a column.** A file counts it in digits of its usual font. GridCraft takes 7 points of a screen for each digit, which is right for one font on a screen. On paper the digits of this font are wider, so a number that just fits in Excel became `####`. Depaper now measures the digit of the usual font of the file and changes the widths before the pages are made. This holds for `xlsx` too, see [the numbers](#tables).
+**The width of a column.** A file counts it in digits of its usual font. GridCraft takes 7 points of a screen for each digit, which is right for one font on a screen. On paper the digits of this font are wider, so a number that just fits in Excel became `####`. Depaper now measures the digit of the usual font of the file and changes the widths before the pages are made. This holds for `xlsx` too, see [the numbers](#tables). A picture or a chart that ends in a cell becomes wider with the columns. One with a size of its own keeps it.
+
+**What the author cut away or hid.** Excel keeps the whole picture in the file when somebody cuts a part away. That part can be the one that nobody should see, so it is not on the pages, for `xls` and `xlsx`. The original file still has it. A form such as `;;;` hides the value of a cell. The page does not show it, and the text has it, as it has the comments and the hidden sheets. A hidden 0 is not in the text, because many tables hide each 0 in this way.
 
 ### Results of formulas
 
@@ -179,7 +183,7 @@ The words of the 334 converted `xlsx` files were read from their XML and looked 
 | Charts | 9 | They are on the pages. The search does not find some of their words in 5 files, which have a line. |
 | Headers and footers | 31 | nothing |
 
-236 of the 334 files have no line at all. 320 have a date of creation.
+242 of the 334 files have no line at all. Two have pictures in WMF or EMF, which GridCraft cannot draw, and these have a line. 320 have a date of creation.
 
 The 419 `xls` files were compared with the text of Tika 3.3.1 and with the PDFs of Gotenberg 8.38, the two services that v3.6.3 uses:
 
@@ -189,7 +193,7 @@ The 419 `xls` files were compared with the text of Tika 3.3.1 and with the PDFs 
 | refused: damaged | 14 |
 | refused: from before Excel 97 | 9 |
 | refused: with a password | 4 |
-| without any line about a loss | 227 of 392 |
+| without any line | 218 of 392 |
 | with words of Tika that Depaper has nowhere, and without a line | 0 |
 | the same size of paper as with Gotenberg | 388 of 392 |
 | the same number of pages as with Gotenberg | 302 of 392, and 341 with a difference of at most one page or 10% |
