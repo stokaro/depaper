@@ -121,6 +121,26 @@
     - GET /api/document_types/{document_type.left}/
     - DELETE /api/document_types/{document_type.left}/
     - DELETE /api/users/{user.leaver}/
+- case: choices of others for new objects after a deletion
+  version: 10
+  as: editor
+  steps:
+    - {request: POST /api/users/, as: admin, json: {username: chosen}, name: user.chosen}
+    - {request: POST /api/groups/, as: admin, json: {name: chosen, permissions: []}, name: group.chosen}
+    - request: POST /api/ui_settings/
+      json:
+        settings:
+          permissions:
+            default_owner: "{user.chosen}"
+            default_view_users: ["{user.chosen}", "{user.viewer}"]
+            default_edit_users: ["{user.chosen}"]
+            default_view_groups: ["{group.chosen}", "{group.garden}"]
+            default_edit_groups: ["{group.chosen}"]
+    - {request: GET /api/ui_settings/, only: [settings.permissions]}
+    - {request: "DELETE /api/users/{user.chosen}/", as: admin}
+    - {request: "DELETE /api/groups/{group.chosen}/", as: admin}
+    - {request: GET /api/ui_settings/, only: [settings.permissions]}
+    - {request: POST /api/ui_settings/, json: {settings: {}}}
 - case: create, change and delete a group
   version: 10
   steps:

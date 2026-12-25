@@ -3,6 +3,7 @@
 accounts/add without the permission to view (admin, v10)
 accounts/administrator who is no superuser (admin, v10)
 accounts/change without the permission to view (admin, v10)
+accounts/choices of others for new objects after a deletion (editor, v10)
 accounts/create, change and delete a group (admin, v10)
 accounts/filter of groups: GET /api/groups/ (admin, v10)
 accounts/filter of groups: GET /api/groups/?name__icontains=ACC (admin, v10)

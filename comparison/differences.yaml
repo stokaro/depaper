@@ -40,6 +40,11 @@
   reference: changer
   issue: 26
   reason: Somebody who may change these objects but not see them gets only the ID in the answer to a change.
+- case: accounts/choices of others for new objects after a deletion
+  field: 'body["settings.permissions"].default_owner'
+  reference: null
+  issue: 329
+  reason: When the owner that a user has chosen for new objects is deleted, the choice goes away, and a new object belongs to its author again. The reference writes the choice "no owner" instead, so everybody with the right for this kind of object could see the new ones.
 - case: accounts/objects of a user who is deleted
   field: status
   reference: 204
