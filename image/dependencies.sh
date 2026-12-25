@@ -2,10 +2,29 @@
 # The packages of other projects in the server, for `image/Dockerfile`.
 #
 #   dependencies.sh build    compiles them, and leaves only what the next steps need
+#   dependencies.sh times    makes Cargo see which of them are up to date
 set -eu
 
 sources=$CARGO_HOME/git
 packages=$CARGO_HOME/registry
+
+# Other packages contain these two, see `[patch]` in Cargo.toml. Cargo takes a file
+# as changed if it is newer than the last build, and each checkout gives all files a
+# new time. So a file with the content of the last build gets an old time here, and
+# every other file gets the time of now.
+own_files() {
+    find crates/last-font crates/sheet-pdf crates/processing/fonts -type f -exec sha256sum {} +
+}
+
+times() {
+    own_files | while read -r sum file; do
+        if grep -qxF "$sum  $file" target/own-files 2>/dev/null; then
+            touch -d "2000-01-01 00:00" "$file"
+        else
+            touch "$file"
+        fi
+    done
+}
 
 # Cargo needs of a repository only the commit, if the files are there. ArcForge has
 # 900 MB of pictures, and the repositories have everything once more.
@@ -46,9 +65,15 @@ check() {
 }
 
 case $1 in
+times)
+    times
+    ;;
 build)
+    times
     cargo build --release --locked --package depaper
-    cargo clean --release --workspace
+    # The packages of Depaper itself were empty here.
+    rm -rf target/release/build/depaper*
+    own_files >target/own-files
     keep_sources
     check
     ;;

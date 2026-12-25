@@ -315,7 +315,7 @@ COPY apps apps
 COPY crates crates
 # The pages of the server have the colors of the interface.
 COPY web/src/styles/tokens.css web/src/styles/
-RUN cargo build --release --locked --package depaper
+RUN /dependencies.sh times && cargo build --release --locked --package depaper
 RUN cargo run --locked --package xtask -- licenses /out/licenses/rust.txt
 RUN set -eu; \
     mkdir /out/program; \
