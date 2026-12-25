@@ -142,6 +142,8 @@ test('another title does not begin the file again while it loads', async ({ page
   await expect(
     page.getByRole('region', { name: /^Page \W*60\W*$/ }).getByText(`Report ${own}`, { exact: true }),
   ).toBeVisible();
+  // The viewer still loads other parts of the file. They count too, and none of them may outlive the test.
+  await page.unrouteAll({ behavior: 'wait' });
   expect(tags.size).toBe(2);
   expect(asked.filter((range) => range === 'bytes=0-')).toHaveLength(1);
 });

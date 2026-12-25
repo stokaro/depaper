@@ -13,6 +13,7 @@ import {
   ownTrash,
   ownUser,
   requestsOf,
+  scrollTo,
   showAs,
 } from './test.ts';
 
@@ -365,6 +366,7 @@ const documentViews: View[] = [
     prepare: async (page) => {
       await page.goto('documents/12/details');
       const button = page.getByRole('button', { name: 'Show choices Tags' });
+      await scrollTo(button);
       const hasFinger = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
       await (hasFinger ? button.tap() : button.click());
       await expect(page.getByRole('option', { name: 'Car' })).toBeVisible();
