@@ -1255,7 +1255,9 @@ impl Reader {
                 }
                 Some(self.page)
             }
-            "fcharset" => number.and_then(charset_code_page),
+            // The usual letters of the computer.
+            "fcharset" if number == Some(1) => None,
+            "fcharset" => number.map(page_of_font),
             "cpg" => number.and_then(|page| u16::try_from(page).ok()),
             _ => return,
         };
@@ -1389,6 +1391,29 @@ fn time([year, month, day, hour, minute, second]: [i32; 6]) -> String {
     time.map(|time| format!("{time}Z")).unwrap_or_default()
 }
 
+/// The code page for the letters of a font. No file has the last one, and nobody knows
+/// its letters.
+fn page_of_font(letters: i32) -> u16 {
+    match letters {
+        // On a Mac: Japanese, Korean, simple and traditional Chinese, Hebrew, Arabic,
+        // Greek, Turkish, Thai, Central European and Cyrillic.
+        78 => 10001,
+        79 => 10003,
+        80 => 10008,
+        81 => 10002,
+        83 => 10005,
+        84 => 10004,
+        85 => 10006,
+        86 => 10081,
+        87 => 10021,
+        88 => 10029,
+        89 => 10007,
+        // Korean in another order.
+        130 => 1361,
+        _ => charset_code_page(letters).unwrap_or(u16::MAX),
+    }
+}
+
 /// The code pages that WordCraft does not know, as far as somebody else does, and those
 /// with pairs.
 fn encoding(page: u16) -> Option<&'static Encoding> {
@@ -1397,10 +1422,10 @@ fn encoding(page: u16) -> Option<&'static Encoding> {
         return Encoding::for_label(name.as_bytes());
     }
     let name = match page {
-        932 => "shift_jis",
-        936 | 20936 | 51936 => "gbk",
-        949 | 51949 => "euc-kr",
-        950 => "big5",
+        932 | 10001 => "shift_jis",
+        936 | 10008 | 20936 | 51936 => "gbk",
+        949 | 10003 | 51949 => "euc-kr",
+        950 | 10002 => "big5",
         10007 => "x-mac-cyrillic",
         20866 => "koi8-r",
         21866 => "koi8-u",
@@ -1459,6 +1484,35 @@ mod tests {
                     \\'e1{\\f3\\'e1}{\\f0\\'e1}}";
         assert_eq!(read(file.as_bytes()).text, "\u{431}\u{431}\u{e1}");
         assert_eq!(again(file), "\u{431}\u{431}\u{e1}");
+    }
+
+    #[test]
+    fn letters_of_a_font_are_right_or_have_a_line() {
+        for (letters, words, expected, open) in [
+            (78, "\\'8b\\'e0\\'8a\\'7a", "\u{91d1}\u{984d}", 0),
+            (79, "\\'c7\\'d1", "\u{d55c}", 0),
+            (80, "\\'d6\\'d0", "\u{4e2d}", 0),
+            (81, "\\'a4\\'a4", "\u{4e2d}", 0),
+            (89, "\\'e1\\'80", "\u{431}\u{410}", 0),
+            (1, "\\'e1", "\u{e1}", 0),
+            // Only on a Mac.
+            (78, "a\\'fd", "a\u{fd}", 1),
+            (85, "\\'e1", "\u{e1}", 1),
+            (86, "\\'e1", "\u{e1}", 1),
+            (88, "\\'e1", "\u{e1}", 1),
+            (130, "\\'88a", "\u{2c6}a", 1),
+            // Nobody knows the number.
+            (99, "\\'e1", "\u{e1}", 1),
+            (99, "words", "words", 0),
+        ] {
+            let file = format!(
+                "{{\\rtf1{{\\fonttbl{{\\f0 A;}}{{\\f1\\fcharset{letters} B;}}}}\\f1 {words}}}"
+            );
+            let read = read(file.as_bytes());
+            let found = (read.text.as_str(), read.counts.open_places);
+            assert_eq!(found, (expected, open), "{letters}");
+            assert_eq!(again(&file), expected, "{letters}");
+        }
     }
 
     #[test]
