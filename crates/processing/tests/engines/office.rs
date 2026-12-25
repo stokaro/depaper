@@ -518,6 +518,95 @@ fn each_part_that_an_old_table_loses_has_a_line() {
     }
 }
 
+/// The words of each page, from the left to the right and then down.
+fn words(office: &OfficeFile) -> Vec<Vec<String>> {
+    let pages = see(&office.pdf).pages.into_iter();
+    let words = pages.map(|page| page.words.into_iter().map(|word| word.text).collect());
+    words.collect()
+}
+
+#[test]
+fn an_old_table_has_the_pages_of_its_author() {
+    let folder = folder("office-old-pages");
+    let number = |row, column, value| old_sheet::number(row, column, 15, value);
+    // The usual font of this file is large. As wide as Excel makes a column for ten
+    // digits.
+    let wide = [0, 0, 10 * 256 + 182, 15, 0, 0];
+    let rows = old_sheet_with(&[
+        old_sheet::page(9, "&COddword", ""),
+        old_sheet::landscape(),
+        old_sheet::other_headers("&CEvenword", "&CFirstword"),
+        old_sheet::breaks(&[10, 20], &[]),
+        record(0x007d, &old_sheet::numbers(&wide)),
+        number(10, 0, 1_234_567_890.0),
+        number(20, 0, 4_713.0),
+        old_sheet::rule(),
+    ]);
+    let columns = old_sheet::Sheet {
+        name: "Second".into(),
+        records: [
+            old_sheet::page(9, "", ""),
+            old_sheet::breaks(&[], &[2]),
+            number(0, 0, 4_714.0),
+            number(0, 2, 4_715.0),
+        ]
+        .concat(),
+        ..old_sheet::Sheet::default()
+    };
+    let records = old_sheet::workbook(&old_sheet::globals(&[]), &[rows, columns]);
+    let table = office(&folder, "table.xls", XLS, &old_sheet::file(&records));
+    assert_eq!(table.missing, [Missing::Rules]);
+    let expected = [
+        ["Firstword", "4711"].as_slice(),
+        &["Evenword", "1234567890"],
+        &["Oddword", "4713"],
+        &["4714"],
+        &["4715"],
+    ];
+    assert_eq!(words(&table), expected);
+    let pages = see(&table.pdf).pages;
+    let is_wide: Vec<_> = pages.iter().map(|page| page.width > page.height).collect();
+    assert_eq!(is_wide, [true, true, true, false, false]);
+}
+
+#[test]
+fn the_shapes_of_a_group_have_their_own_places() {
+    let folder = folder("office-old-group");
+    let part = |text, part| Shape {
+        text,
+        part: Some(part),
+        ..shape(old_sheet::TEXT_BOX, 202)
+    };
+    let group = Shape {
+        group: Some((2, [0, 0, 1_000, 1_000])),
+        cells: [1, 1, 5, 11],
+        ..shape(0, 0)
+    };
+    let shapes = old_sheet::shapes(&[
+        group,
+        part("Upperword", [0, 0, 500, 200]),
+        part("Lowerword", [500, 800, 1_000, 1_000]),
+        Shape {
+            cells: [1, 12, 5, 17],
+            text: "Lastword",
+            ..shape(old_sheet::TEXT_BOX, 202)
+        },
+    ]);
+    let table = office(&folder, "table.xls", XLS, &old_table(&[], &[shapes]));
+    assert_eq!(table.missing, []);
+    let pages = see(&table.pdf).pages;
+    let place = |text: &str| {
+        let word = pages[0].words.iter().find(|word| word.text == text);
+        word.map(|word| (word.left, word.top)).expect(text)
+    };
+    let [upper, lower, last] = ["Upperword", "Lowerword", "Lastword"].map(place);
+    // The group is as wide as the shape below it.
+    assert!((upper.0 - last.0).abs() < 1.0, "{upper:?} {last:?}");
+    assert!(lower.0 > upper.0 + 40.0, "{upper:?} {lower:?}");
+    assert!(lower.1 > upper.1 + 40.0, "{upper:?} {lower:?}");
+    assert!(last.1 > lower.1 + 40.0, "{lower:?} {last:?}");
+}
+
 /// A table is imported completely, or the person reads the reason.
 #[test]
 fn an_old_table_that_is_not_complete_is_refused() {

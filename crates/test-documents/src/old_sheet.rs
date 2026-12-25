@@ -51,6 +51,11 @@ pub struct Shape {
     pub font: u16,
     /// The records of a chart.
     pub chart: Vec<u8>,
+    /// For a group: how many of the next shapes belong to it, and the area that
+    /// their places count in.
+    pub group: Option<(usize, [i32; 4])>,
+    /// For a shape in a group: its place there. It has no cells.
+    pub part: Option<[i32; 4]>,
 }
 
 #[must_use]
@@ -155,6 +160,7 @@ pub fn shapes(shapes: &[Shape]) -> Vec<u8> {
     let first = [drawn(1, 0xf009, &[0; 16]), head(0, 0, 5)].concat();
     let mut pieces = vec![drawn(CONTAINER, 0xf004, &first)];
     let mut behind = vec![Vec::new()];
+    let mut starts = Vec::new();
     for (number, shape) in (1..).zip(shapes) {
         let settings: Vec<u8> = shape
             .settings
@@ -164,10 +170,21 @@ pub fn shapes(shapes: &[Shape]) -> Vec<u8> {
         let settings = drawn((shape.settings.len() as u16) << 4 | 3, 0xf00b, &settings);
         let [left, top, right, bottom] = shape.cells;
         let place = numbers(&[2, left, 0, top, 0, right, 0, bottom, 0]);
+        let area = |area: [i32; 4]| area.map(i32::to_le_bytes).concat();
         let body = [
-            head(number, shape.form, 0x0a00),
+            shape
+                .group
+                .map_or(Vec::new(), |group| drawn(1, 0xf009, &area(group.1))),
+            head(
+                number,
+                shape.form,
+                0x0a00 | u32::from(shape.group.is_some()),
+            ),
             settings,
-            drawn(0, 0xf010, &place),
+            shape.part.map_or_else(
+                || drawn(0, 0xf010, &place),
+                |part| drawn(0, 0xf00f, &area(part)),
+            ),
             drawn(0, 0xf011, b""),
         ];
         let mark = drawn(0, 0xf00d, b"");
@@ -175,6 +192,7 @@ pub fn shapes(shapes: &[Shape]) -> Vec<u8> {
         let mut whole = drawn(CONTAINER, 0xf004, &body.concat());
         let size = (whole.len() - 8 + length) as u32;
         whole[4..8].copy_from_slice(&size.to_le_bytes());
+        starts.push(pieces.len());
         pieces.push(whole);
         let mut object = numbers(&[0x15, 0x12, shape.object, number as u16, 0x4011]);
         object.extend([0; 12 + 4]);
@@ -183,6 +201,18 @@ pub fn shapes(shapes: &[Shape]) -> Vec<u8> {
             pieces.push(mark);
             behind.push(shape_text(shape.text, shape.font));
         }
+    }
+    for (number, shape) in shapes.iter().enumerate() {
+        let Some((parts, _)) = shape.group else {
+            continue;
+        };
+        let end = starts.get(number + 1 + parts).copied();
+        let own = starts[number]..end.unwrap_or(pieces.len());
+        let length: usize = pieces[own.clone()].iter().map(Vec::len).sum();
+        let mut whole = numbers(&[CONTAINER, 0xf003]);
+        whole.extend((length as u32).to_le_bytes());
+        whole.append(&mut pieces[own.start]);
+        pieces[own.start] = whole;
     }
     let length: usize = pieces.iter().map(Vec::len).sum();
     let group = numbers(&[CONTAINER, 0xf003]);
@@ -298,6 +328,47 @@ pub fn page(paper: u16, header: &str, footer: &str) -> Vec<u8> {
         record(0x00a1, &[&setup[..], &half, &half, &numbers(&[1])].concat()),
     ]
     .concat()
+}
+
+/// The sheet lies on its long side, on A4.
+#[must_use]
+pub fn landscape() -> Vec<u8> {
+    let half = 0.5_f64.to_le_bytes();
+    let setup = numbers(&[9, 100, 1, 1, 1, 0, 600, 600]);
+    let setup = [&setup[..], &half, &half, &numbers(&[1])];
+    record(0x00a1, &setup.concat())
+}
+
+/// The rows and the columns that begin a new page.
+#[must_use]
+pub fn breaks(rows: &[u16], columns: &[u16]) -> Vec<u8> {
+    let list = |kind: u16, places: &[u16], last: u16| {
+        let places = places.iter().flat_map(|place| [*place, 0, last]);
+        let places: Vec<_> = std::iter::once(places.clone().count() as u16 / 3)
+            .chain(places)
+            .collect();
+        record(kind, &numbers(&places))
+    };
+    [list(0x001b, rows, 0xff), list(0x001a, columns, 0xffff)].concat()
+}
+
+/// The headers of the pages with an even number and of the first page.
+#[must_use]
+pub fn other_headers(even: &str, first: &str) -> Vec<u8> {
+    let texts = [text(even), text(first)];
+    let head = numbers(&[0x089c, 0, 0, 0, 0, 0]);
+    let lengths = [even, "", first, ""].map(|text| text.encode_utf16().count() as u16);
+    // Both kinds are on.
+    let head = [head, vec![0; 16], numbers(&[3]), numbers(&lengths)].concat();
+    record(0x089c, &[head, texts.concat()].concat())
+}
+
+/// The first cell has another look while its number is below 0.
+#[must_use]
+pub fn rule() -> Vec<u8> {
+    let area = record(0x01b0, &numbers(&[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]));
+    let rule = [&[1, 6][..], &numbers(&[3, 0, 0, 0, 0]), &[0x1e, 0, 0]];
+    [area, record(0x01b1, &rule.concat())].concat()
 }
 
 /// A name in a chart: its title, an axis or a row of values.
