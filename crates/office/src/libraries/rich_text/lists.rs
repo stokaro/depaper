@@ -175,9 +175,10 @@ struct Word {
 
 #[derive(Debug, Default)]
 pub struct Lists {
-    /// The list that is read now, all lists, and the same with the numbers that the
-    /// text has for them.
+    /// The list that is read now, all lists, and the numbers that the text has for
+    /// them, with what the file says only about this number.
     now: (i32, Levels),
+    is_override: bool,
     all: HashMap<i32, Levels>,
     numbers: HashMap<i32, (i32, Levels)>,
     begun: HashSet<i32>,
@@ -192,22 +193,19 @@ impl Lists {
     pub fn part(&mut self, name: &str, number: Option<i32>) {
         let (list, levels) = &mut self.now;
         match name {
-            "list" | "listoverride" => *levels = Levels::default(),
+            "list" | "listoverride" => {
+                *levels = Levels::default();
+                self.is_override = name == "listoverride";
+            }
             "listlevel" => levels.count = (levels.count + 1).min(MOST_LEVELS),
             "listid" => {
                 *list = number.unwrap_or_default();
-                if self.all.len() < MOST_LISTS {
+                if !self.is_override && self.all.len() < MOST_LISTS {
                     self.all.entry(*list).or_insert(*levels);
                 }
             }
             "ls" if self.numbers.len() < MOST_LISTS => {
-                let mut known = self.all.get(list).copied().unwrap_or_default();
-                known.is_open |= levels.is_open;
-                for (known, own) in known.all.iter_mut().zip(&levels.all) {
-                    known.is_open |= own.is_open;
-                }
-                self.numbers
-                    .insert(number.unwrap_or_default(), (*list, known));
+                self.numbers.insert(number.unwrap_or_default(), self.now);
             }
             // How the numbers look, and what only the program needs.
             "ls" | "listtemplateid" | "listsimple" | "listhybrid" | "listname"
@@ -250,6 +248,18 @@ impl Lists {
         }
     }
 
+    /// The list with this number, as the file has it before its text. The two tables
+    /// can stand in any order.
+    fn list(&self, number: i32) -> (i32, Levels) {
+        let (list, own) = self.numbers.get(&number).copied().unwrap_or_default();
+        let mut levels = self.all.get(&list).copied().unwrap_or_default();
+        levels.is_open |= own.is_open;
+        for (level, own) in levels.all.iter_mut().zip(&own.all) {
+            level.is_open |= own.is_open;
+        }
+        (list, levels)
+    }
+
     /// Says whether the entry lacks a word that is the sign of its level.
     pub fn end_paragraph(&mut self, entry: Entry, has_words: bool) -> bool {
         let paragraph = std::mem::take(&mut self.paragraph);
@@ -260,8 +270,7 @@ impl Lists {
             self.open += u64::from(entry.is_described && lacks_number && has_words);
             return false;
         };
-        let known = self.numbers.get(&number).copied();
-        let (list, levels) = known.unwrap_or_default();
+        let (list, levels) = self.list(number);
         let level = levels.level(entry.level);
         let word = self.words.entry(start).or_default();
         word.end = end;

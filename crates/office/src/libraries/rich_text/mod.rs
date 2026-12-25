@@ -1938,6 +1938,7 @@ mod tests {
             ("", "{\\leveltext\\'03\\'00.\\'01;}\\levellegal1", "", None),
             ("\\levelnew2", "{\\leveltext\\'03\\'00.\\'01;}", "", None),
             ("\\levelnfc23", "{\\leveltext\\'03\\'00.\\'01;}", "", None),
+            ("\\levelnfc60", "{\\leveltext\\'03\\'00.\\'01;}", "", None),
             ("\\levelnew2", own, "", Some("1.")),
             ("", own, "\\listrestarthdn1", None),
             ("", own, "\\liststyleid9", None),
@@ -1949,6 +1950,18 @@ mod tests {
             );
             let open = read(file.as_bytes()).counts.open_numbers;
             assert_eq!(open, u64::from(number.is_none()), "{first} {second} {list}");
+            // The same with the two tables in the other order.
+            let [start, lists, numbers] = ["{\\*\\listtable", "{\\*\\listoverridetable", "\\pard"]
+                .map(|part| file.find(part).unwrap());
+            let file = [
+                &file[..start],
+                &file[lists..numbers],
+                &file[start..lists],
+                &file[numbers..],
+            ];
+            let file = file.concat();
+            let open = read(file.as_bytes()).counts.open_numbers;
+            assert_eq!(open, u64::from(number.is_none()), "{file}");
             if let Some(number) = number {
                 assert_eq!(label(&file), number, "{second}");
             }
