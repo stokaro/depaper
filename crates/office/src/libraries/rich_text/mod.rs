@@ -16,6 +16,7 @@ use std::ops::Range;
 use craft_rtf::codepage::{MAC_ROMAN_CODE_PAGE, charset_code_page, is_text_code_page};
 use craft_rtf::{TextDecoder, Token, Tokens};
 use encoding_rs::Encoding;
+use wordcraft_doc::symbol_fonts::{is_symbol_font, symbol_char};
 
 use self::formula::Part;
 use self::lists::{Entry, Lists, NOTHING, Paragraph};
@@ -34,6 +35,49 @@ const ANSI: u16 = 1252;
 /// The code page of a font that has signs in the places of the letters.
 const SIGNS: u16 = 42;
 const FONTS_WITH_SIGNS: [&str; 3] = ["Symbol", "Wingdings", "Webdings"];
+
+/// The fields that show words from other places, which can be empty, or a picture or a
+/// shape, which counts on its own.
+const CAN_BE_EMPTY: [&str; 38] = [
+    "ADDIN",
+    "ADDRESSBLOCK",
+    "ASK",
+    "AUTHOR",
+    "AUTOTEXT",
+    "AUTOTEXTLIST",
+    "BIBLIOGRAPHY",
+    "CITATION",
+    "COMMENTS",
+    "CONTROL",
+    "DATABASE",
+    "DOCPROPERTY",
+    "DOCVARIABLE",
+    "EMBED",
+    "FILLIN",
+    "GREETINGLINE",
+    "HYPERLINK",
+    "IF",
+    "INCLUDETEXT",
+    "INDEX",
+    "INFO",
+    "KEYWORDS",
+    "LASTSAVEDBY",
+    "LINK",
+    "MERGEFIELD",
+    "NEXT",
+    "NEXTIF",
+    "QUOTE",
+    "RD",
+    "SHAPE",
+    "SKIPIF",
+    "SUBJECT",
+    "TA",
+    "TC",
+    "TITLE",
+    "TOA",
+    "TOC",
+    "XE",
+];
 
 /// The code pages in which two bytes are one letter.
 const PAGES_WITH_PAIRS: [u16; 4] = [932, 936, 949, 950];
@@ -190,8 +234,8 @@ struct Field {
 /// What a field shows that has no result in the file.
 enum Shown {
     Words(String),
-    /// A letter in the font of the result, and whether this font has signs.
-    Letter(u8, bool),
+    /// A letter in the font of the result.
+    Letter(u8),
     /// WordCraft knows the number.
     PageNumber,
     Picture,
@@ -232,18 +276,22 @@ impl Field {
                 Some(words.map_or(Shown::Open, Shown::Words))
             }
             "SYMBOL" => {
-                let letter = rest.split_whitespace().next()?.parse().ok();
-                let is_sign = FONTS_WITH_SIGNS.iter().any(|font| rest.contains(font));
-                Some(letter.map_or(Shown::Open, |letter| Shown::Letter(letter, is_sign)))
+                let letter: Option<u8> = rest.split_whitespace().next()?.parse().ok();
+                let font = font_of(rest).filter(|font| is_symbol_font(font));
+                Some(match (letter, font) {
+                    (None, _) => Shown::Open,
+                    (Some(letter), None) => Shown::Letter(letter),
+                    (Some(letter), Some(font)) => symbol_char(font, letter.into())
+                        .map_or(Shown::Open, |sign| Shown::Words(sign.into())),
+                })
             }
             "INCLUDEPICTURE" => Some(Shown::Picture),
-            // Programs write an empty result for what they count or draw each time.
-            "AUTONUM" | "AUTONUMLGL" | "AUTONUMOUT" | "BIDIOUTLINE" | "LISTNUM" | "BARCODE"
-            | "DISPLAYBARCODE" | "MERGEBARCODE" => Some(Shown::Open),
-            // An empty result can be right, also in a form.
-            _ if self.end.is_some() || self.kind != 0 => None,
-            _ if self.is_page_number() => Some(Shown::PageNumber),
+            _ if self.kind != 0 => None,
+            _ if self.is_page_number() => self.end.is_none().then_some(Shown::PageNumber),
             "" | "SET" | "PRIVATE" | "PRINT" | "ADVANCE" | "FORMTEXT" => None,
+            // An empty result can be right for these. Others have a number or a date, or
+            // the program draws them, and some files have an empty result for them.
+            name if self.end.is_some() && CAN_BE_EMPTY.contains(&name) => None,
             _ => Some(Shown::Open),
         }
     }
@@ -266,6 +314,16 @@ impl Field {
             }
             _ => None,
         }
+    }
+}
+
+/// The font that the instruction of a field names.
+fn font_of(instruction: &str) -> Option<&str> {
+    let (_, font) = instruction.split_once("\\f")?;
+    let font = font.trim_start();
+    match font.strip_prefix('"') {
+        Some(font) => font.split('"').next(),
+        None => font.split_whitespace().next(),
     }
 }
 
@@ -808,14 +866,10 @@ impl Reader {
                     self.change(at..at, &escaped(&words));
                 }
             }
-            Some(Shown::Letter(letter, is_sign)) => match end {
+            Some(Shown::Letter(letter)) => match end {
                 Some((end, _)) => {
                     self.change(end..end, &format!("\\'{letter:02x}"));
-                    self.letter(if is_sign {
-                        '\u{2022}'
-                    } else {
-                        char::from(letter)
-                    });
+                    self.letter(char::from(letter));
                 }
                 None => self.counts().open_places += 1,
             },
@@ -1592,8 +1646,6 @@ mod tests {
             text(&format!("{fonts}{words}")),
             "a\u{2022}\u{2022}\u{f0fc}\u{2022}\u{fc}"
         );
-        let field = "{\\field{\\*\\fldinst SYMBOL 252 \\\\f \"Wingdings\"}{\\fldrslt\\f2}}";
-        assert_eq!(text(&format!("{fonts}a{field}")), "a\u{2022}");
     }
 
     #[test]
@@ -1669,6 +1721,15 @@ mod tests {
     fn a_field_without_a_result_is_not_empty() {
         for (instruction, result, expected) in [
             ("SYMBOL 169", "{\\fldrslt\\f0}", "\u{a9}"),
+            // In the fonts with signs, and once without a place for the result.
+            (
+                "SYMBOL 252 \\\\f \"Wingdings\" \\\\s 5",
+                "{\\fldrslt\\f0}",
+                "\u{2713}",
+            ),
+            ("SYMBOL 254 \\\\f Wingdings", "", "\u{1f5f9}"),
+            ("SYMBOL 97 \\\\f \"Webdings\"", "{\\fldrslt}", "\u{2714}"),
+            ("SYMBOL 97 \\\\f \"Symbol\"", "{\\fldrslt}", "\u{3b1}"),
             ("MACROBUTTON NoMacro [Your name]", "", "[Your name]"),
             ("GOTOBUTTON Place page 7", "{\\fldrslt}", "page 7"),
             (
@@ -1695,7 +1756,16 @@ mod tests {
         let field = "{\\rtf1 a{\\field{\\*\\fldinst DATE}} \\chdate}";
         assert_eq!(read(field.as_bytes()).counts.open_places, 2);
         for (instruction, result, expected) in [
-            ("REF a", "", 0),
+            ("MERGEFIELD Name", "", 0),
+            ("IF 1 = 2 a", " ", 0),
+            ("SHAPE", "{\\shp}", 0),
+            ("DATE", "", 1),
+            ("TIME \\\\@ HH:mm", " ", 1),
+            ("SEQ Table", "", 1),
+            ("REF a", "", 1),
+            ("PAGE", "", 0),
+            ("SYMBOL 173 \\\\f Wingdings", "", 1),
+            ("SYMBOL 9731", "", 1),
             ("AUTONUM \\\\* Arabic", "", 1),
             ("AUTONUMLGL", " ", 1),
             ("AUTONUMOUT", "", 1),

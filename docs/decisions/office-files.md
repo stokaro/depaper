@@ -125,7 +125,7 @@ WordCraft reads the words, tables and notes of an `rtf` file, and leaves out oth
 | Formulas | one line of text, for example `1/(10)` |
 | Embedded files | the picture or the text that the file has for them. Without one there is a line. The words inside of them are missing ([#360](https://github.com/stokaro/depaper/issues/360)). |
 | Boxes and lists of a form | the chosen value, as `☐`, `☒` or the words |
-| Fields without a saved result, for example a date | a line. The number of a page is calculated. |
+| Fields without a saved result, for example a date | a line, also if the saved result is empty and the field shows a number or a date. The number of a page is calculated. A sign of Symbol, Wingdings or Webdings becomes the letter for it. |
 | Headings, titles and quotes | the look that the file gives them. WordCraft would add its own color for the name of the style. |
 | Numbers and bullets of lists | those that the file has as text beside each entry, on the pages and in the text. See below. |
 | Levels of a list without a number | no sign. WordCraft shows a bullet, and LibreOffice writes each heading as such a list. If the sign is a word, there is a line. |
@@ -254,8 +254,8 @@ For `xlsx`, the PDF has at least 99% of the words of 197 of 247 files. The large
 | `rtf` files | Number |
 | --- | --- |
 | became a PDF | 681 of 681 |
-| without any line | 583 of 681 |
-| with a line about something that is lost | 64 of 681 |
+| without any line | 580 of 681 |
+| with a line about something that is lost or can be wrong | 68 of 681 |
 | the same number of pages as with Gotenberg | 635 of 665, and 656 with a difference of at most one page or 10% |
 | the same size of paper as with Gotenberg | 648 of 665 |
 | without a lost word of the pages of Gotenberg | 586 of 665 |
