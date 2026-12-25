@@ -455,7 +455,8 @@ on_every_system! {
         // names.
         let (bad, worse, table) = (ids[2], ids[7], "depaper_document_files");
         let has_new_path = "NEW.original_path <> OLD.original_path";
-        refuse(&world, table, &format!("NEW.id = {worse} OR (NEW.id = {bad} AND {has_new_path})")).await;
+        let rows = format!("NEW.id = {worse} OR (NEW.id = {bad} AND {has_new_path})");
+        world.test.refuse("UPDATE", table, &rows).await;
 
         world.start();
         until("the others have their names", async || world.open().await == 1).await;
@@ -486,7 +487,7 @@ on_every_system! {
         assert_eq!(renamed, Renamed { documents: 30, moved: 28, failed: 2, waiting: 0 });
         check("again").await;
 
-        refuse_nothing(&world, table).await;
+        world.test.refuse_nothing(table).await;
         for (id, title) in [(bad, "Bad"), (worse, "Worse")] {
             world.rename(id, title).await;
             assert_eq!(world.right(id).await, both(&format!("new/{title}")));
@@ -520,39 +521,6 @@ on_every_system! {
         world.right(one).await;
         assert_eq!(world.paths(other).await.0, "2.pdf");
     }
-}
-
-/// From now on, the database refuses each change of a row that fits, with an
-/// error that never passes.
-async fn refuse(world: &World, table: &str, rows: &str) {
-    let sql = match world.test.database.system() {
-        System::Sqlite => format!(
-            "CREATE TRIGGER refused BEFORE UPDATE ON {table} WHEN {rows}
-             BEGIN SELECT RAISE(ABORT, 'refused'); END"
-        ),
-        System::Postgres => format!(
-            "CREATE OR REPLACE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql
-             AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
-             CREATE TRIGGER refused BEFORE UPDATE ON {table} FOR EACH ROW
-             WHEN ({rows}) EXECUTE FUNCTION refuse()"
-        ),
-        System::MariaDb => format!(
-            "CREATE TRIGGER refused BEFORE UPDATE ON {table} FOR EACH ROW
-             IF {rows} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused'; END IF"
-        ),
-    };
-    world.test.sql(&sql).await;
-}
-
-async fn refuse_nothing(world: &World, table: &str) {
-    let table = match world.test.database.system() {
-        System::Postgres => format!(" ON {table}"),
-        System::Sqlite | System::MariaDb => String::new(),
-    };
-    world
-        .test
-        .sql(&format!("DROP TRIGGER refused{table}"))
-        .await;
 }
 
 /// Lets the worker look for all marks.
@@ -614,7 +582,10 @@ async fn a_note_that_cannot_end_does_not_stop_the_others() {
     world.test.sql(&format!("UPDATE {rows}")).await;
 
     let table = "depaper_unfinished_moves";
-    refuse(&world, table, &format!("NEW.document_id = {bad}")).await;
+    world
+        .test
+        .refuse("UPDATE", table, &format!("NEW.document_id = {bad}"))
+        .await;
     world.moves.repair().await.unwrap();
     assert!(!new.exists());
     let notes = format!("{table} WHERE note IS NOT NULL");
@@ -636,7 +607,7 @@ async fn a_note_that_cannot_end_does_not_stop_the_others() {
     assert_eq!(log.lines(&format!("document {bad},")).len(), 1);
     world.right(bad).await;
 
-    refuse_nothing(&world, table).await;
+    world.test.refuse_nothing(table).await;
     world.rename(bad, "Repaired").await;
     assert_eq!(world.right(bad).await, both("2024/Repaired"));
     assert_eq!(world.open().await, 0);

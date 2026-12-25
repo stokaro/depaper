@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use depaper_database::Meaning;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_storage::{Error as StorageError, Folder, MediaStore};
-use tokio::time::Instant;
+use depaper_storage::{Folder, MediaStore};
+use tokio::time::{Instant, sleep};
 
 use super::clean::Clean;
 use super::notes;
@@ -21,11 +21,19 @@ use super::turn::{lock_documents, write_paths};
 use super::{Inner, Progress, Turn, Wish};
 use crate::document::naming::Taken;
 use crate::object::repeated;
+use crate::persistence::{concerns_all, is_lone_cut};
 use crate::{Error, reasons};
 
 /// If the database takes the end of the work for none of so many documents one
 /// after another, they are not the reason.
 const MOST_UNWRITTEN: usize = 3;
+
+/// How often the work on one document can lose its connection while the database
+/// answers others. The database can start again in this moment, or the document is
+/// the reason.
+const MOST_CUTS: usize = 3;
+
+const PAUSE_AFTER_CUT: Duration = Duration::from_secs(1);
 
 /// How long this process does not look for a file again that was missing. It has
 /// to be shorter than the time between two looks for work.
@@ -50,42 +58,22 @@ pub(super) struct GivenUp {
 pub(super) struct Trouble {
     pub error: Error,
     /// Whether nobody can move any file now.
-    pub stops_all: bool,
+    pub concerns_all: bool,
 }
 
 impl From<Error> for Trouble {
     fn from(error: Error) -> Self {
-        let stops_all = stops_all(&error);
-        Self { error, stops_all }
+        let concerns_all = error.concerns_all();
+        Self {
+            error,
+            concerns_all,
+        }
     }
 }
 
 impl From<depaper_database::Error> for Trouble {
     fn from(error: depaper_database::Error) -> Self {
         Error::from(error).into()
-    }
-}
-
-/// Whether the same error would come for every document. Only what is known to
-/// be of this kind is in the list.
-fn stops_all(error: &Error) -> bool {
-    match error {
-        // A conflict has run again until now. If it is still there, it is about
-        // this document, except for a database with too much to do. With a full
-        // disk, it takes no change of anybody.
-        Error::Database(error) => {
-            let is_away = matches!(error.meaning(), Meaning::Away | Meaning::Cut);
-            is_away || error.trouble().is_some() || error.is_disk_full()
-        }
-        Error::Storage(
-            StorageError::LockTimeout { .. }
-            | StorageError::Lock { .. }
-            | StorageError::MediaRootMissing { .. },
-        ) => true,
-        Error::Storage(error) => error.of_the_disk().is_some(),
-        // As long as nobody knows what paperless-ngx still needs, all files stay.
-        Error::OldFilesUnknown(_) | Error::NoRandomNumbers | Error::MediaMissing { .. } => true,
-        _ => false,
     }
 }
 
@@ -115,7 +103,7 @@ impl Inner {
         let together = self.work(turn, documents, wish, taken, &mut progress);
         match together.await {
             Ok(()) => return Ok(progress),
-            Err(trouble) if self.stops_all_now(&trouble).await => return Err(trouble.error),
+            Err(trouble) if self.concerns_all(&trouble).await => return Err(trouble.error),
             Err(trouble) => tracing::debug!(
                 "looks at {} documents one by one: {}",
                 documents.len(),
@@ -126,11 +114,23 @@ impl Inner {
             // It can have numbers of files that did not get them.
             taken.clear();
             let mark = self.mark(*document).await?;
-            let alone = [*document];
-            let alone = self.work(turn, &alone, wish, taken, &mut progress);
-            match alone.await {
+            let mut cuts = 0;
+            let alone = loop {
+                let alone = [*document];
+                let alone = self.work(turn, &alone, wish, taken, &mut progress);
+                match alone.await {
+                    Err(Trouble { error, .. })
+                        if error.meaning() == Meaning::Cut && cuts < MOST_CUTS =>
+                    {
+                        cuts += 1;
+                        sleep(PAUSE_AFTER_CUT).await;
+                    }
+                    end => break end,
+                }
+            };
+            match alone {
                 Ok(()) => turn.unwritten = 0,
-                Err(trouble) if self.stops_all_now(&trouble).await => return Err(trouble.error),
+                Err(trouble) if self.concerns_all(&trouble).await => return Err(trouble.error),
                 Err(trouble) => {
                     self.leave(turn, *document, mark, &trouble.error).await?;
                     progress.failed.push(*document);
@@ -141,11 +141,8 @@ impl Inner {
         Ok(progress)
     }
 
-    /// Something about a document can cut the connection each time. The database
-    /// is there then, and only this document has the problem.
-    async fn stops_all_now(&self, trouble: &Trouble) -> bool {
-        let is_cut = trouble.error.meaning() == Meaning::Cut;
-        trouble.stops_all && !(is_cut && self.imports.archive().ping().await.is_ok())
+    async fn concerns_all(&self, trouble: &Trouble) -> bool {
+        trouble.concerns_all && !is_lone_cut(self.imports.archive(), &trouble.error).await
     }
 
     async fn mark(&self, document: i64) -> Result<Option<i64>, Error> {
@@ -207,7 +204,7 @@ impl Inner {
                 }
                 Ok(())
             }
-            Err(error) if stops_all(&error) => Err(error),
+            Err(error) if concerns_all(self.imports.archive(), &error).await => Err(error),
             Err(error) => {
                 self.give_up(document, mark);
                 turn.unwritten += 1;
@@ -303,7 +300,7 @@ impl Inner {
         drop(lock);
         match together.map_err(Trouble::from) {
             Ok(()) => return Ok(Vec::new()),
-            Err(trouble) if trouble.stops_all => return Err(trouble),
+            Err(trouble) if trouble.concerns_all => return Err(trouble),
             Err(_) => {}
         }
         let mut left = Vec::new();
@@ -315,7 +312,7 @@ impl Inner {
             let Err(error) = alone else {
                 continue;
             };
-            if stops_all(&error) {
+            if concerns_all(self.imports.archive(), &error).await {
                 return Err(error.into());
             }
             tracing::error!(
@@ -327,50 +324,5 @@ impl Inner {
             left.push(*document);
         }
         Ok(left)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use super::*;
-
-    #[test]
-    fn only_what_every_document_would_meet_stops_all() {
-        let path = || "media".into();
-        let everybody = [
-            Error::Database(depaper_database::Error::NoTurn {
-                needed: "the connection",
-                waited: Duration::from_secs(1),
-                others: 3,
-            }),
-            Error::Storage(StorageError::LockTimeout {
-                path: path(),
-                limit: Duration::from_secs(1),
-            }),
-            Error::OldFilesUnknown("it is away".into()),
-            Error::MediaMissing { path: path() },
-            Error::Storage(StorageError::DiskFull { path: path() }),
-            Error::Storage(StorageError::Io {
-                path: path(),
-                source: std::io::Error::from_raw_os_error(5),
-            }),
-        ];
-        for error in everybody {
-            assert!(stops_all(&error), "{error}");
-        }
-        let one = [
-            Error::Database(depaper_database::Error::StatementTooLarge { bytes: 9, limit: 8 }),
-            Error::Storage(StorageError::PermissionDenied { path: path() }),
-            Error::Storage(StorageError::Io {
-                path: path(),
-                source: std::io::Error::from_raw_os_error(27),
-            }),
-            Error::Storage(StorageError::NameTooLong { path: path() }),
-        ];
-        for error in one {
-            assert!(!stops_all(&error), "{error}");
-        }
     }
 }

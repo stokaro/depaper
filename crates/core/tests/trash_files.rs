@@ -31,7 +31,11 @@ struct Archive {
 
 impl Archive {
     async fn new() -> Self {
-        let test = Test::new(TestDatabase::create(System::Sqlite).await).await;
+        Self::on(TestDatabase::create(System::Sqlite).await).await
+    }
+
+    async fn on(database: TestDatabase) -> Self {
+        let test = Test::new(database).await;
         let files = Files::new();
         Self { test, files }
     }
@@ -526,6 +530,92 @@ async fn the_note_of_the_last_document_goes_after_the_next_import() {
     trash.finish().await;
     assert!(archive.notes().await.is_empty());
     assert_eq!(log.lines("Rent.pdf"), Vec::<String>::new());
+}
+
+on_every_system! {
+    /// The notes behind it, in the same portion and in the next one, are not about
+    /// this problem.
+    async fn a_note_that_nobody_can_change_does_not_stop_the_others(database: TestDatabase) {
+        const TABLE: &str = "depaper_unfinished_removals";
+        let archive = Archive::on(database).await;
+        let there = archive.document("There.pdf").await;
+        let mut documents = Vec::new();
+        for number in 0..53 {
+            documents.push(archive.document(&format!("{number}.pdf")).await);
+        }
+        let bad = documents[1];
+        for document in &documents {
+            archive.delete(*document).await;
+        }
+        let of_bad = format!("OLD.file_id = {bad}");
+        let trash = archive.files.trash(&archive.test.archive);
+        let is_named = |log: &Log| log.lines(&format!("the removed version {bad},")).len();
+
+        archive.test.refuse("UPDATE", TABLE, &of_bad).await;
+        let log = Log::start();
+        archive.empty(&trash).await;
+        assert_eq!(is_named(&log), 1);
+        let mut expected = [stored(there, "There.pdf"), stored(bad, "1.pdf")].concat();
+        expected.sort();
+        for _ in 0..2 {
+            assert_eq!(archive.files.stored(), expected);
+            let notes = archive.notes().await;
+            assert_eq!(notes.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [bad]);
+            let log = Log::start();
+            trash.finish().await;
+            assert_eq!(is_named(&log), 1);
+        }
+
+        // Its files go, and only the note cannot.
+        archive.test.refuse_nothing(TABLE).await;
+        archive.test.refuse("DELETE", TABLE, &of_bad).await;
+        let last = archive.document("Last.pdf").await;
+        archive.delete(last).await;
+        archive.empty(&trash).await;
+        let log = Log::start();
+        trash.finish().await;
+        assert_eq!(is_named(&log), 1);
+        assert_eq!(archive.files.stored(), stored(there, "There.pdf"));
+        assert_eq!(archive.notes().await.len(), 1);
+
+        archive.test.refuse_nothing(TABLE).await;
+        let log = Log::start();
+        trash.finish().await;
+        assert_eq!(is_named(&log), 0);
+        assert!(archive.notes().await.is_empty());
+        assert_eq!(archive.files.stored(), stored(there, "There.pdf"));
+    }
+}
+
+/// Nobody can remove a file then, so the run ends at once.
+#[tokio::test]
+async fn a_folder_that_nobody_can_lock_keeps_all_notes() {
+    let archive = Archive::new().await;
+    let mut documents = Vec::new();
+    for name in ["One.pdf", "Two.pdf"] {
+        documents.push(archive.document(name).await);
+    }
+    for document in &documents {
+        archive.delete(*document).await;
+    }
+    let before = archive.files.stored();
+    let lock = archive.files.root().join("media/media.lock");
+    let _ = fs::remove_file(&lock);
+    fs::create_dir(&lock).unwrap();
+    let trash = archive.files.trash(&archive.test.archive);
+    let log = Log::start();
+    archive.empty(&trash).await;
+    assert_eq!(log.lines("the files of removed documents stay").len(), 1);
+    assert_eq!(log.lines("the removed version"), [""; 0]);
+    assert_eq!(archive.files.stored(), before);
+    assert_eq!(archive.notes().await.len(), 2);
+    fs::remove_dir(&lock).unwrap();
+    trash.finish().await;
+    assert!(archive.notes().await.is_empty());
+    assert_eq!(
+        archive.files.stored(),
+        ["archive/", "depaper-thumbnails/", "originals/"]
+    );
 }
 
 /// One transaction removes 200 documents. The second one does not work here.

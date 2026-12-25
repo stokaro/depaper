@@ -397,7 +397,7 @@ impl Inner {
         match trouble {
             Some(error) => Err(Trouble {
                 error: error.into(),
-                stops_all: true,
+                concerns_all: true,
             }),
             None => Ok(()),
         }

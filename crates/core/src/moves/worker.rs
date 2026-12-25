@@ -396,7 +396,7 @@ impl Inner {
     /// A problem with the look does not stop the documents that need not wait.
     async fn end_waiting(&self) -> Result<(), Error> {
         match self.try_to_end_waiting().await {
-            Err(trouble) if trouble.stops_all => Err(trouble.error),
+            Err(trouble) if trouble.concerns_all => Err(trouble.error),
             Err(trouble) => {
                 tracing::error!(
                     "cannot look whether files still wait for the end of the old data, so they \

@@ -133,6 +133,8 @@ The database and the media folder are two systems, and no transaction covers bot
 
 The answer to a request comes after step 5. If another program has the lock of the media folder, it comes after ten seconds, and the server goes on by itself. The document is gone from the database then. A problem with a file is no error of the request. The log names the file, and the server tries it again at its next start and with the next run of the schedule. A run that finds a file missing which nobody has touched writes a warning and does the rest.
 
+If the work on the files of one version cannot end, for example because the database refuses a change of its note, the server goes on with the others. The log has the number of the version and the reason, once in each run, and the note stays. If nobody can remove a file now, because the database or the lock of the media folder is away, the run ends, and all notes stay.
+
 ### A media folder that is not mounted
 
 It looks as if all files were gone already. Then the notes would go, and the files would stay for ever when the volume is back. So the server looks first whether it finds the original of any document. If not, all notes stay, and the log names the folder. An archive without any document has nothing to look for, so there the notes wait too.

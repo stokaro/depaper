@@ -20,6 +20,7 @@ use super::{FilePlace, Inner, Trash};
 use crate::document::holders::{Asker, Holder, OldNames, Question};
 use crate::document::parts::FILES;
 use crate::import::blocking;
+use crate::persistence::concerns_all;
 use crate::{Error, reasons};
 
 /// For how many versions one turn has the lock of the media folder. An import
@@ -44,6 +45,15 @@ struct MediaFolder {
     is_mounted: bool,
     /// Whether the run has looked for the first original.
     has_looked: bool,
+}
+
+/// What a run has seen until now.
+#[derive(Default)]
+struct Run {
+    folder: MediaFolder,
+    /// The versions whose files wait for the end of the old database, and whose
+    /// notes have said so before.
+    waiting: BTreeSet<i64>,
 }
 
 /// Files that must stay, whatever a note says.
@@ -265,26 +275,66 @@ impl Inner {
             self.remove_unfinished_copies(&notes).await?;
         }
         let versions: Vec<_> = notes.iter().map(|note| note.version).collect();
-        let (mut folder, mut waiting) = (MediaFolder::default(), 0);
+        let mut run = Run::default();
         for portion in versions.chunks(PORTION) {
+            // Without the lock, nobody can remove a file, whatever the reason is.
             let lock = self.lock().await?;
-            let mut connection = self.archive.database().connection().await?;
-            // Another server can have done the work until now.
-            let notes = notes::read(&mut connection, Some(portion)).await?;
-            drop(connection);
-            let kept = self.kept(&lock, &notes).await?;
-            for note in notes {
-                let is_known = note.waits;
-                let waits = self.finish_note(&lock, note, &kept, &mut folder).await?;
-                waiting += usize::from(waits && is_known);
+            let together = self.follow_these(&lock, portion, &mut run).await;
+            drop(lock);
+            let Err(error) = together else {
+                continue;
+            };
+            if concerns_all(&self.archive, &error).await {
+                return Err(error);
+            }
+            // One of them can be the reason, and the others need not wait for it.
+            for version in portion {
+                let lock = self.lock().await?;
+                let alone = self.follow_these(&lock, &[*version], &mut run).await;
+                drop(lock);
+                let Err(error) = alone else {
+                    continue;
+                };
+                if concerns_all(&self.archive, &error).await {
+                    return Err(error);
+                }
+                tracing::error!(
+                    "cannot end the work on the files of the removed version {version}, so its \
+                     note stays, and the server goes on with the others; it tries it again at its \
+                     next start and with the next run of the schedule: {}",
+                    reasons(&error)
+                );
             }
         }
+        let waiting = run.waiting.len();
         if waiting > 0 {
             tracing::info!(
                 "the files of {} that are gone wait, because the old database still names them; \
                  `depaper old-database report` lists them",
                 counted(waiting, "version")
             );
+        }
+        Ok(())
+    }
+
+    /// Does what the notes of these versions say.
+    async fn follow_these(
+        &self,
+        lock: &Arc<MediaLock>,
+        versions: &[i64],
+        run: &mut Run,
+    ) -> Result<(), Error> {
+        let mut connection = self.archive.database().connection().await?;
+        // Another server can have done the work until now.
+        let notes = notes::read(&mut connection, Some(versions)).await?;
+        drop(connection);
+        let kept = self.kept(lock, &notes).await?;
+        for note in notes {
+            let (version, is_known) = (note.version, note.waits);
+            let waits = self.finish_note(lock, note, &kept, &mut run.folder);
+            if waits.await? && is_known {
+                run.waiting.insert(version);
+            }
         }
         Ok(())
     }

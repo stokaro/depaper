@@ -42,7 +42,7 @@ use crate::document::naming::{Names, Naming, NoName};
 use crate::document::version::{self, NewVersion, add_version};
 use crate::document::{NumberProblem, problem_of_number};
 use crate::pages::{self, Part, Settled};
-use crate::persistence::{GaveUp, Tries, persist};
+use crate::persistence::{GaveUp, Tries, concerns_all, persist};
 use crate::{Actor, Error, FilePlace, ImportStep, reasons};
 
 /// After how many seconds the log says that an import waits for the lock of the
@@ -1429,8 +1429,10 @@ impl Imports {
             match left {
                 Left::Import(note) => imports.push((task, note)),
                 Left::Files(names) => {
-                    if self.discard_files(names).await {
-                        notes::delete(&mut database.writer().await?, task).await?;
+                    if self.discard_files(names).await
+                        && let Err(error) = self.forget_note(task).await
+                    {
+                        self.go_on_after(task, error).await?;
                     }
                 }
             }
@@ -1459,29 +1461,61 @@ impl Imports {
         let ended = notes::of_ended(&mut database.connection().await?).await?;
         for (task, left) in ended {
             let Left::Import(note) = left else { continue };
-            let asker = Asker::Import(task);
-            let known = match self.known_beside(asker, &lock, &note.files).await {
-                Ok(known) => known,
-                Err(Error::OldFilesUnknown(reason)) => {
-                    tracing::warn!(
-                        "the files of the unfinished import {task} stay for now, because the old \
-                         database can name them: {}",
-                        escaped(reason)
-                    );
-                    continue;
-                }
-                Err(error) => return Err(error),
-            };
-            let (imports, lock) = (self.clone(), Arc::clone(&lock));
             let has_source = sources.get(&task).copied();
-            let followed = blocking(move || {
-                let Inner { media, area, .. } = &*imports.0;
-                note.follow(media, &lock, area, &known, has_source)
-            });
-            if !followed.await {
-                continue;
+            if let Err(error) = self.finish_note(&lock, task, note, has_source).await {
+                self.go_on_after(task, error).await?;
             }
-            notes::delete(&mut database.writer().await?, task).await?;
+        }
+        Ok(())
+    }
+
+    /// The other notes can still get their end, unless this error comes for all.
+    async fn go_on_after(&self, task: i64, error: Error) -> Result<(), Error> {
+        if concerns_all(&self.0.archive, &error).await {
+            return Err(error);
+        }
+        tracing::warn!(
+            "cannot end the work on the files of the unfinished import {task} now, and the server \
+             goes on with the others: {}",
+            reasons(&error)
+        );
+        Ok(())
+    }
+
+    async fn forget_note(&self, task: i64) -> Result<(), Error> {
+        let mut writer = self.0.archive.database().writer().await?;
+        Ok(notes::delete(&mut writer, task).await?)
+    }
+
+    /// `has_source` says whether the file in the folder of a user is there, if the
+    /// note asks for it and the folder has answered.
+    async fn finish_note(
+        &self,
+        lock: &Arc<MediaLock>,
+        task: i64,
+        note: Note,
+        has_source: Option<bool>,
+    ) -> Result<(), Error> {
+        let asker = Asker::Import(task);
+        let known = match self.known_beside(asker, lock, &note.files).await {
+            Ok(known) => known,
+            Err(Error::OldFilesUnknown(reason)) => {
+                tracing::warn!(
+                    "the files of the unfinished import {task} stay for now, because the old \
+                     database can name them: {}",
+                    escaped(reason)
+                );
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        };
+        let (imports, lock) = (self.clone(), Arc::clone(lock));
+        let is_done = blocking(move || {
+            let Inner { media, area, .. } = &*imports.0;
+            note.follow(media, &lock, area, &known, has_source)
+        });
+        if is_done.await {
+            self.forget_note(task).await?;
         }
         Ok(())
     }

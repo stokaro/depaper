@@ -79,7 +79,7 @@ impl Inner {
         let lock = blocking(move || media.lock(LOCK_LIMIT)).await;
         let lock = lock.map_err(|error| Trouble {
             error: error.into(),
-            stops_all: true,
+            concerns_all: true,
         })?;
         Ok(Held {
             lock: Arc::new(lock),
