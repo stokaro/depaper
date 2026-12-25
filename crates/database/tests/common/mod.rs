@@ -198,6 +198,23 @@ impl TestDatabase {
     }
 }
 
+impl TestDatabase {
+    /// The server ends all connections, also those with an open transaction.
+    /// SQLite has no server.
+    #[allow(dead_code, reason = "not every test file needs it")]
+    pub async fn end_connections(&self) {
+        let statement = match &self.settings {
+            DatabaseSettings::Sqlite { .. } => return,
+            DatabaseSettings::Postgres(_) => {
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
+                 WHERE datname = current_database() AND pid <> pg_backend_pid()"
+            }
+            DatabaseSettings::MariaDb(server) => &format!("KILL CONNECTION USER {}", server.name),
+        };
+        self.run_sql(statement).await;
+    }
+}
+
 /// Removes what `create` added to the server, also after a failed test.
 impl Drop for TestDatabase {
     fn drop(&mut self) {

@@ -896,6 +896,40 @@ async fn a_silent_transaction_ends_on_mariadb() {
     a_silent_transaction_ends(System::MariaDb).await;
 }
 
+/// The change can be there when the answer to its commit is lost. So this error
+/// must not become a 503, which says that nothing has changed.
+async fn a_change_without_an_answer_counts_as_final(system: System) {
+    let test = TestDatabase::create(system).await;
+    let database = test.with_model().await;
+    let commit = async {
+        let mut transaction = database.begin().await.unwrap();
+        transaction.insert(&new_document("a")).await.unwrap();
+        test.end_connections().await;
+        let error = transaction.commit().await.unwrap_err();
+        assert!(Changes::are_final(), "{error:?}");
+    };
+    Changes::default().watch(commit).await;
+    let alone = async {
+        let mut writer = database.writer().await.unwrap();
+        test.end_connections().await;
+        let error = writer.insert(&new_document("b")).await.unwrap_err();
+        assert!(Changes::are_final(), "{error:?}");
+    };
+    Changes::default().watch(alone).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_change_without_an_answer_counts_as_final_on_postgres() {
+    a_change_without_an_answer_counts_as_final(System::Postgres).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_change_without_an_answer_counts_as_final_on_mariadb() {
+    a_change_without_an_answer_counts_as_final(System::MariaDb).await;
+}
+
 /// PostgreSQL accepts connections before it answers queries, for example while
 /// it repairs its files after a power failure.
 #[tokio::test]
