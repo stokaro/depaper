@@ -1830,3 +1830,8 @@
   depaper: 1
   issue: 89
   reason: The history shows the name of a tag only to somebody who may see the tag now. It says how many names are missing.
+- case: documents-upload/a copy that its owner has shared and then deleted
+  field: 'body.duplicate_documents[0]'
+  reference: {deleted_at: "<time in UTC of this case>", id: "{document.second}", title: shared-again}
+  issue: 160
+  reason: A document in the trash is only there for its owner. v3.6.3 still shows its title to everybody with whom the owner had shared it, although they get 404 for it.

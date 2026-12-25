@@ -154,6 +154,31 @@
     - {request: "GET /api/documents/{document.first}/", only: [duplicate_documents]}
     - DELETE /api/documents/{document.first}/
     - {request: POST /api/trash/, json: {documents: ["{document.first}", "{document.second}"], action: empty}}
+- case: a copy that its owner has shared and then deleted
+  version: 10
+  steps:
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: shared.txt, pages: ["A file that two people have"]}}
+      name: {task.first: $}
+    - request: GET /api/tasks/?task_id={task.first}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.first: "results[0].related_document_ids[0]"}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: shared-again.txt, pages: ["A file that two people have"]}}
+      name: {task.second: $}
+    - request: GET /api/tasks/?task_id={task.second}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.second: "results[0].related_document_ids[0]"}
+    - {request: "PATCH /api/documents/{document.first}/", json: {owner: "{user.editor}"}, only: [owner]}
+    - {request: "PATCH /api/documents/{document.second}/", json: {owner: "{user.admin}", set_permissions: {view: {users: ["{user.editor}"], groups: []}, change: {users: [], groups: []}}}, only: [owner]}
+    - {request: "GET /api/documents/{document.first}/", as: editor, only: [duplicate_documents]}
+    - DELETE /api/documents/{document.second}/
+    - {request: "GET /api/documents/{document.second}/", as: editor, only: [id]}
+    - {request: "GET /api/documents/{document.first}/", as: editor, only: [duplicate_documents]}
+    - DELETE /api/documents/{document.first}/
+    - {request: POST /api/trash/, json: {documents: ["{document.first}", "{document.second}"], action: empty}}
 # The text and the archive file depend on the program for text recognition.
 - case: scan
   version: 10

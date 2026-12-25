@@ -1007,6 +1007,7 @@ documents-change/values that are refused: PATCH /api/documents/{document.manual}
 documents-change/values that are refused: PATCH /api/documents/{document.manual}/ {"title":null} (admin, v10)
 documents-change/whole list of values: PATCH /api/documents/{document.manual}/ {"custom_fields":[{"field":"{custom_field.pages}","value":1},{"field":"{custom_field.pages}","value":"x"}]} (admin, v10)
 documents-change/whole list of values: PATCH /api/documents/{document.manual}/ {"custom_fields":null} (admin, v10)
+documents-upload/a copy that its owner has shared and then deleted (admin, v10)
 documents-upload/empty extended file name (admin, v10)
 documents-upload/extended form of the file name (admin, v10)
 documents-upload/file versions (admin, v10)
