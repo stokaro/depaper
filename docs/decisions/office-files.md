@@ -31,7 +31,7 @@ Projects outside of ArtCraft that the issue named:
 | [DiaCraft](https://github.com/intergrado/diacraft) | do not use now | It drew an `odg` file without a lost word, with its own changed copy of craft-libs. [#300](https://github.com/stokaro/depaper/issues/300) has the details. |
 | [`litchi`](https://github.com/DevExzh/litchi) | do not use | It reads files and draws no pages. It was not built. |
 
-The import takes `docx`, `doc`, `odt`, `xlsx`, `xls`, `pptx`, `ppsx` and `ppt`. It refuses the other types with the reason "not yet" until the issue of the type is closed, see [what is missing](#what-is-missing). [imports.md](../imports.md#office-files) describes what a person sees.
+The import takes `docx`, `doc`, `odt`, `rtf`, `xlsx`, `xls`, `pptx`, `ppsx` and `ppt`. It refuses the other types with the reason "not yet" until the issue of the type is closed, see [what is missing](#what-is-missing). [imports.md](../imports.md#office-files) describes what a person sees.
 
 ### The boundary
 
@@ -61,7 +61,7 @@ A file whose text is lost without a report must not enter the archive as if it w
 - A type that is not good enough is refused with a reason.
 - `missing` has one line for each kind of thing that the converter left out: pictures that cannot be read, letters without a font, pages after the limit. A line has the number of all, and at most 50 names.
 - The text of a file has a limit of 64 MB, and a file above it is refused. A property of a file is cut after 10,000 bytes, and a file has at most 200 of them.
-- `depaper-processing` compares the words of the text with the words on the pages, in both directions. For `docx`, `odt`, `pptx`, `ppsx` and `ppt` it also reads the words of the file itself, without the libraries, and looks for them in the text and on the pages. In the files of Apache POI, this found four `ppt` files that lose words, one of them 27. `xlsx` and `xls` files have no such comparison, see [what the tables lose](#tables). Words that are not there have a line with their number and the first 50 of them.
+- `depaper-processing` compares the words of the text with the words on the pages, in both directions. For `docx`, `odt`, `rtf`, `pptx`, `ppsx` and `ppt` it also reads the words of the file itself, without the libraries, and looks for them in the text and on the pages. In the files of Apache POI, this found four `ppt` files that lose words, one of them 27. `xlsx` and `xls` files have no such comparison, see [what the tables lose](#tables). Words that are not there have a line with their number and the first 50 of them.
 - WordCraft reads text boxes that stand inside each other only to the fourth level, and draws tables inside each other only to the ninth. Both cases have a line.
 - An `odt` file can have a table of LibreOffice Calc inside of it, with its picture in a format that only LibreOffice reads. WordCraft draws an empty grid there. The file has a line with the name of the object, and one with its words.
 - A Word file can take in other files (`w:altChunk`). Word files, web pages, plain texts and web archives come into the document. An RTF file comes in without its pictures. It has a line, and so do a web page with a picture from outside, a damaged file and another format. A web archive that names a picture without having it gets no line.
@@ -105,6 +105,35 @@ It is written from the open specifications of Microsoft, MS-XLS, MS-ODRAW and MS
 
 **What the author cut away or hid.** Excel keeps the whole picture in the file when somebody cuts a part away. That part can be the one that nobody should see, so it is not on the pages, for `xls` and `xlsx`. The original file still has it. The rest is a new picture with as many points as the page shows, and a photo stays a JPEG with a quality of 90. So a table with cut photos needs no more memory than the same table with whole ones. All new pictures of a file together can have 128 MB, and a picture that has no room left is missing, with a line. A form such as `;;;` hides the value of a cell. The page does not show it, and the text has it, as it has the comments and the hidden sheets. A hidden 0 is not in the text, because many tables hide each 0 in this way.
 
+### Rich Text files
+
+WordCraft reads the words, tables and notes of an `rtf` file, and leaves out other parts without a word: pictures beside the text, shapes that it does not know, groups of shapes, formulas, embedded files, forms, and the properties. Many of them can be written in another way that WordCraft does read. So `depaper-office` reads the file first with the same splitter into words, `craft-rtf`, and gives WordCraft a changed copy. The original stays as it is.
+
+| Part | What happens |
+| --- | --- |
+| Title, author, keywords, times and the other properties | read by Depaper, because WordCraft does not give them |
+| Pictures in PNG and JPEG, in the text and beside it | on the pages |
+| Pictures in WMF and EMF | on the pages. If WordCraft cannot do each step of the drawing, there is a line. |
+| Pictures in the formats of Windows 3 and of the old Macintosh | missing, with a line |
+| Text boxes, also those of Word 95 | on the pages |
+| Other shapes with words, and words that are drawn as a picture (WordArt) | a plain box with the words |
+| Level and upright lines | on the pages, as a flat rectangle, because WordCraft has no lines |
+| Slanted lines and other shapes without words | missing, with a line |
+| Groups of shapes | each member stands alone at the same place |
+| Formulas | one line of text, for example `1/(10)` |
+| Embedded files | the picture or the text that the file has for them. Without one there is a line. The words inside of them are missing ([#360](https://github.com/stokaro/depaper/issues/360)). |
+| Boxes and lists of a form | the chosen value, as `☐`, `☒` or the words |
+| Fields without a saved result, for example a date | a line. The number of a page is calculated. |
+| Headings, titles and quotes | the look that the file gives them. WordCraft would add its own color for the name of the style. |
+| Levels of a list without a number | no sign. WordCraft shows a bullet, and LibreOffice writes each heading as such a list. If the sign is a word, there is a line. |
+| Fonts such as `Arial CE` that do not say which letters they have | the name decides |
+
+`file` knows a Rich Text file only if it begins with `{\rtf1`. Some programs write `{\rtf`, and the file is a plain text for `file` then. Depaper looks at the first word, so it is a Rich Text file.
+
+Depaper counts the pictures and shapes itself and compares the numbers with the document of WordCraft. So a part that WordCraft leaves out has a line, also if nobody knows the reason.
+
+The rules come from the open specification of Rich Text 1.9.1 of Microsoft and from looking at files. Several open pull requests of craft-libs work on the same gaps, for example 10776 and 10777 (pictures) and 5160 (words of shapes). None of their code is here. When the libraries can read a part, the change for it goes away.
+
 ### Results of formulas
 
 Depaper shows the results that a file has and calculates nothing, because a wrong sum is worse than a missing one. GridCraft can calculate, and [#330](https://github.com/stokaro/depaper/issues/330) is about using it.
@@ -129,7 +158,7 @@ Measured with invented files that LibreOffice 26.8 wrote, about 700 to 1,100 wor
 | `docx` | WordCraft | 0.03 s, 46 MB | 3 (3) | 0 of 1,119 | good enough |
 | `doc` | WordCraft | 0.04 s, 44 MB | 3 (3) | 0 of 1,119 | the text misses comments |
 | `odt` | WordCraft | 0.03 s, 47 MB | 3 (4) | 0 of 1,119 | good enough |
-| `rtf` | WordCraft | 0.04 s, 45 MB | 4 (4) | 0 of 1,119 | pictures and metadata are missing |
+| `rtf` | WordCraft | 0.04 s, 45 MB | 4 (4) | 0 of 1,119 | pictures and metadata were missing. See [the RTF files](#rtf-files) for today. |
 | `xlsx` | GridCraft | 0.04 s, 36 MB | 6 (5) | 2 of 708, at the edge of the page as in LibreOffice | good enough |
 | `xls` | GridCraft | 0.02 s, 35 MB | 6 (5) | 4 of 708 | header, footer, paper size, comments and charts were missing. See [the tables](#tables) for today. |
 | `ods` | GridCraft | 0.03 s, 34 MB | 7 (5) | 374 of 708 | formats and widths are missing |
@@ -212,6 +241,25 @@ One difference remains: a date with the name of a month in another language has 
 
 For `xlsx`, the PDF has at least 99% of the words of 197 of 247 files. The largest losses are pages after the limit of 2,000, which the report names. Many small ones are words that the edge of a cell cuts at another letter than in LibreOffice.
 
+### RTF files
+
+681 files went through the converter: 635 public test files of LibreOffice (MPL-2.0, commit `3522c0c1`), 44 of Apache Tika (Apache-2.0, commit `67c71c1e`), and two own ones. They were used for measuring and are not in this repository. Most of them are small, and show one thing that a program did wrong. About 70 of them come from Microsoft Word. LibreOffice has 40 more, which it keeps in a changed form because virus scanners complain about them. Both programs only read noise there, and they are not counted.
+
+| `rtf` files | Number |
+| --- | --- |
+| became a PDF | 681 of 681 |
+| without any line | 574 of 681 |
+| with a line about something that is lost | 60 of 681 |
+| the same number of pages as with Gotenberg | 635 of 665, and 656 with a difference of at most one page or 10% |
+| the same size of paper as with Gotenberg | 648 of 665 |
+| without a lost word of the pages of Gotenberg | 594 of 665 |
+
+Gotenberg made no PDF of 16 files. The other 71 of the last row were looked at one by one. 16 are damaged on purpose, and both programs show other noise. In most of the others, the words are there in another form: a formula in one line, a list with another sign, a tab stop without its dots, a word divided at another place. Some have a line, for example for deleted text, or for a field that LibreOffice calculates. A few old lists have no numbers ([#359](https://github.com/stokaro/depaper/issues/359)).
+
+The words of Tika 3.3.1 were compared too. Apart from the damaged files, Depaper does not have the names that Tika gives to pictures (`file_0.png`), the entries for an index, the words of embedded files, and pairs of words that Tika joins where a note begins.
+
+The slowest file needs 0.7 seconds, and half of the files less than 0.05 seconds.
+
 ### What is missing
 
 The issues are in the order of their use:
@@ -222,12 +270,13 @@ The issues are in the order of their use:
 | [#350](https://github.com/stokaro/depaper/issues/350) words of text boxes and charts, names of months | `xlsx` | GridCraft |
 | [#348](https://github.com/stokaro/depaper/issues/348) charts, drawings and colors on the pages | `xls` | Depaper |
 | [#349](https://github.com/stokaro/depaper/issues/349) Excel 5 and 95 | `xls` | craft-libs |
-| [#296](https://github.com/stokaro/depaper/issues/296) pictures, lists, metadata | `rtf` | craft-libs, WordCraft |
+| [#359](https://github.com/stokaro/depaper/issues/359) tables in tables, formulas, drawn lines, old pictures | `rtf` | craft-libs, WordCraft |
 | [#298](https://github.com/stokaro/depaper/issues/298) formats and widths | `ods` | GridCraft |
 | [#299](https://github.com/stokaro/depaper/issues/299) a reader | `odp` | DeckCraft |
 | [#300](https://github.com/stokaro/depaper/issues/300) a reader | `odg` | DeckCraft |
 | [#330](https://github.com/stokaro/depaper/issues/330) results of formulas that the file does not have | `xlsx` | Depaper, and GridCraft for wrong results |
 | [#339](https://github.com/stokaro/depaper/issues/339) each shared crate once | all | Depaper, and a wish to ArtCraft |
+| [#360](https://github.com/stokaro/depaper/issues/360) the words of files inside of a file | all | Depaper |
 
 Nobody has asked the ArtCraft project yet. Each contribution needs a yes of the owner first.
 
@@ -242,7 +291,7 @@ Nobody has asked the ArtCraft project yet. Each contribution needs a yes of the 
 | Content control in `docx` | its words are missing on the page | they are there |
 | Title of the file, names of pictures (`image1.png`), alternative texts, marks such as `footnoteref` | in the text | not in the text. The title is in the metadata. |
 | Notes of a presentation in a plain text box | in the text | missing, with a line ([#295](https://github.com/stokaro/depaper/issues/295)) |
-| Table or chart inside of a presentation or a letter | the text has the cells too | the chart is on the page, the cells are missing |
+| Table or chart inside of a presentation or a letter | the text has the cells too | the chart is on the page, the cells are missing ([#360](https://github.com/stokaro/depaper/issues/360)) |
 | Table without a size of paper | A4 | Letter, as the format says. `ledger.xlsx` has 7 pages in place of 5. |
 | Date in a table with the name of a month in German | `2. Februar 2024` | `2. February 2024` on the page. The text has the English name in both. |
 | Table with a text that is longer than the page, `table.xlsx` | 5 pages, one of them with only the header and the footer | 6 pages, two of them with only the header and the footer |
