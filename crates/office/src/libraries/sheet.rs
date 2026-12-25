@@ -5,8 +5,8 @@ use gridcraft_engine::cmd::print::{
     HfContext, MAX_PAGES, PrintOptions, expand_header_footer, layouts, render_pdf,
 };
 use gridcraft_engine::display::cell_text;
-use gridcraft_model::{Chart, ShapeKind, Sheet, Visibility, Workbook};
-use gridcraft_pdf::letters_without_font;
+use gridcraft_model::{Chart, ShapeKind, Sheet, StyleId, Visibility, Workbook};
+use gridcraft_pdf::{Font, letters_without_font, text_width};
 use gridcraft_xlsx::Format;
 
 use super::{cells, old_sheets, unreadable};
@@ -56,6 +56,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     {
         missing.push(Missing::Controls);
     }
+    widen(&mut workbook);
     let options = PrintOptions {
         all_sheets: true,
         ..PrintOptions::default()
@@ -93,6 +94,31 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         pdf: pdf.bytes,
         missing,
     })
+}
+
+/// A file counts the width of a column in digits of its usual font. GridCraft takes
+/// 7 points of a screen for each digit, as Excel does on a screen with the usual
+/// font. On paper a digit is wider, and a number that just fits would become `####`.
+fn widen(workbook: &mut Workbook) {
+    let font = &workbook.styles.get(StyleId::default()).font;
+    let regular = Font::styled(Font::family_for(&font.name), false, false);
+    let digit = text_width(regular, font.size.clamp(1.0, 409.0), "0") * 96.0 / 72.0;
+    let scale = (digit / 7.0).clamp(0.5, 5.0);
+    for index in 0..workbook.sheets.len() {
+        let Some(sheet) = workbook.sheet_mut(index) else {
+            continue;
+        };
+        sheet.default_col_width *= scale;
+        let widths = sheet.cols.values_mut().filter_map(|it| it.size.as_mut());
+        widths.for_each(|width| *width *= scale);
+        let charts = sheet.charts.iter_mut().map(|chart| &mut chart.anchor);
+        let images = sheet.images.iter_mut().map(|image| &mut image.anchor);
+        let shapes = sheet.shapes.iter_mut().map(|shape| &mut shape.anchor);
+        for anchor in charts.chain(images).chain(shapes) {
+            anchor.dx *= scale;
+            anchor.width *= scale;
+        }
+    }
 }
 
 /// GridCraft tells its own users in sentences what it did not read, and some have
