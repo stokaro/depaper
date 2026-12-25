@@ -11,7 +11,7 @@ use super::notes::{NotedMove, OldName, Part};
 use crate::access::column;
 use crate::document::holders::Holder;
 use crate::document::naming::{NamedFile, NewName, NoName};
-use crate::document::parts::FILES;
+use crate::document::parts::{FILES, is_kept};
 use crate::document::stored::{IDENTITIES, is_lost};
 use crate::{Error, FilePlace, Kind, reasons};
 
@@ -127,7 +127,7 @@ pub(super) async fn versions(
         .take();
     if which == Which::OutsideTheTrash {
         versions
-            .and_where(column(FILES, "deleted_at").is_null())
+            .and_where(is_kept())
             .and_where(Kind::Document.column("deleted_at").is_null());
     }
     let versions: Vec<Version> = connection.fetch_all(&versions).await?;

@@ -170,6 +170,14 @@ pub(super) async fn one_version(
     Ok(connection.fetch_optional(&file).await?)
 }
 
+/// Whether a file is not in the trash, for a question about certain documents.
+///
+/// The comparison looks superfluous. But without it, SQLite takes the index of
+/// `deleted_at`, and reads all files of the archive for one document.
+pub(crate) fn is_kept() -> Expr {
+    column(FILES, "deleted_at").is_null().eq(true)
+}
+
 async fn versions(
     connection: &mut Connection,
     documents: &[i64],
@@ -181,7 +189,7 @@ async fn versions(
         .and_where(of_documents)
         // A version that is in the trash alone. The first file is never there
         // without its document.
-        .and_where(column(FILES, "deleted_at").is_null())
+        .and_where(is_kept())
         .order_by_expr(column(FILES, "version_number"), Order::Desc)
         .take();
     let mut versions: BTreeMap<_, Vec<_>> = BTreeMap::new();
