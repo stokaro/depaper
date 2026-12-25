@@ -1,0 +1,477 @@
+//! The consumption folder of a server, and the command that does the same.
+
+#[allow(dead_code)]
+#[path = "../../../crates/database/tests/common/mod.rs"]
+mod common;
+#[allow(dead_code)]
+mod installation;
+#[allow(dead_code)]
+mod program;
+
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use common::TestDatabase;
+use depaper_database::System;
+use installation::{Client, Installation, SOON};
+use program::{Server, failure, get, program};
+use serde_json::{Value, json};
+
+const FOLDER: &str = "PAPERLESS_CONSUMPTION_DIR";
+const DELAY: Duration = Duration::from_millis(500);
+
+/// Bytes that have no known type.
+const NOISE: [u8; 6] = [0x81, 0x9e, 0x03, 0xf5, 0x00, 0xc4];
+
+/// An installation with a consumption folder.
+fn installation(database: &TestDatabase) -> (Installation, PathBuf) {
+    let mut installation = Installation::new(&database.settings);
+    let folder = installation.folder.path().join("consume");
+    fs::create_dir(&folder).unwrap();
+    installation.command.env(FOLDER, &folder).env(
+        "PAPERLESS_CONSUMER_STABILITY_DELAY",
+        DELAY.as_secs_f64().to_string(),
+    );
+    (installation, folder)
+}
+
+fn put(folder: &Path, name: &str, content: impl AsRef<[u8]>) -> PathBuf {
+    let path = folder.join(name);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, content).unwrap();
+    path
+}
+
+/// Waits until so many imports have ended, and returns all of them.
+fn ended(client: &Client, count: usize) -> Vec<Value> {
+    let start = Instant::now();
+    loop {
+        let tasks = client.tasks();
+        let has_ended =
+            |task: &&Value| !matches!(task["status"].as_str(), Some("pending" | "started"));
+        if tasks.len() >= count && tasks.iter().filter(has_ended).count() == tasks.len() {
+            assert_eq!(tasks.len(), count, "{tasks:#?}");
+            return tasks;
+        }
+        assert!(start.elapsed() < SOON, "{tasks:#?}");
+        sleep(Duration::from_millis(50));
+    }
+}
+
+/// Longer than a watcher needs for a file.
+fn wait_in_vain() {
+    sleep(DELAY * 4);
+}
+
+fn is_gone(path: &Path) -> bool {
+    let start = Instant::now();
+    while path.exists() && start.elapsed() < SOON {
+        sleep(Duration::from_millis(20));
+    }
+    !path.exists()
+}
+
+/// The names of the tags of a document, in their order.
+fn tags(client: &Client, document: &Value) -> Vec<String> {
+    let document = client.json(&format!("/api/documents/{document}/"), &[]);
+    let tags = document["tags"].as_array().unwrap().iter();
+    let mut names: Vec<_> = tags
+        .map(|tag| {
+            let tag = client.json(&format!("/api/tags/{tag}/"), &[]);
+            assert_eq!(tag["owner"], Value::Null);
+            tag["name"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// Runs a command to its end. Returns the exit code and the log.
+fn run(command: &mut Command) -> (Option<i32>, String) {
+    let output = command.stdin(Stdio::null()).output().unwrap();
+    let log = String::from_utf8(output.stderr).unwrap();
+    (output.status.code(), log)
+}
+
+on_every_system! {
+    async fn a_file_in_the_folder_becomes_a_document(database: TestDatabase) {
+        let (mut installation, folder) = installation(&database);
+        let waiting = [put(&folder, "a.txt", "one"), put(&folder, "b.txt", "two")];
+        let mut server = installation.start();
+        let ada = installation.client(&server);
+        for (task, name) in ended(&ada, 2).iter().zip(["a.txt", "b.txt"]) {
+            assert_eq!(task["status"], "success", "{task:#}");
+            assert_eq!(task["trigger_source"], "folder_consume");
+            assert_eq!(task["owner"], Value::Null);
+            let expected = json!({
+                "filename": name,
+                "mime_type": "text/plain",
+                "overrides": { "remote_ocr": false, "skip_asn_if_exists": false },
+            });
+            assert_eq!(task["input_data"], expected);
+            let document = task["related_document_ids"][0].as_i64().unwrap();
+            let document = ada.json(&format!("/api/documents/{document}/"), &[]);
+            assert_eq!((&document["owner"], &document["original_file_name"]), (&Value::Null, &json!(name)));
+        }
+        assert!(waiting.iter().all(|path| is_gone(path)));
+
+        // A program needs longer than the delay for this file.
+        let empty = put(&folder, "empty.txt", "");
+        let slow = folder.join("slow.txt");
+        let mut file = File::create(&slow).unwrap();
+        for _ in 0..6 {
+            file.write_all(b"part ").unwrap();
+            sleep(DELAY / 2);
+        }
+        let tasks = ended(&ada, 3);
+        let document = &tasks[2]["related_document_ids"][0];
+        let document = ada.json(&format!("/api/documents/{document}/"), &[]);
+        assert_eq!(document["content"], "part ".repeat(6));
+        assert!(empty.exists() && is_gone(&slow));
+        fs::write(&empty, "content").unwrap();
+        assert_eq!(ended(&ada, 4)[3]["status"], "success");
+        assert!(is_gone(&empty));
+
+        // The same name for another document.
+        put(&folder, "a.txt", "three");
+        assert_eq!(ended(&ada, 5)[4]["status"], "success");
+
+        // The import cannot read this one.
+        let broken = put(&folder, "broken.pdf", NOISE.repeat(50));
+        let tasks = ended(&ada, 6);
+        assert_eq!(tasks[5]["status"], "failure");
+        let message = tasks[5]["result_data"]["error_message"].as_str().unwrap();
+        assert!(message.starts_with("broken.pdf: "), "{message}");
+        fs::write(&broken, NOISE.repeat(50)).unwrap();
+        wait_in_vain();
+        ended(&ada, 6);
+        fs::write(&broken, NOISE.repeat(60)).unwrap();
+        assert_eq!(ended(&ada, 7)[6]["status"], "failure");
+        assert_eq!(fs::read(&broken).unwrap(), NOISE.repeat(60));
+        // Who puts it there again wants another try.
+        fs::remove_file(&broken).unwrap();
+        sleep(DELAY);
+        put(&folder, "broken.pdf", NOISE.repeat(60));
+        assert_eq!(ended(&ada, 8)[7]["status"], "failure");
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+
+        let server = installation.start();
+        let ada = installation.client(&server);
+        assert_eq!(ended(&ada, 9)[8]["status"], "failure");
+        assert!(broken.exists());
+        assert_eq!(ada.json("/api/documents/", &[])["count"], 5);
+    }
+
+    async fn folders_become_tags(database: TestDatabase) {
+        let (mut installation, folder) = installation(&database);
+        installation
+            .command
+            .env("PAPERLESS_CONSUMER_RECURSIVE", "true")
+            .env("PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS", "true")
+            .env("PAPERLESS_CONSUMER_IGNORE_DIRS", r#"["private"]"#)
+            .env("PAPERLESS_CONSUMER_IGNORE_PATTERNS", r#"["^skip"]"#);
+        let left = [
+            "a.xyz", "noextension", "._a.txt", "Thumbs.db", "@eaDir/a.txt", "private/a.txt",
+            "x/private/a.txt", "skip.txt", "x/skipped.txt",
+        ];
+        let left = left.map(|name| put(&folder, name, name));
+        let server = installation.start();
+        let ada = installation.client(&server);
+        put(&folder, "Bills/2024/a.txt", "one");
+        let tasks = ended(&ada, 1);
+        assert_eq!(tags(&ada, &tasks[0]["related_document_ids"][0]), ["2024", "Bills"]);
+        put(&folder, "bills/2024/b.txt", "two");
+        let tasks = ended(&ada, 2);
+        assert_eq!(tags(&ada, &tasks[1]["related_document_ids"][0]), ["2024", "Bills"]);
+        put(&folder, "C.TXT", "three");
+        let tasks = ended(&ada, 3);
+        assert_eq!(tags(&ada, &tasks[2]["related_document_ids"][0]), [""; 0]);
+
+        // The tag of a folder brings its parents, and one without an owner is
+        // better than the tag of a user.
+        let own = json!({ "name": "Rent", "owner": 1 });
+        ada.create("/api/tags/", &own);
+        let parent = ada.json("/api/tags/?name__iexact=Bills", &[])["results"][0]["id"].take();
+        let child = json!({ "name": "Rent", "owner": null, "parent": parent });
+        ada.create("/api/tags/", &child);
+        put(&folder, "rent/d.txt", "four");
+        let tasks = ended(&ada, 4);
+        assert_eq!(tags(&ada, &tasks[3]["related_document_ids"][0]), ["Bills", "Rent"]);
+
+        // No tag can have such a long name, and the document does not wait for it.
+        put(&folder, &format!("{}/2024/e.txt", "x".repeat(200)), "five");
+        let tasks = ended(&ada, 5);
+        assert_eq!(tags(&ada, &tasks[4]["related_document_ids"][0]), ["2024"]);
+
+        put(&folder, "private2/a.txt", "six");
+        fs::rename(folder.join("skip.txt"), folder.join("ok.txt")).unwrap();
+        let tasks = ended(&ada, 7);
+        let names: Vec<_> = tasks[5..].iter().map(|task| &task["input_data"]["filename"]).collect();
+        assert!(names.contains(&&json!("a.txt")) && names.contains(&&json!("ok.txt")), "{names:?}");
+        assert_eq!(ada.json("/api/tags/", &[])["count"], 5);
+        for path in left.iter().filter(|path| !path.ends_with("skip.txt")) {
+            assert!(path.exists(), "{path:?}");
+        }
+        assert!(folder.join("Bills/2024").is_dir());
+    }
+
+    async fn a_duplicate_can_go_away(database: TestDatabase) {
+        let (mut installation, folder) = installation(&database);
+        installation.command.env("PAPERLESS_CONSUMER_DELETE_DUPLICATES", "true");
+        let server = installation.start();
+        let ada = installation.client(&server);
+        put(&folder, "a.txt", "text");
+        let first = ended(&ada, 1)[0]["related_document_ids"][0].take();
+        for (index, is_in_trash) in [(1, false), (2, true)] {
+            let copy = put(&folder, "copy.txt", "text");
+            let task = ended(&ada, index + 1)[index].take();
+            assert_eq!(task["status"], "failure");
+            assert_eq!(task["result_data"]["duplicate_of"], first);
+            assert_eq!(task["result_data"]["duplicate_in_trash"], is_in_trash);
+            assert!(is_gone(&copy));
+            if !is_in_trash {
+                let headers = [("Authorization", &*ada.token)];
+                let path = format!("DELETE /api/documents/{first}/");
+                assert_eq!(program::exchange(&ada.address, &path, &headers, b"").unwrap().0, 204);
+            }
+        }
+    }
+
+    /// Every file is a document, or it is still there, whenever the server dies.
+    async fn a_killed_server_loses_and_doubles_nothing(database: TestDatabase) {
+        let (mut installation, folder) = installation(&database);
+        installation.command.env("PAPERLESS_CONSUMER_STABILITY_DELAY", "0.05");
+        // Each interrupted import waits there until its lock is certainly free.
+        let rounds = match database.settings.system() {
+            System::Sqlite => 25,
+            System::Postgres | System::MariaDb => 10,
+        };
+        // The first start prepares the database.
+        let mut server = installation.start();
+        let _ = installation.client(&server);
+        server.signal("-KILL");
+        server.wait_for_end();
+        let mut files = BTreeMap::new();
+        for round in 0..rounds {
+            let server = installation.start();
+            let address = server.wait_for("listening on ");
+            let moment = u64::try_from(uuid::Uuid::new_v4().as_u128() % 1500).unwrap();
+            let start = Instant::now();
+            let mut index = 0;
+            while start.elapsed() < Duration::from_millis(moment) {
+                let name = format!("{round}-{index}.txt");
+                // Some are so large that a kill can hit the writing.
+                let lines = if index % 5 == 0 { 40_000 } else { 1 };
+                let content = format!("Line of the file {name}\n").repeat(lines);
+                put(&folder, &name, &content);
+                files.insert(name, content);
+                index += 1;
+                sleep(Duration::from_millis(40));
+            }
+            drop(address);
+            drop(server);
+        }
+        let mut server = installation.start();
+        let ada = installation.client(&server);
+        let start = Instant::now();
+        let tasks = loop {
+            let tasks = ada.tasks();
+            let is_open = |task: &Value| matches!(task["status"].as_str(), Some("pending" | "started"));
+            let mut left = fs::read_dir(&folder).unwrap().map(|file| file.unwrap().file_name());
+            let failures = |name: &str| {
+                let of_file = tasks.iter().filter(|task| task["input_data"]["filename"] == name);
+                of_file.filter(|task| task["status"] == "failure").count()
+            };
+            // Only the server can be the reason for a failure here.
+            if !tasks.iter().any(is_open) && left.all(|name| failures(name.to_str().unwrap()) == 3) {
+                break tasks;
+            }
+            assert!(start.elapsed() < SOON, "{:?}", fs::read_dir(&folder).unwrap().collect::<Vec<_>>());
+            sleep(Duration::from_millis(100));
+        };
+        let documents = ada.json("/api/documents/?page_size=100000", &[]);
+        let documents = documents["results"].as_array().unwrap();
+        for (name, content) in &files {
+            let of_file: Vec<_> = documents.iter().filter(|document| document["original_file_name"] == **name).collect();
+            let path = folder.join(name);
+            if path.exists() {
+                assert_eq!(of_file.len(), 0, "{name}");
+                assert!(fs::read_to_string(&path).unwrap() == *content, "{name}");
+                continue;
+            }
+            assert_eq!(of_file.len(), 1, "{name}");
+            let id = &of_file[0]["id"];
+            let (status, stored) = ada.get(&format!("/api/documents/{id}/download/?original=true"), &[]);
+            assert_eq!(status, 200);
+            assert!(stored == content.as_bytes(), "{name}");
+        }
+        assert_eq!(documents.len() + fs::read_dir(&folder).unwrap().count(), files.len());
+        let interrupted = tasks.iter().filter(|task| task["status"] == "failure").count();
+        println!(
+            "{} files, {interrupted} interrupted imports, {} files without a document",
+            files.len(),
+            files.len() - documents.len()
+        );
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+    }
+}
+
+/// These do not depend on the database.
+async fn sqlite() -> TestDatabase {
+    TestDatabase::create(System::Sqlite).await
+}
+
+#[tokio::test]
+async fn a_command_can_do_the_work_of_the_server() {
+    let database = sqlite().await;
+    let (mut installation, folder) = installation(&database);
+    installation
+        .command
+        .env("PAPERLESS_CONSUMER_DISABLE", "true");
+    let server = installation.start();
+    let ada = installation.client(&server);
+    let first = put(&folder, "a.txt", "one");
+    ada.upload("upload.txt", b"text").unwrap();
+    wait_in_vain();
+    ended(&ada, 1);
+    assert!(first.exists());
+
+    let mut variables = Vec::new();
+    for (name, value) in installation.command.get_envs() {
+        variables.extend(value.map(|value| (name.to_owned(), value.to_owned())));
+    }
+    let command = |arguments: &[&Path]| {
+        let mut command = program("document_consumer", &database.settings);
+        command.args(arguments).envs(variables.clone());
+        command
+    };
+    let (code, log) = run(command(&[]).arg("--oneshot"));
+    assert_eq!(code, Some(0), "{log}");
+    assert!(log.contains("1 file"), "{log}");
+    ended(&ada, 2);
+    assert!(is_gone(&first));
+
+    // Another folder, which the settings do not know.
+    let other = installation.folder.path().join("other");
+    let files = [put(&other, "b.txt", "two"), put(&other, "c.txt", "three")];
+    let (code, log) = run(command(&[&other]).arg("--oneshot"));
+    assert_eq!(code, Some(0), "{log}");
+    ended(&ada, 4);
+    assert!(files.iter().all(|path| is_gone(path)));
+    let missing = installation.folder.path().join("missing");
+    let (code, log) = run(command(&[&missing]).arg("--oneshot"));
+    assert_eq!(code, Some(1), "{log}");
+    assert!(log.contains(missing.to_str().unwrap()), "{log}");
+
+    // Without the option, it goes on until somebody stops it.
+    let mut watcher = Server::run(&mut command(&[&other]));
+    watcher.wait_for("watching");
+    let last = put(&other, "d.txt", "four");
+    ended(&ada, 5);
+    assert!(is_gone(&last));
+    watcher.signal("-TERM");
+    assert!(watcher.wait_for_end().success());
+}
+
+/// Depaper leaves some files alone, and says so once and not at each look.
+#[tokio::test]
+async fn the_folder_can_need_a_look_at_an_interval() {
+    let database = sqlite().await;
+    let (mut installation, folder) = installation(&database);
+    let link = installation.folder.path().join("link");
+    std::os::unix::fs::symlink(&folder, &link).unwrap();
+    let pattern = r"^(?=(a+)+$)\1x";
+    installation
+        .command
+        .env(FOLDER, &link)
+        .env(
+            "PAPERLESS_CONSUMER_IGNORE_PATTERNS",
+            json!([pattern]).to_string(),
+        )
+        .env("PAPERLESS_CONSUMER_POLLING_INTERVAL", "0.7");
+    let mut server = installation.start();
+    let ada = installation.client(&server);
+    let secret = installation.folder.path().join("secret.txt");
+    fs::write(&secret, "secret").unwrap();
+    std::os::unix::fs::symlink(&secret, folder.join("link.txt")).unwrap();
+    let unclear = format!("{}.txt", "a".repeat(60));
+    let unclear = put(&folder, &unclear, "Is this one wanted?");
+    let file = put(&folder, "a.txt", "one");
+    ended(&ada, 1);
+    assert!(is_gone(&file));
+    wait_in_vain();
+    ended(&ada, 1);
+    assert!(secret.exists() && unclear.exists());
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+    let log = server.rest_of_log();
+    for text in ["needs too many steps", "link.txt\" is a link"] {
+        let lines: Vec<_> = log.lines().filter(|line| line.contains(text)).collect();
+        assert_eq!(lines.len(), 1, "{log}");
+    }
+    let name = unclear.file_name().unwrap().to_str().unwrap();
+    assert!(
+        log.contains(&format!("{pattern:?}")) && log.contains(name),
+        "{log}"
+    );
+}
+
+/// Somebody could take the archive over with the first account.
+#[tokio::test]
+async fn a_document_closes_the_sign_up() {
+    let database = sqlite().await;
+    let (mut installation, folder) = installation(&database);
+    for name in ["PAPERLESS_ADMIN_USER", "PAPERLESS_ADMIN_PASSWORD"] {
+        installation.command.env_remove(name);
+    }
+    let server = installation.start();
+    let address = server.wait_for("listening on ");
+    let has_form = || get(&address, "/accounts/signup/").contains("<form");
+    assert!(has_form());
+    assert!(is_gone(&put(&folder, "a.txt", "one")));
+    assert!(!has_form());
+    assert!(!get(&address, "/accounts/login/").contains("/accounts/signup/"));
+}
+
+#[tokio::test]
+async fn a_wrong_setting_stops_the_start() {
+    let database = sqlite().await;
+    let (folder, missing) = ("PAPERLESS_CONSUMPTION_DIR", "/no/such/folder");
+    let patterns = "PAPERLESS_CONSUMER_IGNORE_PATTERNS";
+    for (name, value, reason) in [
+        (patterns, "^skip", patterns),
+        (patterns, r#"["a", "(b"]"#, "(b"),
+        (patterns, r#"["a", "(b"]"#, patterns),
+        (
+            "PAPERLESS_CONSUMER_STABILITY_DELAY",
+            "soon",
+            "PAPERLESS_CONSUMER_STABILITY_DELAY",
+        ),
+        (
+            "PAPERLESS_CONSUMER_POLLING_INTERVAL",
+            "often",
+            "PAPERLESS_CONSUMER_POLLING_INTERVAL",
+        ),
+        (folder, missing, folder),
+        (folder, missing, missing),
+    ] {
+        let log = failure(program("serve", &database.settings).env(name, value));
+        assert!(log.contains(reason), "{name}={value}: {log}");
+    }
+    // Nobody needs a folder where nobody looks.
+    let mut command = program("serve", &database.settings);
+    command
+        .env(folder, missing)
+        .env("PAPERLESS_CONSUMER_DISABLE", "true");
+    let mut server = Server::run(&mut command);
+    server.wait_for("listening on ");
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+}

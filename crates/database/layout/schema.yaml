@@ -995,6 +995,28 @@ tables:
       # A JSON object with the place of the source and the stored files.
       note: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
 
+  # The files of the consumption folder that Depaper has taken. The row comes in
+  # the transaction that adds the import, and goes when the file is gone. So no
+  # file is imported twice, and a file whose import has failed is not tried again
+  # and again.
+  depaper_folder_files:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      # The SHA-256 checksum of `path`. No system has an index for long texts.
+      path_key: { type: VARCHAR(64), not_null: true }
+      # The complete path. If it is no text in UTF-8, it has the bytes as
+      # hexadecimal digits behind "hex:".
+      path: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+      # The number, the size and the time of the last change of the file.
+      identity: { type: VARCHAR(255), not_null: true }
+      # The SHA-256 checksum of the content, when an import has read it.
+      checksum: { type: VARCHAR(64) }
+      # waiting, failed, interrupted or stored
+      state: { type: VARCHAR(20), not_null: true }
+    indexes:
+      depaper_folder_files_path_key: { fields: [path_key], unique: true }
+
   # The files of a removed version that are still in the media folder. The row
   # comes in the transaction that removes the version, and goes when nothing is
   # left to do. The program can end at any moment in between.

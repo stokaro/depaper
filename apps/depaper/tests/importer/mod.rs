@@ -11,11 +11,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use depaper_core::{
-    Actor, Archive, Document, DocumentDetails, Error, FileNames, Import, ImportFile,
-    ImportSettings, ImportTarget, Imports, SharingDetails,
+    Actor, Archive, Document, DocumentDetails, Error, FileNames, FolderFile, Import,
+    ImportSettings, ImportTarget, ImportValues, Imports, Offered, SharingDetails,
 };
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
-use depaper_storage::MediaStore;
+use depaper_storage::{Identity, MediaStore};
 use depaper_tasks::{Jobs, Limits, Patience, Status, Trigger};
 use serde_json::Value;
 use tempfile::TempDir;
@@ -348,7 +348,7 @@ pub async fn upload(
         received.write(part).await?;
     }
     let import = Import {
-        file: ImportFile::Received(received),
+        file: received,
         name: name.into(),
         trigger: Trigger::ApiUpload,
         target: target.into(),
@@ -358,13 +358,21 @@ pub async fn upload(
 
 /// As the consumption folder does it.
 pub async fn consume(imports: &Imports, path: &Path) -> String {
-    let import = Import {
-        file: ImportFile::InPlace(path.into()),
-        name: path.file_name().unwrap().to_str().unwrap().into(),
-        trigger: Trigger::FolderConsume,
-        target: ImportTarget::default(),
-    };
-    imports.add(&Actor::system(), import).await.unwrap()
+    let (files, file) = (imports.folder_files(), folder_file(path));
+    let no_values = || async { Ok(ImportValues::default()) };
+    match files.offer(&file, no_values, true).await.unwrap() {
+        Offered::Taken(task) => task,
+        other => panic!("{path:?}: {other:?}"),
+    }
+}
+
+/// The file that is at this place now.
+pub fn folder_file(path: &Path) -> FolderFile {
+    FolderFile {
+        folder: path.parent().unwrap().into(),
+        name: path.file_name().unwrap().into(),
+        identity: Identity::of(&fs::symlink_metadata(path).unwrap()),
+    }
 }
 
 impl Record {

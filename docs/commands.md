@@ -39,6 +39,7 @@ Messages go to the standard error output, line by line and without control chara
 | `createsuperuser` | Creates a superuser. It asks for the name, the mail address and the password. |
 | `changepassword <user>` | Sets a new password for a user. |
 | `manage_superuser` | Creates the first administrator from the [settings](settings.md#first-administrator). |
+| `document_consumer` | Gives the files of the [consumption folder](imports.md#the-consumption-folder) to the server, and goes on with new ones until you stop it. The server does this itself, unless `PAPERLESS_CONSUMER_DISABLE` is on. `document_consumer <folder>` does it with another folder. With `--oneshot`, it ends when the files that are there now are given to the server. A running server does the imports. |
 | `document_index reindex` | Builds the [search index](search.md) again. |
 | `document_index optimize` | Does nothing and ends with 0, because the index needs no such care. It exists for old cron jobs. |
 | `prune_audit_logs` | Deletes the entries of the [history](documents.md#history) whose object does not exist anymore, all or none of them, and prints the kind and the number of each object. The entries of documents in the trash stay. The server can run meanwhile. With SQLite, other changes wait until the deletion ends, about a second for a million entries. |
@@ -59,7 +60,6 @@ Each of them prints the issue that brings it, does nothing else, and ends with t
 | --- | --- |
 | `convert_mariadb_uuid` | [#67](https://github.com/stokaro/depaper/issues/67) |
 | `document_archiver`, `document_thumbnails` | [#118](https://github.com/stokaro/depaper/issues/118) |
-| `document_consumer` | [#106](https://github.com/stokaro/depaper/issues/106) |
 | `document_create_classifier` | [#104](https://github.com/stokaro/depaper/issues/104) |
 | `document_exporter` | [#142](https://github.com/stokaro/depaper/issues/142) |
 | `document_fuzzy_match` | [#214](https://github.com/stokaro/depaper/issues/214) |

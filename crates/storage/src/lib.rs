@@ -59,6 +59,10 @@
 //! An administrator can name a folder that gets the originals of removed
 //! documents, see [`TrashFolder`]. It is not a part of the media folder, but the
 //! same lock protects it, and an unfinished copy there has a temporary name too.
+//!
+//! # The folders of users
+//!
+//! [`SourceFolder`] opens the consumption folder and what is below it.
 
 mod checksum;
 mod error;
@@ -68,6 +72,7 @@ mod media;
 mod names;
 mod place;
 mod rename;
+mod source;
 mod space;
 mod trash;
 mod write;
@@ -78,6 +83,7 @@ pub use identity::Identity;
 pub use lock::{LOCK_LIMIT, MediaLock};
 pub use media::{Folder, LoadedFile, MediaStore};
 pub use names::{bundle_name, default_name, extension, thumbnail_name};
+pub use source::{Entry, SourceFolder};
 pub use space::free_space;
 pub use trash::TrashFolder;
 pub use write::{Leftovers, PreparedFile, is_temporary_name};

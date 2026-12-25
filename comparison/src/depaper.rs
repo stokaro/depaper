@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::Permissions;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -17,7 +17,7 @@ use crate::Suite;
 use crate::client::Client;
 use crate::clock::Clock;
 use crate::names::Names;
-use crate::run::{Host, Missing, Patience, SCRIPTS, Server};
+use crate::run::{Host, Missing, PART, Patience, SCRIPTS, Server};
 use crate::stand_in::StandIn;
 
 /// A running Depaper. It ends with this value, and its files are removed.
@@ -59,7 +59,8 @@ struct Installation {
 
 /// Commands start in the empty folder `src`, so that `../export` is the same
 /// folder as in the container.
-const FOLDERS: [&str; 7] = ["data", "media", "consume", "export", SCRIPTS, "src", WEB];
+const FOLDERS: [&str; 7] = ["data", "media", CONSUME, "export", SCRIPTS, "src", WEB];
+const CONSUME: &str = "consume";
 
 /// The web interface has only its start page here. The suite does not look into
 /// a page, so the interface does not have to be built.
@@ -150,7 +151,8 @@ impl Depaper {
             ("PAPERLESS_PORT", "0".into()),
             ("PAPERLESS_DATA_DIR", path("data")),
             ("PAPERLESS_MEDIA_ROOT", path("media")),
-            ("PAPERLESS_CONSUMPTION_DIR", path("consume")),
+            ("PAPERLESS_CONSUMPTION_DIR", path(CONSUME)),
+            ("PAPERLESS_CONSUMER_STABILITY_DELAY", "1".into()),
             ("PAPERLESS_TIME_ZONE", "Asia/Kolkata".into()),
             ("PAPERLESS_TOKEN_THROTTLE_RATE", "100000/day".into()),
             ("PAPERLESS_OCR_LANGUAGE", "eng".into()),
@@ -234,6 +236,19 @@ impl Host for Rc<Installation> {
             .stderr(Stdio::null())
             .status()?;
         status.code().context("a signal ended the command")
+    }
+
+    fn put(&self, name: &str, content: &[u8]) -> Result<()> {
+        let folder = self.directory.path().join(CONSUME);
+        std::fs::write(folder.join(PART), content)?;
+        Ok(std::fs::rename(folder.join(PART), folder.join(name))?)
+    }
+
+    fn take(&self, name: &str) -> Result<()> {
+        match std::fs::remove_file(self.directory.path().join(CONSUME).join(name)) {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
     }
 
     fn media(&self) -> String {

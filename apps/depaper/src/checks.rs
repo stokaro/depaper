@@ -12,7 +12,7 @@ use rustix::io::Errno;
 
 use crate::container::{self, Owner, Step};
 use crate::imports::{self, Engines};
-use crate::{places, web_files};
+use crate::{consumption, places, web_files};
 
 /// What the log says before the program goes on, or ends.
 #[derive(Default)]
@@ -60,6 +60,9 @@ pub fn installation(
     findings: &mut Findings,
 ) -> Parts {
     let engines = imports::check(settings, is_container, folders, findings);
+    // Each command says the same as the server, so that nobody has to find out
+    // which one is right.
+    findings.keep(consumption::choice(settings));
     let mut web = None;
     if is_server {
         findings.keep(settings.secret_key());
@@ -98,9 +101,12 @@ pub fn folders(settings: &Settings, responsible: Folders<'_>, findings: &mut Fin
     let mut needed = directories.needed.clone();
     // Docker makes a volume for the usual folder if nobody mounts one. Without
     // root, the server cannot write there, and nobody misses it.
-    let usual = ("PAPERLESS_CONSUMPTION_DIR", directories.consumption.clone());
+    let usual = (consumption::FOLDER, directories.consumption.clone());
     if !needed.contains(&usual) && container::is_mounted(&usual.1) {
         needed.push(usual);
+    }
+    if !settings.consumption.is_on {
+        needed.retain(|(setting, _)| *setting != consumption::FOLDER);
     }
     for (setting, folder) in needed {
         // The container does not create a folder for the trash.
@@ -153,7 +159,7 @@ fn can_be_created(folder: &Path) -> io::Result<()> {
 
 /// Creates a file and removes it. On most systems it never has a name, so no
 /// other program sees it.
-fn is_writable(folder: &Path) -> io::Result<()> {
+pub fn is_writable(folder: &Path) -> io::Result<()> {
     tempfile::tempfile_in(folder).map(drop)
 }
 

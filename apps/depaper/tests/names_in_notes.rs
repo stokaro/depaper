@@ -363,9 +363,14 @@ on_every_system! {
         let files = files.map(|(word, folder, name)| {
             json!([word, name, world.identity(folder, name).as_str()])
         });
+        let identity = Identity::of(&fs::symlink_metadata(&source).unwrap());
         let note = json!({
-            "source": { "path": source.to_str().unwrap() },
-            "identity": Identity::of(&fs::symlink_metadata(&source).unwrap()).as_str(),
+            "source": {
+                "folder": world.importer.path("consume").to_str().unwrap(),
+                "name": "letter.txt",
+                "identity": identity.as_str(),
+            },
+            "identity": identity.as_str(),
             "delete_source": false,
             "files": files,
         });
@@ -418,7 +423,7 @@ on_every_system! {
         world.leave_removal(78, &removal("letter.txt")).await;
         // Nobody can look for this source, so the note stays.
         let note = json!({
-            "source": { "path": format!("/{}", "a".repeat(300)) },
+            "source": { "folder": format!("/{}", "a".repeat(300)), "name": "a", "identity": "1-2-3.4" },
             "identity": "1-2-3.4",
             "delete_source": false,
             "files": [["originals", "Bill.txt", "1-2-3.4"]],

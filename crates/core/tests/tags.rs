@@ -67,6 +67,32 @@ fn is_wrong<T>(result: &Result<T, Error>, field: &str) -> bool {
 }
 
 on_every_system! {
+    /// A folder and a barcode have only the name of a tag.
+    async fn a_name_finds_or_makes_a_tag(database: TestDatabase) {
+        let test = Test::new(database).await;
+        let (user, _) = test.user("ada", &TAGS).await;
+        let find = async |name: &str| test.archive.tag_named(&test.system, name).await;
+        let bills = test.tag("Bills", None).await;
+        let own = test.tag("Straße", None).await;
+        test.sql(&format!("UPDATE depaper_tags SET owner_id = {user} WHERE id = {own}")).await;
+        assert_eq!(find("bills").await.unwrap(), bills);
+        assert_eq!(find("STRASSE").await.unwrap(), own);
+        let shared = test.tag("strasse", None).await;
+        assert_eq!(find("Straße").await.unwrap(), shared);
+
+        let made = find("Rent").await.unwrap();
+        assert_eq!(find("rent").await.unwrap(), made);
+        let rent = test.archive.get::<Tag>(&test.system, made, false).await.unwrap().object;
+        assert_eq!((&*rent.label.name, rent.parent_id), ("Rent", None));
+        assert_eq!(test.owners("depaper_tags").await.iter().filter(|owner| owner.is_none()).count(), 3);
+        assert!(is_wrong(&find(&"x".repeat(129)).await, "name"));
+
+        // Several watchers can meet a new folder at the same moment.
+        let (first, second, third) = tokio::join!(find("New"), find("New"), find("New"));
+        let first = first.unwrap();
+        assert_eq!((second.unwrap(), third.unwrap()), (first, first));
+    }
+
     async fn a_tree_has_five_levels_and_no_circle(test: TestDatabase) {
         let test = Test::new(test).await;
         let mut chain: Vec<i64> = Vec::new();

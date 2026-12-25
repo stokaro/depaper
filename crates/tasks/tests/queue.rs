@@ -112,6 +112,7 @@ impl Work for Script {
         connection: &mut Connection,
         task: &Task,
         words: &str,
+        _: bool,
     ) -> Result<(), Error> {
         // It is one transaction, so the record has its end already.
         let status = Query::select()

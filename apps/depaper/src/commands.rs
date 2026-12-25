@@ -26,6 +26,7 @@ use depaper_config::Settings;
 use depaper_core::Archive;
 
 use crate::administrator::{FromSettings, NewPassword, NewSuperuser};
+use crate::consumption::Consumer;
 use crate::history::PruneHistory;
 use crate::search::IndexCommand;
 
@@ -38,7 +39,7 @@ const COMMANDS: [Entry; 19] = [
     here::<IndexCommand>(),
     missing("convert_mariadb_uuid", 67),
     missing("document_archiver", 118),
-    missing("document_consumer", 106),
+    here::<Consumer>(),
     missing("document_create_classifier", 104),
     missing("document_exporter", 142),
     missing("document_fuzzy_match", 214),

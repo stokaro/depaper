@@ -522,7 +522,7 @@ on_every_system! {
             let mut received = working.imports.receive(&ada, Some("key")).await.unwrap();
             received.write(b"the same file").await.unwrap();
             let import = depaper_core::Import {
-                file: depaper_core::ImportFile::Received(received),
+                file: received,
                 name: "a.txt".into(),
                 trigger: depaper_tasks::Trigger::WebUi,
                 target,

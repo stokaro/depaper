@@ -21,7 +21,7 @@ use crate::depaper::Old;
 use crate::names::Names;
 use crate::operations::Description;
 use crate::rules::plain;
-use crate::run::{Host, Patience, SCRIPTS, Server, Variant};
+use crate::run::{Host, PART, Patience, SCRIPTS, Server, Variant};
 use crate::{Suite, write_json};
 
 /// The first start creates the database.
@@ -122,6 +122,21 @@ impl Host for Project {
             .stderr(Stdio::null())
             .status()?;
         status.code().context("a signal ended the command")
+    }
+
+    fn put(&self, name: &str, content: &[u8]) -> Result<()> {
+        let script = "cd /consume && echo \"$1\" | base64 -d >\"$2\" && chmod 666 \"$2\" && \
+                      mv \"$2\" \"$3\"";
+        let content = BASE64_STANDARD.encode(content);
+        let run = ["exec", "-T", "files", "sh", "-c", script, "sh"];
+        self.compose(&[&run[..], &[content.as_str(), PART, name]].concat())?;
+        Ok(())
+    }
+
+    fn take(&self, name: &str) -> Result<()> {
+        let path = format!("/consume/{name}");
+        self.compose(&["exec", "-T", "files", "rm", "-f", &path])?;
+        Ok(())
     }
 
     fn media(&self) -> String {

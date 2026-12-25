@@ -3,6 +3,7 @@
 mod administrator;
 mod checks;
 mod commands;
+mod consumption;
 mod container;
 mod health;
 mod history;
@@ -412,6 +413,8 @@ async fn run(
             let last_trash = trash.clone();
             // The last server can have stopped in the middle of its work.
             let removing = tokio::spawn(async move { last_trash.finish().await });
+            let watcher = consumption::watcher(settings, imports.folder_files())?;
+            let watching = watcher.map(|watcher| tokio::spawn(watcher.run()));
             let mut settings = depaper_http::Settings::new(settings)?;
             settings.trash = Some(trash);
             settings.web = web;
@@ -428,6 +431,10 @@ async fn run(
             indexing.abort();
             // Its notes stay, and the next start goes on.
             removing.abort();
+            // A file is in the queue, or the next start finds it in the folder.
+            if let Some(watching) = watching {
+                watching.abort();
+            }
         }
         Command::Maintenance(Chosen::Here(command)) => {
             let work = Work {

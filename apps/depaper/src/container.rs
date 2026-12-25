@@ -292,13 +292,6 @@ pub fn prepare_folders(settings: &Settings, container: &Container, was_root: boo
              root"
         );
     }
-    let consumption = &settings.directories.consumption;
-    if has_files(consumption) {
-        tracing::warn!(
-            "the files in {consumption:?} stay there, because Depaper does not import from this \
-             folder yet, see https://github.com/stokaro/depaper/issues/106"
-        );
-    }
     for folder in &settings.container_folders {
         if folder.keeps_documents && folder.path.exists() && !is_mounted(&folder.path) {
             tracing::warn!(
@@ -327,15 +320,6 @@ pub fn prepare_folders(settings: &Settings, container: &Container, was_root: boo
             );
         }
     }
-}
-
-/// Whether there is something in the folder that a user would miss. Systems and
-/// programs write hidden files of their own.
-fn has_files(folder: &Path) -> bool {
-    let names = std::fs::read_dir(folder).into_iter().flatten().flatten();
-    names
-        .map(|entry| entry.file_name())
-        .any(|name| !name.as_bytes().starts_with(b"."))
 }
 
 /// Whether somebody has mounted a folder of the host or a volume with a name

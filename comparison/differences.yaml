@@ -1315,6 +1315,11 @@
   reference: {type: status_update, data: {filename: damaged.pdf, task_id: <uuid>, current_progress: 100, max_progress: 100, status: FAILED, message: <text>, document_id: null, owner_id: null, users_can_view: [], groups_can_view: []}}
   issue: 113
   reason: An import has exactly one last message, and its sender gets it. The reference sends superusers a second one with a text. In Depaper, the task has the reason in words.
+- case: live/a file of an unknown type in the consumption folder
+  field: body[0]
+  reference: {type: status_update, data: {filename: folder.pdf, task_id: <uuid>, current_progress: 100, max_progress: 100, status: FAILED, message: <text>, document_id: null, owner_id: null, users_can_view: [], groups_can_view: []}}
+  issue: 113
+  reason: An import has exactly one last message, and its sender gets it. The reference sends superusers a second one with a text. In Depaper, the task has the reason in words.
 - case: live/a damaged file
   field: body[0]
   reference: {type: status_update, data: {filename: damaged.pdf, task_id: <uuid>, current_progress: 100, max_progress: 100, status: FAILED, message: <text>, document_id: null, owner_id: null, users_can_view: [], groups_can_view: []}}

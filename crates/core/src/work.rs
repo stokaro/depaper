@@ -45,10 +45,16 @@ impl Work for Works {
         connection: &mut Connection,
         task: &Task,
         words: &str,
+        was_interrupted: bool,
     ) -> Result<(), depaper_database::Error> {
         match task.kind {
             Kind::BulkUpdate => bulk_task::failed(connection, task, words).await,
-            _ => self.imports.failed(connection, task, words).await,
+            _ => {
+                let imports = &self.imports;
+                imports
+                    .failed(connection, task, words, was_interrupted)
+                    .await
+            }
         }
     }
 

@@ -109,6 +109,17 @@ pub(super) struct Note {
     pub files: StoredFiles,
 }
 
+/// What became of a note.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Followed {
+    /// Something is left to do.
+    Later,
+    Done {
+        /// Whether the source is certainly not the imported file any more.
+        frees_name: bool,
+    },
+}
+
 #[derive(FromRow)]
 struct Row {
     task_id: i64,
@@ -173,7 +184,7 @@ impl Note {
         Ok(())
     }
 
-    /// Does what the note says. The result is whether everything is done.
+    /// Does what the note says.
     ///
     /// The files go only while their source is there. Without it, one of them
     /// can be the last copy: the database is perhaps an old backup, and does
@@ -187,14 +198,14 @@ impl Note {
         lock: &MediaLock,
         area: &Area,
         known: &HashSet<FilePlace>,
-    ) -> bool {
+    ) -> Followed {
         let place = self.source.path(area);
         let place = escaped(place.display());
         let has_source = match self.source.is_there(area, &self.identity) {
             Ok(has_source) => has_source,
             Err(error) => {
                 tracing::warn!("cannot look for {place} after its import: {error}");
-                return false;
+                return Followed::Later;
             }
         };
         let mut is_done = true;
@@ -214,16 +225,24 @@ impl Note {
                 is_done = false;
             }
         }
-        if !self.delete_source || !is_done {
-            return is_done;
+        if !is_done {
+            return Followed::Later;
+        }
+        if !self.delete_source {
+            return Followed::Done { frees_name: false };
         }
         match self.source.delete(area, &self.identity) {
-            Ok(()) => true,
+            Ok(frees_name) => Followed::Done { frees_name },
             Err(error) => {
                 tracing::error!("cannot delete {place} after its import: {error}");
-                // Nobody can delete a file in a folder without the right to
-                // write, however often it tries.
-                error.kind() == io::ErrorKind::PermissionDenied
+                match error.kind() {
+                    // Nobody can delete a file in a folder without the right to
+                    // write, however often it tries.
+                    io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+                        Followed::Done { frees_name: false }
+                    }
+                    _ => Followed::Later,
+                }
             }
         }
     }
@@ -315,6 +334,7 @@ pub(super) async fn sources(
 
 #[cfg(test)]
 mod tests {
+    use super::super::place::FolderFile;
     use super::*;
 
     #[test]
@@ -377,15 +397,21 @@ mod tests {
             std::fs::write(&path, "another text").unwrap();
         }
         let note = Note {
-            source: Place::Outside(path.clone()),
+            source: Place::Folder(FolderFile {
+                folder: folder.path().into(),
+                name: "letter.pdf".into(),
+                identity: identity.clone(),
+            }),
             identity,
             delete_source,
             files: vec![own],
         };
         let known = known.iter().map(|name| (Folder::Originals, (*name).into()));
         let known = known.collect();
-        assert!(note.follow(&media, &lock, &area, &known));
-        assert!(note.follow(&media, &lock, &area, &known));
+        for _ in 0..2 {
+            let followed = note.follow(&media, &lock, &area, &known);
+            assert_ne!(followed, Followed::Later);
+        }
         let stored = media.open_file(Folder::Originals, "12.pdf");
         (path.exists(), stored.is_ok())
     }

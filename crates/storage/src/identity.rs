@@ -1,6 +1,8 @@
 use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
 
+use rustix::fs::Stat;
+
 /// Tells whether a file is still the one that Depaper saw before. Another
 /// program or a user can put another one with the same name there at any time.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -15,6 +17,12 @@ impl Identity {
         Self(format!("{number}-{size}-{seconds}.{nanoseconds:09}"))
     }
 
+    pub(crate) fn of_stat(file: &Stat) -> Self {
+        let (size, number) = (file.st_size, file.st_ino);
+        let (seconds, nanoseconds) = (file.st_mtime, file.st_mtime_nsec);
+        Self(format!("{number}-{size}-{seconds}.{nanoseconds:09}"))
+    }
+
     /// Whether the file has no content.
     pub fn is_empty(&self) -> bool {
         let text = self.size_and_time();
@@ -24,6 +32,32 @@ impl Identity {
     /// The part that does not depend on the file system.
     pub fn size_and_time(&self) -> Option<&str> {
         self.0.split_once('-').map(|(_, rest)| rest)
+    }
+
+    /// The parts: the number of the file, its size and the time of its last
+    /// change.
+    fn parts(&self) -> Option<(&str, &str, &str)> {
+        let (number, rest) = self.0.split_once('-')?;
+        let (size, time) = rest.split_once('-')?;
+        Some((number, size, time))
+    }
+
+    /// Whether a file with this identity can have the content of the other one.
+    pub fn has_size_of(&self, other: &Self) -> bool {
+        let size = |identity: &Self| identity.parts().map(|(_, size, _)| size.to_owned());
+        size(self) == size(other)
+    }
+
+    /// Whether this is certainly not the other file with a new time or a new
+    /// content. The number alone says nothing: some network shares give a file
+    /// another one now and then.
+    pub fn is_put_beside(&self, other: &Self) -> bool {
+        match (self.parts(), other.parts()) {
+            (Some((number, _, time)), Some((other_number, _, other_time))) => {
+                number != other_number && time != other_time
+            }
+            _ => false,
+        }
     }
 
     pub fn as_str(&self) -> &str {

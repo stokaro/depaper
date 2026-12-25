@@ -19,6 +19,7 @@ services:
       PAPERLESS_TOKEN_THROTTLE_RATE: 100000/day
       PAPERLESS_TASK_WORKERS: ${REFERENCE_WORKERS:?}
       PAPERLESS_OCR_LANGUAGE: eng
+      PAPERLESS_CONSUMER_STABILITY_DELAY: 1
       PAPERLESS_PRE_CONSUME_SCRIPT: /comparison/before-import
       PAPERLESS_POST_CONSUME_SCRIPT: /comparison/after-import
       COMPARISON_SCRIPTS: /scripts
@@ -39,19 +40,21 @@ services:
       - data:/usr/src/paperless/data
       - media:/usr/src/paperless/media
       - export:/usr/src/paperless/export
+      - consume:/usr/src/paperless/consume
       - scripts:/scripts
 
   broker:
     image: redis:8-alpine
 
-  # Shows files of the reference to the suite. It does not have the volume
+  # Shows files of the reference to the suite, and puts files into its
+  # consumption folder. It does not have the volume
   # `data`, because the logs there have lines of the source.
   files:
     image: alpine:3.23
-    # The scripts do not run as root.
-    command: [sh, -c, chmod 777 /scripts && exec sleep infinity]
+    # The scripts and the import do not run as root.
+    command: [sh, -c, chmod 777 /scripts /consume && exec sleep infinity]
     init: true
-    volumes: [media:/media:ro, export:/export:ro, scripts:/scripts]
+    volumes: [media:/media:ro, export:/export:ro, scripts:/scripts, consume:/consume]
 
   # Reads the database file for `check-takeover`, and nothing else in `data`.
   database-files:
@@ -68,4 +71,5 @@ volumes:
   data:
   media:
   export:
+  consume:
   scripts:

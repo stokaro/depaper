@@ -12,7 +12,8 @@ use url::Url;
 use crate::database;
 use crate::sources::Values;
 use crate::value::{
-    AbsolutePath, AnyNumber, CookiePrefix, ExistingFile, Id, LanguageCodes, OptionalJson, OwnPort,
+    AbsolutePath, AnyNumber, CookiePrefix, ExistingFile, Id, JsonTexts, LanguageCodes,
+    OptionalJson, OwnPort,
 };
 use crate::value::{Port, Value};
 use crate::{
@@ -53,6 +54,7 @@ pub struct Settings {
     pub trash_schedule: Schedule,
     pub ocr: Ocr,
     pub import: Import,
+    pub consumption: Consumption,
     pub connections: Connections,
     /// The template for the names of the files, as the administrator wrote it.
     /// It can have a mistake.
@@ -127,7 +129,8 @@ pub struct Directories {
     /// Gets the originals of removed documents. Without it, they are deleted.
     pub trash: Option<PathBuf>,
     /// The folders that must exist before a start, with their settings: those
-    /// that every installation has, and those that a setting names.
+    /// that every installation has, and those that a setting names. Nobody needs
+    /// the consumption folder if nobody looks there.
     pub needed: Vec<(&'static str, PathBuf)>,
 }
 
@@ -227,6 +230,24 @@ pub struct Import {
     pub takes_office_files: bool,
 }
 
+/// Which files of the consumption folder become documents, and when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Consumption {
+    pub is_on: bool,
+    /// The time between two looks at the folder. Without it, the system tells
+    /// Depaper about changes.
+    pub interval: Option<Duration>,
+    /// How long nobody may have changed a file.
+    pub delay: Duration,
+    /// Whether the folders below it count too.
+    pub is_recursive: bool,
+    pub makes_tags_of_folders: bool,
+    /// Regular expressions for the names of files that are no documents.
+    pub ignored_files: Vec<String>,
+    /// The names of folders without documents.
+    pub ignored_folders: Vec<String>,
+}
+
 /// How the text of a document is read and how archive files are made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ocr {
@@ -297,6 +318,7 @@ impl Settings {
             search_threshold: values.get("PAPERLESS_ADVANCED_FUZZY_SEARCH_THRESHOLD"),
             ocr,
             import: Import::read(values),
+            consumption: Consumption::read(values),
             connections: Connections::read(values),
             file_name_format: values.get_filled("PAPERLESS_FILENAME_FORMAT"),
             file_names_remove_missing: values
@@ -588,6 +610,32 @@ impl Connections {
         Self {
             most: values.get_filled("DEPAPER_MAX_CONNECTIONS"),
             most_of_address: values.get_filled("DEPAPER_MAX_CONNECTIONS_PER_ADDRESS"),
+        }
+    }
+}
+
+impl Consumption {
+    fn read(values: &mut Values) -> Self {
+        // The clock of the program cannot count very long times.
+        const LONGEST: f64 = 365.0 * 24.0 * 3600.0;
+        let time = |seconds: Option<f64>| {
+            let seconds = seconds.filter(|seconds| *seconds > 0.0)?;
+            Some(Duration::from_secs_f64(seconds.min(LONGEST)))
+        };
+        let delay = values.get_or("PAPERLESS_CONSUMER_STABILITY_DELAY", "5");
+        let texts = |texts: Option<JsonTexts>| texts.map_or_else(Vec::new, |JsonTexts(all)| all);
+        Self {
+            is_on: !values
+                .get_filled("PAPERLESS_CONSUMER_DISABLE")
+                .unwrap_or(false),
+            interval: time(values.get("PAPERLESS_CONSUMER_POLLING_INTERVAL")),
+            delay: time(Some(delay)).unwrap_or_default(),
+            is_recursive: values.get("PAPERLESS_CONSUMER_RECURSIVE").unwrap_or(false),
+            makes_tags_of_folders: values
+                .get("PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS")
+                .unwrap_or(false),
+            ignored_files: texts(values.get("PAPERLESS_CONSUMER_IGNORE_PATTERNS")),
+            ignored_folders: texts(values.get("PAPERLESS_CONSUMER_IGNORE_DIRS")),
         }
     }
 }

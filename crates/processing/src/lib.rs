@@ -29,7 +29,7 @@ pub use error::{Error, FileError, InstallationError, Result, SettingsError};
 pub use folder::{ArchiveFile, remove_leftovers};
 pub use job::{LogoKind, Property};
 pub use media_type::{
-    Identified, Processor, Source, extensions, has_properties, is_accepted, processor,
+    Identified, Processor, Source, extensions, has_properties, is_accepted, processor, type_of_name,
 };
 pub use processing::{Limits, Logo, OfficeFile, PagePicture, Preview, Processed, Processing};
 pub use programs::Programs;

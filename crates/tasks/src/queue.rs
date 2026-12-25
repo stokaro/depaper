@@ -42,7 +42,8 @@ pub trait Work: Send + Sync + 'static {
     /// Adds what follows from a failure to the transaction that writes it. The
     /// queue calls it for each failure that it writes itself, unless the task
     /// starts again. After [`Running::fail`], this is the business of the work.
-    /// The words are the ones of the record.
+    /// The words are the ones of the record. `was_interrupted` says that the server
+    /// ended or lost its database during the last attempt.
     ///
     /// There is no default, so that a type around another `Work` cannot forget
     /// to pass it on.
@@ -51,6 +52,7 @@ pub trait Work: Send + Sync + 'static {
         connection: &mut Connection,
         task: &Task,
         words: &str,
+        was_interrupted: bool,
     ) -> impl Future<Output = Result<(), depaper_database::Error>> + Send;
 
     /// Starts to remove what ended tasks left behind, and does not wait for it.
@@ -89,9 +91,14 @@ impl<W: Work> Work for Everything<W> {
         connection: &mut Connection,
         task: &Task,
         words: &str,
+        was_interrupted: bool,
     ) -> Result<(), depaper_database::Error> {
         match self.work.kinds().contains(&task.kind) {
-            true => self.work.failed(connection, task, words).await,
+            true => {
+                self.work
+                    .failed(connection, task, words, was_interrupted)
+                    .await
+            }
             false => Ok(()),
         }
     }
@@ -573,9 +580,9 @@ impl<W: Work> Supervisor<W> {
                 if let Err(failure) = end
                     && is_written
                 {
-                    let words = failure.message();
-                    let consequences = self.work.failed(&mut transaction, &self.running, words);
-                    consequences.await?;
+                    self.work
+                        .failed(&mut transaction, &self.running, failure.message(), false)
+                        .await?;
                 }
                 transaction.commit().await
             };

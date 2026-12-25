@@ -1,7 +1,7 @@
 //! The work of one import, from the file to the document.
 
 use std::collections::HashSet;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::pin::pin;
@@ -17,7 +17,8 @@ use depaper_processing::{
     neutral_thumbnail,
 };
 use depaper_storage::{
-    Folder, Identity, MediaLock, MediaStore, PreparedFile, default_name, extension, thumbnail_name,
+    Folder, Identity, MediaLock, MediaStore, PreparedFile, SourceFolder, default_name, extension,
+    thumbnail_name,
 };
 use depaper_tasks::{ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Work};
 use depaper_texts::Text;
@@ -26,7 +27,8 @@ use tokio::time::timeout;
 use super::area::{FOLDER, Incoming, checksum};
 use super::dates;
 use super::duplicate::{self, Match};
-use super::notes::{self, Note, OwnFile, StoredFiles};
+use super::folder::{self, Known};
+use super::notes::{self, Followed, Note, OwnFile, StoredFiles};
 use super::place::Place;
 use super::target::{ImportTarget, sender};
 use super::values::title;
@@ -81,6 +83,9 @@ enum Fate {
     Goes(Identity, Box<Match>),
     /// It is not there.
     IsMissing,
+    /// A file in the folder of a user is another one now. The watcher takes that
+    /// one when nobody writes to it.
+    HasChanged,
 }
 
 /// The file of an import, in a form that nobody else changes.
@@ -142,7 +147,14 @@ impl Work for Imports {
         connection: &mut Connection,
         task: &Task,
         _: &str,
+        was_interrupted: bool,
     ) -> Result<(), depaper_database::Error> {
+        let place = task.private_input.as_deref().and_then(Place::read);
+        let end = match was_interrupted {
+            true => Known::Interrupted,
+            false => Known::Failed,
+        };
+        folder::end(connection, place.as_ref(), end).await?;
         progress::end(connection, task, ImportStep::Failed, None).await
     }
 
@@ -172,7 +184,7 @@ impl Imports {
                 "Depaper keeps the file as {FOLDER}/{name} in the data folder. An administrator \
                  can upload it again from there."
             ),
-            Place::Outside(_) => "The file stays in its folder.".into(),
+            Place::Folder(_) => "The file stays in its folder.".into(),
         })
     }
 
@@ -185,7 +197,7 @@ impl Imports {
                 Err(End::Failed(failure, fate, step)) => {
                     let failure = match fate {
                         Fate::Stays => self.with_place(task, failure),
-                        Fate::Goes(..) | Fate::IsMissing => failure,
+                        Fate::Goes(..) | Fate::IsMissing | Fate::HasChanged => failure,
                     };
                     self.write_failure(task, failure, fate, step).await
                 }
@@ -233,6 +245,7 @@ impl Imports {
         self.tell(task, ImportStep::NewFile).await;
         self.look_for_media(task, &name).await?;
         let file = Arc::new(self.open_source(task, &name, stop).await?);
+        self.note_content(task, &name, &file).await?;
         let lost = self.look_for_duplicates(task, &name, &file).await?;
         self.check_target(task, &name, &target).await?;
         let identified = self.identify(&name, &file, stop).await?;
@@ -463,6 +476,21 @@ impl Imports {
         }
     }
 
+    /// Notes the content of a file in the folder of a user, so that nobody tries
+    /// it again and again.
+    async fn note_content(&self, task: &Running, name: &str, file: &Opened) -> Result<(), End> {
+        if let Place::Area(_) = &file.place {
+            return Ok(());
+        }
+        let database = self.0.archive.database();
+        self.persist(task, name, || async {
+            let mut connection = database.writer().await?;
+            folder::note_content(&mut connection, &file.place, &file.checksum).await?;
+            Ok(())
+        })
+        .await
+    }
+
     /// Reads the file once, and makes a private copy of one that belongs to a
     /// user. A file that changes at this moment is not ready.
     async fn open_source(&self, task: &Task, name: &str, stop: &Stop) -> Result<Opened, End> {
@@ -476,11 +504,9 @@ impl Imports {
         let opened = blocking(move || -> io::Result<Opened> {
             let (mut file, path) = match &place {
                 Place::Area(name) => (area.open_file(name)?, area.path(name)),
-                Place::Outside(path) => {
-                    if !fs::symlink_metadata(path)?.is_file() {
-                        return Err(io::Error::other("it is not a regular file"));
-                    }
-                    (File::open(path)?, path.clone())
+                Place::Folder(file) => {
+                    let (folder, name) = SourceFolder::of_file(&file.folder, &file.name)?;
+                    (folder.open_file(name)?, file.path())
                 }
             };
             let metadata = file.metadata()?;
@@ -494,11 +520,14 @@ impl Imports {
                 checksum: String::new(),
                 modified,
             };
-            if let Place::Outside(path) = &opened.place {
+            if let Place::Folder(source) = &opened.place {
+                if opened.identity != source.identity {
+                    return Err(ErrorKind::StaleNetworkFileHandle.into());
+                }
                 let mut copy = area.create()?;
                 copy.fill(&mut file, || stop.is_stopped())?;
-                if Identity::of(&fs::metadata(path)?) != opened.identity {
-                    return Err(io::Error::other("it changed while Depaper read it"));
+                if source.current()?.as_ref() != Some(&source.identity) {
+                    return Err(ErrorKind::StaleNetworkFileHandle.into());
                 }
                 opened.checksum = copy.checksum();
                 opened.path = copy.path().into();
@@ -522,6 +551,13 @@ impl Imports {
                         let reason = "it is not there anymore. If several servers use this \
                                       database, they need the same data folder";
                         (reason.into(), Fate::IsMissing, ImportStep::FileNotFound)
+                    }
+                    // The system gives the same error for a file that somebody has
+                    // replaced on a network share.
+                    ErrorKind::StaleNetworkFileHandle => {
+                        let reason = "it has changed since Depaper found it. Depaper takes it \
+                                      again when nobody writes to it";
+                        (reason.into(), Fate::HasChanged, ImportStep::Failed)
                     }
                     ErrorKind::StorageFull => {
                         let reason = "there is no space left for a copy of it";
@@ -1185,9 +1221,10 @@ impl Imports {
         step: ImportStep,
     ) -> Result<Outcome, End> {
         let place = task.private_input.as_deref().and_then(Place::read);
+        let stays = matches!(fate, Fate::Stays);
         let source = match fate {
-            Fate::Goes(identity, found) => place.map(|place| (place, identity, found)),
-            Fate::Stays | Fate::IsMissing => None,
+            Fate::Goes(identity, found) => place.clone().map(|place| (place, identity, found)),
+            Fate::Stays | Fate::IsMissing | Fate::HasChanged => None,
         };
         let database = self.0.archive.database();
         let name = file_name(task);
@@ -1204,6 +1241,10 @@ impl Imports {
                     ..note.unwrap_or_else(|| Note::new(place, identity))
                 };
                 note.write(&mut transaction, task.id).await?;
+            } else if stays {
+                folder::end(&mut transaction, place.as_ref(), Known::Failed).await?;
+            } else {
+                folder::forget(&mut transaction, place.as_ref()).await?;
             }
             match task.fail(&mut transaction, &failure).await {
                 Ok(()) => {}
@@ -1274,13 +1315,22 @@ impl Imports {
                 Err(error) => return Err(error),
             };
             let (imports, lock) = (self.clone(), Arc::clone(&lock));
-            let is_done = blocking(move || {
+            let source = note.delete_source.then(|| note.source.clone());
+            let followed = blocking(move || {
                 let Inner { media, area, .. } = &*imports.0;
                 note.follow(media, &lock, area, &known)
             });
-            if is_done.await {
-                notes::delete(&mut database.writer().await?, task).await?;
+            let Followed::Done { frees_name } = followed.await else {
+                continue;
+            };
+            let mut transaction = database.begin().await?;
+            notes::delete(&mut transaction, task).await?;
+            // Until now, the import of this file had no end.
+            match frees_name {
+                true => folder::forget(&mut transaction, source.as_ref()).await?,
+                false => folder::end(&mut transaction, source.as_ref(), Known::Stored).await?,
             }
+            transaction.commit().await?;
         }
         Ok(())
     }

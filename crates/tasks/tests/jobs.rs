@@ -43,7 +43,7 @@ impl Work for Import {
         Ok(Outcome::default())
     }
 
-    async fn failed(&self, _: &mut Connection, _: &Task, _: &str) -> Result<(), Error> {
+    async fn failed(&self, _: &mut Connection, _: &Task, _: &str, _: bool) -> Result<(), Error> {
         Ok(())
     }
 }

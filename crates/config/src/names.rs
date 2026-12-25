@@ -11,7 +11,7 @@
 //! The tests of this crate fail when one of the two is missing.
 
 use crate::Schedule;
-use crate::value::{JsonObject, JsonTexts, Refusal, Value, unknown_choice};
+use crate::value::{JsonObject, Refusal, Value, unknown_choice};
 
 pub(crate) struct Setting {
     pub name: &'static str,
@@ -178,7 +178,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     // Folders and files
     used("PAPERLESS_DATA_DIR"),
     used("PAPERLESS_MEDIA_ROOT"),
-    planned("PAPERLESS_CONSUMPTION_DIR", 106),
+    used("PAPERLESS_CONSUMPTION_DIR"),
     used("PAPERLESS_SCRATCH_DIR"),
     not_needed("PAPERLESS_STATICDIR"),
     planned("PAPERLESS_MODEL_FILE", 104),
@@ -290,13 +290,13 @@ pub(crate) static SETTINGS: &[Setting] = &[
     not_needed("PAPERLESS_CONVERT_MEMORY_LIMIT"),
     not_needed("PAPERLESS_CONVERT_TMPDIR"),
     // Import
-    planned("PAPERLESS_CONSUMER_DISABLE", 106),
-    planned("PAPERLESS_CONSUMER_POLLING_INTERVAL", 106).checked::<f64>(),
-    planned("PAPERLESS_CONSUMER_STABILITY_DELAY", 106).checked::<f64>(),
-    planned("PAPERLESS_CONSUMER_RECURSIVE", 107).checked::<bool>(),
-    planned("PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS", 107).checked::<bool>(),
-    planned("PAPERLESS_CONSUMER_IGNORE_PATTERNS", 107).checked::<JsonTexts>(),
-    planned("PAPERLESS_CONSUMER_IGNORE_DIRS", 107).checked::<JsonTexts>(),
+    used("PAPERLESS_CONSUMER_DISABLE"),
+    used("PAPERLESS_CONSUMER_POLLING_INTERVAL"),
+    used("PAPERLESS_CONSUMER_STABILITY_DELAY"),
+    used("PAPERLESS_CONSUMER_RECURSIVE"),
+    used("PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS"),
+    used("PAPERLESS_CONSUMER_IGNORE_PATTERNS"),
+    used("PAPERLESS_CONSUMER_IGNORE_DIRS"),
     used("PAPERLESS_CONSUMER_DELETE_DUPLICATES"),
     planned("PAPERLESS_CONSUMER_ENABLE_BARCODES", 193).checked::<bool>(),
     planned("PAPERLESS_CONSUMER_BARCODE_TIFF_SUPPORT", 193).checked::<bool>(),

@@ -191,6 +191,21 @@ pub fn extensions() -> impl Iterator<Item = &'static str> {
         .copied()
 }
 
+/// The type that belongs to the ending of a name. Only the content says what a
+/// file really is.
+pub fn type_of_name(name: &str) -> &'static str {
+    let ending = name.rsplit_once('.').map_or("", |(_, ending)| ending);
+    let has_ending = |(_, extensions, _): &&(_, &[&str], _)| {
+        extensions
+            .iter()
+            .any(|own| ending.eq_ignore_ascii_case(own))
+    };
+    TYPES
+        .iter()
+        .find(has_ending)
+        .map_or(UNKNOWN, |(name, ..)| name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,6 +276,14 @@ mod tests {
         for name in ["notes.py", "letter.txt.sh", "run.C", "font.otf", "a.7z"] {
             assert!(!is_name_of_text(name), "{name}");
         }
+    }
+
+    #[test]
+    fn an_ending_has_a_type() {
+        assert_eq!(type_of_name("a.PDF"), PDF);
+        assert_eq!(type_of_name("a.b.csv"), "text/csv");
+        assert_eq!(type_of_name("pdf"), UNKNOWN);
+        assert_eq!(type_of_name("a."), UNKNOWN);
     }
 
     #[test]

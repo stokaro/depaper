@@ -68,6 +68,7 @@ The last column has the main issues that build on the table.
 | `depaper_tasks` | Records of work in the background | #40, #110, #111 |
 | `depaper_upload_keys` | The keys that clients send with their uploads, so that a file that is sent again is added once | #251 |
 | `depaper_unfinished_imports` | What is left to do with the files of an import, see [imports.md](imports.md#a-stop-at-any-moment) | #39 |
+| `depaper_folder_files` | The files of the consumption folder whose import waits, or that are still there after it, see [below](#main-choices) | #106 |
 | `depaper_unfinished_removals` | The files of documents that are gone for good, until the files are gone too, see [trash.md](trash.md#a-stop-at-any-moment) | #141 |
 | `depaper_job_runs` | The last run of each regular job, so that a run happens once | #112 |
 | `depaper_live_events` | News for open pages, for five to six minutes, see [live-connection.md](live-connection.md#how-it-works) | #83, #113 |
@@ -82,6 +83,14 @@ The last column has the main issues that build on the table.
 **A path can lead to a file of somebody else.** `lost_files` names the files that are not at their paths, or that are not the right ones there, see [the takeover](decisions/takeover.md#files-that-both-programs-name). Code gets a path only from `StoredVersion`, which says `Lost` then. Nobody may open, move or delete such a file for this document. Another document can have the path in the old database also if the file is the right one, so ask the old database before a file moves or goes. `has_followed_path` means that paperless-ngx chose the path after the takeover. It can contain a title that the readers do not know, so no answer contains it.
 
 **Depaper knows its files by more than their paths.** `depaper_file_identities` has the number, the size and the time of the last change of each original, each archive file and each thumbnail, as the file system gives them, and the checksum of the thumbnail. The other two checksums are in `depaper_document_files`. It is a table of its own, because only the answer with a file and the comparison at the start read it. Whoever writes a new file changes the row in the same transaction. A new name needs no change. [takeover.md](decisions/takeover.md#files-that-both-programs-name) has the reasons.
+
+**A file in the consumption folder has a row as long as it is there.** `depaper_folder_files` says that the import of a file waits, or how it ended. The row comes in the same transaction as the task of the import. So the server cannot end between the two, and only one of several watchers takes a file. `path_key` is the SHA-256 checksum of the path, because no system can keep a long text unique. A path that is not valid UTF-8 has the form `hex:` with its bytes. The name alone decides nothing: `identity` and `checksum` say which content was tried. A row goes when
+
+- the import has deleted the file, which is the usual end,
+- the import finds another file there or none,
+- a watcher sees that the file is gone. For a file that it has not seen itself, the folder must have other entries, because an empty folder can be a share that is away.
+
+So the table has only files that wait, and those that failed or could not be deleted and are still in the folder. Rows of a folder that nobody watches any more stay. They are as many as the files that were left there.
 
 **Each path has a number for comparisons.** Some disks take `Rent.pdf` and `rent.pdf` for one file, so [the rule for names](decisions/file-names.md#names-that-are-almost-the-same) has to find paths without regard to case. `original_path_key` and `archive_path_key` have a number for the path in a common form, and an index. The number is 0 without a path. Several paths can have the same number, so compare the paths of the rows that you find. A row of an older version has no number until the next start. Such a row can have every path.
 

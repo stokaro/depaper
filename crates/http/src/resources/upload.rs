@@ -3,7 +3,7 @@
 
 use axum::Json;
 use depaper_core::{
-    Action, Document, Import, ImportFile, ImportTarget, ImportValues, Kind, Right, Trigger, Version,
+    Action, Document, Import, ImportTarget, ImportValues, Kind, Right, Trigger, Version,
 };
 use serde_json::Value;
 
@@ -82,7 +82,7 @@ async fn add(
         return Err(Failure::invalid(SIZE, problem));
     }
     let import = Import {
-        file: ImportFile::Received(file.content),
+        file: file.content,
         name: file.name,
         trigger,
         target,

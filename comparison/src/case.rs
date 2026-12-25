@@ -68,8 +68,13 @@ pub struct Step {
     pub listen: Option<String>,
     /// The messages that this user got since `listen`.
     pub heard: Option<String>,
-    /// The files below a folder of `media` or `export`.
+    /// The files below a folder of `media` or `export`, or in `consume`.
     pub files: Option<String>,
+    /// Puts a file into the consumption folder, as a scanner does it: a text
+    /// such as `@upload` or a description.
+    pub put: Option<Value>,
+    /// Takes a file with this name out of the consumption folder.
+    pub take: Option<String>,
     /// Runs a maintenance command in the container.
     pub run: Option<String>,
     /// Settings that only this command has.
@@ -125,12 +130,15 @@ impl Step {
             &step.listen,
             &step.heard,
             &step.files,
+            &step.take,
             &step.run,
             &step.variables,
         ];
+        let kinds = kinds.iter().filter(|kind| kind.is_some()).count();
         ensure!(
-            kinds.iter().filter(|kind| kind.is_some()).count() == 1,
-            "a step has exactly one of request, sign_in, listen, heard, files, run and variables"
+            kinds + usize::from(step.put.is_some()) == 1,
+            "a step has exactly one of request, sign_in, listen, heard, files, put, take, run and \
+             variables"
         );
         if let Some(request) = &step.request {
             ensure!(
@@ -145,8 +153,9 @@ impl Step {
         if let Some(folder) = &step.files {
             let start = folder.split('/').next().unwrap_or_default();
             ensure!(
-                ["media", "export"].contains(&start),
-                "files can only be in media and export, because data has the logs of the reference"
+                ["media", "export", "consume"].contains(&start),
+                "files can only be in media, export and consume, because data has the logs of the \
+                 reference"
             );
         }
         Ok(step)
@@ -160,6 +169,8 @@ impl Step {
             ("listen ", &self.listen),
             ("heard ", &self.heard),
             ("files ", &self.files),
+            ("put ", &self.put.as_ref().map(file_name)),
+            ("take ", &self.take),
             ("run ", &self.run),
             ("variables ", &self.variables),
         ];
@@ -219,6 +230,12 @@ impl Step {
     }
 }
 
+/// What a report calls a file: `@upload`, or the name in a description.
+fn file_name(file: &Value) -> String {
+    let name = file.as_str().or(file["file"].as_str());
+    name.unwrap_or_default().into()
+}
+
 impl Case {
     /// What the answers depend on. A new key in `Step` does not change it for
     /// the cases that do not use the key.
@@ -242,8 +259,11 @@ impl Case {
     /// The files that the case uploads: a text such as `@upload` or a
     /// description.
     pub fn files(&self) -> impl Iterator<Item = &Value> {
-        let parts = self.steps.iter().flat_map(|step| step.multipart.iter());
-        let values = parts.flat_map(|parts| parts.values());
+        let steps = self.steps.iter();
+        let values = steps.flat_map(|step| {
+            let parts = step.multipart.iter().flat_map(|parts| parts.values());
+            parts.chain(&step.put)
+        });
         let single = values.flat_map(|value| match value {
             Value::Array(values) => values.as_slice(),
             value => std::slice::from_ref(value),

@@ -2348,6 +2348,7 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "depaper-config",
+ "depaper-consumption",
  "depaper-core",
  "depaper-database",
  "depaper-file-names",
@@ -2429,6 +2430,20 @@ dependencies = [
  "thiserror 2.0.21",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "depaper-consumption"
+version = "0.0.0"
+dependencies = [
+ "depaper-database",
+ "depaper-storage",
+ "fancy-regex 0.18.0",
+ "rustix",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
