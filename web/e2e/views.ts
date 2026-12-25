@@ -68,6 +68,8 @@ export const addresses = [
   ...Object.values(others).filter((address) => address !== undefined),
   'documents/12/content',
   'documents/12/preview',
+  'documents/12/history',
+  'documents/12/metadata',
   'settings/documents',
   'settings/permissions',
   'settings/notifications',
@@ -103,7 +105,9 @@ export async function openPage(page: Page, address: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.locator('main [aria-busy=true]')).toHaveCount(0);
   if (address.startsWith('documents/'))
-    await expect(page.locator('[data-page-ready], .textLayer, form').first()).toBeAttached();
+    await expect(
+      page.locator('[data-page-ready], .textLayer, form, main li time, main dd').first(),
+    ).toBeAttached();
 }
 
 const parts: View[] = [
@@ -190,7 +194,108 @@ export async function showCustom(page: Page, form: 'table' | 'smallCards' | 'lar
   );
 }
 
+/** A document of an own archive with notes of each kind. */
+async function openNotes(page: Page): Promise<void> {
+  await ownArchive(page);
+  const styled = [
+    '**Paid** in *part*, ~~not yet~~ `ASN 42`, [see](https://example.test/a)',
+    '# A heading\n\n1. One\n   - Two\n\n- [x] done\n- [ ] open\n\n> Quoted\n\n---\n\n```\na long line of code that is wider than the window of a phone, and wider than the column\n```',
+    `${'A long note. '.repeat(400)}`,
+  ];
+  for (const note of styled)
+    await page.request.post('api/documents/101/notes/', { data: { note, format: 'markdown' } });
+  const plain = { note: `As it was typed\n  ${'w'.repeat(200)}`, format: 'plain' };
+  await page.request.post('api/documents/101/notes/', { data: plain });
+  await page.goto('documents/101/notes');
+  await expect(page.locator('[data-note]')).toHaveCount(4);
+}
+
 const documentViews: View[] = [
+  {
+    name: 'the notes of a document',
+    prepare: openNotes,
+  },
+  {
+    name: 'the preview of a note that got no answer',
+    prepare: async (page) => {
+      await openNotes(page);
+      await page
+        .getByRole('textbox', { name: 'New note' })
+        .fill('**Bold** and [a link](https://example.test/)');
+      await page.route('**/notes/', (route) => route.fulfill({ status: 504 }));
+      await page.getByRole('button', { name: 'Add note' }).click();
+      await expect(page.getByText(/^The server did not answer, so nobody knows yet/)).toBeVisible();
+      await page.getByRole('radio', { name: 'Preview' }).click();
+      await expect(page.locator('strong').getByText('Bold')).toBeVisible();
+    },
+  },
+  {
+    name: 'a history with private and long values',
+    prepare: async (page) => {
+      const change = (id: number, changes: object, actor: object | null = null) => ({
+        id,
+        timestamp: '2026-10-12T08:00:00Z',
+        action: 'update',
+        actor,
+        changes,
+      });
+      await page.route('**/api/documents/12/history/', (route) =>
+        route.fulfill({
+          json: [
+            change(
+              5,
+              { correspondent: ['None', '4711'], title: ['a', 'w'.repeat(200)] },
+              { id: 7, username: '' },
+            ),
+            change(4, { tags: { type: 'm2m', operation: 'add', objects: ['Car'], hidden: 2 } }),
+            change(3, { custom_fields: { type: 'custom_field', field: '', value: '' } }),
+            change(2, { 'Note Added': ['None', 4] }, { id: 1, username: 'anna' }),
+            ...Array.from({ length: 60 }, (_, index) => change(100 + index, { title: ['a', `b ${index}`] })),
+          ],
+        }),
+      );
+      await page.goto('documents/12/history');
+      await expect(page.getByRole('button', { name: /^Show older entries/ })).toBeVisible();
+    },
+  },
+  {
+    name: 'the file data with barcodes and properties',
+    prepare: async (page) => {
+      await page.route('**/api/documents/12/metadata/', async (route) => {
+        const answer = await (await route.fetch()).json();
+        const barcodes = [
+          { page: 1, format: 'QR', value: 'ASN00042' },
+          { page: 2, format: 'CODE128', value: `https://example.test/${'w'.repeat(200)}` },
+        ];
+        const archive = {
+          has_archive_version: true,
+          archive_checksum: 'b'.repeat(64),
+          archive_media_filename: `2026/${'w'.repeat(150)}.pdf`,
+          archive_size: 12_345,
+          archive_metadata: answer.original_metadata,
+        };
+        await route.fulfill({ json: { ...answer, ...archive, barcodes } });
+      });
+      await page.goto('documents/12/metadata');
+      await page.getByText('Properties inside the original').click();
+      await expect(page.getByRole('table', { name: 'Barcodes' })).toBeVisible();
+    },
+  },
+  {
+    name: 'the duplicates of a document',
+    prepare: async (page) => {
+      const duplicate_documents = [
+        { id: 13, title: 'The same again', deleted_at: null },
+        { id: 14, title: 'w'.repeat(120), deleted_at: '2026-10-12T08:00:00Z' },
+      ];
+      await page.route(requestsOf(12), async (route) => {
+        const answer = await (await route.fetch()).json();
+        await route.fulfill({ json: { ...answer, duplicate_documents } });
+      });
+      await page.goto('documents/12/duplicates');
+      await expect(page.getByRole('link', { name: 'The same again' })).toBeVisible();
+    },
+  },
   {
     name: 'the document list as a table',
     prepare: async (page) => {
@@ -330,6 +435,7 @@ const documentViews: View[] = [
     name: 'the access of an own document that goes to somebody else',
     prepare: async (page) => {
       const id = ownDocument(244);
+      await asUser(page, { is_superuser: false });
       await page.request.patch(`api/documents/${id}/`, { data: { owner: 1 } });
       await page.goto(`documents/${id}/details`);
       await page.getByRole('button', { name: 'Owner and access' }).click();
@@ -342,6 +448,7 @@ const documentViews: View[] = [
     name: 'the question about entries that are not saved, when a document goes to somebody else',
     prepare: async (page) => {
       const id = ownDocument(266);
+      await asUser(page, { is_superuser: false });
       await page.request.patch(`api/documents/${id}/`, { data: { owner: 1 } });
       await page.goto(`documents/${id}/details`);
       await page.getByRole('textbox', { name: 'Title' }).fill('Typed before');
@@ -766,6 +873,13 @@ export const dialogs: Record<string, DialogView> = {
     opener: async (page) => {
       await document(page);
       return page.getByRole('button', { name: 'Delete this document' });
+    },
+    open: press,
+  },
+  'note-delete-title': {
+    opener: async (page) => {
+      await openNotes(page);
+      return page.getByRole('button', { name: /^Delete note: / }).first();
     },
     open: press,
   },

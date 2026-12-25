@@ -235,9 +235,19 @@ on_every_system! {
         let same_day = copy(None, 2022).await;
         NewDocument::default().insert(&test.database).await;
         test.archive.move_to_trash(&test.system, trashed).await.unwrap();
+        // Bert shares two copies with Anna, and deletes one of them.
+        let shared = copy(Some(bert), 2019).await;
+        let shared_and_deleted = copy(Some(bert), 2018).await;
+        for id in [shared, shared_and_deleted] {
+            test.sql(&format!(
+                "INSERT INTO depaper_object_user_grants (object_kind, object_id, user_id, can_view, \
+                 can_change, can_delete) VALUES ('document', {id}, {anna}, true, true, true)"
+            )).await;
+        }
+        test.archive.move_to_trash(&test.system, shared_and_deleted).await.unwrap();
         for (user, expected) in [
-            (anna, vec![newest, trashed, same_day, of_anna]),
-            (bert, vec![newest, trashed, same_day]),
+            (anna, vec![newest, trashed, same_day, of_anna, shared]),
+            (bert, vec![newest, trashed, same_day, shared, shared_and_deleted]),
         ] {
             let actor = test.actor(user).await;
             let details = DocumentDetails::all();

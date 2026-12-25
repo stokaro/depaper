@@ -851,7 +851,7 @@ async fn record(
     field: &Definition,
     value: Option<&CustomValue>,
 ) -> Result<(), Error> {
-    let changes = history::custom_field(&field.name, &field.in_words(value));
+    let changes = history::custom_field(field.id, &field.name, &field.in_words(value));
     history::record(change, action, document, document, &changes).await
 }
 

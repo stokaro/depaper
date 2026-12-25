@@ -378,7 +378,7 @@ These are only warnings:
 
 - A program that reads documents is not installed. Then Depaper refuses the files that need it.
 - `PAPERLESS_DEBUG` is on.
-- `PAPERLESS_AUDIT_LOG_ENABLED` is off, but the archive has a history of its documents. The old entries stay, and new changes are not recorded.
+- `PAPERLESS_AUDIT_LOG_ENABLED` is off, but the archive has a history of its documents. The old entries stay, and new changes are not recorded. The API answers a question for the history with the status 400.
 - A setting is deprecated or has no effect. The message names the replacement.
 
 In the container, a database that starts at the same time has 60 seconds to answer.

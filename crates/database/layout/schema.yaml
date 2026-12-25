@@ -519,7 +519,10 @@ tables:
       recorded_at: { type: BIGINT, not_null: true }
       actor_id: { type: BIGINT, foreign: depaper_users(id), on_delete: SET NULL }
       remote_address: { type: VARCHAR(45) }
-      # A JSON object in the form of the API.
+      # A JSON object in the form of the API. An entry about tags or a custom
+      # field also has the IDs of these objects in `ids`, which the API does not
+      # show. A tag without an ID counts as private or deleted, so entries that a
+      # development version wrote before there were IDs need no migration.
       changes: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
     indexes:
       depaper_history_entries_document: { fields: [document_id, recorded_at] }

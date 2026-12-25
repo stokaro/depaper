@@ -309,7 +309,7 @@ impl Editable for CustomField {
     async fn before_deletion(&self, change: &mut Change<'_>) -> Result<(), Error> {
         let documents = documents_with(change.connection.system(), Self::KIND, &[self.id]);
         lock_documents(change.connection, documents.clone()).await?;
-        lose_value(change, &self.name, documents).await?;
+        lose_value(change, (self.id, &self.name), documents).await?;
         forget_in_views(change.connection, self.id).await?;
         workflow::before_deletion(change, Self::KIND, vec![self.id]).await
     }
@@ -399,7 +399,7 @@ async fn remove_choices(
     lock_documents(change.connection, documents).await?;
     // Some of them can have another value since the first look.
     let documents = documents_with_choices(change.connection, field, choices).await?;
-    lose_value(change, name, documents.clone()).await?;
+    lose_value(change, (field, name), documents.clone()).await?;
     let documents: Vec<(i64,)> = change.connection.fetch_all(&documents).await?;
     let documents: Vec<_> = documents.into_iter().map(|(id,)| id).collect();
     let system = change.connection.system();
@@ -418,10 +418,10 @@ async fn remove_choices(
 /// the documents.
 async fn lose_value(
     change: &mut Change<'_>,
-    name: &str,
+    (field, name): (i64, &str),
     documents: SelectStatement,
 ) -> Result<(), Error> {
-    let changes = history::custom_field(name, history::NOTHING);
+    let changes = history::custom_field(field, name, history::NOTHING);
     history::record_for_all(change, documents.clone(), &changes).await?;
     touch(change.connection, documents.clone()).await?;
     search::update_later(change.connection, documents).await

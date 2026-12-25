@@ -58,8 +58,10 @@ impl Copy<'_, '_> {
                     },
                 );
             }
-            for tag in &ready {
+            for tag in ready {
                 self.known.add("tag", tag.id);
+                let names = self.known.tag_names.entry(tag.name);
+                names.and_modify(|id| *id = None).or_insert(Some(tag.id));
             }
             debug_assert!(tags.len() < count);
         }

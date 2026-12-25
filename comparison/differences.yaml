@@ -1784,3 +1784,54 @@
   depaper: "none/none/shared by the editor/viewer/Annual report 2017.pdf"
   issue: 98
   reason: The test of a template shows no correspondent, type, tag, storage path or owner that the user cannot see. They count as missing. The reference shows their names.
+- case: "documents-change/history of a document of somebody else: GET /api/documents/{document.payslip}/history/"
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "documents-change/history of a document of somebody else: GET /api/documents/{document.payslip}/history/"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: documents-change/history of changes
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: documents-change/history of changes
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: documents-change/history of changes
+  field: 'body["[0].actor"][0]'
+  depaper: {id: "{user.editor}", username: editor}
+  reference: null
+  issue: 89
+  reason: The entry about a note says who has written or deleted it.
+- case: documents-change/history of changes
+  field: 'body["[0].actor"][0]'
+  depaper: {id: "{user.admin}", username: admin}
+  reference: null
+  issue: 89
+  reason: The entry about a note says who has written or deleted it.
+- case: documents-change/history with a tag that the reader cannot see
+  field: 'body["[0].changes"][0].tags.objects[0]'
+  reference: private of the editor
+  issue: 89
+  reason: The history shows the name of a tag only to somebody who may see the tag now.
+- case: documents-change/history with a tag that the reader cannot see
+  field: 'body["[0].changes"][0].tags.hidden'
+  depaper: 1
+  issue: 89
+  reason: The history shows the name of a tag only to somebody who may see the tag now. It says how many names are missing.
+- case: documents-upload/a copy that its owner has shared and then deleted
+  field: 'body.duplicate_documents[0]'
+  reference: {deleted_at: "<time in UTC of this case>", id: "{document.second}", title: shared-again}
+  issue: 160
+  reason: A document in the trash is only there for its owner. v3.6.3 still shows its title to everybody with whom the owner had shared it, although they get 404 for it.

@@ -159,7 +159,7 @@ export function AccessDialog({
   const reasons = error instanceof RequestError ? error.reasons : {};
   /** After this change, perhaps nobody can save the entries of the page. So the user decides first. */
   const isRisk =
-    !!draft && entries.isChanged && isGivenAway(draft.stored.owner, shown(draft).owner, people.myself.id);
+    !!draft && entries.isChanged && isGivenAway(draft.stored.owner, shown(draft).owner, people.myself);
   /** The change of a save to which no answer came. */
   const lost = error instanceof Unanswered ? error.sent : undefined;
   /** The user has already said yes to this owner, and only the answer of the server is missing. */

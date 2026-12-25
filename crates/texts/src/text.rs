@@ -156,6 +156,7 @@ texts! {
     "object-not-allowed" => ObjectNotAllowed,
     "changed-meanwhile" => ChangedMeanwhile,
     "document-hidden" => DocumentHidden,
+    "history-off" => HistoryOff,
     "document-of-list-hidden" => DocumentOfListHidden,
     "tags-of-others" => TagsOfOthers,
     "lower-tags-of-others" => LowerTagsOfOthers,

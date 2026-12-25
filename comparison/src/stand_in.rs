@@ -47,9 +47,6 @@ impl StandIn {
             .collect();
         let answer = match (request.method, &path[..]) {
             ("POST", ["api", "storage_paths"]) => self.run(storage_path(self.database()?, request)),
-            ("POST", ["api", "documents", document, "notes"]) => {
-                self.run(note(self.database()?, request, document.parse()?))
-            }
             _ => return Ok(None),
         };
         answer.map(Some)
@@ -91,45 +88,8 @@ async fn storage_path(database: &Database, request: &Missing<'_>) -> Result<Valu
     Ok(json!({ "id": newest(&mut connection, "depaper_storage_paths").await? }))
 }
 
-/// Tells the search index about a change, like each function of Depaper.
-async fn mark(connection: &mut Connection, document: i64) -> Result<()> {
-    const STAMPS: &str = "depaper_search_stamps";
-    let old = Query::delete()
-        .from_table(Alias::new(STAMPS))
-        .and_where(Expr::col(Alias::new("document_id")).eq(document))
-        .take();
-    connection.execute(&old).await?;
-    let stamp = [("document_id", document.into()), ("stamp", now()?.into())];
-    insert(connection, STAMPS, stamp).await;
-    Ok(())
-}
-
-/// Until #88.
-async fn note(database: &Database, request: &Missing<'_>, document: i64) -> Result<Value> {
-    let mut connection = database.connection().await?;
-    let author = user(&mut connection, request.user).await?;
-    let values = [
-        ("document_id", document.into()),
-        ("author_id", author.into()),
-        ("created_at", now()?.into()),
-        (
-            "format",
-            request.body["format"].as_str().unwrap_or("plain").into(),
-        ),
-        ("content", text(&request.body["note"])?.into()),
-    ];
-    insert(&mut connection, "depaper_notes", values).await;
-    mark(&mut connection, document).await?;
-    Ok(json!([{ "id": newest(&mut connection, "depaper_notes").await? }]))
-}
-
 fn text(value: &Value) -> Result<&str> {
     value.as_str().context("this must be a text")
-}
-
-fn now() -> Result<i64> {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
-    Ok(i64::try_from(now.as_micros())?)
 }
 
 async fn user(connection: &mut Connection, name: &str) -> Result<i64> {

@@ -159,7 +159,7 @@ Passwords are new for each run. `{code.<name>}` is the code of an authenticator 
 
 ### Endpoints that do not exist yet
 
-Many cases need synthetic objects whose endpoint Depaper does not have yet. So `comparison/src/stand_in.rs` writes the rows of these objects into the database of Depaper: storage paths (#98) and notes (#88). The case in `data/objects.yaml` still fails, but the later cases find the objects. The [search part](#search) uses the same functions.
+Many cases need synthetic objects whose endpoint Depaper does not have yet. So `comparison/src/stand_in.rs` writes the rows of these objects into the database of Depaper: storage paths (#98). The case in `data/objects.yaml` still fails, but the later cases find the objects. The [search part](#search) uses the same functions.
 
 When the endpoint exists, the suite uses it and never calls the function for it. The pull request that adds the endpoint removes this function. The last one removes the file.
 

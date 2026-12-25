@@ -80,7 +80,7 @@ export function LabelsPage({ kind }: { kind: LabelKind }) {
   const rows = data ? rowsOf(data.labels) : none;
   const { count = 0, total = 0 } = data ?? {};
   const pages = Math.ceil(count / pageSize);
-  const selection = useLabelSelection(kind, rows, name);
+  const selection = useLabelSelection(kind, { rows, shownAt: list.dataUpdatedAt }, name);
   const failureText = useFailureText();
   const saveOnTheSide = useSaveOnTheSide();
 

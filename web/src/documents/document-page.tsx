@@ -11,12 +11,12 @@ import {
   useNavigationType,
   useParams,
 } from 'react-router';
-import { issueAddress } from '../address.ts';
 import { api, body, type Document, RequestError } from '../api/client.ts';
 import { documentQuery } from '../api/queries.ts';
 import { useKeys } from '../keys/use-keys.ts';
 import { notify } from '../notices/store.ts';
 import { type Gone, type SectionName, sections } from '../pages/documents.ts';
+import { isOpen, may, pages } from '../pages/table.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { CopyId } from '../parts/copy-id.tsx';
 import { useIsLeaving } from '../parts/here.ts';
@@ -39,7 +39,8 @@ import { Page } from '../parts/page.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
 import { RemovalQuestion } from '../parts/removal-question.tsx';
 import { Tabs } from '../parts/tabs.tsx';
-import type { MessageId } from '../text/catalog.ts';
+import { useUnsaved } from '../parts/unsaved.tsx';
+import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { fileOf } from '../viewer/file.ts';
 import { PrintButton } from '../viewer/print.tsx';
@@ -59,11 +60,22 @@ import { filtersFrom } from './list-address.ts';
 import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
 import { noteOpened } from './place.ts';
+import type { DuplicatesSectionProps } from './sections/duplicates.tsx';
+import type { FileDataSectionProps } from './sections/file-data.tsx';
+import type { HistorySectionProps } from './sections/history.tsx';
+import type { NotesSectionProps } from './sections/notes.tsx';
 import { useCustomFields } from './use-custom-fields.ts';
 import { useDocumentForm } from './use-document-form.ts';
+import { useNotes } from './use-notes.ts';
 
 // The fields come first, and they stay when the preview cannot be loaded.
 const loadPreview = async () => (await import('../viewer/file-preview.tsx')).FilePreview;
+const loadNotes = async () => (await import('./sections/notes.tsx')).NotesSection;
+const loadHistory = async () => (await import('./sections/history.tsx')).HistorySection;
+const loadFileData = async () => (await import('./sections/file-data.tsx')).FileDataSection;
+const loadDuplicates = async () => (await import('./sections/duplicates.tsx')).DuplicatesSection;
+
+const trashPage = pages.find(({ path }) => path === 'trash');
 
 /** How the user goes from one document to another. A save at the end of the list leads back to the list. */
 const steps = ['next', 'previous', 'save'] as const;
@@ -239,7 +251,8 @@ function DocumentView({
 }) {
   const { text } = useLanguage();
   const { id } = document;
-  const { section } = useParams();
+  const { section } = useParams() as { section: SectionName };
+  const myself = useMyself();
   const navigate = useNavigate();
   const isNarrow = useNarrow('laptop');
   const isPhone = useNarrow('phone');
@@ -262,8 +275,27 @@ function DocumentView({
   // The server knows the rules. It says for each document what this user may do with it.
   const access = isGone ? undefined : document.user_access;
   const mayChange = access?.change === true;
-  const { name, planned }: { name: MessageId; planned?: number } = sections[section as SectionName];
+  const notes = useNotes(document);
+  const forgetNote = useUnsaved(notes.hasDraft, `/documents/${id}`);
+  const duplicates = document.duplicate_documents;
   const isPreview = section === 'preview';
+  /** The sections of this document that this user can see. */
+  const hasSection: Record<SectionName, boolean> = {
+    details: true,
+    content: true,
+    preview: true,
+    notes: notes.isShown,
+    // Whoever may share the document may also read what was in it before.
+    history:
+      may(myself, 'view_logentry') &&
+      myself.settings.auditlog_enabled === true &&
+      document.user_access?.share === true,
+    metadata: true,
+    duplicates: duplicates.length > 0,
+    permissions: document.user_access?.share === true,
+  };
+  /** The sections beside the form load when they open. The form keeps its entries meanwhile. */
+  const isForm = ['details', 'content', 'preview', 'permissions'].includes(section);
   useKeys(text('keys-document'), [
     mayChange && { key: 'Mod+s', meaning: text('save'), run: () => form.save() },
     mayChange && {
@@ -276,16 +308,19 @@ function DocumentView({
   const leave = () => {
     if (!form.isHere()) return;
     form.forget();
+    forgetNote();
     onClose();
   };
   const buttons = mayChange && (
     <SaveButtons form={form} hasNext={hasNext} isReady={!isSearching} onNext={onNext} />
   );
-  const tab = (to: SectionName) => (
-    <NavLink to={`/documents/${id}/${to}`} state={state} replace>
-      {text(sections[to].name)}
-    </NavLink>
-  );
+  const tab = (to: SectionName, label = text(sections[to] as 'section-details')) =>
+    hasSection[to] && (
+      <NavLink to={`/documents/${id}/${to}`} state={state} replace>
+        {label}
+      </NavLink>
+    );
+  if (!hasSection[section]) return <Navigate to={`/documents/${id}/details`} state={state} replace />;
 
   return (
     <>
@@ -298,13 +333,15 @@ function DocumentView({
           isAllowed={access?.share === true}
           entries={form}
           onNoAccess={leave}
+          isAsked={section === 'permissions'}
+          onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
         />
         {!isGone && (
           <DeleteButton
             document={document}
             title={title}
             isAllowed={access?.delete === true}
-            hasEntries={form.isChanged}
+            hasEntries={form.isChanged || notes.hasDraft}
             onDeleted={leave}
           />
         )}
@@ -316,19 +353,7 @@ function DocumentView({
         {failed.length > 0 && (
           <Failure error={failed[0]?.error} onRetry={() => failed.forEach((query) => void query.refetch())} />
         )}
-        {!isPhone && saveMessages}
-        {planned && (
-          <Message
-            kind="info"
-            actions={
-              <a href={issueAddress(planned)} target="_blank" rel="noreferrer">
-                {text('planned-page-task', { number: String(planned) })}
-              </a>
-            }
-          >
-            <p>{text('section-planned', { section: text(name as 'section-notes') })}</p>
-          </Message>
-        )}
+        {(!isPhone || !isForm) && saveMessages}
       </In>
       {/* The form stays in the page while the preview is open, so that no entry is lost. */}
       <div className={styles.side}>
@@ -336,28 +361,50 @@ function DocumentView({
           {tab('details')}
           {tab('content')}
           {isNarrow && tab('preview')}
+          {tab('notes', text('notes-tab', { count: notes.notes.length }))}
+          {tab('history')}
+          {tab('metadata')}
+          {tab('duplicates')}
         </Tabs>
         {/* Firefox stops with Tab at each area that scrolls. The fields take the keyboard here.
             While another page loads, nobody asks about a new entry any more. So the fields take none. */}
         <div className={styles.form} hidden={isNarrow && isPreview} tabIndex={-1} inert={isLeaving}>
+          {section === 'notes' && <LaterPart<NotesSectionProps> load={loadNotes} id={id} notes={notes} />}
+          {section === 'history' && (
+            <LaterPart<HistorySectionProps> load={loadHistory} document={document} names={names} />
+          )}
+          {section === 'metadata' && (
+            <LaterPart<FileDataSectionProps> load={loadFileData} document={document} />
+          )}
+          {section === 'duplicates' && (
+            <LaterPart<DuplicatesSectionProps>
+              load={loadDuplicates}
+              duplicates={duplicates}
+              seesTrash={!!trashPage && isOpen(trashPage, myself)}
+            />
+          )}
           <DocumentForm form={form}>
-            {section === 'content' ? (
-              <ContentSection document={document} form={form} names={names} mayChange={mayChange} />
-            ) : (
-              <DetailsSection
-                document={document}
-                form={form}
-                names={names}
-                fields={fields}
-                seenFields={seen}
-                mayChange={mayChange}
-              />
-            )}
-            {isPhone && buttons && (
-              <div className={styles.end}>
-                {saveMessages}
-                {buttons}
-              </div>
+            {isForm && (
+              <>
+                {section === 'content' ? (
+                  <ContentSection document={document} form={form} names={names} mayChange={mayChange} />
+                ) : (
+                  <DetailsSection
+                    document={document}
+                    form={form}
+                    names={names}
+                    fields={fields}
+                    seenFields={seen}
+                    mayChange={mayChange}
+                  />
+                )}
+                {isPhone && buttons && (
+                  <div className={styles.end}>
+                    {saveMessages}
+                    {buttons}
+                  </div>
+                )}
+              </>
             )}
           </DocumentForm>
         </div>
@@ -427,20 +474,32 @@ const loadAccess = async () => (await import('./access-dialog.tsx')).AccessDialo
 /** Opens the dialog with the owner and the shared access. */
 function AccessButton({
   isAllowed,
+  isAsked,
+  onAnswered,
   ...props
-}: Omit<AccessDialogProps, 'isOpen' | 'onClose'> & { isAllowed: boolean }) {
+}: Omit<AccessDialogProps, 'isOpen' | 'onClose'> & {
+  isAllowed: boolean;
+  /** The address of the page is the one of the dialog. */
+  isAsked: boolean;
+  /** The dialog has closed, so the page needs another address. */
+  onAnswered: () => void;
+}) {
   const { text } = useLanguage();
-  const [isOpen, setOpen] = useState(false);
+  const [isPressed, setPressed] = useState(false);
+  const isOpen = isPressed || isAsked;
   // An open dialog stays when the right goes away, so that the user can read what the server says.
   if (!isAllowed && !isOpen) return null;
   return (
     <>
-      <IconButton label={text('access')} icon={<PeopleIcon />} onPress={() => setOpen(true)} />
+      <IconButton label={text('access')} icon={<PeopleIcon />} onPress={() => setPressed(true)} />
       <LaterDialog<AccessDialogProps>
         {...props}
         load={loadAccess}
         isOpen={isOpen}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setPressed(false);
+          if (isAsked) onAnswered();
+        }}
       />
     </>
   );

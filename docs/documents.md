@@ -21,7 +21,7 @@ A document names other objects. What the reader learns about them follows #32:
 - The IDs of a hidden tag, correspondent, type or storage path are there. The names are not. So `correspondent_name` is empty for a hidden correspondent, also in a file name.
 - The path in the media folder can have the names of labels and of the owner in it. So a reader who cannot see one of these names never gets the path, see [Files](#files).
 - Notes need the permission to view notes. The name of an author needs the permission to view users, or it is the reader.
-- A copy of the same file is in `duplicates` only if the reader can see it. The API shows copies only in the answer to `GET` of one document.
+- A copy of the same file is in `duplicates` only if the reader can see it. A copy in the trash is there only for somebody who finds it in their own trash, and not for everybody with whom its owner had shared it. The filter `has_duplicates` follows the same rule. The API shows copies only in the answer to `GET` of one document.
 
 A count of documents, such as `document_count` of a tag, uses `reader.visible(Kind::Document)`. It never counts documents that the reader cannot see, or that are in the trash. A document with several versions counts once.
 
@@ -188,11 +188,39 @@ The documents stay and lose the correspondent, the type, the storage path or the
 
 A workflow with the deleted object in a filter is turned off, because without this filter it would act on more documents than before. An action of a workflow loses the object and goes on. The user learns of it with #128. Until then it is a warning in the log.
 
+## Notes
+
+`document/note.rs` writes and deletes notes. A new or a deleted note is a change of the document: it needs the right to change the document and the permission for notes, `modified_at` is new, the history has an entry, and the other pages and the search index follow. So whoever may change a document may also delete the notes of others. Nobody can change a note.
+
+Each file of a document has its own notes under its own number, as in v3.6.3. The answer for a document has the notes of its first file, and those of another version are only at `documents/{version}/notes/`.
+
+The API gives the text back as the client sent it, without the spaces and line breaks around it, also if the text looks like HTML. A client that shows it must not run anything in it.
+
 ## History
 
 `history::record` writes an entry in the transaction of the change. So there is no change without an entry, and no entry for a refused change. `Change` knows who did it, from which address, and whether the history is on (`PAPERLESS_AUDIT_LOG_ENABLED`).
 
-`changes` has the form of the API (#89): a field with the old and the new value as texts, and tags as a list of names. A deleted correspondent or a moved tag writes an entry for each document too. The reference does not do that.
+`changes` has the form of the API: a field with the old and the new value as texts, and tags as a list of names. The entry of a note has its number and not its text. A deleted correspondent or a moved tag writes an entry for each document too. The reference does not do that.
+
+### Who sees what
+
+The owner of a document with the permission `view_logentry` and superusers read the history, and everybody with this permission if the document has no owner. A grant is not enough. An old entry can have names that the reader may not see now, so `history/shown.rs` removes them:
+
+| What | Who sees it |
+| --- | --- |
+| Name of a tag | Whoever can see the tag now, with its present name. `hidden` is the number of the others. It says nothing more, so nobody learns whether a tag is private or deleted. |
+| ID of a correspondent, a document type, a storage path or an owner | everybody who can read the history. A page finds the name if the reader may see the object. |
+| Name and value of a custom field | whoever has the permission `view_customfield`. For the others both are empty. |
+| Name of the user who made the change | whoever has the permission `view_user`, and this user. For the others it is empty. |
+| Old paths of the files | superusers, because a path can have the names of labels that are private now |
+
+This holds for the reader's own changes too, because a tag brings the tags above it along, also hidden ones. Superusers see everything as it was, with the old names.
+
+For this, the entry of a tag also has its ID. The API does not show that there is one. Never look for a tag by the name in an entry: somebody could give a tag of their own this name, and see whether the guess is right.
+
+### Entries without an object
+
+A document that leaves the trash for good takes its entries along. The takeover can bring entries of other objects that are gone, and [`prune_audit_logs`](commands.md) deletes them.
 
 A trashed document has no entry about the trash. Its row says when it was deleted.
 

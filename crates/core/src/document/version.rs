@@ -54,7 +54,7 @@ pub(crate) fn checked_label(given: Option<&str>) -> Result<Option<String>, Probl
 }
 
 /// The document that has this file, if neither of them is in the trash.
-async fn main_document(connection: &mut Connection, file: i64) -> Result<i64, Error> {
+pub(crate) async fn main_document(connection: &mut Connection, file: i64) -> Result<i64, Error> {
     let document = Query::select()
         .column(Alias::new("document_id"))
         .from(Alias::new(FILES))
@@ -73,15 +73,25 @@ async fn main_document(connection: &mut Connection, file: i64) -> Result<i64, Er
     exists.map(|(id,)| id).ok_or(Error::NotFound)
 }
 
-/// Whether the actor has this right for the document. The number of a hidden
-/// document is no secret: the answer is the same as for its files.
-async fn require(
+/// Whether the actor has this right for the document.
+pub(super) async fn require(
     connection: &mut Connection,
     actor: &Actor,
     access: Access,
     document: i64,
 ) -> Result<(), Error> {
     actor.require(Right::To(access.action(), Kind::Document))?;
+    require_for_this(connection, actor, access, document).await
+}
+
+/// The same without the permission for all documents. The number of a hidden
+/// document is no secret: the answer is the same as for its files.
+pub(crate) async fn require_for_this(
+    connection: &mut Connection,
+    actor: &Actor,
+    access: Access,
+    document: i64,
+) -> Result<(), Error> {
     for (access, error) in [
         (Access::See, Error::Forbidden(Text::DocumentHidden)),
         (access, not_allowed()),
@@ -100,7 +110,7 @@ async fn require(
 
 /// The document of this file. Nobody else can change it until the end of the
 /// transaction, and the actor has the right for it.
-async fn hold(
+pub(super) async fn hold(
     connection: &mut Connection,
     actor: &Actor,
     access: Access,
@@ -184,14 +194,19 @@ pub(crate) async fn add_version(change: &mut Change<'_>, new: &NewVersion) -> Re
     insert_file(connection, place, new.label.as_deref(), &new.file, now()).await?;
     choose_newest(connection, document).await?;
     let changes = json!({ "Version Added": [history::NOTHING, new.id] });
-    finish(change, document, &changes).await?;
+    finish(change, (document, document), &changes).await?;
     Ok(true)
 }
 
-/// What every change of a version needs: the entry of the history, the time of
-/// the change, the message to the open browsers and the search.
-async fn finish(change: &mut Change<'_>, document: i64, changes: &Value) -> Result<(), Error> {
-    history::record(change, UPDATE, document, document, changes).await?;
+/// What every change of a version or a note needs: the entry of the history, the
+/// time of the change, the message to the open browsers and the search. The
+/// entry belongs to the second number, which is the document or a version.
+pub(super) async fn finish(
+    change: &mut Change<'_>,
+    (document, file): (i64, i64),
+    changes: &Value,
+) -> Result<(), Error> {
+    history::record(change, UPDATE, document, file, changes).await?;
     let this = these(change.connection.system(), &[document]);
     touch(change.connection, this.clone()).await?;
     search::update_later(change.connection, this).await
@@ -254,7 +269,7 @@ impl Archive {
                 transaction.execute(&update).await?;
                 let changes = json!({ "Version Label": [found.version_label, new_label] });
                 let mut change = self.change(&mut transaction, actor);
-                finish(&mut change, document, &changes).await?;
+                finish(&mut change, (document, document), &changes).await?;
                 transaction.commit().await?;
                 found.version_label.clone_from(&new_label);
             }
@@ -292,7 +307,7 @@ impl Archive {
             let newest = choose_newest(&mut transaction, document).await?;
             let changes = json!({ "Version Deleted": [history::NOTHING, version] });
             let mut change = self.change(&mut transaction, actor);
-            finish(&mut change, document, &changes).await?;
+            finish(&mut change, (document, document), &changes).await?;
             transaction.commit().await?;
             Ok(newest)
         });

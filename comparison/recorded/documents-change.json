@@ -1160,8 +1160,694 @@
       }
     ]
   },
+  "documents-change/history of a document of somebody else: GET /api/documents/{document.payslip}/history/": {
+    "checksum": "d18afe7f268c4f94",
+    "results": [
+      {
+        "for": [
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      },
+      {
+        "for": [
+          "stranger v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-change/history of changes": {
+    "checksum": "e32f255fb172772c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Contract"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                }
+              ],
+              "[0].changes": [
+                {
+                  "title": [
+                    "Rental contract",
+                    "Contract"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Contract"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                }
+              ],
+              "[0].changes": [
+                {
+                  "title": [
+                    "Rental contract",
+                    "Contract"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": "{correspondent.garden}",
+              "title": "Rental contract"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
+                  "id": "{user.editor}",
+                  "username": "editor"
+                }
+              ],
+              "[0].changes": [
+                {
+                  "correspondent": [
+                    "'{correspondent.finch}'",
+                    "'{correspondent.garden}'"
+                  ],
+                  "title": [
+                    "Contract",
+                    "Rental contract"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": null
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                }
+              ],
+              "[0].changes": [
+                {
+                  "correspondent": [
+                    "'{correspondent.garden}'",
+                    "None"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "correspondent": "{correspondent.finch}"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                }
+              ],
+              "[0].changes": [
+                {
+                  "correspondent": [
+                    "None",
+                    "'{correspondent.finch}'"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "2018-06-02"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                }
+              ],
+              "[0].changes": [
+                {
+                  "created": [
+                    "2018-06-01",
+                    "2018-06-02"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "created": "2018-06-01"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.inbox}",
+                "{tag.invoice}",
+                "{tag.paid}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                }
+              ],
+              "[0].changes": [
+                {
+                  "tags": {
+                    "objects": [
+                      "Invoice"
+                    ],
+                    "operation": "add",
+                    "type": "m2m"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.inbox}",
+                "{tag.paid}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                }
+              ],
+              "[0].changes": [
+                {
+                  "tags": {
+                    "objects": [
+                      "Invoice"
+                    ],
+                    "operation": "delete",
+                    "type": "m2m"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": [
+                {
+                  "field": "{custom_field.website}",
+                  "value": "https://example.org/contract"
+                },
+                {
+                  "field": "{custom_field.pages}",
+                  "value": 3
+                },
+                {
+                  "field": "{custom_field.state}",
+                  "value": "'{option.open}'"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                }
+              ],
+              "[0].changes": [
+                {
+                  "custom_fields": {
+                    "field": "Pages",
+                    "type": "custom_field",
+                    "value": "3"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "custom_fields": [
+                {
+                  "field": "{custom_field.website}",
+                  "value": "https://example.org/contract"
+                },
+                {
+                  "field": "{custom_field.pages}",
+                  "value": 2
+                },
+                {
+                  "field": "{custom_field.state}",
+                  "value": "'{option.open}'"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
+                  "id": "{user.admin}",
+                  "username": "admin"
+                }
+              ],
+              "[0].changes": [
+                {
+                  "custom_fields": {
+                    "field": "Pages",
+                    "type": "custom_field",
+                    "value": "2"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[1].note": [
+                "A note in the history"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                null
+              ],
+              "[0].changes": [
+                {
+                  "Note Added": [
+                    "None",
+                    "{note.history}"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].note": [
+                "Ask for a *longer* notice"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                null
+              ],
+              "[0].changes": [
+                {
+                  "Note Deleted": [
+                    "{note.history}",
+                    "None"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-change/history with a tag that the reader cannot see": {
+    "checksum": "8022f9ea47a5b3fb",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.inbox}",
+                "{tag.paid}",
+                "{tag.private}"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].changes": [
+                {
+                  "tags": {
+                    "objects": [
+                      "private of the editor"
+                    ],
+                    "operation": "add",
+                    "type": "m2m"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].changes": [
+                {
+                  "tags": {
+                    "objects": [
+                      "private of the editor"
+                    ],
+                    "operation": "add",
+                    "type": "m2m"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "tags": [
+                "{tag.inbox}",
+                "{tag.paid}"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "documents-change/history: GET /api/documents/4711/history/": {
-    "checksum": "0a41a2243c86ea88",
+    "checksum": "db1d5ff81838c4cd",
     "results": [
       {
         "for": [
@@ -1204,240 +1890,8 @@
       }
     ]
   },
-  "documents-change/history: GET /api/documents/{document.payslip}/history/": {
-    "checksum": "d18afe7f268c4f94",
-    "results": [
-      {
-        "for": [
-          "admin v10"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": [
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "filename": [
-                    "None",
-                    "private/Payslip January 2021 by Employer.pdf"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "tags": {
-                    "objects": [
-                      "Inbox"
-                    ],
-                    "operation": "add",
-                    "type": "m2m"
-                  }
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "correspondent": [
-                    "None",
-                    "'{correspondent.employer}'"
-                  ],
-                  "document_type": [
-                    "None",
-                    "'{document_type.payslip}'"
-                  ],
-                  "owner": [
-                    "None",
-                    "'{user.admin}'"
-                  ],
-                  "storage_path": [
-                    "None",
-                    "'{storage_path.private}'"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "create",
-                "actor": null,
-                "changes": {
-                  "custom_fields": {
-                    "field": "Amount",
-                    "type": "custom_field",
-                    "value": "EUR2310.00"
-                  }
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "create",
-                "actor": null,
-                "changes": {
-                  "custom_fields": {
-                    "field": "Hours",
-                    "type": "custom_field",
-                    "value": "160.5"
-                  }
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "create",
-                "actor": null,
-                "changes": {
-                  "added": [
-                    "None",
-                    "<time in a history>"
-                  ],
-                  "barcodes": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "checksum": [
-                    "None",
-                    "1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052"
-                  ],
-                  "content": [
-                    "None",
-                    "Payslip January 2021\nAda Brennan\nNet pay: 2,310.00 EUR"
-                  ],
-                  "correspondent": [
-                    "None",
-                    "None"
-                  ],
-                  "created": [
-                    "None",
-                    "2021-01-31"
-                  ],
-                  "custom_fields": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "deleted_at": [
-                    "None",
-                    "None"
-                  ],
-                  "document_type": [
-                    "None",
-                    "None"
-                  ],
-                  "id": [
-                    "None",
-                    "'{document.payslip}'"
-                  ],
-                  "mime_type": [
-                    "None",
-                    "application/pdf"
-                  ],
-                  "notes": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "original_filename": [
-                    "None",
-                    "payslip-2021-01.pdf"
-                  ],
-                  "owner": [
-                    "None",
-                    "None"
-                  ],
-                  "page_count": [
-                    "None",
-                    "1"
-                  ],
-                  "restored_at": [
-                    "None",
-                    "None"
-                  ],
-                  "root_document": [
-                    "None",
-                    "None"
-                  ],
-                  "share_links": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "storage_path": [
-                    "None",
-                    "None"
-                  ],
-                  "title": [
-                    "None",
-                    "Payslip January 2021"
-                  ],
-                  "versions": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "workflow_runs": [
-                    "None",
-                    "<empty value in a history>"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "for": [
-          "viewer v10"
-        ],
-        "answers": [
-          {
-            "status": 403,
-            "headers": {
-              "allow": "GET, HEAD, OPTIONS",
-              "content-type": "text/html; charset=utf-8",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": "<page>"
-          }
-        ]
-      },
-      {
-        "for": [
-          "stranger v10"
-        ],
-        "answers": [
-          {
-            "status": 403,
-            "headers": {
-              "allow": "GET, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "detail": "<text>"
-            }
-          }
-        ]
-      }
-    ]
-  },
   "documents-change/history: GET /api/documents/{document.tax}/history/": {
-    "checksum": "63d63920821810bd",
+    "checksum": "331142c750ed3789",
     "results": [
       {
         "for": [
@@ -1453,203 +1907,31 @@
               "x-api-version": "10",
               "x-version": "3.6.3"
             },
-            "body": [
-              {
-                "action": "update",
-                "actor": {
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                {
                   "id": "{user.admin}",
                   "username": "admin"
-                },
-                "changes": {
+                }
+              ],
+              "[0].changes": [
+                {
                   "owner": [
                     "'{user.admin}'",
                     "None"
                   ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "filename": [
-                    "None",
-                    "0000009.pdf"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "archive_serial_number": [
-                    "None",
-                    "7"
-                  ],
-                  "owner": [
-                    "None",
-                    "'{user.admin}'"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "create",
-                "actor": null,
-                "changes": {
-                  "custom_fields": {
-                    "field": "State",
-                    "type": "custom_field",
-                    "value": "done"
-                  }
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "create",
-                "actor": null,
-                "changes": {
-                  "custom_fields": {
-                    "field": "Reference",
-                    "type": "custom_field",
-                    "value": "47/113/0815"
-                  }
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "tags": {
-                    "objects": [
-                      "Inbox"
-                    ],
-                    "operation": "add",
-                    "type": "m2m"
-                  }
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "update",
-                "actor": null,
-                "changes": {
-                  "tags": {
-                    "objects": [
-                      "paid"
-                    ],
-                    "operation": "add",
-                    "type": "m2m"
-                  }
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              },
-              {
-                "action": "create",
-                "actor": null,
-                "changes": {
-                  "added": [
-                    "None",
-                    "<time in a history>"
-                  ],
-                  "barcodes": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "checksum": [
-                    "None",
-                    "e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5"
-                  ],
-                  "content": [
-                    "None",
-                    "Tax office Eastmoor\nNotice for the year 2019\nReference 47/113/0815\nRefund: 312.00 EUR"
-                  ],
-                  "correspondent": [
-                    "None",
-                    "None"
-                  ],
-                  "created": [
-                    "None",
-                    "2020-09-30"
-                  ],
-                  "custom_fields": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "deleted_at": [
-                    "None",
-                    "None"
-                  ],
-                  "document_type": [
-                    "None",
-                    "None"
-                  ],
-                  "id": [
-                    "None",
-                    "'{document.tax}'"
-                  ],
-                  "mime_type": [
-                    "None",
-                    "application/pdf"
-                  ],
-                  "notes": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "original_filename": [
-                    "None",
-                    "tax-2019.pdf"
-                  ],
-                  "owner": [
-                    "None",
-                    "None"
-                  ],
-                  "page_count": [
-                    "None",
-                    "1"
-                  ],
-                  "restored_at": [
-                    "None",
-                    "None"
-                  ],
-                  "root_document": [
-                    "None",
-                    "None"
-                  ],
-                  "share_links": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "storage_path": [
-                    "None",
-                    "None"
-                  ],
-                  "title": [
-                    "None",
-                    "Tax notice 2019"
-                  ],
-                  "versions": [
-                    "None",
-                    "<empty value in a history>"
-                  ],
-                  "workflow_runs": [
-                    "None",
-                    "<empty value in a history>"
-                  ]
-                },
-                "id": "<whole number>",
-                "timestamp": "<time in UTC>"
-              }
-            ]
+                }
+              ],
+              "[0].id": [
+                "<whole number>"
+              ],
+              "[0].timestamp": [
+                "<time in UTC>"
+              ]
+            }
           }
         ]
       },

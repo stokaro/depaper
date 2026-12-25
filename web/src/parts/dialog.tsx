@@ -15,12 +15,18 @@ interface DialogProps {
   isForm?: boolean;
   /** For a question that must have an answer. Screen readers then read the text at once. */
   isAlert?: boolean;
+  /** Finds the next place for the focus when the control that has opened the dialog is gone. */
+  onFocusLost?: (() => void) | undefined;
 }
 
 /** Looks after the end of the dialog whether the focus is lost, because its control is gone by now. */
-function FocusCheck() {
+function FocusCheck({ onLost }: { onLost: () => void }) {
+  const lost = useRef(onLost);
   useEffect(() => {
-    const check = () => document.activeElement === document.body && focusContent();
+    lost.current = onLost;
+  });
+  useEffect(() => {
+    const check = () => document.activeElement === document.body && lost.current();
     // React Aria gives the focus back in the next frame. A busy page can need long until then.
     return () => void requestAnimationFrame(() => setTimeout(check, 100));
   }, []);
@@ -49,7 +55,16 @@ function useFocusBack() {
  * A question or a small form above the page. The rest of the page waits. It
  * gives the focus back to the control that has opened it.
  */
-export function Dialog({ title, children, actions, isOpen, onClose, isForm, isAlert }: DialogProps) {
+export function Dialog({
+  title,
+  children,
+  actions,
+  isOpen,
+  onClose,
+  isForm,
+  isAlert,
+  onFocusLost = focusContent,
+}: DialogProps) {
   const closesBeside = !!onClose && !isForm;
   const focusBack = useFocusBack();
   return (
@@ -68,7 +83,7 @@ export function Dialog({ title, children, actions, isOpen, onClose, isForm, isAl
           </Heading>
           <div className={styles.content}>{children}</div>
           <div className={styles.actions}>{actions}</div>
-          <FocusCheck />
+          <FocusCheck onLost={onFocusLost} />
         </AriaDialog>
       </Modal>
     </ModalOverlay>

@@ -11,6 +11,7 @@ import { CheckField } from './check-field.tsx';
 import { ChoiceField, type Typed } from './choice-fields.tsx';
 import { ChoiceTable } from './choice-table.tsx';
 import { ColorField } from './color-field.tsx';
+import { CopyButton } from './copy-button.tsx';
 import { CopyId } from './copy-id.tsx';
 import { type CustomEntry, CustomValueField } from './custom-value-field.tsx';
 import { DateField } from './date-field.tsx';
@@ -20,6 +21,7 @@ import styles from './gallery-page.module.css';
 import { DownIcon, SettingsIcon, TagIcon, TrashIcon } from './icons.tsx';
 import { ListLine } from './list-line.tsx';
 import { Loading } from './loading.tsx';
+import { Markdown } from './markdown.tsx';
 import { Action, ActionLine, MenuOf } from './menu.tsx';
 import { EmptyState, Failure, Message } from './message.tsx';
 import { Page } from './page.tsx';
@@ -190,6 +192,9 @@ function Letters() {
   );
 }
 
+const markdown =
+  '**Paid** by [the bank](https://example.test/a), see:\n\n- [x] the bill\n- [ ] `ASN 42`\n\n> Keep it.';
+
 /**
  * All common parts on one page, at the address /parts. It is for contributors
  * and for the browser tests, and it is not in a release. Its texts are
@@ -211,12 +216,16 @@ export function GalleryPage() {
   const close = () => setOpen(undefined);
   return (
     <Page title="Common parts" actions={<CopyId id={42} />}>
+      <Sample title="A text with Markdown">
+        <Markdown level={2} text={markdown} />
+      </Sample>
       <Sample title="Buttons">
         <div className={styles.row}>
           <ActionButton main>{'Save'}</ActionButton>
           <ActionButton>{'Discard changes'}</ActionButton>
           <ActionButton isDisabled>{'Not now'}</ActionButton>
           <IconButton label="Move to the trash" icon={<TrashIcon />} />
+          <CopyButton value="ASN00042" name="ASN00042" />
           <MenuOf
             aria-label="More"
             button={

@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query, SelectStatement};
+use depaper_database::sea_query::{
+    Alias, Condition, Expr, ExprTrait, Func, Order, Query, SelectStatement,
+};
 use depaper_database::{Connection, FromRow};
 
 use super::{Document, Text};
@@ -247,18 +249,30 @@ struct NoteRow {
     last_name: Option<String>,
 }
 
+/// The notes of these documents that belong to no single version.
 async fn notes(
     connection: &mut Connection,
     reader: &Actor,
     documents: &[i64],
 ) -> Result<BTreeMap<i64, Vec<Note>>, Error> {
+    let of_documents = connection
+        .system()
+        .id_in_set(column(NOTES, "document_id"), documents);
+    let is_common = column(NOTES, "file_id").is_null();
+    notes_with(connection, reader, of_documents.and(is_common)).await
+}
+
+/// The notes with this condition, by the ID of their document, the oldest first.
+/// It is empty for a reader who may not see notes.
+pub(super) async fn notes_with(
+    connection: &mut Connection,
+    reader: &Actor,
+    condition: Expr,
+) -> Result<BTreeMap<i64, Vec<Note>>, Error> {
     let mut notes: BTreeMap<_, Vec<_>> = BTreeMap::new();
     if !reader.may(Right::To(Action::View, Kind::Note)) {
         return Ok(notes);
     }
-    let of_documents = connection
-        .system()
-        .id_in_set(column(NOTES, "document_id"), documents);
     let rows = Query::select()
         .exprs(
             [
@@ -277,9 +291,7 @@ async fn notes(
             Alias::new(USERS),
             column(USERS, "id").equals((Alias::new(NOTES), Alias::new("author_id"))),
         )
-        .and_where(of_documents)
-        // The others belong to one version, and do not appear at the document.
-        .and_where(column(NOTES, "file_id").is_null())
+        .and_where(condition)
         .order_by_expr(column(NOTES, "created_at"), Order::Asc)
         .order_by_expr(column(NOTES, "id"), Order::Asc)
         .take();
@@ -452,6 +464,20 @@ impl Archive {
     }
 }
 
+/// The condition for the documents that the reader finds somewhere: among the
+/// others, or in their own trash. Nobody sees the documents of others in the
+/// trash, also not one that its owner had shared.
+pub(super) fn can_be_found(reader: &Actor) -> Condition {
+    let deleted_at = || Kind::Document.column("deleted_at");
+    let with = |state, access| {
+        let allowed = reader.condition(access, Kind::Document);
+        Condition::all().add(state).add(allowed)
+    };
+    Condition::any()
+        .add(with(deleted_at().is_null(), Access::See))
+        .add(with(deleted_at().is_not_null(), Access::Share))
+}
+
 /// Also documents in the trash, because the import refuses their files too.
 async fn duplicates(
     connection: &mut Connection,
@@ -473,7 +499,7 @@ async fn duplicates(
         )
         .and_where(column(FILES, "checksum").in_subquery(checksum))
         .and_where(Kind::Document.column("id").ne(document))
-        .cond_where(reader.condition(Access::See, Kind::Document))
+        .cond_where(can_be_found(reader))
         .order_by_expr(Kind::Document.column("created"), Order::Desc)
         .order_by_expr(Kind::Document.column("id"), Order::Asc)
         .take();

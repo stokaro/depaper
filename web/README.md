@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text and its file, the trash, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text, its file, its notes and its history, the trash, and the settings of a user.
 
 ## Work on it
 
@@ -208,6 +208,16 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **"Cancel" works while the server is busy.** The dialog goes, the field behind it stays as it is, and a notice says how the save has ended.
 - **After a change, call `loadLabelsAgain()`.** It loads the lists, the names in the fields and the documents again.
 
+### The sections of a document
+
+`documents/:id/:section` shows one section beside the preview. `src/pages/documents.ts` has the names, and `hasSection` in `document-page.tsx` says which ones this user has. The address of any other section leads to the details. Each section loads its script and its data when it opens, and shows its own error, so the rest of the page goes on working.
+
+- **The text of a new note belongs to the page and not to its section.** `useNotes()` in `use-notes.ts` keeps it while the user looks at another section, and `useUnsaved` asks before it is lost. If the answer to a new note does not come, nobody knows whether the server has it. The page then says so, loads the notes again, and empties the field only when the note is there.
+- **`Markdown`** from `src/parts/markdown.tsx` shows a text that somebody else has written. It turns the text into React elements, so nothing in it can become markup of the page. HTML stays a text, a picture becomes a link, and a link shows where it goes. It knows headings, lists, quotes, code, bold, italic and struck text, and no tables. `markdown-blocks.ts` and `markdown-inline.ts` read a text in one pass, with a limit for nested parts, so a bad text cannot stop the page. Keep these limits when you add something.
+- **`foreignLink()`** from `src/parts/safe-link.ts` decides whether an address from a file, a note or a history can be a link. Use it for each address that no user of this page has typed.
+- **`history-lines.ts`** turns the changes of an entry into lines with names. A name that is missing is private or deleted, and the page cannot tell which. A new field of a document needs its name in the table there. A field without one shows the name that the server sends.
+- **`CopyButton`** from `src/parts/copy-button.tsx` puts a value into the clipboard and says so.
+
 ### The preview of a file
 
 `src/viewer/` shows files. Other pages use three parts of it. Each one takes a document of the API, with its `versions`, and shows the newest file of it. `mime_type` and `archived_file_name` of a document belong to its first file, so nothing but `fileOf()` in `file.ts` reads them. The addresses name the version, and `file-parts.ts` compares the header `Depaper-File-Mark` of all parts, so a page never gets a mix of two files. The `ETag` is no use for that, because a new title changes it:
@@ -289,6 +299,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 - **All tests share one server, also its names.** A tag or a custom field that a test creates gets a name that comes last, for example `Zz` and a random number. `ownTag()` does this for tags. Otherwise another test finds it at the first place of a list.
 - **A test that changes a tag, a correspondent or a document type begins with `ownArchive(page)`.** Every page shows these names, so the test gets a small archive of its own.
+- **Give a field the focus before `fill()` right after a dialog has opened**: `await field.focus()`. In WebKit, `fill()` alone sets the focus and types before React has drawn the change of the focus, and that drawing takes the text away again. A person cannot be that fast.
 - **A test that changes a document takes its own number**, `ownDocument(number)` from `e2e/test.ts`. No other test may use the same number. The comment there says which ones are free. Numbers from 200 to 279 are plain documents without tags or an owner, so a test writes into them what it needs.
 - **A test waits for what a person sees**, for example the message "Saved.", and then asks the server. It does not wait for a time or for a request.
 - `asUser(page, { permissions })` signs in a user with only these rights. The server of the tests then follows these rights for documents, and answers 403 and 404 as the real one does.

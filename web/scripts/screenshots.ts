@@ -19,6 +19,7 @@ const pages = [
   { name: 'table', address: 'documents', ready: '[data-document]' },
   { name: 'document', address: 'documents/12/details', ready: 'form' },
   { name: 'preview', address: 'documents/12/preview', ready: '.textLayer span' },
+  { name: 'notes', address: 'documents/17/notes', ready: '[data-note]' },
   { name: 'settings', address: 'settings', ready: 'main form' },
   { name: 'settings-permissions', address: 'settings/permissions', ready: 'main form' },
 ];
@@ -41,6 +42,14 @@ async function upload(page: Page): Promise<void> {
   await page.locator('section li [role=progressbar]').first().waitFor({ state: 'detached' });
 }
 
+const notes = [
+  { note: 'Called them, they send the missing page.', format: 'plain' },
+  {
+    note: '**Paid** on Monday, see [the order](https://example.test/orders/17).\n\n- [x] scan both sides\n- [ ] put the paper into the binder',
+    format: 'markdown',
+  },
+];
+
 await mkdir(folder, { recursive: true });
 const server = spawn(process.execPath, ['dev/server.ts', '--folder', 'dist-test', '--port', '4322'], {
   cwd: root,
@@ -49,6 +58,10 @@ const server = spawn(process.execPath, ['dev/server.ts', '--folder', 'dist-test'
 const browser = await chromium.launch();
 try {
   await once(server.stdout, 'data');
+  const writer = await browser.newContext();
+  for (const data of notes)
+    await writer.request.post('http://127.0.0.1:4322/api/documents/17/notes/', { data });
+  await writer.close();
   const shots = windows.flatMap((window) => [
     ...(['light', 'dark'] as const).map((scheme) => ({ window, scheme, locale: 'en-US', suffix: scheme })),
     { window, scheme: 'light' as const, locale: 'ar-XB', suffix: 'right-to-left' },
@@ -67,7 +80,8 @@ try {
       if ((name === 'preview' || name === 'navigation') && !window.isMobile) continue;
       await page.goto(`http://127.0.0.1:4322/${address}`);
       await page.locator(ready).first().waitFor();
-      if (name === 'document' && !window.isMobile) await page.locator('.textLayer span').first().waitFor();
+      if (/document|notes/.test(name) && !window.isMobile)
+        await page.locator('.textLayer span').first().waitFor();
       if (name === 'navigation') await page.locator('header button').first().click();
       if (name === 'uploads') await upload(page);
       if (name === 'filters') {

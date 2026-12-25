@@ -510,11 +510,94 @@ section-content = Content
 section-metadata = File data
 section-preview = Preview
 section-notes = Notes
-section-permissions = Permissions
 section-history = History
 section-duplicates = Duplicates
-# $section is the name of a section of the document page, for example "Notes".
-section-planned = Depaper cannot show this section yet. It is planned: { $section }.
+
+# The name of the section with the number of notes in it.
+notes-tab = Notes ({ $count })
+# Below the names of the sections, at the notes of the document.
+notes-none = Nobody has written a note about this document yet.
+note-new = New note
+# Two buttons above the field for a new note. The other one is "Preview".
+note-write = Write
+note-hint = Markdown works here, for example **bold**, lists and links.
+note-preview-empty = There is no text yet.
+note-add = Add note
+# After an error of the server.
+note-kept = Your note is not added. The text is still in the field.
+note-unanswered = The server did not answer, so nobody knows yet whether it has your note. The text is still here. Look at the list below before you add it again.
+# A button beside the message above. It loads the notes again.
+note-look = Load the notes again
+note-more = Show the whole note
+note-less = Show less
+note-delete = Delete note
+note-delete-one = Delete note: { $text }
+note-delete-title = Delete this note?
+note-delete-reason = The note of { $name } goes away for everybody, and nobody can bring it back.
+note-delete-reason-unknown = This note goes away for everybody, and nobody can bring it back.
+# In the place of a name, at a note and in the history.
+person-unknown = Private or deleted user
+# For a screen reader, at an entry of a list with check boxes.
+markdown-done = Done
+markdown-open = Open
+
+# In the history of a document. The first two say what kind of change it was.
+history-created = Document created
+history-changed = Change
+history-empty = No change is recorded.
+# In the place of a person.
+history-by-nobody = Automatic, or by a deleted user
+# In the place of a value.
+history-nothing = No value
+history-before = Before: { $value }
+history-tags-added = Tags added
+history-tags-removed = Tags removed
+# Comes after the names of the other tags.
+history-hidden-tags =
+    { $count ->
+        [one] { $count } private or deleted tag
+       *[other] { $count } private or deleted tags
+    }
+history-private-field = A private custom field
+history-note-added = Note added
+history-note-deleted = Note deleted
+history-version-added = Version added
+history-version-deleted = Version deleted
+history-version-label = Name of a version
+history-merged =
+    { $count ->
+        [one] { $count } document became a version of this one
+       *[other] { $count } documents became versions of this one
+    }
+history-deleted-at = Put into the trash
+history-restored-at = Came back from the trash
+history-more = Show older entries ({ $count } more)
+
+# In the section "File data".
+file-original = Original
+file-archive = Archive version
+file-original-name = Name at the upload
+file-place = File in the archive
+file-archive-place = File of the archive version
+file-type = File type
+file-size-name = Size
+file-missing = The file is not at its place
+file-checksum = SHA-256
+file-archive-checksum = SHA-256 of the archive version
+# Can be opened. Behind it are the author, the program and so on, as they are in the file.
+file-original-properties = Properties inside the original
+file-archive-properties = Properties inside the archive version
+barcodes = Barcodes
+barcode-page = Page
+barcode-type = Type
+barcode-content = Content
+# $name is for example "SHA-256".
+copy-value = Copy: { $name }
+value-copied = In the clipboard: { $name }
+value-not-copied = The browser did not copy this: { $name }
+
+duplicates-help = These documents have the same file.
+duplicate-in-trash = In the trash
 document-sections = Sections of the document
 field-title = Title
 field-serial = Archive serial number
@@ -539,7 +622,10 @@ new-type = New document type
 new-tag = New tag
 # In the dialogs for a new tag, correspondent or document type. The user has chosen this on the page for the settings.
 new-without-owner = By your settings, it gets no owner. Everybody with the right for this kind of object can see and change it.
-new-for-other-owner = By your settings, it belongs to somebody else. You may not be able to see it.
+new-for-other-owner = { $reader ->
+    [administrator] By your settings, it belongs to somebody else.
+   *[user] By your settings, it belongs to somebody else. You may not be able to see it.
+}
 # At a field, when the user has typed a name that does not exist.
 name-missing = This name is not in the list.
 name-several = More than one entry has this name. Choose one from the list.

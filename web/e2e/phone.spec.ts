@@ -6,6 +6,7 @@ import {
   documentCount,
   documentsOfServer,
   expect,
+  ownArchive,
   ownDocument,
   ownTrash,
   shownDocuments,
@@ -210,4 +211,28 @@ test('the trash works with taps', async ({ page }) => {
   await question.getByRole('button', { name: 'Delete for good' }).tap();
   await expect(row(2)).toHaveCount(0);
   await expect(row(3)).toBeVisible();
+});
+
+test.describe('in a window of 360 pixels', () => {
+  test.use({ viewport: { width: 360, height: 740 }, colorScheme: 'dark', locale: 'de-DE' });
+
+  test('a note is written, looked at and deleted with taps, in German', async ({ page }) => {
+    await ownArchive(page);
+    await page.goto('documents/101/details');
+    const sections = page.getByRole('navigation', { name: 'Bereiche des Dokuments' });
+    await sections.getByRole('link', { name: /^Notizen/ }).tap();
+    await page.getByRole('textbox', { name: 'Neue Notiz' }).tap();
+    await page.getByRole('textbox', { name: 'Neue Notiz' }).fill('Beim **Amt** anrufen');
+    await page.getByRole('radio', { name: 'Vorschau' }).tap();
+    await expect(page.locator('strong').getByText('Amt')).toBeVisible();
+    await page.getByRole('button', { name: 'Notiz hinzufügen' }).tap();
+    await expect(page.locator('[data-note]')).toContainText('Beim Amt anrufen');
+    expect(await tooWide(page)).toEqual([]);
+    await sections.getByRole('link', { name: 'Verlauf' }).tap();
+    await expect(page.getByRole('region', { name: 'Verlauf' }).getByText('Notiz hinzugefügt')).toBeVisible();
+    await sections.getByRole('link', { name: /^Notizen/ }).tap();
+    await page.getByRole('button', { name: /^Notiz löschen: / }).tap();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Notiz löschen' }).tap();
+    await expect(page.locator('[data-note]')).toHaveCount(0);
+  });
 });

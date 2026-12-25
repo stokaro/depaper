@@ -55,6 +55,7 @@ impl From<depaper_core::Error> for Failure {
         use depaper_core::Error;
         match error {
             Error::NotFound => Self::not_found(),
+            Error::NoHistory => Self::bad_request(Text::HistoryOff),
             Error::ChangedMeanwhile => Self::Refused(StatusCode::CONFLICT, Text::ChangedMeanwhile),
             Error::MoreThanExpected => Self::Refused(StatusCode::CONFLICT, Text::MoreThanExpected),
             Error::Forbidden(detail) => Self::Refused(StatusCode::FORBIDDEN, detail),

@@ -1,0 +1,70 @@
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+/* It counts less than the distances below. */
+.markdown :where(p, ul, ol, pre, blockquote, hr, h3, h4, h5, h6) {
+  margin: 0;
+}
+
+/* Safari measures a grid several times, so the parts have margins. */
+.markdown > * + *,
+.markdown :is(li, blockquote, .task > div) > * + * {
+  margin-block-start: var(--space-2);
+}
+
+.markdown :is(h3, h4, h5, h6) {
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.markdown :is(ul, ol) {
+  padding-inline-start: var(--space-6);
+}
+
+.markdown li + li {
+  margin-block-start: var(--space-1);
+}
+
+.markdown .task {
+  display: flex;
+  gap: var(--space-2);
+  margin-inline-start: calc(-1 * var(--space-4));
+  list-style: none;
+}
+
+.markdown .task > div {
+  min-width: 0;
+  margin: 0;
+}
+
+.markdown blockquote {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 3px solid var(--line);
+  color: var(--ink-soft);
+}
+
+.markdown :is(code, pre) {
+  border-radius: var(--radius-control);
+  background: var(--well);
+  font-family: ui-monospace, monospace;
+  font-size: var(--text-small);
+}
+
+.markdown code {
+  padding-inline: var(--space-1);
+}
+
+.markdown pre {
+  padding: var(--space-2);
+  white-space: pre-wrap;
+}
+
+.markdown hr {
+  border: 0;
+  border-block-start: 1px solid var(--line);
+}
+
+.target {
+  font-size: var(--text-small);
+}

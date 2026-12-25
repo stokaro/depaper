@@ -16,8 +16,8 @@ use common::documents::insert;
 use common::{NewDocument, NewFile, Test, TestDatabase, named, random_password};
 use depaper_core::{
     BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document, DocumentInput,
-    DocumentType, Editable, Group, GroupInput, LabelSelection, NewPassword, SharingInput, Tag,
-    TagInput, User, UserInput,
+    DocumentType, Editable, Group, GroupInput, LabelSelection, NewPassword, NoteInput,
+    SharingInput, Tag, TagInput, User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
@@ -123,6 +123,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::by_token",
     "Archive::check_code",
     "Archive::check_media",
+    "Archive::check_notes",
     "Archive::check_password",
     "Archive::check_version",
     "Archive::close",
@@ -141,6 +142,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::forget_live_events",
     "Archive::get",
     "Archive::get_details",
+    "Archive::history",
     "Archive::is_new",
     "Archive::keep_search_index",
     "Archive::list",
@@ -149,10 +151,12 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::new_password_links",
     "Archive::next_serial_number",
     "Archive::note_check",
+    "Archive::notes",
     "Archive::open",
     "Archive::own_account",
     "Archive::ping",
     "Archive::preferences",
+    "Archive::prune_history",
     "Archive::rebuild_search_index",
     "Archive::remove_expired_sessions",
     "Archive::renew_password",
@@ -215,7 +219,9 @@ const OTHER_FUNCTIONS: &[&str] = &[
 
 /// These work with every type that has `Editable`.
 const FOR_EACH_TYPE: [&str; 3] = ["Archive::create", "Opened::save", "Archive::delete"];
-const FOR_DOCUMENTS: [&str; 9] = [
+const FOR_DOCUMENTS: [&str; 11] = [
+    "Archive::add_note",
+    "Archive::delete_note",
     "Opened::change",
     "Archive::change_documents",
     "Archive::delete_labels",
@@ -648,6 +654,28 @@ async fn every_change_of_a_document_has_a_stamp() {
         (
             "Archive::delete CustomField",
             delete::<CustomField>(test, state),
+            first,
+        ),
+        (
+            "Archive::add_note",
+            Box::pin(async {
+                let note = NoteInput {
+                    content: "a".into(),
+                    ..Default::default()
+                };
+                let added = test.archive.add_note(&test.system, one, &note);
+                added.await.unwrap();
+            }),
+            first,
+        ),
+        (
+            "Archive::delete_note",
+            Box::pin(async {
+                let archive = &test.archive;
+                let notes = archive.notes(&test.system, one).await.unwrap();
+                let deleted = archive.delete_note(&test.system, one, notes[0].id);
+                deleted.await.unwrap();
+            }),
             first,
         ),
         (

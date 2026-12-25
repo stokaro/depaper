@@ -6,6 +6,10 @@
   padding: var(--space-3);
 }
 
+.form[hidden] {
+  display: none;
+}
+
 /* The text of the document fills the column. */
 .form:has(> .fill) {
   grid-template-rows: minmax(0, 1fr) auto;

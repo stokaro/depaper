@@ -117,7 +117,7 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         "trash_delay": own.trash_delay,
         // Without the regular job, nothing leaves the trash after these days.
         "trash_cleanup_enabled": own.empties_trash,
-        "auditlog_enabled": own.audit_log,
+        "auditlog_enabled": own.keeps_history,
         "email_enabled": own.mail.is_configured(),
         // Depaper has none of these functions yet: #200 and #209.
         "remote_ocr": { "configured": false, "mode": ocr_mode.unwrap_or("always") },

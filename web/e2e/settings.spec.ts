@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { trashSettings } from '../dev/trash.ts';
+import { serverSettings } from '../dev/trash.ts';
 import { asUser, expect, ownDocument, ownUser, test } from './test.ts';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -534,7 +534,7 @@ test.describe('new objects', () => {
     await expect(saved(page)).toBeVisible();
     const { settings } = await (await page.request.get('api/ui_settings/')).json();
     // The user is the owner without a choice, and the page does not store one.
-    expect(settings).toEqual({ ...trashSettings, permissions: { default_view_users: [2] } });
+    expect(settings).toEqual({ ...serverSettings, permissions: { default_view_users: [2] } });
 
     await page.goto(`documents/${ownDocument(278)}/details`);
     await button(page, 'New tag').click();
@@ -593,7 +593,7 @@ test.describe('new objects', () => {
   });
 
   test('need a name that exists', async ({ page }) => {
-    const stored = await asUser(page, { settings: {} });
+    const stored = await asUser(page, { is_superuser: false, settings: {} });
     await open(page, 'settings/permissions');
     const owner = page.getByRole('combobox', { name: 'Owner' });
     // Without a choice, new objects belong to their author.
@@ -704,7 +704,7 @@ test('a change in another tab appears, and is not undone by a save', async ({ co
   await expect(saved(second)).toBeVisible();
   const { settings } = await (await second.request.get('api/ui_settings/')).json();
   expect(settings).toEqual({
-    ...trashSettings,
+    ...serverSettings,
     notifications: { consumer_success: false, consumer_failed: false },
   });
 });

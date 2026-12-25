@@ -36,6 +36,8 @@ describe('a pressed key', () => {
     ['an arrow', press('ArrowRight'), undefined],
     ['Ctrl and an arrow', press('ArrowRight', { ctrlKey: true }), 'Mod+Forward'],
     ['Ctrl, Shift and an arrow', press('ArrowRight', { ctrlKey: true, shiftKey: true }), undefined],
+    ['Ctrl and Enter', press('Enter', { ctrlKey: true }), 'Mod+Enter'],
+    ['Enter', press('Enter'), undefined],
     ['Escape', press('Escape'), 'Escape'],
     ['Escape with Shift', press('Escape', { shiftKey: true }), undefined],
     ['a digit', press('1'), undefined],

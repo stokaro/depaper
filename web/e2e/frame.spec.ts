@@ -77,9 +77,6 @@ test('a page without its function says that it is planned', async ({ page }) => 
     'href',
     /^https:\/\/github\.com\/stokaro\/depaper\/issues\/\d+$/,
   );
-  await page.goto('documents/12/notes');
-  await expect(page.getByText('It is planned: \u2068Notes\u2069.')).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
 });
 
 test('every link of the navigation stays below the path of the server', async ({ page }) => {

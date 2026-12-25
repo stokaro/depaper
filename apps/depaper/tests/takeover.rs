@@ -310,7 +310,7 @@ fn sort_sets(value: &mut Value) {
 }
 
 /// The resources that Depaper has. Paths below a single object, such as the
-/// notes of a document, are resources of their own.
+/// suggestions for a document, are resources of their own.
 fn is_known(path: &str) -> bool {
     let known = [
         "config",
@@ -327,8 +327,24 @@ fn is_known(path: &str) -> bool {
         "users",
     ];
     let parts: Vec<_> = path.split('/').collect();
-    matches!(parts[..], ["", "api", resource, _] | ["", "api", resource, _, ""]
-        if known.contains(&resource))
+    match parts[..] {
+        ["", "api", "documents", _, part, ""] => ["history", "notes"].contains(&part),
+        ["", "api", resource, _] | ["", "api", resource, _, ""] => known.contains(&resource),
+        _ => false,
+    }
+}
+
+/// The history of the reference has only the start of a value with a colon.
+/// The takeover knows the rest.
+fn complete_link(path: &str, expected: &mut Value) {
+    if path != "/api/documents/1/history/" {
+        return;
+    }
+    let entries = expected.as_array_mut().unwrap().iter_mut();
+    let mut changes = entries.filter_map(|entry| entry.pointer_mut("/changes/custom_fields"));
+    let link = changes.find(|change| change["field"] == "A url").unwrap();
+    assert_eq!(link["value"], "https");
+    link["value"] = "https://example.test/a?b=c".into();
 }
 
 /// The reference counts 6 documents with the inbox tag for the superuser, but
@@ -554,6 +570,7 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
                 sort_sets(&mut expected);
                 put_accents_in_order(path, &mut expected);
                 correct_count(&mut expected);
+                complete_link(path, &mut expected);
                 if path.starts_with("/api/config/") {
                     compare_configurations(&mut content, &mut expected);
                 }
@@ -573,7 +590,7 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         let wrong = basic(name, &random_password());
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);
     }
-    assert!(compared >= 124, "{compared}");
+    assert!(compared >= 149, "{compared}");
 }
 
 /// The files of one document, as a client gets them. A refused one is its

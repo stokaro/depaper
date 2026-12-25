@@ -128,7 +128,11 @@ impl Server {
             config.time_zone,
             config.search_threshold,
         );
-        test.archive = test.archive.with_secret_key(&secret_key).with_search(index);
+        test.archive = test
+            .archive
+            .with_secret_key(&secret_key)
+            .with_history(config.keeps_history)
+            .with_search(index);
         let archive = test.archive.clone();
         let keeper = tokio::spawn(async move { archive.keep_search_index().await });
         let imports = imports(test.archive.clone(), folder.path(), |_| ());

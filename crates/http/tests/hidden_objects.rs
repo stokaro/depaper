@@ -68,12 +68,12 @@ const EXCEPTIONS: [Exception; 5] = [
     Exception {
         tells: "a document or a version with this ID exists",
         because: "The task asks for 403 in place of 404 for the main document of a hidden file \
-                  (#32), and the same for its versions (#87), like v3.6.3. The answer does not \
-                  have the ID of the document.",
+                  (#32), and the same for its versions (#87), notes (#88) and history (#89), like \
+                  v3.6.3. The answer does not have the ID of the document.",
         is: |request| {
             let files = ["/root/", "/download/", "/preview/", "/thumb/", "/metadata/"];
-            let versions = ["/update_version/", "/versions/"];
-            let mut names = files.iter().chain(&versions);
+            let parts = ["/update_version/", "/versions/", "/notes/", "/history/"];
+            let mut names = files.iter().chain(&parts);
             names.any(|name| request.path.contains(name))
         },
     },

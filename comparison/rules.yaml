@@ -218,6 +218,8 @@ fields:
   - {on: "/api/documents/{id}/history/", field: "**.changes.id[]", known: document}
   - {on: "/api/documents/{id}/history/", field: "**.changes.Version Added[]", known: document}
   - {on: "/api/documents/{id}/history/", field: "**.changes.Version Deleted[]", known: document}
+  - {on: "/api/documents/{id}/history/", field: "**.changes.Note Added[]", known: note}
+  - {on: "/api/documents/{id}/history/", field: "**.changes.Note Deleted[]", known: note}
   - {on: "/api/documents/{id}/history/", field: "**.changes.*[]", is: time in a history}
   - {on: "/api/documents/{id}/history/", field: "**.changes.*[]", is: empty value in a history}
   - {on: "/api/documents/{id}/versions/", field: id, id: document}

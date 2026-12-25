@@ -1,7 +1,5 @@
 import { type FocusEvent, useLayoutEffect, useRef } from 'react';
 
-const controls = (area: Element) => [...area.querySelectorAll<HTMLElement>('button, a[href], summary')];
-
 /** The place that a screen reader and the keyboard go on from when nothing better is left. */
 export function focusContent(): void {
   document.getElementById('content')?.focus();
@@ -10,12 +8,20 @@ export function focusContent(): void {
 /**
  * Properties for a list whose entries can be removed. When the control with the focus goes away, its neighbor
  * gets the focus. Otherwise the keyboard would start again at the top of the page.
+ *
+ * `places` says which controls can get it. An entry with other controls, such as the links in a text of
+ * somebody else, needs one place for itself.
  */
-export function useFocusStays() {
+export function useFocusStays(places = 'button, a[href], summary') {
   const area = useRef<HTMLElement>(null);
   const last = useRef<{ control: Element; index: number }>(undefined);
+  const controls = (area: Element) => [...area.querySelectorAll<HTMLElement>(places)];
   const note = (control: Element) => {
-    const index = area.current ? controls(area.current).indexOf(control as HTMLElement) : -1;
+    // The place of another control is the last one before it.
+    const isUpTo = (place: Element) =>
+      place === control || !!(place.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const isInside = area.current?.contains(control) && area.current !== control;
+    const index = area.current && isInside ? controls(area.current).filter(isUpTo).length - 1 : -1;
     last.current = index < 0 ? undefined : { control, index };
   };
 

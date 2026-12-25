@@ -82,7 +82,7 @@ fn defaults_are_the_ones_of_the_container() {
         Duration::from_secs(21 * 24 * 60 * 60)
     );
     assert!(settings.sign_in.remember);
-    assert_eq!((settings.trash_delay, settings.audit_log), (30, true));
+    assert_eq!((settings.trash_delay, settings.keeps_history), (30, true));
     assert_eq!(settings.ocr.mode, OcrMode::Auto);
     assert_eq!(settings.ocr.language, "eng");
     assert_eq!(settings.ocr.archive_files, ArchiveFileGeneration::Auto);
