@@ -2103,6 +2103,69 @@
         ],
         "type": "object"
       },
+      "EditPdfRequest": {
+        "properties": {
+          "delete_original": {
+            "description": "Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`.",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "include_metadata": {
+            "description": "Whether a new document gets the title, the date, the correspondent, the type, the storage path, the tags, the custom fields and the permissions of the old one. `true` if it is missing.",
+            "type": "boolean"
+          },
+          "operations": {
+            "description": "The pages of the result in their new order. A page that is not here is left out.",
+            "items": {
+              "properties": {
+                "doc": {
+                  "description": "The new file that gets the page, from 0. Each number up to the highest one needs a page.",
+                  "type": "integer"
+                },
+                "page": {
+                  "description": "The number of the page, from 1",
+                  "type": "integer"
+                },
+                "rotate": {
+                  "description": "A multiple of 90. The page turns to the right by it, in addition to the turn that it has.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "page"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "source_mode": {
+            "description": "Which file is read. `latest_version`: the newest one of the document. `explicit_selection`: exactly the one with this ID. It can be the ID of an older version, and the ID of a document is also the one of its first file. `latest_version` if it is missing.",
+            "enum": [
+              "latest_version",
+              "explicit_selection"
+            ],
+            "type": "string"
+          },
+          "update_document": {
+            "description": "With `true`, the result is a new version of the document. Otherwise it is a new document.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operations",
+          "documents"
+        ],
+        "type": "object"
+      },
       "FileProperty": {
         "properties": {
           "key": {
@@ -2226,6 +2289,73 @@
         "required": [
           "id",
           "username"
+        ],
+        "type": "object"
+      },
+      "MergeDocumentsAsVersionsRequest": {
+        "properties": {
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "root_document_id": {
+            "description": "The one of `documents` that stays, with all its values. The others become versions of it, in the order of the list.",
+            "type": "integer"
+          },
+          "version_label": {
+            "description": "Only if exactly one document becomes a version",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "root_document_id",
+          "documents"
+        ],
+        "type": "object"
+      },
+      "MergeDocumentsRequest": {
+        "properties": {
+          "archive_fallback": {
+            "description": "Whether a document whose original is no PDF is there with its archive file. Otherwise it is left out.",
+            "type": "boolean"
+          },
+          "delete_originals": {
+            "description": "Whether the documents whose pages are in the new one go to the trash after it is there. The new one gets an archive serial number of them then: the one of `metadata_document_id`, or else the first.",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "metadata_document_id": {
+            "description": "The document that gives its values to the new one. It is one of `documents`. The title gets the addition ` (merged)`.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "source_mode": {
+            "description": "Which file is read. `latest_version`: the newest one of the document. `explicit_selection`: exactly the one with this ID. It can be the ID of an older version, and the ID of a document is also the one of its first file. `latest_version` if it is missing.",
+            "enum": [
+              "latest_version",
+              "explicit_selection"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "documents"
         ],
         "type": "object"
       },
@@ -3506,6 +3636,49 @@
         "description": "`detail` has the reason as a text. A wrong request has one key for each wrong field, with a list of texts.",
         "type": "object"
       },
+      "RemovePdfPasswordRequest": {
+        "properties": {
+          "delete_original": {
+            "description": "Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`.",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "include_metadata": {
+            "description": "Whether a new document gets the title, the date, the correspondent, the type, the storage path, the tags, the custom fields and the permissions of the old one. `true` if it is missing.",
+            "type": "boolean"
+          },
+          "password": {
+            "description": "The password that opens the files. Depaper keeps it nowhere.",
+            "type": "string"
+          },
+          "source_mode": {
+            "description": "Which file is read. `latest_version`: the newest one of the document. `explicit_selection`: exactly the one with this ID. It can be the ID of an older version, and the ID of a document is also the one of its first file. `latest_version` if it is missing.",
+            "enum": [
+              "latest_version",
+              "explicit_selection"
+            ],
+            "type": "string"
+          },
+          "update_document": {
+            "description": "With `true`, the result is a new version of the document. Otherwise it is a new document.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "password",
+          "documents"
+        ],
+        "type": "object"
+      },
       "RootDocument": {
         "properties": {
           "root_id": {
@@ -3515,6 +3688,51 @@
         },
         "required": [
           "root_id"
+        ],
+        "type": "object"
+      },
+      "RotateDocumentsRequest": {
+        "properties": {
+          "all": {
+            "description": "With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs.",
+            "type": "boolean"
+          },
+          "degrees": {
+            "description": "A multiple of 90. All pages turn to the right by it, or to the left if it is negative. With 0 nothing happens.",
+            "type": "integer"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "excluded_documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "description": "The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them.",
+            "type": "object"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "source_mode": {
+            "description": "Which file is read. `latest_version`: the newest one of the document. `explicit_selection`: exactly the one with this ID. It can be the ID of an older version, and the ID of a document is also the one of its first file. `latest_version` if it is missing.",
+            "enum": [
+              "latest_version",
+              "explicit_selection"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "degrees"
         ],
         "type": "object"
       },
@@ -7797,6 +8015,189 @@
         ]
       }
     },
+    "/api/documents/edit_pdf/": {
+      "post": {
+        "operationId": "documents_edit_pdf_edit_pdf",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditPdfRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/merge/": {
+      "post": {
+        "operationId": "documents_merge_merge",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeDocumentsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/merge_as_versions/": {
+      "post": {
+        "operationId": "documents_merge_as_versions_merge_as_versions",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeDocumentsAsVersionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/documents/next_asn/": {
       "get": {
         "operationId": "documents_next_asn_next_asn_retrieve",
@@ -7878,6 +8279,128 @@
               "application/json": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/remove_password/": {
+      "post": {
+        "operationId": "documents_remove_password_remove_password",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovePdfPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/rotate/": {
+      "post": {
+        "operationId": "documents_rotate_rotate",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateDocumentsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
                 }
               }
             },

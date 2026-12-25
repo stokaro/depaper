@@ -17,6 +17,30 @@ pub fn stand_in(folder: &Path, name: &str, real: &Path, script: &str) -> PathBuf
     path
 }
 
+/// With a stand-in for the security profile of Ubuntu: qpdf opens only names that
+/// end in `.pdf`, and only in the private folders. It takes a list of arguments
+/// that it cannot open for the name of a file.
+pub fn guarded(folder: &Path) -> Processing {
+    let work = folder.join("work");
+    let script = format!(
+        r#"for argument; do
+case $argument in
+@-) ;;
+@*) exec "$REAL" "$1" ./arguments result.pdf ;;
+'{0}'/*.pdf) ;;
+/*) echo "qpdf: open $argument: Permission denied" >&2; exit 2 ;;
+esac
+done
+exec "$REAL" "$@""#,
+        work.display()
+    );
+    let qpdf = stand_in(folder, "qpdf", &Programs::find().qpdf, &script);
+    processing(|programs, limits| {
+        programs.qpdf = qpdf;
+        limits.folder = work;
+    })
+}
+
 /// The name of the program and the reason, if the error says that a file was
 /// refused.
 fn refusal<T>(result: Result<T, Error>, case: &str) -> (String, String) {

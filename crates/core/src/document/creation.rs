@@ -13,7 +13,9 @@ use super::custom_field::{self, Definition, Linked, NewValues, Values, hold_fiel
 use crate::history::{CREATE, UPDATE};
 use crate::label::lock_these;
 use crate::object::{Change, existing};
-use crate::{Access, Actor, Date, Error, Kind, SharingInput, Tag, history, now, search};
+use crate::{
+    Access, Actor, Date, Error, Grants, Kind, SharingInput, Tag, history, now, search, sharing,
+};
 
 /// A document with its first file. The caller has stored the files already.
 #[derive(Clone, Debug)]
@@ -29,6 +31,7 @@ pub(crate) struct NewDocument {
     pub tags: Vec<i64>,
     /// Values in the form of the API, by the ID of the field.
     pub custom_fields: Vec<(i64, Value)>,
+    pub grants: Grants,
     pub file: NewFile,
 }
 
@@ -138,6 +141,9 @@ pub(crate) async fn create_document(
     }
     let inbox = inbox_tags_for(change.connection, owner).await?;
     add_tags(change, new.id, &inbox).await?;
+    if new.grants != Grants::default() {
+        sharing::copy(change.connection, Kind::Document, new.id, &new.grants).await?;
+    }
 
     let this = Query::select().expr(Expr::val(new.id)).take();
     search::update_later(change.connection, this).await?;

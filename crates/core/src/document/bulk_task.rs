@@ -24,7 +24,7 @@ use crate::{Access, Action, Actor, Archive, BulkEnd, BulkOperation, Error, Kind,
 
 /// The work is one transaction, and a refusal is about the documents or the
 /// rights. So a second try has the same answer.
-const TRIES: Tries = Tries {
+pub(crate) const TRIES: Tries = Tries {
     refusals: 1,
     conflicts: 50,
 };
@@ -199,7 +199,7 @@ async fn attempt(
         documents, input, ..
     } = assignment;
     bulk::change_all(&mut change, documents, input, linked).await?;
-    message(task, assignment, BulkEnd::Success)
+    message(task, assignment.user, &assignment.method, BulkEnd::Success)
         .write(&mut transaction)
         .await?;
     match task.succeed(&mut transaction, &outcome(assignment)).await {
@@ -212,7 +212,7 @@ async fn attempt(
     }
 }
 
-async fn has_succeeded(archive: &Archive, task: &Running) -> bool {
+pub(crate) async fn has_succeeded(archive: &Archive, task: &Running) -> bool {
     let answer = async {
         let mut connection = archive.database().connection().await?;
         task.has_succeeded(&mut connection).await
@@ -221,12 +221,12 @@ async fn has_succeeded(archive: &Archive, task: &Running) -> bool {
 }
 
 /// Only the user who started the operation gets it.
-fn message(task: &Task, assignment: &Assignment, end: BulkEnd) -> Event {
+pub(crate) fn message(task: &Task, user: i64, method: &str, end: BulkEnd) -> Event {
     Event::BulkOperation {
-        user: assignment.user,
+        user,
         operation: BulkOperation {
             task_id: task.task_id.clone(),
-            method: assignment.method.clone(),
+            method: method.into(),
             end,
         },
     }
@@ -249,7 +249,8 @@ pub(crate) async fn failed(
     let Some(assignment) = assignment(task) else {
         return Ok(());
     };
-    let event = message(task, &assignment, BulkEnd::Failure(words.into()));
+    let end = BulkEnd::Failure(words.into());
+    let event = message(task, assignment.user, &assignment.method, end);
     event.write(connection).await
 }
 
@@ -262,7 +263,7 @@ async fn explained(
 ) -> Failure {
     match error {
         Error::NotFound | Error::Forbidden(_) => {
-            let sentences = match refused(archive, assignment, linked).await {
+            let sentences = match refused_edit(archive, assignment, linked).await {
                 Ok(sentences) if !sentences.is_empty() => sentences.join(" "),
                 _ => "Your rights for these documents have changed.".into(),
             };
@@ -280,25 +281,28 @@ async fn explained(
         }
         error => {
             tracing::error!("cannot change many documents: {}", reasons(&error));
-            let reason = match error.meaning() {
-                Meaning::TooLarge { bytes, limit } => format!(
-                    "The new values are too long for MariaDB. Its setting max_allowed_packet is \
-                     {limit} bytes, and this change needs about {bytes}."
-                ),
-                Meaning::Cut => "The database closes the connection at this change. The log of \
-                                 the server has the reason."
-                    .into(),
-                _ if error.is_disk_full() => "The server has no space left for this change.".into(),
-                _ => "The log of the server has the reason.".into(),
-            };
-            Failure::new("DatabaseError", format!("Nothing was changed. {reason}"))
+            of_database(&error)
         }
     }
 }
 
-/// Names the documents that the user cannot change anymore. A document that is
-/// gone and one that the user cannot see are the same for them.
-async fn refused(
+/// The words when the database is the reason.
+pub(crate) fn of_database(error: &Error) -> Failure {
+    let reason = match error.meaning() {
+        Meaning::TooLarge { bytes, limit } => format!(
+            "The new values are too long for MariaDB. Its setting max_allowed_packet is {limit} \
+             bytes, and this change needs about {bytes}."
+        ),
+        Meaning::Cut => "The database closes the connection at this change. The log of the \
+                         server has the reason."
+            .into(),
+        _ if error.is_disk_full() => "The server has no space left for this change.".into(),
+        _ => "The log of the server has the reason.".into(),
+    };
+    Failure::new("DatabaseError", format!("Nothing was changed. {reason}"))
+}
+
+async fn refused_edit(
     archive: &Archive,
     assignment: &Assignment,
     linked: &Linked,
@@ -309,9 +313,28 @@ async fn refused(
         input,
         ..
     } = assignment;
+    let new = input.add_custom_fields.iter().map(|(field, _)| *field);
+    let new: Vec<_> = new.collect();
+    let linked = {
+        let mut connection = archive.database().connection().await?;
+        linked.by(&read_fields(&mut connection, &new).await?)
+    };
+    let documents = documents.iter().copied().collect();
+    let needed = [(input.access(), documents), (Access::Change, linked)];
+    refused(archive, *user, needed).await
+}
+
+/// Names the documents that the user cannot change anymore, each with the right
+/// that the work needs. A document that is gone and one that the user cannot see
+/// are the same for them.
+pub(crate) async fn refused(
+    archive: &Archive,
+    user: i64,
+    needed: impl IntoIterator<Item = (Access, BTreeSet<i64>)>,
+) -> Result<Vec<String>, Error> {
     let mut connection = archive.database().connection().await?;
     let connection = &mut connection;
-    let Some(actor) = Actor::of_user(connection, *user).await? else {
+    let Some(actor) = Actor::of_user(connection, user).await? else {
         return Ok(Vec::new());
     };
     if actor
@@ -322,17 +345,8 @@ async fn refused(
             "You do not have the permission to change documents anymore.".into(),
         ]);
     }
-    let fields: Vec<_> = input
-        .add_custom_fields
-        .iter()
-        .map(|(field, _)| *field)
-        .collect();
-    let linked = linked.by(&read_fields(connection, &fields).await?);
     let (mut gone, mut kept) = (BTreeSet::new(), BTreeSet::new());
-    for (access, ids) in [
-        (input.access(), documents.iter().copied().collect()),
-        (Access::Change, linked),
-    ] {
+    for (access, ids) in needed {
         kept.extend(
             actor
                 .without(connection, access, Kind::Document, ids.clone())

@@ -10,7 +10,7 @@ use super::values::ImportValues;
 #[derive(Clone, Debug, PartialEq)]
 pub enum ImportTarget {
     /// A new document with these values.
-    Document(ImportValues),
+    Document(Box<ImportValues>),
     /// The newest version of a document that is there already. Everything else
     /// of the document stays.
     Version {
@@ -23,13 +23,13 @@ pub enum ImportTarget {
 
 impl Default for ImportTarget {
     fn default() -> Self {
-        Self::Document(ImportValues::default())
+        ImportValues::default().into()
     }
 }
 
 impl From<ImportValues> for ImportTarget {
     fn from(values: ImportValues) -> Self {
-        Self::Document(values)
+        Self::Document(Box::new(values))
     }
 }
 
@@ -92,7 +92,7 @@ impl ImportTarget {
         let private = private.and_then(|input| serde_json::from_str::<Value>(input).ok());
         let document = private.and_then(|input| input[VERSION_OF].as_i64());
         match document {
-            None => Self::Document(ImportValues::of_task(task)),
+            None => ImportValues::of_task(task).into(),
             Some(document) => {
                 let overrides = task.input_value("overrides").unwrap_or_default();
                 let label = overrides["version_label"].as_str();

@@ -382,6 +382,45 @@ pub(crate) async fn write_all(
     Ok(())
 }
 
+/// Gives a new object the grants of another one. A user or a group that is gone
+/// is left out.
+pub(crate) async fn copy(
+    connection: &mut Connection,
+    kind: Kind,
+    object: i64,
+    grants: &Grants,
+) -> Result<(), Error> {
+    let mut grants = grants.clone();
+    for table in [USERS, GROUPS] {
+        let view = table.holders(&mut grants.view);
+        let change = table.holders(&mut grants.change);
+        let holders = [view.as_slice(), change].concat();
+        if holders.is_empty() {
+            continue;
+        }
+        let id = || table.accounts.column("id");
+        let rows = Query::select()
+            .expr(id())
+            .from(Alias::new(table.accounts.place().table))
+            .and_where(connection.system().id_in_set(id(), &holders))
+            .cond_where(table.accounts.exists())
+            .take();
+        let known: Vec<(i64,)> = connection.fetch_all(&rows).await?;
+        for holders in [view, change] {
+            holders.retain(|holder| known.contains(&(*holder,)));
+        }
+    }
+    let input = |holders: Holders| HoldersInput {
+        users: Some(holders.users),
+        groups: Some(holders.groups),
+    };
+    let input = GrantsInput {
+        view: input(grants.view),
+        change: input(grants.change),
+    };
+    write(connection, kind, object, &input).await
+}
+
 /// Removes everything that is left of the rights of a deleted object.
 pub(crate) async fn remove(
     connection: &mut Connection,

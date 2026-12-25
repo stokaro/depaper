@@ -23,6 +23,11 @@ pub(crate) enum Event {
     DocumentsDeleted {
         ids: Vec<i64>,
     },
+    /// The documents are gone from the database, and not in the trash. So the
+    /// event has who could see them.
+    DocumentsGone {
+        documents: Vec<(i64, Audience)>,
+    },
     /// Only for the user who started it.
     BulkOperation {
         user: i64,

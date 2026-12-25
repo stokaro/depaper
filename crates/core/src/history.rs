@@ -4,6 +4,7 @@
 mod pruning;
 mod shown;
 
+use depaper_database::Connection;
 use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, Order, Query, SelectStatement, UnionType,
 };
@@ -49,6 +50,34 @@ pub(crate) async fn record(
 ) -> Result<(), Error> {
     let changes = changes.to_string();
     write_entries(change, vec![(action, document, file, changes)]).await
+}
+
+/// Gives the entries of documents that are versions of `root` now to these
+/// versions, so a reader finds them under the same number as before.
+///
+/// An old installation has the ones for custom fields apart, and only for the
+/// document itself. A version has no custom fields, so they become entries of the
+/// file.
+pub(crate) async fn give_to_versions(
+    connection: &mut Connection,
+    documents: &[i64],
+    root: i64,
+) -> Result<(), Error> {
+    let column = |name| Expr::col(Alias::new(name));
+    let of_these = connection
+        .system()
+        .id_in_set(column("document_id"), documents);
+    // In this order: MariaDB reads a column after its change.
+    let update = Query::update()
+        .table(Alias::new(ENTRIES))
+        .value(Alias::new("object_id"), column("document_id"))
+        .value(Alias::new("object_kind"), "document")
+        .value(Alias::new("document_id"), root)
+        .and_where(of_these)
+        .and_where(column("object_kind").is_in(["document", "custom_field_value"]))
+        .take();
+    connection.execute(&update).await?;
+    Ok(())
 }
 
 /// A change of a document, for [`record_all`].

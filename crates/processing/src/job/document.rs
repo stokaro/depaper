@@ -168,6 +168,8 @@ impl<'a> Document<'a> {
                 Ok((more, file)) if file.page_count() == count => {
                     (repairs, opened, was_damaged) = (more, Some(file), true);
                 }
+                // The file is not the reason, so a later try can have all pages.
+                Err(error) if !matches!(error, Error::File(_)) => return Err(error),
                 // The pages that PDFium shows are better than nothing.
                 _ => warnings.push(format!(
                     "PDFium shows {} pages, and qpdf finds {count}",

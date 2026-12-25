@@ -191,7 +191,7 @@ user-has-more-rights = Dieser Benutzer hat Rechte, die Sie nicht haben, zum Beis
 ## The API: the content of a request
 
 content-types = Der Inhaltstyp muss { $json }, { $form } oder { $parts } sein.
-content-type-parts = Der Inhaltstyp muss { $parts } sein.
+content-type-only = Der Inhaltstyp muss { $expected } sein.
 content-too-large = Der Inhalt ist größer als { $bytes } Bytes.
 content-incomplete = Der Inhalt ist nicht vollständig.
 content-stopped = Der Rest des Inhalts ist nicht angekommen.
@@ -346,6 +346,22 @@ custom-field-value =
 link-to-itself = Ein Dokument kann keinen Link auf sich selbst haben.
 custom-fields-form = Senden Sie eine Liste von IDs oder ein Objekt mit einem Wert für jede ID.
 documents-not-unique = Eines dieser Dokumente gibt es nicht, oder es ist mehr als einmal in der Liste.
+no-quarter-turn = Das muss ein Vielfaches von 90 Grad sein.
+pages-missing = Nennen Sie mindestens eine Seite.
+file-without-pages = Keine Seite hat in `doc` die Nummer { $doc }, aber eine andere hat eine höhere. Jede neue Datei braucht eine Seite.
+pages-of-one-document = Es können immer nur die Seiten von einem Dokument geändert werden.
+version-of-one-file = Eine neue Version ist eine einzige Datei, die Seiten sind aber auf mehrere Dateien verteilt. Erstellen Sie stattdessen neue Dokumente.
+no-such-page =
+    { $pages ->
+        [one] Es gibt keine Seite { $page }. Das Dokument hat { $pages } Seite.
+       *[other] Es gibt keine Seite { $page }. Das Dokument hat { $pages } Seiten.
+    }
+metadata-not-selected = Das Dokument, von dem das neue seine Werte bekommt, muss eines der ausgewählten Dokumente sein.
+two-documents-needed = Wählen Sie mindestens zwei Dokumente aus.
+root-not-selected = Das Dokument, das bleibt, muss eines der ausgewählten Dokumente sein.
+label-for-one-version = Eine Bezeichnung geht nur, wenn genau ein Dokument zur Version wird.
+not-a-main-document = Eine dieser Nummern gehört zu einer Version. Wählen Sie nur Hauptdokumente aus.
+has-versions = Ein Dokument mit eigenen Versionen kann keine Version werden. Auch seine Versionen im Papierkorb zählen.
 not-in-trash = Eines dieser Dokumente ist nicht im Papierkorb, oder es ist mehr als einmal in der Liste. Eine Version, deren Dokument auch im Papierkorb liegt, kommt nur zusammen mit diesem Dokument zurück und geht auch nur mit ihm.
 first-file-stays = Die erste Datei geht nur zusammen mit ihrem Dokument.
 documents-or-all = Nennen Sie die Dokumente in `documents`, oder setzen Sie `all` auf true.
@@ -369,6 +385,7 @@ parameter-missing = Die Operation { $method } braucht den Parameter `{ $name }`.
 permissions-or-owner = Die Operation set_permissions braucht `set_permissions`, `owner` oder beides.
 fields-to-add-wrong = `add_custom_fields` muss eine Liste von IDs sein, oder ein Objekt mit einer ID und einem Wert für jedes Feld.
 workflows-not-yet = Depaper kann noch keine Workflows für Dokumente starten.
+too-many-new-files = Dabei würden { $count } neue Dateien entstehen, mit einer einzigen Anfrage sind höchstens { $most } möglich. Teilen Sie die Änderung auf mehrere Anfragen auf.
 too-many-rows = Das ist zu viel für eine einzige Änderung: Sie würde { $count } Tags, benutzerdefinierte Felder, Verknüpfungen oder Berechtigungen schreiben, möglich sind höchstens { $most }. Wählen Sie weniger Dokumente aus, oder teilen Sie die Änderung auf. Eine Verknüpfung zählt doppelt, weil sie in beiden Dokumenten steht.
 too-long-for-all = Die neuen Werte sind zu lang für eine einzige Änderung. In allen ausgewählten Dokumenten zusammen brauchen sie { $size } MiB, möglich sind höchstens { $most } MiB. Wählen Sie weniger Dokumente aus, oder teilen Sie die Änderung auf.
 stored-file-missing = Die Datei dieses Dokuments fehlt auf dem Server. Im Protokoll des Servers steht, wo sie sein muss.

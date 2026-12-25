@@ -13,6 +13,7 @@ mod error;
 mod folder;
 mod job;
 mod media_type;
+mod pages;
 mod pdf;
 mod plain_text;
 mod processing;
@@ -31,6 +32,7 @@ pub use job::{LogoKind, Property};
 pub use media_type::{
     Identified, Processor, Source, extensions, has_properties, is_accepted, processor, type_of_name,
 };
+pub use pages::{Merged, PageChoice};
 pub use processing::{Limits, Logo, OfficeFile, PagePicture, Preview, Processed, Processing};
 pub use programs::Programs;
 pub use report::{Line, PageReport, Report};

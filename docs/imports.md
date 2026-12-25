@@ -272,6 +272,8 @@ The reason in the task ends with the place of the file in the data folder. Only 
 
 4. Delete the kept file when the new task has the status `success`, or when nobody needs the file.
 
+The file can also be one that Depaper made itself, in a [change of pages](documents.md#changes-of-the-pages). Then the old document stays in the archive, so you can do the operation again and delete the kept file.
+
 At each start, the log has the number and the size of the files that wait for no import. They need space on the disk. An upload is refused when less than 512 MiB are free, so they cannot fill it.
 
 ### A media folder without the documents
@@ -296,6 +298,8 @@ owner /srv/depaper/scratch/** rw,
 
 Then load the profile again with `apparmor_parser --replace /etc/apparmor.d/qpdf`.
 
+The media folder can be anywhere. If qpdf cannot open a stored file, and Depaper can, then qpdf gets a copy in the scratch folder. This happens for the [changes of the pages](documents.md#changes-of-the-pages) and for the properties of a file. The copy goes away at the end of the work, and needs free space until then. The log says once after each start that qpdf gets copies. A line for the media folder, such as `/srv/depaper/media/** r,`, makes them unnecessary.
+
 ## Limits
 
 One user cannot fill the disk or the queue for all others, and a large file does not need memory.
@@ -305,7 +309,8 @@ One user cannot fill the disk or the queue for all others, and a large file does
 | Size of one upload | none. `DEPAPER_MAX_UPLOAD_SIZE` sets one, in MiB. A proxy in front of Depaper often has its own. | 413 |
 | Free space in the data folder during an upload | 512 MiB stay free, because the database is often on the same disk | 507 |
 | Uploads of one user at the same time | 20. More of them wait for a place | |
-| Imports of one user that wait | 10,000 | 429 |
+| Imports of one user that wait, with the new files of a [change of pages](documents.md#changes-of-the-pages) | 10,000 | 429, or the change of pages fails |
+| New files of one change of pages. `rotate/` and `remove_password/` count each document | 10,000 | 400 |
 | All values of an upload beside the file, with the names of the fields | 1 MiB | 413 |
 | Silence of the sender | 60 seconds | 408 |
 | Time of one import | 30 minutes. `PAPERLESS_WORKER_TIMEOUT` sets another number of seconds, and 0 is no limit | the task fails |
@@ -320,7 +325,7 @@ An upload is written to the disk while it arrives. The answer comes after the fi
 
 The server can end at any moment: a restart, a power failure, a full memory. After the next start, each file is one complete document, or it is still there and its import starts again. A user never gets a document without its files, and never two documents from one file.
 
-- **A file that waits** stays in the folder `depaper-imports` in the data folder (`PAPERLESS_DATA_DIR`). Depaper needs this folder with every database, also with PostgreSQL and MariaDB, and does not start if it cannot create it. The folder belongs in every backup of the data folder. Do not delete files there while tasks wait.
+- **A file that waits** stays in the folder `depaper-imports` in the data folder (`PAPERLESS_DATA_DIR`). Depaper needs this folder with every database, also with PostgreSQL and MariaDB, and does not start if it cannot create it. The folder belongs in every backup of the data folder. Do not delete files there while tasks wait. The new files of a [change of pages](documents.md#changes-of-the-pages) wait there too, and with `remove_password/` this begins before the operation itself starts.
 - **An upload that did not end** has no answer and no task. The next start removes what arrived. If only the answer is missing, the task can be there. A client with a [key](#send-a-file-again) sends the file again in both cases.
 - **An import that ran** gets the status `failure` with the reason that the server ended. A new task starts from the beginning, so the list shows both, and the first one names the second one in `next_task_id`. This happens at once with SQLite. With PostgreSQL and MariaDB it takes about 30 seconds, because a server that lost only its connection must stop first. It takes about 90 seconds when a computer loses its power or its network: the database ends such a silent connection, and a transaction in it, after one minute. A server that hangs, or a paused container, can also hold the lock of the media folder. Then the others wait until it goes on or ends, and the log names the lock.
 - **A server that hangs in the middle of a transaction** keeps its locks in the database for up to 60 seconds. Then PostgreSQL or MariaDB ends the transaction. Until then, no import starts, and a change of the same document or the same user waits. With MariaDB, such a change gets the answer 503 after 50 seconds. Sign-ins and the work with other documents go on. MariaDB has one exception: while a change of a user waits, later sign-ins of this user wait behind it.
@@ -364,7 +369,7 @@ A step that changes values during the import, such as matching ([#103](https://g
 
 `depaper-tasks` runs every kind of task. An import starts again after an interruption. All other kinds only get the status `failure`, and the next scheduled time or a user starts them again. When the queue itself ends a task, for example at the time limit, it calls [`Work::failed`](../crates/tasks/src/queue.rs) in the same transaction. There a kind can write what belongs to its end.
 
-`Works` in [`work.rs`](../crates/core/src/work.rs) has everything that the queue does for users: the imports, and the [changes of many documents](documents.md#many-documents-at-once). Add another kind there. `Archive::task_bell` wakes the queue after the commit that adds a task.
+`Works` in [`work.rs`](../crates/core/src/work.rs) has everything that the queue does for users: the imports, the [changes of many documents](documents.md#many-documents-at-once), and the [changes of pages](documents.md#changes-of-the-pages). Add another kind there. `Archive::task_bell` wakes the queue after the commit that adds a task.
 
 To add a regular job, write its function and add it in [`jobs.rs`](../apps/depaper/src/jobs.rs) of the program:
 

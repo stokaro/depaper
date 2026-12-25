@@ -1,6 +1,9 @@
 use std::io;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+
+use crate::folder::is_full;
 
 /// Why a file was not processed. The kind says who can do something about it.
 #[derive(Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize)]
@@ -37,6 +40,8 @@ pub enum FileError {
     Damaged { reason: String },
     #[error("the PDF needs a password")]
     NeedsPassword,
+    #[error("the password is wrong")]
+    WrongPassword,
     #[error("the office file needs a password")]
     OfficeNeedsPassword,
     #[error(
@@ -144,6 +149,8 @@ pub enum InstallationError {
     Answer { program: String, reason: String },
     #[error("cannot use the folder for temporary files: {reason}")]
     Folder { reason: String },
+    #[error("cannot use the folder for temporary files: there is no space left")]
+    NoSpace,
     /// The file is there, but the system does not give it to the program.
     #[error(
         "{program} cannot use a file: {reason}. The reason can be the permissions of the file, \
@@ -172,8 +179,33 @@ impl Error {
     }
 
     pub(crate) fn no_space() -> Self {
-        let reason = "there is no space left".into();
-        InstallationError::Folder { reason }.into()
+        InstallationError::NoSpace.into()
+    }
+
+    /// A program that cannot write its result often calls the file damaged.
+    pub(crate) fn unless_full(self, folder: &Path) -> Self {
+        let can_be_the_reason = matches!(
+            self,
+            Self::Installation(_) | Self::File(FileError::Damaged { .. } | FileError::Defect)
+        );
+        match can_be_the_reason && is_full(folder) {
+            true => Self::no_space(),
+            false => self,
+        }
+    }
+
+    /// The result or the messages of a program are not complete, and the program
+    /// did not say so. `folder` is where it wrote.
+    pub(crate) fn incomplete(program: &str, folder: &Path) -> Self {
+        if is_full(folder) {
+            return Self::no_space();
+        }
+        // Something else can have needed the space for a moment.
+        Self::answer(
+            program,
+            "its output is not complete, so there was probably no space left in the folder for \
+             temporary files",
+        )
     }
 
     pub(crate) fn no_access(program: &str, reason: impl ToString) -> Self {
@@ -197,6 +229,12 @@ impl Error {
 /// The caller of a function that reads the document itself handles its error.
 impl From<io::Error> for Error {
     fn from(error: io::Error) -> Self {
+        if matches!(
+            error.kind(),
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+        ) {
+            return Self::no_space();
+        }
         let reason = error.to_string();
         InstallationError::Folder { reason }.into()
     }

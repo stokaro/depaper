@@ -260,8 +260,8 @@ user-has-more-rights = This user has rights that you lack, for example for own d
 
 # $json, $form and $parts are media types, for example application/json.
 content-types = The content type must be { $json }, { $form } or { $parts }.
-# $parts is a media type.
-content-type-parts = The content type must be { $parts }.
+# $expected is a media type.
+content-type-only = The content type must be { $expected }.
 content-too-large = The content is larger than { $bytes } bytes.
 content-incomplete = The content is not complete.
 content-stopped = The rest of the content did not arrive.
@@ -453,6 +453,24 @@ custom-field-value =
 link-to-itself = A document cannot have a link to itself.
 custom-fields-form = Send a list of IDs, or an object with a value for each ID.
 documents-not-unique = One of these documents does not exist, or it is there more than once.
+no-quarter-turn = This must be a multiple of 90 degrees.
+pages-missing = Name at least one page.
+# `doc` is the name of a field. It says to which new file a page belongs.
+file-without-pages = No page has the number { $doc } in `doc`, but another one has a higher number. Each new file needs a page.
+pages-of-one-document = The pages of only one document can change at a time.
+# `doc` in the request puts the pages into several files.
+version-of-one-file = A new version is one file, but the pages go into several files. Make new documents instead.
+no-such-page =
+    { $pages ->
+        [one] There is no page { $page }. The document has { $pages } page.
+       *[other] There is no page { $page }. The document has { $pages } pages.
+    }
+metadata-not-selected = The document for the values of the new one must be one of the selected documents.
+two-documents-needed = Select at least two documents.
+root-not-selected = The document that stays must be one of the selected documents.
+label-for-one-version = A label is possible only if exactly one document becomes a version.
+not-a-main-document = One of these numbers belongs to a version. Select only main documents.
+has-versions = A document with versions of its own cannot become a version. Its versions in the trash count too.
 not-in-trash = One of these documents is not in the trash, or it is in the list more than once. A version whose document is in the trash too comes back or goes together with that document.
 first-file-stays = The first file goes only together with its document.
 # `documents` and `all` are names of fields.
@@ -483,6 +501,7 @@ parameter-missing = The operation { $method } needs the parameter `{ $name }`.
 permissions-or-owner = The operation set_permissions needs `set_permissions`, `owner` or both.
 fields-to-add-wrong = `add_custom_fields` must be a list of IDs, or an object with an ID and a value for each field.
 workflows-not-yet = Depaper cannot run workflows for documents yet.
+too-many-new-files = This would make { $count } new files, and { $most } is the limit for one request. Send several requests.
 # `count` is the number of documents times the number of tags, custom fields, users, groups and links that each of them gets. A link counts twice.
 too-many-rows = This is too much for one change: it would write { $count } tags, custom fields, links or permissions, and { $most } is the limit. Select fewer documents, or send several changes. A link counts twice, because it appears in both documents.
 too-long-for-all = The new values are too long for one change. They need { $size } MiB in all selected documents together, and { $most } MiB is the limit. Select fewer documents, or send several changes.

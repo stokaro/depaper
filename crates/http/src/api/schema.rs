@@ -131,12 +131,7 @@ fn describe(
         };
         let schema = json!({ "$ref": format!("#/components/schemas/{name}") });
         requests.insert(name, object(fields, is_partial));
-        let has_file = fields.iter().any(|field| matches!(field.kind, Kind::File));
-        let media_types = match has_file {
-            true => &[values::PARTS][..],
-            false => &[values::JSON, values::FORM, values::PARTS],
-        };
-        let content = media_types.iter();
+        let content = operation.input_types.iter();
         let content = content.map(|name| ((*name).to_owned(), json!({ "schema": schema })));
         json["requestBody"] = json!({ "content": content.collect::<Map<_, _>>() });
     }

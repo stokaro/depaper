@@ -45,7 +45,7 @@ impl Documents {
                 Event::Import(import) => ids.extend(import.document_id),
                 Event::DocumentsChanged { ids: changed } => ids.extend(changed),
                 Event::DocumentsDeleted { ids } => deleted.extend(ids),
-                Event::BulkOperation { .. } => {}
+                Event::DocumentsGone { .. } | Event::BulkOperation { .. } => {}
             }
         }
         let versions = versions(connection, &ids).await?;
@@ -194,6 +194,11 @@ impl Reader {
                 let ids: Vec<_> = ids.copied().collect();
                 (!ids.is_empty()).then_some(LiveMessage::DocumentsDeleted(ids))
             }
+            Event::DocumentsGone { documents } => {
+                let seen = documents.iter().filter(|(_, by)| self.could_see(by));
+                let ids: Vec<_> = seen.map(|(id, _)| *id).collect();
+                (!ids.is_empty()).then_some(LiveMessage::DocumentsDeleted(ids))
+            }
             Event::BulkOperation { user, operation } => {
                 (*user == self.user).then(|| LiveMessage::BulkOperation(operation.clone()))
             }
@@ -244,6 +249,10 @@ impl Reader {
             audience: Audience::new(import.audience.owner, Default::default()),
             ..import.clone()
         })
+    }
+
+    fn could_see(&self, audience: &Audience) -> bool {
+        may_see(&self.actor) && self.will_see(audience)
     }
 
     /// The rule for a document that is not there yet.

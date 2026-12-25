@@ -396,7 +396,7 @@ on_every_system! {
         test.wait_for(&["failure"; 4]).await;
         server.stop().await;
         // One is for the start. What the work writes itself is its own business.
-        assert_eq!(*script.cleanups.lock().unwrap(), 3);
+        assert_eq!(*script.cleanups.lock().unwrap(), 4);
         assert_eq!(*script.failures.lock().unwrap(), ["a 1 failure", "c 1 failure", "d 1 failure"]);
         let records = test.records().await;
         assert_eq!(records[1].message(), "recorded");

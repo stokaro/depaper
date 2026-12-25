@@ -177,6 +177,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/edit_pdf/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_edit_pdf_edit_pdf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/merge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_merge_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/merge_as_versions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_merge_as_versions_merge_as_versions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/next_asn/": {
         parameters: {
             query?: never;
@@ -203,6 +251,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["documents_post_document_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/remove_password/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_remove_password_remove_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/rotate/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_rotate_rotate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1367,6 +1447,31 @@ export interface components {
             id: number;
             title: string;
         };
+        EditPdfRequest: {
+            /** @description Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`. */
+            delete_original?: boolean;
+            documents: number[];
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /** @description Whether a new document gets the title, the date, the correspondent, the type, the storage path, the tags, the custom fields and the permissions of the old one. `true` if it is missing. */
+            include_metadata?: boolean;
+            /** @description The pages of the result in their new order. A page that is not here is left out. */
+            operations: {
+                /** @description The new file that gets the page, from 0. Each number up to the highest one needs a page. */
+                doc?: number;
+                /** @description The number of the page, from 1 */
+                page: number;
+                /** @description A multiple of 90. The page turns to the right by it, in addition to the turn that it has. */
+                rotate?: number;
+            }[];
+            /**
+             * @description Which file is read. `latest_version`: the newest one of the document. `explicit_selection`: exactly the one with this ID. It can be the ID of an older version, and the ID of a document is also the one of its first file. `latest_version` if it is missing.
+             * @enum {string}
+             */
+            source_mode?: "latest_version" | "explicit_selection";
+            /** @description With `true`, the result is a new version of the document. Otherwise it is a new document. */
+            update_document?: boolean;
+        };
         FileProperty: {
             key: string;
             namespace: string;
@@ -1408,6 +1513,31 @@ export interface components {
             id: number;
             /** @description Empty without the permission to view users, except for your own changes */
             username: string;
+        };
+        MergeDocumentsAsVersionsRequest: {
+            documents: number[];
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /** @description The one of `documents` that stays, with all its values. The others become versions of it, in the order of the list. */
+            root_document_id: number;
+            /** @description Only if exactly one document becomes a version */
+            version_label?: string;
+        };
+        MergeDocumentsRequest: {
+            /** @description Whether a document whose original is no PDF is there with its archive file. Otherwise it is left out. */
+            archive_fallback?: boolean;
+            /** @description Whether the documents whose pages are in the new one go to the trash after it is there. The new one gets an archive serial number of them then: the one of `metadata_document_id`, or else the first. */
+            delete_originals?: boolean;
+            documents: number[];
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /** @description The document that gives its values to the new one. It is one of `documents`. The title gets the addition ` (merged)`. */
+            metadata_document_id?: number | null;
+            /**
+             * @description Which file is read. `latest_version`: the newest one of the document. `explicit_selection`: exactly the one with this ID. It can be the ID of an older version, and the ID of a document is also the one of its first file. `latest_version` if it is missing.
+             * @enum {string}
+             */
+            source_mode?: "latest_version" | "explicit_selection";
         };
         Metadata: {
             archive_checksum: string | null;
@@ -1784,9 +1914,46 @@ export interface components {
         Problem: {
             [key: string]: unknown;
         };
+        RemovePdfPasswordRequest: {
+            /** @description Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`. */
+            delete_original?: boolean;
+            documents: number[];
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /** @description Whether a new document gets the title, the date, the correspondent, the type, the storage path, the tags, the custom fields and the permissions of the old one. `true` if it is missing. */
+            include_metadata?: boolean;
+            /** @description The password that opens the files. Depaper keeps it nowhere. */
+            password: string;
+            /**
+             * @description Which file is read. `latest_version`: the newest one of the document. `explicit_selection`: exactly the one with this ID. It can be the ID of an older version, and the ID of a document is also the one of its first file. `latest_version` if it is missing.
+             * @enum {string}
+             */
+            source_mode?: "latest_version" | "explicit_selection";
+            /** @description With `true`, the result is a new version of the document. Otherwise it is a new document. */
+            update_document?: boolean;
+        };
         RootDocument: {
             /** Format: int64 */
             root_id: number;
+        };
+        RotateDocumentsRequest: {
+            /** @description With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs. */
+            all?: boolean;
+            /** @description A multiple of 90. All pages turn to the right by it, or to the left if it is negative. With 0 nothing happens. */
+            degrees: number;
+            documents?: number[];
+            excluded_documents?: number[];
+            /** @description The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them. */
+            filters?: {
+                [key: string]: unknown;
+            };
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /**
+             * @description Which file is read. `latest_version`: the newest one of the document. `explicit_selection`: exactly the one with this ID. It can be the ID of an older version, and the ID of a document is also the one of its first file. `latest_version` if it is missing.
+             * @enum {string}
+             */
+            source_mode?: "latest_version" | "explicit_selection";
         };
         Saved: {
             success: boolean;
@@ -3636,6 +3803,132 @@ export interface operations {
             };
         };
     };
+    documents_edit_pdf_edit_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EditPdfRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_merge_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MergeDocumentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_merge_as_versions_merge_as_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MergeDocumentsAsVersionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     documents_next_asn_next_asn_retrieve: {
         parameters: {
             query?: never;
@@ -3697,6 +3990,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": string;
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_remove_password_remove_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RemovePdfPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_rotate_rotate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RotateDocumentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
                 };
             };
             /** @description The request has no success */

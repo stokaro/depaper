@@ -6,6 +6,7 @@ mod filters;
 mod history;
 mod metadata;
 mod notes;
+mod pages;
 mod search;
 mod selection;
 mod versions;
@@ -174,7 +175,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 13] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 18] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -202,9 +203,10 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 13] {
     let notes = notes::endpoint();
     let history = history::endpoint();
     let bulk = bulk::endpoint();
+    let [rotate, edit, unlock, merge, join] = pages::endpoints();
     [
         list, one, next, root, download, preview, thumbnail, counts, version, metadata, notes,
-        history, bulk,
+        history, bulk, rotate, edit, unlock, merge, join,
     ]
 }
 

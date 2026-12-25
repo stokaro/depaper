@@ -233,6 +233,8 @@ pub(super) struct OperationDescription {
     pub parameters: Vec<Parameter>,
     /// The name and the fields of the content that the client sends.
     pub input: Option<(String, Vec<Description>)>,
+    /// The media types of this content.
+    pub input_types: &'static [&'static str],
     pub status: StatusCode,
     pub media_type: &'static str,
     pub is_conditional: bool,
@@ -372,7 +374,7 @@ impl<C: Caller> Endpoint<C> {
             let answer = handler(caller);
             Box::pin(async move { Ok(answer.await?.into_response()) })
         };
-        self.operation::<A>(method, action, None, Box::new(handler))
+        self.operation::<A>(method, action, None, &[], Box::new(handler))
     }
 
     fn with_input<I: Input, A: Answer, F>(
@@ -389,8 +391,16 @@ impl<C: Caller> Endpoint<C> {
             let answer = handler(caller, Body::new(content, is_partial));
             Box::pin(async move { Ok(answer.await?.into_response()) })
         };
-        let input = Some((I::name(), Body::<I>::describe()));
-        self.operation::<A>(method, action, input, Box::new(handler))
+        let fields = Body::<I>::describe();
+        let types: &[_] = if I::IS_JSON_ONLY {
+            &[values::JSON]
+        } else if fields.iter().any(Description::is_file) {
+            &[values::PARTS]
+        } else {
+            &[values::JSON, values::FORM, values::PARTS]
+        };
+        let input = Some((I::name(), fields));
+        self.operation::<A>(method, action, input, types, Box::new(handler))
     }
 
     fn operation<A: Answer>(
@@ -398,6 +408,7 @@ impl<C: Caller> Endpoint<C> {
         method: Method,
         action: &'static str,
         input: Option<(String, Vec<Description>)>,
+        input_types: &'static [&'static str],
         handler: Handler<C>,
     ) -> Self {
         self.operations.push(Operation {
@@ -407,6 +418,7 @@ impl<C: Caller> Endpoint<C> {
                 action,
                 parameters: Vec::new(),
                 input,
+                input_types,
                 status: A::STATUS,
                 media_type: A::MEDIA_TYPE,
                 is_conditional: A::IS_CONDITIONAL,
@@ -537,11 +549,19 @@ impl<C: Caller> Endpoint<C> {
                 );
             }
         }
+        let mut inputs = self
+            .operations
+            .iter()
+            .map(|operation| operation.description.input_types);
+        let parses = match inputs.any(|types| types == [values::JSON]) {
+            true => &[values::JSON][..],
+            false => &[values::JSON, values::FORM, values::PARTS],
+        };
         let mut answer = json!({
             "name": options::title(self.path),
             "description": "",
             "renders": self.formats,
-            "parses": [values::JSON, values::FORM, values::PARTS],
+            "parses": parses,
         });
         // Only fields that the actor can send are of interest.
         let may_change = match &self.may_change {

@@ -14,8 +14,13 @@ pub struct Server(Child);
 
 impl Server {
     pub fn start(settings: &Value) -> Self {
+        Self::start_as("server_process", settings)
+    }
+
+    /// `test` is the name of the test that is the server.
+    pub fn start_as(test: &str, settings: &Value) -> Self {
         let child = Command::new(std::env::current_exe().unwrap())
-            .args(["server_process", "--exact", "--nocapture"])
+            .args([test, "--exact", "--nocapture"])
             .env(SERVER, settings.to_string())
             .stdout(Stdio::null())
             .spawn();

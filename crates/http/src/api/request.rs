@@ -13,7 +13,7 @@ use jiff::tz::TimeZone;
 
 use super::fields::{Description, Fields, time};
 use super::file::{FileAnswer, StoredFile, Validators};
-use super::values::{SmallFile, Values};
+use super::values::{SmallFile, Values, require_json};
 use super::{Failure, Version};
 use crate::State;
 use crate::address::Visit;
@@ -176,6 +176,9 @@ pub trait Input: Sized + Send + 'static {
     /// The name in the description of the API, for example `DocumentType`.
     fn name() -> String;
 
+    /// Whether a form is refused. A list of objects has no form.
+    const IS_JSON_ONLY: bool = false;
+
     /// Reads the fields, and by that describes them too.
     fn read(fields: &mut Fields<'_>) -> Self;
 }
@@ -202,6 +205,9 @@ impl<I: Input> Body<I> {
     }
 
     pub async fn read(self, request: &ApiRequest) -> Result<I, Failure> {
+        if I::IS_JSON_ONLY {
+            require_json(&request.parts.headers, &self.content)?;
+        }
         let values = Values::read(&request.parts.headers, self.content).await?;
         read(&values, self.is_partial, request)
     }

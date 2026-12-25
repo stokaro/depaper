@@ -45,6 +45,12 @@ pub(crate) struct Description {
     pub about: &'static str,
 }
 
+impl Description {
+    pub fn is_file(&self) -> bool {
+        matches!(self.kind, Kind::File)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Kind {
     Text {
@@ -321,6 +327,13 @@ impl Field<'_, '_> {
 
     pub fn id(self) -> Option<i64> {
         self.read(Kind::Number, id)
+    }
+
+    /// A whole number. The caller says which ones are right.
+    pub fn number<T>(self, read: impl FnOnce(i64) -> Result<T, Text>) -> Option<T> {
+        self.read(Kind::Number, |value| {
+            read(whole_number(value)?).or_else(problem)
+        })
     }
 
     /// A whole number of this range, or `null`. Unlike `or_null`, an empty text

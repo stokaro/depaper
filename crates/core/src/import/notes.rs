@@ -5,6 +5,9 @@
 //! before it stores them. The transaction that creates the document changes the
 //! note: from then on, the files belong to the document, and the source can go.
 //! Whoever finds a note without a running import does what it says.
+//!
+//! An operation on pages can have files too, which wait for their imports. If
+//! it ends without them, a note says that nobody needs these files.
 
 use std::collections::HashSet;
 use std::io;
@@ -111,6 +114,27 @@ pub(super) struct Note {
     pub files: StoredFiles,
 }
 
+/// What is left to do after the end of a task.
+pub(super) enum Left {
+    Import(Note),
+    /// The names of files in the storage area that nobody needs.
+    Files(Vec<String>),
+}
+
+impl Left {
+    fn read(text: &str) -> Option<Self> {
+        if let Some(note) = Note::read(text) {
+            return Some(Self::Import(note));
+        }
+        let note: Value = serde_json::from_str(text).ok()?;
+        let names = note[UNNEEDED].as_array()?.iter();
+        let names = names.map(|name| Some(name.as_str()?.to_owned()));
+        Some(Self::Files(names.collect::<Option<_>>()?))
+    }
+}
+
+const UNNEEDED: &str = "unneeded";
+
 #[derive(FromRow)]
 struct Row {
     task_id: i64,
@@ -165,14 +189,7 @@ impl Note {
         connection: &mut Connection,
         task: i64,
     ) -> Result<(), depaper_database::Error> {
-        delete(connection, task).await?;
-        let insert = Query::insert()
-            .into_table(Alias::new(TABLE))
-            .columns(["task_id", "note"].map(Alias::new))
-            .values_panic([task.into(), self.to_json().to_string().into()])
-            .take();
-        connection.execute(&insert).await?;
-        Ok(())
+        write(connection, task, &self.to_json()).await
     }
 
     /// Whether somebody has to look into the folder of a user before
@@ -258,6 +275,31 @@ impl Note {
     }
 }
 
+/// Notes that nobody needs these files in the storage area anymore. Call it in
+/// the transaction that ends their task.
+pub(crate) async fn write_unneeded(
+    connection: &mut Connection,
+    task: i64,
+    names: &[String],
+) -> Result<(), depaper_database::Error> {
+    write(connection, task, &json!({ UNNEEDED: names })).await
+}
+
+async fn write(
+    connection: &mut Connection,
+    task: i64,
+    note: &Value,
+) -> Result<(), depaper_database::Error> {
+    delete(connection, task).await?;
+    let insert = Query::insert()
+        .into_table(Alias::new(TABLE))
+        .columns(["task_id", "note"].map(Alias::new))
+        .values_panic([task.into(), note.to_string().into()])
+        .take();
+    connection.execute(&insert).await?;
+    Ok(())
+}
+
 pub(super) async fn delete(
     connection: &mut Connection,
     task: i64,
@@ -284,10 +326,10 @@ pub(super) async fn of_task(
     Ok(row.and_then(|row| Note::read(&row.note)))
 }
 
-/// The notes that no running import needs, with the number of their task.
+/// The notes that no running task needs, with the number of their task.
 pub(super) async fn of_ended(
     connection: &mut Connection,
-) -> Result<Vec<(i64, Note)>, depaper_database::Error> {
+) -> Result<Vec<(i64, Left)>, depaper_database::Error> {
     let running = Query::select()
         .column(Alias::new("id"))
         .from(Alias::new("depaper_tasks"))
@@ -300,10 +342,10 @@ pub(super) async fn of_ended(
         .take();
     let rows: Vec<Row> = connection.fetch_all(&notes).await?;
     let notes = rows.into_iter().filter_map(|Row { task_id, note }| {
-        let read = Note::read(&note);
+        let read = Left::read(&note);
         if read.is_none() {
             tracing::warn!(
-                "cannot read the note about the unfinished import {task_id}: {}",
+                "cannot read the note about the unfinished task {task_id}: {}",
                 escaped(&note)
             );
         }

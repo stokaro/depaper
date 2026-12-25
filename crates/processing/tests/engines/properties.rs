@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use depaper_processing::{Error, FileError, InstallationError, Processing, Property, Stop};
 
-use crate::access::stand_in;
+use crate::access::{guarded, stand_in};
 use crate::archive::pdf_of;
 use crate::common::{PROCESSING, folder, processing, sample};
 use crate::damage::pages;
@@ -104,7 +104,11 @@ fn the_file_stays_as_it_is() {
         )
     };
     let before = state(&file);
-    read(&file).unwrap();
+    let properties = read(&file).unwrap();
+    assert_eq!(state(&file), before);
+    // Also if qpdf may not open it.
+    let read = read_with(&guarded(&folder), &file, &Stop::default());
+    assert_eq!(read.unwrap(), properties);
     assert_eq!(state(&file), before);
 }
 

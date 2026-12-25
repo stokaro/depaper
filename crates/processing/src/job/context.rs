@@ -39,6 +39,7 @@ impl Context<'_> {
             program,
             arguments,
             environment,
+            input: Vec::new(),
             folder: self.folder,
             bounds: self.bounds,
             end: end.min(self.end),
