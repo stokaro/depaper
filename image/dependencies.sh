@@ -61,9 +61,10 @@ keep_sources() {
     done
 }
 
-# Compares what is left with the packages that Cargo itself names. A mistake above
-# would only make each later build slow, and nobody would see it. So the build stops
-# here if a source is missing, or a package has fewer results than versions.
+# Compares what is left with what Cargo itself names. A mistake above would only
+# make each later build slow, and nobody would see it. So the build stops here if a
+# source is missing, a package has fewer libraries than versions, or a file of a
+# result is gone.
 check() {
     rm -rf "$packages/src"
     cargo tree --offline --locked --package depaper --edges normal,build --prefix none \
@@ -72,12 +73,24 @@ check() {
     grep -v "^depaper" /tmp/tree | sed 's/ (\*)$//' | sort -u >/tmp/expected
     cut -d ' ' -f 1 /tmp/expected | uniq -c >/tmp/versions
     while read -r versions name; do
-        results=$(find "$build/$name" -mindepth 1 -maxdepth 1 | wc -l)
-        if [ "$results" -lt "$versions" ]; then
-            echo "$name has $versions versions and $results results" >&2
+        # A macro is a library that the compiler loads. A build script and its result
+        # have folders of their own, without a library.
+        libraries=$(find "$build/$name" -path "*/out/lib*" \( -name "*.rlib" -o -name "*.so" \) |
+            sed 's|/[^/]*$||' | sort -u | wc -l)
+        if [ "$libraries" -lt "$versions" ]; then
+            echo "$name has $versions versions and $libraries libraries" >&2
             exit 1
         fi
     done </tmp/versions
+    # One version can have several libraries, with different features.
+    grep -o "\"/[^\"]*/$build/[^\"]*" /tmp/units | tr -d '"' | sort -u >/tmp/files
+    while read -r file; do
+        case $file in */"$build"/depaper*) continue ;; esac
+        if [ ! -e "$file" ]; then
+            echo "$file is gone" >&2
+            exit 1
+        fi
+    done </tmp/files
     echo "kept $(wc -l </tmp/expected) packages"
     # Cargo unpacks the packages again, with the same times.
     rm -rf "$packages/src"
