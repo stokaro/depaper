@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use depaper_odf_sheets::{Lost, layouts, read};
+use depaper_odf_sheets::{Lost, Pages, layouts, read};
+use gridcraft_engine::cmd::print::MAX_PAGES;
 
 use super::{pages, sheet};
 use crate::{Converted, Damage, Error, Missing, Names, Result};
@@ -11,8 +12,15 @@ pub fn convert(file: &Path) -> Result<Converted> {
     let mut parts = pages::open(file)?;
     let mut read = read(&mut parts).ok_or(Error::Unreadable(Damage::OtherFormat))?;
     drop(parts);
-    let pages = layouts(&mut read.workbook, &read.prints);
-    sheet::draw(&read.workbook, &pages, &read.texts, lost(read.lost))
+    let Pages { layouts, is_cut } = layouts(&mut read.workbook, &read.prints);
+    let mut missing = lost(read.lost);
+    let most: usize = layouts.iter().map(|layout| layout.pages.len()).sum();
+    // Behind the usual limit, all tables get their line in `draw`.
+    if is_cut && most < MAX_PAGES {
+        let most = most as u64;
+        missing.push(Missing::LastPagesOnlyInText { most });
+    }
+    sheet::draw(&read.workbook, &layouts, &read.texts, missing)
 }
 
 fn lost(lost: Lost) -> Vec<Missing> {

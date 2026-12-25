@@ -29,6 +29,8 @@ pub struct Look {
     /// A ground or a line is drawn for a cell without a value.
     pub is_visible: bool,
     pub has_lines: bool,
+    /// The same number for the same ground and lines.
+    pub empty_look: usize,
     /// The style changes with the value of the cell.
     pub maps: Vec<Map>,
 }
@@ -63,6 +65,7 @@ pub struct Looks {
     pub styles: Styles,
     known: HashMap<String, Look>,
     ids: HashMap<(String, Own), StyleId>,
+    empty_looks: HashMap<String, usize>,
 }
 
 impl Looks {
@@ -71,12 +74,16 @@ impl Looks {
             styles,
             known: HashMap::new(),
             ids: HashMap::new(),
+            empty_looks: HashMap::new(),
         }
     }
 
     pub fn look(&mut self, name: &str) -> &Look {
         if !self.known.contains_key(name) {
-            let look = self.read(name);
+            let mut look = self.read(name);
+            let empty = format!("{:?} {:?}", look.style.fill, look.style.borders);
+            let number = self.empty_looks.len();
+            look.empty_look = *self.empty_looks.entry(empty).or_insert(number);
             self.known.insert(name.to_owned(), look);
         }
         &self.known[name]
@@ -234,6 +241,7 @@ impl Looks {
             is_not_printed: get("style:print-content") == Some("false"),
             is_visible: color.is_some() || has_lines,
             has_lines,
+            empty_look: 0,
         }
     }
 

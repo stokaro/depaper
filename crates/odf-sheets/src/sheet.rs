@@ -15,6 +15,7 @@ use gridcraft_model::{
 };
 
 use crate::drawing::Drawer;
+use crate::edge::{self, Part};
 use crate::heights;
 use crate::looks::{Form, Looks, Own, PIXEL, usual};
 use crate::paper::{Print, hides_zeros, setup};
@@ -35,9 +36,8 @@ const MOST_FIXED: usize = 20_000;
 /// The usual width of a column and height of a row in LibreOffice, in points.
 const WIDTH: f64 = 64.0;
 const HEIGHT: f64 = 12.8;
-/// LibreOffice prints rows with lines around empty cells below the last value,
-/// but not if somebody has formatted more of them than this.
-const MOST_EMPTY_ROWS: u32 = 80;
+/// The columns and rows of a joined cell that make a sheet larger.
+const MOST_JOINED: u32 = 1_000;
 
 const REPEATED_ROWS: &str = "table:number-rows-repeated";
 const REPEATED_COLUMNS: &str = "table:number-columns-repeated";
@@ -69,8 +69,10 @@ struct Open {
     blocks: Vec<Block>,
     /// Rows without a value. They count only if one with a value follows.
     waiting: Vec<(u32, u32, LineInfo)>,
-    /// The last row and column with something in it.
-    end: Option<(u32, u32)>,
+    /// The last row with a value in each column.
+    values: Vec<Option<u32>>,
+    /// The last row and column of the joined cells.
+    joined: (u32, u32),
     first_header: (Option<u32>, Option<u32>),
     /// Numbers that stand in the workbook as a text.
     shown: BTreeMap<CellRef, (f64, String, String)>,
@@ -200,7 +202,13 @@ impl<'f> Reader<'f> {
         }
         // A table inside a table is a part of a row, so this is a mistake in the file.
         self.close();
-        let mut sheet = Sheet::new(element.attr("table:name").unwrap_or_default());
+        let name = element.attr("table:name").unwrap_or_default();
+        // LibreOffice keeps the cells of other files that a formula reads, and never
+        // shows them. Nobody who opens the table knows that they are there.
+        if name.starts_with('\'') && name.contains("'#") {
+            return;
+        }
+        let mut sheet = Sheet::new(name);
         sheet.default_col_width = (WIDTH / PIXEL) as f32;
         sheet.default_row_height = (HEIGHT / PIXEL) as f32;
         let styles = &self.looks.styles;
@@ -229,7 +237,8 @@ impl<'f> Reader<'f> {
             column: 0,
             blocks: Vec::new(),
             waiting: Vec::new(),
-            end: None,
+            values: Vec::new(),
+            joined: (0, 0),
             first_header: (None, None),
             shown: BTreeMap::new(),
             drawings: Vec::new(),
@@ -341,6 +350,11 @@ impl<'f> Reader<'f> {
             has_values = true;
             let merged = self.merge(open, cell, (first, start));
             let end = merged.map_or(CellRef::new(first, start), |it| it.end);
+            if end.row - first < MOST_JOINED && end.col - start < MOST_JOINED {
+                open.reach(end.row, (end.col, end.col));
+                let (row, column) = open.joined;
+                open.joined = (row.max(end.row), column.max(end.col));
+            }
             let mut own = own;
             if end.row == first && matches!(own.form, Form::Text | Form::Lines) {
                 let width = (start..=end.col).map(|it| f64::from(open.sheet.col_width(it)));
@@ -366,7 +380,7 @@ impl<'f> Reader<'f> {
                     open.sheet.set_cell(place, Cell::styled(value.clone(), id));
                 }
             }
-            open.reach(first + count - 1, start + wide - 1);
+            open.reach(first + count - 1, (start, start + wide - 1));
         }
         let mut info = info;
         if needed > 0.0 && room.is_none_or(|room| is_optimal && needed > room + 0.1) {
@@ -638,9 +652,23 @@ impl<'f> Reader<'f> {
         if !open.rules.is_empty() || !self.has_own_rules && !open.ruled.is_empty() {
             self.rules(&mut open);
         }
-        for block in std::mem::take(&mut open.blocks) {
-            self.block(&mut open, &block);
+        let blocks = std::mem::take(&mut open.blocks);
+        let parts = blocks.iter().map(|block| {
+            let look = self.looks.look(&block.style);
+            Part {
+                rows: block.rows,
+                columns: block.columns,
+                look: look.empty_look,
+                has_lines: look.has_lines,
+            }
+        });
+        let parts: Vec<_> = parts.collect();
+        if let Some(end) = edge::end(&parts, &open.values) {
+            for block in &blocks {
+                self.block(&mut open, block, end);
+            }
         }
+        drop((blocks, parts));
         let last = open.sheet.used_range().map_or(0, |used| used.end.row);
         for (first, count, info) in std::mem::take(&mut open.waiting) {
             if first <= last {
@@ -658,15 +686,18 @@ impl<'f> Reader<'f> {
             drawer.draw(shape, *cell, &mut open.sheet);
         }
         let first = CellRef::new(0, 0);
-        if print_range(&open.sheet).is_some_and(|range| range.start != first)
-            && open.sheet.cell(first).is_none()
-        {
-            // The pages of LibreOffice begin at the first cell, and the ones of
-            // GridCraft at the first cell that is not a usual one.
+        let joined = CellRef::new(open.joined.0, open.joined.1);
+        if print_range(&open.sheet).is_some() {
+            // The pages of LibreOffice go from the first cell to the last joined one,
+            // and the ones of GridCraft to the last cell that is not a usual one.
             let mut look = self.workbook.styles.get(StyleId::default()).clone();
             look.num_fmt = NumFmt::new("@");
             let id = self.workbook.styles.intern(look);
-            open.sheet.set_style(first, id);
+            for place in [first, joined] {
+                if open.sheet.cell(place).is_none() {
+                    open.sheet.set_style(place, id);
+                }
+            }
         }
         self.texts
             .extend(open.texts.into_iter().map(|text| (number, text)));
@@ -675,18 +706,8 @@ impl<'f> Reader<'f> {
     }
 
     /// Draws the cells of a block that are on a page.
-    fn block(&mut self, open: &mut Open, block: &Block) {
-        let Some((last_row, last_column)) = open.end else {
-            return;
-        };
-        let has_lines = self.looks.look(&block.style).has_lines;
-        let is_short = block.rows.1 - block.rows.0 < MOST_EMPTY_ROWS;
-        let row = if has_lines && is_short {
-            MAX_ROWS
-        } else {
-            last_row
-        };
-        let rows = block.rows.0..=block.rows.1.min(row);
+    fn block(&mut self, open: &mut Open, block: &Block, (last_row, last_column): (u32, u32)) {
+        let rows = block.rows.0..=block.rows.1.min(last_row);
         if rows.is_empty() || block.columns.0 > last_column {
             return;
         }
@@ -759,9 +780,14 @@ impl<'f> Reader<'f> {
 }
 
 impl Open {
-    fn reach(&mut self, row: u32, column: u32) {
-        let (last_row, last_column) = self.end.unwrap_or_default();
-        self.end = Some((row.max(last_row), column.max(last_column)));
+    fn reach(&mut self, row: u32, (first, last): (u32, u32)) {
+        let (first, last) = (first as usize, last as usize);
+        if self.values.len() <= last {
+            self.values.resize(last + 1, None);
+        }
+        for value in &mut self.values[first..=last] {
+            *value = Some(value.unwrap_or(0).max(row));
+        }
     }
 
     /// The style that the cells of a column have without one of their own.

@@ -37,7 +37,7 @@ pub struct Print {
     pub margins: [f64; 6],
     /// Without any, the page shows all cells that have something in them.
     pub ranges: Vec<RangeRef>,
-    /// The sheet is on no page.
+    /// The sheet is on no page if another one is.
     pub is_left_out: bool,
     /// The cells become smaller until the sheet has no more pages than this.
     pub most_pages: Option<u16>,
@@ -55,16 +55,28 @@ impl Default for Print {
     }
 }
 
+/// The pages of all sheets.
+pub struct Pages {
+    pub layouts: Vec<SheetLayout>,
+    /// The sheets have more of them.
+    pub is_cut: bool,
+}
+
 /// Puts all sheets on pages. GridCraft knows only papers with a name, so it gets
 /// a larger one with wide margins, and the real size goes into the result.
-pub fn layouts(workbook: &mut Workbook, prints: &[Print]) -> Vec<SheetLayout> {
+pub fn layouts(workbook: &mut Workbook, prints: &[Print]) -> Pages {
     let mut all: Vec<SheetLayout> = Vec::new();
+    let mut is_cut = false;
     let mut pages = 0;
+    let is_left_out = |print: &Print| print.is_left_out && print.ranges.is_empty();
+    let mut sheets = workbook.sheets.iter().zip(prints);
+    let has_others =
+        sheets.any(|(sheet, print)| sheet.visibility == Visibility::Visible && !is_left_out(print));
     for (number, print) in prints.iter().enumerate() {
         let Some(sheet) = workbook.sheet(number) else {
             break;
         };
-        if sheet.visibility != Visibility::Visible || print.is_left_out {
+        if sheet.visibility != Visibility::Visible || has_others && is_left_out(print) {
             continue;
         }
         let mut ranges: Vec<_> = print.ranges.iter().copied().map(Some).collect();
@@ -79,11 +91,24 @@ pub fn layouts(workbook: &mut Workbook, prints: &[Print]) -> Vec<SheetLayout> {
         }
         let first = pages;
         for range in ranges {
-            let left = MAX_PAGES - pages;
-            if left == 0 {
-                return all;
-            }
-            if let Some(mut layout) = layout(workbook, number, print, range, left) {
+            let mut next = Some(range);
+            while let Some(range) = next.take() {
+                let left = MAX_PAGES - pages;
+                if left == 0 {
+                    is_cut = true;
+                    break;
+                }
+                let Some(sheet) = workbook.sheet(number) else {
+                    break;
+                };
+                let Some(mut layout) = layout(workbook, number, print, range) else {
+                    break;
+                };
+                is_cut |= empty::leave_out(sheet, &workbook.styles, &mut layout, left);
+                next = empty::rest(sheet, &layout).map(Some);
+                if layout.pages.is_empty() {
+                    continue;
+                }
                 count_from(&mut layout, first);
                 pages += layout.pages.len();
                 all.push(layout);
@@ -96,9 +121,28 @@ pub fn layouts(workbook: &mut Workbook, prints: &[Print]) -> Vec<SheetLayout> {
         let first = sheets.position(|sheet| sheet.visibility == Visibility::Visible);
         let first = first.unwrap_or(0);
         let print = prints.get(first).cloned().unwrap_or_default();
-        all.extend(layout(workbook, first, &print, None, 1));
+        let mut layout = layout(workbook, first, &print, None);
+        if let Some(layout) = &mut layout {
+            layout.pages.truncate(1);
+        }
+        all.extend(layout);
     }
-    all
+    for layout in &all {
+        let Some(sheet) = workbook.sheet(layout.sheet) else {
+            continue;
+        };
+        let long = empty::long_texts(sheet, &workbook.styles, layout);
+        if let Some(sheet) = workbook
+            .sheet_mut(layout.sheet)
+            .filter(|_| !long.is_empty())
+        {
+            sheet.merges.extend(long);
+        }
+    }
+    Pages {
+        layouts: all,
+        is_cut,
+    }
 }
 
 fn options() -> PrintOptions {
@@ -159,12 +203,8 @@ fn layout(
     sheet: usize,
     print: &Print,
     range: Option<RangeRef>,
-    most: usize,
 ) -> Option<SheetLayout> {
     let mut layout = layout_sheet(workbook, sheet, &options(), range)?;
-    let cells = workbook.sheet(sheet)?;
-    empty::leave_out(cells, &workbook.styles, &mut layout);
-    layout.pages.truncate(most);
     (layout.page_w, layout.page_h) = (print.size.0 as f32, print.size.1 as f32);
     layout.margins = print.margins.map(|margin| margin as f32);
     Some(layout)

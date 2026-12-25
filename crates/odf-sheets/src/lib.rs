@@ -10,6 +10,7 @@
 
 mod address;
 mod drawing;
+mod edge;
 mod empty;
 mod heights;
 mod looks;
@@ -28,7 +29,7 @@ use depaper_odf_pages::Files;
 use gridcraft_model::{Sheet, Visibility, Workbook};
 
 pub use self::lost::Lost;
-pub use self::paper::{Print, layouts};
+pub use self::paper::{Pages, Print, layouts};
 use self::sheet::Reader;
 use self::stream::Part;
 

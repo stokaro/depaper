@@ -264,7 +264,7 @@ fn a_sheet_has_the_paper_of_its_master_page() {
     // The author does not print them.
     assert!(!read.workbook.sheets[0].show_zeros);
 
-    let pages = layouts(&mut read.workbook, &read.prints);
+    let pages = layouts(&mut read.workbook, &read.prints).layouts;
     assert_eq!(pages.len(), 1);
     let page = &pages[0];
     assert!((page.page_w - 841.89).abs() < 0.1 && (page.page_h - 595.28).abs() < 0.1);
@@ -293,7 +293,7 @@ fn a_page_without_anything_is_left_out() {
     let word = |word: &str| row(&cell(r#"office:value-type="string""#, word));
     let pages = |look: &str, rows: &str| {
         let mut read = open(&cell_style("a", look), rows);
-        let layouts = layouts(&mut read.workbook, &read.prints);
+        let layouts = layouts(&mut read.workbook, &read.prints).layouts;
         assert_eq!(layouts.len(), 1);
         let layout = &layouts[0];
         let rows = layout.pages.iter().map(|page| layout.row_bands[page.0].0);
@@ -321,6 +321,91 @@ fn a_page_without_anything_is_left_out() {
 }
 
 #[test]
+fn a_long_text_goes_on_over_the_next_page() {
+    let joined = |look: &str| {
+        let text = cell(r#"office:value-type="string""#, &"word ".repeat(40));
+        let beside =
+            r#"<table:table-cell table:style-name="a" table:number-columns-repeated="12"/>"#;
+        let mut read = open(
+            &cell_style("a", look),
+            &row(&(text + beside + &number("1", "", "1"))),
+        );
+        layouts(&mut read.workbook, &read.prints);
+        read.workbook.sheets[0].merges.clone()
+    };
+    let plain = joined("");
+    assert_eq!(plain.len(), 1);
+    assert_eq!(plain[0].start, at("A1"));
+    assert!(plain[0].end.col > 10, "{plain:?}");
+    // A joined cell would hide the colors of the other ones.
+    let colored = r##"<style:table-cell-properties fo:background-color="#ffff00"/>"##;
+    assert_eq!(joined(colored), []);
+}
+
+#[test]
+fn a_value_far_away_has_a_page() {
+    let empty = |rows: u32| {
+        format!(
+            r#"<table:table-row table:number-rows-repeated="{rows}"><table:table-cell/></table:table-row>"#
+        )
+    };
+    let word = |word: &str| cell(r#"office:value-type="string""#, word);
+    let lines = r##"<style:table-cell-properties fo:border="1pt solid #000000"/>"##;
+    let pages = |rows: &str| {
+        let mut read = open(&cell_style("a", lines), rows);
+        let pages = layouts(&mut read.workbook, &read.prints);
+        let layouts = pages.layouts.iter().flat_map(|layout| {
+            let pages = layout.pages.iter();
+            pages.map(|page| (layout.row_bands[page.0], layout.col_bands[page.1]))
+        });
+        (layouts.collect::<Vec<_>>(), pages.is_cut)
+    };
+    // Beyond the pages that GridCraft counts, below and to the right.
+    let far = empty(900_000) + &row(&word("low"));
+    let (found, is_cut) = pages(&(row(&word("first")) + &far));
+    assert_eq!(found.len(), 2);
+    assert!((found[1].0.0..=found[1].0.1).contains(&900_001));
+    let right = r#"<table:table-cell table:number-columns-repeated="80"/>"#;
+    let wide = row(&(word("first") + right + &word("right")));
+    let (wide, is_wide_cut) = pages(&(wide + &empty(30_000) + &row(&word("low"))));
+    assert_eq!(wide.len(), 3);
+    assert!(!is_cut && !is_wide_cut);
+    // A row with lines at the end of the sheet is a rest of the program.
+    let last = r#"<table:table-row><table:table-cell table:style-name="a"/></table:table-row>"#;
+    let (rest, _) = pages(&(row(&word("first")) + &empty(1_048_574) + last));
+    assert_eq!(rest.len(), 1);
+
+    let many = row(&word("word")).repeat(3_000).replace(
+        "<table:table-row>",
+        r#"<table:table-row table:number-rows-repeated="60">"#,
+    );
+    let (many, is_cut) = pages(&many);
+    assert_eq!((many.len(), is_cut), (2_000, true));
+}
+
+#[test]
+fn a_sheet_that_nobody_prints_has_pages_if_no_other_one_has() {
+    let sheet = |name: &str, more: &str| {
+        let cells = row(&cell(r#"office:value-type="string""#, "word"));
+        format!(r#"<table:table table:name="{name}" {more}>{cells}</table:table>"#)
+    };
+    let printed = |sheets: &[String]| {
+        let mut read = open_with("", "", &sheets.concat()).unwrap();
+        let layouts = layouts(&mut read.workbook, &read.prints).layouts;
+        layouts.iter().map(|it| it.sheet).collect::<Vec<_>>()
+    };
+    let no = r#"table:print="false""#;
+    let range = r#"table:print="false" table:print-ranges="B.A1:B.A1""#;
+    assert_eq!(printed(&[sheet("A", no), sheet("B", no)]), [0, 1]);
+    assert_eq!(printed(&[sheet("A", ""), sheet("B", no)]), [0]);
+    assert_eq!(printed(&[sheet("A", no), sheet("B", range)]), [1]);
+    // The cells of another file that a formula reads.
+    let other = sheet("'file:///home/other.ods'#Two", no);
+    let read = open_with("", "", &(sheet("A", no) + &other)).unwrap();
+    assert_eq!(read.workbook.sheets.len(), 1);
+}
+
+#[test]
 fn only_the_printed_ranges_are_on_a_page() {
     let cells: String = (1..=9)
         .map(|value: u32| row(&number(&value.to_string(), "", &value.to_string())))
@@ -331,7 +416,7 @@ fn only_the_printed_ranges_are_on_a_page() {
         <table:table table:name="All">{cells}</table:table>"#
     );
     let mut read = open_with("", "", &sheets).unwrap();
-    let pages = layouts(&mut read.workbook, &read.prints);
+    let pages = layouts(&mut read.workbook, &read.prints).layouts;
     let areas: Vec<_> = pages.iter().map(|it| (it.sheet, it.area.a1())).collect();
     let all = [(0, "A1:A2"), (0, "A5:A6"), (2, "A1:A9")];
     assert_eq!(areas, all.map(|(sheet, area)| (sheet, area.to_owned())));
@@ -415,11 +500,11 @@ fn a_hidden_sheet_is_on_no_page() {
     let seen = format!(r#"<table:table table:name="S">{cells}</table:table>"#);
     let mut read = open_with("", styles, &(hidden.clone() + &seen)).unwrap();
     assert_eq!(read.workbook.sheets[0].visibility, Visibility::Hidden);
-    let pages = layouts(&mut read.workbook, &read.prints);
+    let pages = layouts(&mut read.workbook, &read.prints).layouts;
     assert_eq!(pages.iter().map(|it| it.sheet).collect::<Vec<_>>(), [1]);
     // A file whose sheets are all hidden has a mistake, and not nothing to show.
     let mut read = open_with("", styles, &hidden).unwrap();
-    assert_eq!(layouts(&mut read.workbook, &read.prints).len(), 1);
+    assert_eq!(layouts(&mut read.workbook, &read.prints).layouts.len(), 1);
 }
 
 #[test]
