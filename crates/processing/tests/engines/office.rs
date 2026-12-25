@@ -716,6 +716,26 @@ fn a_damaged_picture_of_a_table_has_a_line() {
     }
 }
 
+/// Excel shows it only in the line for formulas, and the text has it as it has a
+/// hidden word.
+#[test]
+fn a_number_that_its_form_hides_is_in_the_text() {
+    let folder = folder("office-hidden-number");
+    let form = [old_sheet::numbers(&[165]), old_sheet::text(";;;")].concat();
+    let look = [0, 165, 1, 0x20, 0, 0, 0, 0, 0, 0x20c0];
+    let globals = [
+        old_sheet::globals(&[]),
+        record(0x041e, &form),
+        record(0x00e0, &old_sheet::numbers(&look)),
+    ];
+    let cells = [(1, 90_210.5), (2, 0.0)].map(|(row, value)| old_sheet::number(row, 0, 17, value));
+    let sheets = [old_sheet_with(&cells)];
+    let records = old_sheet::workbook(&globals.concat(), &sheets);
+    let table = office(&folder, "table.xls", XLS, &old_sheet::file(&records));
+    assert_eq!(table.text, "First\n4711\n90210.5");
+    assert_eq!(words(&table), [["4711"]]);
+}
+
 /// A table is imported completely, or the person reads the reason.
 #[test]
 fn an_old_table_that_is_not_complete_is_refused() {

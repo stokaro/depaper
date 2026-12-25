@@ -244,12 +244,9 @@ fn text(workbook: &Workbook, hidden: Option<&[(usize, String)]>) -> String {
         let mut row = None;
         for (place, cell) in sheet.cells.iter() {
             let mut shown = cell_text(workbook, sheet, place);
-            // The format of a cell can hide its words.
-            if shown.is_empty()
-                && !only_shown
-                && let Value::Text(hidden) = &cell.value
-            {
-                hidden.as_ref().clone_into(&mut shown);
+            // The form of a cell can hide its value. Many tables hide only each 0.
+            if shown.is_empty() && !only_shown && cell.value != Value::Number(0.0) {
+                shown = cell.value.to_text().unwrap_or_default();
             }
             if shown.is_empty() {
                 continue;
