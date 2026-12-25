@@ -688,6 +688,27 @@ async fn a_text_that_is_too_long_for_mariadb_changes_nothing() {
     assert_eq!(admin.get(&path(id)).await.ok(), before.ok());
 }
 
+/// The entry in the history has the old and the new text, and a line break needs
+/// two bytes there.
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn the_history_can_make_a_text_too_long_for_mariadb() {
+    let server = Server::new(TestDatabase::create(System::MariaDb).await).await;
+    let admin = server.superuser("admin").await;
+    let id = insert_document(&server, NewDocument::default()).await;
+    let change = |line: &str| json!({ "content": line.repeat(6_000_000 / line.len()) });
+    for line in ["a long line of a text\n", "a\n"] {
+        admin.send("PATCH", &path(id), change(line)).await.ok();
+    }
+    let before = admin.get(&path(id)).await;
+    let answer = admin.send("PATCH", &path(id), change("b\n")).await;
+    answer.refused(413);
+    let detail = answer.json["detail"].as_str().unwrap();
+    assert!(detail.contains("the old and the new text"), "{detail}");
+    // The texts are too long to print them.
+    assert!(admin.get(&path(id)).await.ok() == before.ok());
+}
+
 #[tokio::test]
 async fn a_change_needs_the_right_for_the_document() {
     let server = server().await;
