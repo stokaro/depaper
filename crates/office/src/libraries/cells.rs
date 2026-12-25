@@ -3,18 +3,51 @@
 //! GridCraft leaves out the results of an array formula except the first one,
 //! because its own calculation fills them again. Depaper does not calculate. It
 //! shows the results that the file has, so they go back to their cells here.
+//!
+//! GridCraft also forgets which pictures and charts end at a cell, and which have
+//! a size of their own.
 
-use craft_xlsx::{CellValue, Error, Limits, Package, SheetKind, Value as Saved};
-use gridcraft_core::{CellRef, Value};
-use gridcraft_model::Workbook;
+use craft_xlsx::{
+    CellValue, Drawing, Error, Item, Limits, Package, Placement, SheetKind, Value as Saved,
+};
+use gridcraft_core::{CellRef, MAX_COLS, MAX_ROWS, Value};
+use gridcraft_model::{Anchor, Sheet, Workbook};
 
 use crate::Missing;
 
 /// GridCraft keeps an empty sheet in place of one with too many cells.
 const MOST_RESTORED: usize = 1_000_000;
 
+/// The place of a picture, a chart or a shape that begins in one cell and ends in
+/// another one. The distances from the edges of the cells are points of a screen.
+#[derive(Clone, Copy)]
+pub struct Span {
+    pub start: CellRef,
+    pub right: f32,
+    pub down: f32,
+    pub last_column: u32,
+    pub last_right: f32,
+}
+
+impl Span {
+    /// The same numbers as those of GridCraft, but without the height.
+    pub fn anchor(&self, sheet: &Sheet) -> Anchor {
+        let left = sheet.col_left(self.start.col) + f64::from(self.right);
+        let right = sheet.col_left(self.last_column) + f64::from(self.last_right);
+        Anchor {
+            cell: self.start,
+            dx: self.right,
+            dy: self.down,
+            width: (right - left).max(0.0) as f32,
+            ..Anchor::default()
+        }
+    }
+}
+
 #[derive(Default)]
 struct Found {
+    /// The places in each table.
+    spans: Vec<Vec<Span>>,
     /// Formulas without a result, those with one, and among these the ones with 0
     /// or an empty text.
     without: u64,
@@ -32,10 +65,10 @@ struct Found {
 
 /// Gives the cells of the workbook the results that it does not have, and says
 /// what the file lacks itself.
-pub fn complete(content: &[u8], workbook: &mut Workbook) -> Vec<Missing> {
+pub fn complete(content: &[u8], workbook: &mut Workbook) -> (Vec<Missing>, Vec<Vec<Span>>) {
     // GridCraft has read the same file with the same library.
     let Ok(found) = read(content, workbook) else {
-        return vec![Missing::Other];
+        return (vec![Missing::Other], Vec::new());
     };
     let mut missing = Vec::new();
     let mut add = |count, part: fn(u64) -> Missing| {
@@ -54,7 +87,7 @@ pub fn complete(content: &[u8], workbook: &mut Workbook) -> Vec<Missing> {
     if found.is_damaged {
         missing.push(Missing::Other);
     }
-    missing
+    (missing, found.spans)
 }
 
 fn read(content: &[u8], workbook: &mut Workbook) -> Result<Found, Error> {
@@ -124,6 +157,10 @@ fn read(content: &[u8], workbook: &mut Workbook) -> Result<Found, Error> {
             found.is_damaged = true;
             continue;
         };
+        let drawing = package.drawing(&part).ok().flatten();
+        found.spans.resize_with(number, Vec::new);
+        let spans = drawing.map(|(_, drawing, _)| spans(&drawing));
+        found.spans.push(spans.unwrap_or_default());
         found.unreadable += part.dropped_cells;
         found.is_damaged |= part.damaged.is_some();
         let Some(sheet) = workbook.sheet_mut(number).filter(|_| !lost.is_empty()) else {
@@ -134,4 +171,25 @@ fn read(content: &[u8], workbook: &mut Workbook) -> Result<Found, Error> {
         }
     }
     Ok(found)
+}
+
+fn spans(drawing: &Drawing) -> Vec<Span> {
+    let others = drawing.items.iter().filter_map(|item| match item {
+        Item::Other(other) if other.name == "mc:AlternateContent" => Some(other),
+        _ => None,
+    });
+    let others: Vec<_> = others.flat_map(Drawing::alternate_anchors).collect();
+    let anchors = drawing.anchors().into_iter().chain(&others);
+    let points = |length: i64| (length as f64 / 9525.0).clamp(0.0, 1e7) as f32;
+    let spans = anchors.filter_map(|anchor| match &anchor.placement {
+        Placement::TwoCell { from, to, .. } => Some(Span {
+            start: CellRef::new(from.row.min(MAX_ROWS - 1), from.col.min(MAX_COLS - 1)),
+            right: points(from.col_off),
+            down: points(from.row_off),
+            last_column: to.col.min(MAX_COLS - 1),
+            last_right: points(to.col_off),
+        }),
+        _ => None,
+    });
+    spans.collect()
 }

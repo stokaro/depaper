@@ -1,15 +1,18 @@
 //! Spreadsheets.
 
-use gridcraft_core::Value;
+use std::collections::HashMap;
+
+use gridcraft_core::{CellRef, Value};
 use gridcraft_engine::cmd::print::{
     HfContext, MAX_PAGES, PrintOptions, expand_header_footer, layouts, render_pdf,
 };
 use gridcraft_engine::display::cell_text;
-use gridcraft_model::{Chart, ShapeKind, Sheet, StyleId, Visibility, Workbook};
+use gridcraft_model::{Anchor, AnchorMode, Chart, ShapeKind, Sheet, StyleId, Visibility, Workbook};
 use gridcraft_pdf::{Font, letters_without_font, text_width};
 use gridcraft_xlsx::Format;
 
-use super::{cells, old_sheets, unreadable};
+use super::cells::{self, Span};
+use super::{old_sheets, unreadable};
 use crate::{Converted, Error, Kind, Missing, Names, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
@@ -37,8 +40,13 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     let mut sentences = lost;
     // Texts that no page has.
     let mut texts = Vec::new();
+    let mut spans = None;
     let mut missing = match kind {
-        Kind::Xlsx => cells::complete(content, &mut workbook),
+        Kind::Xlsx => {
+            let (missing, found) = cells::complete(content, &mut workbook);
+            spans = Some(found);
+            missing
+        }
         Kind::Xls => {
             sentences.retain(|sentence| !old_sheets::is_known(sentence));
             let rest = old_sheets::complete(content, &mut workbook);
@@ -56,7 +64,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     {
         missing.push(Missing::Controls);
     }
-    widen(&mut workbook);
+    widen(&mut workbook, spans.as_deref());
     let options = PrintOptions {
         all_sheets: true,
         ..PrintOptions::default()
@@ -99,26 +107,59 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
 /// A file counts the width of a column in digits of its usual font. GridCraft takes
 /// 7 points of a screen for each digit, as Excel does on a screen with the usual
 /// font. On paper a digit is wider, and a number that just fits would become `####`.
-fn widen(workbook: &mut Workbook) {
+///
+/// `spans` has the places of the pictures that begin in one cell and end in another
+/// one. Their width follows the columns, and the others have a size of their own.
+/// Without `spans`, all pictures lie on parts of cells.
+fn widen(workbook: &mut Workbook, spans: Option<&[Vec<Span>]>) {
     let font = &workbook.styles.get(StyleId::default()).font;
     let regular = Font::styled(Font::family_for(&font.name), false, false);
     let digit = text_width(regular, font.size.clamp(1.0, 409.0), "0") * 96.0 / 72.0;
     let scale = (digit / 7.0).clamp(0.5, 5.0);
+    let columns = |sheet: &Sheet| {
+        let mut columns = Sheet::new("");
+        columns.default_col_width = sheet.default_col_width;
+        columns.cols = sheet.cols.clone();
+        columns
+    };
     for index in 0..workbook.sheets.len() {
         let Some(sheet) = workbook.sheet_mut(index) else {
             continue;
         };
+        let old = columns(sheet);
         sheet.default_col_width *= scale;
         let widths = sheet.cols.values_mut().filter_map(|it| it.size.as_mut());
         widths.for_each(|width| *width *= scale);
+        let new = columns(sheet);
+        let widths: Option<HashMap<_, _>> = spans.map(|spans| {
+            let spans = spans.get(index).into_iter().flatten();
+            let widths = spans.map(|span| (span.anchor(&old), span.anchor(&new).width));
+            widths.map(|(old, width)| (key(&old), width)).collect()
+        });
         let charts = sheet.charts.iter_mut().map(|chart| &mut chart.anchor);
         let images = sheet.images.iter_mut().map(|image| &mut image.anchor);
         let shapes = sheet.shapes.iter_mut().map(|shape| &mut shape.anchor);
         for anchor in charts.chain(images).chain(shapes) {
-            anchor.dx *= scale;
-            anchor.width *= scale;
+            let Some(widths) = &widths else {
+                anchor.dx *= scale;
+                anchor.width *= scale;
+                continue;
+            };
+            if let Some(width) = widths.get(&key(anchor)) {
+                anchor.width = *width;
+            } else if anchor.mode == AnchorMode::Absolute {
+                let left = old.col_left(anchor.cell.col) + f64::from(anchor.dx);
+                anchor.cell.col = new.col_at(left);
+                anchor.dx = (left - new.col_left(anchor.cell.col)) as f32;
+            }
         }
     }
+}
+
+/// Two pictures with the same place have the same corners.
+fn key(anchor: &Anchor) -> (CellRef, [u32; 3]) {
+    let numbers = [anchor.dx, anchor.dy, anchor.width];
+    (anchor.cell, numbers.map(f32::to_bits))
 }
 
 /// GridCraft tells its own users in sentences what it did not read, and some have
@@ -285,7 +326,74 @@ fn headers_and_footers(sheet: &Sheet) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use gridcraft_model::Image;
+
     use super::*;
+
+    /// The picture after its table got wider columns than 100 points, and the width
+    /// of a column.
+    fn widened(anchor: Anchor, spans: Option<&[Vec<Span>]>) -> (Anchor, f32) {
+        let mut workbook = Workbook::default();
+        let sheet = workbook.sheet_mut(0).unwrap();
+        sheet.default_col_width = 100.0;
+        sheet.images.push(Image {
+            id: 1,
+            anchor,
+            data: Default::default(),
+            mime: "image/png".into(),
+            alt: String::new(),
+        });
+        widen(&mut workbook, spans);
+        let sheet = workbook.sheet(0).unwrap();
+        assert!(sheet.default_col_width > 101.0);
+        (sheet.images[0].anchor, sheet.default_col_width)
+    }
+
+    #[test]
+    fn only_a_picture_that_ends_in_a_cell_becomes_wider_with_the_columns() {
+        let anchor = Anchor {
+            cell: CellRef::new(4, 3),
+            dx: 10.0,
+            dy: 5.0,
+            width: 210.0,
+            height: 100.0,
+            // The usual setting of a picture in Excel.
+            mode: AnchorMode::MoveOnly,
+        };
+        let span = Span {
+            start: anchor.cell,
+            right: 10.0,
+            down: 5.0,
+            last_column: 5,
+            last_right: 20.0,
+        };
+        let (spanned, column) = widened(anchor, Some(&[vec![span]]));
+        let width = 2.0 * column + 10.0;
+        assert_eq!(spanned, Anchor { width, ..anchor });
+
+        // Its size is in the file.
+        assert_eq!(widened(anchor, Some(&[])).0, anchor);
+
+        // An old table counts in parts of cells.
+        let (old, column) = widened(anchor, None);
+        let (dx, width) = (0.1 * column, 2.1 * column);
+        assert!((old.dx - dx).abs() < 0.01 && (old.width - width).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_picture_at_a_fixed_place_stays_there() {
+        let anchor = Anchor {
+            cell: CellRef::new(0, 3),
+            dx: 1.0,
+            width: 200.0,
+            height: 100.0,
+            mode: AnchorMode::Absolute,
+            ..Anchor::default()
+        };
+        let (fixed, column) = widened(anchor, Some(&[]));
+        assert_eq!((fixed.cell.col, fixed.width), (2, 200.0));
+        assert!((fixed.dx + 2.0 * column - 301.0).abs() < 0.01, "{fixed:?}");
+    }
 
     /// A sentence can have the name of a sheet, and the log and the record of the
     /// import get only what comes out here.
