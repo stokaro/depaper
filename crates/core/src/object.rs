@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::marker::PhantomData;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use depaper_database::sea_query::extension::mysql::{IndexHintScope, MySqlSelectStatementExt};
 use depaper_database::sea_query::{
@@ -14,11 +15,13 @@ use depaper_database::sea_query::{
 };
 use depaper_database::{Connection, FromRow, Record, System, folded};
 use depaper_texts::Text;
+use tokio::time::{Instant, sleep};
 
 use crate::access::not_allowed;
+use crate::random::random_bytes;
 use crate::sharing::{self, Allowed, Sharing, SharingDetails, SharingInput};
 use crate::tree::Tree;
-use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right, workflow};
+use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right, escaped, workflow};
 
 /// So many quick filters together are slow.
 const MANY_FILTERS: usize = 10;
@@ -26,8 +29,17 @@ const MANY_FILTERS: usize = 10;
 /// A page with more documents is slow.
 pub(crate) const LARGE_PAGE: u64 = 1000;
 
-/// How often a change runs again after a conflict with another one.
+/// How often a change runs again after another one removed a row that it needs.
 const REPETITIONS: usize = 5;
+
+/// How long a change runs again after deadlocks with others. PostgreSQL notices
+/// a deadlock only after a second.
+const LONGEST_CONFLICT: Duration = Duration::from_secs(30);
+
+/// The change waits for a random part of this time, and then for a part of twice
+/// this time, until it reaches the longest one.
+const FIRST_PAUSE: Duration = Duration::from_millis(20);
+const LONGEST_PAUSE: Duration = Duration::from_secs(1);
 
 /// From 1,000 IDs on, MariaDB makes a table of the list and can ignore the
 /// index.
@@ -640,15 +652,34 @@ pub(crate) async fn repeated<T, F>(change: impl Fn() -> F) -> Result<T, Error>
 where
     F: Future<Output = Result<T, Error>>,
 {
-    for _ in 0..REPETITIONS {
-        match change().await {
-            Err(Error::Database(error)) if error.is_conflict() => {
-                tracing::debug!(%error, "a change runs again after a conflict with another one");
-            }
+    let start = Instant::now();
+    let mut longest_pause = FIRST_PAUSE;
+    let mut missing = 0;
+    loop {
+        let error = match change().await {
+            Err(Error::Database(error)) if error.is_conflict() => error,
             result => return result,
+        };
+        // Otherwise a row is gone that this change needs. The next time, it sees
+        // that. If it does not, more time does not help.
+        let is_over = match error.is_busy() {
+            true => start.elapsed() >= LONGEST_CONFLICT,
+            false => missing >= REPETITIONS,
+        };
+        missing += usize::from(!error.is_busy());
+        if is_over {
+            tracing::warn!(
+                "a change gave up after conflicts with others: {}",
+                escaped(&error)
+            );
+            return Err(error.into());
         }
+        tracing::debug!(%error, "a change runs again after a conflict with another one");
+        // With the same pause, the same changes would meet again.
+        let part = f64::from(u16::from_ne_bytes(random_bytes()?)) / f64::from(u16::MAX);
+        sleep(longest_pause.mul_f64(part)).await;
+        longest_pause = (longest_pause * 2).min(LONGEST_PAUSE);
     }
-    change().await
 }
 
 /// The rows that exist, without any columns yet.
@@ -1080,5 +1111,108 @@ fn taken<T: Editable>(error: depaper_database::Error) -> Error {
     match error.is_unique_violation() {
         true => Problems::one(T::TAKEN.0, T::TAKEN.1).into(),
         false => error.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::borrow::Cow;
+    use std::error::Error as StdError;
+    use std::fmt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use sqlx::error::{DatabaseError, ErrorKind};
+
+    use super::*;
+    use crate::Changes;
+
+    /// An answer of PostgreSQL with this code.
+    #[derive(Debug)]
+    struct Answer(&'static str);
+
+    impl fmt::Display for Answer {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str(self.0)
+        }
+    }
+
+    impl StdError for Answer {}
+
+    impl DatabaseError for Answer {
+        fn message(&self) -> &str {
+            self.0
+        }
+
+        fn code(&self) -> Option<Cow<'_, str>> {
+            Some(self.0.into())
+        }
+
+        fn kind(&self) -> ErrorKind {
+            match self.0 {
+                "23503" => ErrorKind::ForeignKeyViolation,
+                _ => ErrorKind::Other,
+            }
+        }
+
+        fn as_error(&self) -> &(dyn StdError + Send + Sync + 'static) {
+            self
+        }
+
+        fn as_error_mut(&mut self) -> &mut (dyn StdError + Send + Sync + 'static) {
+            self
+        }
+
+        fn into_error(self: Box<Self>) -> Box<dyn StdError + Send + Sync + 'static> {
+            self
+        }
+    }
+
+    fn answer(code: &'static str) -> Error {
+        let error = sqlx::Error::Database(Box::new(Answer(code)));
+        depaper_database::Error::from(error).into()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_change_waits_until_a_deadlock_is_over() {
+        let start = Instant::now();
+        let change = async || match start.elapsed() < Duration::from_secs(20) {
+            true => Err(answer("40P01")),
+            false => Ok("done"),
+        };
+        assert_eq!(repeated(change).await.unwrap(), "done");
+        assert!(start.elapsed() < Duration::from_secs(22));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_change_that_gets_no_turn_ends_as_busy() {
+        let start = Instant::now();
+        let error = repeated(async || Err::<(), _>(answer("40P01"))).await;
+        assert!(error.unwrap_err().is_database_busy());
+        let seconds = start.elapsed().as_secs();
+        assert!((30..32).contains(&seconds), "{seconds}");
+    }
+
+    /// A client sends the request again after this answer.
+    #[tokio::test]
+    async fn a_database_is_only_busy_when_nothing_has_changed() {
+        let work = async {
+            assert!(answer("53300").is_database_busy());
+            Changes::begin();
+            assert!(!answer("53300").is_database_busy());
+        };
+        Changes::default().watch(work).await;
+    }
+
+    /// Such an error can also be a defect, and then more time does not help.
+    #[tokio::test(start_paused = true)]
+    async fn a_row_that_stays_away_is_not_a_busy_database() {
+        let (start, count) = (Instant::now(), AtomicUsize::new(0));
+        let error = repeated(async || {
+            count.fetch_add(1, Ordering::Relaxed);
+            Err::<(), _>(answer("23503"))
+        });
+        assert!(!error.await.unwrap_err().is_database_busy());
+        assert_eq!(count.into_inner(), REPETITIONS + 1);
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 }

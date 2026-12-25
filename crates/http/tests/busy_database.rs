@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
 use common::{Answer, Call, Server, TestDatabase, file};
-use depaper_database::Connection;
+use depaper_database::{Connection, System};
 use futures_util::future::join_all;
 use serde_json::json;
 use tokio::time::{sleep, timeout};
@@ -116,4 +116,45 @@ on_every_system! {
         admin.get("/api/documents/").await.ok();
         assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
     }
+}
+
+/// The database ends one of two transactions that wait for each other, and that
+/// can happen several times in a row.
+async fn a_change_waits_until_a_deadlock_is_over(system: System, trigger: &str) {
+    let server = Server::new(TestDatabase::create(system).await).await;
+    let admin = server.superuser("admin").await;
+    server.test.sql(trigger).await;
+    let start = Instant::now();
+    admin.create("/api/tags/", json!({ "name": "new" })).await;
+    assert!(start.elapsed() > Duration::from_secs(1));
+    assert_eq!(admin.get("/api/tags/").await.names(), ["new"]);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_change_waits_until_a_deadlock_is_over_on_postgres() {
+    let trigger =
+        "CREATE TABLE deadlock AS SELECT clock_timestamp() + interval '1.5 seconds' AS over_at;
+        GRANT SELECT ON deadlock TO PUBLIC;
+        CREATE FUNCTION deadlock() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+            IF clock_timestamp() < (SELECT over_at FROM deadlock) THEN
+                RAISE EXCEPTION 'a deadlock' USING ERRCODE = '40P01';
+            END IF;
+            RETURN NEW;
+        END $$;
+        CREATE TRIGGER deadlock BEFORE INSERT ON depaper_tags
+            FOR EACH ROW EXECUTE FUNCTION deadlock();";
+    a_change_waits_until_a_deadlock_is_over(System::Postgres, trigger).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_change_waits_until_a_deadlock_is_over_on_mariadb() {
+    let trigger =
+        "CREATE TABLE deadlock AS SELECT now(6) + INTERVAL 1500000 MICROSECOND AS over_at;
+        CREATE TRIGGER deadlock BEFORE INSERT ON depaper_tags FOR EACH ROW
+            IF sysdate(6) < (SELECT over_at FROM deadlock) THEN
+                SIGNAL SQLSTATE '40001' SET MESSAGE_TEXT = 'a deadlock', MYSQL_ERRNO = 1213;
+            END IF;";
+    a_change_waits_until_a_deadlock_is_over(System::MariaDb, trigger).await;
 }
