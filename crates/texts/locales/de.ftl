@@ -408,7 +408,6 @@ other-file-size =
        *[other] Die Datei hat { $bytes } Bytes und nicht { $expected }.
     }
 impossible-file-type = Depaper kann keine Dateien vom Typ { $media_type } importieren.
-file-type-not-yet = Depaper kann Dateien vom Typ { $media_type } noch nicht importieren.
 office-needs-password = Die Datei kann nicht importiert werden: Die Office-Datei braucht ein Passwort. Speichern Sie sie ohne Passwort und senden Sie sie noch einmal.
 
 missing-letters =

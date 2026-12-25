@@ -7,9 +7,6 @@ pub enum Processor {
     Depaper(Source),
     /// The converter of the crate `depaper-office`.
     Office,
-    /// An office file of a type that is not good enough yet.
-    /// `docs/decisions/office-files.md` has the measurements.
-    OfficeLater,
     Mail,
 }
 
@@ -61,7 +58,7 @@ const TEXT_FORMATS: [&str; 10] = [
 /// The types that can be imported, each with the extensions that the
 /// consumption folder accepts.
 const TYPES: &[(&str, &[&str], Processor)] = {
-    use Processor::{Depaper, Mail, Office, OfficeLater};
+    use Processor::{Depaper, Mail, Office};
     &[
         (PDF, &["pdf"], Depaper(Source::Pdf)),
         (
@@ -128,8 +125,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
 pub fn processor(media_type: &str, office: bool) -> Option<Processor> {
     let known = TYPES.iter().find(|(name, ..)| *name == media_type);
     let processor = known.map(|(.., processor)| *processor);
-    let is_office = |processor: &_| matches!(processor, Processor::Office | Processor::OfficeLater);
-    processor.filter(|processor| office || !is_office(processor))
+    processor.filter(|processor| office || *processor != Processor::Office)
 }
 
 /// Whether Depaper reads what a stored file of this type says about itself.
@@ -137,7 +133,7 @@ pub fn has_properties(media_type: &str) -> bool {
     let processor = processor(media_type, true);
     matches!(
         processor,
-        Some(Processor::Office | Processor::OfficeLater | Processor::Depaper(Source::Pdf))
+        Some(Processor::Office | Processor::Depaper(Source::Pdf))
     )
 }
 

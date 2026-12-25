@@ -239,17 +239,13 @@ pub fn parts<'a>(chart: &El, look: impl Fn(&El) -> Layers<'a>) -> Fit {
     fit
 }
 
-/// Whether a value would be seen that the author hid. Each part of a stack is drawn from
-/// zero, and the ones below cover it, so they need a color. DeckCraft gives an area
-/// without one a color of its own.
-fn has_open_part(rows: &[Row]) -> bool {
+/// Whether an area would be seen behind one that the author hid. Each part of a stack is
+/// drawn from zero, and the ones below cover it. DeckCraft shows a little of what is
+/// behind an area, so no color hides it.
+fn has_open_area(rows: &[Row]) -> bool {
     let is_open = |(at, row): (usize, &Row)| {
-        let is_on_it = |other: &Row| {
-            other.is_piled_block() && other.series.secondary_axis == row.series.secondary_axis
-        };
-        let is_area = matches!(row.kind, ChartType::Area | ChartType::FilledRadar);
-        is_area && row.series.fill == Some(Fill::None)
-            || row.is_piled_block() && row.is_clear() && rows[at + 1..].iter().any(is_on_it)
+        let is_open = row.kind == ChartType::Area && row.series.fill == Some(Fill::None);
+        is_open && row.has_others_on_it(&rows[at + 1..])
     };
     rows.iter().enumerate().any(is_open)
 }
@@ -269,7 +265,7 @@ pub fn together(rows: &[Row]) -> Fit {
     let are_lines_over_columns =
         others.iter().all(is_column) && are_same(&others) && are_same(&lines);
     let are_known = are_same(&all) || all.iter().all(is_point) || are_lines_over_columns;
-    if !are_known || has_open_part(rows) {
+    if !are_known || has_open_area(rows) {
         return Fit::Wrong;
     }
     let is_second = |row: &Row| row.series.secondary_axis;

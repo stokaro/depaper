@@ -531,7 +531,6 @@ other-file-size =
     }
 # $media_type is a word such as video/mp4.
 impossible-file-type = Depaper cannot import files of the type { $media_type }.
-file-type-not-yet = Depaper cannot import files of the type { $media_type } yet.
 # A file of Word, Excel or PowerPoint.
 office-needs-password = The file cannot be imported: the office file needs a password. Save it without one, and send it again.
 

@@ -22,7 +22,7 @@ use self::values::{Empty, Numbers, Pile, Row, longest};
 use crate::address::{name, parts};
 use crate::paint::Paint;
 use crate::styles::{Layers, Styles};
-use crate::values::{color, length, number, percent};
+use crate::values::{color, faded, length, number, percent};
 
 const CHART: &str = "style:chart-properties";
 const GRAPHIC: &str = "style:graphic-properties";
@@ -31,6 +31,8 @@ const TEXT: &str = "style:text-properties";
 const MOST_CELLS: usize = 200_000;
 /// Cells that all series of a chart read together. Several can name the same ones.
 const MOST_READ: usize = 400_000;
+/// Nobody sees a color with less of it.
+const LEAST_OPACITY: f64 = 0.05;
 const MOST_SERIES: usize = 500;
 /// Columns and parts of circles in one chart. DeckCraft needs 7 KB for each of them, and
 /// nobody sees so many.
@@ -340,6 +342,16 @@ impl<'a> Reader<'a> {
         size.map(|size| size.clamp(1.0, 400.0))
     }
 
+    /// The style of a point can have only the opacity, for the color of its series.
+    fn point_fill(&self, series: &El, point: &El) -> Option<Fill> {
+        let own = self.look(point);
+        let names = ["draw:fill", "draw:fill-color", "draw:opacity"];
+        names.iter().find_map(|name| own.get(GRAPHIC, name))?;
+        let mut look = self.look(series);
+        look.extend(own.styles());
+        self.fill(&look)
+    }
+
     /// Pictures in a chart are rare, and a plain color stands for them.
     fn fill(&self, look: &Layers<'a>) -> Option<Fill> {
         let paint = Paint {
@@ -362,7 +374,12 @@ impl<'a> Reader<'a> {
             Some(_) => true,
         };
         if !is_known {
-            return ink.map(|rgb| Fill::solid(ColorRef::rgb(rgb)));
+            // LibreOffice writes the opacity of a series without the word "solid".
+            let opacity = get("draw:opacity").and_then(percent).unwrap_or(1.0);
+            if opacity < LEAST_OPACITY {
+                return Some(Fill::None);
+            }
+            return ink.map(|rgb| Fill::solid(faded(rgb, opacity)));
         }
         let mut picture = |_: &El| {
             self.lacks_parts.set(true);
@@ -370,8 +387,7 @@ impl<'a> Reader<'a> {
         };
         let fill = paint.fill(&get, &mut picture, (100.0, 100.0));
         match fill {
-            // DeckCraft draws the colors of a chart without their opacity.
-            Some(Fill::Solid { color }) if color.alpha() < 0.05 => Some(Fill::None),
+            Some(Fill::Solid { color }) if color.alpha() < LEAST_OPACITY => Some(Fill::None),
             fill => fill,
         }
     }
@@ -590,7 +606,7 @@ impl<'a> Reader<'a> {
             for point in element.children("chart:data-point") {
                 let count = point.attr("chart:repeated").and_then(|it| it.parse().ok());
                 let count: usize = count.unwrap_or(1);
-                if let Some(fill) = self.fill(&self.look(point)) {
+                if let Some(fill) = self.point_fill(element, point) {
                     let last = at.saturating_add(count).min(row.series.values.len());
                     let fills = (at..last).map(|at| (at, fill.clone()));
                     row.series.point_fills.extend(fills);
@@ -667,6 +683,9 @@ impl<'a> Reader<'a> {
             }
         }
         values::colors(&mut rows);
+        if values::opacity(&mut rows, values::ground(chart)) {
+            self.mark(Fit::Less);
+        }
         values::zeros(&mut rows);
         let words = values::words(chart, &rows);
         values::shares(chart, &mut rows);
@@ -687,8 +706,12 @@ impl<'a> Reader<'a> {
             trends.sum()
         };
         let before = trends(&rows);
-        let mut rows = values::gaps(rows)?;
+        let rows = values::gaps(rows)?;
         if trends(&rows) != before {
+            self.mark(Fit::Less);
+        }
+        let (mut rows, has_wrong_line) = values::without_lines(rows);
+        if has_wrong_line {
             self.mark(Fit::Less);
         }
         if chart.y_log_base.is_some() {
@@ -942,14 +965,16 @@ impl<'a> Reader<'a> {
 
     fn line(&self, look: &Layers<'a>) -> Option<deckcraft_model::Line> {
         let get = |name: &str| look.get(GRAPHIC, name);
+        if get("draw:stroke") == Some("none") {
+            return Some(deckcraft_model::Line::none());
+        }
         let ink = get("svg:stroke-color").and_then(color)?;
         let width = get("svg:stroke-width")
             .and_then(length)
             .unwrap_or(0.0)
             .max(1.0);
-        if get("draw:stroke") == Some("none") {
-            return Some(deckcraft_model::Line::none());
-        }
+        let opacity = get("svg:stroke-opacity").and_then(|it| percent(it).or_else(|| number(it)));
+        let ink = values::seen(&faded(ink, opacity.unwrap_or(1.0)));
         Some(deckcraft_model::Line::solid(ColorRef::rgb(ink), width))
     }
 }
