@@ -8,9 +8,9 @@ import { Failure, Message } from './message.tsx';
  * Says that the question is another one now. The dialog gets the focus back from its button, so that nobody
  * confirms with a second Enter what they have not read.
  */
-function Change({ children }: { children: ReactNode }) {
+export function QuestionChange({ children }: { children: ReactNode }) {
   const place = useRef<HTMLDivElement>(null);
-  useEffect(() => place.current?.closest<HTMLElement>('[role=alertdialog]')?.focus(), []);
+  useEffect(() => place.current?.closest<HTMLElement>('[role=alertdialog], [role=dialog]')?.focus(), []);
   return (
     <div ref={place}>
       <Message kind="info">{children}</Message>
@@ -19,8 +19,9 @@ function Change({ children }: { children: ReactNode }) {
 }
 
 /**
- * The question before something is removed. The text names it, or says how much it is, and what happens to it.
- * The dialog itself has the focus and not a button. So nobody removes something with one Enter too much.
+ * The question before something is removed, or before many objects change. The text names it, or says how much it
+ * is, and what happens to it.
+ * The dialog itself has the focus and not a button. So nobody does it with one Enter too much.
  */
 export function RemovalQuestion({
   title,
@@ -65,7 +66,7 @@ export function RemovalQuestion({
         </>
       }
     >
-      {change && <Change key={change.count}>{change.text}</Change>}
+      {change && <QuestionChange key={change.count}>{change.text}</QuestionChange>}
       {children}
       {error && <Failure error={error} />}
     </Dialog>

@@ -1,0 +1,728 @@
+import type { Locator, Page } from '@playwright/test';
+import type { components } from '../src/api/schema.ts';
+import {
+  asUser,
+  documentCount,
+  expect,
+  liveAddress,
+  ownArchive,
+  shownDocuments,
+  test,
+  withoutLiveConnection,
+} from './test.ts';
+
+type Document = components['schemas']['Document'];
+type BulkChange = components['schemas']['BulkEditDocumentsRequest'];
+
+/** Documents without tags, values and an owner. */
+const plain = [101, 102, 103];
+const listOf = (ids: readonly number[]) => `documents?id__in=${ids.join()}`;
+const sixty = Array.from({ length: 60 }, (_, index) => index + 1);
+
+const bar = (page: Page) => page.getByRole('region', { name: 'Change the selected documents' });
+const action = (page: Page, name: string) => bar(page).getByRole('button', { name, exact: true });
+const menu = (page: Page) => page.getByRole('dialog', { name: /^Change for the selected documents/ });
+const entry = (page: Page, name: string) => menu(page).getByRole('option', { name });
+const apply = (page: Page) => menu(page).getByRole('button', { name: 'Apply' });
+const question = (page: Page, count: number) =>
+  page.getByRole('alertdialog', { name: new RegExp(`^Change \\W*${count}\\W* documents?\\?$`) });
+const confirm = (dialog: Locator) => dialog.getByRole('button', { name: 'Change' }).click();
+const notice = (page: Page, text: RegExp) => page.getByRole('alertdialog').filter({ hasText: text });
+const done = (page: Page, count: number) =>
+  notice(page, new RegExp(`change of \\W*${count}\\W* documents? is done`));
+const row = (page: Page, id: number) => page.locator(`[data-document="${id}"]`);
+/** A place in a row or a card where no control is. */
+const free = { position: { x: 3, y: 12 } };
+
+const stored = async (page: Page, id: number): Promise<Document> =>
+  (await page.request.get(`api/documents/${id}/?full_perms=true`)).json();
+const patch = async (page: Page, id: number, data: object) =>
+  expect((await page.request.patch(`api/documents/${id}/`, { data })).ok()).toBe(true);
+/** The ID of a label by its name. */
+const idOf = async (page: Page, resource: string, name: string): Promise<number> => {
+  const { results } = await (await page.request.get(`api/${resource}/?page_size=1000`)).json();
+  return results.find((one: { name: string }) => one.name === name).id;
+};
+
+/** The bodies of the requests that change many documents. */
+function bulkChanges(page: Page): BulkChange[] {
+  const sent: BulkChange[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/documents/bulk_edit/')) sent.push(request.postDataJSON());
+  });
+  return sent;
+}
+
+/** Chooses the documents of the page with `p`, or the whole list with `a`. The search does not have the focus then. */
+async function choose(page: Page, key: 'p' | 'a'): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press(key);
+}
+
+/** Opens a list, and selects the documents of the first page or all of them. */
+async function open(page: Page, ids: readonly number[], key: 'p' | 'a' = 'p'): Promise<BulkChange[]> {
+  const sent = bulkChanges(page);
+  await page.goto(listOf(ids));
+  await expect(page.locator('[data-document]')).toHaveCount(Math.min(ids.length, 50));
+  await choose(page, key);
+  await expect(documentCount(page)).toHaveText(/selected$/);
+  await expect(bar(page)).toBeVisible();
+  return sent;
+}
+
+test.beforeEach(({ page }) => ownArchive(page));
+
+test('a tag that some documents have goes to all, and the other tags stay', async ({ page }) => {
+  const [car, school] = [await idOf(page, 'tags', 'Car'), await idOf(page, 'tags', 'School')];
+  await patch(page, 101, { tags: [car] });
+  await patch(page, 102, { tags: [school] });
+  const sent = await open(page, plain);
+  await action(page, 'Tags').click();
+  // The entries of the selection come first.
+  await expect(menu(page).getByRole('option')).toContainText(['Car', 'School']);
+  await expect(entry(page, 'Car')).toContainText('only some of the selected documents');
+  await expect(entry(page, 'Car')).toHaveAttribute('aria-selected', 'false');
+  await expect(apply(page)).toBeDisabled();
+  await entry(page, 'Car').click();
+  await expect(entry(page, 'Car')).toHaveAttribute('aria-selected', 'true');
+  await expect(entry(page, 'Car')).toContainText('add');
+  // The second click removes it, and the third one is the way back.
+  await entry(page, 'Car').click();
+  await expect(entry(page, 'Car')).toContainText('remove');
+  await entry(page, 'Car').click();
+  await expect(apply(page)).toBeDisabled();
+  await entry(page, 'Car').click();
+  await apply(page).click();
+  await expect(question(page, 3)).toContainText('This tag is added: \u2068Car\u2069');
+  expect(sent).toEqual([]);
+  await confirm(question(page, 3));
+  await expect(done(page, 3)).toBeVisible();
+  await expect(question(page, 3)).toHaveCount(0);
+  expect(sent).toEqual([
+    {
+      documents: expect.arrayContaining(plain),
+      method: 'modify_tags',
+      parameters: { add_tags: [car], remove_tags: [] },
+      from_webui: true,
+    },
+  ]);
+  expect((await stored(page, 101)).tags).toEqual([car]);
+  expect((await stored(page, 102)).tags.toSorted()).toEqual([car, school].toSorted());
+  expect((await stored(page, 103)).tags).toEqual([car]);
+  // The list has the new values, and the selection is still there.
+  await expect(row(page, 103)).toContainText('Car');
+  await expect(documentCount(page)).toHaveText(/3.*selected$/);
+  await expect(action(page, 'Tags')).toBeFocused();
+});
+
+test('a closed menu changes nothing, and forgets the choice', async ({ page }) => {
+  const sent = await open(page, plain);
+  await action(page, 'Tags').click();
+  await entry(page, 'Car').click();
+  await expect(apply(page)).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toHaveCount(0);
+  await action(page, 'Tags').click();
+  await expect(entry(page, 'Car')).toHaveAttribute('aria-selected', 'false');
+  await entry(page, 'Car').click();
+  await menu(page).getByRole('button', { name: 'Reset' }).click();
+  await expect(entry(page, 'Car')).toHaveAttribute('aria-selected', 'false');
+  await expect(apply(page)).toBeDisabled();
+  expect(sent).toEqual([]);
+});
+
+test('a tag brings the ones above it, and the menu says so before', async ({ page }) => {
+  const ids = await Promise.all(['Flat', 'Kitchen', 'Appliances'].map((name) => idOf(page, 'tags', name)));
+  const sent = await open(page, plain);
+  await action(page, 'Tags').click();
+  await entry(page, 'Appliances').click();
+  for (const name of ['Flat', 'Kitchen', 'Appliances']) await expect(entry(page, name)).toContainText('add');
+  await apply(page).click();
+  await expect(question(page, 3)).toContainText('Appliances, Flat, Kitchen');
+  await confirm(question(page, 3));
+  await expect(done(page, 3)).toBeVisible();
+  expect(sent[0]?.parameters).toEqual({ add_tags: [ids[2]], remove_tags: [] });
+  expect((await stored(page, 101)).tags.toSorted()).toEqual(ids.toSorted());
+});
+
+test('the whole list without one document gets a type', async ({ page }) => {
+  const sent = await open(page, sixty, 'a');
+  const [left] = await shownDocuments(page);
+  if (left === undefined) throw new Error('The list is empty');
+  const before = (await stored(page, left)).document_type;
+  await row(page, left).click(free);
+  await expect(documentCount(page)).toHaveText(/59.*selected$/);
+  const manual = await idOf(page, 'document_types', 'Manual');
+  await action(page, 'Document type').click();
+  await entry(page, 'Manual').click();
+  await apply(page).click();
+  await expect(question(page, 59)).toContainText(
+    'New value for \u2068Document type\u2069: \u2068Manual\u2069',
+  );
+  await confirm(question(page, 59));
+  await expect(done(page, 59)).toBeVisible();
+  expect(sent).toEqual([
+    {
+      all: true,
+      filters: { id__in: sixty.join() },
+      excluded_documents: [left],
+      expected_count: 59,
+      method: 'set_document_type',
+      parameters: { document_type: manual },
+      from_webui: true,
+    },
+  ]);
+  const { count } = await (
+    await page.request.get(`api/documents/?id__in=${sixty.join()}&document_type__id__in=${manual}`)
+  ).json();
+  expect(count).toBe(before === manual ? 60 : 59);
+  expect((await stored(page, left)).document_type).toBe(before);
+});
+
+test('a second click on the correspondent of all takes it away', async ({ page }) => {
+  const bank = await idOf(page, 'correspondents', 'Fjord Bank');
+  for (const id of plain) await patch(page, id, { correspondent: bank });
+  const sent = await open(page, plain);
+  await action(page, 'Correspondent').click();
+  await expect(entry(page, 'Fjord Bank')).toHaveAttribute('aria-selected', 'true');
+  await entry(page, 'Fjord Bank').click();
+  await expect(entry(page, 'Fjord Bank')).toContainText('remove');
+  await expect(entry(page, 'No correspondent')).toHaveAttribute('aria-selected', 'true');
+  // Only one can be chosen.
+  await entry(page, 'Kestrel Motors').click();
+  const list = menu(page).getByRole('listbox');
+  await list.evaluate((element) => element.scrollTo(0, 0));
+  await expect(entry(page, 'No correspondent')).toHaveAttribute('aria-selected', 'false');
+  await entry(page, 'No correspondent').click();
+  await expect(entry(page, 'Fjord Bank')).toContainText('remove');
+  await apply(page).click();
+  await expect(question(page, 3)).toContainText('the present value is removed');
+  await confirm(question(page, 3));
+  await expect(done(page, 3)).toBeVisible();
+  expect(sent[0]).toMatchObject({ method: 'set_correspondent', parameters: { correspondent: null } });
+  expect((await stored(page, 102)).correspondent).toBeNull();
+});
+
+test('a storage path is set too', async ({ page }) => {
+  const path = await idOf(page, 'storage_paths', 'House');
+  await open(page, plain);
+  await action(page, 'Storage path').click();
+  await entry(page, 'House').click();
+  await apply(page).click();
+  await confirm(question(page, 3));
+  await expect(done(page, 3)).toBeVisible();
+  expect((await stored(page, 101)).storage_path).toBe(path);
+});
+
+test('custom fields get one value each, and lose the old ones', async ({ page }) => {
+  const [reading, remarks, number] = await Promise.all(
+    ['Meter reading', 'Remarks', 'Contract number'].map((name) => idOf(page, 'custom_fields', name)),
+  );
+  await patch(page, 101, {
+    custom_fields: [
+      { field: reading, value: 5 },
+      { field: number, value: 'K-1' },
+    ],
+  });
+  const sent = await open(page, [101, 102]);
+  await action(page, 'Custom fields').click();
+  await entry(page, 'Meter reading').click();
+  await expect(entry(page, 'Meter reading')).toContainText('new value');
+  await entry(page, 'Remarks').click();
+  await expect(entry(page, 'Remarks')).toContainText('add');
+  // The first click would write a new value.
+  await entry(page, 'Contract number').click();
+  await entry(page, 'Contract number').click();
+  await expect(entry(page, 'Contract number')).toContainText('remove');
+  await apply(page).click();
+  const values = page.getByRole('dialog', { name: /^Change \W*2\W* documents\?$/ });
+  await expect(values).toContainText('is removed with its values: \u2068Contract number\u2069');
+  const field = values.getByRole('textbox', { name: 'Meter reading' });
+  await field.fill('seven');
+  await confirm(values);
+  await expect(values).toContainText('Nothing was sent');
+  expect(sent).toEqual([]);
+  await field.fill('7');
+  await confirm(values);
+  await expect(done(page, 2)).toBeVisible();
+  expect(sent[0]).toMatchObject({
+    method: 'modify_custom_fields',
+    parameters: {
+      add_custom_fields: { [String(reading)]: 7, [String(remarks)]: null },
+      remove_custom_fields: [number],
+    },
+  });
+  for (const id of [101, 102]) {
+    const { custom_fields: fields } = await stored(page, id);
+    expect(fields).toHaveLength(2);
+    expect(fields).toEqual(
+      expect.arrayContaining([
+        { field: reading, value: 7 },
+        { field: remarks, value: null },
+      ]),
+    );
+  }
+});
+
+test('custom fields of all types can be set', async ({ page }) => {
+  const { results } = await (await page.request.get('api/custom_fields/?page_size=100')).json();
+  const sent = await open(page, [101, 102]);
+  await action(page, 'Custom fields').click();
+  const names: string[] = results.map(({ name }: { name: string }) => name);
+  expect(names).toHaveLength(10);
+  for (const name of names) await entry(page, name).click();
+  await apply(page).click();
+  const values = page.getByRole('dialog', { name: /^Change \W*2\W* documents\?$/ });
+  const field = (name: string) => values.getByRole('textbox', { name, exact: true });
+  await field('Contract number').fill('K-1');
+  await field('Remarks').fill('Two\nlines');
+  await field('Website').fill('https://example.test/contract');
+  await field('Valid until').fill('12/31/2030');
+  await values.getByRole('checkbox', { name: 'Checked' }).press('Space');
+  await field('Meter reading').fill('48211');
+  await field('Floor area').fill('12.75');
+  await field('Amount').fill('99.9');
+  await values.getByRole('combobox', { name: 'Payment' }).fill('Paid');
+  await page.getByRole('option', { name: 'Paid' }).click();
+  const target = await stored(page, 3);
+  await values.getByRole('combobox', { name: 'Belongs to' }).fill(target.title);
+  await page.getByRole('option', { name: target.title, exact: true }).first().click();
+  await page.keyboard.press('Escape');
+  await confirm(values);
+  await expect(done(page, 2)).toBeVisible();
+  const ids = new Map(results.map(({ id, name }: { id: number; name: string }) => [name, id]));
+  const added = sent[0]?.parameters?.add_custom_fields as Record<string, unknown>;
+  const value = (name: string) => added[String(ids.get(name))];
+  expect(names.map((name) => [name, value(name)]).filter(([name]) => name !== 'Belongs to')).toEqual(
+    expect.arrayContaining([
+      ['Contract number', 'K-1'],
+      ['Remarks', 'Two\nlines'],
+      ['Website', 'https://example.test/contract'],
+      ['Valid until', '2030-12-31'],
+      ['Checked', true],
+      ['Meter reading', 48211],
+      ['Floor area', 12.75],
+      ['Amount', 'EUR99.90'],
+      ['Payment', 'payment-2'],
+    ]),
+  );
+  expect(value('Belongs to')).toHaveLength(1);
+});
+
+test('the access is added to the present one, or takes its place', async ({ page }) => {
+  await patch(page, 101, {
+    set_permissions: { view: { users: [3], groups: [] }, change: { users: [], groups: [] } },
+  });
+  await patch(page, 102, { owner: 1 });
+  const sent = await open(page, [101, 102]);
+  const access = page.getByRole('dialog', { name: /^Owner and access of/ });
+  const viewers = access
+    .getByRole('group', { name: 'Who may see it' })
+    .getByRole('combobox', { name: 'Users' });
+  const share = async (user: string, isMerged: boolean) => {
+    await action(page, 'Owner and access').click();
+    await viewers.fill(user);
+    await page.getByRole('option', { name: new RegExp(user) }).click();
+    await page.keyboard.press('Escape');
+    if (isMerged) {
+      await access.getByRole('combobox', { name: 'Owner' }).fill('Clara');
+      await page.getByRole('option', { name: /Clara/ }).click();
+    } else {
+      await access.getByRole('checkbox', { name: /^Keep the present access/ }).press('Space');
+      await expect(access).toContainText('takes the present entries away');
+      await access.getByRole('combobox', { name: 'Owner' }).fill('Anna');
+      await page.getByRole('option', { name: /Anna/ }).click();
+    }
+    await access.getByRole('button', { name: 'Save' }).click();
+    await expect(access).toHaveCount(0);
+    await expect(done(page, 2)).toBeVisible();
+    await page.getByRole('button', { name: 'Close' }).first().click();
+  };
+  await share('bert', true);
+  expect(sent[0]).toMatchObject({ method: 'set_permissions', parameters: { merge: true, owner: 3 } });
+  let [one, other] = [await stored(page, 101), await stored(page, 102)];
+  expect(one.permissions?.view?.users?.toSorted()).toEqual([2, 3]);
+  expect(other.permissions?.view?.users).toEqual([2]);
+  // Only the document without an owner has got the new one.
+  expect([one.owner, other.owner]).toEqual([3, 1]);
+  await share('Clara', false);
+  [one, other] = [await stored(page, 101), await stored(page, 102)];
+  expect([one, other].map(({ permissions }) => permissions?.view?.users)).toEqual([[3], [3]]);
+  expect([one.owner, other.owner]).toEqual([1, 1]);
+});
+
+test('the actions stand in the place of the filters', async ({ page }) => {
+  await page.goto(listOf(sixty));
+  await expect(page.locator('[data-document]')).toHaveCount(50);
+  const [first] = await shownDocuments(page);
+  if (first === undefined) throw new Error('The list is empty');
+  const filters = page.getByRole('region', { name: 'Filters' });
+  for (const width of [1440, 1100, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(filters).toBeVisible();
+    const before = await row(page, first).boundingBox();
+    await row(page, first).click(free);
+    await expect(bar(page)).toBeVisible();
+    await expect(filters).toHaveCount(0);
+    expect(await row(page, first).boundingBox()).toEqual(before);
+    // All buttons are in the window.
+    const right = await bar(page).evaluate((element) =>
+      Math.max(...[...element.querySelectorAll('button')].map((one) => one.getBoundingClientRect().right)),
+    );
+    expect(right).toBeLessThanOrEqual(width);
+    await bar(page).getByRole('button', { name: 'Remove the selection' }).click();
+    await expect(filters).toBeVisible();
+    await expect(bar(page)).toHaveCount(0);
+  }
+});
+
+test('the keys of the filters open the menus for the selected documents', async ({ page }) => {
+  await open(page, plain);
+  for (const [key, name] of [
+    ['t', 'Tags'],
+    ['y', 'Correspondent'],
+    ['u', 'Document type'],
+    ['i', 'Storage path'],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(
+      page.getByRole('dialog', { name: `Change for the selected documents: \u2068${name}\u2069` }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+  }
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog')).toContainText(
+    'Filter by \u2068Tags\u2069, or change it for the selected documents',
+  );
+});
+
+test('documents that lose the tag of the filter leave the selection', async ({ page }) => {
+  const car = await idOf(page, 'tags', 'Car');
+  const ids = [101, 102, 103, 104];
+  for (const id of ids) await patch(page, id, { tags: [car] });
+  await page.goto(`documents?tags__id__all=${car}&id__in=${ids.join()}`);
+  await expect(page.locator('[data-document]')).toHaveCount(4);
+  await choose(page, 'a');
+  await expect(documentCount(page)).toHaveText(/4.*of.*4.*selected$/);
+  for (const id of ids.slice(0, 2)) await patch(page, id, { tags: [] });
+  await page.reload();
+  await expect(page.locator('[data-document]')).toHaveCount(2);
+  await choose(page, 'a');
+  // Now with a change from here: one of the two is taken out before.
+  await row(page, 103).click(free);
+  await action(page, 'Tags').click();
+  await entry(page, 'Car').click();
+  await apply(page).click();
+  await confirm(question(page, 1));
+  await expect(done(page, 1)).toBeVisible();
+  await expect(page.locator('[data-document]')).toHaveCount(1);
+  await expect(documentCount(page)).toHaveText(/1.*with these filters$/);
+  expect((await stored(page, 103)).tags).toEqual([car]);
+});
+
+test.describe('a list that changes meanwhile', () => {
+  test.use({ expectedMessages: [/409/] });
+
+  test('another number of documents is a new question', async ({ page }) => {
+    const car = await idOf(page, 'tags', 'Car');
+    const school = await idOf(page, 'tags', 'School');
+    for (const id of plain) await patch(page, id, { tags: [school] });
+    const sent = bulkChanges(page);
+    await page.goto(`documents?tags__id__all=${school}&title_search=delivery`);
+    await expect(page.locator('[data-document]')).toHaveCount(3);
+    await choose(page, 'a');
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await apply(page).click();
+    await expect(question(page, 3)).toBeVisible();
+    await patch(page, 104, { tags: [school] });
+    await confirm(question(page, 3));
+    await expect(question(page, 4)).toContainText('Nothing has changed yet');
+    await expect(question(page, 4)).toBeFocused();
+    expect((await stored(page, 101)).tags).toEqual([school]);
+    await confirm(question(page, 4));
+    await expect(done(page, 4)).toBeVisible();
+    expect(sent.map(({ expected_count }) => expected_count)).toEqual([3, 4]);
+    for (const id of [...plain, 104]) expect((await stored(page, id)).tags).toContain(car);
+  });
+});
+
+test.describe('a server that is away', () => {
+  test.use({ expectedMessages: [/Failed to load|Failed to fetch|Load failed|NetworkError|access control/] });
+
+  test('leaves the question open, and it works again', async ({ page }) => {
+    const sent = await open(page, plain);
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await apply(page).click();
+    await page.route('**/api/documents/bulk_edit/', (route) => route.abort());
+    await confirm(question(page, 3));
+    await expect(question(page, 3)).toContainText('The server does not answer');
+    await page.unroute('**/api/documents/bulk_edit/');
+    await confirm(question(page, 3));
+    await expect(done(page, 3)).toBeVisible();
+    expect(sent).toHaveLength(2);
+    expect((await stored(page, 101)).tags).toHaveLength(1);
+  });
+});
+
+test.describe('a refusal', () => {
+  test.use({ expectedMessages: [/403/] });
+  const rights = ['view_document', 'change_document', 'view_tag', 'view_correspondent', 'view_user'];
+
+  test('for a document that the page does not know has its reason in the dialog', async ({ page }) => {
+    // Another page of the list has it, and it belongs to somebody else.
+    await asUser(page, { permissions: rights });
+    await patchAsAdministrator(page, 60, {
+      owner: 2,
+      created: '1990-01-01',
+      set_permissions: { view: { users: [1], groups: [] }, change: { users: [], groups: [] } },
+    });
+    await patchAsAdministrator(page, 61, { owner: null });
+    const own = sixty.filter((id) => id % 7 !== 0 && id !== 60);
+    for (const id of [101, 102, 103, 104, 105, 106, 107]) own.push(id);
+    const sent = await open(page, [...own, 60], 'a');
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await apply(page).click();
+    const dialog = page.getByRole('alertdialog', { name: /^Change/ });
+    await confirm(dialog);
+    await expect(dialog).toContainText('You do not have the right to do this.');
+    await expect(dialog).toContainText('Nothing was changed.');
+    expect(sent).toHaveLength(1);
+  });
+
+  test('that the page knows is on the button, and the menu does not open', async ({ page }) => {
+    await patch(page, 102, { owner: 2, set_permissions: { view: { users: [1] }, change: { users: [1] } } });
+    await asUser(page, { permissions: rights });
+    await open(page, plain);
+    // The tags can change, but only the owner shares a document.
+    const access = action(page, 'Owner and access');
+    await expect(access).toHaveAttribute('aria-disabled', 'true');
+    await expect(access).toHaveAccessibleDescription(/belongs to somebody else/);
+    // Playwright waits for a button that is not disabled.
+    await access.click({ force: true });
+    await expect(notice(page, /belongs to somebody else/)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /^Owner and access/ })).toHaveCount(0);
+    await action(page, 'Tags').click();
+    await expect(menu(page)).toBeVisible();
+    // The menus that need another right are not there.
+    await page.keyboard.press('Escape');
+    await expect(action(page, 'Document type')).toHaveCount(0);
+    await expect(action(page, 'Custom fields')).toHaveCount(0);
+  });
+
+  test('is not needed without the right to change documents: the filters stay', async ({ page }) => {
+    await asUser(page, { permissions: ['view_document', 'view_tag'] });
+    await page.goto(listOf(plain));
+    await expect(page.locator('[data-document]')).toHaveCount(3);
+    await choose(page, 'p');
+    await expect(documentCount(page)).toHaveText(/selected$/);
+    await expect(page.getByRole('region', { name: 'Filters' })).toBeVisible();
+    await page.keyboard.press('t');
+    await expect(page.getByRole('dialog', { name: /^Filter/ })).toBeVisible();
+    await expect(bar(page)).toHaveCount(0);
+  });
+});
+
+/** The rights of the page are in a cookie, and a request without it is one of the administrator. */
+async function patchAsAdministrator(page: Page, id: number, data: object): Promise<void> {
+  const cookies = await page.context().cookies();
+  const rights = cookies.filter(({ name }) => name === 'test_rights');
+  await page.context().clearCookies({ name: 'test_rights' });
+  await patch(page, id, data);
+  await page.context().addCookies(rights);
+}
+
+test.describe('the work of the server', () => {
+  /** The archive has 120 documents, and a change of more than 100 takes its time. */
+  const changeAll = async (page: Page, tag = 'Car') => {
+    await page.goto('documents');
+    await expect(page.locator('[data-document]')).toHaveCount(50);
+    await choose(page, 'a');
+    await action(page, 'Tags').click();
+    await entry(page, tag).click();
+    await apply(page).click();
+    await confirm(question(page, 120));
+  };
+  const waiting = (page: Page) => notice(page, /still has to change/);
+
+  test('that takes long has a notice, and the result takes its place', async ({ page }) => {
+    await changeAll(page);
+    await expect(waiting(page)).toBeVisible();
+    await expect(done(page, 120)).toHaveCount(0);
+    await expect(done(page, 120)).toBeVisible();
+    await expect(waiting(page)).toHaveCount(0);
+    await page.getByRole('button', { name: /^Notifications/ }).click();
+    await expect(page.getByRole('dialog', { name: /^Notifications/ })).toContainText('is done');
+  });
+
+  test('goes on for two changes at once', async ({ page }) => {
+    await changeAll(page);
+    await expect(waiting(page)).toHaveCount(1);
+    await action(page, 'Tags').click();
+    await entry(page, 'School').click();
+    await apply(page).click();
+    await confirm(question(page, 120));
+    await expect(waiting(page)).toHaveCount(2);
+    await expect(done(page, 120)).toHaveCount(2);
+    await expect(waiting(page)).toHaveCount(0);
+  });
+
+  test('can be done before the answer comes', async ({ page }) => {
+    await page.route('**/api/documents/bulk_edit/', async (route) => {
+      const answer = await route.fetch();
+      await new Promise((ready) => setTimeout(ready, 1000));
+      await route.fulfill({ response: answer });
+    });
+    await open(page, plain);
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await apply(page).click();
+    await confirm(question(page, 3));
+    // Nobody can confirm twice.
+    await expect(question(page, 3).getByRole('button', { name: 'Change' })).toBeDisabled();
+    await expect(done(page, 3)).toBeVisible();
+    await expect(waiting(page)).toHaveCount(0);
+  });
+
+  test('is asked for without the live connection', async ({ page }) => {
+    await withoutLiveConnection(page);
+    await changeAll(page);
+    await expect(waiting(page)).toBeVisible();
+    await expect(done(page, 120)).toBeVisible();
+    await expect(row(page, 103).or(page.locator('[data-document]').first())).toContainText('Car');
+  });
+
+  test('that fails says why, and that nothing has changed', async ({ page }) => {
+    await page.routeWebSocket(liveAddress, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((message) => {
+        const { type, data } = JSON.parse(String(message));
+        const change = { ...data, status: 'failure', error: 'Document 7 is in the trash.' };
+        socket.send(type === 'bulk_operation_status' ? JSON.stringify({ type, data: change }) : message);
+      });
+    });
+    await open(page, plain);
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await apply(page).click();
+    await confirm(question(page, 3));
+    const failed = notice(page, /has failed\. Nothing was changed/);
+    await expect(failed).toBeVisible();
+    await failed.getByText('Details').click();
+    await expect(failed).toContainText('Document 7 is in the trash.');
+  });
+});
+
+test.describe('the preferences', () => {
+  test('without a question, a change starts at once, and a failure opens the question', async ({ page }) => {
+    await asUser(page, { settings: { bulk_edit: { confirmation_dialogs: false } } });
+    const sent = await open(page, plain);
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await apply(page).click();
+    await expect(done(page, 3)).toBeVisible();
+    await expect(question(page, 3)).toHaveCount(0);
+    expect(sent).toHaveLength(1);
+  });
+
+  test('a change starts when its menu closes', async ({ page }) => {
+    await asUser(page, { settings: { bulk_edit: { confirmation_dialogs: false, apply_on_close: true } } });
+    const sent = await open(page, plain);
+    await action(page, 'Tags').click();
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await page.keyboard.press('Escape');
+    await expect(done(page, 3)).toBeVisible();
+    expect(sent).toHaveLength(1);
+  });
+});
+
+test('a missing tag is created, and nothing of the choice is lost', async ({ page }) => {
+  await open(page, plain);
+  await action(page, 'Tags').click();
+  await entry(page, 'Car').click();
+  const search = menu(page).getByRole('searchbox');
+  await search.fill('car');
+  await expect(menu(page).getByRole('button', { name: /^Create/ })).toHaveCount(0);
+  await search.fill('Holiday');
+  await menu(page)
+    .getByRole('button', { name: /^Create \W*Holiday/ })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'New tag' });
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Holiday');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(entry(page, 'Holiday')).toHaveAttribute('aria-selected', 'true');
+  await expect(entry(page, 'Car')).toHaveAttribute('aria-selected', 'true');
+  await expect(documentCount(page)).toHaveText(/3.*selected$/);
+  await apply(page).click();
+  await expect(question(page, 3)).toContainText('Car, Holiday');
+  await confirm(question(page, 3));
+  await expect(done(page, 3)).toBeVisible();
+  expect((await stored(page, 101)).tags).toHaveLength(2);
+});
+
+test('a missing custom field is created too', async ({ page }) => {
+  await open(page, plain);
+  await action(page, 'Custom fields').click();
+  await menu(page).getByRole('searchbox').fill('Room');
+  await menu(page)
+    .getByRole('button', { name: /^Create \W*Room/ })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'New custom field' });
+  // Without a new field, the menu is there again.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(menu(page)).toBeVisible();
+  await menu(page).getByRole('searchbox').fill('Room');
+  await menu(page)
+    .getByRole('button', { name: /^Create \W*Room/ })
+    .click();
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(entry(page, 'Room')).toContainText('add');
+  await apply(page).click();
+  const values = page.getByRole('dialog', { name: /^Change \W*3\W* documents\?$/ });
+  await values.getByRole('textbox', { name: 'Room' }).fill('Attic');
+  await confirm(values);
+  await expect(done(page, 3)).toBeVisible();
+  expect((await stored(page, 102)).custom_fields).toEqual([{ field: expect.any(Number), value: 'Attic' }]);
+});
+
+test('everything works with the keyboard only', async ({ page }) => {
+  await open(page, plain);
+  await page.keyboard.press('t');
+  await expect(menu(page).getByRole('searchbox')).toBeFocused();
+  await page.keyboard.type('school');
+  await page.keyboard.press('Enter');
+  await expect(menu(page).getByRole('searchbox')).toHaveValue('');
+  await expect(entry(page, 'School')).toContainText('add');
+  await page.keyboard.press('Tab');
+  await expect(apply(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  // The dialog has the focus and not its button, so a second Enter confirms nothing.
+  await expect(question(page, 3)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(done(page, 3)).toBeVisible();
+  await expect(action(page, 'Tags')).toBeFocused();
+  // Without a selection the bar goes, and the focus is not lost.
+  await bar(page).getByRole('button', { name: 'Remove the selection' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.locator('body')).not.toBeFocused();
+});
+
+test('a value that somebody else changes meanwhile stays', async ({ page }) => {
+  await open(page, plain);
+  await action(page, 'Tags').click();
+  await entry(page, 'Car').click();
+  await patch(page, 101, { title: 'A new title' });
+  await apply(page).click();
+  await confirm(question(page, 3));
+  await expect(done(page, 3)).toBeVisible();
+  const { title, tags } = await stored(page, 101);
+  expect([title, tags.length]).toEqual(['A new title', 1]);
+});

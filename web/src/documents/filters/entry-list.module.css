@@ -1,0 +1,155 @@
+.popover {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+
+.dialog {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: min(22rem, 100vw - 1.5rem);
+  max-height: inherit;
+  outline: none;
+}
+
+.search {
+  grid-row: 1;
+  padding: var(--space-2);
+  border-block-end: 1px solid var(--line);
+}
+
+.search input {
+  width: 100%;
+  height: var(--control);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  appearance: none;
+}
+
+.search input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.list {
+  grid-row: 3;
+  height: 22rem;
+  max-height: 100%;
+  overflow: auto;
+  outline: none;
+}
+
+.entry {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 2rem;
+  padding-inline-end: var(--space-3);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.entry[data-focused] {
+  outline: none;
+  background: var(--press);
+  color: var(--on-press);
+}
+
+.mark {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1rem;
+}
+
+.weak:not([data-focused]) {
+  color: var(--ink-soft);
+}
+
+.swatch {
+  flex-shrink: 0;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+}
+
+.name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What happens to the entry. It is on the page only until the choice is applied. */
+.note {
+  flex-shrink: 0;
+  padding-inline: var(--space-2);
+  border: 1px solid currentcolor;
+  border-radius: var(--radius-control);
+  font-size: var(--text-small);
+}
+
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  grid-row: 4;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+
+.chosen .name {
+  font-weight: var(--weight-strong);
+}
+
+.excluded .name {
+  text-decoration: line-through;
+}
+
+.entry[data-disabled] {
+  color: var(--ink-soft);
+  cursor: default;
+}
+
+.entry[data-disabled] .name {
+  text-decoration: line-through;
+}
+
+.above {
+  opacity: 0.8;
+}
+
+.count {
+  flex-shrink: 0;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.nothing {
+  padding: var(--space-3);
+  color: var(--ink-soft);
+}
+
+.unseen {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .entry {
+    min-height: 2.75rem;
+  }
+}

@@ -1,0 +1,21 @@
+/* One line, and never a second one: the rows below must not move under the pointer. */
+.bar {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  height: var(--control);
+  white-space: nowrap;
+}
+
+.bar > * {
+  flex-shrink: 0;
+}
+
+.reason {
+  max-width: 20rem;
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}

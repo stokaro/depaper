@@ -1,0 +1,148 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { api, body, RequestError } from '../../api/client.ts';
+import { answerLimit } from '../../api/server-state.ts';
+import { detailsOf } from '../../attributes/kinds.ts';
+import { notify } from '../../notices/store.ts';
+import { may } from '../../pages/table.ts';
+import { useFailureText } from '../../parts/message.tsx';
+import { type App, useApp } from '../../start/app.tsx';
+import { currentMyself } from '../../start/myself.ts';
+import type { Change } from './change.ts';
+import { type End, Operations } from './operations.ts';
+import { countAgain, startChange, type Target } from './request.ts';
+
+/** The answer about a task, if it is at its end. */
+async function askForEnd(task_id: string): Promise<End | undefined> {
+  const answer = body(
+    await api.GET('/api/tasks/', { params: { query: { task_id } }, signal: answerLimit() }),
+  );
+  const [task] = 'results' in answer ? answer.results : [];
+  if (!task || !['success', 'failure', 'revoked'].includes(task.status)) return undefined;
+  const error = task.result_data?.error_message;
+  return { isDone: task.status === 'success', error: typeof error === 'string' ? error : '' };
+}
+
+/** Milliseconds. Nobody tells about the end, so the list loads once more after a time. */
+const guess = 5000;
+
+function createOperations(app: App): Operations {
+  const { live, language, queries } = app;
+  const loadLists = () => {
+    queries.invalidateQueries({ queryKey: ['documents'] });
+    queries.invalidateQueries({ queryKey: ['document'] });
+  };
+  const operations = new Operations(() => ({
+    isLive: () => live.isOpen,
+    ask: may(currentMyself(app), 'view_paperlesstask') ? askForEnd : undefined,
+    tellWaiting: (count) =>
+      notify(
+        { kind: 'info', text: language.current().text('bulk-waiting', { count }) },
+        { isKept: false, stays: true },
+      ),
+    tellEnd: (count, end) => {
+      const { text } = language.current();
+      if (!end) {
+        setTimeout(loadLists, guess);
+        notify({ kind: 'info', text: text('bulk-unknown', { count }) });
+        return;
+      }
+      // With the live connection, the lists load anyway.
+      if (!live.isOpen) loadLists();
+      notify(
+        end.isDone
+          ? { kind: 'good', text: text('bulk-done', { count }) }
+          : { kind: 'alarm', text: text('bulk-failed', { count }), details: end.error || undefined },
+        { isKept: true },
+      );
+    },
+  }));
+  live.listen({
+    onMessage: (message) => operations.hear(message),
+    onChange: () => operations.change(),
+  });
+  return operations;
+}
+
+/** They go on while the user looks at another page. */
+let operations: Operations | undefined;
+
+interface Job {
+  /** The dialog that has sent it. */
+  dialog: number;
+  target: Target;
+  change: Change;
+}
+
+/** Sends a change of the selected documents, and asks once more when their number has changed. */
+export function useSending(onStarted: () => void) {
+  const app = useApp();
+  const queries = useQueryClient();
+  const failureText = useFailureText();
+  operations ??= createOperations(app);
+  const running = operations;
+  /** The user can close a dialog before the answer comes. Then a notice says what the dialog cannot. */
+  const dialog = useRef(0);
+  const isOpen = useRef(false);
+  useEffect(
+    () => () => {
+      isOpen.current = false;
+    },
+    [],
+  );
+  const [target, setTarget] = useState<Target>();
+  /** How often the number was another one. */
+  const [turns, setTurns] = useState(0);
+  const isHere = (job: Job) => isOpen.current && dialog.current === job.dialog;
+  const tellFailure = ({ target: { count } }: Job, details: string, isUnknown = false) =>
+    notify({
+      kind: 'alarm',
+      text: app.language.current().text(isUnknown ? 'bulk-unanswered' : 'bulk-failed', { count }),
+      ...(!isUnknown && { details }),
+    });
+  const sending = useMutation({
+    mutationFn: async ({ target, change }: Job) => {
+      try {
+        return { taskId: await startChange(target, change) };
+      } catch (error) {
+        if (!(error instanceof RequestError && error.status === 409)) throw error;
+        return { count: await countAgain(target) };
+      }
+    },
+    onSuccess: ({ taskId, count = 0 }, job) => {
+      if (taskId !== undefined) {
+        running.start(taskId, job.target.count);
+        if (isHere(job)) onStarted();
+        return;
+      }
+      queries.invalidateQueries({ queryKey: ['documents'] });
+      if (!isHere(job)) return tellFailure(job, app.language.current().text('bulk-other-number', { count }));
+      setTarget({ ...job.target, count });
+      setTurns((before) => before + 1);
+    },
+    onError: (error, job) => {
+      const isUnknown = error instanceof RequestError && error.kind === 'away';
+      if (!isHere(job)) tellFailure(job, detailsOf(error) || failureText(error), isUnknown);
+    },
+  });
+  return {
+    target,
+    setTarget,
+    turns,
+    error: sending.error,
+    isBusy: sending.isPending,
+    /** A new dialog begins. */
+    begin: (first: Target | undefined) => {
+      dialog.current += 1;
+      isOpen.current = true;
+      sending.reset();
+      setTarget(first);
+      setTurns(0);
+    },
+    end: () => {
+      isOpen.current = false;
+      setTarget(undefined);
+    },
+    send: (change: Change, to: Target) => sending.mutate({ dialog: dialog.current, target: to, change }),
+  };
+}

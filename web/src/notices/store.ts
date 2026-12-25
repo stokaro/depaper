@@ -46,7 +46,16 @@ export function subscribeToNotices(listener: () => void): () => void {
  */
 export function notify(
   notice: Notice,
-  { isKept = notice.kind === 'alarm', hasPopup = true }: { isKept?: boolean; hasPopup?: boolean } = {},
+  {
+    isKept = notice.kind === 'alarm',
+    hasPopup = true,
+    stays = false,
+  }: {
+    isKept?: boolean;
+    hasPopup?: boolean;
+    /** The popup has no end of its own. The caller takes it away. */
+    stays?: boolean;
+  } = {},
 ): () => void {
   if (isKept) {
     lastId += 1;
@@ -54,7 +63,7 @@ export function notify(
   }
   // The open list shows the notice already.
   if (!hasPopup || (isKept && isListOpen)) return () => {};
-  const key = popups.add(notice, { timeout: lifetime[notice.kind] });
+  const key = popups.add(notice, stays ? {} : { timeout: lifetime[notice.kind] });
   return () => popups.close(key);
 }
 

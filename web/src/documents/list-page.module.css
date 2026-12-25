@@ -51,6 +51,22 @@
   }
 }
 
+/* The filters and the actions for the selected documents share one place. */
+.actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.actions > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.filters[inert] {
+  visibility: hidden;
+}
+
 .area {
   position: relative;
   min-width: 0;

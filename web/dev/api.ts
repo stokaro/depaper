@@ -6,6 +6,7 @@
 
 import type { IncomingHttpHeaders } from 'node:http';
 import { type Archive, createArchive } from './archive.ts';
+import { createBulkChanges } from './bulk.ts';
 import { accessOf, changeDocument, type Document, nobody } from './changes.ts';
 import { fileAnswer, sampleDocument } from './files.ts';
 import { createImports } from './imports.ts';
@@ -171,8 +172,14 @@ function createOne(archive: Archive): Api {
   const imports = createImports();
   const trash = createTrash(archive);
   const notes = createNotes(archive);
+  const bulk = createBulkChanges(archive);
   const listen: Listen = (cookies, send) => {
-    const stops = [imports.listen(userWith(cookies), send), trash.listen(rightsWith(cookies).id, send)];
+    const { id: reader } = rightsWith(cookies);
+    const stops = [
+      imports.listen(userWith(cookies), send),
+      trash.listen(reader, send),
+      bulk.listen(reader, send),
+    ];
     return () => stops.forEach((stop) => void stop());
   };
   const answer = async (request: Request): Promise<Response> => {
@@ -202,7 +209,8 @@ function createOne(archive: Archive): Api {
       const settings = { ...stored.get(id), ...serverSettings };
       return json({ user: { ...user, id }, settings, permissions });
     }
-    if (resource === 'tasks') return listAnswer(imports.tasks(url.searchParams), url);
+    if (resource === 'tasks')
+      return listAnswer([...bulk.tasks(url.searchParams), ...imports.tasks(url.searchParams)], url);
     if (resource === 'trash') {
       const { id, rights } = rightsOf(request);
       if (request.method !== 'POST') return listAnswer(trash.list(id, rights, url.searchParams), url);
@@ -214,6 +222,8 @@ function createOne(archive: Archive): Api {
       return imports.receive(await request.formData(), userOf(request), key);
     }
     const { id: reader, rights } = rightsOf(request);
+    if (id === 'selection_data') return bulk.state(await request.json(), { id: reader, rights });
+    if (id === 'bulk_edit') return bulk.start(await request.json(), { id: reader, rights });
     if (id === 'next_asn') {
       const numbers = archive.documents.map((document) => document.archive_serial_number ?? 0);
       return json(numbers.reduce((highest, number) => Math.max(highest, number), 0) + 1);

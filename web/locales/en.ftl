@@ -111,6 +111,8 @@ keys-document = Document
 keys-ordinary = Controls
 key-list-meaning = Show or hide this list
 key-list-escape = Remove the selection, then the filters
+# $name is for example "Tags".
+key-list-menu = Filter by { $name }, or change it for the selected documents
 key-select-all = Select all documents of the list
 key-open-first = Open the first selected document, or the first one of the list
 # The name on the key itself.
@@ -502,6 +504,83 @@ duplicates-with = Has duplicates
 duplicates-without = Has no duplicates
 # $title is the title of a document.
 similar-to = Similar to { $title }
+
+## Many documents at once
+
+# The bar for the selected documents. It stands in the place of the filters.
+bulk-actions = Change the selected documents
+# The window of a menu. $name is for example "Tags".
+bulk-menu = Change for the selected documents: { $name }
+# For screen readers, at an entry of such a menu. The number of these documents follows.
+entry-in-some = only some of the selected documents have it
+# Three short marks at an entry of a menu. They say what will happen, and nothing has happened yet.
+bulk-note-add = add
+bulk-note-remove = remove
+bulk-note-value = new value
+# Starts the change that the user has chosen in the menu.
+bulk-apply = Apply
+# Takes the choice in the menu back.
+bulk-reset = Reset
+bulk-question =
+    { $count ->
+        [one] Change { $count } document?
+       *[other] Change { $count } documents?
+    }
+bulk-confirm = Change
+# $names has the names of all tags, also of the ones above.
+bulk-tags-added =
+    { $count ->
+        [one] This tag is added: { $names }
+       *[other] These tags are added: { $names }
+    }
+bulk-tags-removed =
+    { $count ->
+        [one] This tag is removed: { $names }
+       *[other] These tags are removed: { $names }
+    }
+bulk-fields-removed =
+    { $count ->
+        [one] This custom field is removed with its values: { $names }
+       *[other] These custom fields are removed with their values: { $names }
+    }
+# $field is for example "Correspondent".
+bulk-value-new = New value for { $field }: { $name }
+bulk-value-none = { $field }: the present value is removed.
+bulk-values-help = All selected documents get these values, in place of the ones that they have. A field that you leave empty has no value then.
+bulk-values-incomplete = Nothing was sent. One of the values is not complete.
+# Somebody has added or removed documents while the dialog was open.
+bulk-other-number = Nothing has changed yet. In the meantime, the selection has got another number of documents: { $count }. Check it, and confirm once more.
+bulk-no-right = You may not change all of the selected documents.
+bulk-not-owner = One of the selected documents belongs to somebody else. Only the owner can change its access.
+# Popups about the work of the server.
+bulk-waiting =
+    { $count ->
+        [one] The server still has to change { $count } document. You can go on working.
+       *[other] The server still has to change { $count } documents. You can go on working.
+    }
+bulk-done =
+    { $count ->
+        [one] The change of { $count } document is done.
+       *[other] The change of { $count } documents is done.
+    }
+bulk-failed =
+    { $count ->
+        [one] The change of { $count } document has failed. Nothing was changed.
+       *[other] The change of { $count } documents has failed. Nothing was changed.
+    }
+bulk-unanswered =
+    { $count ->
+        [one] The server did not answer. Look at the list to see whether it has changed the { $count } document.
+       *[other] The server did not answer. Look at the list to see whether it has changed the { $count } documents.
+    }
+# Without the live connection, and without the right to see tasks.
+bulk-unknown =
+    { $count ->
+        [one] The server has the change of { $count } document. The list shows the new values when it is done.
+       *[other] The server has the change of { $count } documents. The list shows the new values when it is done.
+    }
+# A button with only a sign
+selection-clear = Remove the selection
 
 ## Document page
 

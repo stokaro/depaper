@@ -1,4 +1,4 @@
-import { type AnchorHTMLAttributes, type ReactNode, useId } from 'react';
+import { type AnchorHTMLAttributes, type ReactNode, type RefAttributes, useId } from 'react';
 import { Button, type ButtonProps, Focusable } from 'react-aria-components';
 import { notify } from '../notices/store.ts';
 import styles from './button.module.css';
@@ -12,15 +12,50 @@ function reachable({ isDisabled, ...props }: ButtonProps): ButtonProps {
   return isDisabled ? { ...props, 'aria-disabled': true, type: 'button', onPress: () => {} } : props;
 }
 
+type ActionButtonProps = ButtonProps & RefAttributes<HTMLButtonElement> & { main?: boolean };
+
 /** The main action of a page is filled, all others have an outline. */
-export function ActionButton({ main, ...props }: ButtonProps & { main?: boolean }) {
+export function ActionButton({ main, ...props }: ActionButtonProps) {
   return <Button {...reachable(props)} className={`${styles.button} ${main ? styles.main : ''}`} />;
 }
 
 /**
- * A button with only a sign. Its label appears next to it when the pointer or the focus is there. With a
- * `reason`, it does nothing but say why: next to it for the pointer and the focus, as its description for a
- * screen reader, and as a notice after a press, because a finger has no pointer.
+ * A button with a `reason` does nothing but say why: next to it for the pointer and the focus, as its
+ * description for a screen reader, and as a notice after a press, because a finger has no pointer.
+ */
+function useRefusal(reason: string | undefined) {
+  const id = useId();
+  if (reason === undefined) return { refused: undefined, words: null };
+  return {
+    refused: {
+      'aria-disabled': true,
+      'aria-describedby': id,
+      onPress: () => void notify({ kind: 'info', text: reason }),
+    },
+    words: (
+      <span id={id} hidden>
+        {reason}
+      </span>
+    ),
+  };
+}
+
+/** An action that this user cannot do with every object. The `reason` says why, and nothing means that it works. */
+export function RefusableButton({ reason, ...props }: ActionButtonProps & { reason: string | undefined }) {
+  const { refused, words } = useRefusal(reason);
+  return (
+    <>
+      <Hint text={reason ?? ''} isOff={reason === undefined}>
+        <ActionButton {...props} {...refused} />
+      </Hint>
+      {words}
+    </>
+  );
+}
+
+/**
+ * A button with only a sign. Its label appears next to it when the pointer or the focus is there. It can have a
+ * `reason`, see `RefusableButton`.
  */
 export function IconButton({
   label,
@@ -28,12 +63,7 @@ export function IconButton({
   reason,
   ...props
 }: Omit<ButtonProps, 'children'> & { label: string; icon: ReactNode; reason?: string | undefined }) {
-  const reasonId = useId();
-  const refused = reason !== undefined && {
-    'aria-disabled': true,
-    'aria-describedby': reasonId,
-    onPress: () => void notify({ kind: 'info', text: reason }),
-  };
+  const { refused, words } = useRefusal(reason);
   return (
     <>
       <Hint text={reason ?? label}>
@@ -41,11 +71,7 @@ export function IconButton({
           {icon}
         </Button>
       </Hint>
-      {reason !== undefined && (
-        <span id={reasonId} hidden>
-          {reason}
-        </span>
-      )}
+      {words}
     </>
   );
 }

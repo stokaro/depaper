@@ -7,7 +7,9 @@ import { useKeys } from '../keys/use-keys.ts';
 import { notify } from '../notices/store.ts';
 import { may, type Right } from '../pages/table.ts';
 import { ActionButton } from '../parts/button.tsx';
+import { focusContent } from '../parts/focus.ts';
 import { useIsHere } from '../parts/here.ts';
+import { LaterPart } from '../parts/later-part.tsx';
 import { hasMouse } from '../parts/media.ts';
 import { EmptyState, Failure, Message, useFailureText } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
@@ -15,6 +17,7 @@ import { Pager } from '../parts/pager.tsx';
 import { tagsBelow } from '../parts/tag-tree.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import type { BulkMenuName } from './bulk/change.ts';
 import { customKey } from './custom-fields.ts';
 import { useDisplay, useFields } from './display.ts';
 import {
@@ -27,7 +30,7 @@ import {
   writeOneOf,
   writeTags,
 } from './filters/choices.ts';
-import { type ChangeFilters, FilterBar, type MenuName } from './filters/filter-bar.tsx';
+import { type ChangeFilters, FilterBar } from './filters/filter-bar.tsx';
 import { useFreshList } from './fresh-list.ts';
 import { DocumentCards } from './list/cards.tsx';
 import { ListContext } from './list/context.tsx';
@@ -38,6 +41,7 @@ import { DocumentTable } from './list/table.tsx';
 import {
   filtersFrom,
   hasRelevance,
+  membersOf,
   type Order,
   type OrderField,
   orderFrom,
@@ -60,6 +64,8 @@ import { useCustomFields } from './use-custom-fields.ts';
 
 /** A list with more documents than this has the pages at its end too. */
 const longList = 10;
+
+const loadBulkBar = async () => (await import('./bulk/bulk-bar.tsx')).BulkBar;
 
 /** A click on a column title goes from ascending to descending, and then back to the order of the server. */
 function nextOrder(order: Order | undefined, field: OrderField): Order | undefined {
@@ -115,8 +121,10 @@ export function DocumentListPage() {
   const area = useRef<HTMLDivElement>(null);
   const [returned] = useState(lastOpened);
   useEffect(forgetOpened, []);
+  /** Two orders can show different documents of the same search. */
+  const members = useMemo(() => membersOf(filters, orderFrom(address)), [filters, address]);
   const selection = useSelection(
-    filters,
+    members,
     data && {
       documents: data.results,
       count: data.count,
@@ -210,11 +218,24 @@ export function DocumentListPage() {
     if (isHere()) open(ids.find((id) => isChosen(chosen, id)));
   };
 
-  const [openMenu, setOpenMenu] = useState<MenuName>();
-  const menuKey = (key: 't' | 'y' | 'u' | 'i', menu: MenuName, right: Right, name: string) =>
+  const [openMenu, setOpenMenu] = useState<BulkMenuName>();
+  /** A dialog for the selection stays open, also when the last document leaves it. */
+  const [isHeld, setHeld] = useState(false);
+  const canChange = may(myself, 'change_document');
+  const isBulk = canChange && (chosenCount > 0 || isHeld);
+  // What had the focus above the list is not there any more, for example the filter before the key for "all".
+  useLayoutEffect(() => {
+    if (isBulk && document.activeElement?.closest('[inert]')) focusContent();
+  }, [isBulk]);
+  const menuKey = (
+    key: 't' | 'y' | 'u' | 'i',
+    menu: Exclude<BulkMenuName, 'field'>,
+    right: Right,
+    name: string,
+  ) =>
     may(myself, right) && {
       key,
-      meaning: text('filter-of', { name }),
+      meaning: text(canChange ? 'key-list-menu' : 'filter-of', { name }),
       run: () => setOpenMenu(menu),
     };
   useKeys(text('title-documents'), [
@@ -263,17 +284,34 @@ export function DocumentListPage() {
             <DisplayMenu />
           </div>
         </div>
-        <FilterBar
-          filters={filters}
-          names={names}
-          counts={data?.selection_data ?? undefined}
-          onChange={changeFilters}
-          onRemoveAll={removeAll}
-          // Who comes with a key wants to go on with keys. In a field, they would only write.
-          hasFocus={!returned && !state?.byKey && hasMouse()}
-          openMenu={openMenu}
-          onOpenMenu={setOpenMenu}
-        />
+        <div className={styles.actions}>
+          {/* The filters keep their place. Without it, the rows would move under the pointer. */}
+          <div className={styles.filters} inert={isBulk}>
+            <FilterBar
+              filters={filters}
+              names={names}
+              counts={data?.selection_data ?? undefined}
+              onChange={changeFilters}
+              onRemoveAll={removeAll}
+              // Who comes with a key wants to go on with keys. In a field, they would only write.
+              hasFocus={!returned && !state?.byKey && hasMouse()}
+              openMenu={isBulk || openMenu === 'field' ? undefined : openMenu}
+              onOpenMenu={setOpenMenu}
+            />
+          </div>
+          {isBulk && (
+            <LaterPart
+              load={loadBulkBar}
+              selection={selection}
+              filters={members}
+              documents={documents ?? []}
+              names={names}
+              openMenu={openMenu}
+              onOpenMenu={setOpenMenu}
+              onHold={setHeld}
+            />
+          )}
+        </div>
         {address.has('view') && <Message kind="info">{text('saved-view-planned')}</Message>}
         {unknown.length > 0 && (
           <Message kind="info">{text('unknown-filters', { names: unknown.join(', ') })}</Message>

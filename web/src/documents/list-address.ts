@@ -49,6 +49,13 @@ export const orderOfServer = (filters: Filters): Order => ({
   descending: true,
 });
 
+/**
+ * The filters that say exactly which documents the list has. A search in the order of the relevance leaves the
+ * weak documents out, and every other order shows them. So for these, one order stands for all.
+ */
+export const membersOf = (filters: Filters, order: Order | undefined): Filters =>
+  hasRelevance(filters) && order && order.field !== 'score' ? { ...filters, ordering: '-created' } : filters;
+
 /** Writes the order into the address and leaves the filters alone. */
 export function withOrder(address: URLSearchParams, order: Order | undefined): URLSearchParams {
   const next = new URLSearchParams(address);
