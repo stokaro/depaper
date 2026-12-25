@@ -133,9 +133,10 @@ impl Archive {
             }
             false => None,
         };
-        let database = self.database.clone();
+        // Until the first statement, the work ends with its client.
+        let connection = self.database.reader(LONGEST_READ).await?;
         let task = tokio::spawn(async move {
-            let result = work(database.reader(LONGEST_READ).await?).await;
+            let result = work(connection).await;
             drop(place);
             result
         });
@@ -181,6 +182,8 @@ impl Archive {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use depaper_database::DatabaseSettings;
     use tokio::sync::Notify;
     use tokio::task::yield_now;
@@ -202,22 +205,25 @@ mod tests {
         let places = archive.slow_reads.available_permits();
         assert_eq!(places, 3);
         let end = Arc::new(Notify::new());
+        let running = Arc::new(AtomicUsize::new(0));
         let slow = || {
             let (archive, end) = (archive.clone(), Arc::clone(&end));
+            let running = Arc::clone(&running);
             tokio::spawn(async move {
                 let work = |_: Connection| async move {
+                    running.fetch_add(1, Ordering::Relaxed);
                     end.notified().await;
                     Ok(())
                 };
                 archive.read(true, work).await
             })
         };
-        let running: Vec<_> = (0..places).map(|_| slow()).collect();
-        while archive.slow_reads.available_permits() > 0 {
+        let clients: Vec<_> = (0..places).map(|_| slow()).collect();
+        while running.load(Ordering::Relaxed) < places {
             yield_now().await;
         }
         // The place belongs to the statement and not to the client.
-        for client in &running {
+        for client in &clients {
             client.abort();
         }
 

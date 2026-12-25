@@ -354,7 +354,8 @@ fn with_base(base: &str, address: String) -> String {
 /// is not the JSON of the API.
 pub(crate) fn server_problem(state: &State, headers: &HeaderMap, failure: Failure) -> Response {
     let reason = match &failure {
-        Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, _) => Text::ServerBusy,
+        Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, Text::PasswordsBusy) => Text::ServerBusy,
+        Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, _) => Text::ServerOverloaded,
         Failure::Broken(_) | Failure::Refused(StatusCode::INSUFFICIENT_STORAGE, _) => {
             Text::ServerBroken
         }

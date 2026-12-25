@@ -181,7 +181,7 @@ A client can close its connection at any moment. `crates/http/src/requests.rs` g
 
 `Connection::execute` and `Connection::insert` mark the beginning of a change (`depaper_database::Changes`). Four rules follow:
 
-- Use `execute` and `insert` for every statement that changes something, and the other functions only for reading.
+- Use `execute` and `insert` for every statement that changes something, and the other functions only for reading. They need a transaction or a `Database::writer`, see the next section.
 - Before a change of something else than the database, call `Changes::begin()`. An upload does not need it, because its file disappears with the request.
 - Before the first change, a request can end at each `await`. What it has noted in memory needs a guard that takes it back. The count of attempts to sign in has one (`Attempt` in `crates/http/src/limit.rs`).
 - Do not put a time limit or a `tokio::select!` around a statement of the database, and do not abort a task that uses the database. All of them drop the statement in the middle. A transaction is undone then, but nobody knows the end of a commit. The pool finds out which MariaDB connections it cannot use anymore, and opens new ones.
@@ -189,6 +189,31 @@ A client can close its connection at any moment. `crates/http/src/requests.rs` g
 A slow list goes through `Archive::read`, and its statement in the database runs on until its limit of time.
 
 When 100 changes go on without a client, a new change waits. Reads, the health check and the sign-in never wait for that.
+
+## A server with too much to do
+
+The database has only a few connections, and SQLite writes only one change at a time. So a request can come at a moment when the server gets no further.
+
+**What a client does.** The status 503 with the header `Retry-After` means that nothing has changed. The client can send the same request again, also one that changes something, after the seconds in the header. It should give up after a few attempts, and wait longer before each one. Without the header, a 503 can come from a proxy, and then nobody knows whether something has changed. After a 500, nobody knows it either. The web interface repeats a read once by itself. It never repeats a change: it says that the server is busy, and the user sends it again.
+
+**Who waits for what.** `crates/database/src/turns.rs` has a line in front of the pool:
+
+| Order | Who |
+| --- | --- |
+| 1 | The own work of the server, such as imports and regular jobs, and the health check |
+| 2 | Requests that have had a connection before, and each sign-in |
+| 3 | New requests |
+
+So under load, few requests are on their way at the same time, and the others wait before they begin. A new request waits 20 seconds for a connection, and gets 503 after that. With SQLite, a change waits longer for the turn to write: as long as the setting `timeout`, which is 30 seconds. A request that has changed something for good waits up to a minute, because its end should not be an error.
+
+Whoever wants to change something first waits for the turn to write, and only then takes a connection. With SQLite, one has this turn. With PostgreSQL and MariaDB, about two thirds of the connections can have it. Otherwise, all connections would soon wait for each other's locks, and nobody could read.
+
+- Take `Database::begin` or `Database::writer` for a change, and `Database::connection` only for reading.
+- Take the next connection only after the last one is back.
+- Do not hold a connection while you wait for something else: a file, a lock, another program or the client.
+- PostgreSQL and MariaDB can end one of two changes that wait for each other. `repeated` in `crates/core/src/object.rs` runs such a change again for up to 30 seconds, with short random pauses.
+
+One place makes the 503: `Error::is_database_busy` tells it, and `Failure` has the status. The log has at most one line in a minute about each line.
 
 ## The address of the server
 
@@ -198,6 +223,7 @@ Links in answers need the address that the client uses. `call.request.origin()` 
 
 - A wrong value is `Error::Invalid` with the name of the field in the API. The field `error` is for a name that is taken.
 - `Error::Forbidden` tells the user what is missing. Do not use it for an object that the user cannot see.
+- A database with [too much to do](#a-server-with-too-much-to-do) becomes the status 503. You do nothing for that.
 - Any other error becomes the status 500. Its reason is only in the log.
 - Write the texts yourself. Clients read the status and the key, not the words. An exception must stand in the task, as for the code of the second factor (#24). Such a text is the same in every language, and is no part of the catalogs.
 

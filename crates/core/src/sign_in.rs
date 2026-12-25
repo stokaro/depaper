@@ -183,7 +183,7 @@ impl Archive {
         let Some(id) = actor.user_id() else {
             return Ok(None);
         };
-        let mut connection = self.database().connection().await?;
+        let mut connection = self.database().writer().await?;
         let is_right = second_factor::use_code(&mut connection, id, code).await?;
         Ok(is_right.then_some(actor))
     }
@@ -227,7 +227,7 @@ impl Archive {
     /// The API token of a user. All devices of the user share it. The first call
     /// makes it.
     pub async fn token_of(&self, user: i64) -> Result<String, Error> {
-        token(&mut self.database().connection().await?, user).await
+        token(&mut self.database().writer().await?, user).await
     }
 }
 

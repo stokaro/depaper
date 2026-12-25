@@ -1284,12 +1284,16 @@ impl Imports {
             return Ok(());
         };
         let lock = Arc::new(lock);
-        let mut connection = database.connection().await?;
         // Another server can have done the work until now, and the task can run
         // again.
-        for (task, note) in notes::of_ended(&mut connection).await? {
+        let ended = notes::of_ended(&mut database.connection().await?).await?;
+        for (task, note) in ended {
             let asker = Asker::Import(task);
-            let known = self.known_beside(&mut connection, asker, &lock, &note.files);
+            let known = async {
+                let mut connection = database.connection().await?;
+                let known = self.known_beside(&mut connection, asker, &lock, &note.files);
+                known.await
+            };
             let known = match known.await {
                 Ok(known) => known,
                 Err(Error::OldFilesUnknown(reason)) => {
@@ -1308,7 +1312,7 @@ impl Imports {
                 note.follow(media, &lock, area, &known)
             });
             if is_done.await {
-                notes::delete(&mut connection, task).await?;
+                notes::delete(&mut database.writer().await?, task).await?;
             }
         }
         Ok(())

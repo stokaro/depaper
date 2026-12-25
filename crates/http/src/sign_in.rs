@@ -11,7 +11,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use depaper_config::Rate;
-use depaper_core::{PasswordCheck, same_account};
+use depaper_core::{PasswordCheck, go_first, same_account};
 use url::Position;
 
 use crate::account_pages::INACTIVE;
@@ -142,6 +142,7 @@ impl Destination {
 }
 
 async fn sign_in(state: &Arc<State>, request: Request) -> Response {
+    go_first();
     not_stored(match *request.method() {
         Method::GET | Method::HEAD => show_form(state, request).await,
         Method::POST => check_form(state, request).await,

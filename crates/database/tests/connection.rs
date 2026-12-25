@@ -4,6 +4,7 @@ mod common;
 
 use std::future::poll_fn;
 use std::pin::pin;
+use std::sync::Mutex;
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
@@ -584,6 +585,78 @@ on_every_system! {
         let work = async { database.connection().await.unwrap().execute(&update).await };
         assert_eq!(changes.watch(work).await.unwrap(), 1);
         assert!(changes.have_begun());
+    }
+
+    /// Until then, an error means that nothing has changed.
+    async fn a_change_is_final_after_its_commit(test: TestDatabase) {
+        let database = test.with_model().await;
+        let work = async {
+            let mut transaction = database.begin().await.unwrap();
+            transaction.insert(&new_document("a")).await.unwrap();
+            drop(transaction);
+            assert!(!Changes::are_final(), "the transaction has no commit");
+            let transaction = database.begin().await.unwrap();
+            transaction.commit().await.unwrap();
+        };
+        Changes::default().watch(work).await;
+        let reading = async {
+            database.begin().await.unwrap().commit().await.unwrap();
+            assert!(!Changes::are_final(), "the transaction has changed nothing");
+        };
+        Changes::default().watch(reading).await;
+        let in_transaction = async {
+            let mut transaction = database.begin().await.unwrap();
+            transaction.insert(&new_document("b")).await.unwrap();
+            transaction.commit().await.unwrap();
+            assert!(Changes::are_final());
+        };
+        Changes::default().watch(in_transaction).await;
+        let alone = async {
+            let mut writer = database.writer().await.unwrap();
+            writer.insert(&new_document("c")).await.unwrap();
+            assert!(Changes::are_final());
+        };
+        Changes::default().watch(alone).await;
+    }
+
+    /// The health check has only two seconds, and a request that waits already
+    /// can stand in a long line.
+    async fn the_health_check_goes_before_waiting_requests(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut in_use = Vec::new();
+        for _ in 0..database.most_connections() {
+            in_use.push(database.connection().await.unwrap());
+        }
+        let done = Mutex::new(Vec::new());
+        let request = async {
+            let _connection = database.connection().await.unwrap();
+            done.lock().unwrap().push("request");
+        };
+        let health = async {
+            database.ping().await.unwrap();
+            done.lock().unwrap().push("health check");
+        };
+        let end = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            in_use.pop();
+        };
+        let (request, health) = (Changes::default().watch(request), Changes::default().watch(health));
+        tokio::join!(request, health, end);
+        assert_eq!(*done.lock().unwrap(), ["health check", "request"]);
+    }
+
+    /// Otherwise they would wait for each other inside of the database, and
+    /// nobody could read meanwhile.
+    async fn writers_leave_connections_for_readers(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut writers = Vec::new();
+        let limit = Duration::from_millis(200);
+        while let Ok(writer) = tokio::time::timeout(limit, database.writer()).await {
+            writers.push(writer.unwrap());
+        }
+        assert!((1..database.most_connections() as usize).contains(&writers.len()));
+        let mut connection = database.connection().await.unwrap();
+        connection.fetch_all::<(i64,)>(&select_document(1)).await.unwrap();
     }
 
     /// Whoever needs a change only sometimes does not wait for a lock.

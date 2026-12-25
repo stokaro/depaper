@@ -51,7 +51,7 @@ impl Archive {
                     .to_owned(),
             )
             .take();
-        self.database().connection().await?.execute(&save).await?;
+        self.database().writer().await?.execute(&save).await?;
         Ok(())
     }
 

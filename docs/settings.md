@@ -125,6 +125,7 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 
 - An option wins over the older variable. The older variables still work, and the log asks you to replace each of them.
 - An option that Depaper does not know has no effect, and the log names it. The log also says which part of the text has no `=`.
+- When requests wait 20 seconds for a connection, they get the status 503, and the log says "the database has too much to do". Usually the machine is too slow for the work, or the disk is. More connections help only with PostgreSQL and MariaDB, and only when their server has free processors. [api-resources.md](api-resources.md#a-server-with-too-much-to-do) says what a client does then.
 - `init_command` and `transaction_mode` for SQLite have no effect. Depaper sets the journal and the transactions itself.
 - **Depaper does not support a client certificate for MariaDB (`ssl.cert`, `ssl.key`) yet** and does not start with one.
 - `VERIFY_CA` for MariaDB also checks the host name.

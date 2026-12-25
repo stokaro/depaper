@@ -153,6 +153,26 @@ impl Error {
         matches!(error.code().as_deref(), Some("53100" | "13"))
     }
 
+    /// Whether the database has too much to do at the moment: there is no free
+    /// connection, or too many others change the same rows. The transaction is
+    /// undone, and the same one can succeed later.
+    pub fn is_busy(&self) -> bool {
+        let error = match self {
+            Self::Query(sqlx::Error::PoolTimedOut) => return true,
+            Self::Query(sqlx::Error::Database(error)) => error,
+            _ => return false,
+        };
+        if let Some(error) = error.try_downcast_ref::<MySqlDatabaseError>() {
+            // The server, or the user of this program, has too many connections.
+            // The others are about a row that somebody changed, and a lock.
+            if matches!(error.number(), 1040 | 1203 | 1226 | 1020 | 1205) {
+                return true;
+            }
+        }
+        let code = error.code().unwrap_or_default();
+        matches!(&*code, "53300" | "40P01" | "40001" | "55P03") || is_locked_sqlite(&code)
+    }
+
     /// Whether the server gave an answer about the statement. Otherwise there is
     /// no connection, or the server starts, stops or has no place for one more
     /// connection, and the same statement can work later.
@@ -161,15 +181,10 @@ impl Error {
             return false;
         };
         let code = error.code().unwrap_or_default();
-        // SQLite has numbers. The last eight bits of 5 mean that another
-        // process kept the file locked for too long.
-        let is_busy = code
-            .parse::<u32>()
-            .is_ok_and(|code| code < 10_000 && code & 0xff == 5);
         let has_no_connection = ["08", "57P", "53300"]
             .iter()
             .any(|class| code.starts_with(class));
-        !is_busy && !has_no_connection
+        !is_locked_sqlite(&code) && !has_no_connection
     }
 
     /// Whether the connection ended during the statement. A database that
@@ -206,4 +221,12 @@ impl Error {
         let has_changed = mariadb.is_some_and(|error| error.number() == 1020);
         is_deadlock || has_changed || error.is_foreign_key_violation()
     }
+}
+
+/// Whether another process kept the file locked for too long. SQLite has numbers
+/// as codes, and the last eight bits are 5 then. The codes of the servers have
+/// five characters.
+fn is_locked_sqlite(code: &str) -> bool {
+    code.parse::<u32>()
+        .is_ok_and(|code| code < 10_000 && code & 0xff == 5)
 }

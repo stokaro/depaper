@@ -485,7 +485,7 @@ impl Inner {
     }
 
     async fn save(&self, note: &Note) -> Result<(), Error> {
-        let mut connection = self.archive.database().connection().await?;
+        let mut connection = self.archive.database().writer().await?;
         Ok(note.save(&mut connection).await?)
     }
 

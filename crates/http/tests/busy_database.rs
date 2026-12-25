@@ -1,0 +1,119 @@
+//! What clients get while the database has too much to do.
+
+mod common;
+
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use axum::http::StatusCode;
+use common::{Answer, Call, Server, TestDatabase, file};
+use depaper_database::Connection;
+use futures_util::future::join_all;
+use serde_json::json;
+use tokio::time::{sleep, timeout};
+
+/// Takes connections away until only so many are free.
+async fn leave(server: &Server, free: u32) -> Vec<Connection> {
+    let database = &server.test.database;
+    let mut in_use = Vec::new();
+    for _ in free..database.most_connections() {
+        in_use.push(database.connection().await.unwrap());
+    }
+    in_use
+}
+
+fn assert_busy(answer: &Answer) {
+    assert_eq!(
+        answer.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        answer.text
+    );
+    assert_eq!(answer.header("retry-after"), "5");
+}
+
+on_every_system! {
+    async fn a_request_without_a_free_connection_changes_nothing(test: TestDatabase) {
+        let server = Server::new(test).await;
+        let admin = server.superuser("admin").await;
+        let tag = server.test.tag("old", None).await;
+        let of_tag = format!("/api/tags/{tag}/");
+        let credentials = json!({ "username": "admin", "password": admin.password });
+        let content = [file("letter.txt", b"A letter")];
+
+        let in_use = leave(&server, 0).await;
+        let start = Instant::now();
+        let requests: [Call<'_>; 7] = [
+            admin.request("GET", "/api/documents/"),
+            admin.request("POST", "/api/tags/").json(&json!({ "name": "new" })),
+            admin.request("PATCH", &of_tag).json(&json!({ "name": "changed" })),
+            admin.request("DELETE", &of_tag),
+            admin.request("POST", "/api/documents/post_document/").parts(&content),
+            server.post("/api/token/", &credentials),
+            admin.request("GET", "/api/tags/").header("accept-language", "de"),
+        ];
+        let answers = join_all(requests.map(Call::send)).await;
+        assert!(start.elapsed() < Duration::from_secs(30), "{:?}", start.elapsed());
+        for answer in &answers {
+            assert_busy(answer);
+        }
+        let detail = |answer: &Answer| answer.json["detail"].as_str().unwrap().to_owned();
+        assert!(detail(&answers[0]).starts_with("The server has too much to do"));
+        assert!(detail(&answers[6]).starts_with("Der Server hat im Moment zu viel zu tun"));
+        let page = server.get("/accounts/login/").send().await;
+        assert_busy(&page);
+        assert!(page.text.contains("The server has too much to do"), "{}", page.text);
+
+        drop(in_use);
+        assert_eq!(admin.get("/api/tags/").await.names(), ["old"]);
+        assert_eq!(server.waiting_files(), Vec::<Vec<u8>>::new());
+        assert_eq!(admin.get("/api/tasks/").await.json["count"], 0);
+        let token = server.post("/api/token/", &credentials).send().await;
+        assert_eq!(token.ok()["token"], admin.token);
+    }
+
+    async fn a_sign_in_does_not_wait_behind_other_requests(test: TestDatabase) {
+        let server = Server::new(test).await;
+        let admin = server.superuser("admin").await;
+        let mut in_use = leave(&server, 0).await;
+        let done = Mutex::new(Vec::new());
+        let note = async |name, call: Call<'_>| {
+            call.send().await.ok();
+            done.lock().unwrap().push(name);
+        };
+        let free_one = async {
+            sleep(Duration::from_millis(500)).await;
+            in_use.pop();
+        };
+        let health = async {
+            sleep(Duration::from_millis(100)).await;
+            note("health", server.get("/healthz")).await;
+        };
+        let page = async {
+            sleep(Duration::from_millis(100)).await;
+            note("sign-in", server.get("/accounts/login/")).await;
+        };
+        tokio::join!(
+            note("list", admin.request("GET", "/api/tags/")),
+            note("list", admin.request("GET", "/api/tags/")),
+            health,
+            page,
+            free_one,
+        );
+        assert_eq!(*done.lock().unwrap(), ["health", "sign-in", "list", "list"]);
+    }
+
+    /// The connection that the request waited for goes to somebody else.
+    async fn a_client_that_leaves_takes_no_connection(test: TestDatabase) {
+        let server = Server::new(test).await;
+        let admin = server.superuser("admin").await;
+        let mut in_use = leave(&server, 0).await;
+        let limit = Duration::from_millis(200);
+        let gone = (0..50).map(|_| timeout(limit, admin.get("/api/documents/")));
+        assert!(join_all(gone).await.iter().all(Result::is_err));
+        in_use.pop();
+        let start = Instant::now();
+        admin.get("/api/documents/").await.ok();
+        assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+    }
+}

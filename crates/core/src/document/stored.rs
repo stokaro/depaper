@@ -385,7 +385,7 @@ impl Archive {
         check: &FileCheck,
     ) -> Result<(), Error> {
         let part = part_in(folder);
-        let mut connection = self.database().connection().await?;
+        let mut connection = self.database().writer().await?;
         match check {
             FileCheck::Copied(identity) => {
                 let update = OnConflict::column(Alias::new("file_id"))

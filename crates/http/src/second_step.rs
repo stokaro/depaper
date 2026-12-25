@@ -11,7 +11,7 @@ use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
-use depaper_core::{CodeCheck, PasswordOnly, same_account};
+use depaper_core::{CodeCheck, PasswordOnly, go_first, same_account};
 
 use crate::address::Visit;
 use crate::api::{Query, Values};
@@ -63,6 +63,7 @@ struct Step<'a> {
 }
 
 async fn second_step(state: &State, request: Request) -> Response {
+    go_first();
     let is_reading = request.method() != Method::POST;
     let visit = state.visit(request.headers(), request.extensions());
     let (parts, content) = request.into_parts();

@@ -67,6 +67,10 @@ impl From<depaper_core::Error> for Failure {
             }
             Error::Busy => Self::Refused(StatusCode::SERVICE_UNAVAILABLE, Text::PasswordsBusy),
             Error::Crowded => Self::Refused(StatusCode::SERVICE_UNAVAILABLE, Text::SearchesBusy),
+            // The log of the database has a line about it.
+            error if error.is_database_busy() => {
+                Self::Refused(StatusCode::SERVICE_UNAVAILABLE, Text::ServerOverloaded)
+            }
             Error::TooSlow(limit) => {
                 tracing::warn!("a request was ended: {error}");
                 let seconds = limit.as_secs();
