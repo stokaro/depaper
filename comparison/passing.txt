@@ -815,6 +815,7 @@ document-files/description: GET /api/documents/{document.manual}/metadata/ (view
 document-files/description: GET /api/documents/{document.payslip}/metadata/ (admin, v10)
 document-files/description: GET /api/documents/{document.payslip}/metadata/ (stranger, v10)
 document-files/description: GET /api/documents/{document.payslip}/metadata/ (viewer, v10)
+document-files/file name and deleted correspondent (admin, v10)
 document-files/file name format (admin, v10)
 document-files/file: GET /api/documents/{document.invoice-march}/download/ (admin, v10)
 document-files/file: GET /api/documents/{document.invoice-march}/download/ (stranger, v10)

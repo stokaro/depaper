@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 use common::{NewDocument, NewFile, Test, TestDatabase, named};
 use depaper_core::{
     BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document, DocumentDetails,
-    DocumentInput, Error, FileCheck, FileNames, Moves, NotOpened, Renamed, SharingInput,
-    StoredVersion,
+    DocumentInput, DocumentType, Error, FileCheck, FileNames, LabelSelection, Moves, NotOpened,
+    Renamed, SharingInput, StoredVersion, Tag, TagInput,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{PathColumn, System};
@@ -1598,6 +1598,73 @@ async fn a_path_with_a_hidden_label_goes_with_the_label() {
     world.change(id, label(None)).await.unwrap();
     assert_eq!(world.right(id).await, both("2024/none/Rent"));
     assert_eq!(shown().await, ("2024/none/Rent.pdf".into(), false));
+}
+
+on_every_system! {
+    /// After the deletion, nobody knows anymore that the label was hidden. v3.6.3
+    /// keeps the names of the files until the next change of the document.
+    async fn a_path_with_a_hidden_label_goes_with_a_deleted_label(database: TestDatabase) {
+        let template = "{{ correspondent }}/{{ document_type }}/{{ tag_list }}/{{ title }}";
+        let mut world = World::without_worker(database, template, None).await;
+        let system = world.test.system.clone();
+        let (owner, _) = world.test.user("ada", &["view_document"]).await;
+        let to_delete = [
+            world.test.create::<Correspondent>(named("Secret c")).await.object.label.id,
+            world.test.create::<DocumentType>(named("Secret d")).await.object.label.id,
+            world.test.create::<Tag>(TagInput { label: named("Secret t"), ..Default::default() }).await.object.label.id,
+        ];
+        let below = TagInput { label: named("Secret below"), parent_id: Some(Some(to_delete[2])), ..Default::default() };
+        let below = world.test.create::<Tag>(below).await.object.label.id;
+        let labels = |tags: &[i64]| DocumentInput {
+            correspondent_id: Some(Some(to_delete[0])),
+            document_type_id: Some(Some(to_delete[1])),
+            tags: Some(tags.to_vec()),
+            ..Default::default()
+        };
+        let mut ids = Vec::new();
+        for number in 0..3 {
+            let id = world.add(&format!("Rent {number}"), &format!("{number}.pdf")).await;
+            world.change(id, labels(&[to_delete[2], below])).await.unwrap();
+            ids.push(id);
+        }
+        let to_owner = format!("UPDATE depaper_documents SET owner_id = {owner}");
+        world.test.sql(&to_owner).await;
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        let first = "Secret c/Secret d/Secret below,Secret t/Rent 0";
+        assert_eq!(world.right(ids[0]).await, both(first));
+        let archive = world.test.archive.clone();
+        archive.move_to_trash(&system, ids[2]).await.unwrap();
+
+        let owner = world.test.actor(owner).await;
+        let shown = async |id: i64| {
+            let version = archive.stored_version(&owner, id, None).await.unwrap();
+            version.shown_original() + &version.shown_archive().unwrap_or_default()
+        };
+        // Alone, or together with others.
+        archive.delete::<Correspondent>(&system, to_delete[0]).await.unwrap();
+        let one = LabelSelection::<DocumentType>::Ids(vec![to_delete[1]]);
+        archive.delete_labels(&system, &one, None).await.unwrap();
+        archive.delete::<Tag>(&system, to_delete[2]).await.unwrap();
+        assert_eq!(world.open().await, 3);
+        for id in &ids {
+            assert_eq!(shown(*id).await, "", "{id}");
+        }
+        world.start();
+        until("all marks are gone", async || world.open().await == 0).await;
+        for id in &ids[..2] {
+            let name = both(&format!("none/none/Rent {}", id - ids[0]));
+            assert_eq!(world.right(*id).await, name);
+            assert_eq!(shown(*id).await, name.0.repeat(2));
+        }
+        // It keeps its name in the trash, and nobody sees it.
+        assert!(world.right(ids[2]).await.0.starts_with("Secret c/"));
+        assert_eq!(shown(ids[2]).await, "");
+        world.files.trash(&archive).restore(&system, &[ids[2]]).await.unwrap();
+        until("the mark is gone", async || world.open().await == 0).await;
+        let name = both("none/none/Rent 2");
+        assert_eq!(world.right(ids[2]).await, name);
+        assert_eq!(shown(ids[2]).await, name.0.repeat(2));
+    }
 }
 
 /// Beside an old installation, on a disk where this original cannot have a

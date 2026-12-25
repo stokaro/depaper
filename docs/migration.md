@@ -27,7 +27,7 @@ Do not change other files in the media folder by hand after the takeover. Depape
 
 ## File names
 
-`PAPERLESS_FILENAME_FORMAT` and the storage paths go on working. The first start moves no file. A document that you change can get another name for its files, as in paperless-ngx. [A few templates](file-names.md#differences-from-paperless-ngx) give another name than in paperless-ngx, for example one with `lipsum()`. Look at the log of the first start: it names a mistake in your format, and shows the new form of an old one.
+`PAPERLESS_FILENAME_FORMAT` and the storage paths go on working. The first start moves no file. A document that you change can get another name for its files, as in paperless-ngx. The deletion of a tag, a correspondent or a document type also gives new names to the files of its documents, and paperless-ngx waits for the next change of each document. [A few templates](file-names.md#differences-from-paperless-ngx) give another name than in paperless-ngx, for example one with `lipsum()`. Look at the log of the first start: it names a mistake in your format, and shows the new form of an old one.
 
 ### New names for files
 

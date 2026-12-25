@@ -13,7 +13,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::access::column;
 use crate::document::parts::{TAGS, VALUES};
 use crate::object::{Change, lock_rows};
-use crate::{Actor, Error, Kind, Problems, history, search, workflow};
+use crate::{Actor, Error, Kind, Problems, history, moves, search, workflow};
 
 pub use many::{LabelSelection, ManyChanged};
 
@@ -197,15 +197,18 @@ pub(crate) fn documents_with(system: System, kind: Kind, ids: &[i64]) -> SelectS
 /// transaction, in the order of the IDs. The query has their IDs in its only
 /// column. If it finds the documents of a label, then the caller has locked the
 /// label before, so no other document can get it either.
+///
+/// The result has their IDs.
 pub(crate) async fn lock_documents(
     connection: &mut Connection,
     documents: SelectStatement,
-) -> Result<(), Error> {
+) -> Result<Vec<i64>, Error> {
     // The two statements are apart, because MariaDB refuses to lock a row that
     // changed since the same statement read something else.
     let documents: Vec<(i64,)> = connection.fetch_all(&documents).await?;
     let documents: Vec<_> = documents.into_iter().map(|(id,)| id).collect();
-    lock_these(connection, &documents).await
+    lock_these(connection, &documents).await?;
+    Ok(documents)
 }
 
 /// Whoever changes documents together with their labels calls this before the
@@ -223,7 +226,8 @@ pub(crate) async fn hold_documents(
     labels: &[i64],
 ) -> Result<(), Error> {
     let documents = documents_with(connection.system(), kind, labels);
-    lock_documents(connection, documents).await
+    lock_documents(connection, documents).await?;
+    Ok(())
 }
 
 /// Like `lock_documents`, for a list of IDs. A document that does not exist is
@@ -241,7 +245,7 @@ pub(crate) async fn lock_these(
 }
 
 /// The documents lose the labels. The database does that by itself, but not
-/// the rest.
+/// the rest. After the commit, somebody has to look at the names of the files.
 pub(crate) async fn before_deletion(
     change: &mut Change<'_>,
     kind: Kind,
@@ -249,7 +253,11 @@ pub(crate) async fn before_deletion(
 ) -> Result<(), Error> {
     let ids: Vec<_> = labels.iter().map(|label| label.id).collect();
     let system = change.connection.system();
-    lock_documents(change.connection, documents_with(system, kind, &ids)).await?;
+    let documents = documents_with(system, kind, &ids);
+    let documents = lock_documents(change.connection, documents).await?;
+    // The files can have the names of the labels. Afterwards nobody knows
+    // anymore that one of them was hidden from the owner of a document.
+    moves::mark(change.connection, &documents).await?;
     let lost = labels.iter().map(|label| {
         let changes = match kind {
             Kind::Tag => history::tags(false, &[label]),

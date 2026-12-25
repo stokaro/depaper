@@ -568,7 +568,7 @@ impl Archive {
             .take();
         transaction.execute(&delete).await?;
         transaction.commit().await?;
-        // A custom field takes its values away from documents.
+        // Documents lose their labels and the values of custom fields.
         self.ring();
         self.follow_names_later();
         Ok(())

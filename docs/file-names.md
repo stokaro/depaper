@@ -30,13 +30,17 @@ Depaper looks at the names of the files of a document after
 - a new version, or one that goes away
 - its return from the trash
 - a new label of a choice of a custom field, if the template has `custom_fields`
+- the deletion of a tag, a correspondent or a document type that it has
 
 The original and the archive file of all versions get their new names together. If one of them cannot, none does. The document gets a new modification time when its names have changed, and nothing happens if they have not.
 
 These changes do not move files, as in v3.6.3. The next change of a document or [the command](#all-documents-at-once) does it:
 
-- a new name of a tag, a correspondent, a document type or a user, and their deletion
+- a new name of a tag, a correspondent, a document type, a custom field or a user
+- the deletion of a custom field or a user
 - a new `PAPERLESS_FILENAME_FORMAT`
+
+The deletion of a tag, a correspondent or a document type is different in v3.6.3: the files keep the name of the label until the next change of the document. In Depaper they move at once, in the background. Otherwise the path would still have the name of a label that is gone, and nobody would know anymore that this name was hidden from the owner of the document. One case is left: if a label is hidden from the owner, gets another name, and is shared with them after that, the path shows its earlier name until the next change of the document.
 
 Documents in the trash keep their files where they are.
 
