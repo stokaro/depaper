@@ -913,11 +913,14 @@ impl Reader {
             Place::Picture => return self.picture.word(name, number),
             Place::Copy => {
                 match name {
-                    "pict" => self.counts().copies += 1,
-                    "nonshppict" => {}
-                    _ => return,
+                    "pict" => {
+                        self.counts().copies += 1;
+                        self.start_picture();
+                        self.now.place = Place::Picture;
+                    }
+                    "nonshppict" => self.now.place = Place::Nowhere,
+                    _ => {}
                 }
-                self.now.place = Place::Nowhere;
                 return;
             }
             Place::Nowhere | Place::Choice | Place::Name | Place::Sign => return,
@@ -2016,6 +2019,12 @@ mod tests {
             "{{\\shpgrp{{\\*\\shpinst\\shpleft0\\shptop0\\shpright600\\shpbottom400{}}}}}",
             shape("{\\sp{\\sn cropFromRight}{\\sv 32768}}")
         );
+        let old_copy = |picture: &str| {
+            format!(
+                "{{\\shp{{\\*\\shpinst\\shpleft0\\shptop0\\shpright600\\shpbottom400\
+                 {{\\sp{{\\sn shapeType}}{{\\sv 187}}}}}}{{\\shprslt\\par\\pard {picture}\\par}}}}"
+            )
+        };
         for (body, points, size) in [
             (picture.clone(), (10, 4), Some((56.7, 56.7))),
             (cut("\\piccropb-9"), (10, 4), Some((28.35, 56.7))),
@@ -2028,6 +2037,8 @@ mod tests {
                 None,
             ),
             (member, (5, 4), None),
+            // The copy of a shape that WordCraft does not know.
+            (old_copy(&cut(right)), (5, 4), None),
         ] {
             let document = shown(&format!("{{\\rtf1 a{body}}}"));
             let media: Vec<_> = document.media.values().collect();
@@ -2059,6 +2070,10 @@ mod tests {
         ] {
             let file = format!("{{\\rtf1 a{body}}}");
             assert_eq!(read(file.as_bytes()).counts.pictures, 1);
+            assert!(shown(&file).media.is_empty(), "{body}");
+            let file = format!("{{\\rtf1 a{}}}", old_copy(&body));
+            let counts = read(file.as_bytes()).counts;
+            assert_eq!((counts.copies, counts.pictures), (1, 0));
             assert!(shown(&file).media.is_empty(), "{body}");
         }
     }
