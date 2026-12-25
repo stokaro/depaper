@@ -221,10 +221,12 @@ impl Server {
             Some(_) if !changing.is_empty() => Some(Objects::of(&self.client, &self.names)?),
             _ => None,
         };
+        let mut watch = Watch::default();
         for case in reading.into_iter().chain(changing) {
             if self.host.is_none() && case.steps.iter().any(Step::needs_host) {
                 continue;
             }
+            watch.begin(case);
             for variant in case.variants() {
                 let outcomes = self.run_variant(suite, case, &variant, false);
                 done(case, variant, outcomes)?;
@@ -237,6 +239,7 @@ impl Server {
                 *before = after;
             }
         }
+        watch.end();
         Ok(())
     }
 
@@ -284,6 +287,38 @@ impl Server {
             std::thread::sleep(self.clock.pause());
         }
         outcomes
+    }
+}
+
+/// Tells how long the cases of one file took, as soon as they are done. So a run
+/// that somebody stops says something too.
+#[derive(Default)]
+struct Watch {
+    file: String,
+    cases: usize,
+    since: Option<Instant>,
+}
+
+impl Watch {
+    /// Less than this is not worth a line.
+    const SHORTEST: Duration = Duration::from_secs(10);
+
+    fn begin(&mut self, case: &Case) {
+        let file = case.id.split('/').next().unwrap_or_default();
+        if file != self.file {
+            self.end();
+            file.clone_into(&mut self.file);
+        }
+        self.cases += 1;
+        self.since.get_or_insert_with(Instant::now);
+    }
+
+    fn end(&mut self) {
+        let took = self.since.take().map(|since| since.elapsed());
+        let cases = std::mem::take(&mut self.cases);
+        if let Some(took) = took.filter(|took| *took >= Self::SHORTEST) {
+            println!("{}: {cases} cases took {} s", self.file, took.as_secs());
+        }
     }
 }
 

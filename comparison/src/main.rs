@@ -50,6 +50,10 @@ enum Command {
     CheckReference {
         #[command(flatten)]
         filter: Filter,
+        /// Only one of several parts of the cases, for example `1/3`, so that
+        /// several computers can share the work
+        #[arg(long)]
+        part: Option<Share>,
         /// Leave the reference running for the next command
         #[arg(long)]
         keep: bool,
@@ -169,6 +173,38 @@ impl Filter {
     }
 }
 
+/// One of several parts of the cases.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Share {
+    /// From 1.
+    number: usize,
+    of: usize,
+}
+
+impl Share {
+    /// Leaves the cases of this part. The slow cases stand together in a few
+    /// files, so each part gets some of every file.
+    fn take(self, suite: &mut Suite) {
+        let mut parts = (1..=self.of).cycle();
+        for (_, cases) in &mut suite.cases {
+            cases.retain(|_| parts.next() == Some(self.number));
+        }
+    }
+}
+
+impl std::str::FromStr for Share {
+    type Err = &'static str;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let numbers = text.split_once('/');
+        let numbers = numbers.and_then(|(one, of)| Some((one.parse().ok()?, of.parse().ok()?)));
+        match numbers {
+            Some((number, of)) if (1..=of).contains(&number) => Ok(Self { number, of }),
+            _ => Err("write it like 1/3"),
+        }
+    }
+}
+
 fn main() -> ExitCode {
     match run(&Arguments::parse()) {
         Ok(true) => ExitCode::SUCCESS,
@@ -259,7 +295,10 @@ fn run(arguments: &Arguments) -> Result<bool> {
             }
             Ok(is_good)
         }
-        Command::CheckReference { filter, keep } => {
+        Command::CheckReference { filter, part, keep } => {
+            if let Some(part) = part {
+                part.take(&mut suite);
+            }
             let mut results = Results::default();
             let mut leftovers = Ok(());
             if filter.wants_cases() {
@@ -455,4 +494,32 @@ fn judge(results: &Results, changes: &Changes, list: List, allow_unlisted: bool)
         println!("Run `{command} --accept` and commit {file}.");
     }
     changes.lost.is_empty() && (allow_unlisted || changes.won.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_case_is_in_one_part() {
+        let names = |suite: &Suite| {
+            let cases = suite.cases.iter().flat_map(|(_, cases)| cases);
+            cases.map(|case| case.id.clone()).collect::<Vec<_>>()
+        };
+        let mut all = names(&Suite::read().unwrap());
+        let mut parts = Vec::new();
+        for text in ["1/3", "2/3", "3/3"] {
+            let mut suite = Suite::read().unwrap();
+            text.parse::<Share>().unwrap().take(&mut suite);
+            let part = names(&suite);
+            assert!(part.len().abs_diff(all.len() / 3) <= 1, "{text}");
+            parts.extend(part);
+        }
+        all.sort();
+        parts.sort();
+        assert_eq!(parts, all);
+        for wrong in ["", "3", "0/3", "4/3", "1/", "a/b"] {
+            assert!(wrong.parse::<Share>().is_err(), "{wrong}");
+        }
+    }
 }
