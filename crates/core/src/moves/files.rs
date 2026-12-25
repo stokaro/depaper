@@ -237,6 +237,10 @@ pub(super) enum Settled {
     Done,
     /// The file is at its place, and another one has the other name.
     OtherFile,
+    /// The same, and the other one has the same size. Perhaps it is a copy that
+    /// an interrupted move, or a backup that does not know files with two names,
+    /// has left.
+    PerhapsCopy,
     /// The file is at its place, and somebody needs the other name.
     Both,
     /// The file has only the other name, and somebody needs this one.
@@ -307,7 +311,11 @@ pub(super) fn settle(
             }
         }
     }
-    Ok(Settled::OtherFile)
+    Ok(match at_extra()? {
+        Some(other) if other.has_size_of(&found) => Settled::PerhapsCopy,
+        Some(_) => Settled::OtherFile,
+        None => Settled::Done,
+    })
 }
 
 /// Brings a file back to its old name, just after this process has given it the
@@ -316,7 +324,7 @@ fn take_back(lock: &MediaLock, file: &NotedMove, copy: Option<&Identity>) -> Res
     let names = (&*file.from, &*file.to);
     let path = || lock.media().folder(file.part.folder()).join(&file.from);
     match settle(lock, file, None, names, Extra::Goes(copy))? {
-        Settled::Done | Settled::OtherFile | Settled::Both => Ok(()),
+        Settled::Done | Settled::OtherFile | Settled::PerhapsCopy | Settled::Both => Ok(()),
         Settled::Taken => Err(Error::AlreadyExists { path: path() }),
         Settled::Missing | Settled::OnlyExtra => Err(Error::Missing { path: path() }),
     }
@@ -470,6 +478,7 @@ mod tests {
     fn a_file_is_settled_only_at_its_place() {
         const RIGHT: Option<&str> = Some("original");
         const OTHER: Option<&str> = Some("changed!");
+        const SHORT: Option<&str> = Some("short");
         const GONE: Option<&str> = None;
         const LINK: Option<&str> = Some("a second name of the other file");
         const GOES: Extra = Extra::Goes(None);
@@ -477,12 +486,14 @@ mod tests {
             ((RIGHT, LINK), GOES, Settled::Done, (RIGHT, GONE)),
             ((RIGHT, LINK), Extra::Leave, Settled::Done, (RIGHT, RIGHT)),
             ((RIGHT, LINK), Extra::Needed, Settled::Both, (RIGHT, RIGHT)),
-            ((RIGHT, RIGHT), GOES, Settled::OtherFile, (RIGHT, RIGHT)),
+            ((RIGHT, RIGHT), GOES, Settled::PerhapsCopy, (RIGHT, RIGHT)),
             ((RIGHT, RIGHT), Extra::Leave, Settled::Done, (RIGHT, RIGHT)),
             ((RIGHT, RIGHT), Extra::Needed, Settled::Both, (RIGHT, RIGHT)),
             ((RIGHT, GONE), GOES, Settled::Done, (RIGHT, GONE)),
             ((RIGHT, GONE), Extra::Needed, Settled::Done, (RIGHT, GONE)),
-            ((RIGHT, OTHER), GOES, Settled::OtherFile, (RIGHT, OTHER)),
+            // Nobody reads it, so the same size is enough for a doubt.
+            ((RIGHT, OTHER), GOES, Settled::PerhapsCopy, (RIGHT, OTHER)),
+            ((RIGHT, SHORT), GOES, Settled::OtherFile, (RIGHT, SHORT)),
             ((GONE, RIGHT), GOES, Settled::Done, (RIGHT, GONE)),
             ((GONE, RIGHT), Extra::Leave, Settled::Done, (RIGHT, GONE)),
             ((GONE, RIGHT), Extra::Needed, Settled::Both, (RIGHT, RIGHT)),
@@ -544,7 +555,7 @@ mod tests {
             let settled = settle(&world.lock(), &file, None, ("b.png", "a.png"), what);
             let (expected, there) = match is_known {
                 true => (Settled::Done, vec!["b.png"]),
-                false => (Settled::OtherFile, vec!["a.png", "b.png"]),
+                false => (Settled::PerhapsCopy, vec!["a.png", "b.png"]),
             };
             assert_eq!(settled.unwrap(), expected);
             assert_eq!(world.there(Part::Original), there);

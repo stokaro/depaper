@@ -55,10 +55,13 @@ impl Check {
                 moved_to,
                 identity,
                 checksum,
-                old_name,
+                other_name,
                 ..
             }) => {
-                moved_to.is_some() || identity.is_some() || checksum.is_some() || old_name.is_some()
+                moved_to.is_some()
+                    || identity.is_some()
+                    || checksum.is_some()
+                    || other_name.is_some()
             }
             _ => false,
         };
@@ -83,16 +86,17 @@ impl Check {
         identity.map(|identity| identity.as_str())
     }
 
-    /// The names that paperless-ngx has given to files with two names.
+    /// The names of files with two names that are not their paths now, and that
+    /// nobody has noted.
     fn new_old_names(&self) -> impl Iterator<Item = OldName> {
         Part::WITH_PATH.into_iter().filter_map(|part| {
-            let Some(Found::There { old_name, .. }) = &self.results[part as usize] else {
+            let Some(Found::There { other_name, .. }) = &self.results[part as usize] else {
                 return None;
             };
             Some(OldName {
                 version: self.id(),
                 part: part.name().into(),
-                path: old_name.clone()?,
+                path: other_name.clone()?,
             })
         })
     }
@@ -303,7 +307,8 @@ async fn write_version(
     Ok(())
 }
 
-/// Adds the new names of paperless-ngx to those that Depaper has left to it.
+/// Adds the names that a file has beside its path to those that Depaper has left
+/// to paperless-ngx: a new one of that program, or the former one of Depaper.
 /// Without the old data, nobody needs them anymore, and the server removes them.
 async fn write_old_names(connection: &mut Connection, checks: &[Check]) -> Result<(), Error> {
     let mut new: BTreeMap<i64, Vec<OldName>> = BTreeMap::new();

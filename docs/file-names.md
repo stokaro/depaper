@@ -42,7 +42,7 @@ These changes do not move files, as in v3.6.3. The next change of a document or 
 
 The deletion of a tag, a correspondent or a document type is different in v3.6.3: the files keep the name of the label until the next change of the document. In Depaper they move at once, in the background. Otherwise the path would still have the name of a label that is gone, and nobody would know anymore that this name was hidden from the owner of the document. One case is left: if a label is hidden from the owner, gets another name, and is shared with them after that, the path shows its earlier name until the next change of the document.
 
-Documents in the trash keep their files where they are.
+Documents in the trash keep their files where they are. If one of their labels is deleted meanwhile, nobody sees the path of these documents until they are back from the trash and their files have moved.
 
 The answer to a change comes when the files have their new names, so the technical details of the document have the new path. It waits at most five seconds for this, for example while another process works in the media folder, and the server moves the files afterward. A change of more than 200 documents does not wait at all. Until a file has moved, downloads and searches work as before, and the details do not show the path. If a document changes again in this time, its files get the name for the last change.
 
@@ -97,13 +97,18 @@ A file that somebody reads in this moment is sent completely. A removal of the d
 
 Each start and each hour, the server looks for marks and notes that are left. A note goes only when the server has seen the right file at the place that the database has. If the file is not there, for example because a backup is still on its way back, the note stays, and the log has both names once.
 
-Depaper takes an old name away only if it is sure that no other document has it. If it is not sure, for example after a stop in the middle of a copy, the file stays, and the log names it. You can delete it then if you do not need it.
+Depaper takes a file away only if it is sure whose file it is. So these files stay:
+
+- **A probable copy.** A stop in the middle of a move to another disk, or a backup that does not know files with two names, can leave the same file twice. The second one stays until the document is gone for good, and the log names it at each start. You can delete it.
+- **A file that somebody changed by hand** between a kill and the next start. Then nothing proves that it is the right one. The note stays, the files of this document keep their names, and the log has both. Readers still get the file, except beside an old installation, where it could be the file of another document.
 
 ### Beside an old installation
 
 After a takeover, paperless-ngx v3.6.3 still knows the files by their old names, and the [way back](decisions/takeover.md#the-way-back) needs them. So a file has both names as long as the old data is there: Depaper uses the new one, and the old one stays for v3.6.3. This needs no space, because both are the same file. Some programs for backups store such a file twice.
 
 When the old data is gone, the old names go with the next start of the server, or within an hour.
+
+If you work with paperless-ngx again and then return, it can have renamed or deleted its files. Depaper notes all names of a file, also its own former one, so none is left when you delete the document for good. A document that you deleted in paperless-ngx is still in Depaper if its files have new names. The log of the next start names these documents, and `depaper old-database report` lists them. Delete them in Depaper too if nobody should have them.
 
 If the file system cannot give a file two names, the files from the takeover keep their old names until the old data is gone. The log says this once after each start, and `document_renamer` says how many documents wait.
 

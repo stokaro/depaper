@@ -34,6 +34,7 @@ use report::Loss;
 use versions::{FILES, Stored, Version};
 
 pub use first::note_files;
+use removed::only_in_depaper;
 pub use removed::{named_files, remove_new_names};
 pub use report::report;
 
@@ -165,6 +166,8 @@ struct Plan {
     is_complete: bool,
     /// The documents and versions that only the old database has.
     new: Vec<(i64, i64)>,
+    /// Those from the takeover that it does not have anymore.
+    gone: Vec<i64>,
 }
 
 impl Plan {
@@ -180,6 +183,7 @@ impl Plan {
             seen: None,
             is_complete,
             new: Vec::new(),
+            gone: Vec::new(),
         }
     }
 }
@@ -230,6 +234,7 @@ impl Start<'_> {
         Ok(Some(Plan {
             seen: Some(seen),
             new: documents.new,
+            gone: documents.gone,
             ..Plan::new(versions, is_complete)
         }))
     }
@@ -323,6 +328,23 @@ impl Start<'_> {
                  document. {other_way}To stop this message, run \"{IGNORE}\"",
                 versions(lost.len()),
                 numbers(&ids)
+            );
+        }
+        // Later starts do not repeat it, because the report has it too.
+        let gone = match plan.is_complete {
+            true => only_in_depaper(&places.database, &plan.gone).await?,
+            false => Vec::new(),
+        };
+        if !gone.is_empty() {
+            tracing::warn!(
+                "{} does not have {} from the takeover anymore: those with the {}. Paperless-ngx \
+                 has deleted them, or this is another database. Depaper has given other names to \
+                 their files, so it still has the documents and the files. If nobody should have \
+                 them, delete them in Depaper too, and empty the trash. \"{REPORT}\" names them \
+                 all",
+                place(places),
+                versions(gone.len()),
+                numbers(&gone)
             );
         }
         let ignored = milliseconds(self.last.ignored);

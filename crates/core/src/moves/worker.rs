@@ -421,7 +421,7 @@ impl Inner {
                 return Ok(());
             };
             last = *newest;
-            let mut documents = self.not_given_up(documents);
+            let mut documents = self.not_given_up(self.without_known_copies(documents));
             if !self.is_old_data_gone(&documents).await? {
                 return Ok(());
             }

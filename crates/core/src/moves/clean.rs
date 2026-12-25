@@ -60,6 +60,11 @@ enum End {
     /// The old database names the file, or something else can have this name. The
     /// name stays in the list of the document until that is over.
     Waits,
+    /// Perhaps the other name has a copy of the file, and nobody can prove it. The
+    /// name stays in the list as long as the document. So the trash removes the
+    /// copy together with the document, and nobody looks again before the next
+    /// start.
+    PerhapsCopy,
 }
 
 impl Left {
@@ -153,10 +158,18 @@ impl Left {
         match settled {
             Settled::Done if is_in_use => End::GivenUp,
             Settled::Done => End::Done,
+            Settled::PerhapsCopy => {
+                *stays = Some(format!(
+                    "{} is probably a copy of {}, but nothing proves it, so both stay until the \
+                     document is gone for good",
+                    shown(extra),
+                    shown(kept)
+                ));
+                End::PerhapsCopy
+            }
             Settled::OtherFile if self.way == Way::Back => {
                 *stays = Some(format!(
-                    "{} should get the name {}, and another file is there, so both stay; perhaps \
-                     it is a copy that an interrupted move has left",
+                    "{} should get the name {}, and another file is there, so both stay",
                     shown(kept),
                     shown(extra)
                 ));
@@ -235,7 +248,9 @@ impl Row {
         for (left, end) in ends {
             match (&left.way, end) {
                 (_, End::Done | End::GivenUp) => {}
-                (Way::Name, _) | (_, End::Waits) => self.old_names.push(left.other_name()),
+                (Way::Name, _) | (_, End::Waits | End::PerhapsCopy) => {
+                    self.old_names.push(left.other_name());
+                }
                 (_, End::Again(_)) => files.push(left.file.clone()),
             }
         }
@@ -270,6 +285,9 @@ impl Inner {
             let mut has_given_up = false;
             let mut again = BTreeMap::new();
             for (document, ends) in &ends {
+                let mut stay = ends.iter().map(|(_, end)| end);
+                let has_copy = stay.clone().any(|end| *end == End::PerhapsCopy);
+                self.know_copy(*document, has_copy && stay.all(|end| *end != End::Waits));
                 has_given_up |= ends.iter().any(|(_, end)| *end == End::GivenUp);
                 let reasons = ends.iter().filter_map(|(_, end)| match end {
                     End::Again(reason) => Some(&**reason),

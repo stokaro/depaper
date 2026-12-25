@@ -6,7 +6,7 @@ use depaper_database::{DatabaseSettings, Snapshot, System, escaped};
 
 use super::LastLook;
 use super::hints::OldDocuments;
-use super::removed::{old_names, waiting_files};
+use super::removed::{old_names, only_in_depaper, waiting_files};
 use super::versions::{FILES, IDENTITIES, IN_ORDER, IS_LOST, Part, Version};
 use crate::check::{OldDatabase, place};
 use crate::{Error, Places};
@@ -117,8 +117,20 @@ pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Erro
         return Ok(text);
     };
     let versions = Version::read(&places.database, false).await?;
-    let new = OldDocuments::read(&mut old.snapshot, &versions, &last.takeover).await?;
-    let new = new.new;
+    let documents = OldDocuments::read(&mut old.snapshot, &versions, &last.takeover).await?;
+    let gone = only_in_depaper(&places.database, &documents.gone).await?;
+    if !gone.is_empty() {
+        let _ = writeln!(
+            text,
+            "{place} does not have the documents and versions with these IDs anymore. Depaper has \
+             given other names to their files, so it still has them. If nobody should have them, \
+             delete them in Depaper too, and empty the trash:"
+        );
+    }
+    for (id,) in gone {
+        let _ = writeln!(text, "  {id}");
+    }
+    let new = documents.new;
     if new.is_empty() {
         let _ = writeln!(text, "{place} has no document that Depaper does not have.");
     } else {

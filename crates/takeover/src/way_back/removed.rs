@@ -162,11 +162,31 @@ pub async fn old_names(database: &DatabaseSettings, media: &Path) -> Result<Stri
     ))
 }
 
+/// Those of these versions that Depaper has only because it has given other names
+/// to their files. paperless-ngx has deleted the documents, or nobody knows it.
+pub async fn only_in_depaper(
+    database: &DatabaseSettings,
+    gone: &[i64],
+) -> Result<Vec<(i64,)>, Error> {
+    let mut snapshot = Snapshot::open(database).await?;
+    let mut columns = snapshot.columns().await?.into_iter();
+    if gone.is_empty() || !columns.any(|(table, _)| table == MOVES) {
+        return Ok(Vec::new());
+    }
+    let versions = Version::with_old_names(&mut snapshot).await?;
+    let there = gone.iter().filter(|id| {
+        let version = versions.get(id);
+        version.is_some_and(|version| !version.is_lost[Part::Original as usize])
+    });
+    Ok(there.map(|id| (*id,)).collect())
+}
+
 /// Takes the names away that Depaper has given to the files of the old
 /// installation, before the data of Depaper goes. Nobody would know them
 /// afterward, and they would keep the file of a document that somebody deletes.
 ///
 /// A name goes only if the same file is there under a name of the old database.
+/// The log has the others.
 pub async fn remove_new_names(places: &Places) -> Result<(), Error> {
     let mut snapshot = Snapshot::open(&places.database).await?;
     let mut columns = snapshot.columns().await?.into_iter();
@@ -204,30 +224,46 @@ pub async fn remove_new_names(places: &Places) -> Result<(), Error> {
         .into_iter()
         .collect();
     let media = MediaStore::find(&places.media_directory)?;
-    blocking(move || {
+    let stay = blocking(move || {
         let lock = media.lock(LOCK_LIMIT)?;
+        let mut stay = Vec::new();
+        let shown = |folder, name: &str| escaped(media.folder(folder).join(name).display());
         for (folder, names) in files {
             let (kept, new): (Vec<_>, Vec<_>) = names
                 .into_iter()
                 .partition(|name| named.contains(&(folder, name.clone())));
             for new in new {
+                let mut is_gone = media.identity(folder, &new).is_none();
                 for kept in &kept {
                     let Some(identity) = media.identity(folder, kept) else {
                         continue;
                     };
-                    let (new, kept) = ((&*new, Extra::Copy), (&**kept, &identity));
-                    match lock.remove_name(folder, new, kept) {
-                        Ok(NameRemoved::Yes) => break,
-                        Ok(_) => {}
+                    let names = ((&*new, Extra::Copy), (&**kept, &identity));
+                    match lock.remove_name(folder, names.0, names.1) {
+                        Ok(NameRemoved::Yes | NameRemoved::WasMissing | NameRemoved::SameName) => {
+                            is_gone = true;
+                            break;
+                        }
+                        Ok(NameRemoved::OtherFile) => {}
                         Err(error) => tracing::warn!(
                             "cannot take the name away that Depaper has given to a file, so it \
                              stays: {error}"
                         ),
                     }
                 }
+                if !is_gone {
+                    stay.push(shown(folder, &new).to_string());
+                }
             }
         }
-        Ok(())
-    })
-    .await
+        Ok::<_, Error>(stay)
+    });
+    for path in stay.await? {
+        tracing::warn!(
+            "{path} stays, and Depaper does not know it anymore. It has the name of a document \
+             that the new takeover removes, and the old database has no file that is surely the \
+             same. Delete it if nobody needs it"
+        );
+    }
+    Ok(())
 }

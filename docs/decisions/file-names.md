@@ -106,7 +106,7 @@ So 10,000 documents need one to two minutes.
 - The other name is a second name of the same file, or the very file that the note knows, or a copy on another disk. On one disk, a move never leaves two files with the same content, so nothing goes there because of its content.
 - No other document, no import and no note has the other name. Names that differ only in case or in the Unicode form count as one, unless the folder shows that it keeps both.
 
-Otherwise the file stays, and the log names it. A file too much is harmless. The first form of this code had only the first point and compared contents. On a FAT disk with two equal documents, a stop at the wrong moment could delete the only file of one of them.
+Otherwise the file stays, and the log names it. A file too much is harmless. If it has the same size, it is probably a copy, and the document keeps its name in `old_names`. So the trash removes it together with the document, if the content is the same and nobody else has the name. A document that somebody deletes for good must not stay on the disk. The first form of this code had only the first point and compared contents. On a FAT disk with two equal documents, a stop at the wrong moment could delete the only file of one of them.
 
 The names of one turn also have to be different in this sense. If two documents want `Rent` and `rent`, the second one waits for the next turn. Then the folder can say whether it takes both.
 

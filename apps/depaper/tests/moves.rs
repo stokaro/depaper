@@ -829,7 +829,9 @@ async fn a_note_stays_until_its_files_are_there() {
         assert_eq!(count(&world, notes).await, 0, "{stop:?} {has_others}");
         world.rename(id, "Third").await;
         assert_eq!(world.right(id).await, both("2024/Third"), "{stop:?}");
-        assert_eq!(world.open().await, 0);
+        // The document knows the names of the copies as long as it is there.
+        let left = i64::from(!stop.left().is_empty());
+        assert_eq!(world.open().await, left, "{stop:?}");
     }
 }
 
@@ -1458,9 +1460,16 @@ async fn the_next_start_ends_a_move_that_stopped_anywhere() {
 
 #[tokio::test]
 async fn a_removal_takes_all_names_of_a_move_that_stopped() {
-    for stop in Stop::ALL {
+    let all = Stop::ALL.map(|stop| [(stop, false), (stop, true)]);
+    for (stop, is_repaired) in all.into_iter().flatten() {
         let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
         let id = stopped_at(&world, stop).await;
+        // A copy that nobody could remove goes with its document.
+        if is_repaired {
+            world.moves.repair().await.unwrap();
+            let left = stop.left().len();
+            assert_eq!(world.stored().len(), 2 + left, "{stop:?}");
+        }
         let (archive, system) = (&world.test.archive, &world.test.system);
         archive.move_to_trash(system, id).await.unwrap();
         let trash = world.files.trash_with_folder(archive);

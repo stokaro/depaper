@@ -41,6 +41,9 @@ pub(super) struct GivenUp {
     said: HashMap<i64, String>,
     /// The disk gave an error for a file of these documents last time.
     shaken: HashSet<i64>,
+    /// Nothing but probable copies is left of their old names. The log has said
+    /// it.
+    copies: HashSet<i64>,
 }
 
 /// Why a part of the work did not end.
@@ -241,6 +244,26 @@ impl Inner {
             !rests.is_some_and(|(known, end)| known == mark && end.is_none_or(|end| now < end))
         });
         documents.map(|(id, _)| id).collect()
+    }
+
+    /// A probable copy does not become a certain one, so one look at it is
+    /// enough. `is_all` says whether nothing else is left for this document.
+    pub(super) fn know_copy(&self, document: i64, is_all: bool) {
+        let mut given_up = self.given_up();
+        match is_all {
+            true => given_up.copies.insert(document),
+            false => given_up.copies.remove(&document),
+        };
+    }
+
+    /// Those of the documents with old names that somebody has to look at.
+    pub(super) fn without_known_copies(
+        &self,
+        mut documents: Vec<(i64, Option<i64>)>,
+    ) -> Vec<(i64, Option<i64>)> {
+        let given_up = self.given_up();
+        documents.retain(|(id, mark)| mark.is_some() || !given_up.copies.contains(id));
+        documents
     }
 
     /// Whether the log has to say this about a document. The server looks at the

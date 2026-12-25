@@ -108,6 +108,44 @@ async fn rename(old: &Installation, id: i64, from: &str, to: &str) {
     .await;
 }
 
+/// Gives the original of a document a second name, as Depaper does it, and leaves
+/// the old one to paperless-ngx.
+async fn give_name(old: &Installation, id: i64, from: &str, to: &str) {
+    let new = old.original(to);
+    fs::create_dir_all(new.parent().unwrap()).unwrap();
+    fs::hard_link(old.original(from), &new).unwrap();
+    let mut names = old_names(old, id).await;
+    names.push(from.into());
+    let names = names
+        .iter()
+        .map(|path| serde_json::json!({"version": id, "part": "original", "path": path}));
+    let names = serde_json::Value::from_iter(names);
+    for sql in [
+        format!(
+            "UPDATE depaper_document_files SET original_path = '{to}', original_path_key = NULL \
+             WHERE id = {id}"
+        ),
+        format!("DELETE FROM depaper_unfinished_moves WHERE document_id = {id}"),
+        format!(
+            "INSERT INTO depaper_unfinished_moves (document_id, old_names) VALUES ({id}, '{names}')"
+        ),
+    ] {
+        old.test.run_sql(&sql).await;
+    }
+}
+
+/// The names of the original that Depaper has noted beside its path.
+async fn old_names(old: &Installation, id: i64) -> Vec<String> {
+    let notes = format!("depaper_unfinished_moves WHERE document_id = {id}");
+    let notes = old.rows("old_names", &notes).await;
+    let notes = notes
+        .iter()
+        .flat_map(|note| serde_json::from_str::<Vec<serde_json::Value>>(note).unwrap());
+    notes
+        .map(|name| name["path"].as_str().unwrap().to_owned())
+        .collect()
+}
+
 /// Adds a document that belongs to somebody else, with its own thumbnail.
 async fn add(old: &Installation, id: i64, name: &str) {
     old.run_old(&format!(
@@ -254,6 +292,100 @@ on_both_systems! {
         let confirmed = Confirmed { delete_depaper_data: true, delete_changes_since_takeover: true };
         take_over(&old.places, confirmed).await.unwrap();
         assert!(!new.exists() && old.original("Later.txt").exists());
+    }
+
+    /// The two names are two files in a copy of the folder, for example in a
+    /// restored backup. Then only the old database can say which one is right, and
+    /// Depaper must not forget the name that it has given.
+    async fn a_name_of_depaper_is_known_until_the_document_is_gone(old: Installation) {
+        add_other_files(&old).await;
+        correct_checksums(&old).await;
+        start(&old).await;
+        give_name(&old, 3, TEXT, "2024/New.txt").await;
+        let mut known = vec![TEXT.to_owned()];
+        let (mut path, mut old_path) = ("2024/New.txt".to_owned(), TEXT);
+        // The second way back has another name to remember.
+        for name in ["Later.txt", "Last.txt"] {
+            copy_media(&old);
+            rename(&old, 3, old_path, name).await;
+            known.push(std::mem::replace(&mut path, name.into()));
+            old_path = name;
+            for _ in 0..2 {
+                start(&old).await;
+                assert!(paths(&old).await[2].starts_with(&format!("3|{path}|")));
+                assert_eq!(old_names(&old, 3).await, known);
+            }
+            assert_eq!(lost(&old).await, [""; 0]);
+            // Depaper moves it again before the next way back.
+            let moved = format!("2025/{name}");
+            give_name(&old, 3, name, &moved).await;
+            known.push(name.into());
+            path = moved;
+        }
+
+        // paperless-ngx deletes the document, and the last file of Depaper is
+        // lost. The one before is still there.
+        copy_media(&old);
+        delete(&old, 3, old_path).await;
+        fs::remove_file(old.original(&path)).unwrap();
+        start(&old).await;
+        let found = paths(&old).await[2].clone();
+        assert_eq!(lost(&old).await, ["3|thumbnail"]);
+        let mut names = known.iter();
+        assert!(names.any(|name| found.starts_with(&format!("3|{name}|"))), "{found}");
+        assert_eq!(old_names(&old, 3).await, known);
+    }
+
+    /// Without the name of Depaper, the files of such a document would be gone.
+    async fn a_document_that_only_depaper_has_is_named(old: Installation) {
+        const GONE_THERE: &str = "from the takeover anymore";
+        add_other_files(&old).await;
+        correct_checksums(&old).await;
+        start(&old).await;
+        for (id, from) in [(3, TEXT), (5, WORKFLOW)] {
+            give_name(&old, id, from, &format!("2024/New {id}.txt")).await;
+        }
+        assert_eq!(start(&old).await.lines(GONE_THERE), [""; 0]);
+        let before = paths(&old).await;
+        delete(&old, 3, TEXT).await;
+        let log = start(&old).await;
+        let lines = log.lines(GONE_THERE);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains(": those with the ID 3. "), "{lines:?}");
+        assert_eq!(paths(&old).await, before);
+        assert_eq!(start(&old).await.lines(GONE_THERE), [""; 0]);
+        let text = report(&old.places).await.unwrap();
+        let (_, list) = text.split_once("does not have the documents").unwrap();
+        assert!(list.contains("empty the trash:\n  3\n"), "{text}");
+        assert!(!list.contains("  5\n"), "{text}");
+
+        // Nobody would know this file after a new takeover.
+        let confirmed = Confirmed { delete_depaper_data: true, delete_changes_since_takeover: true };
+        let log = Log::start();
+        take_over(&old.places, confirmed).await.unwrap();
+        assert!(old.original("2024/New 3.txt").exists());
+        assert!(!old.original("2024/New 5.txt").exists());
+        let lines = log.lines("Depaper does not know it anymore");
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].contains("2024/New 3.txt"), "{lines:?}");
+    }
+
+    /// paperless-ngx does not know the names of Depaper, and can give one of them
+    /// to a new document.
+    async fn a_name_of_depaper_can_go_to_a_new_document(old: Installation) {
+        add_other_files(&old).await;
+        correct_checksums(&old).await;
+        start(&old).await;
+        give_name(&old, 3, TEXT, "2024/New.txt").await;
+        fs::remove_file(old.original("2024/New.txt")).unwrap();
+        add(&old, 700, "2024/New.txt").await;
+        for _ in 0..2 {
+            start(&old).await;
+            assert!(paths(&old).await[2].starts_with(&format!("3|{TEXT}|")));
+            // Nothing says that the other file is one of this document.
+            assert_eq!(old_names(&old, 3).await, [TEXT]);
+            assert_eq!(lost(&old).await, [""; 0]);
+        }
     }
 
     /// Depaper was stopped while a file had only its new name.
