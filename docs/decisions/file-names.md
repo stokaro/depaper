@@ -100,6 +100,8 @@ So 10,000 documents need one to two minutes.
 
 **A note stays until the file is seen.** Without links, a file can have only its new name while the database has the old one. Then the note is the only way to it. So "neither name is there" never ends a note. It goes when the right file is at the place that the database has, and before that Depaper brings the file there if it can. "Right" means the same number, size and time, or the same checksum. The note has the checksum of the file that is really there, also if somebody has changed it by hand before, because some disks give each file a new number at the next mount. The price: if somebody changes a file by hand between a kill and the next start, its note stays, and its files keep their names. The log says where the other file is. In an installation without old data, a reader still gets this file, as every other file that somebody has changed.
 
+**Whoever asks for a file by its content knows all its names.** The settings can lead the consumption folder to a folder that a template has made. A file of the archive can stand there under its new name while the database still has the old one, or under an old name that has to stay. So the import and the worker that deletes an imported file compare the folder with the names in the notes too. Otherwise they would take the file for a copy and delete it.
+
 **When a file goes.** Two documents can have the same file, for example after a second import. So the same content never says whose file it is. After a move, or after a stop, Depaper takes a file away only if all of this is true:
 
 - It has just seen the right file at the place that the database has for this document.

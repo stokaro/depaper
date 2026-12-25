@@ -16,6 +16,8 @@ use crate::Error;
 pub(super) struct Copies {
     media: MediaStore,
     places: Vec<(Folder, String)>,
+    /// More names of the same files, see [`Match::other_names`].
+    other_names: Vec<(Folder, String)>,
 }
 
 impl Copies {
@@ -23,6 +25,7 @@ impl Copies {
         Self {
             media: media.clone(),
             places: found.iter().filter_map(Match::place).collect(),
+            other_names: found.iter().flat_map(Match::other_names).collect(),
         }
     }
 
@@ -42,6 +45,7 @@ impl Copies {
         Self {
             media: self.media.clone(),
             places: self.places.iter().filter(is_there).cloned().collect(),
+            other_names: self.other_names.iter().filter(is_there).cloned().collect(),
         }
     }
 
@@ -57,10 +61,10 @@ impl Copies {
         !self.is_empty() && places.all(|place| is_there(place).is_ok())
     }
 
-    /// Whether one of them is in this folder of a user.
+    /// Whether one of them is in this folder of a user, under any of its names.
     pub fn are_in(&self, folder: &SourceFolder) -> Result<bool, StorageError> {
         let mut seen = HashSet::new();
-        for (kind, name) in &self.places {
+        for (kind, name) in self.places.iter().chain(&self.other_names) {
             let parent = name.rsplit_once('/').map_or("", |(parent, _)| parent);
             if seen.insert((*kind, parent)) && self.media.is_beside(*kind, name, folder)? {
                 return Ok(true);

@@ -298,6 +298,25 @@ pub(crate) fn noted_move(
     files.find(|file| file.from == path)
 }
 
+/// All names of a file in the texts of the columns `note` and `old_names`.
+pub(crate) fn all_names(
+    document: i64,
+    version: i64,
+    folder: Folder,
+    [note, old_names]: [Option<&str>; 2],
+) -> Vec<String> {
+    let note = note.and_then(|note| read_text::<Note>(document, note));
+    let old_names = old_names.and_then(|names| read_text::<Vec<OldName>>(document, names));
+    let moved = note.into_iter().flat_map(|note| note.files);
+    let moved = moved.filter(|file| (file.version, file.part.folder()) == (version, folder));
+    let old = old_names.into_iter().flatten();
+    let old = old.filter(|old| (old.version, old.part.folder()) == (version, folder));
+    moved
+        .flat_map(|file| [file.from, file.to])
+        .chain(old.map(|old| old.path))
+        .collect()
+}
+
 /// A name of a file that is not the one in the database: the file is on its way,
 /// or the name has to stay for now.
 #[derive(Clone, Debug, PartialEq, Eq)]

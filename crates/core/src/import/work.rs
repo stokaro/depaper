@@ -614,17 +614,23 @@ impl Imports {
         name: &str,
         file: &Opened,
     ) -> Result<Vec<i64>, End> {
-        let database = self.0.archive.database();
-        let found = self.persist(task, name, || async {
-            let mut connection = database.connection().await?;
-            duplicate::find(&mut connection, &file.checksum).await
-        });
-        let found = found.await?;
-        self.refuse_own_file(task, name, file, &found).await?;
-        let checksum = file.checksum.clone();
-        let has_content =
-            move |found: &Match, media: &MediaStore| found.has_content(media, &checksum);
-        let (found, lost) = self.first_with(found, has_content).await;
+        let mut matches = self.matches(task, name, file).await?;
+        self.refuse_own_file(task, name, file, &matches).await?;
+        let (found, lost) = loop {
+            let checksum = file.checksum.clone();
+            let has_content =
+                move |found: &Match, media: &MediaStore| found.has_content(media, &checksum);
+            let (found, lost) = self.first_with(matches.clone(), has_content).await;
+            if found.is_some() || lost.is_empty() {
+                break (found, lost);
+            }
+            // The files can have got new names since the question.
+            let now = self.matches(task, name, file).await?;
+            if now == matches {
+                break (None, lost);
+            }
+            matches = now;
+        };
         let Some(found) = found else {
             return Ok(lost);
         };
@@ -637,6 +643,15 @@ impl Imports {
             "the archive has this file already, and gets it once more"
         );
         Ok(lost)
+    }
+
+    async fn matches(&self, task: &Running, name: &str, file: &Opened) -> Result<Vec<Match>, End> {
+        let database = self.0.archive.database();
+        self.persist(task, name, || async {
+            let mut connection = database.connection().await?;
+            duplicate::find(&mut connection, &file.checksum).await
+        })
+        .await
     }
 
     /// The settings can lead the consumption folder to the files of the archive. Then
@@ -654,13 +669,25 @@ impl Imports {
         if found.is_empty() {
             return Ok(());
         }
-        let (source, copies) = (source.clone(), Copies::new(&self.0.media, found));
         let path = escaped(source.path().display());
-        let look = move || match SourceFolder::of_file(&source.folder, &source.name) {
-            Ok((folder, _)) => Ok(copies.only_present().are_in(&folder)?),
-            Err(error) => Err(error.into()),
+        let mut found = found.to_vec();
+        let is_ours = loop {
+            let (source, copies) = (source.clone(), Copies::new(&self.0.media, &found));
+            let look = move || match SourceFolder::of_file(&source.folder, &source.name) {
+                Ok((folder, _)) => Ok(copies.only_present().are_in(&folder)?),
+                Err(error) => Err(error.into()),
+            };
+            let is_ours: Result<bool, SourceTrouble> = self.in_folder(task, look).await?;
+            if is_ours.is_err() {
+                // Perhaps a stored file has got a new name, and its old folder is gone.
+                let now = self.matches(task, name, file).await?;
+                if now != found {
+                    found = now;
+                    continue;
+                }
+            }
+            break is_ours;
         };
-        let is_ours: Result<bool, SourceTrouble> = self.in_folder(task, look).await?;
         let message = match is_ours {
             Ok(false) => return Ok(()),
             Ok(true) => {

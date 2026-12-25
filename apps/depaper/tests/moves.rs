@@ -24,7 +24,7 @@ use depaper_core::{
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{PathColumn, System};
-use depaper_storage::Folder;
+use depaper_storage::{ARCHIVE_MARKER, Folder};
 use files::{Files, OldDatabase};
 use importer::{programs, settings};
 use log::Log;
@@ -74,6 +74,9 @@ impl World {
         for name in ["data", "scratch"] {
             fs::create_dir(files.root().join(name)).unwrap();
         }
+        // Each start of a server does this. If the disk takes no change, it goes on
+        // without the markers.
+        files.media.mark();
         let moves = moves(&test, &files, template, old);
         Self {
             test,
@@ -194,10 +197,12 @@ impl World {
         count
     }
 
-    /// Everything in the folders except for the thumbnails.
+    /// Everything in the folders except for the thumbnails and the markers.
     fn stored(&self) -> Vec<String> {
         let mut stored = self.files.stored();
-        stored.retain(|name| !name.starts_with("depaper-thumbnails/"));
+        stored.retain(|name| {
+            !name.starts_with("depaper-thumbnails/") && !name.ends_with(ARCHIVE_MARKER)
+        });
         stored
     }
 }
@@ -756,6 +761,39 @@ async fn a_missing_file_can_come_back_at_the_new_place() {
     assert_eq!(world.stored(), ["archive/New.pdf", "originals/New.pdf"]);
 }
 
+#[tokio::test]
+async fn empty_folders_go_and_those_of_the_archive_stay() {
+    let world = World::new(sqlite().await, "{{ title }}").await;
+    let id = world.add("Rent", "2024/Old/a.pdf").await;
+    world.rename(id, "New").await;
+    assert_eq!(world.right(id).await, both("New"));
+    let in_folders = |names: [&str; 2]| {
+        for folder in [Folder::Originals, Folder::ArchiveFiles] {
+            let entries = fs::read_dir(world.files.media.folder(folder)).unwrap();
+            let entries = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+            let mut entries: Vec<_> = entries.collect();
+            entries.sort();
+            assert_eq!(entries, names, "{folder:?}");
+        }
+    };
+    in_folders([ARCHIVE_MARKER, "New.pdf"]);
+    // The last file leaves the folder of the archive.
+    world
+        .with_template("{{ created_year }}/{{ title }}")
+        .rename_all(|_, _| ())
+        .await
+        .unwrap();
+    let year = world
+        .paths(id)
+        .await
+        .0
+        .split('/')
+        .next()
+        .unwrap()
+        .to_owned();
+    in_folders([ARCHIVE_MARKER, &year]);
+}
+
 /// The media folder of a disk that is not mounted.
 struct Away {
     here: PathBuf,
@@ -780,6 +818,13 @@ impl Away {
                 fs::copy(away.join(&path), here.join(&path)).unwrap();
             }
         }
+        // The markers of a server say nothing about the files. So another one does not
+        // start here.
+        let media = &world.files.media;
+        assert!(media.mark().is_empty() && here.join("originals").join(ARCHIVE_MARKER).exists());
+        let start = world.test.archive.check_media(media).await;
+        let is_refused = matches!(start, Err(Error::MediaMissing { .. }));
+        assert_eq!(is_refused, only.is_none(), "{start:?}");
         Self { here, away }
     }
 
@@ -1205,7 +1250,7 @@ async fn only_the_archive_file_is_missing() {
         }
     );
     assert_eq!(world.paths(id).await, paths);
-    assert_eq!(world.stored(), ["archive/", "originals/a.pdf"]);
+    assert_eq!(world.stored(), ["originals/a.pdf"]);
 }
 
 #[tokio::test]
@@ -1480,7 +1525,7 @@ async fn a_removal_takes_all_names_of_a_move_that_stopped() {
         archive.move_to_trash(system, id).await.unwrap();
         let trash = world.files.trash_with_folder(archive);
         assert_eq!(trash.empty(system, None).await.unwrap(), [id], "{stop:?}");
-        assert_eq!(world.stored(), ["archive/", "originals/"], "{stop:?}");
+        assert!(world.stored().is_empty(), "{stop:?} {:?}", world.stored());
         let set_aside = world.files.set_aside();
         assert_eq!(set_aside.len(), 1, "{stop:?} {set_aside:?}");
         assert_eq!(set_aside[0].1, format!("{:?} of {id}", Folder::Originals));
