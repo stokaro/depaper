@@ -31,7 +31,7 @@ Usage: cargo xtask <command>
   compare                Compare Depaper with the recorded answers of
                          paperless-ngx. docs/comparison.md has the other
                          commands, `compare --help` lists them.
-  check --engines        Run Clippy and all tests for the processing of documents
+  check --engines        Run all tests for the processing of documents
   corpus <part>          Convert the test files of veraPDF to PDF/A-1, 2 or 3
   migration <name>       Write a migration for each database system from the
                          changes in crates/database/layout/schema.yaml
@@ -108,12 +108,17 @@ fn root() -> &'static Path {
 /// and has another name fails in the part `rules`, so CI forgets none.
 const SERVERS: [&str; 2] = ["postgres", "mariadb"];
 
+/// Without these features, Clippy does not see the tests that need the engines.
+const ENGINE_TESTS: &str = "--features=depaper-processing/engine-tests,depaper/engine-tests";
+
 /// Everything that needs no running program.
 fn rules(root: &Path) -> Result<()> {
     cargo(root, &["fmt", "--all", "--", "--check"])?;
     skills::check(root)?;
-    let clippy = "clippy --workspace --all-targets --locked -- -D warnings";
-    cargo(root, &clippy.split(' ').collect::<Vec<_>>())
+    let clippy = "clippy --workspace --all-targets --locked";
+    let warnings = ["--", "-D", "warnings"];
+    let arguments = clippy.split(' ').chain([ENGINE_TESTS]).chain(warnings);
+    cargo(root, &arguments.collect::<Vec<_>>())
 }
 
 /// CI divides the test programs of each part over two jobs. A program is in a half
@@ -199,19 +204,14 @@ fn compare(root: &Path, arguments: &[&str]) -> Result<()> {
 }
 
 fn check_engines(root: &Path) -> Result<()> {
-    let clippy = "clippy --package depaper-processing --package depaper --all-targets \
-                  --features depaper-processing/engine-tests,depaper/engine-tests --locked \
-                  -- -D warnings";
-    cargo(root, &clippy.split_whitespace().collect::<Vec<_>>())?;
     install(root, "word-files")?;
-    engine_tests(root, &[], &[])?;
-    import_tests(root, &[])?;
+    engine_tests(root, &["--lib", "--test", "engines"], &[])?;
     if std::env::var_os("DEPAPER_SMALL_DISK").is_none() {
         println!("not tested: a full disk, because DEPAPER_SMALL_DISK is not set");
         return Ok(());
     }
-    engine_tests(root, &["full_disk", "--", "--ignored"], &[])?;
-    import_tests(root, &["full_disk", "--", "--ignored"])
+    let full_disk = ["--test", "engines", "full_disk", "--", "--ignored"];
+    engine_tests(root, &full_disk, &[])
 }
 
 /// Most of these files have one deliberate error, so they show what must not
@@ -220,29 +220,23 @@ fn convert_corpus(root: &Path, part: &str) -> Result<()> {
     let folder = install(root, "verapdf-corpus")?;
     let folder = folder.to_str().ok_or("the path is not UTF-8")?;
     let environment = [("DEPAPER_CORPUS", folder), ("DEPAPER_CORPUS_PART", part)];
-    let arguments = ["all_files_of_verapdf", "--", "--ignored", "--nocapture"];
+    let name = "all_files_of_verapdf";
+    let arguments = ["--test", "engines", name, "--", "--ignored", "--nocapture"];
     engine_tests(root, &arguments, &environment)
 }
 
-/// The imports of the server with the same programs. The database is SQLite,
-/// because the tests without engines use the other ones.
-fn import_tests(root: &Path, arguments: &[&str]) -> Result<()> {
-    install_ptah(root)?;
-    let test = "test --package depaper --features engine-tests --test engines --locked";
-    let test: Vec<_> = test.split(' ').chain(arguments.iter().copied()).collect();
-    cargo(root, &test)
-}
-
+/// The tests of the processing and of the imports by the server, which start the
+/// same programs. The database is SQLite, because the tests without engines use the
+/// other ones.
 fn engine_tests(root: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> Result<()> {
     install(root, "pdfium")?;
     install(root, "verapdf")?;
-    let test = "test --package depaper-processing --features engine-tests --locked";
-    let mut test: Vec<_> = test.split(' ').collect();
-    if !arguments.is_empty() {
-        test.extend(["--test", "engines"]);
-        test.extend(arguments);
-    }
-    run_cargo(root, &test, environment)
+    install_ptah(root)?;
+    // Always both packages: with one of them, the dependencies would get other
+    // features, and Cargo would compile and keep most of them twice.
+    let test = "test --package depaper-processing --package depaper --locked";
+    let test: Vec<_> = test.split(' ').chain([ENGINE_TESTS]).collect();
+    run_cargo(root, &[&test, arguments].concat(), environment)
 }
 
 /// Returns the path of the pinned Ptah program.
