@@ -69,7 +69,7 @@ Look at `document_type.rs` for a label with a name and a matching rule, and at `
    | `changed` | puts the input on the old object and checks all values |
    | `values` | the columns to write |
 
-   The other functions have an empty default. `save_parts` writes other tables, `prepare` does slow work before the transaction, `check` holds rules for who may do what, and `before_deletion` does what a foreign key cannot do. A change of an object that documents show needs an entry in the history and a mark for the search index. `label::after_change` and `label::before_deletion` do this for labels.
+   The other functions have an empty default. `save_parts` writes other tables, `prepare` does slow work before the transaction, `check` holds rules for who may do what, `hold_documents` locks the documents that change too, and `before_deletion` does what a foreign key cannot do. A change of an object that documents show needs an entry in the history and a mark for the search index. `label::after_change` and `label::before_deletion` do this for labels.
 4. Give the type its orders (`Order::by`, or `Order::by_optional` if an object can be without a value) and filters (`Filter::text`, `Filter::new`, or `Filter::reading` if it has to read something first) as constants and functions.
 5. Export the types in `lib.rs`.
 
@@ -154,6 +154,7 @@ paperless-ngx does not have these. A client that does not know them gets the sam
 | `trash_cleanup_enabled` | `settings` in the answer of `GET /api/ui_settings/` | Whether the regular job empties the [trash](trash.md). With `PAPERLESS_EMPTY_TRASH_TASK_CRON=disable`, nothing happens after the days of `trash_delay`, and a client must not say so. |
 
 | `is_top=true` | the list of tags | Only the found tags without another found tag above them. The others are in `children`, so each tag is in the answer once. `is_root` is another question: it leaves out a tag whose parent the search does not find, or whose parent the user cannot see. |
+| `expected_ids` | `POST /api/bulk_edit_objects/` with the operation `delete` | Everything that may go, with the tags below the selected ones. If the deletion would take another object, the answer is 409 and nothing changes. The server compares behind the lock of the labels. So a client can ask a person with a number or with names, and nothing else goes away, although somebody can put a tag below a selected one in the meantime. A label that is only here and not in `objects` or below it stays. |
 | `changed_ids=true` | `POST /api/bulk_edit_objects/` | The answer also gets `changed_ids`, with the tags below the selected ones, and `hidden_ids`: the changed objects that this user cannot see anymore. It says what is true after the request. |
 
 ## Many labels in one request
@@ -167,7 +168,9 @@ paperless-ngx does not have these. A client that does not know them gets the sam
 - **`merge: true`** adds grants and removes none. The owner is only for objects without one. Two such requests at the same time both count.
 - **The documents** keep their file and all other values. They get an entry in the history and a mark for the search index, and workflows change as after the deletion of a single label. `modified` stays, and the live connection has no message.
 
-The request holds the labels, and a deletion also holds the documents that have them, until it is complete. Whoever changes one of these documents waits. The time grows with the number of labels: the deletion of 10,000 tags on 10,000 documents took between 1 and 6 seconds with each of the three databases, in a debug build. New grants for as many tags took less than one second and did not hold any document. PostgreSQL needed up to 6 seconds for them right after it got all these rows, as long as it had no statistics about the table. So a client with thousands of labels sends portions, and each portion is complete or changes nothing.
+The request holds the labels, and a deletion also holds the documents that have them, until it is complete. A request that is refused holds no document: the server checks it once before it takes a lock, and once more after that. So its time does not tell of a hidden label, and nobody waits for it. Whoever changes one of these documents waits. A request for tags holds all tags. So whoever makes a new tag, or sets any tag on any document, waits too. With SQLite, every change waits, because it has one writer.
+
+The time grows with the number of labels and documents. The deletion of 10,000 tags on 10,000 documents took between 0.5 and 3 seconds with each of the three databases, in a debug build on busy machines, and new grants for as many tags about one second. PostgreSQL needed up to 6 seconds for the grants right after it got all these rows, as long as it had no statistics about the table. A change that waits longer than the limit of the database (30 seconds with SQLite, 50 with MariaDB) gets a 500 and changes nothing. The web interface sends one request, so that all labels go or none. A client that must not hold up others for so long sends portions, and each portion is complete or changes nothing.
 
 ## A client that leaves
 

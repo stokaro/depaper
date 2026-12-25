@@ -352,6 +352,10 @@ objects-not-unique = Eines dieser Objekte gibt es nicht, oder es ist mehr als ei
 filters-needed = `all` braucht auch die `filters`. Ein leeres Objekt findet alles.
 permissions-empty = `permissions` ist leer. Lassen Sie es weg, oder nennen Sie, wer die Objekte sehen oder ändern darf.
 storage-paths-stay = Depaper kann Speicherpfade noch nicht löschen.
+# The client has named everything that may go. `expected_ids` is the name of the field.
+more-than-expected = Es würde auch ein Objekt gelöscht, das nicht in `expected_ids` steht, zum Beispiel ein Schlagwort, das inzwischen unter einem von diesen liegt. Es wurde nichts gelöscht.
+# `delete` is the name of an operation.
+expected-only-deleted = Das gibt es nur für die Operation `delete`.
 excluded-without-all = `excluded_documents` funktioniert nur zusammen mit `all`.
 stored-file-missing = Die Datei dieses Dokuments fehlt auf dem Server. Im Protokoll des Servers steht, wo sie sein muss.
 stored-file-unreadable = Der Server kann die Datei dieses Dokuments nicht lesen. Der Grund steht in seinem Protokoll.

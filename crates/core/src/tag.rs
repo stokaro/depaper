@@ -228,6 +228,23 @@ impl Editable for Tag {
         }
     }
 
+    async fn hold_documents(
+        connection: &mut Connection,
+        id: i64,
+        change: Option<(&Self, &Self::Input)>,
+    ) -> Result<(), Error> {
+        let stays = |(old, new): (&Self, &TagInput)| {
+            new.parent_id.is_none_or(|parent| parent == old.parent_id)
+        };
+        if change.is_some_and(stays) {
+            return Ok(());
+        }
+        let tree = Tree::read(connection, existing::<Self>(), Self::KIND).await?;
+        let mut branch = vec![id];
+        tree.add_descendants(&mut branch);
+        label::hold_documents(connection, Self::KIND, &branch).await
+    }
+
     async fn save_parts(
         &self,
         change: &mut Change<'_>,

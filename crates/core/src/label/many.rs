@@ -41,10 +41,16 @@ pub struct ManyChanged {
 impl Archive {
     /// Deletes the selected labels, and all tags below selected ones. The
     /// documents stay. The rules are the ones for a single label.
+    ///
+    /// `expected` has everything that may go, for a caller who has asked a
+    /// person before. If another label would go too, for example a tag that came
+    /// below a selected one meanwhile, nothing changes, and the result is
+    /// [`Error::MoreThanExpected`].
     pub async fn delete_labels<T: Editable>(
         &self,
         actor: &Actor,
         selection: &LabelSelection<T>,
+        expected: Option<&[i64]>,
     ) -> Result<ManyChanged, Error> {
         const {
             // The deletion of a storage path moves files, see #98.
@@ -56,7 +62,7 @@ impl Archive {
         }
         self.require_for_labels(actor, Action::Delete, selection)
             .await?;
-        let changed = repeated(|| self.try_to_delete_labels(actor, selection)).await?;
+        let changed = repeated(|| self.try_to_delete_labels(actor, selection, expected)).await?;
         self.ring();
         Ok(changed)
     }
@@ -65,11 +71,25 @@ impl Archive {
         &self,
         actor: &Actor,
         selection: &LabelSelection<T>,
+        expected: Option<&[i64]>,
     ) -> Result<ManyChanged, Error> {
         let mut transaction = self.database().begin().await?;
+        // A request that is refused must not hold the documents of others. It
+        // would also take longer than one for labels that do not exist, and so
+        // tell that there is a hidden one.
+        let selected = match selection {
+            LabelSelection::Ids(ids) => {
+                check::<T>(&mut transaction, actor, ids).await?;
+                ids.clone()
+            }
+            LabelSelection::Matching(filters) => {
+                matching::<T>(&mut transaction, actor, Access::Delete, filters).await?
+            }
+        };
+        let (all, _) = to_delete::<T>(&mut transaction, actor, &selected, expected).await?;
+        super::hold_documents(&mut transaction, T::KIND, &all).await?;
         let selected = hold(&mut transaction, actor, Access::Delete, selection).await?;
-        let (all, levels) = with_descendants::<T>(&mut transaction, &selected).await?;
-        require_each::<T>(&mut transaction, actor, Access::Delete, &selected, &all).await?;
+        let (all, levels) = to_delete::<T>(&mut transaction, actor, &selected, expected).await?;
         let labels = super::read(&mut transaction, T::KIND, &all).await?;
         let labels: Vec<&Label> = labels.iter().collect();
         let mut change = self.change(&mut transaction, actor);
@@ -269,19 +289,40 @@ async fn matching<T: Object>(
     Ok(found)
 }
 
-/// The labels and everything below them, and the same ones by their level in the
-/// tree. Without a tree, there is one level.
+/// The labels by their level in the tree. Without a tree, there is one level.
+type Levels = BTreeMap<usize, Vec<i64>>;
+
+/// Everything that a deletion of these labels takes, if the actor may do it and
+/// nothing else than expected goes away.
+async fn to_delete<T: Object>(
+    connection: &mut Connection,
+    actor: &Actor,
+    selected: &[i64],
+    expected: Option<&[i64]>,
+) -> Result<(Vec<i64>, Levels), Error> {
+    let (all, levels) = with_descendants::<T>(connection, selected).await?;
+    require_each::<T>(connection, actor, Access::Delete, selected, &all).await?;
+    if let Some(expected) = expected {
+        let expected: BTreeSet<_> = expected.iter().collect();
+        if !all.iter().all(|id| expected.contains(id)) {
+            return Err(Error::MoreThanExpected);
+        }
+    }
+    Ok((all, levels))
+}
+
+/// The labels and everything below them.
 async fn with_descendants<T: Object>(
     connection: &mut Connection,
     selected: &[i64],
-) -> Result<(Vec<i64>, BTreeMap<usize, Vec<i64>>), Error> {
+) -> Result<(Vec<i64>, Levels), Error> {
     let mut all = selected.to_vec();
     if !T::IS_TREE {
         return Ok((all.clone(), BTreeMap::from([(1, all)])));
     }
     let tree = Tree::read(connection, existing::<T>(), T::KIND).await?;
     tree.add_descendants(&mut all);
-    let mut levels: BTreeMap<usize, Vec<i64>> = BTreeMap::new();
+    let mut levels = Levels::new();
     for id in &all {
         levels.entry(tree.level(*id)).or_default().push(*id);
     }

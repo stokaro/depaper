@@ -1,6 +1,8 @@
 //! Who changed what. Each function writes in the transaction of the change.
 
-use depaper_database::sea_query::{Alias, Expr, Query, SelectStatement};
+use depaper_database::sea_query::{
+    Alias, Expr, ExprTrait, Order, Query, SelectStatement, UnionType,
+};
 use serde_json::{Value, json};
 
 use crate::object::Change;
@@ -34,7 +36,7 @@ pub(crate) async fn record(
         return Ok(());
     }
     let mut values = vec!["document".into(), document.into(), file.into()];
-    values.extend(circumstances(change, action, changes));
+    values.extend(circumstances(change, action, changes.to_string().into()));
     let insert = Query::insert()
         .into_table(Alias::new("depaper_history_entries"))
         .columns(COLUMNS.map(Alias::new))
@@ -59,9 +61,63 @@ pub(crate) async fn record_for_all(
     let entries = Query::select()
         .expr(Expr::val("document"))
         .exprs([id(), id()])
-        .exprs(circumstances(change, UPDATE, changes))
+        .exprs(circumstances(change, UPDATE, changes.to_string().into()))
         .from_subquery(documents, named)
         .take();
+    insert(change, entries).await
+}
+
+/// Which documents have which objects: a table, its column for the document,
+/// and the one for the object.
+pub(crate) type Assigned = (&'static str, &'static str, &'static str);
+
+/// The objects whose entries one statement writes. SQLite joins at most 500
+/// parts of a query.
+const OBJECTS_AT_ONCE: usize = 250;
+
+/// Records what happens to the documents of many objects, such as tags. Each
+/// part has the ID of an object and the change of its documents. The entries of
+/// a document follow the order of the parts.
+pub(crate) async fn record_for_each(
+    change: &mut Change<'_>,
+    (table, document, object): Assigned,
+    parts: &[(i64, Value)],
+) -> Result<(), Error> {
+    if !change.keeps_history {
+        return Ok(());
+    }
+    let of_part = |name| Expr::col((Alias::new("parts"), Alias::new(name)));
+    let of_table = |name| (Alias::new(table), Alias::new(name));
+    for parts in parts.chunks(OBJECTS_AT_ONCE) {
+        let mut rows = parts.iter().zip(0_i64..).map(|((id, changes), place)| {
+            Query::select()
+                .expr_as(Expr::val(*id), Alias::new("object"))
+                .expr_as(Expr::val(changes.to_string()), Alias::new("changes"))
+                .expr_as(Expr::val(place), Alias::new("place"))
+                .take()
+        });
+        let mut all = rows.next().expect("a chunk is never empty");
+        for row in rows {
+            all.union(UnionType::All, row);
+        }
+        let entries = Query::select()
+            .expr(Expr::val("document"))
+            .exprs([document, document].map(|name| Expr::col(of_table(name))))
+            .exprs(circumstances(change, UPDATE, of_part("changes")))
+            .from_subquery(all, Alias::new("parts"))
+            .inner_join(
+                Alias::new(table),
+                of_part("object").equals(of_table(object)),
+            )
+            .order_by_expr(of_part("place"), Order::Asc)
+            .take();
+        insert(change, entries).await?;
+    }
+    Ok(())
+}
+
+/// Writes the entries that this query makes. It has all columns.
+async fn insert(change: &mut Change<'_>, entries: SelectStatement) -> Result<(), Error> {
     let insert = Query::insert()
         .into_table(Alias::new("depaper_history_entries"))
         .columns(COLUMNS.map(Alias::new))
@@ -72,14 +128,14 @@ pub(crate) async fn record_for_all(
     Ok(())
 }
 
-fn circumstances(change: &Change<'_>, action: &'static str, changes: &Value) -> [Expr; 5] {
+fn circumstances(change: &Change<'_>, action: &'static str, changes: Expr) -> [Expr; 5] {
     let address = change.actor.address().map(|address| address.to_string());
     [
         action.into(),
         now().into(),
         change.actor.user_id().into(),
         address.into(),
-        changes.to_string().into(),
+        changes,
     ]
 }
 

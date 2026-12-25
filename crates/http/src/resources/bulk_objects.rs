@@ -18,6 +18,9 @@ use crate::texts::Text;
 /// The parameter for more in the answer. It is an addition of Depaper.
 const CHANGED_IDS: &str = "changed_ids";
 
+/// The field with everything that a deletion may take. It is an addition too.
+const EXPECTED_IDS: &str = "expected_ids";
+
 /// The problems of the whole request.
 const GENERAL: &str = "non_field_errors";
 
@@ -39,6 +42,7 @@ struct BulkObjectsInput {
     kind: Option<LabelKind>,
     operation: Option<Operation>,
     objects: Option<Vec<i64>>,
+    expected: Option<Vec<i64>>,
     is_all: bool,
     filters: Option<Map<String, Value>>,
     sharing: SharingInput,
@@ -80,6 +84,9 @@ async fn act(call: Call, body: Body<BulkObjectsInput>) -> Result<Json<ResultJson
     }
     // The body has both, see `BulkObjectsInput::read`.
     let operation = input.operation.unwrap_or(Operation::Share);
+    if matches!(operation, Operation::Share) && input.expected.is_some() {
+        return Err(Failure::invalid(EXPECTED_IDS, Text::ExpectedOnlyDeleted));
+    }
     let changed = match (input.kind.unwrap_or(LabelKind::Tags), operation) {
         (LabelKind::Tags, Operation::Delete) => delete::<Tag>(&call, input).await?,
         (LabelKind::Correspondents, Operation::Delete) => {
@@ -113,7 +120,8 @@ async fn delete<T: Resource + Editable>(
 ) -> Result<ManyChanged, Failure> {
     let selection = input.selection::<T>(call)?;
     let archive = &call.request.state.archive;
-    Ok(archive.delete_labels(&call.actor, &selection).await?)
+    let deleted = archive.delete_labels(&call.actor, &selection, input.expected.as_deref());
+    Ok(deleted.await?)
 }
 
 async fn share<T: Resource>(call: &Call, input: BulkObjectsInput) -> Result<ManyChanged, Failure> {
@@ -167,6 +175,9 @@ impl Input for BulkObjectsInput {
         let of_merge = "With `true`, the new `permissions` come to the old ones, and `owner` is \
                         only for objects without an owner. With `false`, the new ones take the \
                         place of the old ones.";
+        let of_expected = "Only for `delete`: everything that may go, with the tags below the \
+                           selected ones. If another object would go too, the answer is 409, and \
+                           nothing changes. Only Depaper has it.";
         let all = fields.field("all").about(of_all);
         let is_all = all.boolean().unwrap_or(false);
         let filters = fields.field("filters").about(of_filters).any_object();
@@ -181,6 +192,7 @@ impl Input for BulkObjectsInput {
             kind: fields.field("object_type").required().word(&kinds),
             operation: fields.field("operation").required().word(&operations),
             objects: fields.field("objects").ids(),
+            expected: fields.field(EXPECTED_IDS).about(of_expected).ids(),
             is_all,
             filters,
             sharing: SharingInput { owner, grants },

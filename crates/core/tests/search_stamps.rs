@@ -618,7 +618,10 @@ async fn every_change_of_a_document_has_a_stamp() {
             "Archive::delete_labels",
             Box::pin(async move {
                 let selection = LabelSelection::<Tag>::Ids(vec![done]);
-                let deleted = test.archive.delete_labels(&test.system, &selection).await;
+                let deleted = test
+                    .archive
+                    .delete_labels(&test.system, &selection, None)
+                    .await;
                 deleted.unwrap();
             }),
             both,

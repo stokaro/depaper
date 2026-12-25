@@ -126,7 +126,7 @@ The input is a difference and never a complete document. So two people who chang
 
 A change that touches more than one document locks all of them first, in the order of their IDs. Otherwise two such changes can wait for each other. The database stops one of them then, and `repeated` runs it again, so the result is still right but late.
 
-A change of a label, for example a tag that moves or is deleted, locks the label first and then its documents, with `label::lock_documents`. A change of one document works in the other direction: it locks the document first and then the tags that it adds. So these two can wait for each other. PostgreSQL notices that after one second, and MariaDB at once.
+A change of one document locks the document first and then the tags that it adds. A label that goes away, or a tag that moves, uses the same order: `label::hold_documents` locks the documents of the label before anything locks the label. Otherwise the two can wait for each other, and PostgreSQL notices that only after one second. A document can still get the label before its lock. So `label::lock_documents` finds and locks the documents once more after that, and nothing is missed. For such a document the order is wrong again. The database then stops one of the two changes, and `repeated` runs it again. The same can happen with an import of a document that has links to others, because it locks its tags first.
 
 Custom fields come before documents: `custom_field::hold` locks the fields first, and then the documents together with the ones at the other end of their links, each in the order of their IDs. So a choice cannot go away before a document has it, and both ends of a link change together. A document can get another field or link while `hold` waits for it. Then `hold` locks the rest too, and a field comes after documents. Two such changes can wait for each other. The database stops one of them, and `repeated` runs it again, up to five times.
 
@@ -149,7 +149,7 @@ Only one document can have a number, and documents in the trash keep theirs. The
 These rules also hold when a tag and its documents change at the same moment. Two locks are the reason, and code that writes the tags of documents needs both:
 
 - Whoever adds a tag to a document locks the tag and looks at its place again, with `hold_places` in `change.rs`. So the tag cannot move or disappear before the document has it.
-- Whoever moves or deletes a tag locks all documents that have it. So a tag that a document has already needs no lock.
+- Whoever moves or deletes a tag locks all documents that have it, also after the lock of the tag. So a tag that a document has already needs no lock.
 
 The [import](imports.md) creates a document without tags and then calls `change_document` in the same transaction, so these rules hold for new documents too. A new document also gets the inbox tags that its owner may see, and all of them if it has no owner. Only the rights for the single tag count. The global permission to view tags does not matter here, as in the reference.
 
