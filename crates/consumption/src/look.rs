@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use depaper_storage::{Entry, Identity, MEDIA_LOCK, SourceFolder, is_removal_name};
+use depaper_storage::{Entry, Identity, SourceFolder, is_removal_name};
 
 use crate::choice::{Choice, Verdict};
 
@@ -122,8 +122,9 @@ impl Look {
             is_complete: false,
         };
         self.folders.insert(name.into(), seen);
-        // Also the media folder of another installation has this file.
-        let is_of_archive = own.contains(&numbers) || folder.has(MEDIA_LOCK.as_ref())?;
+        // The archive can be the one of another installation, and a mount from another
+        // computer has other numbers.
+        let is_of_archive = own.contains(&numbers) || folder.is_of_archive()?;
         if is_of_archive && name.as_os_str().is_empty() {
             return Err(io::Error::other(
                 "it belongs to an archive; give the consumption folder a place of its own",
@@ -237,6 +238,8 @@ pub(crate) fn look_at(root: &Path, name: &Path) -> io::Result<Now> {
 mod tests {
     use std::os::unix::fs::symlink;
 
+    use depaper_storage::ARCHIVE_MARKER;
+
     use super::*;
 
     fn choice(is_recursive: bool) -> Choice {
@@ -321,10 +324,17 @@ mod tests {
     fn nothing_of_an_archive_is_a_new_document() {
         let root = tempfile::tempdir().unwrap();
         let at = |name: &str| root.path().join(name);
-        for folder in ["media/documents/originals", "old/documents", "scans"] {
+        for folder in [
+            "media/documents/originals",
+            "old/documents",
+            "scans",
+            "mount/thumbnails",
+        ] {
             fs::create_dir_all(at(folder)).unwrap();
             fs::write(at(folder).join("a.pdf"), "a").unwrap();
         }
+        // A mount from another computer.
+        fs::write(at("mount/thumbnails").join(ARCHIVE_MARKER), "").unwrap();
         // The media folder of another installation.
         fs::write(at("old/media.lock"), "").unwrap();
         let known = HashSet::new();
@@ -335,9 +345,16 @@ mod tests {
         let all = look("", &own, true).unwrap();
         assert_eq!(names(all.files.keys()), ["scans/a.pdf"]);
         let strange = all.strange.iter().map(|(name, _)| name);
-        assert_eq!(names(strange), ["media/documents", "old"]);
+        assert_eq!(
+            names(strange),
+            ["media/documents", "mount/thumbnails", "old"]
+        );
         assert!(look("", &own, false).unwrap().strange.is_empty());
-        for (folder, own) in [("old", &[][..]), ("media/documents", &own)] {
+        for (folder, own) in [
+            ("old", &[][..]),
+            ("mount/thumbnails", &[]),
+            ("media/documents", &own),
+        ] {
             let error = look(folder, own, false).unwrap_err();
             assert!(error.to_string().contains("archive"), "{error}");
         }

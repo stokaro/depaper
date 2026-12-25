@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use depaper_consumption::{Answer, Archive, Choice, Found, Leftover, Settings, Watcher};
-use depaper_storage::{Identity, Removed, SourceFolder};
+use depaper_storage::{Identity, SourceFolder};
 use tempfile::TempDir;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
@@ -33,11 +33,11 @@ struct Known {
     has_no_list: bool,
     taken: HashMap<PathBuf, bool>,
     forgotten: Vec<PathBuf>,
-    /// The folder, for a test that finishes deletions.
+    /// The folder, for a test with names of Depaper.
     folder: PathBuf,
-    /// Whether the archive has the files whose deletion somebody has begun.
-    has_copies: bool,
-    /// When the watcher has asked for the end of such a deletion.
+    /// Whether the archive knows the files with such names.
+    is_expected: bool,
+    /// When the watcher has asked about such a name.
     finished: Vec<(Instant, bool)>,
 }
 
@@ -92,16 +92,14 @@ impl Archive for Inbox {
         if folder.is_back(name.as_os_str()).unwrap() {
             return Ok(Leftover::Gone);
         }
+        if known.is_expected {
+            return Ok(Leftover::Expected);
+        }
         if !is_abandoned {
             return Ok(Leftover::Waits);
         }
-        let end = folder.finish(name.as_os_str(), &|| known.has_copies);
-        Ok(match end.unwrap() {
-            Removed::Gone | Removed::Missing => Leftover::Gone,
-            Removed::Replaced(name) | Removed::Unclear(name) | Removed::Needed(name) => {
-                Leftover::Back(name.into())
-            }
-        })
+        let name = folder.release(name.as_os_str()).unwrap();
+        Ok(Leftover::Back(name.into()))
     }
 
     async fn forget(&self, names: &[PathBuf]) -> Result<(), String> {
@@ -586,17 +584,17 @@ fn all_names(root: &Path) -> Vec<String> {
     names
 }
 
-/// A server has stopped in the middle, and perhaps no row says anything about it.
+/// A server deletes the files that it knows, and the watcher does nothing to them.
 #[tokio::test(start_paused = true)]
-async fn the_deletion_of_a_stopped_server_gets_its_end() {
-    for (interval, has_copies) in [(Some(3), true), (Some(3), false), (Some(1000), false)] {
+async fn a_name_of_depaper_goes_if_no_server_knows_the_file() {
+    for (interval, is_expected) in [(Some(3), true), (Some(3), false), (Some(1000), false)] {
         let (root, inbox) = (folder(), Inbox::default());
         {
             let mut known = inbox.0.lock().unwrap();
             known.folder = root.path().into();
-            known.has_copies = has_copies;
+            known.is_expected = is_expected;
         }
-        half_deleted(root.path(), "a.pdf", "text");
+        let own = half_deleted(root.path(), "a.pdf", "text");
         fs::write(root.path().join("b.pdf"), "other").unwrap();
         let start = Instant::now();
         let _running = watch(settings(root.path(), interval), &inbox);
@@ -605,17 +603,18 @@ async fn the_deletion_of_a_stopped_server_gets_its_end() {
         assert_eq!(inbox.names(), ["b.pdf"]);
         assert_eq!(all_names(root.path()).len(), 2);
         sleep(Duration::from_secs(15)).await;
-        let (left, offered) = match has_copies {
-            true => (&["b.pdf"][..], &["b.pdf"][..]),
-            false => (&["a.pdf", "b.pdf"][..], &["b.pdf", "a.pdf"][..]),
+        let (left, offered) = match is_expected {
+            true => ([own.to_str().unwrap(), "b.pdf"], &["b.pdf"][..]),
+            false => (["a.pdf", "b.pdf"], &["b.pdf", "a.pdf"][..]),
         };
         assert_eq!(all_names(root.path()), left);
         assert_eq!(inbox.names(), offered);
         let finished = inbox.0.lock().unwrap().finished.clone();
-        let end = finished.iter().filter(|(_, is_abandoned)| *is_abandoned);
-        let end: Vec<_> = end.map(|(at, _)| *at - start).collect();
-        assert_eq!(end.len(), 1, "{end:?}");
-        assert!(end[0] >= Duration::from_secs(30), "{end:?}");
+        let end = finished.iter().find(|(_, is_abandoned)| *is_abandoned);
+        if !is_expected {
+            let end = end.unwrap().0 - start;
+            assert!(end >= Duration::from_secs(30), "{end:?}");
+        }
     }
 }
 
@@ -623,12 +622,12 @@ async fn the_deletion_of_a_stopped_server_gets_its_end() {
 /// was gone.
 #[tokio::test(start_paused = true)]
 async fn a_file_with_two_names_loses_only_the_one_of_depaper() {
-    for has_copies in [true, false] {
+    for is_expected in [true, false] {
         let (root, inbox) = (folder(), Inbox::default());
         {
             let mut known = inbox.0.lock().unwrap();
             known.folder = root.path().into();
-            known.has_copies = has_copies;
+            known.is_expected = is_expected;
         }
         let own = half_deleted(root.path(), "a.pdf", "text");
         fs::hard_link(root.path().join(own), root.path().join("a.pdf")).unwrap();
@@ -650,6 +649,15 @@ async fn a_single_run_gives_a_file_its_name_back() {
     assert_eq!(watcher.run_once().await.unwrap(), 1);
     assert_eq!(inbox.names(), ["a.pdf"]);
     assert_eq!(all_names(root.path()), ["a.pdf"]);
+
+    // It does not wait for the server.
+    fs::remove_file(root.path().join("a.pdf")).unwrap();
+    inbox.0.lock().unwrap().is_expected = true;
+    half_deleted(root.path(), "b.pdf", "text");
+    let start = Instant::now();
+    let watcher = Watcher::new(settings(root.path(), None), inbox.clone());
+    assert_eq!(watcher.run_once().await.unwrap(), 0);
+    assert!(start.elapsed() < Duration::from_secs(1));
 }
 
 /// The names that Depaper gives must not wake the watcher again and again.

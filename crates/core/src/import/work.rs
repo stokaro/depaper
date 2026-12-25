@@ -22,7 +22,7 @@ use depaper_storage::{
 };
 use depaper_tasks::{ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Work};
 use depaper_texts::Text;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use super::area::{FOLDER, Incoming, checksum};
 use super::copies::Copies;

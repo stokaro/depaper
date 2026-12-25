@@ -7,7 +7,7 @@ use anyhow::bail;
 use depaper_config::Settings;
 use depaper_consumption::Choice;
 use depaper_core::IMPORT_AREA;
-use depaper_storage::{Folder, MEDIA_LOCK};
+use depaper_storage::{ARCHIVE_MARKER, Folder, MEDIA_LOCK};
 
 /// A folder of Depaper.
 struct OwnFolder {
@@ -77,22 +77,27 @@ pub fn check(
              folder that is only for new documents{or}"
         );
     }
-    if let Some(media) = media_folder_around(&real) {
+    if let Some((media, file)) = archive_around(&real) {
         bail!(
-            "{source} names the folder {folder:?}, and {media:?} is the media folder of an \
-             archive, because it has the file {MEDIA_LOCK}; Depaper would delete the documents of \
-             this archive after their import; copy them to another folder, and name that one"
+            "{source} names the folder {folder:?}, and {media:?} belongs to an archive, because it \
+             has the file {file}; Depaper would delete the documents of this archive after their \
+             import; copy them to another folder, and name that one"
         );
     }
     Ok(())
 }
 
-/// The media folder of any archive, if this is a place for its documents.
-fn media_folder_around(folder: &Path) -> Option<&Path> {
-    folder.ancestors().find(|place| {
+/// The folder of any archive, if this is a place for its documents, and the file
+/// that says so.
+fn archive_around(folder: &Path) -> Option<(&Path, &str)> {
+    folder.ancestors().find_map(|place| {
         let below = folder.strip_prefix(place).unwrap_or(folder);
         let is_of_documents = below == Path::new("") || below.starts_with("documents");
-        is_of_documents && place.join(MEDIA_LOCK).exists()
+        let file = match is_of_documents && place.join(MEDIA_LOCK).exists() {
+            true => MEDIA_LOCK,
+            false => ARCHIVE_MARKER,
+        };
+        place.join(file).exists().then_some((place, file))
     })
 }
 
@@ -219,5 +224,15 @@ mod tests {
             assert!(error.contains(MEDIA_LOCK), "{folder}: {error}");
         }
         assert_eq!(place.check("other/consume", true), Ok(()));
+
+        // A mount of its documents from another computer.
+        let mounted = place.root.path().join("mount");
+        fs::create_dir_all(mounted.join("originals/2024")).unwrap();
+        assert_eq!(place.check("mount/originals", true), Ok(()));
+        fs::write(mounted.join(ARCHIVE_MARKER), "").unwrap();
+        for folder in ["mount", "mount/originals", "mount/originals/2024"] {
+            let error = place.check(folder, true).unwrap_err();
+            assert!(error.contains(ARCHIVE_MARKER), "{folder}: {error}");
+        }
     }
 }

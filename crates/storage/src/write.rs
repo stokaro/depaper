@@ -14,6 +14,7 @@ use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
 use crate::checksum::{CopyError, copy};
+use crate::marker::mark;
 use crate::place::{OPEN_FOLDER, Place};
 use crate::rename::{rename_new, sync_folder};
 use crate::{Error, Folder, MediaLock, Refusal, StoredFile};
@@ -71,8 +72,10 @@ impl MediaLock {
         // The folders for originals and archive files exist since the start. If
         // one is gone, its disk is probably not mounted, and a new folder would
         // hide the file. The other folders begin with their first file.
-        if !matches!(folder, Folder::Originals | Folder::ArchiveFiles) {
-            self.media.create(folder)?;
+        let is_there = matches!(folder, Folder::Originals | Folder::ArchiveFiles);
+        if !is_there && self.media.create(folder)? {
+            // If this is not possible now, the next start does it.
+            let _ = mark(&root);
         }
         prepare(&place, source, modified)
     }

@@ -1,6 +1,7 @@
 //! Starts Depaper with an empty SQLite database, or on what the reference left.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fs::Permissions;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -61,6 +62,10 @@ struct Installation {
 /// folder as in the container.
 const FOLDERS: [&str; 7] = ["data", "media", CONSUME, "export", SCRIPTS, "src", WEB];
 const CONSUME: &str = "consume";
+
+/// Depaper puts this file into the folders of the documents, so that no consumption
+/// folder leads there. The reference has none, and it is no document.
+const MARKER: &str = ".depaper-archive";
 
 /// The web interface has only its start page here. The suite does not look into
 /// a page, so the interface does not have to be built.
@@ -217,7 +222,7 @@ impl Host for Rc<Installation> {
                 let path = entry?.path();
                 if path.is_dir() {
                     folders.push(path);
-                } else {
+                } else if path.file_name() != Some(OsStr::new(MARKER)) {
                     let name = path.strip_prefix(&start)?.to_string_lossy().into_owned();
                     found.insert(name, std::fs::read(path)?);
                 }

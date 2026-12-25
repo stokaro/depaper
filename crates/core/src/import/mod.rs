@@ -202,8 +202,7 @@ impl Imports {
 
     /// The way for the files of the consumption folder.
     pub fn folder_files(&self) -> FolderFiles {
-        let Inner { archive, media, .. } = &*self.0;
-        FolderFiles::new(archive.clone(), media.clone(), archive.task_bell().clone())
+        FolderFiles::new(self.0.archive.clone())
     }
 
     pub(crate) fn processing(&self) -> &Processing {

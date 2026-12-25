@@ -89,13 +89,16 @@ pub enum Answer {
     Refused(String),
 }
 
-/// What became of a deletion that a stopped server has begun.
+/// What a name of Depaper in the folder is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Leftover {
-    /// Perhaps the server is at work.
+    /// The archive knows the file, and deletes it without the watcher.
+    Expected,
+    /// Perhaps the archive is at work.
     Waits,
+    /// A second name of a file. Only this name is gone.
     Gone,
-    /// The file has this name below the folder again.
+    /// The archive does not know the file. It has this name below the folder again.
     Back(PathBuf),
 }
 
@@ -114,9 +117,9 @@ pub trait Archive: Send + Sync {
     /// of each one has ended.
     fn taken(&self) -> impl Future<Output = Result<Vec<(PathBuf, bool)>, String>> + Send;
 
-    /// Finishes the deletion of a file that has a name of Depaper. `is_abandoned` says
-    /// that it had this name for some time, so that no server is at work any more.
-    /// After an error, the watcher tries it again.
+    /// Looks at a file that has a name of Depaper. `is_abandoned` says that it had this
+    /// name for some time, so that no server is at work any more. After an error, the
+    /// watcher tries it again.
     fn finish(
         &self,
         name: &Path,
@@ -387,8 +390,8 @@ impl<A: Archive> Watcher<A> {
         }
     }
 
-    /// Finishes what a stopped server has begun. The files were there at the look
-    /// that began at `now`.
+    /// Gives the files their names back that nobody deletes. They were there at the
+    /// look that began at `now`.
     async fn finish_deletions(&mut self, found: Vec<PathBuf>, now: Instant) {
         self.half_deleted.retain(|name, _| found.contains(name));
         for name in found {
@@ -412,15 +415,19 @@ impl<A: Archive> Watcher<A> {
 
     async fn explain_leftover(&mut self, name: &Path, leftover: Leftover) {
         let path = escaped(self.settings.folder.join(name).display());
-        let Leftover::Back(back) = leftover else {
-            return tracing::info!(
-                "deleted {path}, because a server stopped between the import of this file and its \
-                 deletion"
-            );
+        let back = match leftover {
+            Leftover::Back(back) => back,
+            Leftover::Gone => {
+                return tracing::info!(
+                    "removed {path}, the second name of a file, because a server stopped when it \
+                     gave this file its name back"
+                );
+            }
+            Leftover::Expected | Leftover::Waits => return,
         };
         tracing::info!(
-            "a server stopped before it deleted {path}; it is not certain that the archive has this \
-             file, so it has the name {} again",
+            "{path} has a name that Depaper uses for deletions, and no import of this file is known, \
+             so it has the name {} now",
             escaped(back.display())
         );
         if !self.is_watched(&back) {

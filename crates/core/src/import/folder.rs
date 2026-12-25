@@ -11,11 +11,10 @@ use std::path::{Path, PathBuf};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, FromRow};
 use depaper_processing::type_of_name;
-use depaper_storage::{Identity, MediaStore, Removed, SourceFolder};
-use depaper_tasks::{Bell, Trigger};
+use depaper_storage::{Identity, SourceFolder, invented_name, removal_identity};
+use depaper_tasks::Trigger;
 
 use super::area::{Sum, checksum};
-use super::copies::Copies;
 use super::place::{FolderFile, Place, from_text, shown_name, to_text};
 use super::removals::Superfluous;
 use super::values::clean_name;
@@ -117,7 +116,8 @@ impl Row {
             State::Ended(end) if then == *now => return Step::Leave(end),
             State::Imported | State::Ended(_) => {}
         }
-        let is_new = is_first && now.is_put_beside(&then);
+        // An imported file goes also if another program has given it a new time.
+        let is_new = is_first && state != State::Imported && now.is_put_beside(&then);
         match &self.checksum {
             Some(checksum) if now.has_size_of(&then) && !is_new => {
                 Step::Compare(state, checksum.clone())
@@ -133,29 +133,27 @@ impl Row {
 #[derive(Clone)]
 pub struct FolderFiles {
     archive: Archive,
-    media: MediaStore,
-    bell: Bell,
 }
 
-/// What became of a deletion that a stopped server has begun.
+/// What a name of Depaper in the folder is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Leftover {
+    /// A file that is going to be deleted. The server that runs does it, see
+    /// [`removals`](super::removals).
+    Expected,
     /// Perhaps the server is at work.
     Waits,
+    /// A second name of a file. Only this name is gone.
     Gone,
-    /// The file has this name below the folder again.
+    /// The database does not know the file. It has this name below the folder again.
     Back(PathBuf),
 }
 
 impl FolderFiles {
-    /// The bell tells the queue of this process about new tasks. The queue of
-    /// another one finds them a little later.
-    pub fn new(archive: Archive, media: MediaStore, bell: Bell) -> Self {
-        Self {
-            archive,
-            media,
-            bell,
-        }
+    /// The queue of this process hears about a new task at once, and the one of
+    /// another process finds it a little later.
+    pub fn new(archive: Archive) -> Self {
+        Self { archive }
     }
 
     pub fn archive(&self) -> &Archive {
@@ -203,7 +201,16 @@ impl FolderFiles {
             // The import says in its task why nobody can read the file.
             (Now::Same(_) | Now::Unreadable, _) => {}
         }
-        match self.take(file, values().await?, row).await {
+        let hidden = match &row {
+            Some(row) => hidden_name(file, row).await,
+            None => Ok(None),
+        };
+        // The deletion of the file before has not ended, and nobody knows its state.
+        let Ok(hidden) = hidden else {
+            return Ok(Offered::Later);
+        };
+        let old = row.map(|row| (row, hidden));
+        match self.take(file, values().await?, old).await {
             Ok(task) => Ok(Offered::Taken(task)),
             // Another watcher was faster.
             Err(Error::Database(error)) if error.is_unique_violation() => Ok(Offered::Later),
@@ -215,7 +222,7 @@ impl FolderFiles {
         &self,
         file: &FolderFile,
         values: ImportValues,
-        old: Option<Row>,
+        old: Option<(Row, Option<PathBuf>)>,
     ) -> Result<String, Error> {
         let name = clean_name(&shown_name(&file.name));
         let described = Described {
@@ -231,7 +238,7 @@ impl FolderFiles {
         let actor = Actor::system();
         let added = write_task(&mut transaction, &actor, described, values.into()).await?;
         transaction.commit().await?;
-        self.bell.ring();
+        self.archive.task_bell().ring();
         Ok(added.task_id)
     }
 
@@ -252,10 +259,10 @@ impl FolderFiles {
         Ok(())
     }
 
-    /// Finishes the deletion of a file that has a name of Depaper, so `name` is one for
-    /// which [`is_removal_name`](depaper_storage::is_removal_name) is true. Perhaps the
-    /// database knows nothing about it any more, so only the name and the content
-    /// count.
+    /// Looks at a file that has a name of Depaper, so `name` is one for which
+    /// [`is_removal_name`](depaper_storage::is_removal_name) is true. A file that no
+    /// import has left there gets its own name back. This neither reads nor deletes a
+    /// file: everybody who may write to the folder can give such a name.
     ///
     /// `is_abandoned` says that nobody else works on it, because it had this name for
     /// some time.
@@ -268,43 +275,25 @@ impl FolderFiles {
         let (root, own) = (folder.to_owned(), name.to_owned());
         let look = move || {
             let (folder, own) = SourceFolder::of_file(&root, &own)?;
-            if folder.is_back(own).unwrap_or_default() {
-                return Ok(Err(Leftover::Gone));
-            }
-            if !is_abandoned {
-                return Ok(Err(Leftover::Waits));
-            }
-            // What nobody can read is not the imported file.
-            let content = folder.open_file(own);
-            let checksum = content.and_then(|mut content| checksum(&mut content, || false));
-            Ok::<_, io::Error>(Ok(checksum.ok()))
+            folder.is_back(own)
         };
-        let checksum = match blocking(look).await {
-            Ok(Ok(checksum)) => checksum,
-            Ok(Err(leftover)) => return Ok(Ok(leftover)),
-            Err(error) => return Ok(Err(error)),
-        };
-        let copies = match checksum {
-            Some(checksum) => {
-                let mut connection = self.archive.database().connection().await?;
-                Copies::find(&mut connection, &self.media, &checksum).await?
-            }
-            None => Copies::new(&self.media, &[]),
-        };
+        if blocking(look).await.unwrap_or_default() {
+            return Ok(Ok(Leftover::Gone));
+        }
+        let mut connection = self.archive.database().connection().await?;
+        if is_expected(&mut connection, folder, name).await? {
+            return Ok(Ok(Leftover::Expected));
+        }
+        drop(connection);
+        if !is_abandoned {
+            return Ok(Ok(Leftover::Waits));
+        }
         let (root, own) = (folder.to_owned(), name.to_owned());
-        let finish = move || {
+        let release = move || {
             let (folder, name) = SourceFolder::of_file(&root, &own)?;
-            // Here a document without its file counts too, because this can be its file.
-            let has_copy =
-                || copies.are_there() && copies.are_in(&folder).is_ok_and(|is_in| !is_in);
-            Ok(match folder.finish(name, &has_copy)? {
-                Removed::Gone | Removed::Missing => Leftover::Gone,
-                Removed::Replaced(name) | Removed::Unclear(name) | Removed::Needed(name) => {
-                    Leftover::Back(own.with_file_name(name))
-                }
-            })
+            Ok(Leftover::Back(own.with_file_name(folder.release(name)?)))
         };
-        Ok(blocking(finish).await)
+        Ok(blocking(release).await)
     }
 
     /// The names of the files below this folder that Depaper has taken, and
@@ -355,6 +344,22 @@ enum Now {
     Unreadable,
 }
 
+/// The name for a file whose deletion has not ended, if this row belongs to one.
+/// Another file has its old name now. This reads the names in the folder.
+async fn hidden_name(file: &FolderFile, row: &Row) -> io::Result<Option<PathBuf>> {
+    if State::read(&row.state) != State::Imported {
+        return Ok(None);
+    }
+    let (file, then) = (file.clone(), Identity::from_text(&row.identity));
+    let look = move || {
+        let (folder, name) = SourceFolder::of_file(&file.folder, &file.name)?;
+        let own = folder.unfinished(name, &then)?;
+        let invented = own.and_then(|own| invented_name(&own));
+        Ok(invented.map(|name| file.name.with_file_name(name)))
+    };
+    blocking(look).await
+}
+
 /// Opens the file, because many shares tell the news about a file only then.
 /// Before, they can show the size and the time of some seconds ago.
 async fn open(file: FolderFile, needs_checksum: bool) -> Now {
@@ -395,13 +400,24 @@ async fn find(
 }
 
 /// Writes the row of a file whose import begins now. `old` is the row that the
-/// caller has read. If it is another one now, the new one is refused.
+/// caller has read. If it is another one now, the new one is refused. A row whose
+/// file is still going to be deleted gets the name for this file instead.
 async fn begin(
     connection: &mut Connection,
     file: &FolderFile,
-    old: Option<Row>,
+    old: Option<(Row, Option<PathBuf>)>,
 ) -> Result<(), depaper_database::Error> {
-    if let Some(Row { id, state, .. }) = old {
+    if let Some((Row { id, state, .. }, Some(hidden))) = &old {
+        let path = file.folder.join(hidden);
+        let update = Query::update()
+            .table(Alias::new(TABLE))
+            .value(Alias::new("path_key"), key(&path))
+            .value(Alias::new("path"), to_text(&path))
+            .and_where(Expr::col(Alias::new("id")).eq(*id))
+            .and_where(Expr::col(Alias::new("state")).eq(state.as_str()))
+            .take();
+        connection.execute(&update).await?;
+    } else if let Some((Row { id, state, .. }, None)) = old {
         let delete = Query::delete()
             .from_table(Alias::new(TABLE))
             .and_where(Expr::col(Alias::new("id")).eq(id))
@@ -470,6 +486,48 @@ pub(super) async fn note_import(
     place: &Place,
 ) -> Result<(), depaper_database::Error> {
     change(connection, Some(place), "state", State::Imported.word()).await
+}
+
+/// Writes that a file whose deletion has no end gets another name now.
+pub(super) async fn follow(
+    connection: &mut Connection,
+    file: &FolderFile,
+    next: &FolderFile,
+) -> Result<(), depaper_database::Error> {
+    let path = next.path();
+    let update = Query::update()
+        .table(Alias::new(TABLE))
+        .value(Alias::new("path_key"), key(&path))
+        .value(Alias::new("path"), to_text(&path))
+        .value(Alias::new("identity"), next.identity.as_str())
+        .and_where(Expr::col(Alias::new("path_key")).eq(key(&file.path())))
+        .and_where(Expr::col(Alias::new("identity")).eq(file.identity.as_str()))
+        .take();
+    connection.execute(&update).await?;
+    Ok(())
+}
+
+/// Whether the file with this name of Depaper is one that has to be deleted.
+async fn is_expected(
+    connection: &mut Connection,
+    folder: &Path,
+    own: &Path,
+) -> Result<bool, depaper_database::Error> {
+    let name = own.file_name().unwrap_or_default();
+    let (Some(identity), Some(invented)) = (removal_identity(name), invented_name(name)) else {
+        return Ok(false);
+    };
+    let own = folder.join(own);
+    let invented = Expr::col(Alias::new("path_key")).eq(key(&own.with_file_name(invented)));
+    let rows = Query::select()
+        .column(Alias::new("path"))
+        .from(Alias::new(TABLE))
+        .and_where(Expr::col(Alias::new("state")).eq(State::Imported.word()))
+        .and_where(invented.or(Expr::col(Alias::new("identity")).eq(identity.as_str())))
+        .take();
+    let rows: Vec<(String,)> = connection.fetch_all(&rows).await?;
+    let mut paths = rows.iter().filter_map(|(path,)| from_text(path));
+    Ok(paths.any(|path| path.parent() == own.parent()))
 }
 
 /// The files whose deletion has no end.
@@ -589,8 +647,10 @@ mod tests {
             let imported = row(State::Imported, Some(SUM));
             assert_eq!(imported.step(&same, is_first), Step::Wait);
             assert_eq!(imported.step(&longer, is_first), Step::Take);
-            let compare = Step::Compare(State::Imported, SUM.into());
-            assert_eq!(imported.step(&touched, is_first), compare);
+            for now in [&touched, &put_again, &same.only_size()] {
+                let compare = Step::Compare(State::Imported, SUM.into());
+                assert_eq!(imported.step(now, is_first), compare);
+            }
         }
     }
 }

@@ -5,6 +5,7 @@
 mod common;
 mod importer;
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
@@ -69,6 +70,28 @@ async fn remember(importer: &Importer, file: &FolderFile, content: &[u8], state:
             sha256(content),
         ))
         .await;
+}
+
+/// Waits until no file has a deletion without an end, and returns the states of the
+/// rows by the names of their files.
+async fn ends(importer: &Importer) -> BTreeMap<String, String> {
+    let select = Query::select()
+        .columns(["path", "state"].map(Alias::new))
+        .from(Alias::new("depaper_folder_files"))
+        .take();
+    for _ in 0..600 {
+        let mut connection = importer.test.database.connection().await.unwrap();
+        let rows: Vec<(String, String)> = connection.fetch_all(&select).await.unwrap();
+        if rows.iter().all(|(_, state)| state != "imported") {
+            let name = |path: &str| path.rsplit('/').next().unwrap().to_owned();
+            return rows
+                .into_iter()
+                .map(|(path, state)| (name(&path), state))
+                .collect();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("a deletion has no end")
 }
 
 async fn state_of(importer: &Importer, path: &Path) -> Option<String> {
@@ -419,9 +442,116 @@ on_every_system! {
         }
     }
 
-    /// A kill in the middle of a deletion leaves a name of Depaper, and perhaps the
-    /// database is new.
-    async fn a_half_deleted_file_goes_only_if_the_archive_has_it(database: TestDatabase) {
+    /// A kill in the middle of a deletion leaves a name of Depaper. The row says what
+    /// has to happen to the file, also when the scanner has used the old name again.
+    async fn the_next_server_ends_each_deletion(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let working = importer.start().await;
+        for content in [&b"one"[..], b"two", b"three"] {
+            let values = ImportValues::default();
+            let task = working.upload(&Actor::system(), "a.txt", content, values).await;
+            assert_eq!(importer.end_of(&task.unwrap()).await.status, "success");
+        }
+        working.stop().await;
+        let before = importer.document_ids().await;
+        let files = importer.imports().folder_files();
+        let begin = async |name: &str, content: &[u8], state| {
+            let path = importer.file(name, content);
+            remember(&importer, &folder_file(&path), content, state).await;
+            let own = removal_name(&path);
+            fs::rename(&path, &own).unwrap();
+            own
+        };
+        // The number of the file is another one, as on some file systems.
+        let renumber = |own: &Path| {
+            fs::copy(own, importer.path("consume/copy.part")).unwrap();
+            fs::rename(importer.path("consume/copy.part"), own).unwrap();
+        };
+        begin("simple.txt", b"one", "imported").await;
+        renumber(&begin("number.txt", b"two", "imported").await);
+        // Another paper came between the look and the new name.
+        let other = begin("other.txt", b"three", "imported").await;
+        fs::write(&other, "OTHER").unwrap();
+        // Somebody has deleted its document for good.
+        begin("deleted.txt", b"four", "imported").await;
+        // The scanner uses its only name again.
+        begin("scan.txt", b"one", "imported").await;
+        begin("scan-deleted.txt", b"five", "imported").await;
+        let mut offers = Vec::new();
+        for name in ["scan.txt", "scan-deleted.txt"] {
+            let path = importer.file(name, format!("next {name}").as_bytes());
+            offers.push(offer_path(&files, &path, true).await);
+        }
+
+        let working = importer.start().await;
+        for offered in offers {
+            assert_eq!(end_of(&importer, offered).await.status, "success");
+        }
+        let states = ends(&importer).await;
+        let kept: Vec<_> = states.iter().map(|(name, state)| (&**name, &**state)).collect();
+        let invented = "scan-deleted-depaper-0123abcd.txt";
+        assert_eq!(kept, [("deleted.txt", "kept"), (invented, "kept")]);
+        assert_eq!(importer.files("consume"), ["deleted.txt", "other.txt", invented]);
+        let read = |name: &str| fs::read(importer.path("consume").join(name)).unwrap();
+        assert_eq!((read("other.txt"), read("deleted.txt")), (b"OTHER".into(), b"four".into()));
+        assert_eq!(read(invented), b"five");
+        // Nothing comes back as a new document.
+        for name in ["deleted.txt", invented] {
+            for is_first in [false, true] {
+                let path = importer.path("consume").join(name);
+                let offered = offer_path(&files, &path, is_first).await;
+                assert_eq!(offered, Offered::Known(Known::Kept));
+            }
+        }
+        assert_eq!(importer.document_ids().await.len(), before.len() + 2);
+        working.stop().await;
+    }
+
+    /// A server stops between the new name in the row and the one of the file.
+    async fn a_row_leads_to_its_file_before_the_file_has_the_name(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let folder = importer.path("consume");
+        for (content, state) in [(&b"text"[..], None), (b"gone", Some("kept"))] {
+            let working = importer.start().await;
+            if state.is_none() {
+                let values = ImportValues::default();
+                let task = working.upload(&Actor::system(), "a.txt", content, values).await;
+                assert_eq!(importer.end_of(&task.unwrap()).await.status, "success");
+            }
+            working.stop().await;
+            let path = importer.file("scan.txt", content);
+            let own = removal_name(&path);
+            let next = folder.join("scan-depaper-0123abcd.txt");
+            let mut file = folder_file(&path);
+            file.name = next.file_name().unwrap().into();
+            file.identity = file.identity.only_size();
+            remember(&importer, &file, content, "imported").await;
+            fs::rename(&path, &own).unwrap();
+            importer.file("scan.txt", b"of somebody");
+
+            let files = importer.imports().folder_files();
+            let name = Path::new(own.file_name().unwrap());
+            for is_abandoned in [false, true] {
+                let found = files.finish(&folder, name, is_abandoned).await.unwrap();
+                assert_eq!(found.unwrap(), Leftover::Expected);
+            }
+            let working = importer.start().await;
+            let ends = ends(&importer).await;
+            let name = "scan-depaper-0123abcd.txt".to_owned();
+            assert_eq!(ends.get(&name).map(String::as_str), state);
+            assert!(!own.exists() && next.exists() == state.is_some());
+            if state.is_some() {
+                let offered = offer_path(&files, &next, true).await;
+                assert_eq!(offered, Offered::Known(Known::Kept));
+            }
+            assert_eq!(fs::read(&path).unwrap(), b"of somebody");
+            working.stop().await;
+        }
+    }
+
+    /// Everybody who may write to the folder can give a file such a name. Nobody finds
+    /// out in this way what the archive has.
+    async fn a_name_of_depaper_without_a_row_goes(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let working = importer.start().await;
         let files = working.imports.folder_files();
@@ -433,38 +563,32 @@ on_every_system! {
             let (folder, name) = (own.parent().unwrap(), own.file_name().unwrap());
             files.finish(folder, name.as_ref(), is_abandoned).await.unwrap().unwrap()
         };
-        let begin = |path: &Path| {
-            let own = removal_name(path);
-            fs::rename(path, &own).unwrap();
-            own
-        };
-
-        let own = begin(&importer.file("copy.txt", b"text"));
-        assert_eq!(finish(&own, false).await, Leftover::Waits);
-        assert!(own.exists());
-        assert_eq!(finish(&own, true).await, Leftover::Gone);
-        assert_eq!(importer.files("consume"), Vec::<String>::new());
-
-        // The archive does not know this one.
+        for (name, content) in [("copy.txt", &b"text"[..]), ("other.txt", b"other")] {
+            let path = importer.file(name, content);
+            let own = removal_name(&path);
+            fs::rename(&path, &own).unwrap();
+            assert_eq!(finish(&own, false).await, Leftover::Waits);
+            assert!(own.exists());
+            assert_eq!(finish(&own, true).await, Leftover::Back(name.into()));
+            assert_eq!(fs::read(&path).unwrap(), content);
+            fs::remove_file(&path).unwrap();
+        }
+        // A kill between the two names of a file. Only the one of Depaper goes.
         let other = importer.file("other.txt", b"other");
-        let own = begin(&other);
-        assert_eq!(finish(&own, true).await, Leftover::Back("other.txt".into()));
-        assert_eq!(fs::read(&other).unwrap(), b"other");
-        // A kill between the two names. Only the one of Depaper goes.
         for is_abandoned in [false, true] {
             let own = removal_name(&other);
             fs::hard_link(&other, &own).unwrap();
             assert_eq!(finish(&own, is_abandoned).await, Leftover::Gone);
             assert_eq!(importer.files("consume"), ["other.txt"]);
         }
-        fs::remove_file(&other).unwrap();
-
-        // It is the only copy of the archive.
-        let originals = importer.path("media/documents/originals");
-        let name = importer.files("media/documents/originals").remove(0);
-        let own = begin(&originals.join(&name));
-        assert_eq!(finish(&own, true).await, Leftover::Back(name.clone().into()));
-        assert_eq!(importer.files("media/documents/originals"), [name]);
+        // The same name in another folder has a row, and this one does not.
+        fs::create_dir(folder.join("sub")).unwrap();
+        let below = importer.file("sub/other.txt", b"other");
+        remember(&importer, &folder_file(&other), b"other", "imported").await;
+        let own = removal_name(&other);
+        let below_own = folder.join("sub").join(own.file_name().unwrap());
+        fs::rename(&below, &below_own).unwrap();
+        assert_eq!(finish(&below_own, true).await, Leftover::Back("other.txt".into()));
         assert!(files.finish(&folder, "missing".as_ref(), true).await.unwrap().is_err());
         working.stop().await;
     }

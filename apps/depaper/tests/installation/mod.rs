@@ -88,7 +88,10 @@ fn collect(folder: &Path, found: &mut Vec<PathBuf>) {
         let path = entry.unwrap().path();
         if path.is_dir() {
             collect(&path, found);
-        } else if path.extension().is_none_or(|extension| extension != "lock") {
+        } else if !["media.lock", ".depaper-archive"]
+            .iter()
+            .any(|name| path.ends_with(name))
+        {
             found.push(path);
         }
     }

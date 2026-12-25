@@ -48,13 +48,21 @@ impl Identity {
         size(self) == size(other)
     }
 
+    /// The same file after a change of its name, when nobody knows its number and its
+    /// time yet. It is equal to no file, so the content has to decide.
+    pub fn only_size(&self) -> Self {
+        let size = self.parts().map_or("", |(_, size, _)| size);
+        Self(format!("-{size}-"))
+    }
+
     /// Whether this is certainly not the other file with a new time or a new
     /// content. The number alone says nothing: some network shares give a file
     /// another one now and then.
     pub fn is_put_beside(&self, other: &Self) -> bool {
         match (self.parts(), other.parts()) {
             (Some((number, _, time)), Some((other_number, _, other_time))) => {
-                number != other_number && time != other_time
+                let is_known = ![number, other_number].contains(&"");
+                is_known && number != other_number && time != other_time
             }
             _ => false,
         }

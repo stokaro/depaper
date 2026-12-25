@@ -130,7 +130,7 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
-    use crate::Removed;
+    use crate::{Imported, Removed};
 
     #[test]
     fn no_link_leads_out_of_the_root() {
@@ -161,10 +161,12 @@ mod tests {
         let error = folder.open_file(name).unwrap_err();
         assert_eq!(error.to_string(), "it is a link");
         let secret = Identity::of(&fs::metadata(at("other/sub/secret.pdf")).unwrap());
-        assert_eq!(
-            folder.remove(name, &secret, &|| true).unwrap(),
-            Removed::Missing
-        );
+        let imported = Imported {
+            identity: &secret,
+            checksum: "",
+        };
+        let removed = folder.remove(name, imported, &|| true).unwrap();
+        assert!(matches!(removed, Removed::Missing), "{removed:?}");
         assert!(at("other/sub/secret.pdf").exists());
         assert!(fs::symlink_metadata(at("consume/secret.pdf")).is_ok());
     }

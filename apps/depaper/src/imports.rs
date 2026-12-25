@@ -148,7 +148,7 @@ impl Engines {
         let media = spawn_blocking(move || MediaStore::find(&root)).await??;
         archive.check_media(&media).await?;
         let root = settings.directories.media.clone();
-        let media = spawn_blocking(move || MediaStore::open(&root)).await??;
+        let media = spawn_blocking(move || open_media(&root)).await??;
         let for_tidying = media.clone();
         spawn_blocking(move || remove_unfinished_files(&for_tidying));
         let scratch = settings.directories.scratch.clone();
@@ -161,6 +161,17 @@ impl Engines {
         settings.old_files = Some(old_files);
         Ok(Imports::new(archive, media, data, processing, settings)?)
     }
+}
+
+fn open_media(root: &Path) -> anyhow::Result<MediaStore> {
+    let media = MediaStore::open(root)?;
+    for error in media.mark() {
+        tracing::warn!(
+            "cannot mark a folder of the documents, so do not name it as the consumption folder of \
+             another server: {error}"
+        );
+    }
+    Ok(media)
 }
 
 /// One document at a time, until PAPERLESS_TASK_WORKERS works (#182).

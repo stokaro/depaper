@@ -5,17 +5,61 @@
 //! the folder, the numbers of its files and the precision of their times can be
 //! different too. Only one thing is certain: what appears in one folder appears in
 //! the other one.
+//!
+//! So the folders of the documents have a file that stays there, [`ARCHIVE_MARKER`].
+//! It protects the files that no document has yet, and the thumbnails. A folder that
+//! a template for file names makes has none. [`MediaStore::is_beside`] finds the
+//! originals and archive files there.
 
-use std::io::{self, ErrorKind};
+use std::ffi::OsStr;
+use std::fs::OpenOptions;
+use std::io::{self, ErrorKind, Write};
+use std::path::{Path, PathBuf};
 
 use rustix::fs::{AtFlags, Mode, OFlags, openat, unlinkat};
 use rustix::io::Errno;
 
+use crate::lock::LOCK;
 use crate::place::Place;
 use crate::write::temporary_name;
 use crate::{Error, Folder, MediaStore, SourceFolder};
 
+/// The name of the file in each folder with documents of an archive.
+pub const ARCHIVE_MARKER: &str = ".depaper-archive";
+
+const EXPLANATION: &[u8] =
+    b"The files in this folder belong to the archive of Depaper.\nNo Depaper imports a file from a \
+      folder with this file, because it would delete the original after the import.\n";
+
+pub(crate) fn mark(folder: &Path) -> Result<(), Error> {
+    let path = folder.join(ARCHIVE_MARKER);
+    let file = OpenOptions::new().write(true).create_new(true).open(&path);
+    match file.and_then(|mut file| file.write_all(EXPLANATION)) {
+        Err(error) if error.kind() != ErrorKind::AlreadyExists => Err(Error::at(path, error)),
+        _ => Ok(()),
+    }
+}
+
+impl SourceFolder {
+    /// Whether a media folder begins here, or a folder of one with documents, also
+    /// from another archive.
+    pub fn is_of_archive(&self) -> io::Result<bool> {
+        let has = |name: &str| self.has(OsStr::new(name));
+        Ok(has(LOCK)? || has(ARCHIVE_MARKER)?)
+    }
+}
+
 impl MediaStore {
+    /// Writes the marker into `documents`, the folders there and `logo`, so that no
+    /// consumption folder can lead to them. The result has the folders without one.
+    pub fn mark(&self) -> Vec<Error> {
+        let folders = Folder::ALL.map(|folder| self.folder(folder));
+        let documents: Option<PathBuf> = folders[0].parent().map(Into::into);
+        let folders = documents.into_iter().chain(folders);
+        let there = folders.filter(|folder| folder.is_dir());
+        there.filter_map(|folder| mark(&folder).err()).collect()
+    }
+
     /// Whether this folder of a user has the stored file `name`. For the answer, an
     /// empty file is in both of them for a moment. If the server stops then, it is
     /// removed like every unfinished file.
@@ -67,6 +111,39 @@ mod tests {
     use std::path::Path;
 
     use super::*;
+
+    #[test]
+    fn the_folders_with_documents_have_a_marker() {
+        let place = tempfile::tempdir().unwrap();
+        let at = |name: &str| place.path().join(name);
+        let media = MediaStore::open(place.path()).unwrap();
+        fs::create_dir_all(at("documents/thumbnails")).unwrap();
+        fs::write(at("documents/thumbnails").join(ARCHIVE_MARKER), "old").unwrap();
+        let is_of_archive = |name: &str| {
+            let folder = SourceFolder::open(&at(name), Path::new("")).unwrap();
+            folder.is_of_archive().unwrap()
+        };
+        let marked = ["documents", "documents/originals", "documents/archive"];
+        assert!(!marked.iter().any(|name| is_of_archive(name)));
+        for _ in 0..2 {
+            assert!(media.mark().is_empty());
+            assert!(marked.iter().all(|name| is_of_archive(name)));
+            assert!(!media.has_documents());
+        }
+        let old = fs::read(at("documents/thumbnails").join(ARCHIVE_MARKER));
+        assert_eq!(old.unwrap(), b"old");
+        assert!(!is_of_archive(""));
+        // The folder comes later, with its first file.
+        let lock = media.lock(std::time::Duration::ZERO).unwrap();
+        lock.store(Folder::Thumbnails, "1.webp", &mut &b"x"[..], None)
+            .unwrap();
+        assert!(is_of_archive("documents/depaper-thumbnails"));
+        assert!(is_of_archive("") && media.has_documents());
+
+        fs::remove_file(at("documents").join(ARCHIVE_MARKER)).unwrap();
+        fs::create_dir(at("documents").join(ARCHIVE_MARKER)).unwrap();
+        assert!(media.mark().is_empty());
+    }
 
     #[test]
     fn a_folder_of_the_archive_is_known_on_every_way() {

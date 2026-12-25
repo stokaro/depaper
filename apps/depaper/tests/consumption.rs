@@ -421,11 +421,15 @@ async fn a_command_can_do_the_work_of_the_server() {
     assert!(watcher.wait_for_end().success());
 }
 
+/// The file that says to which folders no consumption folder may lead.
+const MARKER: &str = ".depaper-archive";
+
 /// The names and the contents of the originals.
 fn originals(folder: &Path) -> BTreeMap<String, Vec<u8>> {
     let files = fs::read_dir(folder.join("media/documents/originals")).unwrap();
     let files = files.map(|file| file.unwrap().path());
     files
+        .filter(|path| !path.ends_with(MARKER))
         .map(|path| {
             let name = path.file_name().unwrap().to_str().unwrap().to_owned();
             (name, fs::read(path).unwrap())
@@ -506,6 +510,16 @@ async fn the_folder_must_not_lead_to_the_archive() {
     server.signal("-TERM");
     assert!(server.wait_for_end().success());
 
+    // A mount from another computer can show the originals alone. Nothing but the
+    // marker says what they are.
+    let mount = folder.join("mount");
+    fs::create_dir(&mount).unwrap();
+    for file in fs::read_dir(root.join("media/documents/originals")).unwrap() {
+        let file = file.unwrap();
+        fs::copy(file.path(), mount.join(file.file_name())).unwrap();
+    }
+    assert!(mount.join(MARKER).exists());
+
     // The other installation comes into the folder while the server runs, or it is
     // mounted there. Everything beside it is for the archive.
     let mut server = Server::run(&mut command("serve", &folder, true));
@@ -518,7 +532,8 @@ async fn the_folder_must_not_lead_to_the_archive() {
     let lines = log
         .lines()
         .filter(|line| line.contains("belongs to an archive"));
-    assert_eq!(lines.count(), 1, "{log}");
+    assert_eq!(lines.count(), 2, "{log}");
+    assert_eq!(fs::read_dir(&mount).unwrap().count(), 4);
     let foreign = folder.join(foreign.strip_prefix(&root).unwrap());
     assert_eq!(fs::read_to_string(foreign).unwrap(), "of the other one");
 

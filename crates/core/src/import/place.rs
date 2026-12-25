@@ -29,6 +29,15 @@ impl FolderFile {
         self.folder.join(&self.name)
     }
 
+    /// The file after it has got this name in the same folder.
+    pub(super) fn renamed(&self, name: &OsStr) -> Self {
+        Self {
+            folder: self.folder.clone(),
+            name: self.name.with_file_name(name),
+            identity: self.identity.only_size(),
+        }
+    }
+
     /// Whether this file still has the name.
     pub(super) fn is_there(&self, identity: &Identity) -> io::Result<bool> {
         match self.current() {

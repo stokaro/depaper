@@ -11,8 +11,6 @@ use depaper_core::{
     Actor, Archive, Error, FolderFile, FolderFiles, ImportValues, Known, Leftover as End, Offered,
     counted, escaped, reasons,
 };
-use depaper_storage::MediaStore;
-use depaper_tasks::Bell;
 
 use crate::commands::{Maintenance, Work};
 use crate::{checks, own_folders};
@@ -76,17 +74,6 @@ fn new(settings: &Settings, folder: PathBuf, choice: Choice, files: FolderFiles)
     Watcher::new(rules, inbox)
 }
 
-/// Whether every other file would get the same error now. Otherwise only one file
-/// has to wait.
-fn concerns_all(error: &Error) -> bool {
-    let is_away = match error {
-        Error::Database(error) => !error.is_answer(),
-        _ => false,
-    };
-    let is_too_large = error.exceeded_limit().is_some();
-    error.trouble().is_some() || error.is_disk_full() || is_away && !is_too_large
-}
-
 /// Gives the files of one folder to the queue.
 pub struct Inbox {
     files: FolderFiles,
@@ -105,7 +92,7 @@ impl depaper_consumption::Archive for Inbox {
         let values = || self.values(&found.name);
         let offered = match self.files.offer(&file, values, is_first).await {
             Ok(offered) => offered,
-            Err(error) if concerns_all(&error) => return Err(reasons(&error)),
+            Err(error) if error.concerns_all() => return Err(reasons(&error)),
             Err(error) => return Ok(Answer::Refused(reasons(&error))),
         };
         Ok(match offered {
@@ -153,6 +140,7 @@ impl depaper_consumption::Archive for Inbox {
         let finished = self.files.finish(&self.folder, name, is_abandoned).await;
         match finished.map_err(|error| reasons(&error))? {
             Ok(leftover) => Ok(match leftover {
+                End::Expected => Leftover::Expected,
                 End::Waits => Leftover::Waits,
                 End::Gone => Leftover::Gone,
                 End::Back(name) => Leftover::Back(name),
@@ -222,8 +210,7 @@ impl Maintenance for Consumer {
         }
         let choice = choice(work.settings)?;
         own_folders::check(work.settings, &choice, "document_consumer", &folder)?;
-        let media = MediaStore::find(&work.settings.directories.media)?;
-        let files = FolderFiles::new(Archive::clone(work.archive), media, Bell::default());
+        let files = FolderFiles::new(Archive::clone(work.archive));
         let watcher = new(work.settings, folder, choice, files);
         if self.oneshot {
             let once = async { Ok(watcher.run_once().await?) };

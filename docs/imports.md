@@ -170,9 +170,9 @@ The folder is only for new documents. Depaper deletes what it has imported, so i
 - is the media folder, the data folder, the scratch folder or the trash,
 - is in `documents` of the media folder, or in the trash,
 - is above one of these folders and `PAPERLESS_CONSUMER_RECURSIVE` is on. A name in `PAPERLESS_CONSUMER_IGNORE_DIRS` can keep Depaper out of them,
-- is the media folder of another installation, or its `documents`. Depaper knows such a folder by its file `media.lock`.
+- is the media folder of another installation, or its `documents`. Depaper knows such a folder by its file `media.lock` or `.depaper-archive`.
 
-A mount can hide all of this. So Depaper also looks for its own folders and for `media.lock` each time that it looks at the folder, and leaves them out with everything below. The log says it once.
+A mount can hide all of this. So Depaper also looks for its own folders and for these two files each time that it looks at the folder, and leaves the folder out with everything below. The log says it once. The server writes `.depaper-archive` into `documents`, the folders there and `logo` at each start. The folders that a [template for file names](file-names.md) makes have none. If a mount leads directly to one of them, Depaper neither imports nor deletes the files that a document has.
 
 ### Set up a scanner
 
@@ -194,18 +194,20 @@ Linux limits how many folders one user can watch. If there are more, the log nam
 
 If the folder disappears while the server runs, for example because a share is gone, the log says it once, and Depaper goes on when the folder is back.
 
-A share can also hang, so that nobody gets an answer. Then the watcher waits, and the files that are imported stay until the share answers. Uploads and all other work go on. An import that reads from the share at this moment ends at its time limit, `PAPERLESS_WORKER_TIMEOUT`, and until then it has its place in the queue.
+A share can also hang, so that nobody gets an answer. Then the watcher waits, and the files that are imported stay until the share answers. Uploads and all other work go on, with one exception. An import that reads from the share at this moment waits until its time limit, `PAPERLESS_WORKER_TIMEOUT`, which is 30 minutes by default. The other files from this folder that are in the queue do the same, one after the other, and the uploads behind them wait too. These files count as failed then, and Depaper tries them again at its next start. [#365](https://github.com/stokaro/depaper/issues/365) is about this.
 
 ### When Depaper deletes a file
 
 Depaper deletes a file in this folder only if it has just made certain that this file is the imported one, and that the archive has its own copy. The same holds for a duplicate that `PAPERLESS_CONSUMER_DELETE_DUPLICATES` refuses.
 
-- **The file.** A scanner can put its next paper under the same name at any moment, and a share can show the old file for a second after that. So Depaper first renames the file to a name like `.depaper_1f3a5c7e_…_scan.pdf`. Then it opens the file with this name, and deletes it if it is the imported one. Another file gets its name back, and it becomes a document. If the name is taken by then, the file gets a name like `scan-1.pdf`, and the log says so.
+- **The file.** A scanner can put its next paper under the same name at any moment, and a share can show the old file for a second after that. So Depaper first renames the file to a name like `.depaper_1f3a5c7e_…_scan.pdf`. Then it opens the file with this name, and deletes it if it is the imported one. The number, the size and the time of the file say so. Some file systems, for example a mount of rclone, change the number or the time with the name. Then Depaper reads the file and compares its checksum with the one of the import. Another file gets its name back, and it becomes a document. If the name is taken by then, the file gets a name like `scan-1.pdf`, and the log says so.
 - **The copy.** The stored file must be there after the file in the folder has lost its name. Depaper also puts an empty file beside the stored one for a moment. If this one appears in the consumption folder, the two folders are the same one, and the file stays.
 
 The deletion happens beside the queue, a moment after the task has ended. If it is not possible now, the file stays and Depaper tries it again, at last every five minutes. Without the right to write to the folder it does not try again.
 
-If a server stops in the middle, a file with a name of Depaper is left. The next watcher sees this, waits 30 seconds, and deletes the file if the archive has its content. Otherwise it gives the name back.
+An imported file that has to stay gets its old name back. If another file has this name, or if the file system can give it back only over another file, it gets a name like `scan-depaper-1f3a5c7e.pdf`. Depaper writes this name into the database first, so the file does not become a second document, also if the server stops between the two steps. The file keeps this name in each further attempt.
+
+If a server stops in the middle, a file with a name of Depaper is left. The database knows which file this is, and the next server goes on with it 30 seconds after its start. A file with such a name that the database does not know gets its old name back, and is imported like every other one. Depaper does not say in this case whether the archive has its content, because somebody who may only write to the folder could find out in this way what others have stored.
 
 One case is left: a program that has the file open since before the rename, and writes between the last look and the deletion, loses what it writes. These are some thousandths of a second.
 
@@ -348,7 +350,7 @@ let task_id = imports.add(&Actor::system(), import).await?;
 ```
 
 - **`Imports::receive`** gives a place in the data folder. Nothing remains if the source stops before `add`.
-- **A file that belongs to a user** stays where it is. [`FolderFiles::offer`](../crates/core/src/import/folder.rs) writes the task and a [note about the file](database-tables.md#main-choices) in one transaction, so nobody takes it twice. It opens the file before that and compares it with what the watcher saw, because a share can show the size and the time of some seconds ago. The import reads the file once into a private copy, so a program that writes at this moment cannot change the document. The transaction that stores the document gives the row the state `imported`, and then [a worker of its own](../crates/core/src/import/removals.rs) for each folder deletes the file. So a share that hangs stops no import. `SourceFolder::remove` in [`crates/storage`](../crates/storage/src/removal.rs) is the only function that deletes a file there. `depaper-consumption` finds the files. It never opens, changes or deletes one.
+- **A file that belongs to a user** stays where it is. [`FolderFiles::offer`](../crates/core/src/import/folder.rs) writes the task and a [note about the file](database-tables.md#main-choices) in one transaction, so nobody takes it twice. It opens the file before that and compares it with what the watcher saw, because a share can show the size and the time of some seconds ago. The import reads the file once into a private copy, so a program that writes at this moment cannot change the document. The transaction that stores the document gives the row the state `imported`, and then [a worker of its own](../crates/core/src/import/removals.rs) for each folder deletes the file. So a share that hangs at this step stops no import. The row leads to the file at each moment: before the file gets another name, the row gets it. `SourceFolder::remove` in [`crates/storage`](../crates/storage/src/removal.rs) is the only function that deletes a file there. `depaper-consumption` finds the files. It never opens, changes or deletes one.
 - **The actor** is who acts. `add` needs the permission to add documents, and the actor must see each object in the values. The mail fetcher is `Actor::system()`.
 - **`owner_id` in the values** is who gets the document and the task. It is not the actor: a mail rule can give its documents to a user.
 - **An error of `add`** means that there is no task, and the file is where it was. Only the upload checks the type of the file at this moment, so that the sender gets an answer. For other sources, the task fails later and has the reason.

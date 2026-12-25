@@ -36,11 +36,13 @@ impl Copies {
     }
 
     /// Without the documents that have lost their file already.
-    pub fn only_present(mut self) -> Self {
-        let media = self.media.clone();
-        self.places
-            .retain(|(folder, name)| media.open_file(*folder, name).is_ok());
-        self
+    pub fn only_present(&self) -> Self {
+        let is_there =
+            |(folder, name): &&(Folder, String)| self.media.open_file(*folder, name).is_ok();
+        Self {
+            media: self.media.clone(),
+            places: self.places.iter().filter(is_there).cloned().collect(),
+        }
     }
 
     pub fn is_empty(&self) -> bool {

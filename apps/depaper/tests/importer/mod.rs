@@ -330,7 +330,8 @@ fn collect(folder: &Path, prefix: &str, found: &mut Vec<String>) {
         let name = format!("{prefix}{}", entry.file_name().to_str().unwrap());
         if entry.file_type().unwrap().is_dir() {
             collect(&entry.path(), &format!("{name}/"), found);
-        } else {
+        } else if entry.file_name() != ".depaper-archive" {
+            // It only says that the folder belongs to the archive.
             found.push(name);
         }
     }
