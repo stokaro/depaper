@@ -861,10 +861,10 @@ fn a_sheet_can_have_a_name_that_excel_does_not_allow() {
 fn each_part_that_a_rich_text_loses_has_a_line() {
     let folder = folder("office-rich-text-parts");
     let picture = |kind: &str| rich_text::drawn(kind, b"no picture");
-    let shape = |parts: &str| {
+    let shape = |kind: u16, parts: &str| {
         format!(
             "{{\\shp{{\\*\\shpinst\\shpleft0\\shptop0\\shpright2000\\shpbottom2000\
-             {{\\sp{{\\sn shapeType}}{{\\sv 12}}}}{parts}}}}}"
+             {{\\sp{{\\sn shapeType}}{{\\sv {kind}}}}}{parts}}}}}"
         )
     };
     let object =
@@ -877,8 +877,14 @@ fn each_part_that_a_rich_text_loses_has_a_line() {
     };
     let good = rich_text::drawn("pngblip", &office::picture());
     let lines = [
-        ("star", shape(""), vec![Missing::Shapes { count: 1 }]),
-        ("words", shape("{\\shptxt Shapeword\\par}"), vec![]),
+        ("star", shape(12, ""), vec![Missing::Shapes { count: 1 }]),
+        ("words", shape(12, "{\\shptxt Shapeword\\par}"), vec![]),
+        // The library knows a rectangle, and says nothing about a picture in it.
+        (
+            "photo",
+            shape(1, &format!("{{\\sp{{\\sn pib}}{{\\sv {good}}}}}")),
+            vec![],
+        ),
         ("mac", picture("macpict"), vec![pictures()]),
         ("bitmap", picture("dibitmap0"), vec![pictures()]),
         ("file", object(""), vec![pictures()]),
@@ -926,6 +932,10 @@ fn each_part_that_a_rich_text_loses_has_a_line() {
         );
         assert!(!text.text.contains("Deletedword"), "{name}");
     }
+    let content = format!("{}\\pard\\plain\\fs24 4711 Lastword", rich_text::HEAD);
+    let text = office(&folder, "half.rtf", RTF, content.as_bytes());
+    assert_eq!(text.missing, [Missing::DamagedParts { count: 1 }]);
+    assert_eq!(lost(&["4711", "Lastword"], &text.text), [""; 0]);
 }
 
 /// A table is imported completely, or the person reads the reason.
