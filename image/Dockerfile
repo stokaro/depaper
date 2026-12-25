@@ -293,7 +293,13 @@ COPY rust-toolchain.toml ./
 RUN rustup toolchain install
 COPY image/dependencies.sh /
 
+# Empty, but CI puts the last result of the stage `dependencies` in its place. Then
+# Cargo compiles only what has changed since. docs/image.md says why a release is
+# always built without it.
+FROM scratch AS older
+
 FROM compiler AS compiled
+COPY --from=older / /
 COPY --from=manifests /build ./
 RUN /dependencies.sh build
 

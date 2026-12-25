@@ -1,10 +1,15 @@
 #!/bin/sh
 # The packages of other projects in the server, for `image/Dockerfile`.
 #
-#   dependencies.sh build    compiles them, and leaves only what the next steps need
+#   dependencies.sh build    compiles them, and leaves only what this build uses
 #   dependencies.sh times    makes Cargo see which of them are up to date
+#
+# The build can begin with the result of an older one. Cargo decides then what it
+# compiles again. Nothing of the older build stays that this one does not use, so
+# the result has the same files with and without it, and does not grow.
 set -eu
 
+build=target/release/build
 sources=$CARGO_HOME/git
 packages=$CARGO_HOME/registry
 
@@ -56,10 +61,24 @@ keep_sources() {
     done
 }
 
-# Fails here if a source is missing, and not in each build that uses the result.
+# Compares what is left with the packages that Cargo itself names. A mistake above
+# would only make each later build slow, and nobody would see it. So the build stops
+# here if a source is missing, or a package has fewer results than versions.
 check() {
     rm -rf "$packages/src"
-    cargo tree --offline --locked --package depaper --edges normal,build >/dev/null
+    cargo tree --offline --locked --package depaper --edges normal,build --prefix none \
+        --format "{p}" >/tmp/tree
+    # Without the packages of Depaper itself, and without the sign for a repetition.
+    grep -v "^depaper" /tmp/tree | sed 's/ (\*)$//' | sort -u >/tmp/expected
+    cut -d ' ' -f 1 /tmp/expected | uniq -c >/tmp/versions
+    while read -r versions name; do
+        results=$(find "$build/$name" -mindepth 1 -maxdepth 1 | wc -l)
+        if [ "$results" -lt "$versions" ]; then
+            echo "$name has $versions versions and $results results" >&2
+            exit 1
+        fi
+    done </tmp/versions
+    echo "kept $(wc -l </tmp/expected) packages"
     # Cargo unpacks the packages again, with the same times.
     rm -rf "$packages/src"
 }
@@ -70,9 +89,14 @@ times)
     ;;
 build)
     times
-    cargo build --release --locked --package depaper
+    cargo build --release --locked --package depaper \
+        --message-format json-render-diagnostics >/tmp/units
+    grep -o "/$build/[^/\"]*/[0-9a-f]*" /tmp/units >/tmp/used
     # The packages of Depaper itself were empty here.
-    rm -rf target/release/build/depaper*
+    for unit in "$build"/*/*; do
+        case $unit in "$build"/depaper*) rm -rf "$unit" && continue ;; esac
+        grep -qxF "/$unit" /tmp/used || rm -rf "$unit"
+    done
     own_files >target/own-files
     keep_sources
     check

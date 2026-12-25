@@ -177,7 +177,7 @@ The issues are in the order of their use:
 | [#299](https://github.com/stokaro/depaper/issues/299) a reader | `odp` | DeckCraft |
 | [#300](https://github.com/stokaro/depaper/issues/300) a reader | `odg` | DeckCraft |
 | [#330](https://github.com/stokaro/depaper/issues/330) results of formulas that the file does not have | `xlsx` | Depaper, and GridCraft for wrong results |
-| [#301](https://github.com/stokaro/depaper/issues/301) each shared crate once | all | Depaper, and a wish to ArtCraft |
+| [#339](https://github.com/stokaro/depaper/issues/339) each shared crate once | all | Depaper, and a wish to ArtCraft |
 
 Nobody has asked the ArtCraft project yet. Each contribution needs a yes of the owner first.
 
@@ -345,7 +345,7 @@ The three programs have releases about every two weeks, but their crates are not
 - `cargo deny check` reports known security problems of the packages below them.
 - If the project stops, the commits stay usable, and Depaper can keep a copy: the licenses allow it. A copy of a repository needs a yes of the owner first.
 
-WordCraft, GridCraft and DeckCraft each name another commit of craft-libs, so about 30 crates are in the program two or three times ([#301](https://github.com/stokaro/depaper/issues/301)).
+WordCraft, GridCraft and DeckCraft each name another commit of craft-libs, so about 30 crates are in the program two or three times ([#339](https://github.com/stokaro/depaper/issues/339)).
 
 ## Size, build and image
 
@@ -355,7 +355,7 @@ WordCraft, GridCraft and DeckCraft each name another commit of craft-libs, so ab
 | the same on Alpine Linux (musl), arm64 | not measured | 85.8 MB, in an earlier state of this change |
 | packages in `Cargo.lock` | 608 | 809 |
 
-Removing the symbols and optimizing across crates (`lto = "thin"`) makes the program on Alpine Linux 64.6 MB, and the build takes 27 minutes in place of 10. Depaper does not do that now. [#301](https://github.com/stokaro/depaper/issues/301) looks for a way that costs less.
+Removing the symbols and optimizing across crates (`lto = "thin"`) makes the program on Alpine Linux 64.6 MB, and the build takes 27 minutes in place of 10. Depaper does not do that now. [#339](https://github.com/stokaro/depaper/issues/339) looks for a way that costs less.
 
 - The build on Alpine Linux needs no other C library and no fontconfig. The three invented files were converted there with an empty environment, with all words and all fonts.
 - The libraries look for fonts in `/usr/share/fonts`, `/usr/local/share/fonts` and the font folders of the user. The image has Liberation, Droid Sans Fallback, Carlito and Caladea in `/usr/local/share/fonts`, and nothing else is needed.
