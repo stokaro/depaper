@@ -322,6 +322,11 @@ fn draw(shape: &Shape, anchor: Anchor, book: &Book, own: &mut Sheet, lost: &mut 
         bold: letters.is_bold,
         italic: letters.is_italic,
         font: letters.name.clone(),
+        // White letters need the dark area that they stand on.
+        text_color: letters
+            .color
+            .filter(|_| !is_bare)
+            .map(|color| model::Color::Rgb(rgb(color, &book.palette))),
         align: Some(match letters.side {
             2 => ShapeTextAlign::Center,
             3 => ShapeTextAlign::Right,

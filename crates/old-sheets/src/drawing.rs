@@ -71,6 +71,8 @@ pub struct Letters {
     pub size: Option<f64>,
     pub is_bold: bool,
     pub is_italic: bool,
+    /// Nothing for the usual color of the system.
+    pub color: Option<Color>,
     /// The number of the side in the file: 1 is the left or the top, 2 the
     /// middle, and 3 the right or the bottom.
     pub side: u8,

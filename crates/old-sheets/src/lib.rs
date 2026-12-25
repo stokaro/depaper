@@ -57,6 +57,7 @@ struct Font {
     size: f64,
     is_bold: bool,
     is_italic: bool,
+    color: u16,
 }
 
 struct Head {
@@ -168,17 +169,19 @@ fn head(mut fields: Fields<'_>) -> Option<Head> {
 }
 
 fn font(mut fields: Fields<'_>) -> Option<Font> {
-    let [height, flags, _, weight] = fields.u16s()?;
+    let [height, flags, color, weight] = fields.u16s()?;
     fields.take(6)?;
     Some(Font {
         name: fields.short_text(),
         size: f64::from(height) / 20.0,
         is_bold: weight >= 600,
         is_italic: flags & 2 != 0,
+        color,
     })
 }
 
 fn describe(letters: &mut Letters, fonts: &[Option<Font>]) {
+    const USUAL: u16 = 0x7fff;
     // No font has the number 4.
     let index = letters.font.map(|font| match font {
         0..=3 => font,
@@ -190,6 +193,7 @@ fn describe(letters: &mut Letters, fonts: &[Option<Font>]) {
         letters.size = (font.size > 0.0).then_some(font.size);
         letters.is_bold = font.is_bold;
         letters.is_italic = font.is_italic;
+        letters.color = (font.color != USUAL).then_some(Color::Palette(font.color));
     }
 }
 

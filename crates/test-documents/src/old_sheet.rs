@@ -47,6 +47,8 @@ pub struct Shape {
     /// The first cell and the last one, as column and row.
     pub cells: [u16; 4],
     pub text: &'static str,
+    /// The number of a font from [`globals`].
+    pub font: u16,
     /// The records of a chart.
     pub chart: Vec<u8>,
 }
@@ -179,7 +181,7 @@ pub fn shapes(shapes: &[Shape]) -> Vec<u8> {
         behind.push([record(0x005d, &object), shape.chart.clone()].concat());
         if !shape.text.is_empty() {
             pieces.push(mark);
-            behind.push(shape_text(shape.text));
+            behind.push(shape_text(shape.text, shape.font));
         }
     }
     let length: usize = pieces.iter().map(Vec::len).sum();
@@ -202,11 +204,11 @@ pub fn shapes(shapes: &[Shape]) -> Vec<u8> {
     records.collect::<Vec<_>>().concat()
 }
 
-fn shape_text(text: &str) -> Vec<u8> {
+fn shape_text(text: &str, font: u16) -> Vec<u8> {
     let letters: Vec<_> = text.encode_utf16().collect();
-    // At the left and at the top, in the first font.
+    // At the left and at the top.
     let head = [0x0212, 0, 0, 0, 0, letters.len() as u16, 16, 0, 0];
-    let fonts = numbers(&[0, 0, 0, 0, letters.len() as u16, 0, 0, 0]);
+    let fonts = numbers(&[0, font, 0, 0, letters.len() as u16, 0, 0, 0]);
     [
         record(0x01b6, &numbers(&head)),
         record(REST, &wide(&letters)),
@@ -231,12 +233,16 @@ pub fn pictures(pictures: &[(u16, u16, Vec<u8>)]) -> Vec<u8> {
     record(0x00eb, &group)
 }
 
+/// The number of a font. No font has the number 4.
+pub const WHITE: u16 = 6;
+
 /// The fonts and forms that each file has, and the words of its cells. The form
-/// with the number 16 is for a date.
+/// with the number 16 is for a date, and the font [`WHITE`] has white letters.
 #[must_use]
 pub fn globals(words: &[&str]) -> Vec<u8> {
-    let font = |size: u16, weight: u16| {
-        let body = numbers(&[size * 20, 0, 0x7fff, weight, 0, 0, 0]);
+    const USUAL: u16 = 0x7fff;
+    let font = |size: u16, weight: u16, color: u16| {
+        let body = numbers(&[size * 20, 0, color, weight, 0, 0, 0]);
         record(0x0031, &[body, short_text("Arial")].concat())
     };
     let form = |number: u16, flags: u16| {
@@ -248,8 +254,9 @@ pub fn globals(words: &[&str]) -> Vec<u8> {
     let words = words.iter().flat_map(|word| text(word));
     let words: Vec<u8> = [count, count].concat().into_iter().chain(words).collect();
     let mut globals = vec![record(0x0042, &numbers(&[1200]))];
-    globals.push(font(14, 700));
-    globals.extend(vec![font(10, 400); 4]);
+    globals.push(font(14, 700, USUAL));
+    globals.extend(vec![font(10, 400, USUAL); 4]);
+    globals.push(font(10, 400, 9));
     globals.push(record(0x041e, &date));
     globals.extend(vec![form(0, 0xfff5); 15]);
     globals.extend([form(0, 1), form(164, 1)]);

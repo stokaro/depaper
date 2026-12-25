@@ -150,6 +150,20 @@ fn a_text_has_the_font_of_most_letters() {
     ]);
     let letters = &read.shapes[0].letters;
     assert_eq!((letters.size, letters.is_bold), (Some(10.0), false));
+    assert_eq!(letters.color, None);
+}
+
+#[test]
+fn letters_have_the_color_of_their_font() {
+    let read = read_sheet(&[files::shapes(&[Drawn {
+        object: files::TEXT_BOX,
+        form: 202,
+        text: "Title",
+        font: files::WHITE,
+        ..Drawn::default()
+    }])]);
+    let color = read.shapes[0].letters.color;
+    assert_eq!(color, Some(Color::Palette(9)));
 }
 
 #[test]

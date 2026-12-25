@@ -440,7 +440,7 @@ fn each_part_that_an_old_table_loses_has_a_line() {
     // The programs that write these never calculate, and do not say so.
     let empty = formula([3, 0, 0, 0, 0, 0, 0xff, 0xff]);
     // The text of the result should follow, and does not.
-    let no_text = formula([0, 0, 0, 0, 0, 0, 0xff, 0xff]);
+    let no_text = formula(old_sheet::TEXT_BEHIND);
     let good = [
         formula([0; 8]),
         empty.clone(),
@@ -493,8 +493,21 @@ fn each_part_that_an_old_table_loses_has_a_line() {
         ),
         ("good", false, old_table(&[], &good), vec![]),
     ];
+    let title = |form| Shape {
+        // Black.
+        settings: vec![(0x0181, 0)],
+        font: old_sheet::WHITE,
+        ..words(shape(old_sheet::TEXT_BOX, form))
+    };
+    // Without the dark area, white letters would not be seen.
+    let shapes = Missing::Shapes { count: 1 };
+    let lines = lines.into_iter().chain([
+        ("white", true, one(title(202)), vec![]),
+        ("white-star", true, one(title(12)), vec![shapes]),
+    ]);
     for (name, has_words, content, expected) in lines {
         let table = office(&folder, &format!("{name}.xls"), XLS, &content);
+        assert_eq!(unseen(&table.pdf), [""; 0], "{name}");
         // The words of a hidden shape are somewhere, and that is a line too.
         let only_in_text = |missing: &Missing| matches!(missing, Missing::WordsOnlyInText(_));
         let mut missing = table.missing;
