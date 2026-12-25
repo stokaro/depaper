@@ -283,7 +283,7 @@ RUN set -eu; \
 
 FROM ${RUST} AS compiler
 WORKDIR /build
-RUN apk add --no-cache curl g++ make
+RUN apk add --no-cache curl g++ git make
 # PDFium is a library of its own, and only a program that is not static can load
 # it. The library of the compiler for errors goes into the program all the same:
 # the linker finds these lines in place of the shared file.
@@ -291,15 +291,16 @@ RUN mkdir /link && echo 'INPUT(-lgcc_eh -lgcc)' >/link/libgcc_s.so
 ENV RUSTFLAGS="-C target-feature=-crt-static -L native=/link"
 COPY rust-toolchain.toml ./
 RUN rustup toolchain install
+COPY image/dependencies.sh /
 
 FROM compiler AS compiled
 COPY --from=manifests /build ./
-RUN cargo build --release --locked --package depaper && cargo clean --release --workspace
+RUN /dependencies.sh build
 
 # The dependencies need more time than the server itself, so CI keeps this stage too.
 FROM scratch AS dependencies
 COPY --from=compiled /build/target /build/target
-# Without the folder `git`: the repository of ArcForge has 900 MB of pictures.
+COPY --from=compiled /usr/local/cargo/git /usr/local/cargo/git
 COPY --from=compiled /usr/local/cargo/registry /usr/local/cargo/registry
 
 FROM compiler AS program

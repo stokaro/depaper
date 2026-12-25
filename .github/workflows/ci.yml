@@ -165,7 +165,7 @@ jobs:
         id: dependencies
         with:
           path: target/image-dependencies
-          key: image-dependencies-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', 'crates/last-font/src/**', 'crates/sheet-pdf/src/**') }}
+          key: image-dependencies-${{ matrix.platform }}-${{ steps.date.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/dependencies.sh', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', 'crates/last-font/src/**', 'crates/sheet-pdf/src/**') }}
           restore-keys: image-dependencies-${{ matrix.platform }}-
       # The builder of Docker itself cannot read or write such a folder.
       - run: docker buildx create --name image
