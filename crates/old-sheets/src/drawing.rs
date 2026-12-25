@@ -31,7 +31,7 @@ pub struct Shape {
     pub is_mirrored: bool,
     /// Degrees to the right.
     pub turn: f64,
-    pub fill: Option<Color>,
+    pub fill: Fill,
     pub line: Option<Color>,
     pub text: String,
     pub letters: Letters,
@@ -62,6 +62,17 @@ pub enum Form {
     Chart,
     /// A button, a box to check, and so on.
     Control,
+}
+
+/// What a shape has behind its text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Fill {
+    #[default]
+    None,
+    Color(Color),
+    Picture,
+    /// Several colors that go into each other, a pattern or a texture.
+    Other,
 }
 
 /// How the text of a shape looks.
@@ -283,7 +294,12 @@ fn shape(record: Record<'_>, group: Option<Group>) -> Option<Shape> {
     shape.cut = settings.cut;
     if !matches!(shape.form, Form::Group | Form::Picture) {
         let has_area = shape.form != Form::Line;
-        shape.fill = (has_area && settings.has_fill).then_some(settings.fill);
+        shape.fill = match settings.kind_of_fill {
+            _ if !has_area || !settings.has_fill => Fill::None,
+            0 => Fill::Color(settings.fill),
+            3 => Fill::Picture,
+            _ => Fill::Other,
+        };
         shape.line = settings.has_line.then_some(settings.line);
     }
     Some(shape)
@@ -333,6 +349,8 @@ struct Settings {
     turn: f64,
     is_hidden: bool,
     has_fill: bool,
+    /// 0 for one color.
+    kind_of_fill: u32,
     fill: Color,
     has_line: bool,
     line: Color,
@@ -347,6 +365,7 @@ impl Default for Settings {
             turn: 0.0,
             is_hidden: false,
             has_fill: true,
+            kind_of_fill: 0,
             fill: Color::Rgb([0xff; 3]),
             has_line: true,
             line: Color::Rgb([0; 3]),
@@ -382,6 +401,7 @@ impl Settings {
                 0x0103 => self.cut[2] = part.clamp(0.0, 1.0),
                 0x00c0 if is_long => self.text = wide_text(content),
                 0x0104 if !is_long => self.picture = Some(value),
+                0x0180 => self.kind_of_fill = value,
                 0x0181 => self.fill = color(value),
                 0x01bf => self.has_fill = flag(4).unwrap_or(self.has_fill),
                 0x01c0 => self.line = color(value),

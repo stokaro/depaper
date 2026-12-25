@@ -493,17 +493,25 @@ fn each_part_that_an_old_table_loses_has_a_line() {
         ),
         ("good", false, old_table(&[], &good), vec![]),
     ];
-    let title = |form| Shape {
-        // Black.
-        settings: vec![(0x0181, 0)],
+    // Black, if the kind of the area is one color.
+    let filled = |form, kind| Shape {
+        settings: vec![(0x0180, kind), (0x0181, 0)],
         font: old_sheet::WHITE,
         ..words(shape(old_sheet::TEXT_BOX, form))
     };
     // Without the dark area, white letters would not be seen.
     let shapes = Missing::Shapes { count: 1 };
     let lines = lines.into_iter().chain([
-        ("white", true, one(title(202)), vec![]),
-        ("white-star", true, one(title(12)), vec![shapes]),
+        ("white", true, one(filled(202, 0)), vec![]),
+        ("white-star", true, one(filled(12, 0)), vec![shapes]),
+        ("white-pattern", true, one(filled(202, 1)), vec![]),
+        (
+            "white-photo",
+            true,
+            one(filled(202, 3)),
+            vec![place("First!B2")],
+        ),
+        ("white-colors", true, one(filled(202, 7)), vec![]),
     ]);
     for (name, has_words, content, expected) in lines {
         let table = office(&folder, &format!("{name}.xls"), XLS, &content);

@@ -94,6 +94,7 @@ GridCraft reads the cells of an `xls` file, and leaves out what stands around th
 | Links | on the pages, but only to `http`, `https` and `mailto` addresses |
 | Charts | not on the pages ([#348](https://github.com/stokaro/depaper/issues/348)). Their words are in the text, and they have a line. |
 | Pictures in other formats, for example WMF and EMF, other shapes, buttons and lists, files of other programs, colors that depend on values, macros | missing, with one line for each kind |
+| A shape that is filled with a picture, a pattern, a texture or several colors | without this area, and its text is black. A picture has a line. |
 | The reading of Japanese words that Excel keeps beside a cell | missing without a line, because neither Excel nor LibreOffice prints it |
 
 Excel does not allow each name for a sheet, for example not `2012/13`, but other programs write such names. GridCraft refuses the whole file then. So it gets the same sheets under other names, and the pages and the text have the real ones.

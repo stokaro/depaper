@@ -20,7 +20,7 @@ mod tests;
 
 use craft_cfb::{CompoundFile, EntryKind};
 
-pub use self::drawing::{Color, Corner, Form, Format, Letters, Picture, Place, Shape};
+pub use self::drawing::{Color, Corner, Fill, Form, Format, Letters, Picture, Place, Shape};
 pub use self::link::Link;
 pub use self::names::with_allowed_names;
 pub use self::page::{Headers, Page};

@@ -5,7 +5,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use depaper_old_sheets::{
-    self as old, Book, Cell, Color, Form, Format, Formulas, Kind, Link, Page, Picture, Place,
+    self as old, Book, Cell, Color, Fill, Form, Format, Formulas, Kind, Link, Page, Picture, Place,
     Shape, Value,
 };
 use gridcraft_core::color::INDEXED;
@@ -323,7 +323,7 @@ fn draw(shape: &Shape, anchor: Anchor, book: &Book, own: &mut Sheet, lost: &mut 
     };
     let letters = &shape.letters;
     let format = ShapeFormat {
-        no_fill: shape.fill.is_none() || is_bare,
+        no_fill: fill.is_none() || is_bare,
         no_line: shape.line.is_none() || is_bare,
         font_size: letters.size.map(|size| size as f32),
         bold: letters.is_bold,
@@ -332,10 +332,19 @@ fn draw(shape: &Shape, anchor: Anchor, book: &Book, own: &mut Sheet, lost: &mut 
         // White letters need the dark area that they stand on.
         text_color: letters
             .color
-            .filter(|_| !is_bare)
+            .filter(|_| !is_bare && is_fill_drawn)
             .map(|color| model::Color::Rgb(rgb(color, &book.palette))),
         align: Some(match letters.side {
             2 => ShapeTextAlign::Center,
+    let (fill, is_fill_drawn) = match shape.fill {
+        Fill::None => (None, true),
+        Fill::Color(color) => (Some(color), true),
+        Fill::Picture => {
+            lost.pictures.push(anchor.cell.a1());
+            (None, false)
+        }
+        Fill::Other => (None, false),
+    };
             3 => ShapeTextAlign::Right,
             _ => ShapeTextAlign::Left,
         }),
@@ -350,7 +359,7 @@ fn draw(shape: &Shape, anchor: Anchor, book: &Book, own: &mut Sheet, lost: &mut 
         id: own.shapes.len() as u32 + 1,
         kind,
         anchor,
-        fill: color(shape.fill),
+        fill: color(fill),
         line: color(shape.line),
         text: shape.text.trim_end().to_owned(),
         format,
