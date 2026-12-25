@@ -166,8 +166,13 @@ fn repeated_cells_have_an_end() {
             words(r#"table:number-columns-repeated="2""#),
         ),
     );
+    // The pages begin at the first cell, also if it is empty.
     let used = read.workbook.sheets[0].used_range().unwrap();
-    assert_eq!(used, RangeRef::new(at("A2"), at("B4")));
+    assert_eq!(used, RangeRef::new(at("A1"), at("B4")));
+    assert_eq!(
+        (shown(&read, "A1"), shown(&read, "A4")),
+        (String::new(), "a".to_owned())
+    );
     assert_eq!(read.lost.cells, 0);
     // Each row of the paper says the same word very many times.
     let read = open(
