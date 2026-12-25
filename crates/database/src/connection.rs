@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use std::{fmt, io};
 
@@ -34,6 +35,9 @@ const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long MariaDB may take for the check of a connection that comes back.
 const RETURN_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// How long a server has for its answer when the pool got no connection.
+const REFUSAL_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How long to wait before a second try with encryption.
 const PAUSE_AFTER_DROP: Duration = Duration::from_secs(1);
@@ -108,6 +112,23 @@ struct Lines {
     writers: Line,
     /// How long somebody waits for the turn to write.
     longest_for_writer: Duration,
+    /// The name of the database in an error.
+    target: Arc<str>,
+    /// Why the server gave no connection at the newest attempt. Such attempts
+    /// keep their places for long, so this is also the reason for the others who
+    /// wait for a place.
+    away: Arc<Mutex<Option<String>>>,
+}
+
+impl Lines {
+    fn away(&self) -> MutexGuard<'_, Option<String>> {
+        self.away.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn no_connection(&self, reason: String) -> Error {
+        let target = Arc::clone(&self.target);
+        Error::NoConnection { target, reason }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -199,7 +220,7 @@ pub struct Transaction(Connection);
 /// Notes a change that is final. After a lost connection, nobody knows whether
 /// it is.
 fn settled<T>(result: Result<T, Error>) -> Result<T, Error> {
-    let is_undone = matches!(&result, Err(error) if error.is_busy() || error.is_answer());
+    let is_undone = matches!(&result, Err(error) if error.trouble().is_some() || error.is_answer());
     if !is_undone {
         Changes::finish();
     }
@@ -277,7 +298,7 @@ impl Database {
                     SqliteFile { path, identity },
                 );
                 // SQLite itself would wait as long for a lock.
-                Ok(Self::new(pool, 1, LONGEST_TURN.max(*timeout)))
+                Ok(Self::new(pool, settings, 1, LONGEST_TURN.max(*timeout)))
             }
             DatabaseSettings::Postgres(server) => {
                 let mut first = postgres_connection(settings, server).await?;
@@ -302,7 +323,7 @@ impl Database {
                 });
                 let options = postgres_options(server);
                 let pool = pool.connect_lazy_with(options);
-                Ok(Self::of_server(Pool::Postgres(pool)))
+                Ok(Self::of_server(Pool::Postgres(pool), settings))
             }
             DatabaseSettings::MariaDb(server) => {
                 let mut first = mariadb_connection(settings, server).await?;
@@ -329,23 +350,31 @@ impl Database {
                 });
                 let options = mariadb_options(server);
                 let pool = pool.connect_lazy_with(options);
-                Ok(Self::of_server(Pool::MariaDb(pool)))
+                Ok(Self::of_server(Pool::MariaDb(pool), settings))
             }
         }
     }
 
     /// Writers can wait for a lock of each other, and keep their connections
     /// meanwhile. So some connections are only for reading.
-    fn of_server(pool: Pool) -> Self {
+    fn of_server(pool: Pool, settings: &DatabaseSettings) -> Self {
         let all = pool.most_connections();
-        Self::new(pool, (all - all / 3).max(1), LONGEST_TURN)
+        Self::new(pool, settings, (all - all / 3).max(1), LONGEST_TURN)
     }
 
-    fn new(pool: Pool, writers: u32, longest_for_writer: Duration) -> Self {
+    fn new(
+        pool: Pool,
+        settings: &DatabaseSettings,
+        writers: u32,
+        longest_for_writer: Duration,
+    ) -> Self {
+        let all = pool.most_connections();
         let lines = Lines {
-            connections: Line::new(pool.most_connections(), "a connection"),
-            writers: Line::new(writers, "the turn to write"),
+            connections: Line::new(all, u32::from(all >= 4), "a connection"),
+            writers: Line::new(writers, 0, "the turn to write"),
             longest_for_writer,
+            target: settings.to_string().into(),
+            away: Arc::default(),
         };
         Self(pool, lines)
     }
@@ -375,21 +404,54 @@ impl Database {
     async fn plain(&self, turn: Turn) -> Result<Connection, Error> {
         let link = match &self.0 {
             Pool::Sqlite(pool, _) => Link::Sqlite(Held::Plain(pool.acquire().await?)),
-            Pool::Postgres(pool) => Link::Postgres(Held::Plain(pool.acquire().await?)),
-            Pool::MariaDb(pool) => Link::MariaDb(Held::Plain(pool.acquire().await?)),
+            Pool::Postgres(pool) => Link::Postgres(Held::Plain(self.given(pool.acquire()).await?)),
+            Pool::MariaDb(pool) => Link::MariaDb(Held::Plain(self.given(pool.acquire()).await?)),
         };
         Ok(Connection(link, turn))
     }
 
-    /// Waits until the current work may take a connection from the pool. The
-    /// turn to write comes first, so nobody waits for it with a connection.
-    async fn turn(&self, mut rank: Rank, is_writer: bool) -> Result<Turn, Error> {
+    /// What the pool of a database server gives. A pool that gets no connection
+    /// only says that its time is over, so this asks the server for the reason.
+    async fn given<T>(
+        &self,
+        from_pool: impl Future<Output = Result<T, sqlx::Error>>,
+    ) -> Result<T, Error> {
+        let error = match from_pool.await {
+            Ok(given) => {
+                *self.1.away() = None;
+                return Ok(given);
+            }
+            Err(sqlx::Error::PoolTimedOut) => {
+                let refusal = match &self.0 {
+                    Pool::Sqlite(..) => None,
+                    Pool::Postgres(pool) => refusal::<Postgres>(&pool.connect_options()).await,
+                    Pool::MariaDb(pool) => refusal::<MySql>(&pool.connect_options()).await,
+                };
+                refusal.unwrap_or(sqlx::Error::PoolTimedOut)
+            }
+            Err(error) => error,
+        };
+        let reason = error.to_string();
+        *self.1.away() = Some(reason.clone());
+        Err(self.1.no_connection(reason))
+    }
+
+    /// Waits until the current work may take a connection from the pool.
+    async fn turn(&self, rank: Rank, is_writer: bool) -> Result<Turn, Error> {
+        let turn = self.next_turn(rank, is_writer).await;
+        turn.map_err(|error| match self.1.away().clone() {
+            Some(reason) => self.1.no_connection(reason),
+            None => error,
+        })
+    }
+
+    /// The turn to write comes first, so nobody waits for it with a connection.
+    async fn next_turn(&self, mut rank: Rank, is_writer: bool) -> Result<Turn, Error> {
         let lines = &self.1;
         let mut writer = None;
         if is_writer {
             writer = Some(lines.writers.place(rank, lines.longest_for_writer).await?);
-            // The other writers wait for this one now.
-            rank = rank.min(Rank::Begun);
+            rank = rank.min(Rank::Writer);
         }
         let connection = lines.connections.place(rank, LONGEST_TURN).await?;
         Rank::rise();
@@ -412,10 +474,14 @@ impl Database {
                     "BEGIN READ ONLY; SET LOCAL statement_timeout = {}",
                     limit.as_millis()
                 );
-                let transaction = pool.begin_with(AssertSqlSafe(begin)).await?;
+                let begin = pool.begin_with(AssertSqlSafe(begin));
+                let transaction = self.given(begin).await?;
                 Link::Postgres(Held::Transaction(transaction))
             }
-            Pool::MariaDb(pool) => Link::MariaDb(Held::Limited(pool.acquire().await?, limit)),
+            Pool::MariaDb(pool) => {
+                let connection = self.given(pool.acquire()).await?;
+                Link::MariaDb(Held::Limited(connection, limit))
+            }
         };
         Ok(Connection(link, turn))
     }
@@ -453,7 +519,8 @@ impl Database {
                 let limit_in_server =
                     format!("BEGIN; SET LOCAL statement_timeout = {}", limit.as_millis());
                 let begin = pool.begin_with(AssertSqlSafe(limit_in_server));
-                let transaction = timeout(limit, begin).await.map_err(late)??;
+                let begin = timeout(limit, self.given(begin));
+                let transaction = begin.await.map_err(late)??;
                 let transaction = Link::Postgres(Held::Transaction(transaction));
                 let mut transaction = Transaction(Connection(transaction, turn));
                 let rows = transaction.execute(statement).await?;
@@ -464,7 +531,8 @@ impl Database {
                 let turn = timeout(limit, self.turn(Rank::of_this_work(), true))
                     .await
                     .map_err(late)??;
-                let connection = timeout(limit, pool.acquire()).await.map_err(late)??;
+                let connection = timeout(limit, self.given(pool.acquire()));
+                let connection = connection.await.map_err(late)??;
                 let connection = Link::MariaDb(Held::Limited(connection, limit));
                 Connection(connection, turn).execute(statement).await
             }
@@ -486,8 +554,12 @@ impl Database {
             Pool::Sqlite(pool, _) => {
                 Link::Sqlite(Held::Transaction(pool.begin_with("BEGIN IMMEDIATE").await?))
             }
-            Pool::Postgres(pool) => Link::Postgres(Held::Transaction(pool.begin().await?)),
-            Pool::MariaDb(pool) => Link::MariaDb(Held::Transaction(pool.begin().await?)),
+            Pool::Postgres(pool) => {
+                Link::Postgres(Held::Transaction(self.given(pool.begin()).await?))
+            }
+            Pool::MariaDb(pool) => {
+                Link::MariaDb(Held::Transaction(self.given(pool.begin()).await?))
+            }
         };
         Ok(Transaction(Connection(link, turn)))
     }
@@ -713,6 +785,18 @@ pub async fn is_starting(settings: &DatabaseSettings) -> Option<String> {
         error => matches!(error, sqlx::Error::Io(_)) && !is_encryption_failure(error),
     };
     is_starting.then(|| error.to_string())
+}
+
+/// Why the server gives no connection, if that is still so.
+async fn refusal<DB: sqlx::Database>(
+    options: &<DB::Connection as sqlx::Connection>::Options,
+) -> Option<sqlx::Error> {
+    let attempt = async { DB::Connection::connect_with(options).await?.close().await };
+    let late = |_| Err(sqlx::Error::Io(io::ErrorKind::TimedOut.into()));
+    timeout(REFUSAL_TIMEOUT, attempt)
+        .await
+        .unwrap_or_else(late)
+        .err()
 }
 
 async fn try_connection(system: System, server: &ServerSettings) -> Result<(), sqlx::Error> {

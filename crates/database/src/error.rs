@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use sqlx::mysql::MySqlDatabaseError;
 use sqlx::sqlite::SqliteError;
@@ -29,6 +31,17 @@ pub enum Error {
 
     #[error("a database query failed")]
     Query(#[from] sqlx::Error),
+
+    /// The program may open one more connection, and the server gives none.
+    #[error("there is no connection to {target}: {reason}")]
+    NoConnection { target: Arc<str>, reason: String },
+
+    #[error("nobody gave {needed} back within {limit:?}, and {waiting} others wait for it too")]
+    NoTurn {
+        needed: &'static str,
+        limit: Duration,
+        waiting: usize,
+    },
 
     #[error(
         "cannot read the SQLite file {}; if it is damaged, restore it from a backup",
@@ -153,24 +166,30 @@ impl Error {
         matches!(error.code().as_deref(), Some("53100" | "13"))
     }
 
-    /// Whether the database has too much to do at the moment: there is no free
-    /// connection, or too many others change the same rows. The transaction is
-    /// undone, and the same one can succeed later.
-    pub fn is_busy(&self) -> bool {
+    /// Why the database does not do its work at the moment, although nothing is
+    /// wrong with the statement. The transaction is undone, and the same one can
+    /// succeed later.
+    pub fn trouble(&self) -> Option<Trouble> {
         let error = match self {
-            Self::Query(sqlx::Error::PoolTimedOut) => return true,
-            Self::Query(sqlx::Error::Database(error)) => error,
-            _ => return false,
-        };
-        if let Some(error) = error.try_downcast_ref::<MySqlDatabaseError>() {
-            // The server, or the user of this program, has too many connections.
-            // The others are about a row that somebody changed, and a lock.
-            if matches!(error.number(), 1040 | 1203 | 1226 | 1020 | 1205) {
-                return true;
+            Self::NoConnection { .. } => return Some(Trouble::Away),
+            Self::NoTurn { .. } | Self::Query(sqlx::Error::PoolTimedOut) => {
+                return Some(Trouble::Crowd);
             }
+            Self::Query(sqlx::Error::Database(error)) => error,
+            _ => return None,
+        };
+        let mariadb = error.try_downcast_ref::<MySqlDatabaseError>();
+        match mariadb.map(MySqlDatabaseError::number) {
+            // "Record has changed since last read".
+            Some(1020) => return Some(Trouble::Crowd),
+            Some(1205) => return Some(Trouble::Lock),
+            _ => {}
         }
-        let code = error.code().unwrap_or_default();
-        matches!(&*code, "53300" | "40P01" | "40001" | "55P03") || is_locked_sqlite(&code)
+        match &*error.code().unwrap_or_default() {
+            "40P01" | "40001" => Some(Trouble::Crowd),
+            "55P03" => Some(Trouble::Lock),
+            code => is_locked_sqlite(code).then_some(Trouble::Lock),
+        }
     }
 
     /// Whether the server gave an answer about the statement. Otherwise there is
@@ -221,6 +240,17 @@ impl Error {
         let has_changed = mariadb.is_some_and(|error| error.number() == 1020);
         is_deadlock || has_changed || error.is_foreign_key_violation()
     }
+}
+
+/// See [`Error::trouble`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Trouble {
+    /// Too many want something at the same time.
+    Crowd,
+    /// Somebody keeps a lock for too long, perhaps another program.
+    Lock,
+    /// There is no connection, and no new one comes.
+    Away,
 }
 
 /// Whether another process kept the file locked for too long. SQLite has numbers

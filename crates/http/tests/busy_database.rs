@@ -72,35 +72,46 @@ on_every_system! {
         assert_eq!(token.ok()["token"], admin.token);
     }
 
-    async fn a_sign_in_does_not_wait_behind_other_requests(test: TestDatabase) {
+    async fn a_password_does_not_wait_behind_other_requests(test: TestDatabase) {
+        const LISTS: usize = 40;
         let server = Server::new(test).await;
         let admin = server.superuser("admin").await;
+        let credentials = json!({ "username": "admin", "password": admin.password });
         let mut in_use = leave(&server, 0).await;
         let done = Mutex::new(Vec::new());
-        let note = async |name, call: Call<'_>| {
+        let note = async |name, wait, call: Call<'_>| {
+            sleep(Duration::from_millis(wait)).await;
             call.send().await.ok();
             done.lock().unwrap().push(name);
         };
-        let free_one = async {
+        let lists = (0..LISTS).map(|_| note("list", 0, admin.request("GET", "/api/tags/")));
+        let requests = async {
+            tokio::join!(
+                join_all(lists),
+                note("health", 100, server.get("/healthz")),
+                // Strangers can ask for the page as often as they like.
+                note("page", 100, server.get("/accounts/login/")),
+                note("password", 200, server.post("/api/token/", &credentials)),
+            )
+        };
+        // The check of a password takes its time, so the turns come slowly.
+        let turns = async {
             sleep(Duration::from_millis(500)).await;
-            in_use.pop();
+            loop {
+                in_use.pop();
+                in_use.push(server.test.database.connection().await.unwrap());
+                sleep(Duration::from_millis(50)).await;
+            }
         };
-        let health = async {
-            sleep(Duration::from_millis(100)).await;
-            note("health", server.get("/healthz")).await;
-        };
-        let page = async {
-            sleep(Duration::from_millis(100)).await;
-            note("sign-in", server.get("/accounts/login/")).await;
-        };
-        tokio::join!(
-            note("list", admin.request("GET", "/api/tags/")),
-            note("list", admin.request("GET", "/api/tags/")),
-            health,
-            page,
-            free_one,
-        );
-        assert_eq!(*done.lock().unwrap(), ["health", "sign-in", "list", "list"]);
+        tokio::select! {
+            _ = requests => {}
+            () = turns => {}
+        }
+        let done = done.lock().unwrap();
+        let place = |name| done.iter().position(|other| *other == name).unwrap();
+        assert_eq!(place("health"), 0, "{done:?}");
+        assert!(place("password") < LISTS, "{done:?}");
+        assert!(place("page") > LISTS / 2, "{done:?}");
     }
 
     /// The connection that the request waited for goes to somebody else.

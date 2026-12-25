@@ -334,6 +334,46 @@ async fn a_database_that_does_not_answer_is_named_without_its_password() {
     assert!(!reveals(&log, &password), "{log}");
 }
 
+/// Users only see that the server has too much to do. The administrator needs
+/// the reason, and the log must not have a line for each request.
+#[tokio::test]
+async fn the_log_names_a_lock_of_another_program_once() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let password = random_password();
+    let mut serve = program("serve", &test.settings);
+    serve.env("PAPERLESS_ADMIN_USER", "admin");
+    serve.env("PAPERLESS_ADMIN_PASSWORD", &password);
+    serve.env("PAPERLESS_DB_OPTIONS", "timeout=1");
+    let mut server = Server::run(&mut serve);
+    let address = server.wait_for("listening on ");
+    let credential = basic("admin", &password);
+    let create = || {
+        let headers = [
+            ("Authorization", credential.as_str()),
+            ("Content-Type", "application/json"),
+        ];
+        let line = "POST /api/tags/";
+        exchange(&address, line, &headers, br#"{"name":"new"}"#).unwrap()
+    };
+    let other_program = Database::connect(&test.settings).await.unwrap();
+    let lock = other_program.begin().await.unwrap();
+    for _ in 0..3 {
+        let (status, answer) = create();
+        assert_eq!(status, 503, "{}", String::from_utf8_lossy(&answer));
+    }
+    drop(lock);
+    assert_eq!(create().0, 201);
+
+    server.process.kill().unwrap();
+    let log = server.rest_of_log();
+    let lines = log.lines().filter(|line| line.contains("the status 503"));
+    let lines: Vec<_> = lines.collect();
+    assert!(
+        lines.len() == 1 && lines[0].contains("database is locked"),
+        "{log}"
+    );
+}
+
 /// The first program that uses such a secret comes later (#200, #209).
 #[tokio::test]
 async fn a_secret_of_the_configuration_stays_and_is_nowhere_to_see() {

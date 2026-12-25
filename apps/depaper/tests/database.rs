@@ -103,9 +103,16 @@ impl Relay {
         (port, task)
     }
 
-    async fn restart(&mut self) {
+    /// Ends all connections, and accepts no new ones.
+    async fn stop(&mut self) {
         self.task.abort();
         let _ = (&mut self.task).await;
+    }
+
+    async fn restart(&mut self) {
+        if !self.task.is_finished() {
+            self.stop().await;
+        }
         let (_, task) = Self::listen(self.port, &self.target, &self.counts).await;
         self.task = task;
     }
@@ -234,6 +241,32 @@ on_every_server! {
         assert_healthy(&address);
         relay.restart().await;
         assert_healthy(&address);
+    }
+
+    // A person must not take this for a server with too much to do.
+    async fn requests_and_the_log_name_a_database_that_is_away(test: TestDatabase) {
+        let mut relay = Relay::start(&test).await;
+        let mut server = Server::start("serve", &relay.settings(&test));
+        let address = server.wait_for("listening on ");
+        relay.stop().await;
+        std::thread::scope(|scope| {
+            for _ in 0..3 {
+                scope.spawn(|| {
+                    let page = get(&address, "/accounts/login/");
+                    assert!(page.starts_with("HTTP/1.1 503 "), "{page}");
+                    assert!(page.contains("The server cannot reach its database"), "{page}");
+                });
+            }
+        });
+        relay.restart().await;
+        let page = get(&address, "/accounts/login/");
+        assert!(page.starts_with("HTTP/1.1 200 "), "{page}");
+
+        server.process.kill().unwrap();
+        let log = server.rest_of_log();
+        let reason = "the status 503 because of the database: \"there is no connection to the ";
+        assert_eq!(log.matches(reason).count(), 1, "{log}");
+        assert!(log.contains("Connection refused"), "{log}");
     }
 
     async fn a_wrong_password_is_reported_without_the_password(test: TestDatabase) {

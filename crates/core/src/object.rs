@@ -662,11 +662,11 @@ where
         };
         // Otherwise a row is gone that this change needs. The next time, it sees
         // that. If it does not, more time does not help.
-        let is_over = match error.is_busy() {
-            true => start.elapsed() >= LONGEST_CONFLICT,
-            false => missing >= REPETITIONS,
+        let is_over = match error.trouble() {
+            Some(_) => start.elapsed() >= LONGEST_CONFLICT,
+            None => missing >= REPETITIONS,
         };
-        missing += usize::from(!error.is_busy());
+        missing += usize::from(error.trouble().is_none());
         if is_over {
             tracing::warn!(
                 "a change gave up after conflicts with others: {}",
@@ -1124,7 +1124,7 @@ mod tests {
     use sqlx::error::{DatabaseError, ErrorKind};
 
     use super::*;
-    use crate::Changes;
+    use crate::{Changes, Trouble};
 
     /// An answer of PostgreSQL with this code.
     #[derive(Debug)]
@@ -1187,18 +1187,18 @@ mod tests {
     async fn a_change_that_gets_no_turn_ends_as_busy() {
         let start = Instant::now();
         let error = repeated(async || Err::<(), _>(answer("40P01"))).await;
-        assert!(error.unwrap_err().is_database_busy());
+        assert_eq!(error.unwrap_err().trouble(), Some(Trouble::Crowd));
         let seconds = start.elapsed().as_secs();
         assert!((30..32).contains(&seconds), "{seconds}");
     }
 
     /// A client sends the request again after this answer.
     #[tokio::test]
-    async fn a_database_is_only_busy_when_nothing_has_changed() {
+    async fn a_client_hears_of_trouble_only_when_nothing_has_changed() {
         let work = async {
-            assert!(answer("53300").is_database_busy());
+            assert_eq!(answer("55P03").trouble(), Some(Trouble::Lock));
             Changes::begin();
-            assert!(!answer("53300").is_database_busy());
+            assert_eq!(answer("55P03").trouble(), None);
         };
         Changes::default().watch(work).await;
     }
@@ -1211,7 +1211,7 @@ mod tests {
             count.fetch_add(1, Ordering::Relaxed);
             Err::<(), _>(answer("23503"))
         });
-        assert!(!error.await.unwrap_err().is_database_busy());
+        assert_eq!(error.await.unwrap_err().trouble(), None);
         assert_eq!(count.into_inner(), REPETITIONS + 1);
         assert!(start.elapsed() < Duration::from_secs(5));
     }

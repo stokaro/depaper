@@ -70,8 +70,13 @@ impl Changes {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Rank {
     /// Work that nobody watches: imports, regular jobs and the health check.
-    /// There is only a little of it at the same time.
+    /// There is only a little of it at the same time. When a request starts work
+    /// that goes on without it, watch that work too, so that a visitor cannot
+    /// fill this rank.
     Server,
+    /// A change that has its turn to write. All other changes wait for these
+    /// few.
+    Writer,
     /// A request that has had a connection before. When these go first, only a
     /// few requests are on their way, and the others wait before they begin.
     Begun,
@@ -79,7 +84,7 @@ pub(crate) enum Rank {
 }
 
 impl Rank {
-    pub const ALL: [Self; 3] = [Self::Server, Self::Begun, Self::New];
+    pub const ALL: [Self; 4] = [Self::Server, Self::Writer, Self::Begun, Self::New];
 
     /// The rank of the current work for its next connection.
     pub fn of_this_work() -> Self {
@@ -98,7 +103,9 @@ impl Rank {
 }
 
 /// The current request does not wait behind the new ones. This is for the few
-/// that must work while a server has too much to do, such as a sign-in.
+/// that must work while a server has too much to do: they send a password or a
+/// code. Everybody can send requests to such an address, so call it as late as
+/// possible, after the limit for the attempts.
 pub fn go_first() {
     Rank::rise();
 }

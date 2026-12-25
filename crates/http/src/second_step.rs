@@ -63,7 +63,6 @@ struct Step<'a> {
 }
 
 async fn second_step(state: &State, request: Request) -> Response {
-    go_first();
     let is_reading = request.method() != Method::POST;
     let visit = state.visit(request.headers(), request.extensions());
     let (parts, content) = request.into_parts();
@@ -76,6 +75,10 @@ async fn second_step(state: &State, request: Request) -> Response {
         Ok(form) => form,
         Err(failure) => return server_problem(state, headers, failure),
     };
+    // The limit for codes needs the name of the user, which the database has.
+    if form.get("code").is_some() {
+        go_first();
+    }
     let query = Query::parse(parts.uri.query().unwrap_or_default());
     let next = form.get("next").and_then(serde_json::Value::as_str);
     let to = Destination::read(state, &visit, next.or(query.get("next")));

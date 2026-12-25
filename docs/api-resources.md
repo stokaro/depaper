@@ -194,15 +194,18 @@ When 100 changes go on without a client, a new change waits. Reads, the health c
 
 The database has only a few connections, and SQLite writes only one change at a time. So a request can come at a moment when the server gets no further.
 
-**What a client does.** The status 503 with the header `Retry-After` means that nothing has changed. The client can send the same request again, also one that changes something, after the seconds in the header. It should give up after a few attempts, and wait longer before each one. Without the header, a 503 can come from a proxy, and then nobody knows whether something has changed. After a 500, nobody knows it either. The web interface repeats a read once by itself. It never repeats a change: it says that the server is busy, and the user sends it again.
+**What a client does.** The status 503 with the header `Retry-After` means that nothing has changed. The client can send the same request again, also one that changes something, after the seconds in the header. It should give up after a few attempts, and wait longer before each one. Without the header, a 503 can come from a proxy, and then nobody knows whether something has changed. After a 500, nobody knows it either. The web interface repeats a read once by itself. It never repeats a change: it shows the text of the server, and the user sends the change again.
 
 **Who waits for what.** `crates/database/src/turns.rs` has a line in front of the pool:
 
 | Order | Who |
 | --- | --- |
 | 1 | The own work of the server, such as imports and regular jobs, and the health check |
-| 2 | Requests that have had a connection before, and each sign-in |
-| 3 | New requests |
+| 2 | Changes that have their turn to write and need a connection, because all other changes wait for them |
+| 3 | Requests that have had a connection before, and those that send a password or a code |
+| 4 | New requests |
+
+No group can shut out another one. After three places for the groups above, the next one goes to a lower group where somebody waits. This holds for the connections and for the turn to write. With four connections or more, requests cannot have all of them: one is only for the first group. Strangers can ask for the health check, so all requests for it that come at the same time share one check. When a request starts work in a task of its own, wrap that work in `Changes::watch`. Otherwise it counts as work of the server, and a visitor could fill the first group.
 
 So under load, few requests are on their way at the same time, and the others wait before they begin. A new request waits 20 seconds for a connection, and gets 503 after that. With SQLite, a change waits longer for the turn to write: as long as the setting `timeout`, which is 30 seconds. A request that has changed something for good waits up to a minute, because its end should not be an error.
 
@@ -213,7 +216,13 @@ Whoever wants to change something first waits for the turn to write, and only th
 - Do not hold a connection while you wait for something else: a file, a lock, another program or the client.
 - PostgreSQL and MariaDB can end one of two changes that wait for each other. `repeated` in `crates/core/src/object.rs` runs such a change again for up to 30 seconds, with short random pauses.
 
-One place makes the 503: `Error::is_database_busy` tells it, and `Failure` has the status. The log has at most one line in a minute about each line.
+One place makes the 503: `Error::trouble` in `depaper-core` tells the kind, and `Failure` has the status, the text and the log. The log gets the error at most once in a minute for each kind:
+
+| Kind | Reason | What the client reads |
+| --- | --- | --- |
+| `Crowd` | No turn came in time, or conflicts with other changes did not end | The server has too much to do |
+| `Lock` | Somebody keeps a lock for too long, perhaps another program | The same |
+| `Away` | The database server gives no connection: it is away, does not answer, refuses the sign-in or has too many connections | The server cannot reach its database |
 
 ## The address of the server
 

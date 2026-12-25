@@ -13,7 +13,9 @@ use depaper_database::sea_query::{
     Alias, Expr, ExprTrait, Iden, InsertStatement, LockType, OnConflict, Order, Query,
     SelectStatement,
 };
-use depaper_database::{Changes, Connections, Database, DatabaseSettings, Error, FromRow, System};
+use depaper_database::{
+    Changes, Connections, Database, DatabaseSettings, Error, FromRow, System, go_first,
+};
 use time::{Date, Month};
 
 #[derive(Clone, Copy, Iden)]
@@ -643,6 +645,46 @@ on_every_system! {
         let (request, health) = (Changes::default().watch(request), Changes::default().watch(health));
         tokio::join!(request, health, end);
         assert_eq!(*done.lock().unwrap(), ["health check", "request"]);
+    }
+
+    /// Many requests can wait for one lock, and the server is healthy meanwhile.
+    async fn requests_leave_a_connection_for_the_health_check(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut in_use = Vec::new();
+        let limit = Duration::from_millis(200);
+        let next = || Changes::default().watch(database.connection());
+        while let Ok(connection) = tokio::time::timeout(limit, next()).await {
+            in_use.push(connection.unwrap());
+        }
+        assert_eq!(in_use.len(), database.most_connections() as usize - 1);
+        database.ping().await.unwrap();
+    }
+
+    /// All other changes wait for the one that has the turn to write.
+    async fn a_change_with_its_turn_gets_the_next_connection(test: TestDatabase) {
+        let database = test.with_model().await;
+        let mut in_use = Vec::new();
+        for _ in 0..database.most_connections() {
+            in_use.push(database.connection().await.unwrap());
+        }
+        let done = Mutex::new(Vec::new());
+        let reader = async {
+            go_first();
+            let _connection = database.connection().await.unwrap();
+            done.lock().unwrap().push("reader");
+        };
+        let writer = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let _connection = database.writer().await.unwrap();
+            done.lock().unwrap().push("writer");
+        };
+        let end = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            in_use.pop();
+        };
+        let (reader, writer) = (Changes::default().watch(reader), Changes::default().watch(writer));
+        tokio::join!(reader, writer, end);
+        assert_eq!(*done.lock().unwrap(), ["writer", "reader"]);
     }
 
     /// Otherwise they would wait for each other inside of the database, and

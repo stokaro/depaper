@@ -210,6 +210,7 @@ too-many-requests =
     }
 # The database gets no further with all the requests. This one had not begun to change anything.
 server-overloaded = The server has too much to do at the moment, and nothing has changed. Wait a few seconds and try again.
+database-away = The server cannot reach its database, and nothing has changed. Try again later. An administrator can find the reason in the log.
 passwords-busy = The server checks many passwords at the moment. Try again later.
 searches-busy = Too many slow searches run at the moment. Try again later.
 # The user has this server open in many tabs of the browser.

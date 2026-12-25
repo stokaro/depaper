@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use depaper_database::Changes;
+use depaper_database::{Changes, Trouble};
 use depaper_texts::Text;
 
 /// Why the archive did not do what an actor asked for.
@@ -201,11 +201,13 @@ impl Error {
         }
     }
 
-    /// Whether the database has too much to do, and nothing has changed. The
-    /// same request can succeed a moment later.
-    pub fn is_database_busy(&self) -> bool {
-        let is_busy = matches!(self, Self::Database(error) if error.is_busy());
-        is_busy && !Changes::are_final()
+    /// Why the database does not do its work at the moment. Then nothing has
+    /// changed, and the same request can succeed later.
+    pub fn trouble(&self) -> Option<Trouble> {
+        let Self::Database(error) = self else {
+            return None;
+        };
+        error.trouble().filter(|_| !Changes::are_final())
     }
 }
 

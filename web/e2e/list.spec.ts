@@ -500,7 +500,7 @@ test.describe('the answers of the server', () => {
       route.fulfill({ status: 503, headers, json }),
     );
     await page.goto('documents?title_content=piano');
-    await expect(page.getByRole('alert')).toContainText('The server has too much to do.');
+    await expect(page.getByRole('alert')).toContainText('The server cannot do this now.');
     // The server has answered, so it is not away.
     await expect(page.getByText('The server does not answer.')).toHaveCount(0);
     await page.unroute(/api\/documents\/\?.*title_content/);

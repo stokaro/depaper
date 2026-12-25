@@ -142,7 +142,6 @@ impl Destination {
 }
 
 async fn sign_in(state: &Arc<State>, request: Request) -> Response {
-    go_first();
     not_stored(match *request.method() {
         Method::GET | Method::HEAD => show_form(state, request).await,
         Method::POST => check_form(state, request).await,
@@ -355,6 +354,7 @@ async fn check_form(state: &Arc<State>, request: Request) -> Response {
         Ok(started) => started,
         Err(alarm) => return attempt.refused(alarm).await,
     };
+    go_first();
     let check =
         authentication::check_password(state, &attempt.username, password, visit.client).await;
     // Nothing may wait between the check and this line. Otherwise a client that
