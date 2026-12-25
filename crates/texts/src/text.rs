@@ -323,6 +323,7 @@ texts! {
     "missing-header-pictures" => MissingHeaderPictures,
     "missing-charts" => MissingCharts { count: u64 },
     "missing-shapes" => MissingShapes { count: u64 },
+    "missing-list-numbers" => MissingListNumbers { count: u64 },
     "missing-rules" => MissingRules,
     "missing-macros" => MissingMacros,
     "missing-parts" => MissingParts { count: u64 },

@@ -1,20 +1,24 @@
 //! Text documents.
 
+use std::collections::HashSet;
 use std::path::Path;
 
-use wordcraft_doc::{Document, StoryRef};
+use wordcraft_doc::{Document, InlineObject, StoryRef};
 use wordcraft_docbin::DocbinError;
 use wordcraft_docx::{AltChunk, ReadOptions};
 use wordcraft_layout::{LayoutCache, StrictOutput};
 use wordcraft_pdf::PdfOptions;
 
 use super::inserted::Inserted;
+use super::rich_text::{self, RichText};
 use super::unreadable;
 use crate::{Converted, Error, Kind, Missing, Names, Result};
 
 pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
     let inserted = Inserted::default();
-    let document = read(content, kind, &inserted)?;
+    let mut rich_text = (kind == Kind::Rtf).then(|| rich_text::read(content));
+    let changed = rich_text.as_mut().map(|it| it.for_word_craft(content));
+    let document = read(changed.as_deref().unwrap_or(content), kind, &inserted)?;
     let options = PdfOptions::default();
     let layout = wordcraft_layout::layout(
         &document,
@@ -41,12 +45,15 @@ pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
         let count = inserted.incomplete(file);
         missing.extend((count > 0).then_some(Missing::InsertedFiles { count }));
     }
+    if let Some(rich_text) = &rich_text {
+        lost_from(rich_text, &document, &mut missing);
+    }
     let parts = [shown.as_str(), &comments];
     let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
     Ok(Converted {
         text: parts.join("\n\n"),
         shown,
-        source: None,
+        source: rich_text.map(|rich_text| rich_text.text),
         missing,
         pdf,
     })
@@ -100,7 +107,7 @@ fn refused(content: &[u8], error: &DocbinError) -> Error {
 
 /// A list of shown stories has the text, then headers, footers, notes and text
 /// boxes.
-fn joined(document: &Document, stories: Vec<StoryRef>) -> String {
+pub fn joined(document: &Document, stories: Vec<StoryRef>) -> String {
     let parts = stories.into_iter().map(|part| {
         let text = document.shown_final_text(part);
         // Signs for a break of a page or a column, and for an object.
@@ -145,7 +152,9 @@ fn missing(
     let not_read = &document.missing_pictures;
     let (not_drawn, _, total) =
         wordcraft_layout::undecodable_pictures(document, layout, None, &display, StrictOutput::Pdf);
-    let count = not_read.total.saturating_add(total);
+    let drawings = Drawings::of(document);
+    let count = not_read.total.saturating_add(total) + drawings.empty;
+    missing.extend((drawings.in_parts > 0).then_some(Missing::Other));
     if count > 0 {
         let pictures = not_read.list.iter().chain(&not_drawn);
         let name = |picture: &wordcraft_doc::MissingPicture| picture.part.clone();
@@ -160,4 +169,137 @@ fn missing(
         missing.push(Missing::DeletedText);
     }
     missing
+}
+
+/// Pictures that are lists of steps for drawing, in the formats of Windows.
+/// WordCraft does not say which steps it cannot do.
+#[derive(Default)]
+struct Drawings {
+    empty: u64,
+    in_parts: u64,
+}
+
+impl Drawings {
+    fn of(document: &Document) -> Self {
+        let mut seen = HashSet::new();
+        let mut found = Self::default();
+        document.shown_stories_with_text_boxes(|object| {
+            if let InlineObject::Image { media, .. } = object
+                && seen.insert(media.clone())
+                && let Some(picture) = document.media.get(media)
+            {
+                found.look_at(picture);
+            }
+            object.text_boxes()
+        });
+        found
+    }
+
+    fn look_at(&mut self, picture: &[u8]) {
+        let Some(drawing) = craft_metafile::is_metafile(picture)
+            .then(|| craft_metafile::parse(picture).ok())
+            .flatten()
+        else {
+            return;
+        };
+        if drawing.skipped_records == 0 && drawing.dropped_images == 0 && !drawing.truncated {
+            return;
+        }
+        if drawing.items.is_empty() {
+            self.empty += 1;
+        } else {
+            self.in_parts += 1;
+        }
+    }
+}
+
+/// WordCraft leaves out what it does not know in a Rich Text file without a word,
+/// so the numbers of things in the file count.
+fn lost_from(rich_text: &RichText, document: &Document, missing: &mut Vec<Missing>) {
+    let (mut pictures, mut shapes) = (0_u64, 0_u64);
+    // All objects in the parts that a reader sees come by here.
+    document.shown_stories_with_text_boxes(|object| {
+        pictures += u64::from(matches!(object, InlineObject::Image { .. }));
+        shapes += u64::from(matches!(object, InlineObject::Shape { .. }));
+        object.text_boxes()
+    });
+    let own = &rich_text.counts;
+    // WordCraft shows the copy of a shape that it does not know.
+    let not_drawn = own.shapes.saturating_sub(shapes);
+    let copies = own.copies.min(not_drawn);
+    let more = pictures.saturating_sub(own.pictures);
+    let lost = (own.pictures + copies).saturating_sub(pictures) + own.objects;
+    let known = missing.iter_mut().find_map(|part| match part {
+        Missing::Pictures(pictures) => Some(pictures),
+        _ => None,
+    });
+    match known {
+        Some(pictures) => pictures.count += lost,
+        None if lost > 0 => missing.push(Missing::Pictures(Names {
+            count: lost,
+            names: Vec::new(),
+        })),
+        None => {}
+    }
+    let count = not_drawn - copies.max(more).min(not_drawn);
+    missing.extend((count > 0).then_some(Missing::Shapes { count }));
+    missing.extend((!rich_text.is_whole).then_some(Missing::DamagedParts { count: 1 }));
+    let count = own.open_numbers;
+    missing.extend((count > 0).then_some(Missing::ListNumbers { count }));
+    if own.open_places > 0 && !missing.contains(&Missing::Other) {
+        missing.push(Missing::Other);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use depaper_test_documents::rich_text::drawn;
+
+    use super::*;
+
+    /// A drawing with a header, these records and an end.
+    fn metafile(records: &[u32]) -> Vec<u8> {
+        let mut file = vec![0; 108];
+        let mut put = |place: usize, number: u32| {
+            file[place..place + 4].copy_from_slice(&number.to_le_bytes());
+        };
+        put(0, 1);
+        put(4, 108);
+        // The edges in pixels and in hundredths of a millimeter.
+        for place in [16, 20, 32, 36] {
+            put(place, 1000);
+        }
+        put(40, u32::from_le_bytes(*b" EMF"));
+        for place in [72, 76, 80, 84] {
+            put(place, 1000);
+        }
+        for number in records {
+            file.extend(number.to_le_bytes());
+        }
+        for number in [14, 20, 0, 0, 20] {
+            file.extend(u32::to_le_bytes(number));
+        }
+        file
+    }
+
+    #[test]
+    fn a_drawing_with_unknown_steps_has_a_line() {
+        // A form of a rectangle that WordCraft draws, and one that it does not.
+        let known = [43, 24, 0, 0, 500, 500];
+        let unknown = [71, 16, 0, 0];
+        let both = [known.as_slice(), &unknown].concat();
+        for (records, expected) in [
+            (known.as_slice(), (0, 0)),
+            (&unknown, (1, 0)),
+            (&both, (0, 1)),
+            (&[], (0, 0)),
+        ] {
+            let picture = drawn("emfblip", &metafile(records));
+            let file = format!("{{\\rtf1 a{picture}b}}");
+            let document = read(file.as_bytes(), Kind::Rtf, &Inserted::default()).unwrap();
+            let drawings = Drawings::of(&document);
+            assert_eq!(document.media.len(), 1, "{records:?}");
+            assert_eq!((drawings.empty, drawings.in_parts), expected, "{records:?}");
+        }
+    }
 }

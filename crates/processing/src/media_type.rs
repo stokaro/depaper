@@ -31,6 +31,7 @@ pub struct Identified {
 
 pub(crate) const PDF: &str = "application/pdf";
 pub(crate) const PLAIN_TEXT: &str = "text/plain";
+pub(crate) const RICH_TEXT: &str = "text/rtf";
 const UNKNOWN: &str = "application/octet-stream";
 
 /// The answers of `file` for good office files that it does not know better. It
@@ -118,7 +119,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
             &["odg"],
             OfficeLater,
         ),
-        ("text/rtf", &["rtf"], OfficeLater),
+        (RICH_TEXT, &["rtf"], Office),
     ]
 };
 

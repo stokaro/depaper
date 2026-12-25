@@ -10,7 +10,7 @@ use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plai
 use crate::error::{Error, FileError, InstallationError, Result};
 use crate::folder::{ArchiveFile, PrivateFolder, is_full};
 use crate::job::{self, Answer, Contents, Converted, LogoKind, Property, Request, Task};
-use crate::media_type::{self, Identified, PDF, PLAIN_TEXT, Processor, Source};
+use crate::media_type::{self, Identified, PDF, PLAIN_TEXT, Processor, RICH_TEXT, Source};
 use crate::plain_text;
 use crate::programs::Programs;
 use crate::report::Report;
@@ -228,6 +228,9 @@ impl Processing {
             && plain_text::is_text(file)?
         {
             return Ok(PLAIN_TEXT.into());
+        }
+        if office && media_type == PLAIN_TEXT && plain_text::is_rich(file)? {
+            return Ok(RICH_TEXT.into());
         }
         if office && media_type::is_unclear(&media_type) {
             let folder = self.folder()?;

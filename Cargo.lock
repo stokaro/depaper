@@ -2586,6 +2586,8 @@ version = "0.0.0"
 dependencies = [
  "arcforge-sdk",
  "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-rtf",
  "craft-xlsx 0.1.0 (git+https://github.com/storytold/craft-libs?rev=d525cf04982a102cd219b437c96f4823b831d436)",
  "deckcraft-fonts",
  "deckcraft-model",
@@ -2593,6 +2595,7 @@ dependencies = [
  "deckcraft-ppt",
  "deckcraft-pptx",
  "depaper-old-sheets",
+ "depaper-test-documents",
  "encoding_rs",
  "gridcraft-core",
  "gridcraft-engine",

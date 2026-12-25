@@ -117,6 +117,10 @@ pub enum Missing {
     Shapes {
         count: u64,
     },
+    /// Entries of lists whose number is missing or can be wrong.
+    ListNumbers {
+        count: u64,
+    },
     /// Colors and other looks that depend on the values of the cells.
     Rules,
     /// Programs in the file. Depaper never runs them.
@@ -246,6 +250,13 @@ impl fmt::Display for Missing {
             }
             Self::WordsOnlyOnPages(Names { count, .. }) => {
                 write!(out, "only on the pages: {}", counted(*count, "word"))
+            }
+            Self::ListNumbers { count } => {
+                let count = counted(*count, "paragraph");
+                write!(
+                    out,
+                    "the number in a list is missing or can be wrong: {count}"
+                )
             }
             Self::DamagedParts { count } => {
                 write!(out, "damaged in the file: {}", counted(*count, "part"))

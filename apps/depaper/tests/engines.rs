@@ -26,7 +26,7 @@ use depaper_database::System;
 use depaper_processing::{ArchiveFiles, Languages, Pages};
 use depaper_storage::Folder;
 use depaper_test_documents::office::{self, OfficeDocument, pack};
-use depaper_test_documents::{create, old_sheet};
+use depaper_test_documents::{create, old_sheet, rich_text};
 use image::GrayImage;
 use importer::{Importer, Record, Working};
 use serde_json::{Value, json};
@@ -951,10 +951,19 @@ async fn an_office_file_gets_its_text_its_pages_and_its_day() {
     };
     let old = old_sheet::table();
     let old = (old.content, [old.shown, old.hidden].concat());
+    let rich = rich_text::letter();
+    let mut rich = (
+        rich.content.into_bytes(),
+        [rich.shown, rich.hidden].concat(),
+    );
+    // The search knows only letters and digits, and not the box with the cross.
+    let has_letter = |word: &&str| word.chars().any(char::is_alphanumeric);
+    rich.1.retain(has_letter);
     for (name, extension, (content, words)) in [
         ("a letter.docx", "docx", packed(office::docx())),
         ("a table.xlsx", "xlsx", packed(office::xlsx())),
         ("an old table.xls", "xls", old),
+        ("a rich letter.rtf", "rtf", rich),
         ("a talk.pptx", "pptx", packed(office::pptx())),
     ] {
         let record = import(&importer, &working, name, &content).await;
@@ -1023,11 +1032,12 @@ async fn an_office_file_gets_its_text_its_pages_and_its_day() {
 async fn an_office_file_that_cannot_be_imported_stays_in_its_folder() {
     let importer = importer().await;
     let letter = pack(&office::docx().parts);
+    let table = "application/vnd.oasis.opendocument.spreadsheet";
     let files = [
         (
-            "letter.rtf",
-            br"{\rtf1\ansi Letterword}".to_vec(),
-            "text/rtf yet",
+            "table.ods",
+            pack(&vec![("mimetype".into(), table.into())]),
+            "spreadsheet yet",
         ),
         (
             "secret.docx",

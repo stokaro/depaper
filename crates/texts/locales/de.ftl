@@ -459,6 +459,11 @@ missing-shapes =
         [one] Eine gezeichnete Form fehlt auf den Seiten.
        *[other] { $count } gezeichnete Formen fehlen auf den Seiten.
     }
+missing-list-numbers =
+    { $count ->
+        [one] Die Nummer oder das Zeichen eines Eintrags in einer Liste fehlt oder kann falsch sein. Vergleichen Sie die Seiten mit dem Original.
+       *[other] Die Nummern oder Zeichen von { $count } Einträgen in Listen fehlen oder können falsch sein. Vergleichen Sie die Seiten mit dem Original.
+    }
 missing-rules = Farben, die von den Werten der Zellen abhängen, fehlen.
 missing-macros = Die Datei enthält Makros. Depaper führt sie nicht aus, und sie sind nur im Original.
 missing-parts =

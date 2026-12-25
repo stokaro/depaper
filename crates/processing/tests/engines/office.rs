@@ -7,10 +7,12 @@ use std::time::Duration;
 use depaper_processing::{
     Error, FileError, Missing, Names, OfficeFile, Output, Property, Source, Stop,
 };
+use depaper_test_documents::contract::Program;
 use depaper_test_documents::office::{
     self, OfficeDocument, Parts, compound_file, compound_files, pack, pack_with_types_last,
 };
 use depaper_test_documents::old_sheet::{self, Shape, record};
+use depaper_test_documents::{contract, rich_text};
 
 #[cfg(target_os = "linux")]
 use crate::access::stand_in;
@@ -23,6 +25,7 @@ const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml
 const DOC: &str = "application/msword";
 const XLS: &str = "application/vnd.ms-excel";
 const PPT: &str = "application/vnd.ms-powerpoint";
+const RTF: &str = "text/rtf";
 const WRITTEN: &str = "2013-12-23T10:15:00Z";
 
 fn convert(folder: &Path, name: &str, media_type: &str, document: &OfficeDocument) -> OfficeFile {
@@ -219,6 +222,87 @@ fn an_old_table_loses_nothing_and_keeps_its_stored_results() {
     assert_eq!(missing_fonts(&office.pdf), [""; 0]);
     assert_eq!(pictures(&office.pdf), 1);
     assert_archive_has(&office, &table.shown, 2);
+}
+
+#[test]
+fn a_letter_as_rich_text_loses_nothing() {
+    let letter = rich_text::letter();
+    let folder = folder("office-rich-text");
+    let office = convert_file(&folder, "letter.rtf", RTF, letter.content.as_bytes());
+    let all = [letter.shown.clone(), letter.hidden].concat();
+    assert_eq!(lost(&all, &office.text), [""; 0]);
+    assert_eq!(office.missing, [Missing::CommentsOnlyInText]);
+    assert_eq!(office.created.as_deref(), Some(WRITTEN));
+    assert_properties(folder.join("letter.rtf"), RTF, "Synthetic letter");
+    let seen = see(&office.pdf);
+    assert_eq!(seen.pages.len(), 2);
+    for page in &seen.pages {
+        // A4 in points.
+        let size = [page.width, page.height].map(f64::round);
+        assert_eq!(size, [595.0, 842.0]);
+    }
+    assert_eq!(lost(&letter.shown, &seen.text), [""; 0]);
+    assert_eq!(unseen(&office.pdf), [""; 0]);
+    assert_eq!(missing_fonts(&office.pdf), [""; 0]);
+    assert_eq!(pictures(&office.pdf), 1);
+    assert_archive_has(&office, &letter.shown, 2);
+}
+
+/// It is written in another way than by Word: no paragraph has an end of its own,
+/// and the numbers of a list come from its table.
+#[test]
+fn a_rich_text_of_another_program_loses_nothing() {
+    let folder = folder("office-rich-text-other");
+    let office = office(&folder, "textedit.rtf", RTF, rich_text::TEXTEDIT);
+    assert_eq!(office.missing, []);
+    assert_eq!(office.created, None);
+    let seen = see(&office.pdf);
+    assert_eq!(seen.pages.len(), 1);
+    let words = "Sommerfest Größe: 12,5 m² 1.234,56 €. Привет, 東京. Betrag 17,30 example.org";
+    let words: Vec<_> = words.split(' ').collect();
+    assert_eq!(lost(&words, &office.text), [""; 0]);
+    assert_eq!(lost(&words, &seen.text), [""; 0]);
+    assert_eq!(unseen(&office.pdf), [""; 0]);
+    let lines: Vec<_> = seen.text.lines().map(str::trim).collect();
+    let list = [
+        ["1", "Grill anzünden"],
+        ["2", "Tische aufbauen"],
+        ["1", "lange Tische"],
+        ["2", "kurze Tische"],
+        ["3", "Gäste begrüßen"],
+        ["•", "Salat"],
+        ["•", "Brot"],
+    ];
+    let has_list = lines.windows(14).any(|part| part == list.concat());
+    assert!(has_list, "{lines:?}");
+}
+
+/// A wrong number of a paragraph is an error that nobody sees.
+#[test]
+fn a_contract_has_the_same_numbers_in_each_format() {
+    let folder = folder("office-contract");
+    let expected = contract::lines();
+    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let starts = |file: &Path| -> Vec<(String, f32)> {
+        let pages = see(file).pages;
+        let words = pages.into_iter().flat_map(|page| page.words);
+        words.map(|word| (word.text, word.left.round())).collect()
+    };
+    let office = convert_file(&folder, "contract.docx", DOCX, &pack(&contract::docx()));
+    assert_eq!(office.missing, []);
+    assert_eq!(words(&see(&office.pdf).text), expected.join(" "));
+    let places = starts(&office.pdf);
+    for program in [Program::Word, Program::LibreOffice, Program::WordPad] {
+        let content = contract::rich_text(program);
+        let name = format!("{program:?}.rtf");
+        let office = convert_file(&folder, &name, RTF, content.as_bytes());
+        assert_eq!(office.missing, [], "{name}");
+        // The search finds the numbers too.
+        assert_eq!(words(&office.text), expected.join(" "), "{name}");
+        let found = starts(&office.pdf);
+        let mut pairs = places.iter().zip(&found);
+        assert_eq!(pairs.find(|(expected, found)| expected != found), None);
+    }
 }
 
 /// Replaces something in one part.
@@ -634,11 +718,11 @@ fn colors(file: &Path) -> [bool; 2] {
 
 /// An XLSX file with a picture. `cut` stands behind its content.
 fn table_with_picture(picture: Vec<u8>, cut: &str) -> Vec<u8> {
-    table_with_pictures(picture, cut, 1)
+    pack(&parts_with_pictures(picture, cut, 1))
 }
 
 /// The same picture `count` times, one below the other.
-fn table_with_pictures(picture: Vec<u8>, cut: &str, count: usize) -> Vec<u8> {
+fn parts_with_pictures(picture: Vec<u8>, cut: &str, count: usize) -> Parts {
     const DRAWING: &str = "xl/drawings/drawing9.xml";
     const SHEET: &str = "xl/worksheets/sheet1.xml";
     let places = (0..count).map(|number| 9 + 4 * number);
@@ -671,7 +755,7 @@ fn table_with_pictures(picture: Vec<u8>, cut: &str, count: usize) -> Vec<u8> {
     add(&mut parts, "xl/media/picture.png", picture, link);
     let end = "<drawing r:id=\"rId99\"/></worksheet>";
     change(&mut parts, SHEET, "</worksheet>", end);
-    pack(&parts)
+    parts
 }
 
 /// It can be the part that nobody should see.
@@ -690,6 +774,10 @@ fn a_page_does_not_show_what_was_cut_from_a_picture() {
         )
     };
     let cut = "<a:srcRect l=\"50000\"/>";
+    let letter = |words: &str| {
+        let picture = rich_text::drawn(words, &two_colors());
+        format!("{}{picture}\\par}}", rich_text::HEAD).into_bytes()
+    };
     for (name, media_type, content, expected) in [
         ("whole.xls", XLS, old(0), [true, true]),
         ("cut.xls", XLS, old(0x8000), [false, true]),
@@ -703,6 +791,13 @@ fn a_page_does_not_show_what_was_cut_from_a_picture() {
             "cut.xlsx",
             XLSX,
             table_with_picture(two_colors(), cut),
+            [false, true],
+        ),
+        ("whole.rtf", RTF, letter("pngblip"), [true, true]),
+        (
+            "cut.rtf",
+            RTF,
+            letter("piccropl567\\pngblip"),
             [false, true],
         ),
     ] {
@@ -723,7 +818,7 @@ fn photos_that_somebody_cut_need_little_memory() {
     let mut jpeg = std::io::Cursor::new(Vec::new());
     photo.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
     let cut = "<a:srcRect l=\"5000\" t=\"5000\"/>";
-    let content = table_with_pictures(jpeg.into_inner(), cut, 40);
+    let content = pack(&parts_with_pictures(jpeg.into_inner(), cut, 40));
     let file = folder.join("photos.xlsx");
     std::fs::write(&file, content).unwrap();
     let processing = processing(|_, limits| limits.memory = 256 << 20);
@@ -733,6 +828,34 @@ fn photos_that_somebody_cut_need_little_memory() {
         .missing;
     let is_lost = |missing: &Missing| matches!(missing, Missing::Pictures(_));
     assert!(!missing.iter().any(is_lost), "{missing:?}");
+}
+
+/// The library says nothing about them.
+#[test]
+fn a_picture_that_the_library_leaves_out_has_a_line() {
+    let folder = folder("office-left-out");
+    // A shape in cell C30 with a photo as its area.
+    let shape = "<xdr:oneCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff>\
+                 <xdr:row>29</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>\
+                 <xdr:ext cx=\"900000\" cy=\"900000\"/><xdr:sp><xdr:nvSpPr>\
+                 <xdr:cNvPr id=\"3\" name=\"Shape\"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>\
+                 <a:prstGeom prst=\"rect\"/><a:blipFill><a:blip r:embed=\"rId1\"/></a:blipFill>\
+                 </xdr:spPr></xdr:sp><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>";
+    for (name, from, to, place) in [
+        ("whole", "r:embed=", "r:embed=", None),
+        // The file has only the address of the picture.
+        ("linked", "r:embed=", "r:link=", Some("First!B10")),
+        ("area", "</xdr:wsDr>", shape, Some("First!C30")),
+    ] {
+        let mut parts = parts_with_pictures(two_colors(), "", 1);
+        change(&mut parts, "xl/drawings/drawing9.xml", from, to);
+        let table = office(&folder, &format!("{name}.xlsx"), XLSX, &pack(&parts));
+        let names = table.missing.iter().find_map(|missing| match missing {
+            Missing::Pictures(names) => Some(names.names.clone()),
+            _ => None,
+        });
+        assert_eq!(names, place.map(|place| vec![place.into()]), "{name}");
+    }
 }
 
 #[test]
@@ -800,6 +923,129 @@ fn a_sheet_can_have_a_name_that_excel_does_not_allow() {
     });
     assert_eq!(table.text, expected.join("\n\n"));
     assert_eq!(words(&table)[0], ["Blatt/1", "4711"]);
+}
+
+#[test]
+fn each_part_that_a_rich_text_loses_has_a_line() {
+    let folder = folder("office-rich-text-parts");
+    let picture = |kind: &str| rich_text::drawn(kind, b"no picture");
+    let shape = |kind: u16, parts: &str| {
+        format!(
+            "{{\\shp{{\\*\\shpinst\\shpleft0\\shptop0\\shpright2000\\shpbottom2000\
+             {{\\sp{{\\sn shapeType}}{{\\sv {kind}}}}}{parts}}}}}"
+        )
+    };
+    let object =
+        |result: &str| format!("{{\\object\\objemb{{\\*\\objdata 0105}}{{\\result {result}}}}}");
+    let pictures = || {
+        Missing::Pictures(Names {
+            count: 1,
+            names: Vec::new(),
+        })
+    };
+    let good = rich_text::drawn("pngblip", &office::picture());
+    let lines = [
+        ("star", shape(12, ""), vec![Missing::Shapes { count: 1 }]),
+        ("words", shape(12, "{\\shptxt Shapeword\\par}"), vec![]),
+        // The library knows a rectangle, and says nothing about a picture in it.
+        (
+            "photo",
+            shape(1, &format!("{{\\sp{{\\sn pib}}{{\\sv {good}}}}}")),
+            vec![],
+        ),
+        ("mac", picture("macpict"), vec![pictures()]),
+        ("bitmap", picture("dibitmap0"), vec![pictures()]),
+        (
+            "area",
+            shape(1, &format!("{{\\sp{{\\sn fillBlip}}{{\\sv {good}}}}}")),
+            vec![pictures()],
+        ),
+        // LibreOffice writes the picture of a frame two times.
+        (
+            "frame",
+            shape(
+                75,
+                &["pib", "fillBlip"]
+                    .map(|name| format!("{{\\sp{{\\sn {name}}}{{\\sv {good}}}}}"))
+                    .concat(),
+            ),
+            vec![],
+        ),
+        // The star has a copy as a picture, and the other picture is lost.
+        (
+            "copy",
+            format!(
+                "{}{}",
+                shape(12, "").replacen("}}}}", &format!("}}}}}}{{\\shprslt{good}}}}}"), 1),
+                picture("macpict")
+            ),
+            vec![pictures()],
+        ),
+        (
+            "address",
+            "{\\field{\\*\\fldinst INCLUDEPICTURE a.png}{\\fldrslt }}".into(),
+            vec![pictures()],
+        ),
+        // A check mark is in the place of the letter "u with two dots".
+        (
+            "sign",
+            "{\\fonttbl{\\f9\\fcharset2 Wingdings;}}{\\f9\\'fc}".into(),
+            vec![],
+        ),
+        (
+            "list-numbers",
+            "{\\*\\pn\\pnlvlbody\\pndec}".into(),
+            vec![Missing::ListNumbers { count: 1 }],
+        ),
+        ("file", object(""), vec![pictures()]),
+        ("file-with-picture", object(&good), vec![]),
+        (
+            "list",
+            "{\\*\\listtable{\\list{\\listlevel\\levelpicture0}}}".into(),
+            vec![pictures()],
+        ),
+        ("file-with-words", object("Shapeword"), vec![]),
+        // Nobody knows on which day somebody wanted to print it.
+        (
+            "date",
+            "{\\field{\\*\\fldinst DATE}}".into(),
+            vec![Missing::Other],
+        ),
+        // As in the other formats of Word.
+        (
+            "hidden",
+            "{\\v Hiddenword}".into(),
+            vec![Missing::WordsOnlyInText(Names {
+                count: 1,
+                names: vec!["Hiddenword".into()],
+            })],
+        ),
+        (
+            "deleted",
+            "{\\deleted Deletedword}".into(),
+            vec![Missing::DeletedText],
+        ),
+    ];
+    for (name, body, expected) in lines {
+        let words = if body.contains("Shapeword") {
+            "4711 Shapeword"
+        } else {
+            "4711"
+        };
+        let content = format!("{}\\pard\\plain\\fs24 4711 {body}\\par}}", rich_text::HEAD);
+        let text = office(&folder, &format!("{name}.rtf"), RTF, content.as_bytes());
+        assert_eq!(text.missing, expected, "{name}");
+        assert_eq!(
+            lost(&words.split(' ').collect::<Vec<_>>(), &text.text),
+            [""; 0],
+            "{name}"
+        );
+        assert!(!text.text.contains("Deletedword"), "{name}");
+    }
+    let content = format!("{}\\pard\\plain\\fs24 4711 Lastword", rich_text::HEAD);
+    let text = office(&folder, "half.rtf", RTF, content.as_bytes());
+    assert_eq!(text.missing, [Missing::DamagedParts { count: 1 }]);
+    assert_eq!(lost(&["4711", "Lastword"], &text.text), [""; 0]);
 }
 
 /// A table is imported completely, or the person reads the reason.
@@ -1024,6 +1270,113 @@ fn lures(secret: &Path) -> Vec<Trap> {
             with_formula(
                 &office::xlsx(),
                 "WEBSERVICE(&quot;http://127.0.0.1:9/&quot;)",
+            ),
+        ),
+    ]
+}
+
+/// Rich Text files with one trap each.
+fn rich_text_traps(secret: &Path) -> Vec<Trap> {
+    const DEEP: usize = 100_000;
+    let letter = rich_text::letter().content.into_bytes();
+    let picture_at = letter.windows(8).position(|it| it == b"\\pngblip").unwrap();
+    let file = |body: &str| format!("{}\\pard\\plain {body}\\par}}", rich_text::HEAD).into_bytes();
+    let nested = |start: &str, end: &str| {
+        file(&format!(
+            "{}Deepword{}",
+            start.repeat(DEEP),
+            end.repeat(DEEP)
+        ))
+    };
+    // The width and the height stand in the first part.
+    let mut wide = Vec::from(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR");
+    wide.extend([0, 1, 0, 0, 0, 1, 0, 0, 8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    let wide = rich_text::drawn("pngblip", &wide);
+    let huge = rich_text::drawn("pngblip", &office::picture()).replace("1134", "2147483647");
+    let field = |code: &str| {
+        let result = "{\\fldrslt Resultword}";
+        file(&format!("{{\\field{{\\*\\fldinst {code}}}{result}}}"))
+    };
+    let path = secret.to_str().unwrap();
+    let shape = "{\\shp{\\*\\shpinst\\shpleft0\\shptop0\\shpright-2147483648\\shpbottom2147483647\
+                 {\\sp{\\sn shapeType}{\\sv 202}}{\\shptxt Shapeword\\par}}}";
+    let row = "\\trowd\\cellx100\\cellx200\\intbl a\\cell b\\cell\\row\n";
+    let cells = "\\cellx100".repeat(DEEP) + &"\\intbl\\cell".repeat(DEEP);
+    let sizes = "\\paperw2147483647\\paperh1\\margl-9\\li2147483647\\fi-2147483648\\fs2147483647\\sb9999999";
+    vec![
+        ("rich-half", RTF, letter[..picture_at + 60].to_vec()),
+        ("rich-start", RTF, letter[..300].to_vec()),
+        ("rich-groups", RTF, nested("{", "}")),
+        ("rich-open-groups", RTF, nested("{", "")),
+        ("rich-fields", RTF, nested("{\\field{\\fldrslt ", "}}")),
+        ("rich-notes", RTF, nested("{\\footnote ", "}")),
+        (
+            "rich-shapes",
+            RTF,
+            nested("{\\shp{\\*\\shpinst{\\shptxt ", "}}}"),
+        ),
+        ("rich-objects", RTF, nested("{\\object{\\result ", "}}")),
+        (
+            "rich-formulas",
+            RTF,
+            nested("{\\mmath{\\moMath{\\mf{\\mnum ", "}}}}"),
+        ),
+        ("rich-new-versions", RTF, nested("{\\upr{a}{\\*\\ud ", "}}")),
+        (
+            "rich-tables",
+            RTF,
+            file(&format!(
+                "{}Deepword",
+                "\\itap9999\\intbl a\\nestcell".repeat(DEEP)
+            )),
+        ),
+        ("rich-rows", RTF, file(&row.repeat(DEEP))),
+        ("rich-cells", RTF, file(&format!("\\trowd{cells}\\row"))),
+        ("rich-boxes", RTF, file(&shape.repeat(20_000))),
+        ("rich-wide-picture", RTF, file(&wide)),
+        ("rich-huge-picture", RTF, file(&huge)),
+        ("rich-long-bytes", RTF, file("\\bin2147483647 Hiddenword")),
+        (
+            "rich-long-fallback",
+            RTF,
+            file("\\uc2147483647\\u-2147483648 Hiddenword"),
+        ),
+        ("rich-sizes", RTF, file(&format!("{sizes} Sizeword"))),
+        ("rich-breaks", RTF, file(&"\\page\\sect".repeat(DEEP))),
+        (
+            "rich-text-of-the-system",
+            RTF,
+            field(&format!("INCLUDETEXT \"{path}\"")),
+        ),
+        (
+            "rich-picture-of-the-system",
+            RTF,
+            field(&format!("INCLUDEPICTURE \"{path}\" \\\\d")),
+        ),
+        (
+            "rich-picture-of-the-network",
+            RTF,
+            field("INCLUDEPICTURE \"http://127.0.0.1:9/a.png\""),
+        ),
+        (
+            "rich-program",
+            RTF,
+            field("DDEAUTO c:\\\\windows\\\\cmd.exe \"/k\""),
+        ),
+        (
+            "rich-template",
+            RTF,
+            file(&format!(
+                "{{\\*\\template {path}}}{{\\*\\filetbl{{\\file\\fid1 {path}}}}}\
+                           {{\\subdocument1 }}Mainword"
+            )),
+        ),
+        (
+            "rich-object",
+            RTF,
+            file(
+                "{\\object\\objautlink\\objupdate{\\*\\objclass Word.Document.8}\
+                  {\\*\\objdata 0105000002000000}}Mainword",
             ),
         ),
     ]
@@ -1272,6 +1625,7 @@ fn a_hostile_office_file_ends_only_its_own_call() {
     let secret = folder.join("secret.txt");
     std::fs::write(&secret, "Secretword").unwrap();
     let files = traps(&secret).into_iter().chain(old_traps(&secret));
+    let files = files.chain(rich_text_traps(&secret));
     let files = files.map(|(name, kind, file)| (name.into(), kind, file));
     let good = check(&folder, files.collect());
     for Good {
@@ -1292,6 +1646,11 @@ fn a_hostile_office_file_ends_only_its_own_call() {
         "far-cell",
         "old-wide-picture",
         "old-wide-bitmap",
+        "rich-half",
+        "rich-start",
+        "rich-open-groups",
+        "rich-wide-picture",
+        "rich-object",
     ] {
         let file = good.iter().find(|file| file.name == name).expect(name);
         assert!(!file.missing.is_empty(), "{name}");
@@ -1327,6 +1686,8 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
     let mut files = lures(&secret);
     files.push(("letter", DOCX, pack(&office::docx().parts)));
     files.push(("talk", PPTX, pack(&office::pptx().parts)));
+    files.push(("rich-text", RTF, rich_text::letter().content.into()));
+    files.extend(rich_text_traps(&secret).into_iter().rev().take(6));
     let calls = folder.join("calls");
     // The first call sets the limits and starts the second one. That one looks
     // for its parent, so `strace` must not be the parent.
@@ -1623,6 +1984,11 @@ fn changed_office_files_end_only_their_own_call() {
         ("docx", DOCX, office::docx().parts),
         ("xlsx", XLSX, office::xlsx().parts),
         ("pptx", PPTX, office::pptx().parts),
+        (
+            "rtf",
+            RTF,
+            vec![(String::new(), rich_text::letter().content.into())],
+        ),
     ];
     let values = [
         "0",
@@ -1666,7 +2032,11 @@ fn changed_office_files_end_only_their_own_call() {
                 }
             }
         }
-        (format!("{round}.{end}"), *media_type, pack(&parts))
+        let content = match *media_type {
+            RTF => parts.remove(0).1,
+            _ => pack(&parts),
+        };
+        (format!("{round}.{end}"), *media_type, content)
     });
     check(&folder("changed-office"), files.collect());
 }

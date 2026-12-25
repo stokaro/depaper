@@ -11,6 +11,8 @@ repository.workspace = true
 [dependencies]
 arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16" }
 craft-cfb = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+craft-metafile = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
 craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
 depaper-old-sheets = { path = "../old-sheets" }
 deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
@@ -36,6 +38,9 @@ wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "500d0
 wordcraft-formats = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
 wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
 wordcraft-pdf = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
+
+[dev-dependencies]
+depaper-test-documents = { path = "../test-documents" }
 
 [lints]
 workspace = true

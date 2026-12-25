@@ -107,6 +107,8 @@ fn a_name_makes_no_text_of_another_file() {
         ("drawing", br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#.to_vec(), None),
         ("script", archive.clone(), None),
         ("comments", archive[..end].to_vec(), Some("text/plain")),
+        ("rich", br"{\rtf1\ansi Hello}".to_vec(), Some("text/rtf")),
+        ("old rich", br"{\rtf\ansi Hello}".to_vec(), Some("text/rtf")),
         ("table", b"a,b,c\n1,2,3\n4,5,6\n7,8,9\n".to_vec(), Some("text/csv")),
         (
             "mail",

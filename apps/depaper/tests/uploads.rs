@@ -220,10 +220,11 @@ on_every_system! {
     ) {
         let mut server = Server::new(database).await;
         let letter = pack(&office::docx().parts);
+        let table = "application/vnd.oasis.opendocument.spreadsheet";
         {
             let ada = server.user("ada", &["add_document"]).await;
             for (name, content, reason) in [
-                ("letter.rtf", br"{\rtf1\ansi Letterword}".to_vec(), "text/rtf yet."),
+                ("table.ods", pack(&vec![("mimetype".into(), table.into())]), "spreadsheet yet."),
                 ("secret.docx", compound_file("EncryptedPackage", b""), "needs a password."),
             ] {
                 let answer = upload(&ada, &[file(name, &content)]).await;

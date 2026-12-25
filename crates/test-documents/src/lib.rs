@@ -14,12 +14,14 @@
 //! `cargo run -p depaper-test-documents -- <folder>` writes all of them into a
 //! folder, with the expected facts in `facts.json`.
 
+pub mod contract;
 mod images;
 pub mod office;
 pub mod old_sheet;
 mod pdf;
 mod profile;
 mod raster;
+pub mod rich_text;
 mod sheet;
 mod text;
 

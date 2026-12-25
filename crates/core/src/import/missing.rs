@@ -47,6 +47,7 @@ fn text(missing: Missing) -> Text {
         Missing::HeaderPictures => Text::MissingHeaderPictures,
         Missing::Charts { count } => Text::MissingCharts { count },
         Missing::Shapes { count } => Text::MissingShapes { count },
+        Missing::ListNumbers { count } => Text::MissingListNumbers { count },
         Missing::Rules => Text::MissingRules,
         Missing::Macros => Text::MissingMacros,
         Missing::LastPagesOnlyInText { most } => Text::OnlyTextLastPages { most },
