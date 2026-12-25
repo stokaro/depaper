@@ -95,7 +95,7 @@ The old tables stay untouched without a time limit. A user goes back by changing
 - The reference then shows the state of the moment of the takeover.
 - Everybody signs in with the password of that moment. A password that was changed in Depaper is unknown there.
 - Documents, versions, tags and settings that were added in Depaper are missing there. A document that got a new version in Depaper has its older ones, and the newest of them counts. Files of new documents remain in the media directory, and the reference does not know them. It gives their numbers to its own new documents.
-- Files that Depaper renames after the takeover will be missing for the reference. No function does this yet ([#140](https://github.com/stokaro/depaper/issues/140)).
+- Files that Depaper has renamed are there under their old names too, see [new names for files](#new-names-for-files). The reference finds them. It does not know the new names, and they stay in the folder.
 - A document that was removed for good in Depaper is still there, with its files. Depaper keeps each file that the old database names, see [removed documents](#removed-documents).
 
 So the way back is complete only as long as nothing changed in Depaper. The migration guide tells users to make a backup before the switch and to test before they add documents. An export of Depaper is no way back, see [exports.md](exports.md).
@@ -161,7 +161,7 @@ A long comparison says at its beginning how many files it looks at, and how far 
 
 The path that v3.6.3 gives to a document can contain a title that the readers in Depaper do not know. So a download never has such a path as its name, also not with `follow_formatting`, and the technical details of a document do not show it.
 
-**Before Depaper moves, replaces or deletes a file** of a document from the takeover, it must ask the old database whether another document has this path now. The [trash](#removed-documents) and the clean-up after an interrupted import do this. The move to a new name ([#140](https://github.com/stokaro/depaper/issues/140)) will need it too.
+**Before Depaper moves, replaces or deletes a file** of a document from the takeover, it must ask the old database whether another document has this path now. The [trash](#removed-documents) and the clean-up after an interrupted import do this. So does the [move to a new name](#new-names-for-files).
 
 **Without the old database.** An administrator can remove the old data after the takeover. The database can also be damaged, locked or changed. Then nobody can say where a file is now, and the first start without it looks at every file. A file that v3.6.3 renamed counts as lost. The log says that the old data is gone, or why Depaper cannot read it, and what follows from it. When the old data is readable again, the next start finds the renamed files. If the old data is gone, later starts look only at files that were lost before.
 
@@ -234,6 +234,19 @@ Other ways that we did not take:
 
 The owner asked on 2026-12-24 to work through the backlog. This part follows the recommendation of [#141](https://github.com/stokaro/depaper/issues/141) and the rules of this record, and the owner gives feedback after a test of the whole result.
 
+### New names for files
+
+Depaper gives a file a new name when its document changes ([#140](https://github.com/stokaro/depaper/issues/140)), and the reference must still find it. So the file gets the new name beside the old one, and the old one stays as long as the old database names it. The table `depaper_unfinished_moves` has these old names.
+
+- **The comparison at the start keeps the name of Depaper.** It sees that the file with the known number is at its own path, and that the path of the old database is a name that Depaper has left behind. Without this rule, each start would take all moves back.
+- **If the reference has renamed the file in between,** it renamed only its own name. Depaper keeps its name, and notes the new one of the reference in the place of the old.
+- **If the file system cannot give a file two names,** nothing from the takeover moves until the old data is gone. The alternatives are a copy, which doubles the archive and lets the two programs see different files, and a move, which takes the file away from the reference.
+- **When the old data is gone,** the next start or the next hour takes the old names away, and works off the documents that have waited.
+- **A second takeover** with `depaper old-database take-over --delete-depaper-data` takes the new names away first, because afterward nobody knows them. A name goes only if the same file is there under a name of the old database.
+- `depaper old-database report` lists the files with two names.
+
+If a file of the reference changes in place, both names show the change, because it is one file. The reference does this only when it works, and then the comparison finds it as before.
+
 ## Versions
 
 Depaper reads databases with the tables of v3.6.3. It stops at any other version and changes nothing. [The record about the versions](reference-versions.md) has the list, the reasons and the way to a newer version.
@@ -259,4 +272,4 @@ A database of a real installation has other sizes. The check of the free space o
 
 - The first start takes time and space for the second copy. The log shows the progress.
 - Changes that the reference writes after the takeover are not seen, apart from new names of files. The two programs must not run on the same data at the same time. Each start and each command of Depaper looks for the lock of the old container on `celerybeat-schedule.db` in the data directory, and stops with a message. Only `depaper old-database report` and `ignore` do not, because they only read the old data, and a user needs the report while v3.6.3 runs. No other file in the data directory has a lock while v3.6.3 is idle, so there is no second sign. Depaper does not notice an old container on another computer, one that starts later, one with another data directory, one whose schedule file was deleted or is in another place, or any on a file system without locks. [migration.md](../migration.md) tells the user.
-- When Depaper begins to rename files ([#140](https://github.com/stokaro/depaper/issues/140)), the old database has another path for each document that Depaper renamed. The comparison looks at both places at each start, and the file says which one is right.
+- The old database has another path for each document whose files Depaper has renamed. The comparison knows both names, see [new names for files](#new-names-for-files).

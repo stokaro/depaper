@@ -69,7 +69,7 @@ For the download, the preview and the thumbnail, everything that sends a stored 
 
 - The content comes from a stranger. All types except PDF get a policy that puts the file into a sandbox, so a stored page or SVG picture runs no script and belongs to no origin. A stored script or style sheet is sent as plain text, because a page of the interface could load it. Browsers show PDF files in a protected viewer, which does not work in a sandbox.
 - The name has two forms, `filename` in ASCII and `filename*` with the exact name. The name of a hidden correspondent is not in it. With `follow_formatting`, the name is the path in the media folder, but only for readers who may see this path. All others get the usual name.
-- A path keeps the labels and the title of an earlier time until #140 moves the files. So only the owner of the document and superusers see one, see `StoredVersion::has_hidden_name`. A document without an owner shows it to superusers only. The owner does not see it either while the document has a label whose name is hidden from them. After a way back, nobody sees the paths that v3.6.3 has written.
+- A path can have the labels and the title of an earlier time: a new name of a label does not move files, and a [failed move](file-names.md#if-a-file-cannot-move) leaves the old name. So only the owner of the document and superusers see one, see `StoredVersion::has_hidden_name`. A document without an owner shows it to superusers only. The owner does not see it either while the document has a label whose name is hidden from them. Nobody sees a path that v3.6.3 has written after a way back, or one that is left after a failed move. While files are on their way, only superusers see the path.
 - The server opens the file once and takes the size, the time and the content from it. If a new file takes its place, the client still gets the old one completely. If the file gets shorter, the connection breaks. The server keeps 128 KiB of a file in the memory for each request.
 - A client can ask for one part of a file with `Range`. The reference always sends the whole file.
 - `ETag` has the checksum of the database, the size and the time of the open file, and the name for the client. So a thumbnail gets a new tag when it is made again, and a preview when the title changes. The preview and the thumbnail send `Cache-Control: no-cache`: the browser keeps the file and asks each time. A download has no tag.
@@ -273,9 +273,13 @@ Whoever changes something that the index has calls `search::update_later`: the f
 
 ## Files on the disk
 
-The name of a stored file can contain the title, the date, the correspondent, the type, the tags and the storage path. A change of these fields does not move the file yet. The database has the real name of each file, so nothing is lost and nothing is wrong. #140 moves the files, and #138 and #139 make the names.
+The name of a stored file can contain the title, the date, the correspondent, the type, the tags, the custom fields and the storage path. [file-names.md](file-names.md#when-files-get-new-names) says which changes move the files, and in which steps.
 
-The order for a change is then: the database, the files, the workflows, the index, and the live message to the clients. Files come after the commit, because a transaction can be taken back and a move on the disk cannot. So #140 needs marks like the ones of the index, and moves the files that have one after a stop.
+Whoever writes a function that changes one of these values calls `moves::mark` in the transaction of the change, and `Archive::follow_names` after the commit. The order for a change is: the database, the files, the workflows, the index, and the live message to the clients. Files come after the commit, because a transaction can be taken back and a move on the disk cannot. No transaction is open while files move, because it would hold up all other writers.
+
+The path of a document can change between the moment when a function reads it and the moment when it opens the file. So everything that opens a stored file does it with `Archive::open_version`, which asks the database again and follows the note of a move. `MediaStore::open` alone is wrong for a stored document.
+
+The move changes `modified_at` a second time, perhaps after the answer. A client that sends the time it has read as `unchanged_since` gets no conflict for this, because `depaper_documents` has the time before the move.
 
 ## Tests
 

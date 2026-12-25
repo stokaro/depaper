@@ -52,7 +52,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-config` | All settings with their names, defaults and files | started, most settings have no effect yet |
 | `depaper-mail` | Mails to an SMTP server, see [mail](../settings.md#mail). It knows no accounts and no documents | started, used for the mails about accounts |
 | `depaper-tasks` | Queue, claims, schedules and progress | started. The messages about the progress are in `depaper-core` |
-| `depaper-storage` | Files of documents: names, checksums, moves, trash | started, a new name for a stored file comes with #140 |
+| `depaper-storage` | Files of documents: names, checksums, moves, trash | started |
 | `depaper-file-names` | The language of the templates for [file names](../file-names.md), and the rules for a name. It knows no files and no database | started |
 | `depaper-child` | Child processes with limits, for documents and for templates. It knows neither of them | started |
 | `depaper-processing` | OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |

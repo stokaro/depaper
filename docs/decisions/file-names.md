@@ -1,6 +1,6 @@
 # Templates for file names
 
-Issues: [#138](https://github.com/stokaro/depaper/issues/138), [#139](https://github.com/stokaro/depaper/issues/139), [#98](https://github.com/stokaro/depaper/issues/98). Date: 2026-12-25.
+Issues: [#138](https://github.com/stokaro/depaper/issues/138), [#139](https://github.com/stokaro/depaper/issues/139), [#140](https://github.com/stokaro/depaper/issues/140), [#98](https://github.com/stokaro/depaper/issues/98). Date: 2026-12-25.
 
 Approval: the owner asked on 2026-12-24 to work through the backlog, the record follows the recommendations of the issues, and the owner gives feedback after a test of the whole result.
 
@@ -31,7 +31,7 @@ A template is a small program, and everybody who may change a storage path can w
 
 An earlier draft counted every byte and ran in the server. That needed a count in each function, and one that is forgotten or wrong is enough to stop the server. A review found three such places.
 
-A process costs little here. It is the program of the server itself, and one process can give many names. On an arm64 computer, its start takes about a millisecond, and then 1,000 names take 9 to 18 milliseconds together. So an import starts a process for its one name, and the work that will rename many documents (#140) can use one process for all of them. Each template still has limits of its own.
+A process costs little here. It is the program of the server itself, and one process can give many names. On an arm64 computer, its start takes about a millisecond, and then 1,000 names take 9 to 18 milliseconds together. So an import starts a process for its one name, and the work that renames many documents uses one process for all of them. Each template still has limits of its own.
 
 `crates/child` starts such processes, for the templates and for the work on documents. A user can test one template at a time, and all users together two. An import does not need one of these places.
 
@@ -47,7 +47,7 @@ An administrator can move the media folder to a Mac or to a network share. `Rent
 
 Linux keeps both files, and there the rule alone would be too strict. The file of a removed document would stay forever, and a new document would get another name than in v3.6.3. So Depaper looks at the list of the folder. If it has both names, they are two files. In doubt they are one, and the file stays. The number of a file is no proof, because some network disks invent one for each name.
 
-SQL cannot compare names in this way. So each path has a [number](../database-tables.md#main-choices) in the database, which Depaper calculates from its common form. The question comes with each import, with each removal, and later with each change of a document (#140). Measured with 100,000 versions on an arm64 computer, with the median of 50 questions:
+SQL cannot compare names in this way. So each path has a [number](../database-tables.md#main-choices) in the database, which Depaper calculates from its common form. The question comes with each import, with each removal, and with each change of a document. Measured with 100,000 versions on an arm64 computer, with the median of 50 questions:
 
 | | SQLite | PostgreSQL 18 | MariaDB 12.3 |
 | --- | --- | --- | --- |
@@ -57,6 +57,50 @@ SQL cannot compare names in this way. So each path has a [number](../database-ta
 | the first start after the update, which calculates the numbers | 4.7 s | 6.5 s | 3.8 s |
 
 PostgreSQL needs 10 ms for a question until it has its statistics about the new numbers. It makes them by itself.
+
+## New names for stored files
+
+A path in the database and a file on the disk cannot change in one step. A person can have the only copy of a document here, so the server can be killed at each moment, and the database still leads to the file.
+
+**Both names for a moment.** The file gets the new name as a second link, then the database changes, then the old name goes. So there is no moment without a name that the database knows. The link fails if the name is taken, also if another server has taken it a moment ago, so nothing is replaced.
+
+| Alternative | Reason against it |
+| --- | --- |
+| rename first, then the database | after a stop in between, the database has a path without a file |
+| the database first, then rename | the same, the other way around |
+| copy, then the database, then remove | needs the space of the file, and time for each byte |
+
+Some file systems have no links, and Linux refuses one for the file of another user. Depaper decides this for each file by the error of the system, and not once for the disk. Such a file is renamed before the database changes. The note has both names, and whoever opens a file follows it. The rename also fails if the name is taken.
+
+**A mark in the transaction of the change.** `depaper_unfinished_moves` has a row for each document that somebody has to look at. The change of the document and its mark are one transaction, so a stop between them is impossible. The files move without an open transaction, because SQLite has only one writer, and an import would wait for the disk.
+
+**The answer waits, but not long.** People and scripts expect the new path after a `PATCH`, as in v3.6.3. A change of 10,000 documents cannot wait for all of them, and another process can hold the media folder. So a request waits five seconds at most, for all of its documents together, and not at all for more than 200.
+
+**Many documents at once.** The marks of a change are one statement. The worker then moves the files in turns of half a second. Each turn takes the lock of the media folder, and between two turns, an import can store its files, and a smaller change goes first. Meanwhile a download finds the file through the path or the note, the search works, and the details of a document do not show its path. If somebody changes a waiting document again, it gets a new mark, and its files move once, to the name for its last state.
+
+Measured with a debug build on a busy arm64 computer, with 5,000 documents that have two files each. Another client read and changed documents all the time:
+
+| | SQLite | PostgreSQL 18 | MariaDB 12.3 |
+| --- | --- | --- | --- |
+| the marks for all documents | 4 ms | 15 ms | 13 ms |
+| all files have their new names | 35 s | 51 s | 50 s |
+| a download meanwhile: median and longest | 0.5 and 6 ms | 0.8 and 5 ms | 1.3 and 15 ms |
+| a change of one document meanwhile, with the move of its files | 0.9 and 1.7 s | 1.1 and 2.3 s | 1.0 and 2.2 s |
+| the wait of an import for the lock of the folder | 0.4 and 1.3 s | 0.6 and 1.9 s | 0.8 and 1.9 s |
+
+So 10,000 documents need one to two minutes.
+
+**The second modification time.** `modified_at` changes when the files have moved, perhaps after the answer. Nobody else has changed the document, so this must not look like it. The database has the time before the move, and a client that sends that one as `unchanged_since` gets no conflict. The page of a document compares the values of the fields and not the time.
+
+**A text that is no name.** `..`, an empty text or a mistake in the template give a stored file the default name, as in v3.6.3 and as for a new file. Only a name that is too long leaves the file where it is.
+
+**Failures.** A change never fails because of a file. The mark goes, so that a document with a permanent problem does not come back at each start. The next change or `document_renamer` tries it again.
+
+A problem with one document never stops the others. `crates/core/src/moves/trouble.rs` decides this in one place, and only errors that are known to pass, or that every document would meet, stop the work for a while: a conflict, a lost connection, a database that is away, has too much to do or has no space, an old database that does not answer, and a media folder that nobody can lock. After every other error, the server looks at the documents one by one. The bad one keeps its names, the log says why once, and the work goes on. If the database does not even take this, the server leaves the document alone until its next start or its next change.
+
+**Numbers.** With 5,000 documents of the same title, a gap in the numbers must not move thousands of files. So `document_renamer` gives it to the file with the highest number. v3.6.3 gives it to the next one in the order of the documents, and then the gap goes on. The names in the folder are the same in the end, and only their documents can differ.
+
+[takeover.md](takeover.md#new-names-for-files) has the rules for an installation with the data of v3.6.3.
 
 ## Where Depaper differs on purpose
 

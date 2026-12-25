@@ -160,10 +160,10 @@ The database has points in time in UTC. So another zone changes how they are sho
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `PAPERLESS_FILENAME_FORMAT` | empty | The template for the names of new files, such as `{{ created_year }}/{{ title }}`. [file-names.md](file-names.md) describes it. Without one, a file has the number of its document. |
+| `PAPERLESS_FILENAME_FORMAT` | empty | The template for the names of files, such as `{{ created_year }}/{{ title }}`. [file-names.md](file-names.md) describes it. Without one, a file has the number of its document. A new template counts for new documents and for each document that somebody changes. [`document_renamer`](file-names.md#all-documents-at-once) moves all other files. |
 | `PAPERLESS_FILENAME_FORMAT_REMOVE_NONE` | `false` | With `true`, a missing value disappears from the name. Otherwise it is the word `none`. |
 
-A mistake in the template does not stop the start. The log names it, and new files get their default names. The old form `{created_year}/{title}` works, and the log shows the new form.
+A mistake in the template does not stop the start. The log names it, and files get their default names. The old form `{created_year}/{title}` works, and the log shows the new form.
 
 ## Regular jobs
 
