@@ -16,7 +16,7 @@ This writes all documents into the folder, and `facts.json` with the expected fa
 - A new document needs a reason: a case that no other document covers.
 - Large files are made when they are needed and are not committed.
 
-`office` has three office files, made part by part in code: `letter.docx`, `table.xlsx` and `talk.pptx`. Their bytes differ from run to run, because a ZIP file has the time of its creation. Each one comes with the list of words that must arrive in the text and on the pages. `pack` makes the file with ArcForge, so that a test can change one part before.
+`office` has three office files, made part by part in code: `letter.docx`, `table.xlsx` and `talk.pptx`. `open` has two of OpenDocument, made in the same way: `talk.odp` and `plan.odg`. Their bytes differ from run to run, because a ZIP file has the time of its creation. Each one comes with the list of words that must arrive in the text and on the pages. `pack` makes the file with ArcForge, so that a test can change one part before.
 
 `old_sheet` makes `table.xls`, a table in the format of Excel 97 to 2003, record by record after the open specification of Microsoft ([MS-XLS] and [MS-ODRAW]). It has a chart, a picture, a text box, comments, a hidden sheet, and headers and footers. The functions for the single parts are public, so a test can build a table with a part that is damaged or that no reader knows.
 

@@ -55,7 +55,7 @@ pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
         shown,
         source: rich_text.map(|rich_text| rich_text.text),
         missing,
-        pdf,
+        pdfs: vec![pdf],
     })
 }
 

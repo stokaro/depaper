@@ -18,6 +18,7 @@ pub mod contract;
 mod images;
 pub mod office;
 pub mod old_sheet;
+pub mod open;
 mod pdf;
 mod profile;
 mod raster;

@@ -213,6 +213,21 @@ impl Viewer {
     }
 }
 
+impl Viewer {
+    /// Writes the pages of some files into one, in the same order.
+    pub fn join(&self, files: &[Vec<u8>], output: &Path) -> Result<()> {
+        let join = || {
+            let mut all = self.library.create_new_pdf()?;
+            for file in files {
+                let file = self.library.load_pdf_from_byte_slice(file, None)?;
+                all.pages_mut().append(&file)?;
+            }
+            all.save_to_file(output)
+        };
+        guarded(join).map_err(|_| Error::answer("PDFium", "it cannot join the pages"))
+    }
+}
+
 /// PDFium reads a page of a file that it already opened. If that fails, the
 /// page is the reason.
 fn page_error(_: PdfiumError) -> Error {

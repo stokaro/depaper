@@ -1,13 +1,16 @@
 //! Presentations.
 
-use deckcraft_model::{Comment, Presentation, Shape, ShapeKind};
+use std::sync::Arc;
+
+use deckcraft_model::text::RunKind;
+use deckcraft_model::{Comment, Presentation, Shape, ShapeKind, TextBody};
 use deckcraft_pdf::PdfOptions;
 
 use super::unreadable;
 use crate::{Converted, Error, Kind, Missing, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
-    let (presentation, lost, has_warnings) = if kind == Kind::Ppt {
+    let (mut presentation, lost, has_warnings) = if kind == Kind::Ppt {
         let imported = deckcraft_ppt::import_checked(content);
         let (presentation, lost) = imported.map_err(|error| match error {
             deckcraft_ppt::PptError::Encrypted => Error::Password,
@@ -24,18 +27,74 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
             deckcraft_pptx::import_report(content).map_err(unreadable)?;
         (presentation, lost, !warnings.is_empty())
     };
+    let empty_dates = keep_dates(&mut presentation);
     let options = PdfOptions::default();
     let pdf = deckcraft_pdf::export(&presentation, &options).map_err(unreadable)?;
+    let mut missing = missing(&presentation, &lost, has_warnings);
+    if empty_dates > 0 {
+        missing.push(Missing::Fields { count: empty_dates });
+    }
     Ok(Converted {
         text: text(&presentation, false),
         shown: text(&presentation, true),
         source: None,
-        pdf,
-        missing: missing(&presentation, &lost, has_warnings),
+        pdfs: vec![pdf],
+        missing,
     })
 }
 
-fn missing(presentation: &Presentation, lost: &[String], has_warnings: bool) -> Vec<Missing> {
+/// DeckCraft writes the day of the conversion into a date field. The author saw
+/// another day, and most files have it as the last text of the field. Gives the
+/// number of fields on the slides without one. They stay empty.
+fn keep_dates(presentation: &mut Presentation) -> u64 {
+    let mut empty = 0;
+    for slide in &mut presentation.slides {
+        for shape in &mut Arc::make_mut(slide).shapes {
+            empty += keep_dates_of(shape);
+        }
+    }
+    for master in &mut presentation.masters {
+        let master = Arc::make_mut(master);
+        let layouts = master.layouts.iter_mut();
+        let shapes = layouts.flat_map(|layout| &mut layout.shapes);
+        for shape in shapes.chain(&mut master.shapes) {
+            // A slide has a field of its own in place of these examples.
+            let is_example = shape.ph.is_some();
+            let count = keep_dates_of(shape);
+            empty += if is_example { 0 } else { count };
+        }
+    }
+    empty
+}
+
+fn keep_dates_of(shape: &mut Shape) -> u64 {
+    let mut empty = shape.text.as_mut().map_or(0, keep_dates_in);
+    match &mut shape.kind {
+        ShapeKind::Group { children, .. } => {
+            empty += children.iter_mut().map(keep_dates_of).sum::<u64>();
+        }
+        ShapeKind::Table(table) => {
+            let cells = table.rows.iter_mut().flat_map(|row| &mut row.cells);
+            empty += cells.map(|cell| keep_dates_in(&mut cell.text)).sum::<u64>();
+        }
+        _ => {}
+    }
+    empty
+}
+
+fn keep_dates_in(text: &mut TextBody) -> u64 {
+    let mut empty = 0;
+    let runs = text.paragraphs.iter_mut();
+    for run in runs.flat_map(|paragraph| &mut paragraph.runs) {
+        if matches!(&run.kind, RunKind::Field { field } if field.starts_with("datetime")) {
+            run.kind = RunKind::Text;
+            empty += u64::from(run.text.trim().is_empty());
+        }
+    }
+    empty
+}
+
+pub fn missing(presentation: &Presentation, lost: &[String], has_warnings: bool) -> Vec<Missing> {
     let mut missing = Vec::new();
     if !lost.is_empty() {
         let count = lost.len() as u64;
@@ -72,7 +131,7 @@ fn is_old(content: &[u8]) -> bool {
 /// Slide by slide, each with its notes and comments, and then what is the same
 /// on many slides, for example a footer. `only_shown` leaves out what a page does
 /// not have: notes, comments and hidden slides.
-fn text(presentation: &Presentation, only_shown: bool) -> String {
+pub fn text(presentation: &Presentation, only_shown: bool) -> String {
     let slides = presentation.slides.iter();
     let slides = slides.filter(|slide| !(only_shown && slide.hidden));
     let slides = slides.map(|slide| {
@@ -146,6 +205,8 @@ fn add(shape: &Shape, lines: &mut Vec<String>) {
             lines.extend(chart.title.clone());
             lines.push(chart.categories.join("\t"));
             lines.extend(chart.series.iter().map(|series| series.name.clone()));
+            let (across, up) = &chart.axis_titles;
+            lines.extend([across, up].into_iter().flatten().cloned());
         }
         _ => {}
     }

@@ -2,9 +2,11 @@
 
 mod cells;
 mod inserted;
+mod macros;
 mod old_sheets;
 mod old_slides;
 mod package;
+mod pages;
 mod pictures;
 mod properties;
 mod recognize;
@@ -18,7 +20,7 @@ use std::path::Path;
 
 pub use self::properties::read as properties;
 pub use self::recognize::recognize;
-use crate::{Converted, Damage, Error, Kind, Result};
+use crate::{Converted, Damage, Error, Kind, Missing, Result};
 
 pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
     let content = std::fs::read(file)?;
@@ -26,8 +28,12 @@ pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
         Kind::Docx | Kind::Doc | Kind::Odt | Kind::Rtf => word::convert(file, &content, kind),
         Kind::Xlsx | Kind::Xls | Kind::Ods => sheet::convert(&content, kind),
         Kind::Pptx | Kind::Ppt => slides::convert(&content, kind),
+        Kind::Odp | Kind::Odg => pages::convert(file),
     }?;
     drop(content);
+    if package::Package::open(file).is_some_and(|it| macros::is_there(&it.names())) {
+        converted.missing.push(Missing::Macros);
+    }
     if let Some(source) = source::read(file, kind) {
         converted.missing.extend(source.missing);
         converted.source = Some(source.text);

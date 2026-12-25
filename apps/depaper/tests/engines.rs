@@ -26,7 +26,7 @@ use depaper_database::System;
 use depaper_processing::{ArchiveFiles, Languages, Pages};
 use depaper_storage::Folder;
 use depaper_test_documents::office::{self, OfficeDocument, pack};
-use depaper_test_documents::{create, old_sheet, rich_text};
+use depaper_test_documents::{create, old_sheet, open, rich_text};
 use image::GrayImage;
 use importer::{Importer, Record, Working};
 use serde_json::{Value, json};
@@ -959,12 +959,14 @@ async fn an_office_file_gets_its_text_its_pages_and_its_day() {
     // The search knows only letters and digits, and not the box with the cross.
     let has_letter = |word: &&str| word.chars().any(char::is_alphanumeric);
     rich.1.retain(has_letter);
-    for (name, extension, (content, words)) in [
-        ("a letter.docx", "docx", packed(office::docx())),
-        ("a table.xlsx", "xlsx", packed(office::xlsx())),
-        ("an old table.xls", "xls", old),
-        ("a rich letter.rtf", "rtf", rich),
-        ("a talk.pptx", "pptx", packed(office::pptx())),
+    for (name, extension, (content, words), pages) in [
+        ("a letter.docx", "docx", packed(office::docx()), 2),
+        ("a table.xlsx", "xlsx", packed(office::xlsx()), 2),
+        ("an old table.xls", "xls", old, 2),
+        ("a rich letter.rtf", "rtf", rich, 2),
+        ("a talk.pptx", "pptx", packed(office::pptx()), 2),
+        ("a talk.odp", "odp", packed(open::odp()), 2),
+        ("a drawing.odg", "odg", packed(open::odg()), 3),
     ] {
         let record = import(&importer, &working, name, &content).await;
         assert_eq!(record.status, "success", "{name}: {record:?}");
@@ -988,7 +990,7 @@ async fn an_office_file_gets_its_text_its_pages_and_its_day() {
             assert!(found.contains(&id), "{name}: {word}");
         }
         assert_eq!(document.created.to_string(), WRITTEN, "{name}");
-        assert_eq!(document.page_count, Some(2), "{name}");
+        assert_eq!(document.page_count, Some(pages), "{name}");
         assert!(has_archive_file(&document), "{name}");
         assert_eq!(
             stored(&importer, "originals", id, extension).as_ref(),

@@ -598,6 +598,23 @@ missing-list-numbers =
 # "Conditional formatting" in Excel, for example a red cell for a number below 0.
 missing-rules = Colors that depend on the values of the cells are left out.
 missing-macros = The file has macros. Depaper does not run them, and they are only in the original.
+missing-objects =
+    { $count ->
+        [one] An object is not on the pages as the file shows it, for example an inserted document, a 3D scene, a form field or a video.
+       *[other] { $count } objects are not on the pages as the file shows them, for example inserted documents, 3D scenes, form fields or videos.
+    }
+simple-formulas =
+    { $count ->
+        [one] A formula stands on the pages as one line of text.
+       *[other] { $count } formulas stand on the pages as one line of text each.
+    }
+# A field is a place in a text that the office program fills, for example a date or
+# the result of a formula.
+empty-fields =
+    { $count ->
+        [one] A field is empty on the pages, for example a date or a calculated number. The file has no saved result for it.
+       *[other] { $count } fields are empty on the pages, for example dates or calculated numbers. The file has no saved results for them.
+    }
 missing-parts =
     { $count ->
         [one] A part of the file is damaged, and what stands after the damage can be missing. Compare the pages with the original.

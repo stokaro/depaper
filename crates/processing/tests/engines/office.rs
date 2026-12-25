@@ -12,12 +12,13 @@ use depaper_test_documents::office::{
     self, OfficeDocument, Parts, compound_file, compound_files, pack, pack_with_types_last,
 };
 use depaper_test_documents::old_sheet::{self, Shape, record};
-use depaper_test_documents::{contract, rich_text};
+use depaper_test_documents::{contract, open, rich_text};
 
 #[cfg(target_os = "linux")]
 use crate::access::stand_in;
 use crate::common::*;
 use crate::hostile::{Random, is_expected};
+use crate::pages::{ODG, ODP};
 
 const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -26,9 +27,14 @@ const DOC: &str = "application/msword";
 const XLS: &str = "application/vnd.ms-excel";
 const PPT: &str = "application/vnd.ms-powerpoint";
 const RTF: &str = "text/rtf";
-const WRITTEN: &str = "2013-12-23T10:15:00Z";
+pub const WRITTEN: &str = "2013-12-23T10:15:00Z";
 
-fn convert(folder: &Path, name: &str, media_type: &str, document: &OfficeDocument) -> OfficeFile {
+pub fn convert(
+    folder: &Path,
+    name: &str,
+    media_type: &str,
+    document: &OfficeDocument,
+) -> OfficeFile {
     convert_file(folder, name, media_type, &pack(&document.parts))
 }
 
@@ -43,14 +49,14 @@ fn convert_file(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> 
 }
 
 /// The words of the list that the text does not have.
-fn lost<'a>(words: &[&'a str], text: &str) -> Vec<&'a str> {
+pub fn lost<'a>(words: &[&'a str], text: &str) -> Vec<&'a str> {
     let is_lost = |word: &&&str| !text.contains(**word);
     words.iter().filter(is_lost).copied().collect()
 }
 
 /// Words that a PDF has and that nobody sees, because nothing is drawn at their
 /// place. A PDF can have a text that is not on its pages.
-fn unseen(file: &Path) -> Vec<String> {
+pub fn unseen(file: &Path) -> Vec<String> {
     const DPI: u32 = 100;
     let pixel = |points: f32| (points * DPI as f32 / 72.0).max(0.0) as usize;
     let mut unseen = Vec::new();
@@ -80,7 +86,7 @@ fn fonts(file: &Path) -> String {
 }
 
 /// The names of fonts that a file uses and does not contain.
-fn missing_fonts(file: &Path) -> Vec<String> {
+pub fn missing_fonts(file: &Path) -> Vec<String> {
     let list = fonts(file);
     let fonts = list.lines().skip(2).filter(|line| {
         let columns: Vec<_> = line.split_whitespace().rev().collect();
@@ -95,7 +101,7 @@ fn pictures(file: &Path) -> usize {
     list.lines().skip(2).count()
 }
 
-fn assert_properties(file: PathBuf, media_type: &str, title: &str) {
+pub fn assert_properties(file: PathBuf, media_type: &str, title: &str) {
     let files = [(file, media_type.to_owned())];
     let mut read = PROCESSING.properties(&files, &Stop::default()).unwrap();
     let list = read.remove(0).unwrap();
@@ -117,7 +123,7 @@ fn assert_properties(file: PathBuf, media_type: &str, title: &str) {
 }
 
 /// The PDF goes the same way as every other one, and nothing gets lost there.
-fn assert_archive_has(office: &OfficeFile, words: &[&str], pages: usize) {
+pub fn assert_archive_has(office: &OfficeFile, words: &[&str], pages: usize) {
     let processed = PROCESSING.process(
         &office.pdf,
         Source::Pdf,
@@ -306,7 +312,7 @@ fn a_contract_has_the_same_numbers_in_each_format() {
 }
 
 /// Replaces something in one part.
-fn changed(document: &OfficeDocument, name: &str, old: &str, new: &str) -> Vec<u8> {
+pub fn changed(document: &OfficeDocument, name: &str, old: &str, new: &str) -> Vec<u8> {
     let mut parts = document.parts.clone();
     change(&mut parts, name, old, new);
     pack(&parts)
@@ -334,7 +340,7 @@ fn add(parts: &mut Parts, name: &str, content: Vec<u8>, link: [&str; 4]) {
     parts.push((name.into(), content));
 }
 
-fn office(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> OfficeFile {
+pub fn office(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> OfficeFile {
     let file = folder.join(name);
     std::fs::write(&file, content).unwrap();
     PROCESSING
@@ -1123,6 +1129,38 @@ fn a_damaged_part_of_a_file_has_a_line() {
     );
 }
 
+/// The day of the import would look like a day of the document.
+#[test]
+fn a_date_on_a_slide_is_the_one_that_the_author_saw() {
+    let folder = folder("office-dates");
+    let talk = depaper_test_documents::office::pptx();
+    let old = "<a:t>Boxword</a:t></a:r>";
+    let with = |saved: &str| {
+        let field = format!(
+            r#"{old}<a:fld id="{{B1C5A4F0-6C0D-4F0B-9C35-2A7D8B1E0F11}}" type="datetime1"><a:rPr lang="en-US" sz="2000"/><a:t>{saved}</a:t></a:fld>"#
+        );
+        changed(&talk, "ppt/slides/slide1.xml", old, &field)
+    };
+    let seen = office(&folder, "saved.pptx", PPTX, &with(" 7/4/2013"));
+    assert!(see(&seen.pdf).text.contains("7/4/2013"));
+    assert!(seen.text.contains("7/4/2013"));
+    assert_eq!(unseen(&seen.pdf), [""; 0]);
+    let is_empty = |missing: &Missing| matches!(missing, Missing::Fields { .. });
+    assert!(!seen.missing.iter().any(is_empty));
+
+    let empty = office(&folder, "empty.pptx", PPTX, &with(""));
+    assert!(empty.missing.contains(&Missing::Fields { count: 1 }));
+    let year = unix_year();
+    assert!(!see(&empty.pdf).text.contains(&year), "{year}");
+}
+
+/// The year of today, for example "2026".
+fn unix_year() -> String {
+    let now = std::time::SystemTime::now();
+    let days = now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 86_400;
+    (1970 + days * 400 / 146_097).to_string()
+}
+
 /// Word takes such a file into the letter when it opens it.
 #[test]
 fn a_file_that_is_inserted_into_a_letter_is_not_lost_in_silence() {
@@ -1197,7 +1235,7 @@ fn a_file_that_is_inserted_into_a_letter_is_not_lost_in_silence() {
     assert!(letter.missing.contains(&expected), "{:?}", letter.missing);
 }
 
-fn levels(open: &str, close: &str, depth: usize) -> String {
+pub fn levels(open: &str, close: &str, depth: usize) -> String {
     open.repeat(depth) + &close.repeat(depth)
 }
 
@@ -1223,7 +1261,7 @@ fn with_formula(table: &OfficeDocument, formula: &str) -> Vec<u8> {
 }
 
 /// A name for the messages of a test, the type, and the content.
-type Trap = (&'static str, &'static str, Vec<u8>);
+pub type Trap = (&'static str, &'static str, Vec<u8>);
 
 /// Office files that name something outside of them: a file, a server or a
 /// program.
@@ -1569,15 +1607,15 @@ fn old_traps(secret: &Path) -> Vec<Trap> {
 }
 
 /// A file that was converted.
-struct Good {
-    name: String,
-    pdf: PathBuf,
-    text: String,
-    missing: Vec<Missing>,
+pub struct Good {
+    pub name: String,
+    pub pdf: PathBuf,
+    pub text: String,
+    pub missing: Vec<Missing>,
 }
 
 /// Converts the files with small limits, and says what came out.
-fn check(folder: &Path, files: Vec<(String, &'static str, Vec<u8>)>) -> Vec<Good> {
+pub fn check(folder: &Path, files: Vec<(String, &'static str, Vec<u8>)>) -> Vec<Good> {
     let place = folder.join("temporary");
     std::fs::create_dir(&place).unwrap();
     let processing = processing(|_, limits| {
@@ -1684,6 +1722,7 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
     let secret = folder.join("secret.txt");
     std::fs::write(&secret, "Secretword").unwrap();
     let mut files = lures(&secret);
+    files.extend(crate::pages::lures(&secret));
     files.push(("letter", DOCX, pack(&office::docx().parts)));
     files.push(("talk", PPTX, pack(&office::pptx().parts)));
     files.push(("rich-text", RTF, rich_text::letter().content.into()));
@@ -1989,6 +2028,8 @@ fn changed_office_files_end_only_their_own_call() {
             RTF,
             vec![(String::new(), rich_text::letter().content.into())],
         ),
+        ("odp", ODP, open::odp().parts),
+        ("odg", ODG, open::odg().parts),
     ];
     let values = [
         "0",
@@ -2079,9 +2120,9 @@ fn a_conversion_that_somebody_kills_names_both_reasons() {
 #[test]
 fn other_types_are_refused() {
     let folder = folder("office-types");
-    let file = folder.join("talk.odp");
-    std::fs::write(&file, "a talk").unwrap();
-    let kind = "application/vnd.oasis.opendocument.presentation";
+    let file = folder.join("book.epub");
+    std::fs::write(&file, "a book").unwrap();
+    let kind = "application/epub+zip";
     let error = PROCESSING
         .office(&file, kind, &Stop::default())
         .unwrap_err();

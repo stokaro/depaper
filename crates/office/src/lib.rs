@@ -28,6 +28,8 @@ pub enum Kind {
     /// Also a slide show, `.ppsx`.
     Pptx,
     Ppt,
+    Odp,
+    Odg,
 }
 
 /// What the parts of a file say about its type.
@@ -50,7 +52,9 @@ pub struct Converted {
     /// libraries, so it can tell what they lose. The formats before 2007 and the
     /// tables have none.
     pub source: Option<String>,
-    pub pdf: Vec<u8>,
+    /// The pages. A PDF has pages of one size, so a drawing with other ones has
+    /// more of these.
+    pub pdfs: Vec<Vec<u8>>,
     pub missing: Vec<Missing>,
 }
 
@@ -133,6 +137,20 @@ pub enum Missing {
     Words(Names),
     WordsOnlyInText(Names),
     WordsOnlyOnPages(Names),
+    /// Inserted documents, 3D scenes, form fields, videos and others on a page of
+    /// an OpenDocument file.
+    Objects {
+        count: u64,
+    },
+    /// Formulas on a page of an OpenDocument file. They have no fractions and no
+    /// roots there, and are one line of text.
+    Equations {
+        count: u64,
+    },
+    /// Fields and calculated cells that the program behind the file never filled.
+    Fields {
+        count: u64,
+    },
     /// The libraries read a damaged part up to the damage, or not at all.
     DamagedParts {
         count: u64,
@@ -162,6 +180,7 @@ impl Missing {
                 | Self::NotesOnlyInText
                 | Self::HiddenSlidesOnlyInText
                 | Self::HiddenSheetsOnlyInText
+                | Self::Macros
         )
     }
 }
@@ -258,6 +277,18 @@ impl fmt::Display for Missing {
                     "the number in a list is missing or can be wrong: {count}"
                 )
             }
+            Self::Objects { count } => {
+                let count = counted(*count, "object");
+                write!(out, "not on the pages, or without its picture: {count}")
+            }
+            Self::Equations { count } => {
+                let count = counted(*count, "formula");
+                write!(out, "on the pages as one line of text: {count}")
+            }
+            Self::Fields { count } => {
+                let count = counted(*count, "field");
+                write!(out, "empty, because the file has no result: {count}")
+            }
             Self::DamagedParts { count } => {
                 write!(out, "damaged in the file: {}", counted(*count, "part"))
             }
@@ -343,6 +374,8 @@ impl Kind {
                 Self::Pptx
             }
             "application/vnd.ms-powerpoint" => Self::Ppt,
+            "application/vnd.oasis.opendocument.presentation" => Self::Odp,
+            "application/vnd.oasis.opendocument.graphics" => Self::Odg,
             _ => return None,
         })
     }

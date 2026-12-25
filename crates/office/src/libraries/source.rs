@@ -30,7 +30,7 @@ pub fn read(file: &Path, kind: Kind) -> Option<Source> {
     let has_words = match kind {
         Kind::Docx => is_part_of_text,
         Kind::Pptx => is_part_of_slides,
-        Kind::Odt => |name: &str| name == "content.xml",
+        Kind::Odt | Kind::Odp | Kind::Odg => |name: &str| name == "content.xml",
         Kind::Ppt => {
             let content = std::fs::read(file).ok();
             let text = content.and_then(|content| old_slides::words(&content));
@@ -78,6 +78,11 @@ pub fn read(file: &Path, kind: Kind) -> Option<Source> {
         missing.push(Missing::NotCompared);
     }
     let mut not_drawn = Names::default();
+    let is_of_pages = matches!(kind, Kind::Odp | Kind::Odg);
+    if is_of_pages {
+        // The reader of these files has its own list.
+        words.objects.clear();
+    }
     for object in std::mem::take(&mut words.objects) {
         let content = package.read(&format!("{object}/content.xml"), left);
         let content = content.unwrap_or_default();
@@ -101,10 +106,10 @@ pub fn read(file: &Path, kind: Kind) -> Option<Source> {
     if not_drawn.count > 0 {
         missing.push(Missing::Pictures(not_drawn));
     }
-    if words.deepest_text_box > DEEPEST_TEXT_BOX {
+    if words.deepest_text_box > DEEPEST_TEXT_BOX && !is_of_pages {
         missing.push(Missing::DeepTextBoxes);
     }
-    if words.deepest_table > DEEPEST_TABLE {
+    if words.deepest_table > DEEPEST_TABLE && !is_of_pages {
         missing.push(Missing::DeepTables);
     }
     Some(Source {
@@ -126,7 +131,7 @@ fn is_at_the_edge(name: &str, kind: Kind) -> bool {
         Kind::Docx => name
             .strip_prefix("word/")
             .is_some_and(|name| name.ends_with(".xml") && is_in_word(name)),
-        Kind::Odt => name == "styles.xml",
+        Kind::Odt | Kind::Odp | Kind::Odg => name == "styles.xml",
         _ => false,
     }
 }
@@ -271,13 +276,17 @@ impl Words {
 
     /// In OpenDocument, everything between the elements is text.
     fn is_read(&self, inside: usize, skipped: usize) -> bool {
-        skipped == 0 && (inside > 0 || self.kind == Kind::Odt)
+        skipped == 0 && (inside > 0 || self.is_open())
     }
 
     /// `t` has the text of paragraphs and formulas, `v` the names in a chart,
     /// and `text` the old comments of slides. Deleted text has another name.
     fn has_text(&self, name: &str) -> bool {
-        self.kind != Kind::Odt && matches!(name, "t" | "v" | "text")
+        !self.is_open() && matches!(name, "t" | "v" | "text")
+    }
+
+    fn is_open(&self) -> bool {
+        matches!(self.kind, Kind::Odt | Kind::Odp | Kind::Odg)
     }
 
     /// The numbers of slides and today's date are fields. The others are about
@@ -296,6 +305,26 @@ impl Words {
                     | "automatic-styles"
                     | "font-face-decls"
                     | "binary-data"
+            ),
+            // A page without a footer can have the text of one all the same.
+            Kind::Odp | Kind::Odg => matches!(
+                name,
+                "creator"
+                    | "date"
+                    | "title"
+                    | "desc"
+                    | "forms"
+                    | "scripts"
+                    | "automatic-styles"
+                    | "font-face-decls"
+                    | "binary-data"
+                    | "header-decl"
+                    | "footer-decl"
+                    | "date-time-decl"
+                    | "page-number"
+                    | "page-count"
+                    | "page-name"
+                    | "sheet-name"
             ),
             Kind::Pptx => matches!(name, "fld" | "numCache" | "numLit"),
             _ => matches!(name, "numCache" | "numLit"),

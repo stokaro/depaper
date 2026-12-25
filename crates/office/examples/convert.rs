@@ -21,13 +21,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "ods" => Kind::Ods,
             "pptx" | "ppsx" => Kind::Pptx,
             "ppt" => Kind::Ppt,
+            "odp" | "otp" => Kind::Odp,
+            "odg" | "otg" => Kind::Odg,
             other => return Err(format!("unknown type {other}").into()),
         };
         let name = path.file_name().ok_or("no name")?.to_string_lossy();
         let out = |end: &str| Path::new(&folder).join(format!("{name}.{end}"));
         let converted = convert(path, kind)?;
         std::fs::write(out("txt"), &converted.text)?;
-        std::fs::write(out("pdf"), &converted.pdf)?;
+        for (at, pdf) in converted.pdfs.iter().enumerate() {
+            let end = if at == 0 {
+                "pdf".into()
+            } else {
+                format!("{at}.pdf")
+            };
+            std::fs::write(out(&end), pdf)?;
+        }
         let report = format!("{:#?}\n{:#?}\n", properties(path), converted.missing);
         std::fs::write(out("report"), report)?;
     }
