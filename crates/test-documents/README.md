@@ -22,6 +22,8 @@ This writes all documents into the folder, and `facts.json` with the expected fa
 
 `rich_text` makes `letter.rtf` with the words of `letter.docx`, written with the constructs of Word after the open specification of Rich Text. It also has a text box, a box with a cross and a list for a choice. `files/rich-text/textedit.rtf` is the file of another program: TextEdit of macOS 27.3 saved `textedit.html`.
 
+`contract` makes a contract with numbered paragraphs, and with usual text between them. It has the same words as a Word file and as Rich Text in the way of Word, LibreOffice and WordPad. A program that counts the entries of a list wrongly shows other numbers in one of them.
+
 The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `named-` has PDFs that name their fonts and do not contain them. `producer-` has files of real programs.
 
 ## Files that are not made by code

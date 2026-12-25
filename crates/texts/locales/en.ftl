@@ -588,6 +588,13 @@ missing-shapes =
         [one] A drawn shape is not on the pages.
        *[other] { $count } drawn shapes are not on the pages.
     }
+# The numbers or signs before the entries of a list, for example the number of a
+# paragraph in a contract.
+missing-list-numbers =
+    { $count ->
+        [one] The number or the sign of an entry in a list is missing or can be wrong. Compare the pages with the original.
+       *[other] The numbers or signs of { $count } entries in lists are missing or can be wrong. Compare the pages with the original.
+    }
 # "Conditional formatting" in Excel, for example a red cell for a number below 0.
 missing-rules = Colors that depend on the values of the cells are left out.
 missing-macros = The file has macros. Depaper does not run them, and they are only in the original.

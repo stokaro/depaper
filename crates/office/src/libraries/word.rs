@@ -242,6 +242,8 @@ fn lost_from(rich_text: &RichText, document: &Document, missing: &mut Vec<Missin
     let count = own.shapes.saturating_sub(shapes + copies);
     missing.extend((count > 0).then_some(Missing::Shapes { count }));
     missing.extend((!rich_text.is_whole).then_some(Missing::DamagedParts { count: 1 }));
+    let count = own.open_numbers;
+    missing.extend((count > 0).then_some(Missing::ListNumbers { count }));
     if own.open_places > 0 && !missing.contains(&Missing::Other) {
         missing.push(Missing::Other);
     }

@@ -5,6 +5,7 @@
 //! reads, so the file gets this form before WordCraft opens it.
 
 mod formula;
+mod lists;
 mod shape;
 
 use std::borrow::Cow;
@@ -15,16 +16,20 @@ use craft_rtf::codepage::{MAC_ROMAN_CODE_PAGE, charset_code_page, is_text_code_p
 use craft_rtf::{TextDecoder, Token, Tokens};
 
 use self::formula::Part;
+use self::lists::{Entry, Lists, NOTHING, Paragraph};
 use self::shape::{Form, Shape};
 
 /// Deeper groups change the state of this one.
 const DEEPEST: usize = 10_000;
 
-/// A file has some hundred fonts and lists at most.
+/// A file has some hundred fonts at most.
 const MOST_FONTS: usize = 10_000;
-const MOST_LISTS: usize = 10_000;
 
 const ANSI: u16 = 1252;
+
+/// The code page of a font that has signs in the places of the letters.
+const SIGNS: u16 = 42;
+const FONTS_WITH_SIGNS: [&str; 3] = ["Symbol", "Wingdings", "Webdings"];
 
 /// The ends of the names of fonts that Windows made for the letters of a group of
 /// languages, with the number for these letters.
@@ -71,6 +76,8 @@ pub struct Counts {
     /// Places whose words a program has to calculate, for example the day on which
     /// somebody prints the file.
     pub open_places: u64,
+    /// Entries of lists whose number is missing or can be wrong.
+    pub open_numbers: u64,
 }
 
 impl std::ops::AddAssign for Counts {
@@ -79,6 +86,7 @@ impl std::ops::AddAssign for Counts {
         self.shapes += other.shapes;
         self.objects += other.objects;
         self.open_places += other.open_places;
+        self.open_numbers += other.open_numbers;
     }
 }
 
@@ -279,10 +287,11 @@ struct Group {
     is_note: bool,
     /// Whether the paragraph begins on a new page.
     is_on_new_page: bool,
-    /// The number of the list of the paragraph, with the place of the word for it,
-    /// and the level.
-    list: Option<(i32, usize, usize)>,
-    level: i32,
+    entry: Entry,
+    /// Whether this is the number of an entry.
+    is_number: bool,
+    /// What a group with paragraphs of its own interrupts.
+    around: Option<Paragraph>,
     kind: Kind,
 }
 
@@ -325,11 +334,9 @@ struct Reader {
     has_letters: bool,
     /// The place behind the number of the style that is read now.
     style_at: Option<usize>,
-    /// The list that is read now, all lists, and the same with the numbers that the
-    /// text has for them.
-    list: (i32, Levels),
-    lists: HashMap<i32, Levels>,
-    numbers: HashMap<i32, Levels>,
+    lists: Lists,
+    /// Whether the number that is read now has begun.
+    is_number_begun: bool,
     value: String,
     time: [i32; 6],
     field: Field,
@@ -350,15 +357,6 @@ struct Reader {
     counts: [Counts; 3],
     has_first_page: bool,
     has_left_pages: bool,
-}
-
-/// The levels of a list that have no number, one bit for each.
-#[derive(Clone, Copy, Debug, Default)]
-struct Levels {
-    now: u16,
-    without_number: u16,
-    /// Those of them that have a word as their sign.
-    with_word: u16,
 }
 
 /// The pages that have a header or a footer.
@@ -403,6 +401,7 @@ pub fn read(content: &[u8]) -> RichText {
             }
             Token::Word { name, param } => {
                 if name == "u" {
+                    reader.is_number_begun = true;
                     let (decoder, place, fallback) = reader.place();
                     decoder.unicode(param.unwrap_or_default(), fallback, place);
                 } else if !reader.decoder.skip() {
@@ -412,14 +411,12 @@ pub fn read(content: &[u8]) -> RichText {
                 }
             }
             Token::Hex(byte) => {
-                let page = reader.page();
-                let (decoder, place, _) = reader.place();
-                decoder.byte(byte, page, place);
+                reader.is_number_begun = true;
+                reader.bytes(&[byte]);
             }
             Token::Text(bytes) => {
-                let page = reader.page();
-                let (decoder, place, _) = reader.place();
-                decoder.bytes(bytes, page, place);
+                let bytes = reader.without_blanks(tokens.offset() - bytes.len(), bytes);
+                reader.bytes(bytes);
             }
             Token::Symbol(symbol) => {
                 if !reader.decoder.skip() {
@@ -451,10 +448,11 @@ impl Reader {
                 self.edges.retain(|edge| edge.0 != pages);
             }
         }
-        for (_, words) in self.edges {
+        for (_, words) in std::mem::take(&mut self.edges) {
             self.found.text.push('\n');
             self.found.text += &words;
         }
+        self.found.counts.open_numbers = self.lists.finish(&mut self.found.changes);
         // The first of two for one place stays the first.
         self.found.changes.sort_by_key(|change| change.place.start);
         self.found
@@ -482,12 +480,29 @@ impl Reader {
         (&mut self.decoder, place, self.now.fallback)
     }
 
+    fn bytes(&mut self, bytes: &[u8]) {
+        let page = self.page();
+        if page != SIGNS {
+            let (decoder, place, _) = self.place();
+            decoder.bytes(bytes, page, place);
+            return;
+        }
+        // A check mark has the place of a letter, and is no word.
+        let mut signs = String::new();
+        self.decoder.bytes(bytes, ANSI, &mut signs);
+        if !signs.trim().is_empty() {
+            self.letter('\u{2022}');
+        }
+    }
+
     fn page(&self) -> u16 {
-        let is_text = matches!(
-            self.now.place,
-            Place::Text | Place::Edge(_) | Place::Formula | Place::Field
-        );
-        self.now.page.filter(|_| is_text).unwrap_or(self.page)
+        let is_shown = matches!(self.now.place, Place::Text | Place::Edge(_));
+        let is_text = is_shown || matches!(self.now.place, Place::Formula | Place::Field);
+        let page = self
+            .now
+            .page
+            .filter(|page| is_text && (is_shown || *page != SIGNS));
+        page.unwrap_or(self.page)
     }
 
     fn letter(&mut self, letter: char) {
@@ -515,7 +530,38 @@ impl Reader {
         self.open.push(self.now);
         self.now.replaced = None;
         self.now.is_replaced = false;
+        self.now.around = None;
         self.now.kind = Kind::Usual;
+    }
+
+    /// Paragraphs that stand inside of another one, for example those of a note.
+    fn start_paragraphs(&mut self) {
+        let mut around = std::mem::take(&mut self.lists.paragraph);
+        around.has_words |= self.has_words();
+        self.now.around = Some(around);
+    }
+
+    fn has_words(&self) -> bool {
+        let words = match self.now.place {
+            Place::Edge(_) => &self.edge,
+            _ => &self.found.text,
+        };
+        !words.is_empty() && !words.ends_with('\n')
+    }
+
+    /// LibreOffice writes a blank before each number, and TextEdit a tab. WordCraft does
+    /// not know the place for it, and the number has no room before the text then.
+    fn without_blanks<'a>(&mut self, at: usize, bytes: &'a [u8]) -> &'a [u8] {
+        if !self.now.is_number || self.is_number_begun {
+            return bytes;
+        }
+        let is_blank = |byte: &&u8| matches!(byte, b' ' | b'\t');
+        let blanks = bytes.iter().take_while(is_blank).count();
+        self.is_number_begun = blanks < bytes.len();
+        if blanks > 0 {
+            self.change(at..at + blanks, "");
+        }
+        &bytes[blanks..]
     }
 
     fn end(&mut self, at: usize) {
@@ -525,10 +571,16 @@ impl Reader {
             self.deeper -= 1;
             return;
         }
+        if self.now.around.is_some() {
+            self.look_at_list();
+        }
         let Some(before) = self.open.pop() else {
             return;
         };
         let ended = std::mem::replace(&mut self.now, before);
+        if let Some(around) = ended.around {
+            self.lists.paragraph = around;
+        }
         match ended.place {
             Place::Fonts => self.end_font(),
             Place::Styles => self.end_style(),
@@ -556,11 +608,8 @@ impl Reader {
                     self.field.choices.push(choice);
                 }
                 Place::Sign => {
-                    // The first letter is the length.
                     let sign = std::mem::take(&mut self.value);
-                    if sign.chars().next().is_some_and(|length| length != '\0') {
-                        self.list.1.with_word |= self.list.1.now;
-                    }
+                    self.lists.sign(&sign);
                 }
                 Place::Name => self.end_name(),
                 Place::Value => {
@@ -734,6 +783,13 @@ impl Reader {
                 *pictures = pictures.saturating_sub(1);
                 return;
             }
+            Place::Nowhere if name == "pnlvlcont" => {
+                // The paragraph goes on with the entry before it.
+                if let Some(around) = self.open.last_mut() {
+                    around.entry.is_described = false;
+                }
+                return;
+            }
             Place::Nowhere | Place::Choice | Place::Name | Place::Sign => return,
             Place::Setting => {
                 self.shape(name, number);
@@ -763,7 +819,15 @@ impl Reader {
                 }
                 return;
             }
-            Place::Lists => return self.part_of_list(name, number),
+            Place::Lists => {
+                match name {
+                    "leveltext" => self.now.place = Place::Sign,
+                    // The picture before the entries of the list.
+                    "levelpicture" => self.counts().pictures += 1,
+                    _ => self.lists.part(name, number),
+                }
+                return;
+            }
             Place::About | Place::Property(_) => return self.about(name, number),
             Place::Time(_) => return self.part_of_time(name, number),
             Place::Text | Place::Edge(_) => {}
@@ -777,7 +841,14 @@ impl Reader {
         if ["par", "sect", "cell", "nestcell"].contains(&name) {
             self.look_at_list();
         }
-        if self.starts_place(name) || self.shape(name, number) || self.letter_of(name) {
+        if ["cell", "nestcell", "trowd"].contains(&name) {
+            self.lists.end_cell();
+        }
+        let is_before_number = name == "tab" && self.now.is_number && !self.is_number_begun;
+        if self.starts_place(name)
+            || self.shape(name, number)
+            || !is_before_number && self.letter_of(name)
+        {
             return;
         }
         let is_on = number != Some(0);
@@ -789,24 +860,29 @@ impl Reader {
             "f" => self.font_of_words(number),
             "v" => self.now.is_hidden = is_on,
             "deleted" => self.now.is_deleted = is_on,
+            "tab" => {
+                self.change(self.at.clone(), NOTHING);
+            }
+            // The number has the look of its paragraph, if this has begun before it.
+            "plain" if self.now.is_number && self.lists.paragraph.is_plain => {
+                self.change(self.at.clone(), NOTHING);
+            }
             "plain" => {
+                self.lists.paragraph.is_plain |= !self.now.is_number;
                 self.now.is_hidden = false;
                 self.now.is_deleted = false;
                 self.now.page = None;
             }
             "pard" => {
                 self.now.is_on_new_page = false;
-                self.now.list = None;
-                self.now.level = 0;
+                self.now.entry = Entry::default();
             }
             "pagebb" => self.now.is_on_new_page = is_on,
             // The paragraph has the look of a heading, and WordCraft adds its own.
-            "outlinelevel" => self.change(self.at.clone(), ""),
-            "ls" => {
-                let Range { start, end } = self.at;
-                self.now.list = Some((number.unwrap_or_default(), start, end));
-            }
-            "ilvl" => self.now.level = number.unwrap_or_default(),
+            "outlinelevel" => self.change(self.at.clone(), NOTHING),
+            "ls" => self.now.entry.list(number.unwrap_or_default(), &self.at),
+            "ilvl" => self.now.entry.level = number.unwrap_or_default(),
+            "li" | "lin" | "fi" => self.now.entry.has_indent = true,
             "titlepg" => self.has_first_page = true,
             "facingp" => self.has_left_pages = true,
             "chdate" | "chdpl" | "chdpa" | "chtime" => self.counts().open_places += 1,
@@ -829,8 +905,12 @@ impl Reader {
             "listtable" | "listoverridetable" => Place::Lists,
             "info" => Place::About,
             "header" | "headerr" | "headerf" | "headerl" | "footer" | "footerr" | "footerf"
-            | "footerl" => Place::Edge(self.now.pages),
+            | "footerl" => {
+                self.start_paragraphs();
+                Place::Edge(self.now.pages)
+            }
             "footnote" | "annotation" => {
+                self.start_paragraphs();
                 self.letter('\n');
                 self.now.is_note = true;
                 return true;
@@ -873,13 +953,27 @@ impl Reader {
                 return true;
             }
             "fldinst" => Place::Field,
+            // Word 97 writes both for the same entry.
+            "listtext" | "pntext" if !self.lists.paragraph.has_number => {
+                self.change(self.at.clone(), "");
+                self.lists.paragraph.has_number = true;
+                self.now.is_number = true;
+                self.is_number_begun = false;
+                return true;
+            }
+            "pn" => {
+                if let Some(around) = self.open.last_mut() {
+                    around.entry.is_described = true;
+                }
+                Place::Nowhere
+            }
             "colortbl" | "revtbl" | "rsidtbl" | "generator" | "nonshppict" | "listtext"
-            | "pntext" | "pntxta" | "pntxtb" | "pn" | "pnseclvl" | "bkmkstart" | "bkmkend"
-            | "xe" | "tc" | "tcn" | "txe" | "rxe" | "objdata" | "objclass" | "objname"
-            | "objalias" | "objsect" | "objtime" | "atnid" | "atnauthor" | "atnref" | "atndate"
-            | "atntime" | "atnicn" | "atnparent" | "atrfstart" | "atrfend" | "background"
-            | "template" | "private" | "mmathPict" | "mmathPr" | "filetbl" | "xmlnstbl"
-            | "themedata" | "colorschememapping" | "latentstyles" | "datastore" => Place::Nowhere,
+            | "pntext" | "pntxta" | "pntxtb" | "pnseclvl" | "bkmkstart" | "bkmkend" | "xe"
+            | "tc" | "tcn" | "txe" | "rxe" | "objdata" | "objclass" | "objname" | "objalias"
+            | "objsect" | "objtime" | "atnid" | "atnauthor" | "atnref" | "atndate" | "atntime"
+            | "atnicn" | "atnparent" | "atrfstart" | "atrfend" | "background" | "template"
+            | "private" | "mmathPict" | "mmathPr" | "filetbl" | "xmlnstbl" | "themedata"
+            | "colorschememapping" | "latentstyles" | "datastore" => Place::Nowhere,
             // The looks of the parts of a formula.
             name if name.starts_with('m') && name.ends_with("Pr") => Place::Nowhere,
             _ => return false,
@@ -935,10 +1029,12 @@ impl Reader {
             }
             "shptxt" => {
                 shape.text();
+                self.start_paragraphs();
                 self.letter('\n');
             }
             "dptxbxtext" => {
                 shape.old_name(at);
+                self.start_paragraphs();
                 self.letter('\n');
             }
             // A copy for old programs.
@@ -1010,6 +1106,7 @@ impl Reader {
                 self.now.place = Place::Nowhere;
                 return;
             }
+            "fcharset" if number == Some(2) => Some(SIGNS),
             "fcharset" => number.and_then(charset_code_page),
             "cpg" => number.and_then(|page| u16::try_from(page).ok()),
             _ => return,
@@ -1019,7 +1116,7 @@ impl Reader {
     }
 
     fn add_font(&mut self, page: Option<u16>) {
-        let page = page.filter(|page| is_text_code_page(*page));
+        let page = page.filter(|page| *page == SIGNS || is_text_code_page(*page));
         if let Some(page) = page.filter(|_| self.fonts.len() < MOST_FONTS) {
             self.fonts.insert(self.font, page);
         }
@@ -1032,7 +1129,9 @@ impl Reader {
         if std::mem::take(&mut self.has_letters) {
             return;
         }
-        if let Some((_, number)) = LANGUAGES.iter().find(|(end, _)| name.ends_with(end)) {
+        if FONTS_WITH_SIGNS.iter().any(|font| name.starts_with(font)) {
+            self.add_font(Some(SIGNS));
+        } else if let Some((_, number)) = LANGUAGES.iter().find(|(end, _)| name.ends_with(end)) {
             self.add_font(charset_code_page(*number));
             let at = self.font_at;
             self.change(at..at, &format!("\\fcharset{number} "));
@@ -1059,45 +1158,10 @@ impl Reader {
         }
     }
 
-    fn part_of_list(&mut self, name: &str, number: Option<i32>) {
-        const NO_NUMBER: i32 = 255;
-        let number = number.unwrap_or_default();
-        let (list, levels) = &mut self.list;
-        match name {
-            "list" | "listoverride" => *levels = Levels::default(),
-            "listlevel" => levels.now = if levels.now == 0 { 1 } else { levels.now << 1 },
-            "levelnfc" if number == NO_NUMBER => levels.without_number |= levels.now,
-            "leveltext" => self.now.place = Place::Sign,
-            "listid" => {
-                *list = number;
-                if self.lists.len() < MOST_LISTS {
-                    self.lists.entry(number).or_insert(*levels);
-                }
-            }
-            "ls" if self.numbers.len() < MOST_LISTS => {
-                let levels = self.lists.get(list).copied().unwrap_or_default();
-                self.numbers.insert(number, levels);
-            }
-            // The picture before the entries of the list.
-            "levelpicture" => self.counts().pictures += 1,
-            _ => {}
-        }
-    }
-
-    /// WordCraft shows a bullet for a level without a number. Often it is the one of
-    /// a heading, and LibreOffice writes each heading as such a list.
     fn look_at_list(&mut self) {
-        let Some((number, start, end)) = self.now.list else {
-            return;
-        };
-        let levels = self.numbers.get(&number).copied().unwrap_or_default();
-        let level = u32::try_from(self.now.level).unwrap_or_default();
-        let level = 1_u16.checked_shl(level).unwrap_or_default();
-        if levels.without_number & level != 0 {
-            self.change(start..end, "");
-            self.now.list = None;
-            self.counts().open_places += u64::from(levels.with_word & level != 0);
-        }
+        let has_words = self.has_words();
+        let lacks_word = self.lists.end_paragraph(self.now.entry, has_words);
+        self.counts().open_places += u64::from(lacks_word);
     }
 
     fn about(&mut self, name: &str, number: Option<i32>) {
@@ -1177,7 +1241,7 @@ fn time([year, month, day, hour, minute, second]: [i32; 6]) -> String {
 
 /// Letters as Rich Text, in a group of their own.
 fn escaped(text: &str) -> String {
-    let mut rich = String::from("{");
+    let mut rich = String::from("{\\uc1");
     for unit in text.encode_utf16() {
         // Old programs show the letter after the number.
         rich += &format!("\\u{}?", unit.cast_signed());
@@ -1218,6 +1282,16 @@ mod tests {
         let expected = "\u{142}\u{431}\u{b3}\u{3b1}\u{142}";
         assert_eq!(text(&format!("{fonts}{words}")), expected);
         assert_eq!(again(&format!("{{\\rtf1{fonts}{words}}}")), expected);
+    }
+
+    #[test]
+    fn a_sign_is_no_word() {
+        let fonts = "{\\fonttbl{\\f0\\fcharset0 A;}{\\f1\\fcharset2 Any;}{\\f2 Wingdings;}}";
+        let words = "a{\\f1\\'fc}{\\f2 \\'fc}{\\f1  }{\\f2\\u-3844\\'fc b}{\\f0\\'fc}";
+        assert_eq!(
+            text(&format!("{fonts}{words}")),
+            "a\u{2022}\u{2022}\u{f0fc}\u{2022}\u{fc}"
+        );
     }
 
     #[test]
@@ -1333,6 +1407,149 @@ mod tests {
                 .map(|paragraph| paragraph.props.numbering.is_some())
                 .collect();
             assert_eq!(numbered, [true, true], "{end}");
+        }
+    }
+
+    /// Two lists, the first one with two levels.
+    const LISTS: &str = "{\\*\\listtable\
+        {\\list{\\listlevel\\levelnfc0{\\leveltext\\'03\\'a7 \\'00;}{\\levelnumbers\\'03;}\\fi-400\\li800}\
+        {\\listlevel\\levelnfc0{\\leveltext\\'03(\\'01);}{\\levelnumbers\\'02;}}\\listid7}\
+        {\\list{\\listlevel\\levelnfc23{\\leveltext\\'01\\'95;}{\\levelnumbers;}}\\listid8}}\
+        {\\*\\listoverridetable{\\listoverride\\listid7\\ls1}{\\listoverride\\listid8\\ls2}\
+        {\\listoverride\\listid7{\\lfolevel\\listoverridestartat\\levelstartat5}\\ls3}}";
+
+    /// The text, and how many entries can have a wrong number.
+    fn listed(body: &str) -> (String, u64) {
+        let file = format!(
+            "{{\\rtf1{{\\fonttbl{{\\f0 Arial;}}{{\\f1\\fcharset2 Symbol;}}}}{LISTS}{body}}}"
+        );
+        let read = read(file.as_bytes());
+        let shown = again(&file);
+        let words = |text: &str| {
+            let mut words: Vec<_> = text.split_whitespace().map(str::to_owned).collect();
+            words.sort();
+            words
+        };
+        assert_eq!(words(&read.text), words(&shown), "{body}");
+        assert_eq!(read.counts.open_places, 0, "{body}");
+        (shown, read.counts.open_numbers)
+    }
+
+    #[test]
+    fn the_saved_number_of_an_entry_is_text() {
+        for (entry, note) in [
+            // LibreOffice writes the number behind the first settings of the paragraph,
+            // and Word before them.
+            (
+                "\\pard\\plain{\\listtext\\pard\\plain  NUMBER\\tab}\\ilvl0\\ls1 \\fi-360\\li720 {TEXT}\\par",
+                "",
+            ),
+            (
+                "{\\listtext\\pard\\plain\\f0 NUMBER\\tab}\\pard\\plain\\ls1\\ilvl0 TEXT{\\footnote\\pard\\ls0 Note}\\par",
+                "Note",
+            ),
+            // TextEdit.
+            (
+                "\\pard\\li720\\fi-720\\ls1\\ilvl0 {\\listtext\tNUMBER\t}TEXT\\par",
+                "",
+            ),
+            (
+                "\\pard\\li720\\fi-720\\ls1\\ilvl0{\\listtext\\tab NUMBER\\tab}TEXT\\par",
+                "",
+            ),
+            // Word 6 and WordPad.
+            (
+                "\\pard{\\pntext\\f0 NUMBER\\tab}{\\*\\pn\\pnlvlbody\\pndec}\\fi-360\\li720 TEXT\\par",
+                "",
+            ),
+            (
+                "{\\pntext NUMBER\\tab}\\pard{\\*\\pn\\pnlvlbody\\pndec}TEXT{\\listtext 9}{\\pntext 9}\\par",
+                "",
+            ),
+        ] {
+            let entry =
+                |number: &str, text: &str| entry.replace("NUMBER", number).replace("TEXT", text);
+            let between = "\\pard Between\\par";
+            let body = [&entry("\\'a7 1", "One"), between, &entry("\\'a7 2", "Two")];
+            let (text, open) = listed(&body.concat());
+            let (text, notes) = text.split_once("\n\n").unwrap_or((&text, ""));
+            let expected = "\u{a7} 1\tOne\nBetween\n\u{a7} 2\tTwo";
+            assert_eq!((text.trim_end(), open), (expected, 0));
+            assert_eq!(notes.is_empty(), note.is_empty());
+            assert!(notes.contains(note));
+        }
+    }
+
+    #[test]
+    fn a_saved_bullet_is_a_real_one() {
+        let bullet =
+            "\\pard{\\pntext\\f1\\'B7\\tab}{\\*\\pn\\pnlvlblt\\pnf1{\\pntxtb\\'B7}}\\f0 One\\par";
+        assert_eq!(listed(bullet), ("\u{2022}\tOne".into(), 0));
+        let bullet = "\\pard\\plain{\\listtext\\pard\\plain\\f1 \\'b7\\tab}\\ls2 One\\par";
+        assert_eq!(listed(bullet), ("\u{2022}\tOne".into(), 0));
+    }
+
+    #[test]
+    fn an_entry_with_a_saved_number_keeps_its_indent() {
+        let indent = |settings: &str| {
+            let body = format!("\\pard{{\\listtext 1.\\tab}}\\ls1{settings} One\\par");
+            let document = shown(&format!("{{\\rtf1{LISTS}{body}}}"));
+            let paragraph = document.body.iter().find_map(|block| block.as_para());
+            let settings = &paragraph.unwrap().props;
+            assert!(settings.numbering.is_none());
+            (settings.indent_left, settings.indent_first)
+        };
+        assert_eq!(indent("\\fi-200\\li600"), (Some(30.0), Some(-10.0)));
+        // Those of the level, or the usual ones.
+        assert_eq!(indent(""), (Some(40.0), Some(-20.0)));
+        assert_eq!(indent("\\ilvl1"), (Some(72.0), Some(-18.0)));
+    }
+
+    #[test]
+    fn a_number_that_can_be_wrong_is_counted() {
+        for (body, expected) in [
+            // WordCraft counts these in the right way.
+            (
+                "\\pard\\ls1 One\\par Two\\par\\ilvl1 Three\\par\\pard\\ls1 Four\\par",
+                0,
+            ),
+            (
+                "\\pard\\ls2 One\\par\\pard Between\\par\\pard\\ls2 Two\\par",
+                0,
+            ),
+            ("\\pard\\ls1 One{\\footnote\\pard Note}\\par Two\\par", 0),
+            // The list goes on after other text, in another list and in a cell.
+            (
+                "\\pard\\ls1 One\\par\\pard Between\\par\\pard\\ls1 Two\\par Three\\par",
+                1,
+            ),
+            ("\\pard\\ls2 One\\par\\pard\\ls1 Two\\par", 1),
+            (
+                "\\trowd\\cellx2000\\cellx4000\\pard\\intbl\\ls1 One\\cell Two\\cell\\row\\pard End",
+                1,
+            ),
+            (
+                "\\pard{\\listtext 1.}\\ls1 One\\par\\pard\\ls1 Two{\\footnote\\pard Note}\\par",
+                1,
+            ),
+            ("\\pard{\\listtext 1.}\\ls1 One\\par Two\\par", 1),
+            ("\\pard\\ls1 One\\par{\\listtext 2.}Two\\par", 1),
+            // It begins at another number, or the file does not have it.
+            ("\\pard\\ls3 One\\par", 1),
+            ("\\pard\\ls9 One\\par", 1),
+            ("\\pard\\ls0 One\\par", 0),
+            (
+                "{\\*\\listoverridetable{\\listoverride\\listid8\\ls0}}\\pard\\ls0 One\\par",
+                0,
+            ),
+            // Word 6 and WordPad.
+            (
+                "\\pard{\\*\\pn\\pnlvlbody\\pndec}One\\par Two\\par\\pard Three\\par",
+                2,
+            ),
+            ("\\pard{\\*\\pn\\pnlvlcont}One\\par", 0),
+        ] {
+            assert_eq!(listed(body).1, expected, "{body}");
         }
     }
 
@@ -1610,5 +1827,11 @@ mod tests {
         let deep = "{".repeat(1_000_000) + "words" + &"}".repeat(1_000_000);
         let read = read(deep.as_bytes());
         assert_eq!((read.text.as_str(), read.is_whole), ("words", true));
+        // The parts of the last picture are too deep.
+        let shape = "{\\shp{\\*\\shpinst{\\sp{\\sn pib}{\\sv{\\pict{\\*\\blipuid a}a}}}}}";
+        for depth in DEEPEST - 8..DEEPEST {
+            let deep = "{".repeat(depth) + shape + &"}".repeat(depth);
+            assert!(super::read(deep.as_bytes()).is_whole);
+        }
     }
 }

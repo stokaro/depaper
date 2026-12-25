@@ -126,10 +126,13 @@ WordCraft reads the words, tables and notes of an `rtf` file, and leaves out oth
 | Boxes and lists of a form | the chosen value, as `☐`, `☒` or the words |
 | Fields without a saved result, for example a date | a line. The number of a page is calculated. |
 | Headings, titles and quotes | the look that the file gives them. WordCraft would add its own color for the name of the style. |
+| Numbers and bullets of lists | those that the file has as text beside each entry, on the pages and in the text. See below. |
 | Levels of a list without a number | no sign. WordCraft shows a bullet, and LibreOffice writes each heading as such a list. If the sign is a word, there is a line. |
 | Fonts such as `Arial CE` that do not say which letters they have | the name decides |
 
 `file` knows a Rich Text file only if it begins with `{\rtf1`. Some programs write `{\rtf`, and the file is a plain text for `file` then. Depaper looks at the first word, so it is a Rich Text file.
+
+**The numbers of lists.** WordCraft counts the entries itself, and it does not know which entries belong together. In a contract with usual text between its paragraphs, "§ 3" became "§ 2" without a line, and nobody sees such an error. Word, LibreOffice, TextEdit and WordPad save the right number as text beside each entry, for programs that know no lists. Depaper takes this text and makes a usual paragraph with the same indent out of the entry, so the search finds the numbers too. An entry without a saved number keeps the one of WordCraft. It has a line if this number can be wrong, for example if the list goes on after other text.
 
 Depaper counts the pictures and shapes itself and compares the numbers with the document of WordCraft. So a part that WordCraft leaves out has a line, also if nobody knows the reason.
 

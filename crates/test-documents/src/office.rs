@@ -171,12 +171,12 @@ pub const LANGUAGES: [&str; 6] = [
     "\u{91d1}\u{984d}",
 ];
 
-fn part(name: &str, content: &str) -> (String, Vec<u8>) {
+pub(crate) fn part(name: &str, content: &str) -> (String, Vec<u8>) {
     (name.into(), format!("{HEAD}\n{content}").into_bytes())
 }
 
 /// The list of links from one part to others: number, kind and target.
-fn links(name: &str, links: &[(u32, &str, &str)]) -> (String, Vec<u8>) {
+pub(crate) fn links(name: &str, links: &[(u32, &str, &str)]) -> (String, Vec<u8>) {
     let links: String = links
         .iter()
         .map(|(id, kind, target)| {
@@ -201,7 +201,7 @@ fn links(name: &str, links: &[(u32, &str, &str)]) -> (String, Vec<u8>) {
 }
 
 /// The parts that each of these files has.
-fn frame(main: &str, types: &[(&str, &str)], title: &str) -> Parts {
+pub(crate) fn frame(main: &str, types: &[(&str, &str)], title: &str) -> Parts {
     let types: String = types
         .iter()
         .map(|(name, kind)| {

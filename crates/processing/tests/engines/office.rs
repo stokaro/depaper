@@ -7,11 +7,12 @@ use std::time::Duration;
 use depaper_processing::{
     Error, FileError, Missing, Names, OfficeFile, Output, Property, Source, Stop,
 };
+use depaper_test_documents::contract::Program;
 use depaper_test_documents::office::{
     self, OfficeDocument, Parts, compound_file, compound_files, pack, pack_with_types_last,
 };
 use depaper_test_documents::old_sheet::{self, Shape, record};
-use depaper_test_documents::rich_text;
+use depaper_test_documents::{contract, rich_text};
 
 #[cfg(target_os = "linux")]
 use crate::access::stand_in;
@@ -274,6 +275,34 @@ fn a_rich_text_of_another_program_loses_nothing() {
     ];
     let has_list = lines.windows(14).any(|part| part == list.concat());
     assert!(has_list, "{lines:?}");
+}
+
+/// A wrong number of a paragraph is an error that nobody sees.
+#[test]
+fn a_contract_has_the_same_numbers_in_each_format() {
+    let folder = folder("office-contract");
+    let expected = contract::lines();
+    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let starts = |file: &Path| -> Vec<(String, f32)> {
+        let pages = see(file).pages;
+        let words = pages.into_iter().flat_map(|page| page.words);
+        words.map(|word| (word.text, word.left.round())).collect()
+    };
+    let office = convert_file(&folder, "contract.docx", DOCX, &pack(&contract::docx()));
+    assert_eq!(office.missing, []);
+    assert_eq!(words(&see(&office.pdf).text), expected.join(" "));
+    let places = starts(&office.pdf);
+    for program in [Program::Word, Program::LibreOffice, Program::WordPad] {
+        let content = contract::rich_text(program);
+        let name = format!("{program:?}.rtf");
+        let office = convert_file(&folder, &name, RTF, content.as_bytes());
+        assert_eq!(office.missing, [], "{name}");
+        // The search finds the numbers too.
+        assert_eq!(words(&office.text), expected.join(" "), "{name}");
+        let found = starts(&office.pdf);
+        let mut pairs = places.iter().zip(&found);
+        assert_eq!(pairs.find(|(expected, found)| expected != found), None);
+    }
 }
 
 /// Replaces something in one part.
@@ -915,6 +944,33 @@ fn each_part_that_a_rich_text_loses_has_a_line() {
         ),
         ("mac", picture("macpict"), vec![pictures()]),
         ("bitmap", picture("dibitmap0"), vec![pictures()]),
+        (
+            "area",
+            shape(1, &format!("{{\\sp{{\\sn fillBlip}}{{\\sv {good}}}}}")),
+            vec![pictures()],
+        ),
+        // LibreOffice writes the picture of a frame two times.
+        (
+            "frame",
+            shape(
+                75,
+                &["pib", "fillBlip"]
+                    .map(|name| format!("{{\\sp{{\\sn {name}}}{{\\sv {good}}}}}"))
+                    .concat(),
+            ),
+            vec![],
+        ),
+        // A check mark is in the place of the letter "u with two dots".
+        (
+            "sign",
+            "{\\fonttbl{\\f9\\fcharset2 Wingdings;}}{\\f9\\'fc}".into(),
+            vec![],
+        ),
+        (
+            "list-numbers",
+            "{\\*\\pn\\pnlvlbody\\pndec}".into(),
+            vec![Missing::ListNumbers { count: 1 }],
+        ),
         ("file", object(""), vec![pictures()]),
         ("file-with-picture", object(&good), vec![]),
         (
