@@ -504,7 +504,8 @@ impl SourceFolder {
     }
 
     fn rename_to(&self, own: &OsStr, name: &OsStr) -> io::Result<Moved> {
-        match renameat_with(&self.0, own, &self.0, name, RenameFlags::NOREPLACE) {
+        match on_this_system(|| renameat_with(&self.0, own, &self.0, name, RenameFlags::NOREPLACE))
+        {
             // Without a file, another server has done it.
             Ok(()) | Err(Errno::NOENT) => Ok(Moved::Yes),
             Err(Errno::EXIST) => Ok(Moved::Taken),
@@ -516,7 +517,7 @@ impl SourceFolder {
 
     /// After an interruption, the file has both names.
     fn link_to(&self, own: &OsStr, name: &OsStr, at: At<'_>) -> io::Result<Moved> {
-        match linkat(&self.0, own, &self.0, name, AtFlags::empty()) {
+        match on_this_system(|| linkat(&self.0, own, &self.0, name, AtFlags::empty())) {
             Err(Errno::EXIST) => return Ok(Moved::Taken),
             Err(Errno::NOENT) => return Ok(Moved::Yes),
             // Not every file system has links, and Linux refuses them for the file
@@ -547,6 +548,16 @@ impl SourceFolder {
     }
 }
 
+/// Calls a function that not every file system has. No test can count on a mount of
+/// such a system, so the tests have a switch for it.
+fn on_this_system(call: impl FnOnce() -> rustix::io::Result<()>) -> rustix::io::Result<()> {
+    #[cfg(test)]
+    if tests::IS_SIMPLE.get() {
+        return Err(Errno::NOSYS);
+    }
+    call()
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum Moved {
     Yes,
@@ -558,6 +569,7 @@ enum Moved {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::fs::{self, File};
     use std::io::Write;
     use std::os::unix::fs::symlink;
@@ -570,6 +582,11 @@ mod tests {
 
     /// A name, and what somebody does with the files.
     type Case = (&'static str, fn(&Test));
+
+    thread_local! {
+        /// Whether the file system has only the oldest functions.
+        pub(super) static IS_SIMPLE: Cell<bool> = const { Cell::new(false) };
+    }
 
     const NAME: &str = "scan.pdf";
     const IMPORTED: &str = "imported";
@@ -982,6 +999,47 @@ mod tests {
         assert_eq!(fs::read_to_string(test.path(&invented)).unwrap(), IMPORTED);
     }
 
+    /// A mount of rclone has neither links nor a rename that keeps another file, and a
+    /// file has another number after a rename.
+    #[test]
+    fn a_simple_file_system_loses_and_doubles_nothing() {
+        IS_SIMPLE.set(true);
+        for (content, may_go) in [(IMPORTED, true), (IMPORTED, false), ("1mported", true)] {
+            let test = Test::new(NAME);
+            let known = test.known();
+            let removed = test
+                .folder
+                .remove_at(NAME.as_ref(), known, &|| may_go, &mut |now| {
+                    match now {
+                        Moment::Renamed => test.renumber(test.own(), content, false),
+                        Moment::Compared => test.put(NAME, NEW),
+                        _ => {}
+                    }
+                    Ok(())
+                });
+            let removed = removed.unwrap();
+            let (mut all, own) = test.all();
+            if content == IMPORTED && may_go {
+                assert!(matches!(removed, Removed::Gone), "{removed:?}");
+                assert_eq!((all, own), (named(&[(NAME, NEW)]), vec![]));
+                continue;
+            }
+            // Only the imported file waits until somebody knows its new name.
+            let name = match (removed, content == IMPORTED) {
+                (Removed::Stays(Why::Needed, now), true) => {
+                    assert_eq!(own, std::slice::from_ref(&now));
+                    test.folder.name_again(&now).unwrap()
+                }
+                (Removed::Replaced(now), false) => now,
+                (removed, _) => panic!("{removed:?}"),
+            };
+            let name = name.to_str().unwrap();
+            assert!(name.starts_with("scan-depaper-"), "{name}");
+            (all, _) = test.all();
+            assert_eq!(all, named(&[(name, content), (NAME, NEW)]));
+        }
+    }
+
     #[test]
     fn a_file_that_changes_while_depaper_reads_it_stays() {
         for is_hidden in [false, true] {
@@ -1012,15 +1070,19 @@ mod tests {
     #[test]
     fn nobody_reads_a_file_of_another_size() {
         let test = Test::new(NAME);
-        // More than anybody can read in a test, and it needs no space.
-        let big = File::create(test.path(NAME)).unwrap();
-        big.set_len(1 << 42).unwrap();
-        let removed = test.remove(&mut |_| panic!("the look at the name is enough"));
+        test.put(NAME, "a longer content than the one of the import");
+        // Only somebody who reads the file finds this out.
+        let content = fs::read_to_string(test.path(NAME)).unwrap();
+        let imported = Imported {
+            identity: &test.imported,
+            checksum: &checksum(&content),
+        };
+        let removed =
+            test.folder
+                .remove_at(NAME.as_ref(), imported, &|| true, &mut |_| Err(stop()));
         assert_eq!(text(removed), replaced(NAME));
         let own = test.take();
-        let finished = test
-            .folder
-            .finish(&own, NAME.as_ref(), test.known(), &|| true);
+        let finished = test.folder.finish(&own, NAME.as_ref(), imported, &|| true);
         assert_eq!(text(finished), replaced(NAME));
     }
 

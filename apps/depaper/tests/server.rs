@@ -195,6 +195,8 @@ async fn the_schedule_empties_the_trash() {
     let names = |folder: &Path| {
         let files = fs::read_dir(folder).unwrap();
         let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+        // Each start marks the folders of the archive.
+        let names = names.filter(|name| name != ".depaper-archive");
         let mut names: Vec<_> = names.collect();
         names.sort();
         names
