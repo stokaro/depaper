@@ -218,6 +218,8 @@ At a maximum, the server closes one connection for each new one. First it takes 
 
 The address with the most of these connections loses one first. For a request through a trusted proxy, this is the address of the visitor. Of one address, the client goes that is slow for the longest time. 4 KiB in a second are enough not to be slow.
 
+A crowd with a new address for each connection can still take the place of a visitor who pauses, because no address has many connections then. Only a firewall or a proxy in front of Depaper helps against that.
+
 These never lose their connection because of a maximum: an upload that the user may send, an answer of the API to a signed-in user, for example a download, and a request while the server works on it. If there is none to close, a new connection of an address with too many is refused, and any other one waits for a place. The log has one line in a minute for each maximum.
 
 These times are fixed:

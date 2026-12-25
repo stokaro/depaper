@@ -9,7 +9,7 @@ mod common;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use common::{Server, TestDatabase};
+use common::{NewDocument, NewFile, Server, TestDatabase};
 use depaper_database::System;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpSocket, TcpStream};
@@ -118,9 +118,10 @@ async fn contents_that_never_come_do_not_fill_the_server() {
         ("DEPAPER_MAX_CONNECTIONS_PER_ADDRESS", "10"),
     ];
     let running = server.run(&limits).await;
-    // An upload is on its way, and its user may send it. The form has no file,
-    // because only the tests of `apps/depaper` can store one.
-    let mut upload = connect("127.0.0.2", running.address).await;
+    // An upload is on its way, and its user may send it. It comes from an address
+    // of the crowd, and the oldest one there loses its connection first. The
+    // form has no file, because only the tests of `apps/depaper` can store one.
+    let mut upload = connect("127.0.0.1", running.address).await;
     let parts =
         "--x\r\ncontent-disposition: form-data; name=\"title\"\r\n\r\nThe rent\r\n--x--\r\n";
     let (first, last) = parts.split_at(60);
@@ -163,6 +164,76 @@ async fn contents_that_never_come_do_not_fill_the_server() {
     upload.read_to_string(&mut answer).await.unwrap();
     assert!(answer.starts_with("HTTP/1.1 400"), "{answer}");
     assert!(answer.contains(r#"{"document":["#), "{answer}");
+}
+
+/// How many bytes the system holds for a client that does not take them.
+fn waiting_bytes(server: SocketAddr, client: SocketAddr) -> u64 {
+    let table = std::fs::read_to_string("/proc/self/net/tcp").unwrap();
+    let ends = [server, client].map(|end| format!(":{:04X}", end.port()));
+    let mut lines = table
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>());
+    let line = lines.find(|line| line[1].ends_with(&ends[0]) && line[2].ends_with(&ends[1]));
+    let line = line.expect("the connection is open");
+    let (waiting, _) = line[4].split_once(':').unwrap();
+    u64::from_str_radix(waiting, 16).unwrap()
+}
+
+/// Asks for a long answer and takes only a little of it.
+async fn ask_and_wait(from: &str, to: SocketAddr, path: &str, head: &str) -> TcpStream {
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.set_recv_buffer_size(4096).unwrap();
+    socket.bind(format!("{from}:0").parse().unwrap()).unwrap();
+    let mut stream = socket.connect(to).await.unwrap();
+    let request = format!("GET {path} HTTP/1.1\r\nhost: a\r\nconnection: close\r\n{head}\r\n");
+    stream.write_all(request.as_bytes()).await.unwrap();
+    stream
+}
+
+#[tokio::test]
+async fn long_answers_stay_only_for_users() {
+    let server = Server::new(TestDatabase::create(System::Sqlite).await).await;
+    let user = server.superuser("anna").await;
+    let letter = "a".repeat(6_000_000);
+    let document = NewDocument {
+        file: NewFile {
+            text: letter.clone(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let document = document.insert(&server.test.database).await;
+    let limits = [
+        ("DEPAPER_MAX_CONNECTIONS", "20"),
+        ("DEPAPER_MAX_CONNECTIONS_PER_ADDRESS", "10"),
+    ];
+    let running = server.run(&limits).await;
+    let to = running.address;
+    let path = format!("/api/documents/{document}/");
+    let token = format!("authorization: Token {}\r\n", user.token);
+    let mut download = ask_and_wait("127.0.0.1", to, &path, &token).await;
+    let mut start = [0; 12];
+    download.read_exact(&mut start).await.unwrap();
+    assert_eq!(&start, b"HTTP/1.1 200");
+    sleep(Duration::from_secs(1)).await;
+    // So the server knows how much of the answer is still on its way.
+    let waiting = waiting_bytes(to, download.local_addr().unwrap());
+    assert!((1..1_000_000).contains(&waiting), "{waiting} bytes");
+
+    // Nobody has to sign in for the description of the API.
+    let mut crowd = Vec::new();
+    for _ in 0..10 {
+        for from in ["127.0.0.1", "127.0.0.3"] {
+            crowd.push(ask_and_wait(from, to, "/api/schema/?format=json", "").await);
+        }
+    }
+    for _ in 0..5 {
+        let answer = ask("127.0.0.2", to, "GET /healthz HTTP/1.1\r\n", "").await;
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    }
+    let mut rest = String::new();
+    download.read_to_string(&mut rest).await.unwrap();
+    assert!(rest.contains(&letter), "only {} bytes", rest.len());
 }
 
 /// The start of a form for the sign-in, and the rest of it.
