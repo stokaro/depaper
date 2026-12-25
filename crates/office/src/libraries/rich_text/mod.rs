@@ -225,10 +225,11 @@ impl Field {
         let (name, rest) = self.parts();
         match name.as_str() {
             "EQ" => Some(Shown::Words(arguments(rest))),
-            // Behind the name of the macro.
-            "MACROBUTTON" => {
-                let words = rest.split_once(char::is_whitespace)?.1;
-                Some(Shown::Words(words.trim().to_owned()))
+            // Behind the name of the macro or of the place.
+            "MACROBUTTON" | "GOTOBUTTON" => {
+                let words = rest.split_once(char::is_whitespace);
+                let words = words.map(|(_, words)| words.trim().to_owned());
+                Some(words.map_or(Shown::Open, Shown::Words))
             }
             "SYMBOL" => {
                 let letter = rest.split_whitespace().next()?.parse().ok();
@@ -236,6 +237,9 @@ impl Field {
                 Some(letter.map_or(Shown::Open, |letter| Shown::Letter(letter, is_sign)))
             }
             "INCLUDEPICTURE" => Some(Shown::Picture),
+            // Programs write an empty result for what they count or draw each time.
+            "AUTONUM" | "AUTONUMLGL" | "AUTONUMOUT" | "BIDIOUTLINE" | "LISTNUM" | "BARCODE"
+            | "DISPLAYBARCODE" | "MERGEBARCODE" => Some(Shown::Open),
             // An empty result can be right, also in a form.
             _ if self.end.is_some() || self.kind != 0 => None,
             _ if self.is_page_number() => Some(Shown::PageNumber),
@@ -1353,6 +1357,8 @@ impl Reader {
             "ffres" => self.field.result = Some(number),
             "ffdefres" => self.field.default = number,
             "ffl" => self.now.place = Place::Choice,
+            // The one of a field in the instruction. Only its result is a part of it.
+            "fldinst" => self.now.place = Place::Nowhere,
             "ffname" | "ffdeftext" | "ffformat" | "ffhelptext" | "ffstattext" | "ffentrymcr"
             | "ffexitmcr" | "datafield" => self.now.place = Place::Nowhere,
             _ => {}
@@ -1607,6 +1613,12 @@ mod tests {
         for (instruction, result, expected) in [
             ("SYMBOL 169", "{\\fldrslt\\f0}", "\u{a9}"),
             ("MACROBUTTON NoMacro [Your name]", "", "[Your name]"),
+            ("GOTOBUTTON Place page 7", "{\\fldrslt}", "page 7"),
+            (
+                "GOTOBUTTON Place {\\field{\\*\\fldinst PAGEREF Place }{\\fldrslt 8}}",
+                "",
+                "8",
+            ),
             (
                 "EQ \\\\o\\\\ad(\\\\s\\\\up 9(above),below)",
                 "{\\fldrslt}",
@@ -1625,8 +1637,23 @@ mod tests {
         }
         let field = "{\\rtf1 a{\\field{\\*\\fldinst DATE}} \\chdate}";
         assert_eq!(read(field.as_bytes()).counts.open_places, 2);
-        let empty = "{\\rtf1 a{\\field{\\*\\fldinst REF a}{\\fldrslt}}}";
-        assert_eq!(read(empty.as_bytes()).counts.open_places, 0);
+        for (instruction, result, expected) in [
+            ("REF a", "", 0),
+            ("AUTONUM \\\\* Arabic", "", 1),
+            ("AUTONUMLGL", " ", 1),
+            ("AUTONUMOUT", "", 1),
+            ("LISTNUM", "", 1),
+            ("LISTNUM", "1)", 0),
+            ("GOTOBUTTON Place {\\field{\\*\\fldinst PAGEREF a}}", "", 1),
+        ] {
+            let field = format!("{{\\field{{\\*\\fldinst {instruction} }}{{\\fldrslt {result}}}}}");
+            let file = format!("{{\\rtf1 a{field}}}");
+            assert_eq!(
+                read(file.as_bytes()).counts.open_places,
+                expected,
+                "{field}"
+            );
+        }
     }
 
     #[test]
