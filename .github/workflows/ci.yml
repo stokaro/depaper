@@ -198,8 +198,17 @@ jobs:
         with:
           path: target/image-dependencies
           key: ${{ steps.dependencies.outputs.cache-primary-key }}
-      - run: rustup toolchain install
-      - run: cargo run --locked -p depaper-test-documents -- target/test-documents
+      # Their program has to be compiled first. The files are the same for both
+      # platforms, and only this folder changes them.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: documents
+        with:
+          path: target/test-documents
+          key: test-documents-${{ hashFiles('crates/test-documents/**') }}
+      - if: steps.documents.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install
+          cargo run --locked -p depaper-test-documents -- target/test-documents
       - run: image/test/run.sh depaper:test
 
   dependencies:
