@@ -1534,6 +1534,35 @@ async fn a_removal_takes_all_names_of_a_move_that_stopped() {
     }
 }
 
+#[tokio::test]
+async fn a_document_comes_back_from_the_trash_after_a_move_that_stopped() {
+    let all = Stop::ALL.map(|stop| [(stop, false), (stop, true)]);
+    for (stop, is_repaired_there) in all.into_iter().flatten() {
+        let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+        let id = stopped_at(&world, stop).await;
+        let (archive, system) = (&world.test.archive, &world.test.system);
+        archive.move_to_trash(system, id).await.unwrap();
+        if is_repaired_there {
+            world.moves.repair().await.unwrap();
+            world.right(id).await;
+        }
+        let trash = world.files.trash(archive);
+        trash.restore(system, &[id]).await.unwrap();
+        world.read(&mut world.stored_version(id).await).await;
+
+        world.moves.repair().await.unwrap();
+        world.right(id).await;
+        for path in stop.left() {
+            fs::remove_file(world.files.root().join("media/documents").join(path)).unwrap();
+        }
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(world.right(id).await, both("2024/New"), "{stop:?}");
+        let expected = ["archive/2024/New.pdf", "originals/2024/New.pdf"];
+        assert_eq!(world.stored(), expected, "{stop:?}");
+        assert_eq!(world.open().await, 0, "{stop:?}");
+    }
+}
+
 /// On some disks, `A.pdf` and `a.pdf` are one file. As long as another document
 /// has one of them without a file, nobody can say which disk this is.
 #[tokio::test]
