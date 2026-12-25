@@ -5,9 +5,9 @@ use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
 
-use rustix::process::{Resource, Rlimit, setrlimit};
+use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 
-use super::run::Bounds;
+use crate::Bounds;
 
 /// The exit code of a shell for a program that it cannot start.
 pub const NOT_STARTED: u8 = 126;
@@ -17,7 +17,7 @@ pub const NOT_STARTED: u8 = 126;
 const RESERVED: u64 = 4 << 30;
 
 /// The arguments before the ones of the program.
-pub fn arguments(bounds: Bounds, seconds: u64, program: &OsStr) -> [OsString; 5] {
+pub(crate) fn arguments(bounds: Bounds, seconds: u64, program: &OsStr) -> [OsString; 5] {
     [
         bounds.memory.to_string().into(),
         bounds.file.to_string().into(),
@@ -27,7 +27,8 @@ pub fn arguments(bounds: Bounds, seconds: u64, program: &OsStr) -> [OsString; 5]
     ]
 }
 
-/// Sets the limits and becomes the program. It returns only if this fails.
+/// The work of a child process with the task [`LIMITED`](crate::LIMITED): it
+/// sets the limits and becomes the program. It returns only if this fails.
 pub fn become_program(mut arguments: impl Iterator<Item = OsString>) -> ExitCode {
     let mut number = || arguments.next()?.to_str()?.parse::<u64>().ok();
     let numbers = (number(), number(), number(), number());
@@ -39,7 +40,11 @@ pub fn become_program(mut arguments: impl Iterator<Item = OsString>) -> ExitCode
         eprintln!("the program of the child process is missing");
         return ExitCode::from(2);
     };
-    let error = match set_limits(Bounds { memory, file }, seconds, parent) {
+    let limits = set_limits(Bounds { memory, file }, parent).and_then(|()| {
+        // The first limit sends a signal of its own, and the second one kills.
+        limit(Resource::Cpu, seconds, Some(seconds.saturating_add(5)))
+    });
+    let error = match limits {
         Ok(()) => Command::new(program).args(arguments).exec(),
         Err(error) => error,
     };
@@ -47,22 +52,24 @@ pub fn become_program(mut arguments: impl Iterator<Item = OsString>) -> ExitCode
     ExitCode::from(NOT_STARTED)
 }
 
-fn set_limits(bounds: Bounds, seconds: u64, parent: u64) -> io::Result<()> {
-    let limit_with = |resource, current: u64, maximum: u64| {
-        let limit = Rlimit {
-            current: Some(current),
-            maximum: Some(maximum),
-        };
-        setrlimit(resource, limit)
+/// Without a maximum, the process can give itself more later.
+pub(crate) fn limit(resource: Resource, current: u64, maximum: Option<u64>) -> io::Result<()> {
+    let maximum = maximum.or_else(|| getrlimit(resource).maximum);
+    let limit = Rlimit {
+        current: Some(maximum.map_or(current, |maximum| current.min(maximum))),
+        maximum,
     };
-    let limit = |resource, most: u64| limit_with(resource, most, most);
+    Ok(setrlimit(resource, limit)?)
+}
+
+/// Sets all limits but the one for the processor time.
+pub(crate) fn set_limits(bounds: Bounds, parent: u64) -> io::Result<()> {
+    let limit = |resource, most: u64| limit(resource, most, Some(most));
     // A picture of the memory would contain the document. Linux gives it to a
     // program such as systemd-coredump also with a limit of 0, and never with 1.
     // No file is that small, so nothing is written either.
     limit(Resource::Core, 1)?;
     limit(Resource::Fsize, bounds.file)?;
-    // The first limit sends a signal of its own, and the second one kills.
-    limit_with(Resource::Cpu, seconds, seconds.saturating_add(5))?;
     // macOS does not know limits for the memory of a process.
     if cfg!(target_os = "linux") {
         limit(Resource::Data, bounds.memory)?;

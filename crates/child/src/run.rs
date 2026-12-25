@@ -3,9 +3,9 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read};
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -14,13 +14,12 @@ use rustix::process::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::{CHILD_PROCESS, LIMITED, OUT_OF_MEMORY, Stop, limited};
-use crate::error::{Error, InstallationError, Result};
+use crate::{CHILD_PROCESS, Error, LIMITED, OUT_OF_MEMORY, Result, Stop, limited};
 
 /// The most output that is read. The list of words of a page has less than one
 /// megabyte.
 const MOST_OUTPUT: u64 = 64 << 20;
-const MOST_MESSAGES: u64 = 64 << 10;
+pub(crate) const MOST_MESSAGES: u64 = 64 << 10;
 /// How long the end of a killed group may take. Usually it needs less than a
 /// millisecond, but a process can wait for a slow disk.
 const LONGEST_END: Duration = Duration::from_secs(10);
@@ -63,10 +62,16 @@ pub struct Ended {
     pub messages: String,
 }
 
+/// Runs a program to its end.
+///
+/// # Errors
+///
+/// If the program did not start or was stopped. An exit code of its own is no
+/// error here.
 pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
     let Call { name, folder, .. } = call;
     let started = Instant::now();
-    let too_long = |work: Option<Work>| InstallationError::TookTooLong {
+    let too_long = |work: Option<Work>| Error::TookTooLong {
         program: name.into(),
         seconds: started.elapsed().as_secs(),
         worked: work.as_ref().map(|work| work.seconds),
@@ -74,7 +79,7 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
     };
     let left = call.end.saturating_duration_since(started);
     if left.is_zero() {
-        return Err(too_long(None).into());
+        return Err(too_long(None));
     }
     let output = OutputFile::new(folder, "out");
     let messages = OutputFile::new(folder, "messages");
@@ -101,16 +106,13 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
         command.process_group(0);
     }
     let child = command.spawn().map_err(|error| {
-        Error::from(InstallationError::NotStarted {
+        let reason = error.to_string();
+        Error::NotStarted {
             program: name.into(),
-            reason: error.to_string(),
-        })
+            reason,
+        }
     })?;
-    let mut child = Running {
-        child,
-        leads_group: call.leads_group,
-        is_finished: false,
-    };
+    let mut child = Running::new(child, call.leads_group);
     let mut pause = Duration::from_millis(1);
     let mut watch = Watch::default();
     while !child.has_ended()? {
@@ -119,7 +121,7 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
         }
         let left = call.end.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return Err(too_long(watch.result(&child)).into());
+            return Err(too_long(watch.result(&child)));
         }
         if left <= BETWEEN_LOOKS * (IDLE_LOOKS * 2) {
             watch.look(&child);
@@ -129,56 +131,66 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
     }
     let status = child.finish()?;
     let messages = messages.text()?;
-    let stopped = |reason: String| -> Error {
-        let program = name.into();
-        InstallationError::Stopped { program, reason }.into()
-    };
     match status.code() {
         // The codes of a program that is not there, that may not be started, or
         // that misses one of its libraries.
         Some(126 | 127) => {
-            let error = InstallationError::NotStarted {
+            let reason = plain(messages.lines().next().unwrap_or("no reason"));
+            Err(Error::NotStarted {
                 program: name.into(),
-                reason: plain(messages.lines().next().unwrap_or("no reason")),
-            };
-            Err(error.into())
+                reason,
+            })
         }
         Some(code) => Ok(Ended {
             code,
             output: output.bytes(name)?,
             messages,
         }),
-        None => {
-            use std::os::unix::process::ExitStatusExt;
-            let signal = status.signal().unwrap_or(0);
-            Err(match Signal::from_named_raw(signal) {
-                Some(Signal::XCPU) => too_long(Some(Work {
-                    seconds: started.elapsed().as_secs(),
-                    was_idle: false,
-                }))
-                .into(),
-                Some(Signal::XFSZ) => {
-                    let most = call.bounds.file;
-                    stopped(format!("it wrote more than {most} bytes into a file"))
-                }
-                Some(Signal::KILL) => {
-                    let program = name.into();
-                    InstallationError::Killed { program }.into()
-                }
-                _ if is_out_of_memory(&messages) => InstallationError::OutOfMemory {
-                    program: name.into(),
-                    megabytes: call.bounds.memory >> 20,
-                }
-                .into(),
-                _ => {
-                    let megabytes = call.bounds.memory >> 20;
-                    stopped(format!(
-                        "signal {signal}, for example because it needed more than its limit of \
-                         {megabytes} MB of memory"
-                    ))
-                }
-            })
+        None => Err(ended_by_system(
+            status,
+            name,
+            call.bounds,
+            &messages,
+            started,
+        )),
+    }
+}
+
+/// Why the system ended a process that did not end itself.
+pub(crate) fn ended_by_system(
+    status: ExitStatus,
+    name: &str,
+    bounds: Bounds,
+    messages: &str,
+    started: Instant,
+) -> Error {
+    let program = name.into();
+    let stopped = |program, reason| Error::Stopped { program, reason };
+    let megabytes = bounds.memory >> 20;
+    let signal = status.signal().unwrap_or(0);
+    match Signal::from_named_raw(signal) {
+        Some(Signal::XCPU) => Error::TookTooLong {
+            program,
+            seconds: started.elapsed().as_secs(),
+            worked: Some(started.elapsed().as_secs()),
+            was_idle: false,
+        },
+        Some(Signal::XFSZ) => {
+            let most = bounds.file;
+            stopped(
+                program,
+                format!("it wrote more than {most} bytes into a file"),
+            )
         }
+        Some(Signal::KILL) => Error::Killed { program },
+        _ if is_out_of_memory(messages) => Error::OutOfMemory { program, megabytes },
+        _ => stopped(
+            program,
+            format!(
+                "signal {signal}, for example because it needed more than its limit of \
+                 {megabytes} MB of memory"
+            ),
+        ),
     }
 }
 
@@ -273,8 +285,9 @@ impl Status {
 }
 
 /// Ends the process and its group when it goes out of scope.
-struct Running {
-    child: Child,
+#[derive(Debug)]
+pub(crate) struct Running {
+    pub child: Child,
     leads_group: bool,
     /// `finish` was successful. The numbers of the process and of its group can
     /// belong to others since then.
@@ -282,9 +295,17 @@ struct Running {
 }
 
 impl Running {
+    pub fn new(child: Child, leads_group: bool) -> Self {
+        Self {
+            child,
+            leads_group,
+            is_finished: false,
+        }
+    }
+
     /// Looks for the end without a removal from the table of processes. The
     /// number of the group stays valid until then.
-    fn has_ended(&self) -> io::Result<bool> {
+    pub fn has_ended(&self) -> io::Result<bool> {
         let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
         loop {
             match waitid(WaitId::Pid(Pid::from_child(&self.child)), options) {
@@ -320,7 +341,7 @@ impl Running {
         is_found.then_some(Activity { ticks, is_busy })
     }
 
-    fn finish(&mut self) -> io::Result<std::process::ExitStatus> {
+    pub fn finish(&mut self) -> io::Result<ExitStatus> {
         self.end_group();
         let status = self.child.wait()?;
         self.is_finished = true;
@@ -402,7 +423,10 @@ impl OutputFile {
             .take(MOST_OUTPUT + 1)
             .read_to_end(&mut data)?;
         if data.len() as u64 > MOST_OUTPUT {
-            return Err(Error::answer(name, "it is too long"));
+            return Err(Error::Answer {
+                program: name.into(),
+                reason: "it is too long".into(),
+            });
         }
         Ok(data)
     }
@@ -457,11 +481,7 @@ mod tests {
         if leads_group {
             command.process_group(0);
         }
-        Running {
-            child: command.spawn().unwrap(),
-            leads_group,
-            is_finished: false,
-        }
+        Running::new(command.spawn().unwrap(), leads_group)
     }
 
     /// The first process of a group can die alone, for example when the system

@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use super::Stop;
+use crate::Stop;
 
 /// How often a waiting call looks whether it was canceled.
 const LOOK: Duration = Duration::from_millis(50);

@@ -201,3 +201,35 @@ impl From<io::Error> for Error {
         InstallationError::Folder { reason }.into()
     }
 }
+
+impl From<depaper_child::Error> for Error {
+    fn from(error: depaper_child::Error) -> Self {
+        use depaper_child::Error as Child;
+
+        let error = match error {
+            Child::Canceled => return Self::Canceled,
+            Child::NotStarted { program, reason } => {
+                InstallationError::NotStarted { program, reason }
+            }
+            Child::Stopped { program, reason } => InstallationError::Stopped { program, reason },
+            Child::Killed { program } => InstallationError::Killed { program },
+            Child::OutOfMemory { program, megabytes } => {
+                InstallationError::OutOfMemory { program, megabytes }
+            }
+            Child::TookTooLong {
+                program,
+                seconds,
+                worked,
+                was_idle,
+            } => InstallationError::TookTooLong {
+                program,
+                seconds,
+                worked,
+                was_idle,
+            },
+            Child::Answer { program, reason } => InstallationError::Answer { program, reason },
+            Child::Files { reason } => InstallationError::Folder { reason },
+        };
+        error.into()
+    }
+}

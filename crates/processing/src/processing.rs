@@ -197,6 +197,11 @@ impl Processing {
         }
     }
 
+    /// The program that starts itself as a child process.
+    pub fn own_program(&self) -> &Path {
+        &self.programs.own
+    }
+
     /// The media type of the content.
     ///
     /// `name` is the one from the upload. It matters only for a text that looks
@@ -854,7 +859,7 @@ impl Processing {
             threads,
             leads_group: true,
         };
-        child::run(call, stop)
+        Ok(child::run(call, stop)?)
     }
 
     fn bounds(&self) -> Bounds {

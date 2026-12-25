@@ -6,6 +6,8 @@ rust.txt           the Rust packages in the program depaper, and the fonts in th
 rust-tools.txt     the Rust packages in coreutils, diffutils, find, grep and xargs
 rust-library.html  the standard library of Rust in these programs
 font.txt           the font Liberation Serif in the program depaper
+date-names.txt     the Unicode CLDR, for the names of months and days in the program depaper
+babel.txt          the library Babel, for the parts of depaper that write dates like Babel
 web/               the packages, the font and other parts of the web interface
 pdfium/            the library PDFium and the parts in it
 ptah/              the program ptah, and the Go modules in it. Four of them are under the

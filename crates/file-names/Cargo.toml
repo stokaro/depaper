@@ -1,0 +1,25 @@
+[package]
+name = "depaper-file-names"
+description = "File names from the templates of users"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+caseless = "0.2.2"
+depaper-child = { path = "../child" }
+jiff = { version = "1.0.3", default-features = false, features = ["serde", "std"] }
+# src/template/engine.rs uses the part without a stable interface, so the
+# version is exact. The steps for an update are there.
+minijinja = { version = "=3.1.0", default-features = false, features = ["builtins", "debug", "fuel", "loop_controls", "macros", "multi_template", "preserve_order", "unicode", "unstable_machinery"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+thiserror = "2.0.21"
+unicode-normalization = "0.1.26"
+unicode-properties = { version = "0.1.5", default-features = false, features = ["general-category"] }
+
+[lints]
+workspace = true
