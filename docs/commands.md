@@ -41,7 +41,7 @@ Messages go to the standard error output, line by line and without control chara
 | `manage_superuser` | Creates the first administrator from the [settings](settings.md#first-administrator). |
 | `document_index reindex` | Builds the [search index](search.md) again. |
 | `document_index optimize` | Does nothing and ends with 0, because the index needs no such care. It exists for old cron jobs. |
-| `prune_audit_logs` | Deletes the entries of the [history](documents.md#history) whose object does not exist anymore, all or none of them, and prints the kind and the number of each object. The entries of documents in the trash stay. |
+| `prune_audit_logs` | Deletes the entries of the [history](documents.md#history) whose object does not exist anymore, all or none of them, and prints the kind and the number of each object. The entries of documents in the trash stay. The server can run meanwhile. With SQLite, other changes wait until the deletion ends, about a second for a million entries. |
 
 `depaper serve` starts the server. `depaper old-database` is about the old data of a [takeover](decisions/takeover.md). Its three commands work without the checks of the installation, because they are a way out when something is wrong:
 

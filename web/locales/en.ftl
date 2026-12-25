@@ -569,7 +569,7 @@ history-merged =
         [one] { $count } document became a version of this one
        *[other] { $count } documents became versions of this one
     }
-history-deleted-at = Moved to the trash
+history-deleted-at = Put into the trash
 history-restored-at = Came back from the trash
 history-more = Show older entries ({ $count } more)
 
