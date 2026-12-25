@@ -50,15 +50,15 @@ A folder that is empty afterward goes away. Folders with anything else inside st
 
 ### If a file cannot move
 
-A title such as `..`, or a mistake in the template, gives the files their default name, as for a new document. In the following cases, the files stay where they are. The change is saved in any case. The files keep their old names, the log has the document and the reason, and the next change of the document or the command tries it again. The document works as before. Its details do not show the path until then, because the old name can have a text that somebody has removed.
+A title such as `..`, or a mistake in the template, gives the files their default name, as for a new document. In the following cases, the files stay where they are. The change is saved in any case. The files keep their old names, the log has the document and the reason, and the next change of the document or the command tries it again. If a file is missing, the server also looks again every hour, because it can come back. The document works as before. Its details do not show the path until then, because the old name can have a text that somebody has removed.
 
-- The file is not at its place, or it is [another file](trash.md#only-the-known-file-goes). Depaper does not move what it does not know. But if the right file is at the new place already, for example because somebody has moved it by hand, only the database changes.
-- The folder is read-only, the disk is full, or the name is too long. This includes the limit of 1,024 characters.
+- A file is not at its place, or it is [another file](trash.md#only-the-known-file-goes). Depaper does not move what it does not know. But if the right file is at the new place already, for example because somebody has moved it by hand, only the database changes.
+- Depaper has no permission for the folder, or the name is too long. This includes the limit of 1,024 characters.
 - The process for the templates does not start, or needs too much time or memory. The template can be a good one.
 - A file at the new place appeared a moment ago. No file is ever replaced.
 - The database refuses something about this document. The server goes on with the other documents.
 
-If nobody can move a file now, for example because the database is away, its disk is full, or another program holds the lock of the media folder, all marks stay. The server tries it again after a minute. Then the pauses double, up to an hour.
+If nobody can move a file now, for example because the database is away, its disk is full, another program holds the lock of the media folder, or the disk or network share of this folder is away or cannot be written, all marks stay. The server tries it again after a minute. Then the pauses double, up to an hour.
 
 ### All documents at once
 
@@ -91,7 +91,9 @@ Some file systems cannot give a file two names, for example exFAT and many netwo
 
 A file that somebody reads in this moment is sent completely. A removal of the document for good, while its files move, takes the files under all their names.
 
-Each start and each hour, the server looks for marks and notes that are left.
+Each start and each hour, the server looks for marks and notes that are left. A note goes only when the server has seen the right file at the place that the database has. If the file is not there, for example because a backup is still on its way back, the note stays, and the log has both names once.
+
+Depaper takes an old name away only if it is sure that no other document has it. If it is not sure, for example after a stop in the middle of a copy, the file stays, and the log names it. You can delete it then if you do not need it.
 
 ### Beside an old installation
 

@@ -10,7 +10,7 @@ use super::files::identity;
 use super::notes::{NotedMove, OldName, Part};
 use crate::access::column;
 use crate::document::holders::Holder;
-use crate::document::naming::{NamedFile, NewName};
+use crate::document::naming::{NamedFile, NewName, NoName};
 use crate::document::parts::FILES;
 use crate::document::stored::{IDENTITIES, is_lost};
 use crate::{Error, FilePlace, Kind, reasons};
@@ -29,6 +29,8 @@ pub(super) struct Version {
     archive_checksum: Option<String>,
     lost_files: Option<String>,
     pub has_followed_path: bool,
+    /// A version can be in the trash alone.
+    pub deleted_at: Option<i64>,
     /// The identities of the files.
     original: Option<String>,
     archive: Option<String>,
@@ -68,7 +70,8 @@ impl Version {
         named.into_iter().flatten().collect()
     }
 
-    fn known(&self, part: Part) -> (Option<&str>, Option<&str>) {
+    /// The identity and the checksum of a file, as far as the database has them.
+    pub fn known(&self, part: Part) -> (Option<&str>, Option<&str>) {
         let (identity, checksum) = match part {
             Part::Original => (&self.original, Some(&self.checksum)),
             Part::Archive => (&self.archive, self.archive_checksum.as_ref()),
@@ -103,6 +106,7 @@ pub(super) async fn versions(
         "archive_checksum",
         "lost_files",
         "has_followed_path",
+        "deleted_at",
     ];
     let (files, table) = (Alias::new(FILES), Alias::new(Kind::Document.place().table));
     let these = column(FILES, "document_id");
@@ -150,6 +154,52 @@ enum Seen {
     Unknown(StorageError),
 }
 
+/// Why the files of a version keep their names.
+#[derive(Debug)]
+pub(super) struct Reason {
+    pub text: String,
+    /// A file is missing. It can come back without a change of the document.
+    pub is_missing: bool,
+    /// The disk is the reason, and not this file.
+    pub trouble: Option<StorageError>,
+}
+
+impl From<String> for Reason {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            is_missing: false,
+            trouble: None,
+        }
+    }
+}
+
+impl From<&StorageError> for Reason {
+    fn from(error: &StorageError) -> Self {
+        Self {
+            text: reasons(error),
+            is_missing: false,
+            trouble: error.of_the_disk(),
+        }
+    }
+}
+
+impl From<NoName> for Reason {
+    fn from(error: NoName) -> Self {
+        let text = reasons(&error);
+        let trouble = match error {
+            NoName::Folder(_, trouble) => trouble,
+            NoName::Storage(error) => error.of_the_disk(),
+            NoName::Name(_) | NoName::OldFiles(_) => None,
+        };
+        Self {
+            text,
+            is_missing: false,
+            trouble,
+        }
+    }
+}
+
 /// A file whose name is not the best one that it can have.
 #[derive(Debug)]
 pub(super) struct Candidate {
@@ -157,6 +207,9 @@ pub(super) struct Candidate {
     pub named: NamedFile,
     known: Option<String>,
     checksum: Option<String>,
+    /// The checksum of the file that is there. Somebody can have changed it by
+    /// hand.
+    content: Option<String>,
     is_lost: bool,
     /// Whether paperless-ngx has the wanted name for this very file.
     was_plain: bool,
@@ -174,6 +227,7 @@ impl Candidate {
             part,
             known: known.map(Into::into),
             checksum: checksum.map(Into::into),
+            content: None,
             is_lost: is_lost(
                 version.lost_files.as_deref().unwrap_or_default(),
                 named.folder,
@@ -187,42 +241,60 @@ impl Candidate {
     /// Looks at the file. In an installation that has seen an old one, only the
     /// file that Depaper knows counts, or one with the same content. Elsewhere a
     /// user can have changed it by hand.
+    ///
+    /// Afterward, the checksum of the file is known in each case. If the server
+    /// stops while the file has only its new name, nothing else can tell whose
+    /// file it is: a disk can give it another number at the next mount.
     pub fn look(&mut self, media: &MediaStore, has_old_data: bool) {
         self.seen = self
             .looked(media, has_old_data)
             .unwrap_or_else(Seen::Unknown);
     }
 
-    fn looked(&self, media: &MediaStore, has_old_data: bool) -> Result<Seen, StorageError> {
+    fn looked(&mut self, media: &MediaStore, has_old_data: bool) -> Result<Seen, StorageError> {
         if self.is_lost {
             return Ok(Seen::Lost);
         }
-        let has_content = |path: &str| match &self.checksum {
+        let checksum = self.checksum.clone();
+        let has_content = |path: &str| match &checksum {
             Some(checksum) => {
                 let found = media.checksum(self.named.folder, path)?;
                 Ok::<_, StorageError>(found.sha256 == *checksum)
             }
             None => Ok(false),
         };
+        self.content.clone_from(&checksum);
         let plain = self.named.plain_name();
-        let Some(found) = identity(media, self.named.folder, &self.named.path)? else {
+        let Some(mut found) = identity(media, self.named.folder, &self.named.path)? else {
             // An interrupted takeover or an administrator can have moved it.
             return Ok(match identity(media, self.named.folder, &plain)? {
                 Some(moved) if has_content(&plain)? => Seen::HasPlainName(moved),
                 _ => Seen::Missing,
             });
         };
-        let is_known = !has_old_data || self.known.as_deref() == Some(found.as_str());
-        if !is_known && !has_content(&self.named.path)? {
-            return Ok(Seen::Other);
+        let is_known = self.known.as_deref() == Some(found.as_str());
+        if !is_known || self.checksum.is_none() {
+            let content;
+            (found, content) = media.read_identity(self.named.folder, &self.named.path)?;
+            if has_old_data && !is_known && self.checksum.as_ref() != Some(&content) {
+                return Ok(Seen::Other);
+            }
+            self.content = Some(content);
         }
         if self.was_plain
             && let Some(old) = identity(media, self.named.folder, &plain)?
             && (old == found || has_content(&plain)?)
         {
+            if old != found {
+                self.content = checksum;
+            }
             return Ok(Seen::HasPlainName(old));
         }
         Ok(Seen::Right(found))
+    }
+
+    pub fn is_missing(&self) -> bool {
+        matches!(self.seen, Seen::Missing)
     }
 
     /// The names that somebody else can know: the present one, and the new one
@@ -242,7 +314,14 @@ impl Candidate {
         self,
         new: NewName,
         holders: &[(Holder, FilePlace)],
-    ) -> Result<Option<(NotedMove, Option<Identity>)>, String> {
+    ) -> Result<Option<(NotedMove, Option<Identity>)>, Reason> {
+        let is_missing = |text| {
+            Err(Reason {
+                text,
+                is_missing: true,
+                trouble: None,
+            })
+        };
         let is_of_others = |path: &str| {
             holders.iter().any(|(holder, (folder, held))| {
                 let is_mine = match holder {
@@ -259,24 +338,24 @@ impl Candidate {
             (_, Seen::HasPlainName(_)) if !is_of_others(&self.named.plain_name()) => {
                 self.named.plain_name()
             }
-            (NewName::Same, _) => return Ok(None),
-            (NewName::None(error), _) => return Err(reasons(&error)),
+            (NewName::Same | NewName::Later, _) => return Ok(None),
+            (NewName::None(error), _) => return Err(error.into()),
             (NewName::Free(name), Seen::Right(_)) => name,
             (_, Seen::Missing | Seen::HasPlainName(_)) => {
-                return Err(format!("the file {from} is missing"));
+                return is_missing(format!("the file {from} is missing"));
             }
             (_, Seen::Lost) => {
-                return Err(format!(
+                return is_missing(format!(
                     "the start of the server has not found the right file at {from}"
                 ));
             }
             (_, Seen::Other) => {
-                return Err(format!("{from} is not the file of this document"));
+                return Err(format!("{from} is not the file of this document").into());
             }
-            (_, Seen::Unknown(error)) => return Err(reasons(error)),
+            (_, Seen::Unknown(error)) => return Err(error.into()),
         };
         if is_of_others(&self.named.path) {
-            return Err(format!("something else has the name {from} too"));
+            return Err(format!("something else has the name {from} too").into());
         }
         let (identity, new_identity, was_there) = match self.seen {
             Seen::HasPlainName(found) => (found.as_str().to_owned(), Some(found), true),
@@ -289,7 +368,7 @@ impl Candidate {
             from: self.named.path,
             to,
             identity,
-            checksum: self.checksum,
+            checksum: self.content,
             was_there,
         };
         Ok(Some((file, new_identity)))
@@ -309,7 +388,7 @@ pub(super) enum Decision {
         /// file must have both.
         needs_both: bool,
     },
-    Keep(String),
+    Keep(Reason),
 }
 
 pub(super) fn decide(
@@ -359,4 +438,55 @@ pub(super) fn path_of(
 ) -> Option<String> {
     let versions = versions.get(&document)?;
     versions.iter().find(|one| one.id == version)?.path(part)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    /// After a stop, the note can be all that is known about the file.
+    #[test]
+    fn a_note_has_the_checksum_of_the_file_that_is_there() {
+        let folder = tempfile::tempdir().unwrap();
+        let media = MediaStore::open(folder.path()).unwrap();
+        let place = Part::Original.folder();
+        let path = media.folder(place).join("a.pdf");
+        fs::write(&path, "as it was stored").unwrap();
+        let (identity, checksum) = media.read_identity(place, "a.pdf").unwrap();
+        for (content, has_checksum) in [
+            ("as it was stored", true),
+            ("as it was stored", false),
+            ("changed by hand", true),
+        ] {
+            fs::write(&path, content).unwrap();
+            let version = Version {
+                id: 12,
+                document_id: 12,
+                version_number: 0,
+                mime_type: "application/pdf".into(),
+                checksum: checksum.clone(),
+                original_path: Some("a.pdf".into()),
+                archive_path: None,
+                archive_checksum: None,
+                lost_files: None,
+                has_followed_path: false,
+                deleted_at: None,
+                original: Some(identity.as_str().into()),
+                archive: None,
+            };
+            let named = version.named("Rent").into_iter().next().unwrap().1;
+            let mut candidate = Candidate::new(&version, Part::Original, named, &[]);
+            if !has_checksum {
+                candidate.checksum = None;
+            }
+            candidate.look(&media, false);
+            let new = NewName::Free("Rent.pdf".into());
+            let (noted, _) = candidate.decide(new, &[]).unwrap().unwrap();
+            let there = media.read_identity(place, "a.pdf").unwrap();
+            assert_eq!(noted.identity, there.0.as_str());
+            assert_eq!(noted.checksum, Some(there.1), "{content} {has_checksum}");
+        }
+    }
 }

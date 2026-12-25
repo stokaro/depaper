@@ -28,6 +28,7 @@ mod trouble;
 mod turn;
 mod worker;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -86,6 +87,9 @@ struct Turn {
     /// For how many documents one after another the database did not take the end
     /// of the work.
     unwritten: usize,
+    /// The documents that did not get a name because it was taken at the last
+    /// moment.
+    refused: HashSet<i64>,
     /// Whether the log has said that files wait for the end of the old data.
     has_told: bool,
 }
@@ -200,6 +204,7 @@ impl Inner {
                         *document,
                         Outcome {
                             mark,
+                            is_in_trash: true,
                             ..Default::default()
                         },
                     ));
@@ -231,7 +236,7 @@ impl Inner {
         }
         if !done.is_empty() {
             self.commit(&done).await?;
-            self.report(turn, &done, progress);
+            self.report(turn, &done, wish, progress).await?;
         }
         let mut open = open.into_iter().peekable();
         while open.peek().is_some() {
@@ -242,7 +247,10 @@ impl Inner {
             let outcomes = self.move_files(&lock, plans, taken, progress).await?;
             let took = start.elapsed().as_secs_f64().max(0.001);
             drop(lock);
-            self.report(turn, &outcomes, progress);
+            // Perhaps each of them waits for the name of another one. Alone, the
+            // next one gets its name.
+            let nobody_is_done = outcomes.is_empty();
+            self.report(turn, &outcomes, wish, progress).await?;
             #[expect(
                 clippy::cast_possible_truncation,
                 clippy::cast_precision_loss,
@@ -250,7 +258,10 @@ impl Inner {
                 reason = "the size is small, and it need not be exact"
             )]
             let next = (size as f64 * TURN.as_secs_f64() / took) as usize;
-            turn.size = Some(next.clamp(1, (size * 2).min(LARGEST_TURN)));
+            turn.size = Some(match nobody_is_done {
+                true => 1,
+                false => next.clamp(1, (size * 2).min(LARGEST_TURN)),
+            });
         }
         Ok(())
     }

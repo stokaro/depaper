@@ -1,11 +1,23 @@
 //! What happens in the media folder when files get other names.
 //!
 //! These functions block, and they never ask the database.
+//!
+//! Two documents can have the same content, because somebody has stored one file
+//! twice. So a file goes only if all of this is true:
+//!
+//! - The right file is at the name that the database has for this document, and
+//!   somebody has just looked at it.
+//! - The other name leads to the same file, to the very file of the note, or to
+//!   a copy on another disk.
+//! - Nobody else has the other name, in the database or in a note. The caller
+//!   knows this.
+//!
+//! Otherwise it stays, and the log names it. A file too much is harmless.
 
 use std::fs::{File, Metadata};
 
 use depaper_storage::{
-    Error, Extra, Folder, Identity, MediaLock, MediaStore, NameRemoved, SecondName,
+    Error, Extra as Same, Folder, Identity, MediaLock, MediaStore, NameRemoved, SecondName,
 };
 
 use super::notes::NotedMove;
@@ -43,6 +55,9 @@ pub(super) enum Given {
 pub(super) fn give_names(lock: &MediaLock, files: &[NotedMove], needs_both: bool) -> Given {
     let mut ways: Vec<Option<Way>> = Vec::new();
     let mut problem = None;
+    // A file whose error came from the disk can have its new name all the same,
+    // for example if a network share went away just after the change.
+    let mut in_doubt = None;
     for file in files {
         if file.was_there {
             ways.push(Some(Way::WasThere));
@@ -60,6 +75,7 @@ pub(super) fn give_names(lock: &MediaLock, files: &[NotedMove], needs_both: bool
             // everything at its old place.
             Ok(SecondName::Refused) => ways.push(None),
             Err(error) => {
+                in_doubt = error.of_the_disk().map(|_| file);
                 problem = Some(Some(error));
                 break;
             }
@@ -73,6 +89,7 @@ pub(super) fn give_names(lock: &MediaLock, files: &[NotedMove], needs_both: bool
             match lock.move_file(file.part.folder(), &file.from, &file.to) {
                 Ok(()) => *way = Some(Way::Renamed),
                 Err(error) => {
+                    in_doubt = error.of_the_disk().map(|_| file);
                     problem = Some(Some(error));
                     break;
                 }
@@ -82,12 +99,14 @@ pub(super) fn give_names(lock: &MediaLock, files: &[NotedMove], needs_both: bool
     let Some(problem) = problem else {
         return Given::Names(ways.into_iter().flatten().collect());
     };
+    let given = files.iter().zip(ways).filter_map(|(file, way)| match way {
+        None | Some(Way::WasThere) => None,
+        Some(Way::Copied(copy)) => Some((file, Some(copy))),
+        Some(Way::Linked | Way::Renamed) => Some((file, None)),
+    });
     let mut stays = None;
-    for (file, way) in files.iter().zip(ways) {
-        if matches!(way, None | Some(Way::WasThere)) {
-            continue;
-        }
-        if let Err(error) = take_back(lock, file) {
+    for (file, copy) in given.chain(in_doubt.map(|file| (file, None))) {
+        if let Err(error) = take_back(lock, file, copy.as_ref()) {
             stays.get_or_insert(error);
         }
     }
@@ -121,11 +140,52 @@ fn is_noted(
     })
 }
 
+/// What is at one of the two places of a file.
+enum Place {
+    Nothing,
+    Right(Identity),
+    Other(Identity),
+}
+
+/// `known` is what the database says about the file. After a copy to another
+/// disk, that is the new one.
+fn place(
+    media: &MediaStore,
+    file: &NotedMove,
+    known: Option<&str>,
+    path: &str,
+) -> Result<Place, Error> {
+    let Some(found) = identity(media, file.part.folder(), path)? else {
+        return Ok(Place::Nothing);
+    };
+    let is_right = known == Some(found.as_str()) || is_noted(media, file, path, &found)?;
+    Ok(match is_right {
+        true => Place::Right(found),
+        false => Place::Other(found),
+    })
+}
+
+/// Whether the file of a note is at this place.
+pub(super) fn is_at(
+    media: &MediaStore,
+    file: &NotedMove,
+    known: Option<&str>,
+    path: &str,
+) -> Result<bool, Error> {
+    let found = place(media, file, known, path)?;
+    Ok(matches!(found, Place::Right(_)))
+}
+
 /// Opens a file that has only its new name. It is not there if its move is over
 /// in the meantime, or if another file has this name.
+///
+/// `can_be_changed` says that a user can change a file by hand here. Then every
+/// file with this name is the right one: nobody else gets the name while the
+/// note has it.
 pub(crate) fn open_moved(
     media: &MediaStore,
     noted: &NotedMove,
+    can_be_changed: bool,
 ) -> Result<Option<(String, File, Metadata)>, Error> {
     let (folder, path) = (noted.part.folder(), &noted.to);
     let file = media.open_file(folder, path)?;
@@ -133,7 +193,7 @@ pub(crate) fn open_moved(
         path: media.folder(folder).join(path),
         source,
     })?;
-    let is_right = is_noted(media, noted, path, &Identity::of(&metadata))?;
+    let is_right = can_be_changed || is_noted(media, noted, path, &Identity::of(&metadata))?;
     Ok(is_right.then(|| (path.clone(), file, metadata)))
 }
 
@@ -154,55 +214,112 @@ pub(super) fn identity(
     Ok(Some(Identity::of(&metadata)))
 }
 
-/// Brings a file back to its old name, however far its move was. It can run
-/// again. An error means that the file perhaps has only its new name.
-pub(super) fn take_back(lock: &MediaLock, file: &NotedMove) -> Result<(), Error> {
-    if file.was_there {
-        return Ok(());
-    }
-    let (media, folder) = (lock.media(), file.part.folder());
-    if let Some(found) = identity(media, folder, &file.from)? {
-        // The old name was never away. The file there can be a new one by now,
-        // and then the other one stays too.
-        lock.remove_name(folder, (&file.to, Extra::Copy), (&file.from, &found))?;
-        return Ok(());
-    }
-    match identity(media, folder, &file.to)? {
-        Some(found) if is_noted(media, file, &file.to, &found)? => {
-            lock.move_file(folder, &file.to, &file.from)
-        }
-        // Somebody has taken the file away.
-        _ => Ok(()),
-    }
+/// What may happen to the name that the database does not have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Extra<'a> {
+    /// Nobody else has it. The identity is the one of the file that this
+    /// document had there, if it is known.
+    Goes(Option<&'a Identity>),
+    /// Nobody removes it. But it can become the name that the database has, if
+    /// that one is missing.
+    Leave,
+    /// paperless-ngx needs it. The file can have both.
+    Needed,
+    /// Perhaps it belongs to somebody else, and the file there too. Nothing
+    /// happens to it.
+    InDoubt,
 }
 
-/// What happened to an old name.
-#[derive(Debug)]
-pub(super) enum OldPlace {
-    Gone,
-    /// Another file is there now, or the kept file is not the same. The old name
-    /// stays, and nobody looks at it again.
-    Stays,
-    /// The kept file is not there. Perhaps the whole folder is missing.
-    NothingKept,
+/// What [`settle`] has found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Settled {
+    /// The file is at its place, and the other name does not matter anymore.
+    Done,
+    /// The file is at its place, and another one has the other name.
+    OtherFile,
+    /// The file is at its place, and somebody needs the other name.
+    Both,
+    /// The file has only the other name, and somebody needs this one.
+    OnlyExtra,
+    /// The file is at neither place. Perhaps the folder is not mounted, or its
+    /// backup is not complete yet.
+    Missing,
+    /// Another file is at its place.
+    Taken,
 }
 
-/// Takes the old name away. The file goes only if the same content is at the
-/// place that the database has, so this never deletes the last copy.
-pub(super) fn remove_old_name(
+/// Brings a file to the name that the database has, and takes the other one
+/// away. It can run again, however far it was.
+///
+/// Only the first three answers say that the right file is at its place. For the
+/// others, the note is all that leads to it, and must stay.
+pub(super) fn settle(
     lock: &MediaLock,
-    folder: Folder,
-    old: &str,
-    kept: &str,
-) -> Result<OldPlace, Error> {
-    let Some(found) = identity(lock.media(), folder, kept)? else {
-        return Ok(OldPlace::NothingKept);
+    file: &NotedMove,
+    known: Option<&str>,
+    (kept, extra): (&str, &str),
+    what: Extra<'_>,
+) -> Result<Settled, Error> {
+    let (media, folder) = (lock.media(), file.part.folder());
+    let at_extra = || identity(media, folder, extra);
+    let found = match place(media, file, known, kept)? {
+        Place::Right(found) => found,
+        Place::Nothing => {
+            if !is_at(media, file, known, extra)? {
+                return Ok(Settled::Missing);
+            }
+            return Ok(match what {
+                Extra::InDoubt => Settled::OnlyExtra,
+                Extra::Needed => match lock.add_name(folder, extra, kept, false)? {
+                    SecondName::Refused => Settled::OnlyExtra,
+                    SecondName::Linked | SecondName::Copied(..) => Settled::Both,
+                },
+                Extra::Goes(_) | Extra::Leave => {
+                    lock.move_file(folder, extra, kept)?;
+                    Settled::Done
+                }
+            });
+        }
+        // Somebody has changed the file under both names. Or nobody has ever
+        // read it, and there is no other one.
+        Place::Other(found) => match at_extra()? {
+            Some(same) if same == found => found,
+            None if file.checksum.is_none() => found,
+            _ => return Ok(Settled::Taken),
+        },
     };
-    let removed = lock.remove_name(folder, (old, Extra::Copy), (kept, &found))?;
-    Ok(match removed {
-        NameRemoved::OtherFile => OldPlace::Stays,
-        NameRemoved::Yes | NameRemoved::WasMissing | NameRemoved::SameName => OldPlace::Gone,
-    })
+    let own = match what {
+        Extra::Leave => return Ok(Settled::Done),
+        Extra::Needed | Extra::InDoubt => {
+            return Ok(match at_extra()? {
+                Some(_) => Settled::Both,
+                None => Settled::Done,
+            });
+        }
+        Extra::Goes(own) => own,
+    };
+    let recognized = own.map(Same::Known).into_iter().chain([Same::Copy]);
+    for recognized in recognized {
+        match lock.remove_name(folder, (extra, recognized), (kept, &found))? {
+            NameRemoved::OtherFile => {}
+            NameRemoved::Yes | NameRemoved::WasMissing | NameRemoved::SameName => {
+                return Ok(Settled::Done);
+            }
+        }
+    }
+    Ok(Settled::OtherFile)
+}
+
+/// Brings a file back to its old name, just after this process has given it the
+/// new one. An error means that it perhaps has only this one.
+fn take_back(lock: &MediaLock, file: &NotedMove, copy: Option<&Identity>) -> Result<(), Error> {
+    let names = (&*file.from, &*file.to);
+    let path = || lock.media().folder(file.part.folder()).join(&file.from);
+    match settle(lock, file, None, names, Extra::Goes(copy))? {
+        Settled::Done | Settled::OtherFile | Settled::Both => Ok(()),
+        Settled::Taken => Err(Error::AlreadyExists { path: path() }),
+        Settled::Missing | Settled::OnlyExtra => Err(Error::Missing { path: path() }),
+    }
 }
 
 #[cfg(test)]
@@ -298,9 +415,9 @@ mod tests {
         };
         assert_eq!(ways, [Way::Linked, Way::Linked]);
         for file in &files {
-            let folder = file.part.folder();
-            let removed = remove_old_name(&lock, folder, &file.from, &file.to);
-            assert!(matches!(removed, Ok(OldPlace::Gone)), "{removed:?}");
+            let names = (&*file.to, &*file.from);
+            let settled = settle(&lock, file, None, names, Extra::Goes(None));
+            assert_eq!(settled.unwrap(), Settled::Done);
         }
         assert_eq!(world.there(Part::Original), ["2024", "2024/b.png"]);
         assert_eq!(
@@ -325,7 +442,7 @@ mod tests {
                 _ => {}
             }
             for _ in 0..2 {
-                take_back(&lock, &file).unwrap();
+                take_back(&lock, &file, None).unwrap();
                 assert_eq!(world.there(Part::Original), ["a.png"], "{step}");
             }
         }
@@ -338,22 +455,131 @@ mod tests {
         let file = world.file(Part::Original, "a.png", "b.png");
         world.put(Part::Original, "b.png", "of somebody else");
         let lock = world.lock();
-        take_back(&lock, &file).unwrap();
+        take_back(&lock, &file, None).unwrap();
         assert_eq!(world.there(Part::Original), ["a.png", "b.png"]);
         fs::remove_file(world.media.folder(Folder::Originals).join("a.png")).unwrap();
-        take_back(&lock, &file).unwrap();
+        let missing = take_back(&lock, &file, None);
+        assert!(matches!(missing, Err(Error::Missing { .. })), "{missing:?}");
         assert_eq!(world.there(Part::Original), ["b.png"]);
     }
 
+    /// What is at the place of the database and at the other one, and what
+    /// happens then. Nothing here takes the last copy away. Two files with the
+    /// same content can belong to two documents, so both stay.
     #[test]
-    fn the_last_copy_never_goes() {
+    fn a_file_is_settled_only_at_its_place() {
+        const RIGHT: Option<&str> = Some("original");
+        const OTHER: Option<&str> = Some("changed!");
+        const GONE: Option<&str> = None;
+        const LINK: Option<&str> = Some("a second name of the other file");
+        const GOES: Extra = Extra::Goes(None);
+        let cases = [
+            ((RIGHT, LINK), GOES, Settled::Done, (RIGHT, GONE)),
+            ((RIGHT, LINK), Extra::Leave, Settled::Done, (RIGHT, RIGHT)),
+            ((RIGHT, LINK), Extra::Needed, Settled::Both, (RIGHT, RIGHT)),
+            ((RIGHT, RIGHT), GOES, Settled::OtherFile, (RIGHT, RIGHT)),
+            ((RIGHT, RIGHT), Extra::Leave, Settled::Done, (RIGHT, RIGHT)),
+            ((RIGHT, RIGHT), Extra::Needed, Settled::Both, (RIGHT, RIGHT)),
+            ((RIGHT, GONE), GOES, Settled::Done, (RIGHT, GONE)),
+            ((RIGHT, GONE), Extra::Needed, Settled::Done, (RIGHT, GONE)),
+            ((RIGHT, OTHER), GOES, Settled::OtherFile, (RIGHT, OTHER)),
+            ((GONE, RIGHT), GOES, Settled::Done, (RIGHT, GONE)),
+            ((GONE, RIGHT), Extra::Leave, Settled::Done, (RIGHT, GONE)),
+            ((GONE, RIGHT), Extra::Needed, Settled::Both, (RIGHT, RIGHT)),
+            (
+                (GONE, RIGHT),
+                Extra::InDoubt,
+                Settled::OnlyExtra,
+                (GONE, RIGHT),
+            ),
+            ((RIGHT, LINK), Extra::InDoubt, Settled::Both, (RIGHT, RIGHT)),
+            ((RIGHT, GONE), Extra::InDoubt, Settled::Done, (RIGHT, GONE)),
+            ((GONE, GONE), GOES, Settled::Missing, (GONE, GONE)),
+            ((GONE, GONE), Extra::Needed, Settled::Missing, (GONE, GONE)),
+            ((GONE, OTHER), GOES, Settled::Missing, (GONE, OTHER)),
+            ((OTHER, RIGHT), GOES, Settled::Taken, (OTHER, RIGHT)),
+            ((OTHER, GONE), GOES, Settled::Taken, (OTHER, GONE)),
+        ];
+        for ((kept, extra), what, expected, after) in cases {
+            let world = World::new();
+            world.put(Part::Original, "first", "original");
+            let file = world.file(Part::Original, "first", "extra");
+            let path = |name: &str| world.media.folder(Folder::Originals).join(name);
+            fs::remove_file(path("first")).unwrap();
+            for (name, content) in [("kept", kept), ("extra", extra)] {
+                match content {
+                    LINK => fs::hard_link(path("kept"), path(name)).unwrap(),
+                    Some(content) => world.put(Part::Original, name, content),
+                    None => {}
+                }
+            }
+            let lock = world.lock();
+            for _ in 0..2 {
+                let settled = settle(&lock, &file, None, ("kept", "extra"), what);
+                assert_eq!(settled.unwrap(), expected, "{kept:?} {extra:?} {what:?}");
+                let now = ["kept", "extra"].map(|name| fs::read_to_string(path(name)).ok());
+                assert_eq!(
+                    (now[0].as_deref(), now[1].as_deref()),
+                    after,
+                    "{kept:?} {extra:?} {what:?}"
+                );
+            }
+        }
+    }
+
+    /// Some systems copy a file to another part of what looks like one disk.
+    /// Then only the note can say that the old file is the one of this document.
+    #[test]
+    fn a_copied_file_goes_only_if_the_note_knows_it() {
+        for is_known in [true, false] {
+            let world = World::new();
+            world.put(Part::Original, "a.png", "original");
+            let file = world.file(Part::Original, "a.png", "b.png");
+            world.put(Part::Original, "b.png", "original");
+            let known = match is_known {
+                true => file.identity.clone(),
+                false => "of somebody else".into(),
+            };
+            let what = Extra::Goes(Some(&Identity::from_text(&known)));
+            let settled = settle(&world.lock(), &file, None, ("b.png", "a.png"), what);
+            let (expected, there) = match is_known {
+                true => (Settled::Done, vec!["b.png"]),
+                false => (Settled::OtherFile, vec!["a.png", "b.png"]),
+            };
+            assert_eq!(settled.unwrap(), expected);
+            assert_eq!(world.there(Part::Original), there);
+        }
+    }
+
+    /// The archive file of an old installation can be without a checksum. If the
+    /// whole folder has moved to another disk, nobody can recognize it.
+    #[test]
+    fn a_file_without_a_checksum_needs_only_one_name() {
+        let world = World::new();
+        world.put(Part::Archive, "a.pdf", "archive");
+        let mut file = world.file(Part::Archive, "a.pdf", "b.pdf");
+        (file.checksum, file.identity) = (None, "of the last disk".into());
+        let lock = world.lock();
+        let settle = |kept, extra| settle(&lock, &file, None, (kept, extra), Extra::Goes(None));
+        assert_eq!(settle("a.pdf", "b.pdf").unwrap(), Settled::Done);
+        assert_eq!(settle("b.pdf", "a.pdf").unwrap(), Settled::Missing);
+        // Both can be right.
+        world.put(Part::Archive, "b.pdf", "archive");
+        assert_eq!(settle("a.pdf", "b.pdf").unwrap(), Settled::Taken);
+        assert_eq!(world.there(Part::Archive), ["a.pdf", "b.pdf"]);
+    }
+
+    /// An editor that writes into the file changes it under both names.
+    #[test]
+    fn a_file_that_changed_under_both_names_loses_one() {
         let world = World::new();
         world.put(Part::Original, "a.png", "original");
+        let file = world.file(Part::Original, "a.png", "b.png");
         let lock = world.lock();
-        let remove = |kept: &str| remove_old_name(&lock, Folder::Originals, "a.png", kept);
-        assert!(matches!(remove("b.png"), Ok(OldPlace::NothingKept)));
-        world.put(Part::Original, "b.png", "changed!");
-        assert!(matches!(remove("b.png"), Ok(OldPlace::Stays)));
-        assert_eq!(world.there(Part::Original), ["a.png", "b.png"]);
+        lock.add_name(Folder::Originals, "a.png", "b.png", false)
+            .unwrap();
+        world.put(Part::Original, "b.png", "changed by hand");
+        take_back(&lock, &file, None).unwrap();
+        assert_eq!(world.there(Part::Original), ["a.png"]);
     }
 }

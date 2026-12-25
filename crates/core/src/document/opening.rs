@@ -142,8 +142,8 @@ impl Archive {
                 has_missed = true;
                 continue;
             };
-            let media = media.clone();
-            let moved = blocking(move || moves::open_moved(&media, &noted));
+            let (media, can_be_changed) = (media.clone(), !version.has_notes());
+            let moved = blocking(move || moves::open_moved(&media, &noted, can_be_changed));
             match moved.await {
                 Ok(Some((path, file, metadata))) => {
                     return Ok(OpenedFile {

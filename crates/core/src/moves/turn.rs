@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, OnConflict, Query};
 use depaper_database::{Connection, PathColumn};
-use depaper_storage::{Identity, MediaLock};
+use depaper_storage::{Error as StorageError, Identity, MediaLock};
 
 use super::clean::Clean;
 use super::files::{self, Given, Way};
 use super::notes::{self, Note, NotedMove, OldName, Part};
 use super::plan::{self, Candidate, Decision, Which, path_of, versions};
-use super::{Inner, Plan, Progress, Turn};
+use super::trouble::{Trouble, check_folder};
+use super::{Inner, Plan, Progress, Turn, Wish};
 use crate::document::holders::old_data;
 use crate::document::naming::{NewName, Taken};
 use crate::document::parts::FILES;
@@ -30,11 +31,21 @@ pub(super) struct Outcome {
     pub moved: Vec<(NotedMove, Option<Identity>)>,
     /// These versions keep names that do not fit.
     pub failed: Vec<i64>,
+    /// The document is in the trash, or gone.
+    pub is_in_trash: bool,
     pub reasons: BTreeSet<String>,
     /// Whether some files have to wait until the old data is gone.
     pub waits: bool,
+    /// Whether the reason can go away without a change of the document, for
+    /// example if a missing file comes back. Then the mark stays.
+    pub can_pass: bool,
+    /// Whether another file has got the new name after the look at the folder.
+    /// Two files of one turn can do that, if the disk takes their names for one.
+    pub is_name_taken: bool,
     /// Files that have their new names and cannot go back. Their note stays.
     pub stuck: Vec<NotedMove>,
+    /// The disk is the reason, and not this document.
+    pub trouble: Option<StorageError>,
 }
 
 impl Outcome {
@@ -57,10 +68,15 @@ impl Outcome {
             Given::Waits => self.waits = true,
             Given::Failed(error) => {
                 self.failed.push(ready.version);
+                self.is_name_taken |= matches!(error, StorageError::AlreadyExists { .. });
+                self.can_pass |=
+                    self.is_name_taken || matches!(error, StorageError::Missing { .. });
                 self.reasons.insert(reasons(&error));
+                self.meet(error.of_the_disk());
             }
             Given::Stuck { reason, stays } => {
                 self.failed.push(ready.version);
+                self.can_pass = true;
                 self.reasons.insert(format!(
                     "{}; and a file has its new name and cannot go back, so the server tries that \
                      again: {}",
@@ -68,7 +84,16 @@ impl Outcome {
                     reasons(&stays)
                 ));
                 self.stuck.extend(ready.files);
+                self.meet(reason.of_the_disk().or_else(|| stays.of_the_disk()));
             }
+        }
+    }
+
+    /// The disk can be there again in a moment, so the mark stays.
+    fn meet(&mut self, trouble: Option<StorageError>) {
+        if trouble.is_some() {
+            self.can_pass = true;
+            self.trouble = trouble;
         }
     }
 }
@@ -101,9 +126,19 @@ impl Inner {
         let names = question.better_names(database, files, places, taken);
         let (names, holders) = names.await?;
         let of_old = plan::of_old(&holders);
+        // These get their names in the next turn, all files of a document
+        // together.
+        let later = documents.iter().zip(&names);
+        let later = later.filter(|(_, name)| matches!(name, NewName::Later));
+        let later: BTreeSet<_> = later.map(|(document, _)| *document).collect();
+        outcomes.retain(|document, _| !later.contains(document));
+        progress.again.extend(&later);
 
         let mut of_versions: BTreeMap<(i64, i64), Vec<(Candidate, NewName)>> = BTreeMap::new();
         for ((document, candidate), name) in documents.into_iter().zip(candidates).zip(names) {
+            if later.contains(&document) {
+                continue;
+            }
             let version = candidate.named.version;
             of_versions
                 .entry((document, version))
@@ -124,7 +159,9 @@ impl Inner {
                 Decision::Nothing => {}
                 Decision::Keep(reason) => {
                     outcome.failed.push(version);
-                    outcome.reasons.insert(reason);
+                    outcome.can_pass |= reason.is_missing;
+                    outcome.reasons.insert(reason.text);
+                    outcome.meet(reason.trouble);
                 }
                 Decision::Move {
                     files,
@@ -225,9 +262,12 @@ impl Inner {
             for (_, candidate) in &mut candidates {
                 candidate.look(&media, has_old_data.is_some());
             }
-            candidates
+            if candidates.iter().any(|(_, one)| one.is_missing()) {
+                check_folder(&media)?;
+            }
+            Ok::<_, Error>(candidates)
         });
-        Ok((outcomes, candidates.await))
+        Ok((outcomes, candidates.await?))
     }
 
     /// Writes the notes before the first file changes. The result has the
@@ -296,19 +336,48 @@ impl Inner {
         Ok(())
     }
 
-    /// Counts the results, and tells the administrator what did not work.
-    pub(super) fn report(
+    /// Counts the results, and tells the administrator what did not work. An
+    /// error says that nobody can move a file now.
+    pub(super) async fn report(
         &self,
         turn: &mut Turn,
         outcomes: &[(i64, Outcome)],
+        wish: Wish,
         progress: &mut Progress,
-    ) {
-        for (document, outcome) in outcomes {
-            for reason in &outcome.reasons {
-                tracing::warn!("the files of the document {document} keep their names: {reason}");
+    ) -> Result<(), Trouble> {
+        let folder = match outcomes.iter().any(|(_, one)| one.trouble.is_some()) {
+            true => {
+                let media = self.imports.media().clone();
+                blocking(move || check_folder(&media)).await
             }
-            if !outcome.failed.is_empty() {
-                progress.failed.push(*document);
+            false => Ok(()),
+        };
+        let mut trouble = None;
+        for (document, outcome) in outcomes {
+            // A network share can be away for a moment, and a disk can have a bad
+            // place under one file. Only a second look tells them apart.
+            let is_first = self.is_first_trouble(*document, outcome.trouble.is_some());
+            if let Some(error) = &outcome.trouble
+                && (folder.is_err() || is_first)
+            {
+                match wish {
+                    Wish::Marked => trouble = error.of_the_disk(),
+                    Wish::Names | Wish::Numbers => progress.again.push(*document),
+                }
+                if !outcome.moved.is_empty() {
+                    progress.moved.push(*document);
+                }
+                continue;
+            }
+            // The next look finds a free name. But it is only one more.
+            if outcome.is_name_taken && turn.refused.insert(*document) {
+                progress.again.push(*document);
+            } else {
+                turn.refused.remove(document);
+                self.report_reasons(*document, outcome);
+                if !outcome.failed.is_empty() {
+                    progress.failed.push(*document);
+                }
             }
             if !outcome.moved.is_empty() {
                 progress.moved.push(*document);
@@ -323,6 +392,30 @@ impl Inner {
                     );
                 }
             }
+        }
+        folder?;
+        match trouble {
+            Some(error) => Err(Trouble {
+                error: error.into(),
+                stops_all: true,
+            }),
+            None => Ok(()),
+        }
+    }
+
+    fn report_reasons(&self, document: i64, outcome: &Outcome) {
+        if outcome.reasons.is_empty() {
+            self.forget(document);
+            return;
+        }
+        let reasons: Vec<_> = outcome.reasons.iter().map(String::as_str).collect();
+        let reasons = reasons.join("; ");
+        // The server looks at a reason that can pass again and again.
+        if !outcome.can_pass || self.is_news(document, &reasons) {
+            tracing::warn!("the files of the document {document} keep their names: {reasons}");
+        }
+        if outcome.can_pass {
+            self.rest(document, outcome.mark);
         }
     }
 }
@@ -366,8 +459,11 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
             });
             let files: Vec<_> = files.collect();
             is_moved |= !files.is_empty();
+            // Nobody looks at the names in the trash before a file comes back.
+            let is_in_trash = outcome.is_in_trash || version.deleted_at.is_some();
             let has_old_name = match outcome.failed.contains(&version.id) {
                 true => true,
+                false if is_in_trash => version.has_followed_path || outcome.mark.is_some(),
                 // The names that wait are not looked at.
                 false if outcome.waits => version.has_followed_path,
                 false => false,
@@ -394,7 +490,9 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
         }
         let mut row = rows.remove(document).unwrap_or_default();
         let old = row.clone();
-        if row.mark == outcome.mark {
+        if row.mark == outcome.mark && outcome.can_pass {
+            row.waits = false;
+        } else if row.mark == outcome.mark {
             row.waits = outcome.waits;
             row.mark = match outcome.waits {
                 true => Some(row.mark.map_or_else(notes::new_mark, Ok)?),

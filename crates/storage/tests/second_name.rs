@@ -119,9 +119,13 @@ fn only_the_known_file_goes_and_only_beside_the_kept_one() {
     assert_eq!(removed.unwrap(), NameRemoved::OtherFile);
     assert_eq!(media.read(FOLDER, "old.pdf").unwrap(), b"other");
 
-    // Without the kept file, the other one can be the last.
+    // The caller can be wrong about a file that has another content.
     let other = identity(&media, "old.pdf");
     let old = ("old.pdf", Extra::Known(&other));
+    let removed = lock.remove_name(FOLDER, old, ("new.pdf", &known));
+    assert_eq!(removed.unwrap(), NameRemoved::OtherFile);
+
+    // Without the kept file, the other one can be the last.
     let kept = ("new.pdf", &other);
     assert!(lock.remove_name(FOLDER, old, kept).is_err());
     fs::remove_file(media.path(FOLDER, "new.pdf")).unwrap();
@@ -132,8 +136,10 @@ fn only_the_known_file_goes_and_only_beside_the_kept_one() {
     assert_eq!(originals(&media), ["old.pdf"]);
 }
 
+/// Somebody can store one file twice, perhaps for other people. On one disk, a
+/// move never leaves two files, so none of these is a copy that Depaper made.
 #[test]
-fn a_copy_is_recognized_by_its_time_and_its_content() {
+fn the_same_content_on_one_disk_is_not_a_copy() {
     let media = TestMedia::new();
     let time = SystemTime::now() - Duration::from_secs(1000);
     let put = |name: &str, content: &[u8], time: SystemTime| {
@@ -147,7 +153,7 @@ fn a_copy_is_recognized_by_its_time_and_its_content() {
     let known = identity(&media, "old.pdf");
     let lock = start(&media);
     for (name, expected) in [
-        ("copy.pdf", NameRemoved::Yes),
+        ("copy.pdf", NameRemoved::OtherFile),
         ("own.pdf", NameRemoved::OtherFile),
         ("damaged.pdf", NameRemoved::OtherFile),
         ("missing.pdf", NameRemoved::WasMissing),
@@ -157,7 +163,8 @@ fn a_copy_is_recognized_by_its_time_and_its_content() {
         let removed = lock.remove_name(FOLDER, extra, ("old.pdf", &known));
         assert_eq!(removed.unwrap(), expected, "{name}");
     }
-    assert_eq!(originals(&media), ["damaged.pdf", "old.pdf", "own.pdf"]);
+    let all = ["copy.pdf", "damaged.pdf", "old.pdf", "own.pdf"];
+    assert_eq!(originals(&media), all);
 }
 
 /// Where the disk takes two spellings for one name, the removal of "the other

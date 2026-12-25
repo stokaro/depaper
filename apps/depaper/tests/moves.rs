@@ -13,7 +13,7 @@ mod many;
 
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::{NewDocument, NewFile, Test, TestDatabase, named};
@@ -754,6 +754,433 @@ async fn a_missing_file_can_come_back_at_the_new_place() {
     assert_eq!(world.stored(), ["archive/New.pdf", "originals/New.pdf"]);
 }
 
+/// The media folder of a disk that is not mounted.
+struct Away {
+    here: PathBuf,
+    away: PathBuf,
+}
+
+impl Away {
+    /// The folder has nothing now, or only the files of one document, because
+    /// somebody is just bringing a backup back.
+    async fn new(world: &World, only: Option<i64>) -> Self {
+        let here = world.files.root().join("media/documents");
+        let away = world.files.root().join("away");
+        fs::rename(&here, &away).unwrap();
+        fs::create_dir_all(here.join("originals")).unwrap();
+        if let Some(id) = only {
+            let (original, archive) = world.paths(id).await;
+            for path in [
+                format!("originals/{original}"),
+                format!("archive/{archive}"),
+            ] {
+                fs::create_dir_all(here.join(&path).parent().unwrap()).unwrap();
+                fs::copy(away.join(&path), here.join(&path)).unwrap();
+            }
+        }
+        Self { here, away }
+    }
+
+    fn come_back(self) {
+        fs::remove_dir_all(&self.here).unwrap();
+        fs::rename(self.away, self.here).unwrap();
+    }
+}
+
+/// The time passes for the server, but not for the test.
+async fn an_hour_later() {
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(3601)).await;
+    tokio::time::resume();
+}
+
+#[tokio::test]
+async fn a_note_stays_until_its_files_are_there() {
+    for (stop, has_others) in Stop::ALL
+        .into_iter()
+        .flat_map(|stop| [(stop, false), (stop, true)])
+    {
+        let log = Log::start();
+        let mut world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+        let id = stopped_at(&world, stop).await;
+        let other = world.add("Other", "other.pdf").await;
+        let notes = "depaper_unfinished_moves WHERE note IS NOT NULL";
+        let away = Away::new(&world, has_others.then_some(other)).await;
+        for _ in 0..2 {
+            let repaired = world.moves.repair().await;
+            let is_away = matches!(repaired, Err(Error::MediaMissing { .. }));
+            assert_eq!(is_away, !has_others, "{stop:?} {repaired:?}");
+            assert_eq!(count(&world, notes).await, 1, "{stop:?} {has_others}");
+        }
+        // The names are in the log, and only once.
+        let lines = log.lines("2024/New.pdf");
+        assert_eq!(lines.len(), usize::from(has_others), "{stop:?} {lines:?}");
+        world.start();
+        world.rename(id, "Third").await;
+        assert_eq!(count(&world, notes).await, 1, "{stop:?} {has_others}");
+
+        away.come_back();
+        world.read(&mut world.stored_version(id).await).await;
+        world.moves.repair().await.unwrap();
+        world.right(id).await;
+        let mut stored = world.stored();
+        stored.retain(|path| !stop.left().contains(&&**path));
+        assert_eq!(stored.len(), 4, "{stop:?} {stored:?}");
+        assert_eq!(count(&world, notes).await, 0, "{stop:?} {has_others}");
+        world.rename(id, "Third").await;
+        assert_eq!(world.right(id).await, both("2024/Third"), "{stop:?}");
+        assert_eq!(world.open().await, 0);
+    }
+}
+
+#[tokio::test]
+async fn a_change_without_the_folder_moves_the_files_later() {
+    for has_others in [false, true] {
+        let log = Log::start();
+        let world = World::new(sqlite().await, "{{ title }}").await;
+        let mut ids = Vec::new();
+        for number in 0..3 {
+            ids.push(world.add("Old", &format!("{number}.pdf")).await);
+        }
+        let other = world.add("Other", "Other.pdf").await;
+        let away = Away::new(&world, has_others.then_some(other)).await;
+        for id in &ids {
+            world.rename(*id, &format!("New {id}")).await;
+            // Nobody sees a name that does not follow the document.
+            assert!(world.stored_version(*id).await.has_hidden_name() || !has_others);
+        }
+        assert_eq!(world.open().await, 3, "{has_others}");
+        if has_others {
+            an_hour_later().await;
+            let second = both(&format!("New {}", ids[1]));
+            assert_ne!(world.paths(ids[1]).await, second);
+            assert_eq!(world.open().await, 3);
+            let missing = log.lines("pdf\" is missing");
+            assert_eq!(missing.len(), 3, "{missing:?}");
+        }
+        away.come_back();
+        // The last look perhaps still works, and then the next one counts.
+        until("all marks are gone", async || {
+            an_hour_later().await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            world.open().await == 0
+        })
+        .await;
+        for id in ids {
+            assert_eq!(world.right(id).await, both(&format!("New {id}")));
+            assert!(!world.stored_version(id).await.has_hidden_name());
+        }
+    }
+}
+
+/// An administrator has given a file its new name by hand, or the old database
+/// has it under this one. Then a server stops before its own database knows it.
+#[tokio::test]
+async fn a_file_that_had_its_new_name_before_the_move_is_not_lost() {
+    for is_needed in [false, true] {
+        let old = OldDatabase::default();
+        old.names(&[]);
+        let world = World::without_worker(sqlite().await, "{{ title }}", Some(&old)).await;
+        let id = world.add("Rent", "a.pdf").await;
+        let archive = world.paths(id).await.1;
+        let folder = Folder::Originals;
+        let (identity, checksum) = world.files.media.read_identity(folder, "a.pdf").unwrap();
+        let [from, to] = ["a.pdf", "Rent.pdf"].map(|path| world.files.path(folder, path));
+        fs::rename(from, to).unwrap();
+        let note = json!({ "files": [{
+            "version": id, "part": "original", "from": "a.pdf", "to": "Rent.pdf",
+            "identity": identity.as_str(), "checksum": checksum, "was_there": true,
+        }] });
+        world.rename(id, "Rent").await;
+        let update = format!("UPDATE depaper_unfinished_moves SET note = '{note}'");
+        world.test.sql(&update).await;
+        if is_needed {
+            old.names(&[(folder, "Rent.pdf")]);
+        }
+        // The next look asks for another name.
+        world.rename(id, "Third").await;
+        world.moves.repair().await.unwrap();
+        assert_eq!(world.right(id).await, ("a.pdf".into(), archive));
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(world.right(id).await, both("Third"));
+        let has_old_name = world.stored().contains(&"originals/Rent.pdf".to_owned());
+        assert_eq!(has_old_name, is_needed);
+        assert_eq!(world.stored().len(), 2 + usize::from(is_needed));
+    }
+}
+
+/// `Rent_01` can be the second file with the name `Rent`, and the first one with
+/// its own name. On some disks, `rent` is one of them too.
+#[tokio::test]
+async fn two_names_that_meet_in_one_turn_become_different() {
+    for has_worker in [false, true] {
+        let mut world = World::without_worker(sqlite().await, "{{ title }}", None).await;
+        let mut ids = Vec::new();
+        for (number, title) in ["Rent", "Rent", "Rent_01", "rent"].into_iter().enumerate() {
+            ids.push(world.add(title, &format!("{number}.pdf")).await);
+        }
+        if has_worker {
+            let marks = "INSERT INTO depaper_unfinished_moves (document_id, mark, waits)
+                         SELECT id, 1, FALSE FROM depaper_documents";
+            world.test.sql(marks).await;
+            world.start();
+            until("all marks are gone", async || world.open().await == 0).await;
+        } else {
+            let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+            assert_eq!((renamed.moved, renamed.failed), (4, 0));
+        }
+        let mut before = Vec::new();
+        for id in &ids {
+            before.push(world.right(*id).await);
+        }
+        let first = ["Rent", "Rent_01", "Rent_01_01"].map(both);
+        assert_eq!(before[..3], first);
+        let command = world.with_template("{{ title }}");
+        let renamed = command.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!((renamed.moved, renamed.failed), (0, 0));
+        for (id, before) in ids.iter().zip(before) {
+            assert_eq!(world.right(*id).await, before);
+        }
+    }
+}
+
+/// `Rent` and `rent` are one name on some disks. Nobody knows this before the
+/// folder has the first one.
+async fn names_that_differ_only_in_case(files: Files, tells_apart: bool) {
+    let world = World::with_files(sqlite().await, "{{ title }}", None, files).await;
+    let titles = ["Rent", "rent", "Rent_01", "RENT", "rent_01"];
+    let mut ids = Vec::new();
+    for (number, title) in titles.into_iter().enumerate() {
+        ids.push(world.add(title, &format!("{number}.pdf")).await);
+    }
+    let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+    assert_eq!((renamed.moved, renamed.failed), (5, 0));
+    let mut before = Vec::new();
+    for id in &ids {
+        before.push(world.right(*id).await);
+    }
+    if tells_apart {
+        assert_eq!(before, titles.map(both));
+    }
+    let renamed = world.moves.rename_all(|_, _| ()).await.unwrap();
+    assert_eq!((renamed.moved, renamed.failed), (0, 0));
+    for (id, before) in ids.iter().zip(before) {
+        assert_eq!(world.right(*id).await, before);
+    }
+    assert_eq!(world.stored().len(), 10, "{:?}", world.stored());
+    assert_eq!(world.open().await, 0);
+}
+
+#[tokio::test]
+async fn names_that_differ_only_in_case_stay_apart() {
+    let files = Files::new();
+    let probe = files.root().join("Case");
+    fs::write(&probe, "").unwrap();
+    let tells_apart = !files.root().join("case").exists();
+    names_that_differ_only_in_case(files, tells_apart).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a disk that ignores case, run `tools/test-disks.sh mount`"]
+async fn names_that_differ_only_in_case_get_numbers() {
+    let (files, _folder) = on_test_disk("any-case/media");
+    names_that_differ_only_in_case(files, false).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a disk without links, run `tools/test-disks.sh mount`"]
+async fn names_that_differ_only_in_case_get_numbers_without_links() {
+    let (files, _folder) = on_test_disk("no-links");
+    names_that_differ_only_in_case(files, false).await;
+}
+
+/// Two documents with the same file, as after a second import. Both should get
+/// a new name, and the server stopped when only the first one of the result had
+/// it. The disk has no links, so this file has no other name.
+async fn stopped_twins(world: &World, to: [&str; 2], is_lower: bool, has_ids: bool) -> [i64; 2] {
+    let (database, folder) = (&world.test.database, Folder::Originals);
+    let time = std::time::SystemTime::now() - Duration::from_secs(1000);
+    let mut twins = Vec::new();
+    for from in ["2023/a.pdf", "2023/b.pdf"] {
+        let id = NewDocument::titled("Rent").insert(database).await;
+        world.files.write(folder, from, "the same file");
+        let path = world.files.path(folder, from);
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(time).unwrap();
+        world.files.give_known(database, id, from).await;
+        twins.push((id, from));
+    }
+    if !is_lower {
+        twins.reverse();
+    }
+    for ((id, from), to) in twins.iter().zip(to) {
+        let (identity, checksum) = world.files.media.read_identity(folder, from).unwrap();
+        // Some disks give each file another number at the next mount.
+        let identity = match has_ids {
+            true => identity.as_str(),
+            false => "of the last mount",
+        };
+        let note = json!({ "files": [{
+            "version": id, "part": "original", "from": from, "to": to,
+            "identity": identity, "checksum": checksum,
+        }] });
+        let insert = format!(
+            "INSERT INTO depaper_unfinished_moves (document_id, waits, note)
+             VALUES ({id}, FALSE, '{note}')"
+        );
+        world.test.sql(&insert).await;
+    }
+    if !has_ids {
+        world.test.sql("DELETE FROM depaper_file_identities").await;
+    }
+    let [from, to] = [twins[0].1, to[0]].map(|path| world.files.path(folder, path));
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    fs::rename(from, to).unwrap();
+    [twins[0].0, twins[1].0]
+}
+
+/// The same content says nothing about the owner of a file.
+async fn twins_keep_their_files(files: impl Fn() -> Files, to: [&str; 2]) {
+    for (is_lower, has_ids) in [(true, true), (true, false), (false, true), (false, false)] {
+        let world = World::with_files(sqlite().await, "", None, files()).await;
+        let twins = stopped_twins(&world, to, is_lower, has_ids).await;
+        let read = async |id: i64| {
+            let mut version = world.stored_version(id).await;
+            let (archive, system) = (&world.test.archive, &world.test.system);
+            let media = &world.files.media;
+            let opened = archive.open_version(system, media, &mut version, Folder::Originals);
+            let mut content = String::new();
+            let mut file = opened.await.unwrap().file;
+            file.read_to_string(&mut content).unwrap();
+            assert_eq!(content, "the same file");
+        };
+        for id in twins {
+            read(id).await;
+        }
+        for _ in 0..2 {
+            world.moves.repair().await.unwrap();
+            let mut stored = world.stored();
+            stored.retain(|path| path.starts_with("originals/2"));
+            assert_eq!(
+                stored,
+                ["originals/2023/a.pdf", "originals/2023/b.pdf"],
+                "{is_lower} {has_ids}"
+            );
+            assert_eq!(world.open().await, 0, "{is_lower} {has_ids}");
+        }
+        for id in twins {
+            read(id).await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn twins_with_one_new_name_keep_their_files() {
+    twins_keep_their_files(Files::new, ["2024/Rent.pdf"; 2]).await;
+}
+
+#[tokio::test]
+#[ignore = "needs a disk without links, run `tools/test-disks.sh mount`"]
+async fn twins_whose_names_differ_only_in_case_keep_their_files() {
+    let folders = std::cell::RefCell::new(Vec::new());
+    let files = || {
+        let (files, folder) = on_test_disk("no-links");
+        folders.borrow_mut().push(folder);
+        files
+    };
+    twins_keep_their_files(files, ["2024/Rent_06.pdf", "2024/rent_06.pdf"]).await;
+}
+
+/// A new media folder on one of the disks for the tests.
+fn on_test_disk(name: &str) -> (Files, tempfile::TempDir) {
+    let disk = std::env::temp_dir().join("depaper-test-disks").join(name);
+    assert!(disk.exists(), "run tools/test-disks.sh mount");
+    let folder = tempfile::tempdir_in(disk).unwrap();
+    (Files::with_media(folder.path()), folder)
+}
+
+/// Without an old installation, a user can change a file by hand. The server
+/// stops when it has only its new name, and the disk gives it another number.
+#[tokio::test]
+async fn a_file_that_was_changed_by_hand_is_found_after_a_stop() {
+    for has_changed_later in [false, true] {
+        let log = Log::start();
+        let world = World::without_worker(sqlite().await, "{{ title }}", None).await;
+        let id = world.add("Rent", "a.pdf").await;
+        let archive = world.paths(id).await.1;
+        let folder = Folder::Originals;
+        world.files.write(folder, "a.pdf", "changed by hand");
+        let (_, checksum) = world.files.media.read_identity(folder, "a.pdf").unwrap();
+        let note = json!({ "files": [{
+            "version": id, "part": "original", "from": "a.pdf", "to": "Rent.pdf",
+            "identity": "of the last mount", "checksum": checksum,
+        }] });
+        world.rename(id, "Rent").await;
+        let update = format!("UPDATE depaper_unfinished_moves SET note = '{note}'");
+        world.test.sql(&update).await;
+        let [from, to] = ["a.pdf", "Rent.pdf"].map(|path| world.files.path(folder, path));
+        fs::rename(from, &to).unwrap();
+        if has_changed_later {
+            fs::write(&to, "changed again").unwrap();
+        }
+        let content = fs::read_to_string(&to).unwrap();
+        for _ in 0..2 {
+            let mut version = world.stored_version(id).await;
+            let (shared, system) = (&world.test.archive, &world.test.system);
+            let opened = shared.open_version(system, &world.files.media, &mut version, folder);
+            let mut opened = opened.await.unwrap();
+            let mut read = String::new();
+            opened.file.read_to_string(&mut read).unwrap();
+            assert_eq!(read, content);
+            world.moves.repair().await.unwrap();
+        }
+        // Nobody can be sure about a file that nobody has read, so it stays, and
+        // the note too.
+        let place = if has_changed_later {
+            "Rent.pdf"
+        } else {
+            "a.pdf"
+        };
+        let mut there = [format!("archive/{archive}"), format!("originals/{place}")];
+        there.sort();
+        assert_eq!(world.stored(), there);
+        let lines = log.lines("the right file is neither at");
+        assert_eq!(lines.len(), usize::from(has_changed_later));
+        assert!(
+            lines.iter().all(|line| line.contains("Rent.pdf")),
+            "{lines:?}"
+        );
+    }
+}
+
+/// A share or a disk that takes no change for now is not the fault of any
+/// document.
+#[tokio::test]
+#[ignore = "needs a read-only disk, run `tools/test-disks.sh mount`"]
+async fn a_disk_that_takes_no_change_lets_the_moves_wait() {
+    let log = Log::start();
+    let media = std::env::temp_dir().join("depaper-test-disks/read-only/media");
+    assert!(media.exists(), "run tools/test-disks.sh mount");
+    let files = Files::with_media(&media);
+    let mut world = World::with_files(sqlite().await, "{{ title }}", None, files).await;
+    let id = NewDocument::titled("Rent")
+        .insert(&world.test.database)
+        .await;
+    let path = "UPDATE depaper_document_files SET original_path = 'a.txt', archive_path = NULL";
+    world.test.sql(path).await;
+    world.start();
+    world.rename(id, "New").await;
+    for _ in 0..3 {
+        assert_eq!(world.open().await, 1);
+        an_hour_later().await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    assert_eq!(world.open().await, 1);
+    // The log blames the disk, and no document.
+    assert!(!log.lines("read-only file system").is_empty());
+    assert_eq!(log.lines("the files of the document").len(), 0);
+}
+
 #[tokio::test]
 async fn only_the_archive_file_is_missing() {
     let world = World::without_worker(sqlite().await, "{{ title }}", None).await;
@@ -909,6 +1336,15 @@ impl Stop {
         use Stop::{AllGone, Final, FinalCopies, FirstGone};
         [Final, FinalCopies, FirstGone, AllGone].contains(&self)
     }
+
+    /// The files that stay without a document. Here everything is on one disk,
+    /// and there nobody knows whether a file is a copy.
+    fn left(self) -> &'static [&'static str] {
+        match self {
+            Self::Copies => &["archive/2024/New.pdf", "originals/2024/New.pdf"],
+            _ => &[],
+        }
+    }
 }
 
 /// The state that a server leaves when it stops there. The document is called
@@ -988,6 +1424,7 @@ async fn finish(world: &World) {
 
 #[tokio::test]
 async fn the_next_start_ends_a_move_that_stopped_anywhere() {
+    let log = Log::start();
     for stop in Stop::ALL {
         let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
         let id = stopped_at(&world, stop).await;
@@ -996,12 +1433,20 @@ async fn the_next_start_ends_a_move_that_stopped_anywhere() {
             let (original, archive) = world.right(id).await;
             assert_eq!(original == "2024/New.pdf", stop.is_final(), "{stop:?}");
             // Nothing has two names, and no folder is empty.
-            let expected = [
+            let own = [
                 format!("archive/{archive}"),
                 format!("originals/{original}"),
             ];
+            let left = stop.left().iter().map(|path| (*path).to_owned());
+            let mut expected: Vec<_> = own.into_iter().chain(left).collect();
+            expected.sort();
             assert_eq!(world.stored(), expected, "{stop:?}");
             assert_eq!(world.open().await, i64::from(!stop.is_final()), "{stop:?}");
+        }
+        for path in stop.left() {
+            let line = log.lines(path);
+            assert!(!line.is_empty(), "{stop:?} {path}");
+            fs::remove_file(world.files.root().join("media/documents").join(path)).unwrap();
         }
         world.moves.rename_all(|_, _| ()).await.unwrap();
         assert_eq!(world.right(id).await, both("2024/New"), "{stop:?}");
@@ -1214,10 +1659,7 @@ async fn files_wait_for_the_end_of_the_old_data(files: Files, original: &str) {
 #[tokio::test]
 #[ignore = "needs a disk without links, run `tools/test-disks.sh mount`"]
 async fn a_disk_without_links_keeps_the_names_of_the_old_data() {
-    let disk = std::env::temp_dir().join("depaper-test-disks/no-links");
-    assert!(disk.exists(), "run tools/test-disks.sh mount");
-    let folder = tempfile::tempdir_in(disk).unwrap();
-    let files = Files::with_media(folder.path());
+    let (files, _folder) = on_test_disk("no-links");
     files.write(Folder::Originals, "a.txt", "content");
     files_wait_for_the_end_of_the_old_data(files, "a.txt").await;
 }

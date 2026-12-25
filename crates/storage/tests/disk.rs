@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use common::{TestMedia, content, names, tree};
-use depaper_storage::{Error, Folder, MediaStore, SecondName, free_space};
+use depaper_storage::{Error, Extra, Folder, MediaStore, NameRemoved, SecondName, free_space};
 
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -293,6 +293,52 @@ fn after_power_failure(file: &Path) -> Vec<u8> {
         .unwrap();
     assert!(read.status.success(), "{read:?}");
     read.stdout
+}
+
+/// After an interruption, nobody knows whether the second name is a copy. Only on
+/// another disk can it be one.
+#[test]
+#[ignore = "needs a small disk, run `tools/test-disks.sh mount`"]
+fn a_copy_on_another_disk_is_recognized_by_its_time_and_its_content() {
+    let (disk, _guard) = small_disk();
+    let media = TestMedia::new();
+    let folder = Folder::Originals;
+    let originals = media.store.folder(folder);
+    fs::remove_dir(&originals).unwrap();
+    symlink(disk.parent().unwrap(), &originals).unwrap();
+    let own = media.directory.path().file_name().unwrap().to_str();
+    let own = own.unwrap();
+    let kept = format!("{own}/a.pdf");
+    let there = |name: &str| format!("small/{own}/{name}");
+    media.put(folder, &kept, b"content");
+    let lock = media.store.lock(LIMIT).unwrap();
+    let copy = there("copy.pdf");
+    let added = lock.add_name(folder, &kept, &copy, true).unwrap();
+    assert!(matches!(added, SecondName::Copied(..)), "{added:?}");
+    let time = fs::metadata(originals.join(&kept)).unwrap().modified();
+    let time = time.unwrap();
+    for (name, content, time) in [
+        ("damaged.pdf", b"CONTENT", time),
+        ("own.pdf", b"content", time + Duration::from_secs(60)),
+    ] {
+        let path = media.put(folder, &there(name), content);
+        fs::File::open(path).unwrap().set_modified(time).unwrap();
+    }
+
+    let known = media.store.identity(folder, &kept).unwrap();
+    for (name, expected) in [
+        ("copy.pdf", NameRemoved::Yes),
+        ("damaged.pdf", NameRemoved::OtherFile),
+        ("own.pdf", NameRemoved::OtherFile),
+        ("missing.pdf", NameRemoved::WasMissing),
+    ] {
+        let extra = there(name);
+        let removed = lock.remove_name(folder, (&extra, Extra::Copy), (&kept, &known));
+        assert_eq!(removed.unwrap(), expected, "{name}");
+    }
+    for name in [&kept, &there("damaged.pdf"), &there("own.pdf")] {
+        lock.delete(folder, name).unwrap();
+    }
 }
 
 #[test]

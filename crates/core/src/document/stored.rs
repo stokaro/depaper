@@ -146,6 +146,12 @@ impl StoredVersion {
         known.as_deref() == Some(Identity::of(file).as_str())
     }
 
+    /// Whether this installation has seen an old one, see
+    /// [`StoredVersion::check`].
+    pub(super) fn has_notes(&self) -> bool {
+        self.has_notes
+    }
+
     /// Whether an open file is the right one. An old installation can work with
     /// the same media folder at any time, and give the place of a file to another
     /// document, whose readers are other people. So only the file that Depaper

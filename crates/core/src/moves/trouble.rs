@@ -5,12 +5,14 @@
 //! tries it again after a pause. Otherwise this document keeps its names, the
 //! log says why, and the work goes on with the next one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::PoisonError;
+use std::time::Duration;
 
 use depaper_database::Meaning;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_storage::Error as StorageError;
+use depaper_storage::{Error as StorageError, Folder, MediaStore};
+use tokio::time::Instant;
 
 use super::clean::Clean;
 use super::notes;
@@ -25,9 +27,21 @@ use crate::{Error, reasons};
 /// after another, they are not the reason.
 const MOST_UNWRITTEN: usize = 3;
 
-/// The documents that nobody could give up in the database, with the marks that
-/// they had. This process leaves them alone, until somebody changes them.
-pub(super) type GivenUp = HashMap<i64, Option<i64>>;
+/// How long this process does not look for a file again that was missing. It has
+/// to be shorter than the time between two looks for work.
+const MISSING: Duration = Duration::from_mins(30);
+
+/// The documents that this process leaves alone, until somebody changes them.
+#[derive(Default)]
+pub(super) struct GivenUp {
+    /// Each with the mark that it had, and the end of this rest. Without an end,
+    /// it lasts as long as the process.
+    documents: HashMap<i64, (Option<i64>, Option<Instant>)>,
+    /// What the log has said about a document last.
+    said: HashMap<i64, String>,
+    /// The disk gave an error for a file of these documents last time.
+    shaken: HashSet<i64>,
+}
 
 /// Why a part of the work did not end.
 pub(super) struct Trouble {
@@ -65,9 +79,22 @@ fn stops_all(error: &Error) -> bool {
             | StorageError::Lock { .. }
             | StorageError::MediaRootMissing { .. },
         ) => true,
+        Error::Storage(error) => error.of_the_disk().is_some(),
         // As long as nobody knows what paperless-ngx still needs, all files stay.
-        Error::OldFilesUnknown(_) | Error::NoRandomNumbers => true,
+        Error::OldFilesUnknown(_) | Error::NoRandomNumbers | Error::MediaMissing { .. } => true,
         _ => false,
+    }
+}
+
+/// The place of a volume that is not mounted has nothing. Then a file that is
+/// missing says nothing about its document. It can take long, so call it where a
+/// thread may block.
+pub(super) fn check_folder(media: &MediaStore) -> Result<(), Error> {
+    match media.has_documents() {
+        true => Ok(()),
+        false => Err(Error::MediaMissing {
+            path: media.folder(Folder::Originals),
+        }),
     }
 }
 
@@ -191,16 +218,54 @@ impl Inner {
     }
 
     fn give_up(&self, document: i64, mark: Option<i64>) {
-        let mut given_up = self.given_up.lock().unwrap_or_else(PoisonError::into_inner);
-        given_up.insert(document, mark);
+        self.given_up().documents.insert(document, (mark, None));
+    }
+
+    /// A file of this document is missing. It can come back, for example with the
+    /// rest of a backup, so the mark stays.
+    pub(super) fn rest(&self, document: i64, mark: Option<i64>) {
+        let end = Some(Instant::now() + MISSING);
+        self.given_up().documents.insert(document, (mark, end));
+    }
+
+    fn given_up(&self) -> std::sync::MutexGuard<'_, GivenUp> {
+        self.given_up.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Those of these documents that this process does not leave alone.
     pub(super) fn not_given_up(&self, documents: Vec<(i64, Option<i64>)>) -> Vec<i64> {
-        let given_up = self.given_up.lock().unwrap_or_else(PoisonError::into_inner);
+        let (given_up, now) = (self.given_up(), Instant::now());
         let documents = documents.into_iter();
-        let documents = documents.filter(|(id, mark)| given_up.get(id) != Some(mark));
+        let documents = documents.filter(|(id, mark)| {
+            let rests = given_up.documents.get(id);
+            !rests.is_some_and(|(known, end)| known == mark && end.is_none_or(|end| now < end))
+        });
         documents.map(|(id, _)| id).collect()
+    }
+
+    /// Whether the log has to say this about a document. The server looks at the
+    /// same problem again and again.
+    pub(super) fn is_news(&self, document: i64, text: &str) -> bool {
+        let last = self.given_up().said.insert(document, text.to_owned());
+        last.is_none_or(|last| last != text)
+    }
+
+    /// Whether this process sees such an error for this document for the first
+    /// time. `is_there` says whether there is one.
+    pub(super) fn is_first_trouble(&self, document: i64, is_there: bool) -> bool {
+        let mut given_up = self.given_up();
+        match is_there {
+            true => given_up.shaken.insert(document),
+            false => {
+                given_up.shaken.remove(&document);
+                false
+            }
+        }
+    }
+
+    /// The problem of this document is over.
+    pub(super) fn forget(&self, document: i64) {
+        self.given_up().said.remove(&document);
     }
 
     /// Ends what the notes of these documents say, and goes on after a problem
@@ -262,14 +327,23 @@ mod tests {
                 limit: Duration::from_secs(1),
             }),
             Error::OldFilesUnknown("it is away".into()),
+            Error::MediaMissing { path: path() },
+            Error::Storage(StorageError::DiskFull { path: path() }),
+            Error::Storage(StorageError::Io {
+                path: path(),
+                source: std::io::Error::from_raw_os_error(5),
+            }),
         ];
         for error in everybody {
             assert!(stops_all(&error), "{error}");
         }
         let one = [
             Error::Database(depaper_database::Error::StatementTooLarge { bytes: 9, limit: 8 }),
-            Error::Storage(StorageError::DiskFull { path: path() }),
             Error::Storage(StorageError::PermissionDenied { path: path() }),
+            Error::Storage(StorageError::Io {
+                path: path(),
+                source: std::io::Error::from_raw_os_error(27),
+            }),
             Error::Storage(StorageError::NameTooLong { path: path() }),
         ];
         for error in one {

@@ -419,8 +419,10 @@ pub(crate) enum NoName {
     Name(#[from] Refusal),
     #[error(transparent)]
     Storage(#[from] StorageError),
+    /// Nobody could look into the folder. The second value is there if the disk
+    /// is the reason, and not this name.
     #[error("{0}")]
-    Folder(String),
+    Folder(String, Option<StorageError>),
     #[error("cannot ask the old database for its files: {0}")]
     OldFiles(String),
 }
@@ -545,6 +547,10 @@ pub(crate) enum NewName {
     /// It has the best name already.
     Same,
     Free(String),
+    /// Another file gets a name now that differs from the next one only in its
+    /// spelling, such as `Rent` and `rent`. Only the folder can say whether both
+    /// can be there, and only when it has the first one.
+    Later,
     None(NoName),
 }
 
@@ -584,7 +590,7 @@ impl NamedFile {
     pub fn number_after(&self, new: &NewName) -> Option<u32> {
         match new {
             NewName::Free(name) => number_in_series(name, &self.base, &self.extension),
-            NewName::Same | NewName::None(_) => self.number(),
+            NewName::Same | NewName::Later | NewName::None(_) => self.number(),
         }
     }
 
@@ -633,9 +639,13 @@ type Open = (usize, u32);
 /// them: thousands of files can differ only in their number.
 pub(crate) type Taken = HashMap<(Folder, String, String), u32>;
 
+/// The names that the files of one turn get, each under its folded form.
+type Given = HashMap<FilePlace, String>;
+
 impl Question<'_> {
     /// Looks for better names for all of these files at once: free on the disk,
-    /// and known to nobody but the file itself. No two of them get the same one.
+    /// and known to nobody but the file itself. No two of them get the same one,
+    /// or two that a disk can take for one.
     /// The second value says who knows the places in `also`, so that nobody has
     /// to ask twice.
     pub async fn better_names(
@@ -683,8 +693,11 @@ impl Question<'_> {
                 series.entry(key).or_default().push((index, limit));
             }
         }
+        // `Rent_01` can be the second file with the name `Rent`, or the first one
+        // with the name `Rent_01`. So all series share one list.
+        let mut given = Given::new();
         for open in series.into_values() {
-            self.number_series(database, &files, open, taken, &mut answers)
+            self.number_series(database, &files, open, taken, &mut answers, &mut given)
                 .await?;
         }
         let answers = answers.into_iter().zip(spelled);
@@ -696,7 +709,8 @@ impl Question<'_> {
     }
 
     /// Gives the files of one series the free numbers. A file without an answer
-    /// has no better name.
+    /// has no better name. The names in `given` belong to other files, and the
+    /// folder does not have them yet.
     async fn number_series(
         &self,
         database: &Database,
@@ -704,6 +718,7 @@ impl Question<'_> {
         mut open: Vec<Open>,
         taken: &mut Taken,
         answers: &mut [Option<NewName>],
+        given: &mut Given,
     ) -> Result<(), Error> {
         let Some(NamedFile {
             folder,
@@ -736,7 +751,8 @@ impl Question<'_> {
                     // Each file gets the reason, and an error has no copy.
                     let reason = reasons(&error);
                     for (index, _) in open {
-                        answers[index] = Some(NewName::None(NoName::Folder(reason.clone())));
+                        let reason = NoName::Folder(reason.clone(), error.of_the_disk());
+                        answers[index] = Some(NewName::None(reason));
                     }
                     return Ok(());
                 }
@@ -750,10 +766,21 @@ impl Question<'_> {
                 if open.is_empty() {
                     return Ok(());
                 }
-                if held.contains(name) {
-                    continue;
+                let place = (folder, folded_path(name));
+                match given.get(&place) {
+                    _ if held.contains(name) => continue,
+                    Some(other) if other == name => continue,
+                    Some(_) => {
+                        *next = *number;
+                        for (index, _) in open {
+                            answers[index] = Some(NewName::Later);
+                        }
+                        return Ok(());
+                    }
+                    None => {}
                 }
                 let (index, _) = open.remove(0);
+                given.insert(place, name.clone());
                 answers[index] = Some(match check_length(name) {
                     Ok(()) => NewName::Free(name.clone()),
                     Err(refusal) => NewName::None(refusal.into()),

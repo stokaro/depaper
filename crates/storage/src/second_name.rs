@@ -31,11 +31,13 @@ pub enum SecondName {
 /// How [`MediaLock::remove_name`] recognizes the file that it may remove.
 #[derive(Clone, Copy, Debug)]
 pub enum Extra<'a> {
-    /// The caller has seen this file.
+    /// The caller has seen this file, and knows whose it is.
     Known(&'a Identity),
-    /// Another name of the kept file, or a copy of it. Then both are read and
-    /// compared. This is for the time after an interruption, when nobody knows
-    /// how far the work was.
+    /// Another name of the kept file, or a copy of it on another disk. This is for
+    /// the time after an interruption, when nobody knows how far the work was.
+    ///
+    /// On one disk, the same content proves nothing: a move never leaves two
+    /// files there, but somebody can have stored one file twice.
     Copy,
 }
 
@@ -83,8 +85,10 @@ impl MediaLock {
     /// Takes one of two names of a file away, and the folders that are empty
     /// then.
     ///
-    /// Both files are looked at first. Nothing happens unless `kept` has the
-    /// file that the caller means.
+    /// Both files are looked at first, and read if they are two. Nothing happens
+    /// unless `kept` has the file that the caller means, and the other one has
+    /// the same content. This cannot say whose file the other one is, so the
+    /// caller has to know that nobody else has this name.
     ///
     /// # Errors
     ///
@@ -120,12 +124,13 @@ impl MediaLock {
             }
             is_linked(&file, &kept_file)
         } else {
-            match expected {
+            let can_be_it = match expected {
                 Extra::Known(identity) => Identity::of_stat(&file) == *identity,
                 Extra::Copy => {
-                    looks_like_copy(&file, &kept_file) && content(&name)? == content(&kept)?
+                    file.st_dev != kept_file.st_dev && looks_like_copy(&file, &kept_file)
                 }
-            }
+            };
+            can_be_it && content(&name)? == content(&kept)?
         };
         if !is_expected {
             return Ok(NameRemoved::OtherFile);
