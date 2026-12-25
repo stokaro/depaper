@@ -5,17 +5,20 @@ import type { FailureKind } from '../api/failure.ts';
 import { documentQuery } from '../api/queries.ts';
 import type { MessageId } from '../text/catalog.ts';
 
-/** The parts of the document page, by their names in the address. The number is the task of a planned one. */
+/**
+ * The parts of the document page, by their names in the address. Not everybody sees all of them. The address of
+ * the permissions opens their dialog.
+ */
 export const sections = {
-  details: { name: 'section-details' },
-  content: { name: 'section-content' },
-  metadata: { name: 'section-metadata', planned: 160 },
-  preview: { name: 'section-preview' },
-  notes: { name: 'section-notes', planned: 160 },
-  permissions: { name: 'section-permissions', planned: 160 },
-  history: { name: 'section-history', planned: 160 },
-  duplicates: { name: 'section-duplicates', planned: 160 },
-} as const satisfies Record<string, { name: MessageId; planned?: number }>;
+  details: 'section-details',
+  content: 'section-content',
+  preview: 'section-preview',
+  notes: 'section-notes',
+  history: 'section-history',
+  metadata: 'section-metadata',
+  duplicates: 'section-duplicates',
+  permissions: 'access',
+} as const satisfies Record<string, MessageId>;
 
 export type SectionName = keyof typeof sections;
 

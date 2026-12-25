@@ -6,7 +6,7 @@ import {
   expect,
   type Page,
 } from '@playwright/test';
-import { firstWithTrash, trashSettings } from '../dev/trash.ts';
+import { firstWithTrash, serverSettings } from '../dev/trash.ts';
 import type { components } from '../src/api/schema.ts';
 
 interface Checks {
@@ -246,7 +246,7 @@ export async function ownTrash(
   const { testId, project, repeatEachIndex, retry } = test.info();
   const hash = createHash('sha256').update(`${testId} ${project.name} ${repeatEachIndex} ${retry}`);
   const id = firstWithTrash + (hash.digest().readUInt32BE() % 1_000_000) * 1000 + count;
-  await asUser(page, { id, permissions, ofServer: { ...trashSettings, ...ofServer } });
+  await asUser(page, { id, permissions, ofServer: { ...serverSettings, ...ofServer } });
   return id * 1000;
 }
 

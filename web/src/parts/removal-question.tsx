@@ -32,6 +32,7 @@ export function RemovalQuestion({
   change,
   onConfirm,
   onClose,
+  onFocusLost,
 }: {
   title: string;
   /** The word on the button. It says what happens, and not only "yes". */
@@ -45,6 +46,7 @@ export function RemovalQuestion({
   change?: { count: number; text: string } | undefined;
   onConfirm: () => void;
   onClose: () => void;
+  onFocusLost?: (() => void) | undefined;
 }) {
   const { text } = useLanguage();
   return (
@@ -53,6 +55,7 @@ export function RemovalQuestion({
       title={title}
       isOpen={isOpen}
       onClose={onClose}
+      onFocusLost={onFocusLost}
       actions={
         <>
           <ActionButton main isDisabled={isBusy} onPress={onConfirm}>

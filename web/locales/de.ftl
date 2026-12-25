@@ -429,10 +429,80 @@ section-content = Inhalt
 section-metadata = Dateiangaben
 section-preview = Vorschau
 section-notes = Notizen
-section-permissions = Rechte
 section-history = Verlauf
 section-duplicates = Duplikate
-section-planned = Diesen Abschnitt kann Depaper noch nicht zeigen. Er ist geplant: { $section }.
+
+notes-tab = Notizen ({ $count })
+notes-none = Zu diesem Dokument hat noch niemand eine Notiz geschrieben.
+note-new = Neue Notiz
+note-write = Schreiben
+note-hint = Hier funktioniert Markdown, zum Beispiel **fett**, Listen und Links.
+note-preview-empty = Es gibt noch keinen Text.
+note-add = Notiz hinzufügen
+note-kept = Ihre Notiz ist nicht hinzugefügt. Der Text steht noch im Feld.
+note-unanswered = Der Server hat nicht geantwortet. Noch weiß niemand, ob er Ihre Notiz hat. Der Text steht noch hier. Sehen Sie in der Liste nach, bevor Sie ihn noch einmal hinzufügen.
+note-look = Notizen neu laden
+note-more = Ganze Notiz zeigen
+note-less = Weniger zeigen
+note-delete = Notiz löschen
+note-delete-one = Notiz löschen: { $text }
+note-delete-title = Diese Notiz löschen?
+note-delete-reason = Die Notiz von { $name } verschwindet für alle, und niemand kann sie zurückholen.
+note-delete-reason-unknown = Diese Notiz verschwindet für alle, und niemand kann sie zurückholen.
+person-unknown = Privater oder gelöschter Benutzer
+markdown-done = Erledigt
+markdown-open = Offen
+
+history-created = Dokument angelegt
+history-changed = Änderung
+history-empty = Es ist keine Änderung verzeichnet.
+history-by-nobody = Automatisch oder von einem gelöschten Benutzer
+history-nothing = Kein Wert
+history-before = Vorher: { $value }
+history-tags-added = Schlagwörter hinzugefügt
+history-tags-removed = Schlagwörter entfernt
+history-hidden-tags =
+    { $count ->
+        [one] { $count } privates oder gelöschtes Schlagwort
+       *[other] { $count } private oder gelöschte Schlagwörter
+    }
+history-private-field = Ein privates eigenes Feld
+history-note-added = Notiz hinzugefügt
+history-note-deleted = Notiz gelöscht
+history-version-added = Version hinzugefügt
+history-version-deleted = Version gelöscht
+history-version-label = Name einer Version
+history-merged =
+    { $count ->
+        [one] { $count } Dokument wurde eine Version von diesem
+       *[other] { $count } Dokumente wurden Versionen von diesem
+    }
+history-deleted-at = In den Papierkorb gelegt
+history-restored-at = Aus dem Papierkorb geholt
+history-more = Ältere Einträge zeigen (noch { $count })
+
+file-original = Original
+file-archive = Archivversion
+file-original-name = Name beim Hochladen
+file-place = Datei im Archiv
+file-archive-place = Datei der Archivversion
+file-type = Dateityp
+file-size-name = Größe
+file-missing = Die Datei ist nicht an ihrem Platz
+file-checksum = SHA-256
+file-archive-checksum = SHA-256 der Archivversion
+file-original-properties = Angaben im Original
+file-archive-properties = Angaben in der Archivversion
+barcodes = Barcodes
+barcode-page = Seite
+barcode-type = Art
+barcode-content = Inhalt
+copy-value = Kopieren: { $name }
+value-copied = In der Zwischenablage: { $name }
+value-not-copied = Der Browser hat das nicht kopiert: { $name }
+
+duplicates-help = Diese Dokumente haben dieselbe Datei.
+duplicate-in-trash = Im Papierkorb
 document-sections = Bereiche des Dokuments
 field-title = Titel
 field-serial = Archivnummer

@@ -391,14 +391,17 @@ function SavedTags({ form, tags }: { form: DocumentFormState; tags: Names['tag']
   );
 }
 
-/** The element of the form. Enter in a field with one line saves. */
+/**
+ * The element of the form. Enter in a field with one line saves. It stays in the page without its fields, because
+ * the button for saving belongs to it.
+ */
 export function DocumentForm({ form, children }: { form: DocumentFormState; children: ReactNode }) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     form.save();
   };
   return (
-    <form id={formId} className={styles.form} onSubmit={submit} noValidate>
+    <form id={formId} className={styles.form} onSubmit={submit} hidden={!children} noValidate>
       {children}
     </form>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { safeLink } from './safe-link.ts';
+import { foreignLink, safeLink } from './safe-link.ts';
 
 describe('an address becomes a link', () => {
   it.each([
@@ -30,5 +30,19 @@ describe('an address becomes a link', () => {
     '',
   ])('and never otherwise: %j', (text) => {
     expect(safeLink(text)).toBeUndefined();
+  });
+});
+
+describe('an address in a text of somebody else', () => {
+  it('becomes a link with http and https only', () => {
+    expect(foreignLink('https://example.test/a b')?.href).toBe('https://example.test/a%20b');
+    expect(foreignLink('mailto:a@example.test')).toBeUndefined();
+    expect(foreignLink('mailto:a@example.test', ['mailto:'])?.href).toBe('mailto:a@example.test');
+    expect(foreignLink('ASN00042')).toBeUndefined();
+  });
+
+  it('is no link if it hides where it leads to', () => {
+    for (const address of ['https://bank.example@evil.example/', 'https://:x@evil.example/'])
+      expect(foreignLink(address)).toBeUndefined();
   });
 });

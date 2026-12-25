@@ -32,7 +32,7 @@ type Sign =
   | '?';
 
 /** `Mod` is Ctrl, and Cmd on a Mac. */
-export type Key = Sign | 'Escape' | `Mod+${Sign | 'Forward' | 'Back'}` | `Mod+Shift+${Sign}`;
+export type Key = Sign | 'Escape' | `Mod+${Sign | 'Forward' | 'Back' | 'Enter'}` | `Mod+Shift+${Sign}`;
 
 export interface KeyAction {
   key: Key;
@@ -100,6 +100,7 @@ export function keyOf(press: KeyPress, { isMac, isMirrored }: { isMac: boolean; 
     if (!isMod || shiftKey) return undefined;
     return (key === 'ArrowRight') === isMirrored ? 'Mod+Back' : 'Mod+Forward';
   }
+  if (key === 'Enter') return isMod && !shiftKey ? 'Mod+Enter' : undefined;
   key = key.toLowerCase();
   // In another alphabet, the place of the key on the keyboard counts.
   if (/^\p{L}$/u.test(key) && !/^[a-z]$/.test(key)) key = /^Key([A-Z])$/.exec(code)?.[1]?.toLowerCase() ?? '';

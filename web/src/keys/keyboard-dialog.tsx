@@ -27,6 +27,7 @@ function Signs({ of }: { of: Key }) {
     Mod: isMac ? '⌘' : text('key-ctrl'),
     Shift: isMac ? '⇧' : text('key-shift'),
     Escape: text('key-escape'),
+    Enter: text('key-enter'),
     Forward: forward,
     Back: forward === '→' ? '←' : '→',
   };

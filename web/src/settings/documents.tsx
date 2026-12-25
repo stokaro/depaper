@@ -99,7 +99,7 @@ function Preview() {
 function Notes() {
   const { text } = useLanguage();
   return (
-    <Group title={text('section-notes')} planned={[160]}>
+    <Group title={text('section-notes')}>
       <Switch name="notes_enabled" label={text('notes-on')} hint={text('notes-on-hint')} />
     </Group>
   );

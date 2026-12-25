@@ -12,7 +12,8 @@ import { createImports } from './imports.ts';
 import { answerLabels, changeMany, isLabelKind } from './labels.ts';
 import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
-import { createTrash, trashSettings } from './trash.ts';
+import { createNotes } from './notes.ts';
+import { createTrash, serverSettings } from './trash.ts';
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 const missing = (): Response => json({ detail: 'Not found.' }, 404);
@@ -97,6 +98,7 @@ const permissions = [
   'user',
   'group',
   'note',
+  'logentry',
   'paperlesstask',
   'uisettings',
   'applicationconfiguration',
@@ -168,6 +170,7 @@ function createOne(archive: Archive): Api {
   const stored = new Map<number, Record<string, unknown>>();
   const imports = createImports();
   const trash = createTrash(archive);
+  const notes = createNotes(archive);
   const listen: Listen = (cookies, send) => {
     const stops = [imports.listen(userWith(cookies), send), trash.listen(rightsWith(cookies).id, send)];
     return () => stops.forEach((stop) => void stop());
@@ -196,7 +199,7 @@ function createOne(archive: Archive): Api {
         stored.set(id, settings);
         return json({ success: true });
       }
-      const settings = { ...stored.get(id), ...trashSettings };
+      const settings = { ...stored.get(id), ...serverSettings };
       return json({ user: { ...user, id }, settings, permissions });
     }
     if (resource === 'tasks') return listAnswer(imports.tasks(url.searchParams), url);
@@ -241,6 +244,8 @@ function createOne(archive: Archive): Api {
     const sender = archive.correspondents.find(({ id: key }) => key === document.correspondent)?.name ?? '';
     const file = fileAnswer(document, sender, action, request);
     if (file) return file;
+    const part = await notes.answer(document, { id: reader, rights }, action, request);
+    if (part) return part;
     const may = accessOf(document, reader, rights);
     if (request.method === 'DELETE') {
       if (!may.delete) return forbidden();
@@ -251,8 +256,10 @@ function createOne(archive: Archive): Api {
       const body = (await request.json()) as object;
       const isShared = 'owner' in body || 'set_permissions' in body;
       if (!may.change || (isShared && !may.share)) return forbidden();
+      const before = { ...document };
       const refusal = change(archive, document, body, url);
       if (refusal) return refusal;
+      notes.compare(before, document, { id: reader, rights });
     }
     const { permissions: shared = nobody, ...answered } = document;
     const asks = (name: string) => url.searchParams.get(name) === 'true';
