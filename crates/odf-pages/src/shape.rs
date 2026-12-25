@@ -63,6 +63,8 @@ struct Around<'a, 'r, 'f> {
     store: &'r mut Store<'f>,
     setup: &'r Setup<'a>,
     comments: Vec<Comment>,
+    /// Words that the author hid.
+    hidden: Vec<String>,
 }
 
 /// Collects the shapes of one page or master page.
@@ -124,6 +126,14 @@ impl World for Around<'_, '_, '_> {
     fn empty_field(&mut self) {
         self.store.lost.fields += 1;
     }
+
+    fn other_number(&mut self) {
+        self.store.lost.has_other_numbers = true;
+    }
+
+    fn hidden(&mut self, words: String) {
+        self.hidden.push(words);
+    }
 }
 
 impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
@@ -148,6 +158,7 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
                 store,
                 setup,
                 comments: Vec::new(),
+                hidden: Vec::new(),
             },
             shapes: Vec::new(),
             link: None,
@@ -254,15 +265,38 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
             "dr3d:scene" | "draw:page-thumbnail" => self.around.store.lost.objects += 1,
             _ => {}
         }
-        let is_hidden = object
-            .attr("draw:layer")
-            .is_some_and(|layer| self.around.setup.hidden_layers.contains(layer));
+        self.hide(object, before);
         let own = self.click(object);
         for shape in &mut self.shapes[before..] {
-            shape.hidden |= is_hidden;
             if shape.click.is_none() {
                 shape.click = own.clone().or_else(|| self.link.clone());
             }
+        }
+    }
+
+    /// Takes an object off the page that LibreOffice does not print. Its shapes
+    /// begin at `first`. Their words stay in the text.
+    fn hide(&mut self, object: &El, first: usize) {
+        let display = object.attr("draw:display");
+        let display = display.or_else(|| object.attr("drawooo:display"));
+        let layer = object.attr("draw:layer");
+        let is_hidden = matches!(display, Some("none" | "printer"))
+            || layer.is_some_and(|layer| self.around.setup.hidden_layers.contains(layer));
+        if !is_hidden {
+            return;
+        }
+        let shapes = &mut self.shapes[first..];
+        let has_words = |shape: &Shape| {
+            let text = shape.text.as_ref().map(TextBody::text);
+            text.is_some_and(|text| !text.trim().is_empty())
+                || matches!(shape.kind, ShapeKind::Table(_) | ShapeKind::Chart(_))
+        };
+        // The report names the words that are not on a page.
+        if !shapes.iter().any(has_words) && shapes.iter().any(|shape| !shape.hidden) {
+            self.around.store.hide(object);
+        }
+        for shape in shapes {
+            shape.hidden = true;
         }
     }
 
@@ -293,8 +327,10 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
             Some("footer") => shown.footer,
             Some("date-time") => shown.date,
             Some("page-number") => shown.number,
-            Some(_) => false,
-            None => object.attr("presentation:placeholder") != Some("true"),
+            // The place for a title or an outline, with words such as "Click to
+            // edit the title". LibreOffice knows it by this kind of style.
+            Some(_) if object.attr("presentation:style-name").is_some() => false,
+            _ => object.attr("presentation:placeholder") != Some("true"),
         }
     }
 
@@ -407,7 +443,10 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
     }
 
     pub fn read(&mut self, base: &Base<'a>, parent: &'a El) -> Vec<Paragraph> {
-        Reader::new(self.styles, self.fields, &mut self.around, base).read(parent)
+        let text = Reader::new(self.styles, self.fields, &mut self.around, base).read(parent);
+        let hidden = std::mem::take(&mut self.around.hidden);
+        self.only_text(hidden);
+        text
     }
 
     /// Where an object stands that has a box.
@@ -537,10 +576,13 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
         let turn = Affine::rotate(place.turn.to_radians());
         let center = place.rect.center() + (turn * (area.center() - middle)).to_vec2();
         let rect = Rect::from_center_size(center, area.size());
-        // LibreOffice ends a line only in frames and in shapes of this kind.
-        let can_wrap = object.name == "draw:custom-shape"
-            && layers.graphic("fo:wrap-option") != Some("no-wrap");
-        let mut body = body(layers, paragraphs, can_wrap);
+        let is_custom = object.name == "draw:custom-shape";
+        let kind = if is_custom {
+            Kind::CustomShape
+        } else {
+            Kind::Plain
+        };
+        let mut body = body(layers, paragraphs, kind);
         let geometry = object.child("draw:enhanced-geometry");
         let angle = geometry.and_then(|it| number(it.attr("draw:text-rotate-angle")?));
         if let Some(angle) = angle.filter(|angle| *angle != 0.0) {
@@ -615,7 +657,7 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
                 self.words_of(object);
             }
         }
-        let Some((image, picture)) = found else {
+        let Some((image, mut picture)) = found else {
             if other.is_none()
                 && let Some(image) = images.first()
             {
@@ -659,12 +701,44 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
         });
         let clip =
             clip.filter(|[left, top, right, bottom]| left + right < 1.0 && top + bottom < 1.0);
+        let mut crop = clip.unwrap_or_default();
+        if let Some(bent) = place.bent {
+            let (width, height) = self.size(frame, &place);
+            let mut outline = Rect::new(0.0, 0.0, width, height).to_path(0.01);
+            outline.apply_affine(bent);
+            let (across, down) = (place.rect.width(), place.rect.height());
+            shape.geom = Geom::Custom {
+                paths: vec![custom(&outline, across, down)],
+            };
+            let mut own = bent * Affine::scale_non_uniform(width, height);
+            if let Some(xfrm) = &mut shape.xfrm {
+                // The picture has it before it is bent, and not the shape.
+                if std::mem::take(&mut xfrm.flip_h) {
+                    own *= Affine::new([-1.0, 0.0, 0.0, 1.0, 1.0, 0.0]);
+                }
+                if std::mem::take(&mut xfrm.flip_v) {
+                    own *= Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, 1.0]);
+                }
+            }
+            match self.around.store.bend(&picture, own, (across, down), crop) {
+                Some(bent) => (picture, crop) = (bent, [0.0; 4]),
+                None => self.around.store.lost.objects += 1,
+            }
+        }
+        let has_colors = ["draw:red", "draw:green", "draw:blue"]
+            .iter()
+            .any(|name| get(name).and_then(percent).is_some_and(|part| part != 0.0));
+        let gamma = get("draw:gamma").and_then(percent).unwrap_or(1.0);
+        if has_colors || (gamma - 1.0).abs() > 1e-3 {
+            // DeckCraft cannot change them.
+            self.around.store.lost.objects += 1;
+        }
         let opacity = get("draw:image-opacity").or(get("draw:opacity"));
         let opacity = opacity.and_then(percent).filter(|opacity| *opacity < 1.0);
         shape.kind = ShapeKind::Picture {
             fill: PictureFill {
                 media: picture.media,
-                crop: clip.unwrap_or_default(),
+                crop,
                 mode: PictureMode::default(),
                 alpha: opacity.map(|opacity| opacity.max(0.0)),
                 adjust: adjusted(&get),
@@ -699,7 +773,7 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
         };
         shape.text_box = true;
         let paragraphs = self.paragraphs(frame, &layers, shape.fill.as_ref(), text);
-        shape.text = Some(body(&layers, paragraphs, true));
+        shape.text = Some(body(&layers, paragraphs, Kind::Frame));
         if frame.attr("presentation:class") == Some("title") {
             shape.ph = Some(deckcraft_model::Placeholder {
                 kind: deckcraft_model::PhType::Title,
@@ -768,7 +842,8 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
             run.props.fill.clone_from(&shape.fill);
             run.props.outline.clone_from(&shape.line);
         }
-        let mut text = body(&layers, paragraphs, false);
+        let mut text = body(&layers, paragraphs, Kind::Plain);
+        text.body.wrap = Some(false);
         text.body.autofit = Some(AutoFit::None);
         text.body.warp = Some(form.to_owned());
         let mut shape = Shape {
@@ -1064,8 +1139,7 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
                 return false;
             };
             self.around.store.lost.is_cut |= !part.is_whole || drawn.is_cut;
-            let is_simpler = !drawn.others.is_empty() || drawn.lacks_parts;
-            self.around.store.lost.objects += u64::from(is_simpler);
+            self.around.store.lost.objects += u64::from(drawn.is_simpler);
             let place = self.place_of(frame, drawn.size);
             let id = self.around.store.id();
             let mut shape = Shape {
@@ -1213,16 +1287,36 @@ fn is_stretched(layers: &Layers<'_>) -> bool {
         && layers.graphic("style:shrink-to-fit") != Some("true")
 }
 
+/// LibreOffice ends the lines of a text at the side of its box, or only where the
+/// text says so. That is not the same for each kind of object.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Frame,
+    CustomShape,
+    /// Rectangles, circles, lines and so on.
+    Plain,
+}
+
 /// The box of a text, with the words in it.
-fn body(layers: &Layers<'_>, paragraphs: Vec<Paragraph>, can_wrap: bool) -> TextBody {
+fn body(layers: &Layers<'_>, paragraphs: Vec<Paragraph>, kind: Kind) -> TextBody {
     let get = |name: &str| layers.graphic(name);
     let side = |side: &str, usual: f64| {
         let space = layers.side(GRAPHIC, "fo:padding", side).and_then(length);
         Some(space.unwrap_or(usual).max(0.0))
     };
     let across = get("draw:textarea-horizontal-align").unwrap_or("justify");
-    let is_wide = get("draw:auto-grow-width") == Some("true");
-    let has_lines = can_wrap && !is_wide;
+    let is_line = get("fo:wrap-option") == Some("no-wrap");
+    let is_wide = get("draw:auto-grow-width") == Some("true")
+        && (kind == Kind::Frame || kind == Kind::CustomShape && is_line);
+    let can_grow = get("draw:auto-grow-height") != Some("false");
+    let is_smaller = get("style:shrink-to-fit") == Some("true")
+        || get("draw:fit-to-size") == Some("shrink-to-fit");
+    let is_smaller = is_smaller && (kind == Kind::Plain || !can_grow);
+    let has_lines = match kind {
+        Kind::Frame => !is_wide,
+        Kind::CustomShape => is_smaller || !is_line,
+        Kind::Plain => is_smaller,
+    };
     let direction = get("loext:writing-mode").or(get("style:writing-mode"));
     let direction =
         direction.or_else(|| layers.get("style:paragraph-properties", "style:writing-mode"));
@@ -1249,9 +1343,9 @@ fn body(layers: &Layers<'_>, paragraphs: Vec<Paragraph>, can_wrap: bool) -> Text
             anchor_ctr: Some(across == "center" || is_wide && across == "justify"),
             wrap: Some(has_lines),
             autofit: Some(match get("draw:fit-to-size") {
-                _ if get("style:shrink-to-fit") == Some("true") => shrink,
-                Some("shrink-to-fit" | "true" | "all" | "proportional") => shrink,
-                _ if get("draw:auto-grow-height") != Some("false") => AutoFit::Shape,
+                _ if is_smaller => shrink,
+                Some("true" | "all" | "proportional") => shrink,
+                _ if can_grow => AutoFit::Shape,
                 _ => AutoFit::None,
             }),
             vert: Some(match direction {
@@ -1276,7 +1370,11 @@ pub fn hidden_layers(part: Option<&El>) -> HashSet<&str> {
     let layers = layers
         .into_iter()
         .flat_map(|layers| layers.children("draw:layer"));
-    let layers =
-        layers.filter(|layer| matches!(layer.attr("draw:display"), Some("none" | "screen")));
+    let layers = layers.filter(|layer| {
+        matches!(
+            layer.attr("draw:display"),
+            Some("none" | "screen" | "printer")
+        )
+    });
     layers.filter_map(|layer| layer.attr("draw:name")).collect()
 }

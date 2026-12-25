@@ -74,15 +74,22 @@ pub fn saved(element: &El) -> Option<String> {
             date.replacen('T', " ", 1)
         }
     } else if let Some(time) = get(["office:time-value", "text:time-value"]) {
-        let (_, time) = time.split_once('T').unwrap_or(("", time));
-        // An hour and five minutes are PT01H05M00S.
-        time.replace(['H', 'M'], ":").replace('S', "")
+        let time = time.trim();
+        duration(time).unwrap_or_else(|| {
+            time.split_once('T')
+                .map_or(time, |(_, time)| time)
+                .to_owned()
+        })
     } else if let Some(value) = element.attr("office:boolean-value") {
         value.to_owned()
     } else {
         let value = element.attr("office:value")?;
         match element.attr("office:value-type") {
-            Some("percentage") => format!("{}%", number(value)? * 100.0),
+            Some("percentage") => {
+                // The product can have a small error at its end.
+                let value = format!("{:.11e}", number(value)? * 100.0);
+                format!("{}%", value.parse::<f64>().ok()?)
+            }
             Some("currency") => {
                 let currency = element.attr("office:currency").unwrap_or_default();
                 format!("{value} {currency}")
@@ -92,6 +99,41 @@ pub fn saved(element: &El) -> Option<String> {
     };
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// An hour and five minutes are `PT1H5M`, or `PT01H05M00S`. A part that is 0 can
+/// be missing.
+fn duration(text: &str) -> Option<String> {
+    let (sign, text) = match text.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", text),
+    };
+    let (days, time) = text.strip_prefix('P')?.split_once('T')?;
+    let days = match days.strip_suffix('D') {
+        Some(days) => days.parse::<u32>().ok()?,
+        None if days.is_empty() => 0,
+        None => return None,
+    };
+    let mut rest = time;
+    let mut part = |unit: char| {
+        let Some((part, after)) = rest.split_once(unit) else {
+            return Some("0");
+        };
+        rest = after;
+        let is_number = |letter: char| letter.is_ascii_digit() || matches!(letter, '.' | ',');
+        (!part.is_empty() && part.chars().all(is_number)).then_some(part)
+    };
+    let (hours, minutes, seconds) = (part('H')?, part('M')?, part('S')?);
+    let hours = u64::from(days) * 24 + u64::from(hours.parse::<u32>().ok()?);
+    let gap = if seconds.starts_with(|it: char| it.is_ascii_digit())
+        && seconds.split(['.', ',']).next()?.len() < 2
+    {
+        "0"
+    } else {
+        ""
+    };
+    rest.is_empty()
+        .then(|| format!("{sign}{hours:02}:{minutes:0>2}:{gap}{seconds}"))
 }
 
 /// How many bytes at the start belong to one number.
@@ -128,6 +170,37 @@ mod tests {
         assert_eq!(numbers("1-2.5.5e1-"), [1.0, -2.5, 5.0]);
         assert_eq!(numbers(" -, x + 7"), [7.0]);
         assert_eq!(numbers("1e999"), Vec::<f64>::new());
+    }
+
+    #[test]
+    fn a_saved_percentage_has_no_error_at_its_end() {
+        let shown = |value: &str| {
+            let cell = format!(
+                r#"<table:table-cell office:value-type="percentage" office:value="{value}"/>"#
+            );
+            saved(&crate::xml::parse(cell.as_bytes()).unwrap()).unwrap()
+        };
+        assert_eq!(shown("0.07"), "7%");
+        assert_eq!(shown("0.0725"), "7.25%");
+        assert_eq!(shown("-1"), "-100%");
+        assert_eq!(shown("0.333333333333333"), "33.3333333333%");
+    }
+
+    #[test]
+    fn a_saved_time_has_all_of_its_parts() {
+        let shown = |value: &str| {
+            let cell = format!(r#"<table:table-cell office:time-value="{value}"/>"#);
+            saved(&crate::xml::parse(cell.as_bytes()).unwrap()).unwrap()
+        };
+        assert_eq!(shown("PT01H05M00S"), "01:05:00");
+        assert_eq!(shown("PT30M"), "00:30:00");
+        assert_eq!(shown("PT5S"), "00:00:05");
+        assert_eq!(shown("PT1H2.5S"), "01:00:02.5");
+        assert_eq!(shown("-P2DT3H"), "-51:00:00");
+        // Of a field. What nobody can read stays as it is.
+        assert_eq!(shown("2013-12-23T10:20:00"), "10:20:00");
+        assert_eq!(shown("10:20:00"), "10:20:00");
+        assert_eq!(shown("PxTyH"), "yH");
     }
 
     #[test]

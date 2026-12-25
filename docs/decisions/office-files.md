@@ -301,11 +301,16 @@ What it reads:
 - Frames, boxes, circles, polygons, paths, lines, connectors with their arrows, measures, groups, layers, and custom shapes with their formulas.
 - Text that is bent into a form, which LibreOffice calls Fontwork. Five of these forms are drawn as the form of DeckCraft that looks the same. Another form becomes straight lines, with a line in the report.
 - Tables with their templates, pictures, charts, backgrounds, gradients, patterns, transparency and shadows.
-- Notes, comments and hidden slides. They are only in the text, as for `pptx`.
+- Notes, comments and hidden slides. They are only in the text, as for `pptx`. The same is true for an object or a layer that the author hid or that only the screen or only the printer shows, where LibreOffice leaves it out of its PDF, and for a hidden text or paragraph. The report names the words, or counts an object without words.
+- Numbers of lists with the words around them, in the scripts that LibreOffice offers. A number in a script that the reader does not know has the digits 1, 2, 3, and the report has a line.
 
-A PDF of DeckCraft has pages of one size. A drawing can have others, so the converter makes one PDF for each run of pages with the same size, and PDFium joins them. The result goes through the same checks as every other PDF. Such a file has its fonts once for each run.
+A PDF of DeckCraft has pages of one size. A drawing can have others, so the converter makes one PDF for each run of pages with the same size, and PDFium joins them. The result goes through the same checks as every other PDF. Such a file has its fonts once for each run, and no links from one page to another. Links to an address stay.
 
-What is not on the pages has a line: 3D scenes, the depth of a shape, form fields and videos, pictures in a format that DeckCraft does not read (SVG and PDF), labels of single points in a chart, a chart whose numbers stand in another file, a shape without a readable outline, and the end of a page over 5 m. An inserted letter or table is drawn again if its picture has the format of LibreOffice, which no library here reads. It is simpler then, and only the first sheet is on the page, so it has a line too. The text has all words of it. A formula is one line of text without fractions and roots, and has a line too.
+What is not on the pages has a line: 3D scenes, the depth of a shape, form fields and videos, pictures in a format that DeckCraft does not read (SVG and PDF), other amounts of red, green, blue or gamma in a picture, a chart whose numbers stand in another file, a shape without a readable outline, and the end of a page over 5 m. An inserted letter or table is drawn again if its picture has the format of LibreOffice, which no library here reads. It is simpler then, and only the first sheet is on the page, so it has a line too. The text has all words of it. A formula is one line of text without fractions and roots, and has a line too.
+
+A chart must not say something wrong. DeckCraft draws all bubbles with one size, only the first of several rings, and no mix of columns and lines of percentages. Such a chart is not drawn: the page has its picture from the file, or nothing, with a line. DeckCraft has no lines and areas of percentages, so the reader calculates the shares. On a logarithmic axis, the smallest column gets a height, so the axis can begin one step lower. Of a circle with several series, only the first one is on the page. LibreOffice does the same.
+
+A chart is drawn and has a line if only a part of it is missing: a label of a single point, with words, or with a percentage next to a column; a bar for errors; the line of a mean value; a trend line that DeckCraft cannot calculate as LibreOffice does; a value axis that goes the other way; or a second axis for columns that lie. [#355](https://github.com/stokaro/depaper/issues/355) has the list.
 
 Depaper calculates no field and no cell. It shows the result that the file has: its text, or its value if there is no text. A field with neither is empty, and has a line. A date that changes every day often has no text in the file. It gets the day of the last save, because the author saw that one.
 
@@ -338,9 +343,9 @@ Measured with the 422 public test files of LibreOffice, the ODF Toolkit and Apac
 | Another number of pages | 0 | 0 |
 | Another size of the page | 2: one names the size 0, and for the other one LibreOffice takes the size of a hidden page | 1, which is longer than 5 m |
 | Words of LibreOffice that are missing without a line | 0 | 0 |
-| Files with a line about something that is missing or simpler on a page | 53 | 6 |
+| Files with a line about something that is missing or simpler on a page | 54 | 6 |
 
-"Without a line" leaves out what is no loss: the date of today and the path of the file, which LibreOffice writes into fields, and the numbers of lists and axes, which are drawn but have no text in the PDF. The slowest file has 1,000 pages and needs about two minutes. It is a test of the ODF Toolkit for speed.
+"Without a line" leaves out what is no loss: the date of today and the path of the file, which LibreOffice writes into fields, and the numbers of axes and most numbers of lists, which are drawn but have no text in the PDF. The slowest file has 1,000 pages and needs about two minutes. It is a test of the ODF Toolkit for speed.
 
 These differences from LibreOffice are visible:
 
@@ -359,6 +364,7 @@ These differences from LibreOffice are visible:
 | An object without any style | in the green of LibreOffice | without a color |
 | A picture that is not in the file, but has a color as a second choice | the color | nothing, with a line |
 | An object on a layer that only the settings of the program hide | missing | on the page |
+| A part of a text that the file calls hidden (`text:hidden-text`) | on the page | only in the text, with a line |
 
 ## Compared with paperless-ngx v3.6.3
 

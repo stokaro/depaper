@@ -583,6 +583,149 @@ mod tests {
     }
 
     #[test]
+    fn an_object_that_nobody_prints_is_only_in_the_text() {
+        let place = r#"svg:width="90pt" svg:height="90pt""#;
+        let word = "<draw:text-box><text:p>Hiddenword</text:p></draw:text-box>";
+        let is_hidden = |attributes: &str| {
+            let pages = framed(&format!("{place} {attributes}"), word, Vec::new());
+            assert_eq!(pages.lost, Lost::default(), "the report names the word");
+            let shape = pages.parts[0].slides[0].shapes[0].clone();
+            assert_eq!(shape.text.unwrap().text(), "Hiddenword");
+            shape.hidden
+        };
+        assert!(!is_hidden(""));
+        for name in ["draw:display", "drawooo:display"] {
+            assert!(is_hidden(&format!(r#"{name}="none""#)));
+            assert!(is_hidden(&format!(r#"{name}="printer""#)));
+            assert!(!is_hidden(&format!(r#"{name}="screen""#)));
+            assert!(!is_hidden(&format!(r#"{name}="always""#)));
+        }
+        // Without words, it has a line of its own.
+        let picture =
+            format!("<draw:image><office:binary-data>{WIDE}</office:binary-data></draw:image>");
+        let size = format!(r#"{place} draw:display="none""#);
+        assert_eq!(framed(&size, &picture, Vec::new()).lost.objects, 1);
+        let line =
+            format!(r#"<draw:line {size} svg:x1="0" svg:y1="0" svg:x2="9pt" svg:y2="9pt"/>"#);
+        assert_eq!(drawing("", 5, &line).lost.objects, 1, "of a master page");
+    }
+
+    #[test]
+    fn hidden_words_are_only_in_the_text() {
+        let shown = |text: &str| {
+            let text = format!("<draw:text-box><text:p>Seen {text}</text:p></draw:text-box>");
+            let pages = framed(r#"svg:width="90pt" svg:height="90pt""#, &text, Vec::new());
+            let shapes = pages.parts[0].slides[0].shapes.iter();
+            let words = |is_hidden: bool| {
+                let shapes = shapes.clone().filter(|shape| shape.hidden == is_hidden);
+                let words = shapes.filter_map(|shape| Some(shape.text.as_ref()?.text()));
+                words.collect::<String>()
+            };
+            (words(false), words(true))
+        };
+        let own = |shown: &str, hidden: &str| (shown.to_owned(), hidden.to_owned());
+        let part = r#"<text:hidden-text text:is-hidden="true">Secret</text:hidden-text>"#;
+        assert_eq!(shown(part), own("Seen ", "Secret"));
+        let part = r#"<text:hidden-text text:condition="1==1" text:string-value="Secret"/>"#;
+        assert_eq!(shown(part), own("Seen ", "Secret"));
+        let part = r#"<text:hidden-text text:is-hidden="false">Open</text:hidden-text>"#;
+        assert_eq!(shown(part), own("Seen Open", ""));
+        let part = r#"<text:hidden-paragraph text:is-hidden="true"/>Secret"#;
+        assert_eq!(shown(part), own("", "Seen Secret"));
+    }
+
+    #[test]
+    fn a_text_that_gets_smaller_ends_its_lines_at_the_box() {
+        let wraps = |name: &str, look: &str| {
+            let style = format!(
+                r#"<office:automatic-styles><style:style style:name="g" style:family="graphic"><style:graphic-properties {look}/></style:style></office:automatic-styles>"#
+            );
+            let page = format!(
+                r#"<office:body><office:drawing><draw:page><{name} draw:style-name="g" svg:width="200pt" svg:height="20pt"><text:p>one two three</text:p></{name}></draw:page></office:drawing></office:body>"#
+            );
+            let pages = pages_of(vec![("content.xml", format!("<x>{style}{page}</x>"))]);
+            let mut shapes = pages.parts[0].slides[0].shapes.iter();
+            let text = shapes.find_map(|shape| shape.text.as_ref()).unwrap();
+            text.body.wrap.unwrap()
+        };
+        for name in ["draw:rect", "draw:ellipse"] {
+            assert!(!wraps(name, r#"fo:wrap-option="wrap""#));
+            assert!(wraps(name, r#"style:shrink-to-fit="true""#));
+            assert!(wraps(name, r#"draw:fit-to-size="shrink-to-fit""#));
+        }
+        let name = "draw:custom-shape";
+        assert!(wraps(name, r#"draw:auto-grow-width="true""#));
+        assert!(!wraps(name, r#"fo:wrap-option="no-wrap""#));
+        // The size of the box counts only if it cannot grow.
+        let small = r#"fo:wrap-option="no-wrap" style:shrink-to-fit="true""#;
+        assert!(!wraps(name, small));
+        assert!(wraps(
+            name,
+            &format!(r#"{small} draw:auto-grow-height="false""#)
+        ));
+    }
+
+    #[test]
+    fn a_picture_with_other_colors_has_a_line() {
+        let picture =
+            format!("<draw:image><office:binary-data>{WIDE}</office:binary-data></draw:image>");
+        let lost = |look: &str| {
+            let style = format!(
+                r#"<office:automatic-styles><style:style style:name="g" style:family="graphic"><style:graphic-properties {look}/></style:style></office:automatic-styles>"#
+            );
+            let page = format!(
+                r#"<office:body><office:drawing><draw:page><draw:frame draw:style-name="g" svg:width="90pt" svg:height="90pt">{picture}</draw:frame></draw:page></office:drawing></office:body>"#
+            );
+            pages_of(vec![("content.xml", format!("<x>{style}{page}</x>"))])
+                .lost
+                .objects
+        };
+        assert_eq!(
+            lost(r#"draw:red="0%" draw:gamma="100%" draw:luminance="20%""#),
+            0
+        );
+        assert_eq!(lost(r#"draw:red="20%""#), 1);
+        assert_eq!(lost(r#"draw:gamma="150%""#), 1);
+    }
+
+    #[test]
+    fn a_master_page_shows_all_objects_that_are_no_fields() {
+        let of_master = |attributes: &str| {
+            let object = format!(
+                r#"<draw:rect svg:width="9pt" svg:height="9pt" {attributes}><text:p>Word</text:p></draw:rect>"#
+            );
+            let pages = drawing("", 1, &object);
+            format!("{:?}", pages.parts[0]).contains("Word")
+        };
+        assert!(of_master(""));
+        assert!(of_master(r#"presentation:class="graphic""#));
+        assert!(of_master(r#"presentation:class="subtitle""#));
+        let empty = r#"presentation:class="title" presentation:placeholder="true""#;
+        assert!(!of_master(empty));
+        // It says how to fill it out.
+        let field = r#"presentation:class="outline" presentation:style-name="p""#;
+        assert!(!of_master(field));
+    }
+
+    #[test]
+    fn a_sheared_picture_is_no_rectangle() {
+        let picture =
+            format!("<draw:image><office:binary-data>{WIDE}</office:binary-data></draw:image>");
+        let steps = r#"svg:width="40pt" svg:height="20pt" draw:transform="skewX (0.5)""#;
+        let pages = framed(steps, &picture, Vec::new());
+        assert_eq!(pages.lost, Lost::default());
+        let part = &pages.parts[0];
+        let shape = &part.slides[0].shapes[0];
+        assert!(matches!(shape.geom, deckcraft_model::Geom::Custom { .. }));
+        let xfrm = shape.xfrm.as_ref().unwrap();
+        assert_eq!((xfrm.w.round(), xfrm.h.round()), (51.0, 20.0));
+        assert_eq!(part.media.len(), 2, "the picture and its bent form");
+        // As large as a wall, it needs no more points than the picture has.
+        let large = steps.replace("40pt", "9000pt").replace("20pt", "9000pt");
+        assert_eq!(framed(&large, &picture, Vec::new()).lost, Lost::default());
+    }
+
+    #[test]
     fn a_text_can_be_as_large_as_its_box() {
         let size = |saved: &str| {
             let style = format!(

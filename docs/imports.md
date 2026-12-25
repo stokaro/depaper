@@ -51,11 +51,11 @@ Depaper reads these office files itself. It needs no Tika, no Gotenberg and no L
 - The date of the document is the day of creation that the file has. A time without a time zone counts in the one of the server. A date before 1980 is no date.
 - Fields and tables of contents stay as the author saved them. A date field in an `rtf` file that has no saved date has a line in `missing`.
 - A date field on a slide shows the date that the author saw last, and not the day of the import.
-- A drawing has one page in the PDF for each of its pages, also if they have different sizes. An object on a layer that nobody prints is only in the text.
+- A drawing has one page in the PDF for each of its pages, also if they have different sizes. What the author hid, for example an object on a layer that nobody prints, is only in the text.
 - Depaper does not calculate. A table shows the results that its file has. A formula without a result has an empty cell, for example in files that `openpyxl` wrote. Some programs, for example XlsxWriter and `xlwt`, write 0 or an empty text for each formula and leave the calculation to Excel. Both cases have a line in `missing`. Open such a file in Excel or LibreOffice, save it, and import it again.
 - OCR never runs, so a text inside of a picture is not found.
 - The pages have the fonts of the server. Calibri and Cambria, the usual fonts of Office, need the free fonts Carlito and Caladea, which have the same widths and are in the image. Without them the import works too, but lines and pages can end at other places. On Debian they are in the packages `fonts-crosextra-carlito` and `fonts-crosextra-caladea`.
-- No macro runs, and nothing is loaded that the file names, neither from the network nor from the server. A file with macros has a line about them in `missing`.
+- No macro runs, and nothing is loaded that the file names, neither from the network nor from the server. A file with macros has a line about them in `missing`, but not a `doc` or a `ppt`, because Depaper does not look for macros in these two formats.
 - The conversion of one file may take 5 minutes, or `PAPERLESS_WORKER_TIMEOUT` if that is shorter.
 
 **What is missing.** Depaper compares the words in the parts of the file, in the text and on the pages. A file that loses a part of its content is still imported, because the original is there and a part of the text is better than none. The result of the task then has `missing`, a list of sentences in the language of the reader. The upload list of the web interface shows them too. The list has at most 50 words, pictures or letters of one kind, and the number of all. Nobody sees it who may not see the document. The log says the same without any word of the document.

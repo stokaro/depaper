@@ -218,7 +218,10 @@ impl<'a> Paint<'a, '_> {
 
     fn hatch(&self, hatch: &El, ground: ColorRef) -> Fill {
         let ink = hatch.attr("draw:color").and_then(color);
-        let turn = self.angle(hatch.attr("draw:rotation")) % 180.0;
+        // Other than for gradients, this is the same in all versions.
+        let turn = hatch.attr("draw:rotation").unwrap_or("0");
+        let part = if number(turn).is_some() { 0.1 } else { 1.0 };
+        let turn = angle_deg(turn).map_or(0.0, |turn| (turn * part).rem_euclid(180.0));
         let is_wide = hatch
             .attr("draw:distance")
             .and_then(length)

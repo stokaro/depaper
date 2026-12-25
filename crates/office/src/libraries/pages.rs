@@ -77,6 +77,7 @@ fn lost(lost: Lost) -> Vec<Missing> {
         objects,
         equations,
         fields,
+        has_other_numbers,
         is_cut,
     } = lost;
     let mut missing = Vec::new();
@@ -95,7 +96,7 @@ fn lost(lost: Lost) -> Vec<Missing> {
     if fields > 0 {
         missing.push(Missing::Fields { count: fields });
     }
-    if is_cut {
+    if is_cut || has_other_numbers {
         missing.push(Missing::Other);
     }
     missing

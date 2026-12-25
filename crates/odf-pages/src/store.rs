@@ -1,10 +1,12 @@
 //! The other files in the archive, and what the reader could not take from it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use craft_xml::El;
 use deckcraft_model::{MediaId, MediaItem, Rgba, ShapeId};
+use image::RgbaImage;
+use kurbo::{Affine, Point};
 
 use crate::fit::Sides;
 use crate::paint::Picture;
@@ -14,6 +16,12 @@ const MOST_OBJECTS: usize = 150_000;
 /// DeckCraft draws only the first 100,000 shapes of a page and says nothing about
 /// the others. An object is one or two shapes.
 const MOST_ON_PAGE: usize = 40_000;
+
+/// The points of all pictures that are drawn again. A page can have the same one
+/// very many times, and each one is bent in another way.
+const MOST_BENT: u64 = 60_000_000;
+/// The points that are read for this.
+const MOST_READ: u64 = 300_000_000;
 
 /// Gives the parts of a file. A hostile one names parts that do not exist.
 pub trait Files {
@@ -32,6 +40,8 @@ pub struct Lost {
     pub equations: u64,
     /// Fields and formulas without a saved result.
     pub fields: u64,
+    /// List items have numbers in a script that nobody here knows.
+    pub has_other_numbers: bool,
     /// The file goes on, but it is too large to read more of it.
     pub is_cut: bool,
 }
@@ -48,6 +58,10 @@ pub struct Store<'f> {
     last_id: u32,
     objects: usize,
     on_page: usize,
+    bent: HashMap<String, Option<Picture>>,
+    hidden: HashSet<*const El>,
+    bent_points: u64,
+    read_points: u64,
 }
 
 impl<'f> Store<'f> {
@@ -63,6 +77,10 @@ impl<'f> Store<'f> {
             last_id: 1_000_000,
             objects: 0,
             on_page: 0,
+            bent: HashMap::new(),
+            hidden: HashSet::new(),
+            bent_points: 0,
+            read_points: 0,
         }
     }
 
@@ -76,6 +94,13 @@ impl<'f> Store<'f> {
         self.objects += 1;
         self.on_page += 1;
         self.objects <= MOST_OBJECTS && self.on_page <= MOST_ON_PAGE
+    }
+
+    /// Counts an object that the author hid. One of a master page counts once, and
+    /// not for each page.
+    pub fn hide(&mut self, object: &El) {
+        let is_new = self.hidden.insert(std::ptr::from_ref(object));
+        self.lost.objects += u64::from(is_new);
     }
 
     pub fn id(&mut self) -> ShapeId {
@@ -136,6 +161,73 @@ impl<'f> Store<'f> {
         };
         self.pictures.push(picture);
         Some(picture)
+    }
+
+    /// Draws a picture again as it looks after `bent` in a box of this size, in
+    /// points. `crop` has the parts that are cut away on the left, at the top, on
+    /// the right and at the bottom, and `bent` starts from the box of the picture
+    /// with the size 1. Nothing if that would take too long.
+    pub fn bend(
+        &mut self,
+        picture: &Picture,
+        bent: Affine,
+        (width, height): (f64, f64),
+        crop: [f64; 4],
+    ) -> Option<Picture> {
+        // A master page draws it again for each page.
+        let key = format!("{:?} {bent:?} {width} {height} {crop:?}", picture.media);
+        if let Some(known) = self.bent.get(&key) {
+            return *known;
+        }
+        let drawn = self.drawn(picture, bent, (width, height), crop);
+        self.bent.insert(key, drawn);
+        drawn
+    }
+
+    fn drawn(
+        &mut self,
+        picture: &Picture,
+        bent: Affine,
+        (width, height): (f64, f64),
+        crop: [f64; 4],
+    ) -> Option<Picture> {
+        if self.bent_points > MOST_BENT || self.read_points > MOST_READ {
+            return None;
+        }
+        let item = self.media.iter().find(|item| item.id == picture.media)?;
+        let source = deckcraft_render::decode_image(&item.data)?;
+        let name = item.name.clone();
+        self.read_points += u64::from(source.width()) * u64::from(source.height());
+        // Not much finer than the picture itself, and good enough for a printer.
+        let points = f64::from(source.width()) * f64::from(source.height());
+        let fine = (points * 2.0 / (width * height)).sqrt().min(200.0 / 72.0);
+        let size = |length: f64| (length * fine).ceil().clamp(1.0, 4_000.0) as u32;
+        let (across, down) = (size(width), size(height));
+        self.bent_points += u64::from(across) * u64::from(down);
+        if bent.determinant().abs() < 1e-9 {
+            return None;
+        }
+        let (step_x, step_y) = (width / f64::from(across), height / f64::from(down));
+        let back = bent.inverse();
+        let [left, top, right, bottom] = crop;
+        let last = |length: u32| f64::from(length.saturating_sub(1));
+        // Outside of the box, the points at its sides go on. The outline of the
+        // shape cuts them away.
+        let drawn = RgbaImage::from_fn(across, down, |x, y| {
+            let at = Point::new((f64::from(x) + 0.5) * step_x, (f64::from(y) + 0.5) * step_y);
+            let from = back * at;
+            let part = |at: f64, start: f64, end: f64, length: u32| {
+                let at = start + at.clamp(0.0, 1.0) * (1.0 - start - end);
+                (at * f64::from(length)).clamp(0.0, last(length)) as u32
+            };
+            *source.get_pixel(
+                part(from.x, left, right, source.width()),
+                part(from.y, top, bottom, source.height()),
+            )
+        });
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        drawn.write_to(&mut bytes, image::ImageFormat::Png).ok()?;
+        self.add(&name, bytes.into_inner())
     }
 
     /// The same, with a line in the report if there is none.
