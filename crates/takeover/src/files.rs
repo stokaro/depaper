@@ -104,9 +104,10 @@ fn has_file(directory: &Path) -> io::Result<bool> {
             has_file(&entry.path())?
         } else {
             let name = entry.file_name();
-            !name
-                .to_str()
-                .is_some_and(depaper_storage::is_temporary_name)
+            let is_of_depaper = |name| {
+                name == depaper_storage::ARCHIVE_MARKER || depaper_storage::is_temporary_name(name)
+            };
+            !name.to_str().is_some_and(is_of_depaper)
         };
         if found {
             return Ok(true);

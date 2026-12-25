@@ -520,15 +520,53 @@ test_runs_as_root_only_with_a_warning() {
 
 test_says_what_is_lost() {
     volume named
-    volume waiting
-    shell waiting 'touch /files/scan.pdf'
-    start told --volume "$run-named:$home/media" --volume "$run-waiting:$home/consume"
+    start told --volume "$run-named:$home/media"
     healthy told
-    contains "$(log told)" "the files in \"$home/consume\" stay there"
     contains "$(log told)" "the folder \"$home/data\" is in no volume with a name"
     if log told | grep --quiet "\"$home/media\" is in no volume"; then
         fail "a volume with a name has the warning"
     fi
+}
+
+# Waits until the archive has so many documents.
+documents_of() { # name, number
+    for _ in $(seq 120); do
+        if [[ $(number_of_documents "$1") == "$2" ]]; then
+            return
+        fi
+        sleep 1
+    done
+    log "$1" >&2
+    fail "$1 does not have $2 documents"
+}
+
+test_imports_from_the_folder() {
+    volume scans
+    shell scans 'echo one >/files/waiting.txt; chown 0:0 /files/waiting.txt'
+    start folder --volume "$run-scans:$home/consume" --env PAPERLESS_CONSUMER_RECURSIVE=true \
+        --env PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS=true --env PAPERLESS_CONSUMER_STABILITY_DELAY=1
+    healthy folder
+    documents_of folder 1
+    # Another container writes there, as a scanner does it over a share.
+    docker run --rm --interactive --label "run=$run" --volume "$run-scans:/files" \
+        --entrypoint bash "$image" -c 'mkdir -m 777 /files/Bills; cat >/files/Bills/scan.pdf' \
+        <"$documents/scan-gray.pdf"
+    documents_of folder 2
+    equal "the tags" Bills "$(api folder tags/ | jq --raw-output '.results[].name')"
+
+    # Nobody but root can delete in this folder.
+    shell scans 'mkdir /files/closed; echo two >/files/closed/letter.txt'
+    documents_of folder 3
+    sleep 3
+    contains "$(log folder)" "cannot delete"
+    docker restart "$run-folder" >/dev/null
+    healthy folder
+    sleep 5
+    equal "the files" "/files/closed/letter.txt" "$(shell scans 'find /files -type f')"
+    equal "the number of documents" 3 "$(number_of_documents folder)"
+    contains "$(log folder)" "is in the archive already, and Depaper could not delete it"
+    contains "$(inside folder document_consumer --oneshot 2>&1)" "the folder is done"
+    equal "the number of documents" 3 "$(number_of_documents folder)"
 }
 
 test_starts_without_root() {
@@ -635,7 +673,7 @@ test_runs_commands() {
     start commands --volume "$run-data:$home/data"
     healthy commands
     local output
-    local names=(convert_mariadb_uuid createsuperuser document_archiver
+    local names=(convert_mariadb_uuid createsuperuser document_archiver document_consumer
         document_create_classifier document_exporter document_fuzzy_match document_importer
         document_index document_llmindex document_renamer document_retagger
         document_sanity_checker document_thumbnails mail_fetcher manage_superuser

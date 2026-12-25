@@ -24,7 +24,7 @@ use uuid::Uuid;
 use crate::Error;
 
 /// The name of the area in the data folder.
-pub(super) const FOLDER: &str = "depaper-imports";
+pub const FOLDER: &str = "depaper-imports";
 
 const UNFINISHED: &str = ".part";
 

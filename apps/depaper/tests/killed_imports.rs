@@ -327,8 +327,19 @@ on_every_system! {
         let mut server = start(&importer, &settings);
         let records = wait_for_rest(&importer).await;
         assert!(importer.is_tidy().await);
-        server.kill();
+        // The files of an earlier server wait for half a minute. One that was killed in
+        // the middle of a deletion leaves a file with a name of Depaper, and here is no
+        // watcher that finishes this.
         let documents = check(&importer, &given, main_id).await;
+        let imported = given.iter().filter(|given| documents.contains_key(&given.name));
+        for path in imported.filter_map(|given| given.path.as_ref()) {
+            let start = Instant::now();
+            while path.exists() && start.elapsed() < Duration::from_secs(60) {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            assert!(!path.exists(), "{}", path.display());
+        }
+        server.kill();
         // A file without a document was interrupted three times. The last record
         // says where it is.
         let missing = given.iter().filter(|given| !documents.contains_key(&given.name));

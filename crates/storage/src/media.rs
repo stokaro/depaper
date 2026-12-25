@@ -3,6 +3,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use crate::checksum::{CopyError, copy};
+use crate::marker::ARCHIVE_MARKER;
 use crate::place::Place;
 use crate::{Error, Identity, StoredFile};
 
@@ -32,7 +33,7 @@ pub enum Folder {
 }
 
 impl Folder {
-    pub(crate) const ALL: [Self; 6] = [
+    pub const ALL: [Self; 6] = [
         Self::Originals,
         Self::ArchiveFiles,
         Self::Thumbnails,
@@ -108,7 +109,11 @@ impl MediaStore {
         ];
         folders.into_iter().any(|folder| {
             let entries = fs::read_dir(self.folder(folder));
-            entries.is_ok_and(|mut entries| entries.next().is_some())
+            let mut names = entries
+                .into_iter()
+                .flatten()
+                .map(|entry| entry.map(|entry| entry.file_name()));
+            names.any(|name| name.is_ok_and(|name| name != ARCHIVE_MARKER))
         })
     }
 
@@ -190,8 +195,10 @@ impl MediaStore {
         })
     }
 
-    pub(crate) fn create(&self, folder: Folder) -> Result<(), Error> {
+    /// The result says whether the folder is new.
+    pub(crate) fn create(&self, folder: Folder) -> Result<bool, Error> {
         let mut path = self.root.clone();
+        let mut is_new = false;
         for part in folder.path().split('/') {
             let parent = path.clone();
             path.push(part);
@@ -199,7 +206,7 @@ impl MediaStore {
                 continue;
             }
             match fs::create_dir(&path) {
-                Ok(()) => {}
+                Ok(()) => is_new = true,
                 // Another process was faster.
                 Err(_) if path.is_dir() => {}
                 Err(source) => return Err(Error::at(path, source)),
@@ -208,6 +215,6 @@ impl MediaStore {
                 .and_then(|parent| parent.sync_all())
                 .map_err(|source| Error::at(parent, source))?;
         }
-        Ok(())
+        Ok(is_new)
     }
 }

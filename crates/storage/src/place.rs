@@ -14,8 +14,8 @@ pub(crate) const OPEN_FOLDER: OFlags = OFlags::RDONLY
     .union(OFlags::DIRECTORY)
     .union(OFlags::CLOEXEC);
 
-/// Without `NONBLOCK`, a named pipe in the media folder would stop the reader.
-const OPEN_FILE: OFlags = OFlags::RDONLY
+/// Without `NONBLOCK`, a named pipe in the folder would stop the reader.
+pub(crate) const OPEN_FILE: OFlags = OFlags::RDONLY
     .union(OFlags::NOFOLLOW)
     .union(OFlags::NONBLOCK)
     .union(OFlags::CLOEXEC);

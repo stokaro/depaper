@@ -338,7 +338,6 @@ texts! {
     "only-pages-words" => OnlyPagesWords { count: u64, names: String },
     "empty-file" => EmptyFile,
     "unusable-file" => UnusableFile { reason: String },
-    "path-not-unicode" => PathNotUnicode,
     "too-many-imports" => TooManyImports,
     "disk-full" => DiskFull,
     "disk-full-for-change" => DiskFullForChange,

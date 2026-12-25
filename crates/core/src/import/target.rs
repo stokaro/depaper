@@ -1,6 +1,7 @@
 use depaper_tasks::Task;
 use serde_json::{Map, Value, json};
 
+use super::Described;
 use super::area::Sum;
 use super::place::Place;
 use super::values::ImportValues;
@@ -39,14 +40,9 @@ const VERSION_OF: &str = "version_of";
 impl ImportTarget {
     /// What the record of the task shows to clients. The names are a part of the
     /// API.
-    pub(super) fn to_input(
-        &self,
-        actor: Option<i64>,
-        file_name: &str,
-        media_type: &str,
-    ) -> Map<String, Value> {
+    pub(super) fn to_input(&self, actor: Option<i64>, file: &Described) -> Map<String, Value> {
         let label = match self {
-            Self::Document(values) => return values.to_input(file_name, media_type),
+            Self::Document(values) => return values.to_input(file),
             Self::Version { label, .. } => label.as_deref(),
         };
         let mut overrides = Map::from_iter([
@@ -62,8 +58,8 @@ impl ImportTarget {
             overrides.extend(value.map(|value| (name.to_owned(), value)));
         }
         Map::from_iter([
-            ("filename".to_owned(), file_name.into()),
-            ("mime_type".to_owned(), media_type.into()),
+            ("filename".to_owned(), file.name.as_str().into()),
+            ("mime_type".to_owned(), file.media_type.as_str().into()),
             ("overrides".to_owned(), overrides.into()),
         ])
     }

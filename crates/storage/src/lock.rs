@@ -13,8 +13,12 @@ pub const LOCK_LIMIT: Duration = Duration::from_secs(5 * 60);
 
 const RETRY: Duration = Duration::from_millis(100);
 
+/// The file that every media folder has, also the one of paperless-ngx.
+pub const LOCK: &str = "media.lock";
+
 /// The right to change files in the media folder. All changes are functions of
-/// this type, so none can happen without the lock.
+/// this type, so none can happen without the lock. Only the empty markers of
+/// [`MediaStore::is_beside`] need no lock.
 ///
 /// One process and one thread has the lock at a time. It ends when the value is
 /// dropped, and the system ends it when the process dies.
@@ -37,7 +41,7 @@ impl MediaLock {
 impl MediaStore {
     /// Waits for the lock, at most as long as `limit`. See [`LOCK_LIMIT`].
     pub fn lock(&self, limit: Duration) -> Result<MediaLock, Error> {
-        let path = self.root().join("media.lock");
+        let path = self.root().join(LOCK);
         let start = Instant::now();
         loop {
             if let Some(file) = try_lock(&path)? {

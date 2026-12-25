@@ -40,7 +40,7 @@ fn files(server: &Server) -> Vec<String> {
         return Vec::new();
     };
     let names = folder.map(|entry| entry.unwrap().file_name().into_string().unwrap());
-    let mut names: Vec<_> = names.collect();
+    let mut names: Vec<_> = names.filter(|name| name != ".depaper-archive").collect();
     names.sort_unstable();
     names
 }

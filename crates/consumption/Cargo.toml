@@ -1,0 +1,28 @@
+[package]
+name = "depaper-consumption"
+description = "Finds the new files in the consumption folder"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+depaper-database = { path = "../database" }
+depaper-storage = { path = "../storage" }
+fancy-regex = "0.18"
+thiserror = "2.0.21"
+tokio = { version = "1.55.0", features = ["macros", "net", "rt", "sync", "time"] }
+tracing = "0.1.45"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }
+
+[dev-dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }
+tempfile = "3.23.0"
+tokio = { version = "1.55.0", features = ["test-util"] }
+
+[lints]
+workspace = true

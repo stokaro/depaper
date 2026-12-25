@@ -84,6 +84,41 @@
       until: {data.status: [SUCCESS, FAILED]}
     - heard: admin
 
+- case: a file in the consumption folder
+  version: 10
+  steps:
+    - sign_in: admin
+    - sign_in: stranger
+    - listen: admin
+    - listen: stranger
+    - put: {file: folder.txt, pages: ["A text from the folder"]}
+    - heard: admin
+      until: {data.status: [SUCCESS, FAILED]}
+      name: {document.live: "[data.status=SUCCESS].data.document_id", task.folder: "[data.status=SUCCESS].data.task_id"}
+    - heard: stranger
+    - request: GET /api/tasks/?task_id={task.folder}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status", "results[].trigger_source", "results[].owner", "results[].input_data"]
+    - {request: "GET /api/documents/{document.live}/", only: [title, owner, original_file_name, mime_type]}
+    - files: consume
+    - DELETE /api/documents/{document.live}/
+    - {request: POST /api/trash/, json: {documents: ["{document.live}"], action: empty}}
+
+- case: a file of an unknown type in the consumption folder
+  version: 10
+  steps:
+    - sign_in: admin
+    - sign_in: stranger
+    - listen: admin
+    - listen: stranger
+    - put: {file: folder.pdf, noise: 400}
+    - heard: admin
+      until: {data.status: [SUCCESS, FAILED]}
+    - heard: admin
+    - heard: stranger
+    - files: consume
+    - take: folder.pdf
+
 - case: a damaged file
   version: 10
   steps:

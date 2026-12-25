@@ -1,6 +1,7 @@
-use depaper_tasks::Task;
+use depaper_tasks::{Task, Trigger};
 use serde_json::{Map, Value, json};
 
+use super::Described;
 use crate::Date;
 use crate::document::custom_field::date;
 
@@ -26,12 +27,15 @@ pub struct ImportValues {
 /// The names in the record of a task. They are a part of the API.
 impl ImportValues {
     /// Clients see it as `input_data`.
-    pub(super) fn to_input(&self, file_name: &str, media_type: &str) -> Map<String, Value> {
+    pub(super) fn to_input(&self, file: &Described) -> Map<String, Value> {
         let tags = (!self.tags.is_empty()).then(|| json!(self.tags));
         let fields = self.custom_fields.iter();
         let fields = fields.map(|(id, value)| (id.to_string(), value.clone()));
         let fields: Map<_, _> = fields.collect();
+        // Nobody has given a name to a file that was in the folder already.
+        let name = (file.trigger != Trigger::FolderConsume).then(|| file.name.as_str().into());
         let given = [
+            ("filename", name),
             ("title", self.title.as_deref().map(Value::from)),
             ("created", self.created.map(|date| date.to_string().into())),
             ("correspondent_id", self.correspondent_id.map(Value::from)),
@@ -46,7 +50,6 @@ impl ImportValues {
             ("owner_id", self.owner_id.map(Value::from)),
         ];
         let mut overrides = Map::from_iter([
-            ("filename".to_owned(), Value::from(file_name)),
             // Clients of the reference find these two always.
             ("remote_ocr".to_owned(), false.into()),
             ("skip_asn_if_exists".to_owned(), false.into()),
@@ -55,8 +58,8 @@ impl ImportValues {
             overrides.extend(value.map(|value| (name.to_owned(), value)));
         }
         Map::from_iter([
-            ("filename".to_owned(), file_name.into()),
-            ("mime_type".to_owned(), media_type.into()),
+            ("filename".to_owned(), file.name.as_str().into()),
+            ("mime_type".to_owned(), file.media_type.as_str().into()),
             ("overrides".to_owned(), overrides.into()),
         ])
     }

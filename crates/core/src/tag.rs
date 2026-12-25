@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Connection, FromRow};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order as SortOrder, Query};
+use depaper_database::{Connection, FromRow, folded};
 use depaper_texts::Text;
 
 use crate::document::touch;
@@ -9,8 +9,8 @@ use crate::label::{Label, LabelInput};
 use crate::object::{self, Change, existing, read_rows, visible};
 use crate::tree::Tree;
 use crate::{
-    Actor, Column, Editable, Error, Filter, Found, Kind, Object, Order, Problems, Reading,
-    TextMatch, history, label, search, sharing,
+    Actor, Archive, Column, Editable, Error, Filter, Found, Kind, Object, Order, Problems, Reading,
+    SharingInput, TextMatch, Written, history, label, search, sharing,
 };
 
 /// The levels of the tree, with the root as the first one.
@@ -346,6 +346,61 @@ async fn add_to_documents(change: &mut Change<'_>, tag: i64, added: &[i64]) -> R
         change.connection.execute(&insert).await?;
     }
     Ok(())
+}
+
+/// The most characters of the name of a tag.
+const LONGEST_NAME: usize = 128;
+
+impl Archive {
+    /// The tag with this name, for a source that knows only names. Upper and
+    /// lower case do not matter, and a tag that everybody can see comes first. If
+    /// there is none, this creates one that belongs to nobody.
+    pub async fn tag_named(&self, actor: &Actor, name: &str) -> Result<i64, Error> {
+        match self.tag_with_name(actor, name).await? {
+            Some(tag) => Ok(tag),
+            None => self.create_tag(actor, name).await,
+        }
+    }
+
+    async fn tag_with_name(&self, actor: &Actor, name: &str) -> Result<Option<i64>, Error> {
+        let column = |name| Kind::Tag.column(name);
+        let tag = actor
+            .visible(Kind::Tag)
+            .expr(column("id"))
+            .and_where(column("name_fold").eq(folded(name)))
+            .order_by_expr(column("owner_id").is_not_null(), SortOrder::Asc)
+            .order_by_expr(column("id"), SortOrder::Asc)
+            .limit(1)
+            .take();
+        let mut connection = self.database().connection().await?;
+        let tag: Option<(i64,)> = connection.fetch_optional(&tag).await?;
+        Ok(tag.map(|(id,)| id))
+    }
+
+    async fn create_tag(&self, actor: &Actor, name: &str) -> Result<i64, Error> {
+        if name.chars().count() > LONGEST_NAME {
+            let characters = LONGEST_NAME;
+            return Err(Problems::one("name", Text::TextTooLong { characters }).into());
+        }
+        let input = TagInput {
+            label: LabelInput {
+                name: Some(name.into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let of_nobody = SharingInput {
+            owner: Some(None),
+            grants: None,
+        };
+        match self.create::<Tag>(actor, input, of_nobody).await {
+            Ok(Written::Shown(tag)) => Ok(tag.object.id()),
+            Ok(Written::Hidden(id)) => Ok(id),
+            // Somebody else has created it at this moment.
+            Err(error @ Error::Invalid(_)) => self.tag_with_name(actor, name).await?.ok_or(error),
+            Err(error) => Err(error),
+        }
+    }
 }
 
 #[cfg(test)]

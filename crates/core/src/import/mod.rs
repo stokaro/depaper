@@ -2,18 +2,22 @@
 //! its file: an upload, a folder, a mail or a workflow.
 //!
 //! A source calls [`Imports::add`] with a file and with what it knows about the
-//! document. That writes a task. The queue runs it later, perhaps after a
+//! document, or [`FolderFiles::offer`] for a file in the folder of a user.
+//! That writes a task. The queue runs it later, perhaps after a
 //! restart, and the result is one complete document or a failure with a reason.
 //! `docs/imports.md` explains the rules and how to add a source.
 
 mod area;
+mod copies;
 mod dates;
 mod duplicate;
+mod folder;
 mod missing;
 mod notes;
 mod place;
 mod places_by_id;
 mod progress;
+mod removals;
 mod target;
 mod values;
 mod work;
@@ -28,8 +32,11 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
 use depaper_processing::{FileError, Processing, Processor, Stop, is_accepted, processor};
 use depaper_storage::MediaStore;
-use depaper_tasks::{Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add};
+use depaper_tasks::{
+    Added, Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add,
+};
 use depaper_texts::Text;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 pub(crate) use self::missing::texts as missing_texts;
@@ -39,10 +46,14 @@ use crate::work::Works;
 use crate::{
     Access, Action, Actor, Archive, CustomValue, Error, FileNames, Kind, OldFiles, Problems, Right,
 };
+pub use area::FOLDER as IMPORT_AREA;
 use area::{Area, Incoming, Sum};
+pub use folder::{FolderFiles, Known, Leftover, Offered};
 pub(crate) use notes::noted_places;
+pub use place::FolderFile;
 use place::Place;
 use places_by_id::PlacesById;
+use removals::{Removals, Superfluous};
 pub use target::ImportTarget;
 pub use values::ImportValues;
 use values::clean_name;
@@ -98,24 +109,14 @@ pub struct ImportSettings {
 
 /// A file that becomes a document, or a version of one.
 pub struct Import {
-    pub file: ImportFile,
+    /// Depaper deletes its copy after a success, or when the archive has the
+    /// same file and the settings refuse a second one. After every other failure
+    /// it stays.
+    pub file: Received,
     /// The name of the file as the sender gave it.
     pub name: String,
     pub trigger: Trigger,
     pub target: ImportTarget,
-}
-
-/// Where the file comes from, and by that whose it is.
-pub enum ImportFile {
-    /// Depaper has it already, see [`Imports::receive`]. It deletes its copy
-    /// after a success, or when the archive has the same file and the settings
-    /// refuse a second one. After every other failure it stays.
-    Received(Received),
-    /// A file of a user at this place, for example in the consumption folder.
-    /// Depaper deletes it after a successful import. After a failure it stays.
-    /// The path must be a text in UTF-8, and Depaper needs the right to delete
-    /// the file.
-    InPlace(PathBuf),
 }
 
 /// Imports files. Clones share one state.
@@ -139,6 +140,24 @@ struct Inner {
     /// and two servers find out in the last transaction.
     versions: PlacesById,
     tidying: Mutex<()>,
+    looks: place::Looks,
+    /// The way to the workers that delete the files in the folders of users.
+    superfluous: UnboundedSender<Superfluous>,
+    /// The other end, until the queue begins.
+    news: std::sync::Mutex<Option<UnboundedReceiver<Superfluous>>>,
+}
+
+impl Inner {
+    /// Gives a file whose content is stored to the worker of its folder. The row says
+    /// the same, so nothing is lost if nobody listens.
+    fn hand_over(&self, place: &Place, checksum: &str) {
+        if let Place::Folder(file) = place {
+            let _ = self.superfluous.send(Superfluous {
+                file: file.clone(),
+                checksum: checksum.into(),
+            });
+        }
+    }
 }
 
 impl Imports {
@@ -151,6 +170,7 @@ impl Imports {
         processing: Processing,
         settings: ImportSettings,
     ) -> Result<Self, Error> {
+        let (superfluous, news) = unbounded_channel();
         Ok(Self(Arc::new(Inner {
             archive,
             media,
@@ -164,6 +184,9 @@ impl Imports {
             incoming: PlacesById::new(INCOMING_OF_USER),
             versions: PlacesById::new(1),
             tidying: Mutex::new(()),
+            looks: place::Looks::default(),
+            superfluous,
+            news: std::sync::Mutex::new(Some(news)),
         })))
     }
 
@@ -175,6 +198,11 @@ impl Imports {
     /// The folder that gets the files of the documents.
     pub fn media(&self) -> &MediaStore {
         &self.0.media
+    }
+
+    /// The way for the files of the consumption folder.
+    pub fn folder_files(&self) -> FolderFiles {
+        FolderFiles::new(self.0.archive.clone())
     }
 
     pub(crate) fn processing(&self) -> &Processing {
@@ -193,6 +221,16 @@ impl Imports {
         let bell = self.0.archive.task_bell().clone();
         let queue = Queue::open(database, Works::new(self.clone()), jobs, limits, bell).await?;
         self.clean_area().await?;
+        let news = self.0.news.lock().ok().and_then(|mut news| news.take());
+        if let Some(news) = news {
+            let removals = Removals {
+                archive: self.0.archive.clone(),
+                media: self.0.media.clone(),
+                news,
+            };
+            // It ends together with the last user of this value.
+            tokio::spawn(removals.run());
+        }
         Ok(queue)
     }
 
@@ -256,8 +294,8 @@ impl Imports {
     /// that, the file is not lost when the server stops.
     ///
     /// The values must be right for this actor. Nobody waits for the answer to
-    /// a file from a folder or a mail, so a file that Depaper cannot read
-    /// becomes a task that fails. The answer to an upload is an error at once.
+    /// a file from a mail, so a file that Depaper cannot read becomes a task that
+    /// fails. The answer to an upload is an error at once.
     ///
     /// A file with a key that this user sent before adds nothing. The result is
     /// the newest task for the first file, or an error if the content is not
@@ -271,15 +309,12 @@ impl Imports {
             },
             target @ ImportTarget::Document(_) => target,
         };
-        let (source, sent) = match import.file {
-            ImportFile::InPlace(path) => (Some(Source::in_place(path)?), None),
-            ImportFile::Received(mut received) => {
-                let key = received.key.take();
-                let content = received.finish().await?;
-                let checksum = target.key_checksum(content.checksum());
-                (content.source(), key.map(|key| Sent { key, checksum }))
-            }
-        };
+        let mut received = import.file;
+        let key = received.key.take();
+        let content = received.finish().await?;
+        let checksum = target.key_checksum(content.checksum());
+        let sent = key.map(|key| Sent { key, checksum });
+        let source = content.source();
         if let Some(sent) = &sent
             && let Some(task) = self.task_of(sent).await?
         {
@@ -362,24 +397,13 @@ impl Imports {
         };
 
         let mut transaction = self.0.archive.database().begin().await?;
-        let sender = actor.user_id();
-        let (target, owner) = match target {
-            ImportTarget::Document(values) => {
-                let values = checked(&mut transaction, actor, values).await?;
-                let owner = values.owner_id;
-                (ImportTarget::Document(values), owner)
-            }
-            target @ ImportTarget::Version { .. } => (target, sender),
-        };
-        check_waiting(&mut transaction, sender).await?;
-        let task = NewTask {
-            kind: TaskKind::ConsumeFile,
+        let file = Described {
+            place,
+            name,
+            media_type,
             trigger,
-            owner,
-            input: target.to_input(sender, &name, &media_type),
-            private_input: Some(target.to_private_input(&place).to_string()),
         };
-        let added = add(&mut transaction, &task).await?;
+        let added = write_task(&mut transaction, actor, file, target).await?;
         if let Some(Sent { key, checksum }) = sent {
             key.store(&mut transaction, checksum, &added).await?;
         }
@@ -498,7 +522,7 @@ impl Imports {
         Ok(places
             .filter_map(|place| match place {
                 Place::Area(name) => Some(name),
-                Place::Outside(_) => None,
+                Place::Folder(_) => None,
             })
             .collect())
     }
@@ -610,17 +634,39 @@ struct Source {
     received: Option<Box<Incoming>>,
 }
 
-impl Source {
-    fn in_place(path: PathBuf) -> Result<Self, Error> {
-        if path.to_str().is_none() {
-            return Err(Problems::one("document", Text::PathNotUnicode).into());
+/// What the record of an import says about its file.
+struct Described {
+    place: Place,
+    name: String,
+    media_type: String,
+    trigger: Trigger,
+}
+
+/// Checks the values of a new document, and adds the task of its import.
+async fn write_task(
+    connection: &mut Connection,
+    actor: &Actor,
+    file: Described,
+    target: ImportTarget,
+) -> Result<Added, Error> {
+    let sender = actor.user_id();
+    let (target, owner) = match target {
+        ImportTarget::Document(values) => {
+            let values = checked(connection, actor, values).await?;
+            let owner = values.owner_id;
+            (ImportTarget::Document(values), owner)
         }
-        Ok(Self {
-            place: Place::Outside(path.clone()),
-            path,
-            received: None,
-        })
-    }
+        target @ ImportTarget::Version { .. } => (target, sender),
+    };
+    check_waiting(connection, sender).await?;
+    let task = NewTask {
+        kind: TaskKind::ConsumeFile,
+        trigger: file.trigger,
+        owner,
+        input: target.to_input(sender, &file),
+        private_input: Some(target.to_private_input(&file.place).to_string()),
+    };
+    Ok(add(connection, &task).await?)
 }
 
 /// A file that arrives. It is on the disk, and disappears with this value.

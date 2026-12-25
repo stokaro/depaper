@@ -216,7 +216,7 @@ pub(crate) async fn close(
     }
     transaction.execute(&end).await?;
     if !starts_again {
-        work.failed(&mut transaction, &task, &words).await?;
+        work.failed(&mut transaction, &task, &words, true).await?;
     }
     transaction.commit().await?;
     Ok(Some((task, starts_again)))

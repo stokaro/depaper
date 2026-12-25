@@ -14,11 +14,16 @@ use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
 use crate::checksum::{CopyError, copy};
+use crate::marker::mark;
 use crate::place::{OPEN_FOLDER, Place};
 use crate::rename::{rename_new, sync_folder};
 use crate::{Error, Folder, MediaLock, Refusal, StoredFile};
 
 const TEMPORARY: &str = ".depaper-tmp-";
+
+pub(crate) fn temporary_name() -> String {
+    format!("{TEMPORARY}{}", Uuid::new_v4().simple())
+}
 
 /// Whether a file name, without its folder, belongs to an unfinished file of
 /// Depaper. Such a file is not a document.
@@ -67,8 +72,10 @@ impl MediaLock {
         // The folders for originals and archive files exist since the start. If
         // one is gone, its disk is probably not mounted, and a new folder would
         // hide the file. The other folders begin with their first file.
-        if !matches!(folder, Folder::Originals | Folder::ArchiveFiles) {
-            self.media.create(folder)?;
+        let is_there = matches!(folder, Folder::Originals | Folder::ArchiveFiles);
+        if !is_there && self.media.create(folder)? {
+            // If this is not possible now, the next start does it.
+            let _ = mark(&root);
         }
         prepare(&place, source, modified)
     }
@@ -266,7 +273,7 @@ impl PreparedFile {
         modified: Option<SystemTime>,
     ) -> Result<Self, Error> {
         let failed = |source| Error::at(place.path(), source);
-        let temporary = format!("{TEMPORARY}{}", Uuid::new_v4().simple());
+        let temporary = temporary_name();
         let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
         // The mask of the process applies, so that the files are as readable
         // for backups as those of the existing installation.

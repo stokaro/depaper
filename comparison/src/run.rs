@@ -75,6 +75,10 @@ impl Default for Patience {
     }
 }
 
+/// The name of a file in the consumption folder until it is complete. Both
+/// servers leave a name without an ending alone.
+pub const PART: &str = ".part";
+
 /// The computer or the container of a server.
 pub trait Host {
     /// The files below a folder.
@@ -84,6 +88,12 @@ pub trait Host {
     /// code. Nobody sees what it prints, because the reference can print an
     /// error trace.
     fn run(&self, command: &str, settings: &BTreeMap<String, String>) -> Result<i32>;
+
+    /// Puts a complete file into the consumption folder.
+    fn put(&self, name: &str, content: &[u8]) -> Result<()>;
+
+    /// Takes a file out of the consumption folder, if it is still there.
+    fn take(&self, name: &str) -> Result<()>;
 
     /// The path of the media folder in settings and variables.
     fn media(&self) -> String;
@@ -369,6 +379,19 @@ impl Scene<'_> {
             self.heard(step, user)?
         } else if let Some(folder) = &step.files {
             return self.stored_files(folder, operation);
+        } else if let Some(file) = &step.put {
+            let document = self.suite.document(file)?;
+            self.host()?.put(&document.file, &document.content)?;
+            return Ok(Answer {
+                status: 200,
+                ..Answer::default()
+            });
+        } else if let Some(name) = &step.take {
+            self.host()?.take(name)?;
+            return Ok(Answer {
+                status: 200,
+                ..Answer::default()
+            });
         } else if let Some(command) = &step.run {
             let command = self.names.fill(command)?;
             let code = self.host()?.run(&command, &step.settings)?;

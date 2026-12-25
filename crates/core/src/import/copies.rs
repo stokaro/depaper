@@ -1,0 +1,71 @@
+//! The stored files that make a file of a user superfluous.
+
+use std::collections::HashSet;
+
+use depaper_database::Connection;
+use depaper_storage::{Error as StorageError, Folder, MediaStore, SourceFolder};
+
+use super::duplicate::{self, Match};
+use crate::Error;
+
+/// The files of the archive with one content, by the records of the documents.
+///
+/// A mistake in the settings can lead the consumption folder to the files of the
+/// archive. Then the file that seems superfluous is one of these.
+#[derive(Debug)]
+pub(super) struct Copies {
+    media: MediaStore,
+    places: Vec<(Folder, String)>,
+}
+
+impl Copies {
+    pub fn new(media: &MediaStore, found: &[Match]) -> Self {
+        Self {
+            media: media.clone(),
+            places: found.iter().filter_map(Match::place).collect(),
+        }
+    }
+
+    pub async fn find(
+        connection: &mut Connection,
+        media: &MediaStore,
+        checksum: &str,
+    ) -> Result<Self, Error> {
+        let found = duplicate::find(connection, checksum).await?;
+        Ok(Self::new(media, &found))
+    }
+
+    /// Without the documents that have lost their file already.
+    pub fn only_present(&self) -> Self {
+        let is_there =
+            |(folder, name): &&(Folder, String)| self.media.open_file(*folder, name).is_ok();
+        Self {
+            media: self.media.clone(),
+            places: self.places.iter().filter(is_there).cloned().collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.places.is_empty()
+    }
+
+    /// Whether there is one, and none of them is missing. This opens each file,
+    /// because a share can remember a name for some time.
+    pub fn are_there(&self) -> bool {
+        let mut places = self.places.iter();
+        let is_there = |(folder, name): &(Folder, String)| self.media.open_file(*folder, name);
+        !self.is_empty() && places.all(|place| is_there(place).is_ok())
+    }
+
+    /// Whether one of them is in this folder of a user.
+    pub fn are_in(&self, folder: &SourceFolder) -> Result<bool, StorageError> {
+        let mut seen = HashSet::new();
+        for (kind, name) in &self.places {
+            let parent = name.rsplit_once('/').map_or("", |(parent, _)| parent);
+            if seen.insert((*kind, parent)) && self.media.is_beside(*kind, name, folder)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}

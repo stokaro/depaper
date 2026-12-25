@@ -130,7 +130,7 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
   - "there is no connection to": the database server is away, or refuses the connection. The text after it is the answer of that server, or of the network.
   - "database is locked": another program changes the SQLite file and does not come to an end.
 - [api-resources.md](api-resources.md#a-server-with-too-much-to-do) says what a client does then.
-- With MariaDB, `max_allowed_packet` of the server limits the text of a document to a little less than half of it, because the text is stored a second time for searches. The default is 16 MiB, so about 8 MB of text. A longer text gets an error that names the limit, and nothing changes. An administrator of MariaDB can raise it, for example with `max_allowed_packet=256M` in the section `[mariadb]` of its configuration. That is enough for the longest text that Depaper accepts, 64 MiB. The limits of PostgreSQL and SQLite are far above that.
+- With MariaDB, `max_allowed_packet` of the server limits the text of a document to a little less than half of it, because the text is stored a second time for searches. The default is 16 MiB, so about 8 MB of text. A longer text gets an error that names the limit, and nothing changes. The history keeps the old and the new text of a change together, and a line break or a quotation mark needs two bytes there. So a shorter text can be refused too, if the document has a long text already. An administrator of MariaDB can raise it, for example with `max_allowed_packet=256M` in the section `[mariadb]` of its configuration. That is enough for the longest text that Depaper accepts, 64 MiB. Start Depaper again after a change with `SET GLOBAL max_allowed_packet`, because open connections keep the old limit. The limits of PostgreSQL and SQLite are far above that.
 - `init_command` and `transaction_mode` for SQLite have no effect. Depaper sets the journal and the transactions itself.
 - **Depaper does not support a client certificate for MariaDB (`ssl.cert`, `ssl.key`) yet** and does not start with one.
 - `VERIFY_CA` for MariaDB also checks the host name.
@@ -330,6 +330,23 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 | `PAPERLESS_MAX_IMAGE_PIXELS` | The largest picture of a page for a thumbnail, 100 million pixels by default. 0 is no limit. |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
+
+### Consumption folder
+
+[imports.md](imports.md#the-consumption-folder) explains which files become documents, and how to set up a scanner.
+
+| Setting | Meaning |
+| --- | --- |
+| `PAPERLESS_CONSUMPTION_DIR` | The folder. In the container it is `/usr/src/paperless/consume`. It must not [lead to files of the archive](imports.md#where-the-folder-can-be). |
+| `PAPERLESS_CONSUMER_DISABLE` | `true` leaves all files in the folder alone. The folder does not need to exist then. |
+| `PAPERLESS_CONSUMER_STABILITY_DELAY` | Seconds without a change until a file counts as complete, 5 by default. `0.5` is possible. |
+| `PAPERLESS_CONSUMER_POLLING_INTERVAL` | Seconds between two looks at the whole folder. By default, and with 0, the system tells Depaper about changes. Use it for a share where the usual 45 seconds are too long or too short. An SMB share with less than 45 seconds needs [a mount option](imports.md#how-depaper-finds-the-files). |
+| `PAPERLESS_CONSUMER_RECURSIVE` | `true` takes files from all folders below it too. |
+| `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS` | `true` gives each document the names of its folders as tags. It needs the setting before. |
+| `PAPERLESS_CONSUMER_IGNORE_PATTERNS` | A JSON array of [regular expressions](migration.md#the-consumption-folder), for example `["^draft-", "\\.part\\.pdf$"]`. Depaper leaves a file alone if one of them fits a part of its name. Folders are not in the name. |
+| `PAPERLESS_CONSUMER_IGNORE_DIRS` | A JSON array of names, for example `["private"]`. Depaper does not look into a folder below the consumption folder that has exactly one of these names. |
+
+A wrong value or a pattern with a mistake stops the start, because Depaper would otherwise import what you want to keep out.
 
 ## Trash
 

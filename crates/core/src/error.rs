@@ -228,6 +228,13 @@ impl Error {
         }
     }
 
+    /// Whether every other change would have the same error now, because the database
+    /// or its disk is the reason. Otherwise only this one has to wait.
+    pub fn concerns_all(&self) -> bool {
+        let is_away = matches!(self.meaning(), Meaning::Away | Meaning::Cut);
+        is_away || self.is_disk_full() || self.trouble().is_some()
+    }
+
     /// Why the database does not do its work at the moment. Then nothing has
     /// changed, and the same request can succeed later.
     pub fn trouble(&self) -> Option<Trouble> {
@@ -271,5 +278,24 @@ mod tests {
                      run: ";
         assert!(reasons.starts_with(start), "{reasons}");
         assert_eq!(reasons.matches("did not run").count(), 1, "{reasons}");
+    }
+
+    #[test]
+    fn a_change_that_is_too_large_concerns_no_other() {
+        use depaper_database::Error as Database;
+        let crowd = Database::NoTurn {
+            needed: "a connection",
+            waited: std::time::Duration::ZERO,
+            others: 1,
+        };
+        let too_large = Database::StatementTooLarge { bytes: 9, limit: 8 };
+        for (error, concerns_all) in [
+            (Error::from(crowd), true),
+            (Error::NoSpace, true),
+            (Error::from(too_large), false),
+            (Error::from(Database::AttemptLost), false),
+        ] {
+            assert_eq!(error.concerns_all(), concerns_all, "{error:?}");
+        }
     }
 }

@@ -42,7 +42,8 @@ pub trait Work: Send + Sync + 'static {
     /// Adds what follows from a failure to the transaction that writes it. The
     /// queue calls it for each failure that it writes itself, unless the task
     /// starts again. After [`Running::fail`], this is the business of the work.
-    /// The words are the ones of the record.
+    /// The words are the ones of the record. `was_interrupted` says that the server
+    /// ended or lost its database during the last attempt.
     ///
     /// There is no default, so that a type around another `Work` cannot forget
     /// to pass it on.
@@ -51,6 +52,7 @@ pub trait Work: Send + Sync + 'static {
         connection: &mut Connection,
         task: &Task,
         words: &str,
+        was_interrupted: bool,
     ) -> impl Future<Output = Result<(), depaper_database::Error>> + Send;
 
     /// Starts to remove what ended tasks left behind, and does not wait for it.
@@ -89,9 +91,14 @@ impl<W: Work> Work for Everything<W> {
         connection: &mut Connection,
         task: &Task,
         words: &str,
+        was_interrupted: bool,
     ) -> Result<(), depaper_database::Error> {
         match self.work.kinds().contains(&task.kind) {
-            true => self.work.failed(connection, task, words).await,
+            true => {
+                self.work
+                    .failed(connection, task, words, was_interrupted)
+                    .await
+            }
             false => Ok(()),
         }
     }
@@ -513,8 +520,13 @@ impl<W: Work> Supervisor<W> {
                     // The record comes first, so that the work cannot succeed
                     // anymore.
                     let end = Err(self.work.explain(&self.running, cause));
-                    let _ = tokio::join!(self.write(&end), run);
+                    let (is_written, own_end) = tokio::join!(self.write(&end), run);
                     self.work.clean_up();
+                    // The work can have written its end just before.
+                    let end = match own_end {
+                        Ok(own_end) if !is_written => own_end,
+                        _ => end,
+                    };
                     log_end(&self.running, start, &end);
                     return Ended {
                         id,
@@ -558,9 +570,10 @@ impl<W: Work> Supervisor<W> {
         log_end(&self.running, start, &end);
     }
 
-    /// Changes nothing when the record has its end already. Without a database
-    /// it waits, because a record must not stay in the status `started`.
-    async fn write(&self, end: &Result<Outcome, Failure>) {
+    /// Changes nothing when the record has its end already, and then the result is
+    /// `false`. Without a database it waits, because a record must not stay in the
+    /// status `started`.
+    async fn write(&self, end: &Result<Outcome, Failure>) -> bool {
         let (status, outcome) = match end {
             Ok(outcome) => (Status::Success, outcome),
             Err(Failure(outcome)) => (Status::Failure, outcome),
@@ -573,13 +586,17 @@ impl<W: Work> Supervisor<W> {
                 if let Err(failure) = end
                     && is_written
                 {
-                    let words = failure.message();
-                    let consequences = self.work.failed(&mut transaction, &self.running, words);
-                    consequences.await?;
+                    self.work
+                        .failed(&mut transaction, &self.running, failure.message(), false)
+                        .await?;
                 }
-                transaction.commit().await
+                transaction.commit().await?;
+                Ok::<_, depaper_database::Error>(is_written)
             };
-            let Err(error) = written.await else { return };
+            let error = match written.await {
+                Ok(is_written) => return is_written,
+                Err(error) => error,
+            };
             if !std::mem::replace(&mut is_failing, true) {
                 tracing::error!(
                     task = self.running.task_id,

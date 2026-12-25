@@ -619,13 +619,12 @@ empty-file = The file cannot be imported: the file is empty.
 # $reason is always English.
 unusable-file = The file cannot be imported: { $reason }.
 # UTF-8 is a way to store text.
-path-not-unicode = The path of the file is not a text in UTF-8.
 too-many-imports = Too many of your files wait for their import. Try again later.
 disk-full = The server has no space left for this file.
 disk-full-for-change = The server has no space left for this change.
 # $bytes is a setting of MariaDB. The text of a document is stored a second time
-# for searches.
-text-too-long-for-database = The text is too long for the database. It takes less than { $bytes } bytes in one change, and the text of a document counts twice.
+# for searches. The entry in the history has the old and the new text in one change.
+text-too-long-for-database = The text is too long for the database. It takes less than { $bytes } bytes in one change. The text of a document counts twice, and the history keeps the old and the new text together.
 
 ## The API: tasks
 

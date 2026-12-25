@@ -16,10 +16,11 @@ use program::{MEDIA, Server, basic, get_with, program};
 use terminal::Terminal;
 
 /// The names on the search path of the container.
-const SHORT_NAMES: [&str; 16] = [
+const SHORT_NAMES: [&str; 17] = [
     "convert_mariadb_uuid",
     "createsuperuser",
     "document_archiver",
+    "document_consumer",
     "document_create_classifier",
     "document_exporter",
     "document_fuzzy_match",
@@ -36,13 +37,7 @@ const SHORT_NAMES: [&str; 16] = [
 ];
 
 /// These work only behind `python3 manage.py`.
-const LONG_NAMES: [&str; 5] = [
-    "changepassword",
-    "check",
-    "document_consumer",
-    "invalidate_cachalot",
-    "migrate",
-];
+const LONG_NAMES: [&str; 4] = ["changepassword", "check", "invalidate_cachalot", "migrate"];
 
 /// Runs a command to its end, without a terminal. Returns its exit code with
 /// all output.
@@ -86,7 +81,6 @@ async fn a_command_that_is_missing_says_so_and_does_nothing() {
         &["document_exporter"][..],
         &["document_exporter", "../export", "--zip", "-na"],
         &["document_exporter", "/does/not/exist", "--no-progress-bar"],
-        &["document_consumer", "--oneshot"],
         &["mail_fetcher"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));
