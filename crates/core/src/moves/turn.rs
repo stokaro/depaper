@@ -58,8 +58,9 @@ impl Outcome {
                     let known = known.find(|(part, _)| *part == file.part);
                     let new = match way {
                         Way::Copied(identity) => Some(identity),
-                        Way::WasThere => known.map(|(_, identity)| identity.clone()),
-                        Way::Linked | Way::Renamed => None,
+                        Way::WasThere | Way::Linked | Way::Renamed => {
+                            known.map(|(_, identity)| identity.clone())
+                        }
                     };
                     (file, new)
                 });

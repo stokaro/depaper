@@ -359,7 +359,13 @@ impl Candidate {
         }
         let (identity, new_identity, was_there) = match self.seen {
             Seen::HasPlainName(found) => (found.as_str().to_owned(), Some(found), true),
-            Seen::Right(found) => (found.as_str().to_owned(), None, false),
+            Seen::Right(found) => {
+                // Otherwise the next move would read the file again.
+                let is_new = self.known.as_deref() != Some(found.as_str());
+                let is_right = self.checksum.is_some() && self.content == self.checksum;
+                let text = found.as_str().to_owned();
+                (text, (is_new && is_right).then_some(found), false)
+            }
             _ => unreachable!("every other file has returned an error"),
         };
         let file = NotedMove {
@@ -382,7 +388,7 @@ pub(super) enum Decision {
     Nothing,
     Move {
         files: Vec<NotedMove>,
-        /// For the files that Depaper has not seen at their new places.
+        /// For the files whose number, size or time was not in the database.
         identities: Vec<(Part, Identity)>,
         /// Whether paperless-ngx still needs one of the old names. Then each
         /// file must have both.
@@ -455,10 +461,11 @@ mod tests {
         let path = media.folder(place).join("a.pdf");
         fs::write(&path, "as it was stored").unwrap();
         let (identity, checksum) = media.read_identity(place, "a.pdf").unwrap();
-        for (content, has_checksum) in [
-            ("as it was stored", true),
-            ("as it was stored", false),
-            ("changed by hand", true),
+        // A file from a backup has another number and the same content.
+        for (content, has_checksum, is_known_now) in [
+            ("as it was stored", true, true),
+            ("as it was stored", false, false),
+            ("changed by hand", true, false),
         ] {
             fs::write(&path, content).unwrap();
             let version = Version {
@@ -483,9 +490,10 @@ mod tests {
             }
             candidate.look(&media, false);
             let new = NewName::Free("Rent.pdf".into());
-            let (noted, _) = candidate.decide(new, &[]).unwrap().unwrap();
+            let (noted, identity) = candidate.decide(new, &[]).unwrap().unwrap();
             let there = media.read_identity(place, "a.pdf").unwrap();
             assert_eq!(noted.identity, there.0.as_str());
+            assert_eq!(identity, is_known_now.then_some(there.0), "{content}");
             assert_eq!(noted.checksum, Some(there.1), "{content} {has_checksum}");
         }
     }

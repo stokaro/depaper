@@ -523,6 +523,35 @@ on_every_system! {
     }
 }
 
+/// A backup gives each file another number. The first move reads the file, and the
+/// next ones know it.
+#[tokio::test]
+async fn a_move_notes_the_number_of_a_file_from_a_backup() {
+    let world = World::new(sqlite().await, "{{ title }}").await;
+    let id = world.add("One", "1.pdf").await;
+    let change = "UPDATE depaper_file_identities SET original = '1-2-3.4', archive = NULL";
+    world.test.sql(change).await;
+    world.rename(id, "Two").await;
+    let (original, archive) = world.right(id).await;
+    let media = &world.files.media;
+    let there = [
+        (Folder::Originals, original),
+        (Folder::ArchiveFiles, archive),
+    ]
+    .map(|(folder, path)| media.identity(folder, &path).unwrap());
+    let noted = Query::select()
+        .columns(["original", "archive"].map(Alias::new))
+        .from(Alias::new("depaper_file_identities"))
+        .and_where(Expr::col(Alias::new("file_id")).eq(id))
+        .take();
+    let mut connection = world.test.database.connection().await.unwrap();
+    let noted: (String, String) = connection.fetch_one(&noted).await.unwrap();
+    assert_eq!(
+        [noted.0, noted.1],
+        there.map(|identity| identity.as_str().to_owned())
+    );
+}
+
 /// Lets the worker look for all marks.
 async fn look_again(world: &World) {
     let label = world.test.create::<Correspondent>(named("Any")).await;
