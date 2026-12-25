@@ -205,6 +205,16 @@ impl Error {
         }
     }
 
+    /// The limit of the database for one change, in bytes, if this one is larger.
+    pub fn exceeded_limit(&self) -> Option<u64> {
+        match self {
+            Self::Database(depaper_database::Error::StatementTooLarge { limit, .. }) => {
+                Some(*limit)
+            }
+            _ => None,
+        }
+    }
+
     /// Why the database does not do its work at the moment. Then nothing has
     /// changed, and the same request can succeed later.
     pub fn trouble(&self) -> Option<Trouble> {

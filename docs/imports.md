@@ -190,7 +190,7 @@ One original is enough, because single files can be lost. If the newest five are
 
 ### Long texts in a database
 
-MariaDB closes the connection when a statement is larger than `max_allowed_packet`, which is 16 MiB by default. The text of a document is there twice, as it is and folded for searches. So a text can have a little less than half of this limit. The import of a longer one fails with this reason, and the next one goes on. Depaper accepts at most 64 MiB of text for a document. The limits of PostgreSQL and SQLite are far above that.
+MariaDB takes no change that is larger than its setting `max_allowed_packet`, which is 16 MiB by default. The text of a document is there twice, as it is and folded for searches. So a text can have a little less than half of this limit. The import of a longer one fails with this reason, and the next one goes on. [settings.md](settings.md#database) says how to raise the limit. Depaper accepts at most 64 MiB of text for a document. The limits of PostgreSQL and SQLite are far above that.
 
 PostgreSQL ends an import when one statement needs more than 60 seconds to arrive, for example with 15 MB of text and a connection that carries 400 kB/s. Depaper keeps the file.
 

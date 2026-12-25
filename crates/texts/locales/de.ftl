@@ -463,6 +463,7 @@ path-not-unicode = Der Pfad der Datei ist kein Text in UTF-8.
 too-many-imports = Zu viele Ihrer Dateien warten auf den Import. Versuchen Sie es später erneut.
 disk-full = Der Server hat keinen Platz mehr für diese Datei.
 disk-full-for-change = Der Server hat keinen Platz mehr für diese Änderung.
+text-too-long-for-database = Der Text ist zu lang für die Datenbank. Sie nimmt weniger als { $bytes } Bytes in einer Änderung an, und der Text eines Dokuments zählt doppelt.
 
 ## The API: tasks
 

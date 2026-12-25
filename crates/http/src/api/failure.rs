@@ -77,6 +77,10 @@ impl From<depaper_core::Error> for Failure {
             };
             return Self::Refused(StatusCode::SERVICE_UNAVAILABLE, detail);
         }
+        if let Some(bytes) = error.exceeded_limit() {
+            let detail = Text::TextTooLongForDatabase { bytes };
+            return Self::Refused(StatusCode::PAYLOAD_TOO_LARGE, detail);
+        }
         match error {
             Error::NotFound => Self::not_found(),
             Error::NoHistory => Self::bad_request(Text::HistoryOff),

@@ -670,6 +670,24 @@ async fn a_text_belongs_to_a_version() {
     assert_eq!(user.get(&old).await.json["content"], "");
 }
 
+/// The statement has the text twice, so it is larger than the request, which is
+/// below the limit for JSON.
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_text_that_is_too_long_for_mariadb_changes_nothing() {
+    let server = Server::new(TestDatabase::create(System::MariaDb).await).await;
+    let admin = server.superuser("admin").await;
+    let id = insert_document(&server, NewDocument::default()).await;
+    let before = admin.get(&path(id)).await;
+    let text = "a line of a very long text\n".repeat(13_000_000 / 27);
+    let change = json!({ "title": "changed", "content": text });
+    let answer = admin.send("PATCH", &path(id), change).await;
+    answer.refused(413);
+    let detail = answer.json["detail"].as_str().unwrap();
+    assert!(detail.contains("16777216"), "{detail}");
+    assert_eq!(admin.get(&path(id)).await.ok(), before.ok());
+}
+
 #[tokio::test]
 async fn a_change_needs_the_right_for_the_document() {
     let server = server().await;

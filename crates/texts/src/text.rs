@@ -330,6 +330,7 @@ texts! {
     "too-many-imports" => TooManyImports,
     "disk-full" => DiskFull,
     "disk-full-for-change" => DiskFullForChange,
+    "text-too-long-for-database" => TextTooLongForDatabase { bytes: u64 },
 
     // Tasks.
     "tasks-or-all" => TasksOrAll,

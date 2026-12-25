@@ -5,9 +5,9 @@ use std::time::{Duration, Instant};
 use std::{fmt, io};
 
 use sea_query::{
-    Alias, InsertStatement, MysqlQueryBuilder, PostgresQueryBuilder, SqliteQueryBuilder,
+    Alias, InsertStatement, MysqlQueryBuilder, PostgresQueryBuilder, SqliteQueryBuilder, Value,
 };
-use sea_query_sqlx::SqlxBinder;
+use sea_query_sqlx::{SqlxBinder, SqlxValues};
 use sqlx::mysql::{MySqlConnectOptions, MySqlRow, MySqlSslMode};
 use sqlx::pool::{PoolConnection, PoolOptions};
 use sqlx::postgres::{PgConnectOptions, PgRow, PgSslMode};
@@ -41,6 +41,11 @@ const REFUSAL_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How long to wait before a second try with encryption.
 const PAUSE_AFTER_DROP: Duration = Duration::from_secs(1);
+
+/// From this size on, Depaper asks MariaDB whether a statement is too large. The
+/// question costs nothing beside so many bytes, and one connection can have
+/// another limit than the next. Smaller statements fit into any usual limit.
+const LARGE_STATEMENT: usize = 64 * 1024;
 
 /// How many steps SQLite does between two looks at the clock. One step can
 /// compare a long text, so more of them would make the limit inexact.
@@ -226,8 +231,11 @@ pub struct Transaction(Connection);
 /// Notes a change that is final. After a lost connection, nobody knows whether
 /// it is.
 fn settled<T>(result: Result<T, Error>) -> Result<T, Error> {
-    let is_undone = matches!(&result, Err(error) if error.trouble().is_some() || error.is_answer());
-    if !is_undone {
+    let is_undone = |error: &Error| {
+        let was_sent = !matches!(error, Error::StatementTooLarge { .. });
+        !was_sent || error.trouble().is_some() || error.is_answer()
+    };
+    if !result.as_ref().is_err_and(is_undone) {
         Changes::finish();
     }
     result
@@ -257,6 +265,37 @@ impl Held<MySql> {
             Self::Plain(_) | Self::Transaction(_) => sql,
         }
     }
+
+    /// Refuses a statement that is larger than the limit of the server.
+    ///
+    /// The server would close the connection. `sqlx` 0.9.1 can then ask `rustls`
+    /// again and again to send the rest, without a pause and without an end, and
+    /// its thread does nothing else anymore. It depends on the moment and on
+    /// what is between the two, and a limit of time does not help.
+    async fn check_size(&mut self, sql: &str, values: &SqlxValues) -> Result<(), Error> {
+        // The text of the statement and its values go separately.
+        let bytes = sql.len().max(size_of(values)) + 16;
+        if bytes < LARGE_STATEMENT {
+            return Ok(());
+        }
+        let limit = sqlx::query_scalar("SELECT CAST(@@max_allowed_packet AS UNSIGNED)");
+        let (bytes, limit) = (bytes as u64, limit.fetch_one(self.raw()).await?);
+        match bytes < limit {
+            true => Ok(()),
+            false => Err(Error::StatementTooLarge { bytes, limit }),
+        }
+    }
+}
+
+/// How many bytes the values need on their way to MariaDB, or a few more.
+fn size_of(SqlxValues(values): &SqlxValues) -> usize {
+    let size = |value: &Value| match value {
+        Value::String(Some(text)) => text.len(),
+        Value::Bytes(Some(bytes)) => bytes.len(),
+        _ => 0,
+    };
+    // A time needs most beside them, with its type and its length.
+    values.iter().map(|value| size(value) + 16).sum()
 }
 
 impl Database {
@@ -594,17 +633,6 @@ impl Database {
         Ok(())
     }
 
-    /// The most bytes of one statement, if the database has such a limit in its
-    /// settings.
-    pub async fn largest_statement(&self) -> Result<Option<u64>, Error> {
-        let mut connection = self.connection().await?;
-        let Link::MariaDb(held) = &mut connection.0 else {
-            return Ok(None);
-        };
-        let bytes = sqlx::query_scalar("SELECT CAST(@@max_allowed_packet AS UNSIGNED)");
-        Ok(Some(bytes.fetch_one(held.raw()).await?))
-    }
-
     /// Waits until all connections are back in the pool, and closes them.
     pub async fn close(&self) {
         match &self.0 {
@@ -882,6 +910,7 @@ macro_rules! run {
             Link::MariaDb(held) => {
                 let (sql, values) = $statement.build_sqlx(MysqlQueryBuilder);
                 let sql = held.limited(sql);
+                held.check_size(&sql, &values).await?;
                 $query(AssertSqlSafe(sql), values).$method(held.raw()).await? $(.$result())?
             }
         }
@@ -978,6 +1007,7 @@ impl Connection {
     async fn run_insert(&mut self, statement: &InsertStatement) -> Result<i64, Error> {
         if let Link::MariaDb(held) = &mut self.0 {
             let (sql, values) = statement.build_sqlx(MysqlQueryBuilder);
+            held.check_size(&sql, &values).await?;
             let result = sqlx::query_with(AssertSqlSafe(sql), values)
                 .execute(held.raw())
                 .await?;

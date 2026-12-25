@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Connection, escaped};
+use depaper_database::{Connection, Error as DatabaseError, escaped};
 use depaper_file_names::Runner;
 use depaper_processing::{
     Error as ProcessingError, FileError, Identified, Missing, Processed, Processor, Source, Stop,
@@ -1239,6 +1239,10 @@ impl Imports {
         loop {
             let error = match step().await {
                 Ok(value) => return Ok(value),
+                // The next try would have the same size.
+                Err(Error::Database(DatabaseError::StatementTooLarge { bytes, limit })) => {
+                    return Err(broken(name, &too_long(bytes, limit)));
+                }
                 Err(error) => error,
             };
             let is_cut = matches!(&error, Error::Database(error) if error.is_connection_lost());
@@ -1256,11 +1260,10 @@ impl Imports {
                     escaped(format!("{error:?}"))
                 );
                 let message = match cuts {
-                    0 => "The database refuses the document. The log of the server has the \
-                          reason."
-                        .into(),
-                    _ => self.why_cut().await,
+                    0 => "The database refuses the document.",
+                    _ => "The database closes the connection at this document.",
                 };
+                let message = format!("{message} The log of the server has the reason.");
                 return Err(broken(name, &message));
             }
             if !is_conflict && !std::mem::replace(&mut is_failing, true) {
@@ -1278,21 +1281,6 @@ impl Imports {
                 () = task.stopped() => return Err(End::Stopped),
                 () = sleep(pause) => {}
             }
-        }
-    }
-
-    /// Why the database ends the connection at one document only.
-    async fn why_cut(&self) -> String {
-        let limit = self.0.archive.database().largest_statement().await;
-        match limit.ok().flatten() {
-            Some(limit) => format!(
-                "MariaDB closes the connection at this document. Probably its text is too long. \
-                 It can have a little less than half of max_allowed_packet of MariaDB, which is \
-                 {limit} bytes now."
-            ),
-            None => "The database closes the connection at this document. The log of the \
-                     database has the reason."
-                .into(),
         }
     }
 
@@ -1703,6 +1691,13 @@ fn end_of(name: &str, error: &ProcessingError) -> End {
         ProcessingError::Installation(error) => broken(name, &format!("{error}.")),
         ProcessingError::Canceled => End::Stopped,
     }
+}
+
+fn too_long(bytes: u64, limit: u64) -> String {
+    format!(
+        "The text of this document is too long for MariaDB. Its setting max_allowed_packet is \
+         {limit} bytes, and this text needs about {bytes}."
+    )
 }
 
 /// The server is the reason. Nobody should think that the file is bad.

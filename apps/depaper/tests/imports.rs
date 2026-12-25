@@ -874,14 +874,19 @@ on_every_system! {
     }
 }
 
-/// The server closes the connection when a statement is larger than its limit.
-/// This must not look like a database that is not there.
+/// MariaDB closes the connection when a statement is larger than its limit. This
+/// must not look like a database that is not there.
 #[tokio::test]
 #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
 async fn a_text_that_is_too_long_for_mariadb_does_not_stop_the_queue() {
     let importer = Importer::new(TestDatabase::create(System::MariaDb).await).await;
-    let limit = importer.test.database.largest_statement().await.unwrap();
-    let limit = usize::try_from(limit.unwrap()).unwrap();
+    let limit = Query::select()
+        .expr(Expr::cust("CAST(@@max_allowed_packet AS SIGNED)"))
+        .take();
+    let mut connection = importer.test.database.connection().await.unwrap();
+    let (limit,): (i64,) = connection.fetch_one(&limit).await.unwrap();
+    drop(connection);
+    let limit = usize::try_from(limit).unwrap();
     let working = importer.start().await;
     let line = b"a line of a very long text\n";
     let path = importer.file("long.txt", &line.repeat(limit * 3 / 4 / line.len()));

@@ -130,6 +130,7 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
   - "there is no connection to": the database server is away, or refuses the connection. The text after it is the answer of that server, or of the network.
   - "database is locked": another program changes the SQLite file and does not come to an end.
 - [api-resources.md](api-resources.md#a-server-with-too-much-to-do) says what a client does then.
+- With MariaDB, `max_allowed_packet` of the server limits the text of a document to a little less than half of it, because the text is stored a second time for searches. The default is 16 MiB, so about 8 MB of text. A longer text gets an error that names the limit, and nothing changes. An administrator of MariaDB can raise it, for example with `max_allowed_packet=256M` in the section `[mariadb]` of its configuration. That is enough for the longest text that Depaper accepts, 64 MiB. The limits of PostgreSQL and SQLite are far above that.
 - `init_command` and `transaction_mode` for SQLite have no effect. Depaper sets the journal and the transactions itself.
 - **Depaper does not support a client certificate for MariaDB (`ssl.cert`, `ssl.key`) yet** and does not start with one.
 - `VERIFY_CA` for MariaDB also checks the host name.
