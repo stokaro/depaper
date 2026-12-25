@@ -242,6 +242,9 @@ changed-meanwhile = Somebody else saved this document in the meantime. Nothing w
 document-hidden = You cannot see this document.
 document-of-list-hidden = You cannot see one of these documents.
 tags-of-others = Below this tag are tags of other users that you cannot delete. Nothing was deleted.
+# Two answers to one change of many objects.
+lower-tags-of-others = Below one of these tags is a tag of another user, and your rights for it do not allow this. Nothing was changed.
+objects-not-allowed = Your rights for one of these objects do not allow this. Nothing was changed.
 # $permission is a code, for example view_tag.
 permission-not-own = You cannot give the permission { $permission }, because you lack it.
 superuser-protected = Only a superuser can change or delete a superuser.
@@ -335,6 +338,8 @@ missing-permission = There is no permission "{ $permission }".
 ## The API: tags, correspondents, document types and storage paths
 
 name-taken = An object with this name and this owner exists already.
+# Many objects get the same owner.
+names-taken = After this change, one owner would have two objects with the same name. Nothing was changed.
 # $reason comes from a library and is always English.
 wrong-expression = This is not a regular expression that Depaper can use: { $reason }
 wrong-color = A color has the form #RRGGBB, for example #a6cee3.
@@ -449,6 +454,12 @@ not-in-trash = One of these documents is not in the trash, or it is in the list 
 first-file-stays = The first file goes only together with its document.
 # `documents` and `all` are names of fields.
 documents-or-all = Name the `documents`, or set `all` to true.
+# `objects`, `all`, `filters` and `permissions` are names of fields.
+objects-or-all = Name the `objects`, or set `all` to true.
+objects-not-unique = One of these objects does not exist, or it is there more than once. Nothing was changed.
+filters-needed = `all` needs the `filters` too. An empty object finds everything.
+permissions-empty = `permissions` is empty. Leave it out, or name who may see or change the objects.
+storage-paths-stay = Depaper cannot delete storage paths yet.
 excluded-without-all = `excluded_documents` works only together with `all`.
 stored-file-missing = The file of this document is missing on the server. The log of the server says where it must be.
 stored-file-unreadable = The server cannot read the file of this document. Its log has the reason.

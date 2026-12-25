@@ -15,7 +15,7 @@ use crate::object::{Change, existing, lock, lock_rows, new_owner, repeated, to_c
 use crate::tree::Tree;
 use crate::{
     Access, Action, Actor, Archive, Date, Error, Found, Kind, Opened, Problems, Reading, Right,
-    SharingDetails, SharingInput, Tag, Written, history, now, search, sharing, tag,
+    SharingDetails, SharingInput, Tag, Written, history, label, now, search, sharing,
 };
 
 /// A change of a document. A field with `None` keeps its value.
@@ -238,7 +238,7 @@ pub(super) async fn change_document(
         ends.finish(change).await?;
     }
     if let Some(grants) = &sharing.grants {
-        sharing::write(change.connection, "document", id, grants).await?;
+        sharing::write(change.connection, Kind::Document, id, grants).await?;
     }
     let this = Query::select().expr(Expr::val(id)).take();
     search::update_later(change.connection, this).await
@@ -288,7 +288,7 @@ async fn problems(
     input: &DocumentInput,
     sharing: &SharingInput,
 ) -> Result<Problems, Error> {
-    let mut problems = sharing::check(connection, sharing).await?;
+    let mut problems = sharing::check(connection, sharing, "set_permissions").await?;
     let title = input.title.as_deref().unwrap_or_default();
     if title.chars().count() > Document::LONGEST_TITLE {
         let characters = Document::LONGEST_TITLE;
@@ -499,7 +499,7 @@ pub(super) async fn change_tags(
         if tags.is_empty() {
             continue;
         }
-        let tags = tag::labels(change.connection, &tags).await?;
+        let tags = label::read(change.connection, Kind::Tag, &tags).await?;
         let names: Vec<_> = tags.iter().map(|tag| &*tag.name).collect();
         let changes = history::tags(are_new, &names);
         history::record(change, UPDATE, old.id, old.id, &changes).await?;

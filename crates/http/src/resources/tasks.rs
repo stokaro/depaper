@@ -238,6 +238,7 @@ async fn active(call: Call) -> Result<Json<Active>, Failure> {
         page: Page::Number(1),
         page_size: MOST_ACTIVE,
         with_all_ids: false,
+        is_top: false,
         sharing: SharingDetails::default(),
         details: TaskDetails::default(),
     };

@@ -76,7 +76,7 @@ Look at `document_type.rs` for a label with a name and a matching rule, and at `
 Some objects are connected with others. The base cannot know these cases, so take care of them yourself:
 
 - The input names other objects, for example the tags of a document. Call `Actor::check_references` in `check`. A hidden object gives the same problem as a missing one, and a reference that is there already stays allowed.
-- A bulk action changes a list of objects. Call `Actor::require_all` with all IDs first. One hidden object in the list is an error like a missing one, and then nothing changes.
+- A bulk action changes a list of objects. Call `Actor::require_all` with all IDs first. One hidden object in the list is an error like a missing one, and then nothing changes. [Many labels in one request](#many-labels-in-one-request) already has its own functions.
 - A filter or an order uses values of another object, for example the name of the correspondent. Build it from `reader.visible(kind)`. Without that, a user can find out a hidden name letter by letter.
 - The object contains other objects, for example the children of a tag. `complete` gets the reader for this.
 - A rule is about more than one row, for example that a tree has no loops. The base locks only the row of the object, so `check` must lock the others.
@@ -152,6 +152,22 @@ paperless-ngx does not have these. A client that does not know them gets the sam
 | `mime_type` and `has_archive_version` | each entry of `versions` of a document | The type of the original of this version, and whether it has an archive file. `mime_type` and `archived_file_name` of the document itself belong to the first file, as in v3.6.3, but clients get the newest one. So a client that shows or prints a file looks at the first entry of `versions`. An entry of the trash with a `root_document` is different: it is a single version of a document that stays, and its `versions` are the ones that the document still has. There the fields of the entry itself describe its file. `/api/documents/{id}/metadata/` has the same two facts, but it reads the file for them. |
 | header `Depaper-File-Mark` | answers of `download/`, `preview/` and `thumb/` below a document, also for a part of the file and with the status 304 | Names the content of the file. Two answers with the same mark have the same file, or parts of it. Another title, date or correspondent changes the name of the file and with it the `ETag`, but not the mark. So a client that loads a file in parts compares the mark, and begins again only when it is another one. It is a text to compare, and nothing in it has a meaning. |
 | `trash_cleanup_enabled` | `settings` in the answer of `GET /api/ui_settings/` | Whether the regular job empties the [trash](trash.md). With `PAPERLESS_EMPTY_TRASH_TASK_CRON=disable`, nothing happens after the days of `trash_delay`, and a client must not say so. |
+
+| `is_top=true` | the list of tags | Only the found tags without another found tag above them. The others are in `children`, so each tag is in the answer once. `is_root` is another question: it leaves out a tag whose parent the search does not find, or whose parent the user cannot see. |
+| `changed_ids=true` | `POST /api/bulk_edit_objects/` | The answer also gets `changed_ids`, with the tags below the selected ones, and `hidden_ids`: the changed objects that this user cannot see anymore. It says what is true after the request. |
+
+## Many labels in one request
+
+`POST /api/bulk_edit_objects/` deletes many tags, correspondents or document types, or changes their owner and grants. Storage paths can change their grants here, and their deletion comes with [#98](https://github.com/stokaro/depaper/issues/98). `Archive::delete_labels` and `Archive::share_labels` in `crates/core/src/label/many.rs` have the rules:
+
+- **All or nothing.** One problem with one object, and nothing changes. An ID that the user cannot see gets the same answer as one that does not exist. v3.6.3 answers 403 for the first one and 400 for the second one.
+- **The rules of a single object.** Whoever can delete a label can also delete it together with others. So a right to delete from an old installation counts here too, and v3.6.3 ignores it for many objects. Only the owner and superusers change the grants, or everybody with the permission for the kind if there is no owner.
+- **The tags below a tag** go away with it. If one of them belongs to somebody else, the answer is 403, also when the user cannot see it. New grants go to the tags below only with `all`, as in v3.6.3.
+- **`all` with `filters`** leaves out the objects that the user may not delete or change. An object that somebody else has shared for changes is in the selection of `set_permissions`, and it leads to 403.
+- **`merge: true`** adds grants and removes none. The owner is only for objects without one. Two such requests at the same time both count.
+- **The documents** keep their file and all other values. They get an entry in the history and a mark for the search index, and workflows change as after the deletion of a single label. `modified` stays, and the live connection has no message.
+
+The request holds the labels, and a deletion also holds the documents that have them, until it is complete. Whoever changes one of these documents waits. The time grows with the number of labels: the deletion of 10,000 tags on 10,000 documents took between 1 and 6 seconds with each of the three databases, in a debug build. New grants for as many tags took less than one second and did not hold any document. PostgreSQL needed up to 6 seconds for them right after it got all these rows, as long as it had no statistics about the table. So a client with thousands of labels sends portions, and each portion is complete or changes nothing.
 
 ## A client that leaves
 

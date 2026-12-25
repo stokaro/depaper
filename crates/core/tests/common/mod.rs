@@ -280,6 +280,7 @@ pub fn everything<T: Object>() -> Selection<T> {
         page: Page::Number(1),
         page_size: 1000,
         with_all_ids: true,
+        is_top: false,
         sharing: SharingDetails {
             grants: true,
             access: true,

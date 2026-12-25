@@ -44,8 +44,8 @@ pub(crate) use filters::{Filters, Parameter, filter_text, names, read_strictly};
 pub(crate) use request::{ApiRequest, Body, Call, Input, Query, digits, local_time};
 pub(crate) use resource::{
     Changed, EditableResource, PageOf, Resource, Shown, Target, changed_schema, common_parameters,
-    is_wanted, list_parameters, list_selection, page, page_of, page_size, readable, sharing,
-    sharing_details, whole_list,
+    grants, is_wanted, list_parameters, list_selection, page, page_of, page_size, readable,
+    sharing, sharing_details, whole_list,
 };
 pub(crate) use schema::kind as field_schema;
 pub(crate) use upload::{File, IDEMPOTENCY_KEY};

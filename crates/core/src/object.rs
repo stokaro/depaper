@@ -31,7 +31,7 @@ const REPETITIONS: usize = 5;
 
 /// From 1,000 IDs on, MariaDB makes a table of the list and can ignore the
 /// index.
-const LOCKS_AT_ONCE: usize = 500;
+pub(crate) const LOCKS_AT_ONCE: usize = 500;
 
 /// One kind of objects, and how to read them. `docs/api-resources.md` explains
 /// how to add one.
@@ -351,6 +351,9 @@ pub struct Selection<T: Object> {
     pub page_size: u64,
     /// Whether the result has the IDs of all pages.
     pub with_all_ids: bool,
+    /// In a tree, only the found objects without another found one above them.
+    /// The others are below these, so no object is there twice.
+    pub is_top: bool,
     pub sharing: SharingDetails,
     pub details: T::Details,
 }
@@ -486,8 +489,8 @@ impl Archive {
         let id = transaction.insert(&insert).await.map_err(taken::<T>)?;
         let mut change = self.change(&mut transaction, actor);
         new.save_parts(&mut change, id, None).await?;
-        if let (Some(kind), Some(grants)) = (T::KIND.place().grants(), &sharing.grants) {
-            sharing::write(&mut transaction, kind, id, grants).await?;
+        if let Some(grants) = &sharing.grants {
+            sharing::write(&mut transaction, T::KIND, id, grants).await?;
         }
         let written = written(&mut transaction, &plain(actor), id).await?;
         transaction.commit().await?;
@@ -598,8 +601,8 @@ impl<T: Editable> Opened<'_, T> {
         transaction.execute(&update).await.map_err(taken::<T>)?;
         let mut change = self.archive.change(&mut transaction, actor);
         new.save_parts(&mut change, id, Some(&old.object)).await?;
-        if let (Some(kind), Some(grants)) = (T::KIND.place().grants(), &sharing.grants) {
-            sharing::write(&mut transaction, kind, id, grants).await?;
+        if let Some(grants) = &sharing.grants {
+            sharing::write(&mut transaction, T::KIND, id, grants).await?;
         }
         let reading = Reading {
             sharing: shown,
@@ -655,6 +658,20 @@ async fn list<T: Object>(
     selection: Selection<T>,
 ) -> Result<List<T>, Error> {
     let mut all = filtered(connection, actor, &selection.filters).await?;
+    if T::IS_TREE && selection.is_top {
+        let mut ids = ids::<T>(connection, all).await?;
+        let found: BTreeSet<_> = ids.iter().copied().collect();
+        // Only visible objects count. Otherwise one below a hidden object would
+        // be nowhere.
+        let tree = Tree::read(connection, visible::<T>(actor), T::KIND).await?;
+        ids.retain(|id| {
+            tree.ancestors(*id)
+                .iter()
+                .all(|above| !found.contains(above))
+        });
+        let on_top = connection.system().id_in_set(T::KIND.column("id"), &ids);
+        all = visible::<T>(actor).and_where(on_top).take();
+    }
     let count = Query::select()
         .expr_as(Expr::col(Alias::new("id")).count(), Alias::new("count"))
         .from_subquery(
@@ -965,7 +982,7 @@ pub(crate) async fn lock_rows<R: Record>(
 
 /// All locks follow the order of the IDs, so two changes never wait for each
 /// other at the same time.
-async fn lock_all<T: Object>(connection: &mut Connection) -> Result<(), Error> {
+pub(crate) async fn lock_all<T: Object>(connection: &mut Connection) -> Result<(), Error> {
     let lock = Query::select()
         .column(Alias::new("id"))
         .from(Alias::new(T::KIND.place().table))
@@ -1017,7 +1034,7 @@ async fn checked<T: Editable>(
     sharing: &SharingInput,
 ) -> Result<T, Error> {
     let mut problems = match T::KIND.has_owner() {
-        true => sharing::check(connection, sharing).await?,
+        true => sharing::check(connection, sharing, "set_permissions").await?,
         false => Problems::default(),
     };
     match T::changed(old, input) {
