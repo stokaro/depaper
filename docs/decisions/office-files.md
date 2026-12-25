@@ -129,6 +129,7 @@ WordCraft reads the words, tables and notes of an `rtf` file, and leaves out oth
 | Numbers and bullets of lists | those that the file has as text beside each entry, on the pages and in the text. See below. |
 | Levels of a list without a number | no sign. WordCraft shows a bullet, and LibreOffice writes each heading as such a list. If the sign is a word, there is a line. |
 | Fonts such as `Arial CE` that do not say which letters they have | the name decides |
+| Letters in UTF-8, KOI8 and other code pages that WordCraft does not know | read by Depaper with `encoding_rs`. A code page without a table there has a line. |
 
 `file` knows a Rich Text file only if it begins with `{\rtf1`. Some programs write `{\rtf`, and the file is a plain text for `file` then. Depaper looks at the first word, so it is a Rich Text file.
 

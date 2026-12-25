@@ -14,6 +14,7 @@ use std::ops::Range;
 
 use craft_rtf::codepage::{MAC_ROMAN_CODE_PAGE, charset_code_page, is_text_code_page};
 use craft_rtf::{TextDecoder, Token, Tokens};
+use encoding_rs::Encoding;
 
 use self::formula::Part;
 use self::lists::{Entry, Lists, NOTHING, Paragraph};
@@ -30,6 +31,9 @@ const ANSI: u16 = 1252;
 /// The code page of a font that has signs in the places of the letters.
 const SIGNS: u16 = 42;
 const FONTS_WITH_SIGNS: [&str; 3] = ["Symbol", "Wingdings", "Webdings"];
+
+/// The code pages in which two bytes are one letter.
+const PAGES_WITH_PAIRS: [u16; 4] = [932, 936, 949, 950];
 
 /// The ends of the names of fonts that Windows made for the letters of a group of
 /// languages, with the number for these letters.
@@ -327,6 +331,9 @@ struct Reader {
     decoder: TextDecoder,
     page: u16,
     fonts: HashMap<i32, u16>,
+    default_font: i32,
+    /// The places behind the words that give a font the letters of the file.
+    usual_fonts: Vec<usize>,
     /// The number of the font that is read now, the place behind the number, and
     /// whether the font says which letters it has.
     font: i32,
@@ -342,6 +349,7 @@ struct Reader {
     field: Field,
     /// The word that comes now, with its star.
     at: Range<usize>,
+    letters: Letters,
     /// The shapes that are open now, from the outside.
     shapes: Vec<Shape>,
     /// The name of a property of a shape, and the places of the words before the
@@ -357,6 +365,15 @@ struct Reader {
     counts: [Counts; 3],
     has_first_page: bool,
     has_left_pages: bool,
+}
+
+/// Letters in a code page that WordCraft does not know, because it has another meaning
+/// for them.
+#[derive(Default)]
+struct Letters {
+    page: u16,
+    bytes: Vec<u8>,
+    place: Range<usize>,
 }
 
 /// The pages that have a header or a footer.
@@ -384,6 +401,9 @@ pub fn read(content: &[u8]) -> RichText {
     loop {
         let start = tokens.offset();
         let Some(token) = tokens.next() else { break };
+        if !matches!(token, Token::Hex(_) | Token::Text(_)) {
+            reader.end_letters();
+        }
         match token {
             Token::Open => reader.start(tokens.offset()),
             Token::Close => {
@@ -412,11 +432,12 @@ pub fn read(content: &[u8]) -> RichText {
             }
             Token::Hex(byte) => {
                 reader.is_number_begun = true;
-                reader.bytes(&[byte]);
+                reader.bytes(&[byte], start..tokens.offset());
             }
             Token::Text(bytes) => {
-                let bytes = reader.without_blanks(tokens.offset() - bytes.len(), bytes);
-                reader.bytes(bytes);
+                let end = tokens.offset();
+                let bytes = reader.without_blanks(end - bytes.len(), bytes);
+                reader.bytes(bytes, end - bytes.len()..end);
             }
             Token::Symbol(symbol) => {
                 if !reader.decoder.skip() {
@@ -429,6 +450,7 @@ pub fn read(content: &[u8]) -> RichText {
         }
         (is_first, is_optional) = (token == Token::Open, false);
     }
+    reader.end_letters();
     let (decoder, place, _) = reader.place();
     decoder.finish(place);
     reader.finished()
@@ -451,6 +473,14 @@ impl Reader {
         for (_, words) in std::mem::take(&mut self.edges) {
             self.found.text.push('\n');
             self.found.text += &words;
+        }
+        // For WordCraft, they have the letters of the default font.
+        let default = self.fonts.get(&self.default_font);
+        if default.is_some_and(|page| ![SIGNS, self.page].contains(page)) {
+            let page = format!("\\cpg{} ", self.page);
+            for at in std::mem::take(&mut self.usual_fonts) {
+                self.change(at..at, &page);
+            }
         }
         self.found.counts.open_numbers = self.lists.finish(&mut self.found.changes);
         // The first of two for one place stays the first.
@@ -480,8 +510,25 @@ impl Reader {
         (&mut self.decoder, place, self.now.fallback)
     }
 
-    fn bytes(&mut self, bytes: &[u8]) {
+    fn bytes(&mut self, bytes: &[u8], at: Range<usize>) {
         let page = self.page();
+        if self.letters.page != page {
+            self.end_letters();
+        }
+        if !is_text_code_page(page) && page != SIGNS
+            || self.now.is_number && PAGES_WITH_PAIRS.contains(&page)
+        {
+            // Some stand for a letter that old programs do not know.
+            let copies = bytes.iter().take_while(|_| self.decoder.skip()).count();
+            let letters = &mut self.letters;
+            if letters.bytes.is_empty() {
+                letters.page = page;
+                letters.place.start = at.start + copies;
+            }
+            letters.bytes.extend(&bytes[copies..]);
+            letters.place.end = at.end;
+            return;
+        }
         if page != SIGNS {
             let (decoder, place, _) = self.place();
             decoder.bytes(bytes, page, place);
@@ -495,13 +542,43 @@ impl Reader {
         }
     }
 
+    fn end_letters(&mut self) {
+        let Letters { page, bytes, place } = std::mem::take(&mut self.letters);
+        if bytes.is_empty() {
+            return;
+        }
+        let is_text = matches!(
+            self.now.place,
+            Place::Text | Place::Edge(_) | Place::Formula | Place::Field
+        );
+        let encoding = encoding(page);
+        let words = encoding.and_then(|encoding| {
+            encoding.decode_without_bom_handling_and_without_replacement(&bytes)
+        });
+        // Old versions of LibreOffice name a Japanese font for a bullet of Windows.
+        let is_known = words.is_some() || encoding.is_some() && self.now.is_number;
+        let words = words.unwrap_or_else(|| encoding_rs::WINDOWS_1252.decode(&bytes).0);
+        if bytes.is_ascii() || !is_text {
+        } else if is_known {
+            self.change(place, &escaped(&words));
+        } else {
+            self.counts().open_places += 1;
+        }
+        let (decoder, place, _) = self.place();
+        decoder.finish(place);
+        *place += &words;
+    }
+
     fn page(&self) -> u16 {
         let is_shown = matches!(self.now.place, Place::Text | Place::Edge(_));
-        let is_text = is_shown || matches!(self.now.place, Place::Formula | Place::Field);
-        let page = self
-            .now
-            .page
-            .filter(|page| is_text && (is_shown || *page != SIGNS));
+        match self.now.place {
+            Place::Text | Place::Edge(_) | Place::Formula | Place::Field => {}
+            Place::Nowhere => return ANSI,
+            _ => return self.page,
+        }
+        let usual = || self.fonts.get(&self.default_font).copied();
+        let page = self.now.page.filter(|page| is_shown || *page != SIGNS);
+        let page = page.or_else(|| usual().filter(|page| *page != SIGNS));
         page.unwrap_or(self.page)
     }
 
@@ -857,6 +934,7 @@ impl Reader {
             "mac" => self.set_page(Some(MAC_ROMAN_CODE_PAGE)),
             "pc" => self.set_page(Some(437)),
             "pca" => self.set_page(Some(850)),
+            "deff" => self.default_font = number.unwrap_or_default(),
             "f" => self.font_of_words(number),
             "v" => self.now.is_hidden = is_on,
             "deleted" => self.now.is_deleted = is_on,
@@ -1088,7 +1166,8 @@ impl Reader {
     }
 
     fn set_page(&mut self, page: Option<u16>) {
-        if let Some(page) = page.filter(|page| is_text_code_page(*page)) {
+        // The number 0 is the page of each computer.
+        if let Some(page) = page.filter(|page| *page != 0) {
             self.page = page;
         }
     }
@@ -1107,6 +1186,12 @@ impl Reader {
                 return;
             }
             "fcharset" if number == Some(2) => Some(SIGNS),
+            "fcharset" if number == Some(0) => {
+                if self.usual_fonts.len() < MOST_FONTS {
+                    self.usual_fonts.push(self.at.end);
+                }
+                Some(self.page)
+            }
             "fcharset" => number.and_then(charset_code_page),
             "cpg" => number.and_then(|page| u16::try_from(page).ok()),
             _ => return,
@@ -1116,7 +1201,7 @@ impl Reader {
     }
 
     fn add_font(&mut self, page: Option<u16>) {
-        let page = page.filter(|page| *page == SIGNS || is_text_code_page(*page));
+        let page = page.filter(|page| *page != 0);
         if let Some(page) = page.filter(|_| self.fonts.len() < MOST_FONTS) {
             self.fonts.insert(self.font, page);
         }
@@ -1239,6 +1324,29 @@ fn time([year, month, day, hour, minute, second]: [i32; 6]) -> String {
     time.map(|time| format!("{time}Z")).unwrap_or_default()
 }
 
+/// The code pages that WordCraft does not know, as far as somebody else does, and those
+/// with pairs.
+fn encoding(page: u16) -> Option<&'static Encoding> {
+    if let 28591..=28606 = page {
+        let name = format!("iso-8859-{}", page - 28590);
+        return Encoding::for_label(name.as_bytes());
+    }
+    let name = match page {
+        932 => "shift_jis",
+        936 | 20936 | 51936 => "gbk",
+        949 | 51949 => "euc-kr",
+        950 => "big5",
+        10007 => "x-mac-cyrillic",
+        20866 => "koi8-r",
+        21866 => "koi8-u",
+        51932 => "euc-jp",
+        54936 => "gb18030",
+        65001 => "utf-8",
+        _ => return None,
+    };
+    Encoding::for_label(name.as_bytes())
+}
+
 /// Letters as Rich Text, in a group of their own.
 fn escaped(text: &str) -> String {
     let mut rich = String::from("{\\uc1");
@@ -1272,6 +1380,11 @@ mod tests {
         let expected = "\u{431}\u{443}\u{43b}\u{91d1}\u{984d}";
         assert_eq!(text(&format!("{fonts}{words}")), expected);
         assert_eq!(text("\\ansicpg1251\\'e1"), "\u{431}");
+        // The one of the default font holds for a font without one.
+        let file = "{\\rtf1\\deff1{\\fonttbl{\\f0\\fcharset0 A;}{\\f1\\fcharset204 B;}{\\f3 C;}}\
+                    \\'e1{\\f3\\'e1}{\\f0\\'e1}}";
+        assert_eq!(read(file.as_bytes()).text, "\u{431}\u{431}\u{e1}");
+        assert_eq!(again(file), "\u{431}\u{431}\u{e1}");
     }
 
     #[test]
@@ -1282,6 +1395,62 @@ mod tests {
         let expected = "\u{142}\u{431}\u{b3}\u{3b1}\u{142}";
         assert_eq!(text(&format!("{fonts}{words}")), expected);
         assert_eq!(again(&format!("{{\\rtf1{fonts}{words}}}")), expected);
+    }
+
+    #[test]
+    fn a_code_page_that_the_library_does_not_know_is_read_or_has_a_line() {
+        let open = |file: &str| read(file.as_bytes()).counts.open_places;
+        for (page, letters, expected) in [
+            (
+                65001,
+                "Gr\\'c3\\'b6\\'c3\n\\'9fe \\u8364\\'e2 a",
+                "Gr\u{f6}\u{df}e \u{20ac} a",
+            ),
+            (20866, "\\'ce\\'c5\\'d4", "\u{43d}\u{435}\u{442}"),
+            (28592, "\\'b1 {\\b\\'b3}", "\u{105} \u{142}"),
+        ] {
+            let file = format!(
+                "{{\\rtf1\\ansicpg{page}{{\\fonttbl{{\\f0\\fcharset0 A;}}}}\\f0 {letters}}}"
+            );
+            assert_eq!(read(file.as_bytes()).text, expected);
+            assert_eq!((again(&file), open(&file)), (expected.into(), 0));
+            let title = format!("{{\\rtf1\\ansicpg{page}{{\\info{{\\title {letters}}}}}}}");
+            let title = read(title.as_bytes()).properties.remove(0).1;
+            assert!(expected.starts_with(&title[..2]), "{title}");
+        }
+        // No UTF-8, and a page for which there is no table.
+        assert_eq!(open("{\\rtf1\\ansicpg65001 Gr\\'f6\\'dfe}"), 1);
+        assert_eq!(open("{\\rtf1\\ansicpg1361 \\'88a}"), 1);
+        assert_eq!(open("{\\rtf1\\ansicpg1361 words}"), 0);
+        assert_eq!(open("{\\rtf1\\ansicpg0 Gr\\'f6\\'dfe}"), 0);
+    }
+
+    #[test]
+    fn a_broken_letter_in_a_number_is_one_of_windows() {
+        for (bytes, expected) in [
+            ("\\'95", "\u{2022}"),
+            ("\\'96", "\u{2013}"),
+            ("(\\'83A)", "(\u{30a2})"),
+        ] {
+            let file = format!(
+                "{{\\rtf1{{\\fonttbl{{\\f0 A;}}{{\\f3\\fcharset128 OpenSymbol;}}}}\
+                 {{\\listtext\\pard\\plain \\f3 {bytes}\\tab}}\\ls1 One}}"
+            );
+            let text = read(file.as_bytes()).text;
+            assert_eq!(text, format!("{expected}\tOne"));
+            assert_eq!(again(&file), text);
+        }
+    }
+
+    #[test]
+    fn letters_are_whole_after_another_number_of_copies() {
+        let letters = "\\'c3\\'b6\\'c3\\'9f";
+        let field = format!("{{\\field{{\\*\\fldinst MACROBUTTON None {letters}}}}}");
+        for copies in ["\\uc0", "\\uc1", "\\uc2"] {
+            let file = format!("{{\\rtf1\\ansicpg65001{copies} {letters}{field}}}");
+            assert_eq!(read(file.as_bytes()).text, "\u{f6}\u{df}\u{f6}\u{df}");
+            assert_eq!(again(&file), "\u{f6}\u{df}\u{f6}\u{df}", "{copies}");
+        }
     }
 
     #[test]
