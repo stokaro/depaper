@@ -35,8 +35,14 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         Kind::Xls => "file.xls",
         _ => "file.xlsx",
     };
+    // GridCraft refuses a file with names of sheets that Excel does not allow.
+    let renamed = (kind == Kind::Xls).then(|| depaper_old_sheets::with_allowed_names(content));
+    let renamed = renamed.flatten();
     // It keeps the results that the formulas have in the file.
-    let (mut workbook, lost) = gridcraft_engine::io::open_bytes(name, content).map_err(refused)?;
+    let (mut workbook, lost) =
+        gridcraft_engine::io::open_bytes(name, renamed.as_deref().unwrap_or(content))
+            .map_err(refused)?;
+    drop(renamed);
     let mut sentences = lost;
     // Texts that no page has.
     let mut texts = Vec::new();

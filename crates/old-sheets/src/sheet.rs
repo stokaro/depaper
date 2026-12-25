@@ -23,6 +23,9 @@ const COMMENT: u16 = 0x19;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sheet {
     pub name: String,
+    /// The same name, or another one if Excel does not allow it. See
+    /// [`crate::with_allowed_names`].
+    pub allowed_name: String,
     pub kind: Kind,
     pub is_visible: bool,
     pub page: Page,

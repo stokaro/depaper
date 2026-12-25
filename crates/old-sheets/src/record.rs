@@ -53,7 +53,7 @@ impl<'a> Iterator for Records<'a> {
 }
 
 /// The kind of the first record, its body, and what comes behind it.
-fn split(content: &[u8]) -> Option<(u16, &[u8], &[u8])> {
+pub fn split(content: &[u8]) -> Option<(u16, &[u8], &[u8])> {
     let mut fields = Fields(content);
     let kind = fields.u16()?;
     let length = fields.u16()?;

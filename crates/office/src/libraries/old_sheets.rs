@@ -109,6 +109,7 @@ pub fn complete(content: &[u8], workbook: &mut Workbook) -> Rest {
     };
     let mut lost = Lost::default();
     let last = workbook.sheets.len();
+    let mut names = Vec::new();
     for sheet in &book.sheets {
         match sheet.kind {
             Kind::Table => {}
@@ -126,11 +127,12 @@ pub fn complete(content: &[u8], workbook: &mut Workbook) -> Rest {
             }
             Kind::Dialog | Kind::Macro => continue,
         }
-        let index = workbook.sheet_index(&sheet.name);
+        let index = workbook.sheet_index(&sheet.allowed_name);
         let Some((index, own)) = index.and_then(|it| Some((it, workbook.sheet_mut(it)?))) else {
             rest.missing.push(Missing::Other);
             continue;
         };
+        names.push((index, sheet.name.as_str()));
         let (texts, less) = add(sheet, &book, own);
         rest.texts
             .extend(texts.into_iter().map(|text| (index, text)));
@@ -140,6 +142,12 @@ pub fn complete(content: &[u8], workbook: &mut Workbook) -> Rest {
         let places = less.pictures.iter();
         lost.pictures
             .extend(places.map(|cell| format!("{}!{cell}", sheet.name)));
+    }
+    // From here on, nobody looks for a sheet by its name.
+    for (index, name) in names {
+        if let Some(sheet) = workbook.sheet_mut(index) {
+            name.clone_into(&mut sheet.name);
+        }
     }
     let missing = &mut rest.missing;
     if book.has_macros {

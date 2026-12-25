@@ -11,6 +11,7 @@
 
 mod drawing;
 mod link;
+mod names;
 mod page;
 mod record;
 mod sheet;
@@ -21,6 +22,7 @@ use craft_cfb::{CompoundFile, EntryKind};
 
 pub use self::drawing::{Color, Corner, Form, Format, Letters, Picture, Place, Shape};
 pub use self::link::Link;
+pub use self::names::with_allowed_names;
 pub use self::page::{Headers, Page};
 use self::record::{Fields, Records};
 pub use self::sheet::{Cell, Comment, Formulas, Kind, Sheet, Value};
@@ -109,7 +111,7 @@ fn of_stream(stream: &[u8]) -> Result<Book, Error> {
             }
             0x002f => return Err(Error::Password),
             0x0031 => fonts.push(font(fields)),
-            0x0085 => heads.push(head(fields)),
+            names::HEAD => heads.push(head(fields)),
             0x0092 => book.palette = palette(fields),
             0x00eb => record.parts().for_each(|part| drawing.extend(part)),
             // The version of the program that calculated the formulas last.
@@ -120,7 +122,12 @@ fn of_stream(stream: &[u8]) -> Result<Book, Error> {
     let pictures = drawing::pictures(&drawing);
     drop(drawing);
     let mut left = MOST_RECORDS;
-    for head in heads {
+    let all = heads.iter().map(|head| match head {
+        Some(head) => head.name.as_str(),
+        None => "",
+    });
+    let allowed = names::allowed(&all.collect::<Vec<_>>());
+    for (head, allowed) in heads.into_iter().zip(allowed) {
         let Some(head) = head else {
             book.is_damaged = true;
             continue;
@@ -136,6 +143,7 @@ fn of_stream(stream: &[u8]) -> Result<Book, Error> {
             continue;
         };
         sheet.name = head.name;
+        sheet.allowed_name = allowed;
         sheet.is_visible = head.is_visible;
         book.is_damaged |= sheet.is_cut_off;
         for shape in &mut sheet.shapes {

@@ -736,17 +736,40 @@ fn a_number_that_its_form_hides_is_in_the_text() {
     assert_eq!(words(&table), [["4711"]]);
 }
 
+/// Other programs write them.
+#[test]
+fn a_sheet_can_have_a_name_that_excel_does_not_allow() {
+    let folder = folder("office-old-names");
+    let long = "A name with more than 31 letters, and a comma";
+    let names = ["Blatt/1", long, "", "Twice", "twice", "Sheet1"];
+    let sheet = |name: &str| {
+        let mut sheet = old_sheet_with(&[old_sheet::page(9, "&C&A", "")]);
+        sheet.name = name.into();
+        sheet
+    };
+    let records = old_sheet::workbook(&old_sheet::globals(&[]), &names.map(sheet));
+    let table = office(&folder, "table.xls", XLS, &old_sheet::file(&records));
+    assert_eq!(table.missing, []);
+    let expected = names.map(|name| match name {
+        "" => "\n4711".into(),
+        _ => format!("{name}\n{name}\n4711"),
+    });
+    assert_eq!(table.text, expected.join("\n\n"));
+    assert_eq!(words(&table)[0], ["Blatt/1", "4711"]);
+}
+
 /// A table is imported completely, or the person reads the reason.
 #[test]
 fn an_old_table_that_is_not_complete_is_refused() {
     let folder = folder("office-old-damage");
     let globals = old_sheet::globals(&[]);
-    let sheets = [old_sheet_with(&[]), old_sheet_with(&[])];
+    let mut sheets = [old_sheet_with(&[]), old_sheet_with(&[])];
+    sheets[1].name = "Second".into();
     let whole = old_sheet::workbook(&globals, &sheets);
     let last = whole.len() - sheets[1].records.len() - 24;
     let mut without_a_sheet = whole.clone();
     without_a_sheet[last..].fill(0);
-    let cuts = [whole.len() - 4, last + 40, last].map(|end| whole[..end].to_vec());
+    let cuts = [whole.len() - 4, last + 30, last].map(|end| whole[..end].to_vec());
     for (number, records) in cuts.into_iter().chain([without_a_sheet]).enumerate() {
         let file = folder.join(format!("{number}.xls"));
         std::fs::write(&file, old_sheet::file(&records)).unwrap();

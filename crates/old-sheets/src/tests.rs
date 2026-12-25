@@ -260,6 +260,41 @@ fn a_sheet_with_a_macro_is_no_table() {
     assert_eq!(read.sheets[0].kind, Kind::Macro);
 }
 
+/// Another reader refuses these names, so it gets the same sheets under others.
+#[test]
+fn a_file_can_have_names_that_are_allowed() {
+    let long = "x".repeat(32);
+    let names = [
+        "a/b", "Usual", &long, "", "usual", "Sheet2", "'x", "history",
+    ];
+    let named = |name: &str| files::Sheet {
+        name: name.into(),
+        ..sheet(&[files::name_in_chart(name)])
+    };
+    let globals = files::globals(&["Word"]);
+    let content = files::file(&files::workbook(&globals, &names.map(named)));
+    let book = read(&content).unwrap();
+    let allowed = [
+        "Sheet1", "Usual", "Sheet3", "Sheet4", "Sheet5", "Sheet2", "Sheet6", "Sheet7",
+    ];
+    let words = |name: &str| Vec::from_iter((!name.is_empty()).then(|| name.to_owned()));
+    let found = book.sheets.iter();
+    let found = found.map(|it| (&*it.name, &*it.allowed_name, it.words.clone()));
+    let expected = names.iter().zip(allowed);
+    let expected = expected.map(|(name, allowed)| (*name, allowed, words(name)));
+    assert!(found.eq(expected));
+
+    let changed = with_allowed_names(&content).unwrap();
+    let again = read(&changed).unwrap();
+    assert!(!again.is_damaged);
+    let found = again.sheets.iter();
+    let found = found.map(|it| (&*it.name, it.words.clone()));
+    let expected = allowed.iter().zip(names);
+    assert!(found.eq(expected.map(|(allowed, name)| (*allowed, words(name)))));
+    assert_eq!(with_allowed_names(&changed), None);
+    assert_eq!(with_allowed_names(b""), None);
+}
+
 #[test]
 fn other_files_have_a_reason() {
     assert_eq!(read(b""), Err(Error::NoBook));
