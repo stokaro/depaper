@@ -460,8 +460,8 @@ missing-sheets =
     }
 missing-cells =
     { $count ->
-        [one] Eine Zelle der Tabelle ist beschädigt, und ihr Wert fehlt.
-       *[other] { $count } Zellen der Tabelle sind beschädigt, und ihre Werte fehlen.
+        [one] Eine Zelle der Tabelle konnte nicht gelesen werden, und ihr Wert fehlt.
+       *[other] { $count } Zellen der Tabelle konnten nicht gelesen werden, und ihre Werte fehlen.
     }
 missing-controls = Die Formularfelder und die eingebetteten Objekte der Tabelle fehlen.
 missing-header-pictures = Die Bilder in den Kopf- und Fußzeilen der Tabelle fehlen.

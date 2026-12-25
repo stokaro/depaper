@@ -17,13 +17,15 @@ use image::{ImageFormat, RgbaImage};
 
 use crate::Lost;
 use crate::looks::PIXEL;
-use crate::values::{AsSaved, words};
+use crate::values::{AsSaved, cut, words};
 
 const GRAPHIC: &str = "style:graphic-properties";
 const TEXT: &str = "style:text-properties";
 const PARAGRAPH: &str = "style:paragraph-properties";
 /// Groups can stand in groups.
 const DEEPEST: usize = 30;
+/// Nobody sees a color with less of it.
+const LEAST_OPACITY: f64 = 0.05;
 /// Drawings on all sheets.
 const MOST_DRAWINGS: usize = 20_000;
 /// Charts on all sheets. Each one takes some time.
@@ -93,6 +95,12 @@ impl Look {
 
     fn color(&self, name: &str) -> Option<Color> {
         self.get(GRAPHIC, name).and_then(units::rgb).map(Color::Rgb)
+    }
+
+    /// `50%` as 0.5.
+    fn part(&self, name: &str) -> Option<f64> {
+        let part = self.get(GRAPHIC, name).and_then(units::percent)?;
+        Some(part.clamp(0.0, 1.0))
     }
 }
 
@@ -186,7 +194,11 @@ impl Drawer<'_> {
         }
         let look = self.look(frame);
         let clip = look.get(GRAPHIC, "fo:clip").map(str::to_owned);
-        let Some((mime, data)) = drawable(bytes, clip.as_deref(), place.turn) else {
+        let opacity = look
+            .part("draw:image-opacity")
+            .or(look.part("draw:opacity"));
+        let opacity = opacity.unwrap_or(1.0);
+        let Some((mime, data)) = drawable(bytes, clip.as_deref(), place.turn, opacity) else {
             if is_object {
                 self.lost.objects += 1;
             } else {
@@ -339,7 +351,7 @@ impl Drawer<'_> {
                 String::new(),
             );
         }
-        let text = words(element, &AsSaved).text;
+        let text = self.words(element);
         if !text.trim().is_empty() {
             let place = Place {
                 x: x1.min(x2),
@@ -352,9 +364,17 @@ impl Drawer<'_> {
         }
     }
 
+    fn words(&mut self, element: &El) -> String {
+        let mut text = words(element, &AsSaved).text;
+        let rest = cut(&mut text);
+        self.lost.shapes += u64::from(rest.is_some());
+        self.texts.extend(rest);
+        text
+    }
+
     fn shape(&mut self, element: &El, cell: Option<CellRef>, sheet: &mut Sheet) {
         let inner = element.child("draw:text-box").unwrap_or(element);
-        let text = words(inner, &AsSaved).text;
+        let text = self.words(inner);
         let Some(place) = place(element) else {
             self.keep(inner);
             return;
@@ -443,6 +463,11 @@ impl Drawer<'_> {
             }
             _ => None,
         };
+        // GridCraft would draw a pale ground as a solid one, over the cells below.
+        let opacity = look.part("draw:opacity").unwrap_or(1.0);
+        let is_pale = opacity < 1.0 || get("draw:opacity-name").is_some_and(|it| !it.is_empty());
+        self.lost.shapes += u64::from(fill.is_some() && is_pale && opacity >= LEAST_OPACITY);
+        let fill = fill.filter(|_| !is_pale);
         let has_line = match get("draw:stroke") {
             Some(stroke) => stroke != "none",
             None => !is_box,
@@ -583,7 +608,12 @@ fn anchor(place: Place, cell: Option<CellRef>, sheet: &Sheet) -> Anchor {
 
 /// The bytes of a picture that GridCraft can draw, with their type. `clip` has
 /// what each side loses.
-fn drawable(bytes: Vec<u8>, clip: Option<&str>, turn: f64) -> Option<(&'static str, Vec<u8>)> {
+fn drawable(
+    bytes: Vec<u8>,
+    clip: Option<&str>,
+    turn: f64,
+    opacity: f64,
+) -> Option<(&'static str, Vec<u8>)> {
     let is = |start: &[u8]| bytes.starts_with(start);
     let mime = if is(b"\x89PNG") {
         Some("image/png")
@@ -594,7 +624,7 @@ fn drawable(bytes: Vec<u8>, clip: Option<&str>, turn: f64) -> Option<(&'static s
     };
     let quarter = (turn.rem_euclid(360.0) / 90.0).round() as i32 % 4;
     let clip = clip.map(sides).filter(|sides| *sides != [0.0; 4]);
-    if let (Some(mime), None, 0) = (mime, &clip, quarter) {
+    if let (Some(mime), None, 0, true) = (mime, &clip, quarter, opacity >= 1.0) {
         // GridCraft needs the size only. Broken bytes show nothing.
         deckcraft_render::decode_image(&bytes)?;
         return Some((mime, bytes));
@@ -622,6 +652,11 @@ fn drawable(bytes: Vec<u8>, clip: Option<&str>, turn: f64) -> Option<(&'static s
         3 => image::imageops::rotate270(&picture),
         _ => picture,
     };
+    if opacity < 1.0 {
+        for point in picture.pixels_mut() {
+            point[3] = (f64::from(point[3]) * opacity).round() as u8;
+        }
+    }
     let mut png = Cursor::new(Vec::new());
     picture.write_to(&mut png, ImageFormat::Png).ok()?;
     Some(("image/png", png.into_inner()))
@@ -643,6 +678,19 @@ fn sides(clip: &str) -> [f64; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pale_picture_does_not_hide_the_cells() {
+        let solid = RgbaImage::from_pixel(2, 1, image::Rgba([10, 20, 30, 200]));
+        let mut bytes = Cursor::new(Vec::new());
+        solid.write_to(&mut bytes, ImageFormat::Png).unwrap();
+        let bytes = bytes.into_inner();
+        let (_, same) = drawable(bytes.clone(), None, 0.0, 1.0).unwrap();
+        assert_eq!(same, bytes);
+        let (_, pale) = drawable(bytes, None, 0.0, 0.25).unwrap();
+        let pale = image::load_from_memory(&pale).unwrap().to_rgba8();
+        assert_eq!(pale.get_pixel(1, 0).0, [10, 20, 30, 50]);
+    }
 
     #[test]
     fn a_place_can_be_turned_or_mirrored() {

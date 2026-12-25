@@ -399,9 +399,10 @@ What it reads:
 - Fonts, colors, lines, joined cells, turned and wrapped text, widths of columns, heights of rows, and colors that depend on values.
 - Paper, margins, direction, headers and footers with their fields, printed ranges, rows and columns that repeat, page breaks, and a sheet that is made smaller to fit on a number of pages. Any size of paper works.
 - Pictures with their cut and their turn, simple shapes with their text, and charts. A chart is the picture that DeckCraft draws, under the same rules as in [a presentation](#opendocument-presentations-and-drawings). Its addresses name the cells of any sheet, or the copy of the numbers inside of the chart. Both work.
+- The reading of Japanese words that Excel keeps beside them (`text:ruby-text`). It is only in the text, as LibreOffice does not show it on the page.
 - Comments, hidden sheets, and hidden rows and columns. They are only in the text, with a line, as for `xlsx`.
 
-LibreOffice decides which cells are on a page, and the reader does the same: it leaves out a page without a value, a line and a drawing, prints up to 83 empty rows and 29 empty columns with lines, and shows a sheet that the author did not want on paper only if no other one is printed.
+LibreOffice decides which cells are on a page, and the reader does the same: it leaves out a page without a value, a line and a drawing, prints up to 83 empty rows and 29 empty columns that have the same ground or lines, and shows a sheet that the author did not want on paper only if no other one is printed.
 
 Depaper calculates nothing. A formula without a result in the file has an empty cell and a line. What is not on the pages has a line too: form fields, drawings that are more than a simple shape, inserted documents, a chart that nobody here can draw right, pictures in a header, a color rule that the reader cannot read, and older values of changed cells. The text has their words.
 
@@ -410,6 +411,8 @@ The limits below the 1 GB and the 5 minutes of the child process:
 | Part | Limit | Behind it |
 | --- | --- | --- |
 | Cells with a value | 1,000,000 | left out, with the number of them in a line |
+| Letters of one cell or drawing | 100,000 | only in the text, with a line |
+| Parts of the sheets with empty cells that have the same ground and lines | 1,000,000 | without them, with a line |
 | Sheets | 1,000 | left out, with a line |
 | Pages | 2,000, as for `xlsx` | only in the text, with a line |
 | Rows and columns with a size of their own | 2,000,000 | have the usual size |
@@ -417,6 +420,37 @@ The limits below the 1 GB and the 5 minutes of the child process:
 | Charts | 1,000 in a file, with 3,000,000 cells together and 400,000 each | the picture from the file, or only the text, with a line |
 | Points of all charts | 40 million. Many charts are less sharp than a few, down to 54 points for each inch. | only the text, with a line |
 | Pictures of one PDF | a picture gets at most a 16th of the room that is left | the later pictures are coarser |
+
+A part of an open file can have a password of its own, for example its macros. Such a file is imported, because nobody here reads the macros.
+
+Measured with the 1,131 public test tables of LibreOffice, the ODF Toolkit, PhpSpreadsheet, OpenSpout, readODS, pandas, calamine and eight smaller projects. 98 of them were written by Microsoft Office, others by OpenOffice, Lotus, KOffice, Gnumeric and `odfpy`. They are not in this repository. LibreOffice 26.8 of Gotenberg 8.38 made the pages to compare with.
+
+| | Files |
+| --- | --- |
+| Became a PDF | 1,118 |
+| Refused with a reason: 4 with a password, 8 that are empty or damaged, and 1 with 490 MB of XML | 13 |
+| Compared with the PDF of LibreOffice | 1,104 |
+| The same number of pages | 1,029 |
+| At most a tenth or one page more or fewer | 49 |
+| Another size of the page | 2 |
+| Files without any line about something that is missing or simpler | 860 |
+
+In 129 of the compared files without a line, a word of the pages of LibreOffice is nowhere here. The words are the numbers of axes, which are drawn but have no text in the PDF, results that LibreOffice calculates again, such as `RAND()` and `TODAY()`, names of days and months in the language of the program, and the header that it adds to a file without styles. The slowest file needs 10 seconds.
+
+These differences from LibreOffice are visible:
+
+| Part | LibreOffice | Depaper |
+| --- | --- | --- |
+| Rows that are as high as their text | the height is calculated again | the height in the file. So a page can end one row earlier or later. |
+| Results of formulas, names of days and months, `TRUE` | calculated again, in the language of the program | the text that the file has |
+| A cell with words in different letters, for example one bold word | each word with its own | all with the letters of the cell |
+| A text with several lines in a cell that does not wrap | goes on over the empty cells beside it | as wide as its column |
+| A text that is repeated until its cell is full | repeated | once |
+| Charts | | as in [a presentation](#opendocument-presentations-and-drawings), and without a frame around them |
+| A drawing with a pale ground over the cells | the cells can be seen through it | without a ground, with a line |
+| A connection with corners, a free form | as in the file | a straight line, or a box, with a line |
+| A joined cell with a value that is larger than 20 pages | only its first pages | all its pages |
+| A file without styles for its pages | a header with the name of the sheet, and a footer | neither |
 
 ## Compared with paperless-ngx v3.6.3
 

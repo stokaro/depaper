@@ -99,6 +99,20 @@ pub struct Words {
     pub link: Option<String>,
     /// The style of the letters, if all of them have the same one.
     pub style: Option<String>,
+    /// How to read the words, for example in Japanese. A page does not show it.
+    pub readings: Vec<String>,
+}
+
+/// Letters of a cell or of a drawing that a page shows. In Excel, a cell has a third of it.
+const MOST_LETTERS: usize = 100_000;
+
+/// Takes the end away from a very long text.
+pub fn cut(text: &mut String) -> Option<String> {
+    let (end, _) = text.char_indices().nth(MOST_LETTERS)?;
+    let space = text[..end].rfind(char::is_whitespace);
+    // A word stays whole if it is not very long itself.
+    let end = space.filter(|space| end - space < 1_000).unwrap_or(end);
+    Some(text.split_off(end))
 }
 
 /// What stands for a field that has another text on each page or on each day.
@@ -192,6 +206,7 @@ impl Reader<'_> {
                     self.inline(child, style);
                 }
                 "text:span" => self.inline(child, child.attr("text:style-name").or(style)),
+                "text:ruby-text" => self.words.readings.push(child.deep_text()),
                 "office:annotation" | "office:annotation-end" | "text:note" => {}
                 name if name.starts_with("draw:") || name.starts_with("office:") => {}
                 name => {
@@ -265,6 +280,17 @@ mod tests {
     }
 
     #[test]
+    fn a_very_long_text_has_an_end() {
+        let mut short = "ä".repeat(MOST_LETTERS);
+        assert_eq!(cut(&mut short), None);
+        let mut long = "ä".repeat(MOST_LETTERS + 1);
+        assert_eq!(cut(&mut long).as_deref(), Some("ä"));
+        assert_eq!(long, short);
+        let mut words = "word ".repeat(MOST_LETTERS / 5 - 1) + "last-word end";
+        assert_eq!(cut(&mut words).as_deref(), Some(" last-word end"));
+    }
+
+    #[test]
     fn words_come_without_the_spaces_of_the_file() {
         let cell = craft_xml::parse(
             br#"<c><office:annotation><text:p>note</text:p></office:annotation>
@@ -280,5 +306,13 @@ mod tests {
             br#"<c><text:p><text:span text:style-name="b">all</text:span></text:p></c>"#,
         );
         assert_eq!(words(&cell.unwrap(), &AsSaved).style.as_deref(), Some("b"));
+        let cell = craft_xml::parse(
+            "<c><text:p><text:ruby><text:ruby-base>東京</text:ruby-base>\
+             <text:ruby-text>とうきょう</text:ruby-text></text:ruby>都</text:p></c>"
+                .as_bytes(),
+        );
+        let found = words(&cell.unwrap(), &AsSaved);
+        assert_eq!((found.text.as_str(), found.style), ("東京都", None));
+        assert_eq!(found.readings, ["とうきょう"]);
     }
 }

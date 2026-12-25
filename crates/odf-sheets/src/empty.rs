@@ -23,9 +23,6 @@ pub fn leave_out(
     layout: &mut SheetLayout,
     most: usize,
 ) -> bool {
-    if layout.row_bands.len() == 1 && layout.col_bands.len() == 1 {
-        return false;
-    }
     let mut used = Used {
         rows: &layout.row_bands,
         columns: &layout.col_bands,

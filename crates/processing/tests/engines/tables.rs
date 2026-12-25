@@ -7,7 +7,8 @@ use depaper_test_documents::open;
 
 use crate::common::*;
 use crate::office::{
-    WRITTEN, assert_archive_has, assert_properties, convert, lost, missing_fonts, office, unseen,
+    WRITTEN, assert_archive_has, assert_properties, convert, lost, missing_fonts, office, pictures,
+    unseen,
 };
 
 const ODS: &str = "application/vnd.oasis.opendocument.spreadsheet";

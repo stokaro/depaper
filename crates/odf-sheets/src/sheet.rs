@@ -22,7 +22,7 @@ use crate::heights;
 use crate::looks::{Form, Looks, Own, PIXEL, usual};
 use crate::paper::{Print, hides_zeros, setup};
 use crate::rules;
-use crate::values::{AsSaved, Saved, Words, value, words};
+use crate::values::{AsSaved, Saved, Words, cut, value, words};
 use crate::{Lost, Read, address};
 
 /// The process has 1 GB, and a cell needs about 200 bytes.
@@ -30,6 +30,10 @@ const MOST_CELLS: usize = 1_000_000;
 /// Rows and columns with a size of their own.
 const MOST_LINES: usize = 2_000_000;
 const MOST_SHEETS: usize = 1_000;
+/// Parts of a file with empty cells that look the same.
+const MOST_BLOCKS: usize = 1_000_000;
+/// Columns with a style of their own that all rows together look at.
+const MOST_STEPS: usize = 50_000_000;
 const MOST_MERGED: usize = 100_000;
 /// Ranges of a sheet with rules in their styles.
 const MOST_RULED: usize = 10_000;
@@ -117,6 +121,8 @@ pub struct Reader<'f> {
     has_own_rules: bool,
     cells: usize,
     lines: usize,
+    blocks: usize,
+    steps: usize,
     row_looks: HashMap<String, (LineInfo, bool, bool)>,
 }
 
@@ -137,6 +143,8 @@ impl<'f> Reader<'f> {
             has_own_rules: false,
             cells: 0,
             lines: 0,
+            blocks: 0,
+            steps: 0,
             row_looks: HashMap::new(),
         }
     }
@@ -303,11 +311,15 @@ impl<'f> Reader<'f> {
             }
         }
         let style = element.attr("table:default-cell-style-name");
-        open.columns.push(Columns {
-            first,
-            count,
-            style: style.map(str::to_owned),
-        });
+        match open.columns.last_mut() {
+            Some(last) if last.style.as_deref() == style => last.count += count,
+            _ if count == 0 => {}
+            _ => open.columns.push(Columns {
+                first,
+                count,
+                style: style.map(str::to_owned),
+            }),
+        }
     }
 
     fn row(&mut self, element: &El) {
@@ -472,24 +484,47 @@ impl<'f> Reader<'f> {
         if let Some(style) = style {
             self.ruled(open, style, (row, rows), (column, columns));
         }
+        let last = column + columns - 1;
+        let start = open
+            .columns
+            .partition_point(|part| part.first + part.count <= column);
+        let end = open.columns.partition_point(|part| part.first <= last);
+        if style.is_none() {
+            self.steps += end.saturating_sub(start);
+            if self.steps > MOST_STEPS {
+                self.lost.is_cut = true;
+                return;
+            }
+        }
+        let rows = (row, row + rows - 1);
         let mut add = |first: u32, last: u32, style: &str| {
-            if self.looks.look(style).is_visible {
-                open.blocks.push(Block {
-                    rows: (row, row + rows - 1),
-                    columns: (first, last),
-                    style: style.to_owned(),
-                });
+            if !self.looks.look(style).is_visible {
+                return;
+            }
+            match open.blocks.last_mut() {
+                Some(before)
+                    if before.rows == rows
+                        && before.columns.1 + 1 == first
+                        && before.style == style =>
+                {
+                    before.columns.1 = last;
+                }
+                _ if self.blocks >= MOST_BLOCKS => self.lost.is_cut = true,
+                _ => {
+                    self.blocks += 1;
+                    open.blocks.push(Block {
+                        rows,
+                        columns: (first, last),
+                        style: style.to_owned(),
+                    });
+                }
             }
         };
-        let last = column + columns - 1;
         if let Some(style) = style {
             add(column, last, style);
             return;
         }
-        let before = |part: &Columns| part.first + part.count <= column;
-        let start = open.columns.partition_point(before);
-        let parts = open.columns[start..].iter();
-        for part in parts.take_while(|part| part.first <= last) {
+        for part in &open.columns[start..end.max(start)] {
             let end = (part.first + part.count - 1).min(last);
             if let Some(style) = &part.style {
                 add(part.first.max(column), end, style);
@@ -579,7 +614,9 @@ impl<'f> Reader<'f> {
         style: &str,
         place: CellRef,
     ) -> Option<(Value, Own)> {
-        let found = words(cell, &AsSaved);
+        let mut found = words(cell, &AsSaved);
+        open.texts.append(&mut found.readings);
+        self.shorten(&mut found.text, &mut open.texts);
         let saved = value(cell);
         let look = self.looks.look(style);
         if look.is_not_printed {
@@ -599,10 +636,11 @@ impl<'f> Reader<'f> {
                 return None;
             }
             Saved::Nothing | Saved::Text => {
-                let text = match cell.attr("office:string-value") {
+                let mut text = match cell.attr("office:string-value") {
                     Some(text) if !found.is_there => text.to_owned(),
                     _ => found.text,
                 };
+                self.shorten(&mut text, &mut open.texts);
                 if text.is_empty() {
                     return None;
                 }
@@ -673,6 +711,13 @@ impl<'f> Reader<'f> {
         shown(number, text, color, letters)
     }
 
+    /// The page shows the beginning of a very long text.
+    fn shorten(&mut self, text: &mut String, texts: &mut Vec<String>) {
+        let rest = cut(text);
+        self.lost.is_cut |= rest.is_some();
+        texts.extend(rest);
+    }
+
     fn close(&mut self) {
         let Some(mut open) = self.open.take() else {
             return;
@@ -692,7 +737,6 @@ impl<'f> Reader<'f> {
                 rows: block.rows,
                 columns: block.columns,
                 look: look.empty_look,
-                has_lines: look.has_lines,
             }
         });
         let parts: Vec<_> = parts.collect();

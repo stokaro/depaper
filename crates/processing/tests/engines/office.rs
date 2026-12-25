@@ -96,7 +96,7 @@ pub fn missing_fonts(file: &Path) -> Vec<String> {
     fonts.map(str::to_owned).collect()
 }
 
-fn pictures(file: &Path) -> usize {
+pub fn pictures(file: &Path) -> usize {
     let list = String::from_utf8(run("pdfimages", &["-list", file.to_str().unwrap()])).unwrap();
     list.lines().skip(2).count()
 }

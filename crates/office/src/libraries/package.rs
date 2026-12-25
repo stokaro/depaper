@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use arcforge_sdk::{Archive, EntryKind, Job, Limits, OpenOptions};
+use arcforge_sdk::{Archive, Entry, EntryKind, Job, Limits, OpenOptions};
 
 /// A large presentation has a few thousand parts.
 const MOST_PARTS: u64 = 100_000;
@@ -40,13 +40,23 @@ impl Package {
         files.map(|entry| entry.path.replace('\\', "/")).collect()
     }
 
-    /// The content of a part. Nothing if it is not there, if it is larger than
-    /// `most` bytes, or if it is damaged. The names of parts have no case, and
-    /// some programs write the folders in the way of Windows.
-    pub fn read(&self, name: &str, most: u64) -> Option<Vec<u8>> {
+    /// The names of parts have no case, and some programs write the folders in
+    /// the way of Windows.
+    fn entry(&self, name: &str) -> Option<&Entry> {
         let is_it = |path: &str| path.replace('\\', "/").eq_ignore_ascii_case(name);
         let mut entries = self.archive.entries().iter();
-        let entry = entries.find(|entry| entry.kind == EntryKind::File && is_it(&entry.path))?;
+        entries.find(|entry| entry.kind == EntryKind::File && is_it(&entry.path))
+    }
+
+    /// How many bytes a part has, as the file says. Nothing if it is not there.
+    pub fn size(&self, name: &str) -> Option<u64> {
+        self.entry(name).map(|entry| entry.size.unwrap_or(0))
+    }
+
+    /// The content of a part. Nothing if it is not there, if it is larger than
+    /// `most` bytes, or if it is damaged.
+    pub fn read(&self, name: &str, most: u64) -> Option<Vec<u8>> {
+        let entry = self.entry(name)?;
         let mut copies = self.archive.decoded_cache(1, most, &self.job).ok()?;
         copies.prepare(&[entry.id], &self.job).ok()?;
         let mut content = Vec::new();

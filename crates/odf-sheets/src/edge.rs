@@ -1,6 +1,6 @@
 //! How far the pages of a sheet go. LibreOffice also prints cells without a value
-//! that have lines, for example the empty rows of a form. But programs like to give
-//! a million rows the same lines, and then it stops behind the last value.
+//! that have a ground or lines, for example the empty rows of a form. But programs
+//! like to give a million rows the same look, and then it stops behind the last value.
 
 use std::collections::BTreeSet;
 
@@ -11,7 +11,7 @@ const MOST_COLUMNS: u32 = 29;
 /// Parts of a sheet that this looks at. Behind it, only values count.
 const MOST_PARTS: usize = 4_000_000;
 
-/// Empty cells that look the same.
+/// Empty cells with the same ground and lines.
 #[derive(Clone, Copy, Debug)]
 pub struct Part {
     /// The first and the last one.
@@ -19,7 +19,6 @@ pub struct Part {
     pub columns: (u32, u32),
     /// The same number for the same ground and lines.
     pub look: usize,
-    pub has_lines: bool,
 }
 
 /// Rows of one column that look the same.
@@ -28,7 +27,6 @@ struct Run {
     rows: (u32, u32),
     /// Nothing for cells without a ground and without lines.
     look: Option<usize>,
-    has_lines: bool,
 }
 
 /// The last row and the last column on the pages. `values` has the last row with a
@@ -37,17 +35,14 @@ pub fn end(parts: &[Part], values: &[Option<u32>]) -> Option<(u32, u32)> {
     let row = values.iter().flatten().max().copied();
     let column = values.iter().rposition(Option::is_some);
     let end = row.zip(column).map(|(row, column)| (row, column as u32));
-    with_lines(parts, values, end).or(end)
+    with_empty(parts, values, end).or(end)
 }
 
-fn with_lines(
+fn with_empty(
     parts: &[Part],
     values: &[Option<u32>],
     end: Option<(u32, u32)>,
 ) -> Option<(u32, u32)> {
-    if !parts.iter().any(|part| part.has_lines) {
-        return None;
-    }
     // All columns between two starts have the same parts.
     let mut starts: BTreeSet<u32> = (0..=values.len() as u32).collect();
     let sides = parts.iter().map(|part| part.columns);
@@ -79,13 +74,13 @@ fn with_lines(
         };
         let value = values.get(first as usize).copied().flatten();
         let runs = runs(inside, value.map_or(0, |row| row + 1));
-        let last = last_line(&runs);
+        let last = last_look(&runs);
         if end.is_none_or(|(_, column)| first > column) {
             same = if at > 0 && runs == before { same } else { 0 } + next - first;
             if same > MOST_COLUMNS {
                 break;
             }
-            // Lines beside the first row are no form, but often a rest.
+            // Colors beside the first row are no form, but often a rest.
             let Some(last) = last.filter(|last| *last > 0 || end.is_none()) else {
                 before = runs;
                 continue;
@@ -114,24 +109,22 @@ fn runs(parts: &[&Part], start: u32) -> Vec<Run> {
             add(Run {
                 rows: (next, first - 1),
                 look: None,
-                has_lines: false,
             });
         }
         add(Run {
             rows: (first, part.rows.1),
             look: Some(part.look),
-            has_lines: part.has_lines,
         });
         next = part.rows.1 + 1;
     }
     runs
 }
 
-fn last_line(runs: &[Run]) -> Option<u32> {
+fn last_look(runs: &[Run]) -> Option<u32> {
     let short = |run: &&Run| run.rows.1 - run.rows.0 < MOST_ROWS;
     let runs = runs.iter().take_while(short);
-    let lines = runs.filter(|run| run.has_lines);
-    lines.last().map(|run| run.rows.1)
+    let seen = runs.filter(|run| run.look.is_some());
+    seen.last().map(|run| run.rows.1)
 }
 
 #[cfg(test)]
@@ -143,7 +136,6 @@ mod tests {
             rows,
             columns,
             look,
-            has_lines: true,
         }
     }
 
@@ -176,12 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn a_ground_alone_and_lines_beside_one_row_do_not_count() {
-        let ground = Part {
-            has_lines: false,
-            ..part((1, 5), (0, 3), 1)
-        };
-        assert_eq!(end(&[ground], FIRST), Some((0, 0)));
+    fn colors_beside_the_first_row_do_not_count() {
         assert_eq!(end(&[part((0, 0), (1, 5), 1)], FIRST), Some((0, 0)));
         assert_eq!(end(&[], &[]), None);
     }

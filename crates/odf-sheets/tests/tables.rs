@@ -324,6 +324,32 @@ fn a_page_without_anything_is_left_out() {
 }
 
 #[test]
+fn colored_cells_without_a_value_are_on_the_page_of_a_value() {
+    let look = |color: &str| {
+        let ground = format!(r#"<style:table-cell-properties fo:background-color="{color}"/>"#);
+        cell_style(if color == "#ff0000" { "red" } else { "green" }, &ground)
+    };
+    let styles = look("#ff0000") + &look("#00ff00");
+    let band = r#"<table:table-cell table:style-name="red" table:number-columns-repeated="5"/>"#;
+    let word = cell(r#"office:value-type="string""#, "word");
+    let sheet = |name: &str, rows: &str| {
+        format!(r#"<table:table table:name="{name}">{rows}</table:table>"#)
+    };
+    let areas = |sheets: &str| {
+        let mut read = open_with("", &styles, sheets).unwrap();
+        let layouts = layouts(&mut read.workbook, &read.prints).layouts;
+        let areas = layouts.iter().map(|layout| (layout.sheet, layout.area.end));
+        areas.collect::<Vec<_>>()
+    };
+    let with_word = sheet("One", &(row(&word) + &row(&(word.clone() + band))));
+    let colors = sheet("Two", &(row("<table:table-cell/>") + &row(band)));
+    assert_eq!(areas(&with_word), [(0, at("F2"))]);
+    // A sheet with nothing but colors has a page only if there is no other one.
+    assert_eq!(areas(&(with_word + &colors)), [(0, at("F2"))]);
+    assert_eq!(areas(&colors), [(0, at("E2"))]);
+}
+
+#[test]
 fn a_long_text_goes_on_over_the_next_page() {
     let joined = |look: &str| {
         let text = cell(r#"office:value-type="string""#, &"word ".repeat(40));
@@ -508,6 +534,27 @@ fn a_hidden_sheet_is_on_no_page() {
     // A file whose sheets are all hidden has a mistake, and not nothing to show.
     let mut read = open_with("", styles, &hidden).unwrap();
     assert_eq!(layouts(&mut read.workbook, &read.prints).layouts.len(), 1);
+}
+
+#[test]
+fn a_pale_shape_does_not_hide_the_cells() {
+    let shape = |opacity: &str| {
+        let style = format!(
+            r##"<style:style style:name="s" style:family="graphic"><style:graphic-properties
+                draw:fill="solid" draw:fill-color="#ffff00" {opacity}/></style:style>"##
+        );
+        let rect = r#"<table:shapes><draw:rect draw:style-name="s" svg:x="0cm" svg:y="0cm"
+            svg:width="3cm" svg:height="1cm"/></table:shapes>"#;
+        let read = open(&style, &(rect.to_owned() + &row(&number("1", "", "1"))));
+        let shapes = &read.workbook.sheets[0].shapes;
+        assert_eq!(shapes.len(), 1);
+        (shapes[0].format.no_fill, read.lost.shapes)
+    };
+    assert_eq!(shape(""), (false, 0));
+    assert_eq!(shape(r#"draw:opacity="100%""#), (false, 0));
+    assert_eq!(shape(r#"draw:opacity="40%""#), (true, 1));
+    assert_eq!(shape(r#"draw:opacity="0%""#), (true, 0));
+    assert_eq!(shape(r#"draw:opacity-name="fading""#), (true, 1));
 }
 
 #[test]
