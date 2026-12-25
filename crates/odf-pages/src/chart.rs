@@ -1,12 +1,22 @@
 //! Charts. The values stand in a table inside of the chart, and the series name
 //! its cells.
 
-use craft_odf::number::DataStyles;
+mod known;
+#[cfg(test)]
+mod rules;
+mod values;
+
+use craft_odf::number::{DataStyles, Kind};
 use craft_xml::El;
 use deckcraft_model::Rgba;
-use deckcraft_model::chart::{Chart, ChartType, Series, Trendline, TrendlineType};
+use deckcraft_model::chart::{
+    Chart, ChartType, LegendEntry, Series, Trendline, TrendlineType, axis_scale,
+};
+use deckcraft_model::numfmt;
 use deckcraft_model::style::{ColorRef, Fill};
 
+use self::known::Fit;
+use self::values::{Empty, Numbers, Pile, Row};
 use crate::paint::Paint;
 use crate::styles::{Layers, Styles};
 use crate::values::{color, length, number, percent};
@@ -17,6 +27,11 @@ const TEXT: &str = "style:text-properties";
 /// Cells in the table of a chart, and points of all its series together.
 const MOST_CELLS: usize = 200_000;
 const MOST_SERIES: usize = 500;
+/// Columns and parts of circles in one chart. DeckCraft needs 7 KB for each of them, and
+/// nobody sees so many.
+const MOST_BLOCKS: usize = 20_000;
+/// Numbers of one series that are only in the text.
+const MOST_NUMBERS: usize = 10_000;
 
 #[derive(Clone, Default)]
 struct Cell {
@@ -41,8 +56,12 @@ struct Reader<'a> {
     has_tenths: bool,
     /// Set if the chart names values or a picture that are not in it.
     lacks_parts: std::cell::Cell<bool>,
-    /// Set if DeckCraft draws less than the chart has.
-    is_simpler: std::cell::Cell<bool>,
+    /// How much of the chart DeckCraft draws.
+    fit: std::cell::Cell<Fit>,
+    /// Set if some numbers have no place on the page.
+    lacks_numbers: std::cell::Cell<bool>,
+    /// The kind of the numbers at the axis under the points.
+    form: std::cell::Cell<Option<Kind>>,
 }
 
 pub struct Drawn {
@@ -58,8 +77,8 @@ pub struct Drawn {
     pub size: (f64, f64),
 }
 
-/// Nothing for a part without a chart, and for one that DeckCraft does not draw,
-/// or in a way that says something else. The picture in the file is better then.
+/// Nothing for a part without a chart, and for one that is not in the list of what
+/// DeckCraft draws right. The picture in the file is better then.
 pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> {
     let element = root
         .child("office:body")?
@@ -80,11 +99,14 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
         table: Table::read(element.child("table:table")),
         has_tenths,
         lacks_parts: false.into(),
-        is_simpler: false.into(),
+        fit: Fit::Right.into(),
+        lacks_numbers: element.child("loext:data-table").is_some().into(),
+        form: None.into(),
     };
+    reader.mark(known::parts(element, |part| reader.look(part)));
     let class = element.attr("chart:class")?;
     let look = reader.look(area);
-    let kind = kind(class, class, &look)?;
+    let (kind, _) = kind(class, class, &look)?;
     let own = reader.look(element);
     let mut chart = Chart {
         kind,
@@ -112,25 +134,39 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
             .and_then(|title| reader.size(title)),
         text_color: Some(ColorRef::rgb(Rgba::BLACK)),
         style: 2,
+        gap_width: 1.0,
+        overlap: 0.0,
         ..Chart::default()
     };
-    if let Some(gap) = look.get(CHART, "chart:gap-width").and_then(value) {
-        chart.gap_width = (gap / 100.0).clamp(0.0, 5.0);
-    }
-    if let Some(overlap) = look.get(CHART, "chart:overlap").and_then(value) {
-        chart.overlap = (overlap / 100.0).clamp(-1.0, 1.0);
-    }
+    spaces(&look, &mut chart);
     for axis in area.children("chart:axis") {
         reader.axis(axis, &mut chart);
     }
     let mut others = others(element, &chart);
-    let left_out = reader.series(area, &look, class, &mut chart)?;
-    let is_simpler = !left_out.is_empty() || !others.is_empty();
-    others.extend(left_out);
-    let has_values = |series: &Series| series.values.iter().any(Option::is_some);
-    let is_empty = !chart.series.iter().any(has_values);
+    let size = {
+        let side = |name: &str| element.attr(name).and_then(length).unwrap_or(0.0);
+        (side("svg:width"), side("svg:height"))
+    };
+    let rows = reader.rows(area, &look, class, &mut others)?;
+    if !others.is_empty() {
+        reader.mark(Fit::Less);
+    }
+    let has_values = |row: &Row| row.series.values.iter().any(Option::is_some);
     // A chart without its numbers says something wrong. Its picture is better.
-    if chart.series.is_empty() || is_empty && reader.lacks_parts.get() {
+    if rows.is_empty() || reader.lacks_parts.get() && !rows.iter().any(has_values) {
+        return None;
+    }
+    let numbers = numbers(&rows);
+    let is_circle = rows.iter().all(|row| row.kind == ChartType::Pie);
+    reader.arrange(rows, size, &mut chart)?;
+    if reader.lacks_numbers.get() {
+        reader.mark(Fit::Less);
+        others.extend(numbers);
+    } else if is_circle {
+        // Only the first series is on the page, as in LibreOffice.
+        others.extend(numbers.into_iter().skip(1));
+    }
+    if reader.fit.get() == Fit::Wrong {
         return None;
     }
     if chart.categories.is_empty() {
@@ -139,15 +175,13 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
             .map(|number| number.to_string())
             .collect();
     }
+    others.extend(values::names(&mut chart, size));
     Some(Drawn {
         chart,
         others,
         is_cut: reader.table.is_cut || area.children("chart:series").nth(MOST_SERIES).is_some(),
-        is_simpler: is_simpler || reader.lacks_parts.get() || reader.is_simpler.get(),
-        size: {
-            let side = |name: &str| element.attr(name).and_then(length).unwrap_or(0.0);
-            (side("svg:width"), side("svg:height"))
-        },
+        is_simpler: reader.lacks_parts.get() || reader.fit.get() == Fit::Less,
+        size,
     })
 }
 
@@ -188,39 +222,64 @@ fn is_on(look: &Layers<'_>, name: &str) -> bool {
 }
 
 /// `chart` is the class of the whole chart, and `class` the one of a series.
-fn kind(chart: &str, class: &str, look: &Layers<'_>) -> Option<ChartType> {
+fn kind(chart: &str, class: &str, look: &Layers<'_>) -> Option<(ChartType, Pile)> {
     let is_on = |name: &str| is_on(look, name);
-    let (mut stacked, percentage) = (is_on("chart:stacked"), is_on("chart:percentage"));
-    // Lines over columns do not stand on each other.
-    stacked &= class != "chart:line" || chart == class;
-    Some(match class.strip_prefix("chart:")? {
-        "bar" if is_on("chart:vertical") => match (percentage, stacked) {
-            (true, _) => ChartType::PercentBar,
-            (_, true) => ChartType::StackedBar,
-            _ => ChartType::Bar,
-        },
-        "bar" => match (percentage, stacked) {
-            (true, _) => ChartType::PercentColumn,
-            (_, true) => ChartType::StackedColumn,
-            _ => ChartType::Column,
-        },
-        "line" if stacked || percentage => ChartType::StackedLine,
-        "line" => ChartType::Line,
-        "area" if stacked || percentage => ChartType::StackedArea,
-        "area" => ChartType::Area,
+    let mut pile = if is_on("chart:percentage") {
+        Pile::Shares
+    } else if is_on("chart:stacked") {
+        Pile::Sums
+    } else {
+        Pile::No
+    };
+    if class == "chart:line" && chart != class && pile == Pile::Sums {
+        // Lines over columns do not stand on each other.
+        pile = Pile::No;
+    }
+    let is_lying = is_on("chart:vertical");
+    let kind = match class.strip_prefix("chart:")? {
+        "bar" if is_lying => ChartType::Bar,
+        "bar" => ChartType::Column,
         "circle" => ChartType::Pie,
         "ring" => ChartType::Doughnut,
+        // DeckCraft draws all others upright.
+        _ if is_lying => return None,
+        "line" => ChartType::Line,
+        "area" => ChartType::Area,
+        // The others here do not stand on each other.
+        "stock" => ChartType::Stock,
+        _ if pile != Pile::No => return None,
         // DeckCraft joins the points only in charts of bubbles, and these have
         // the size of points there.
         "scatter" if look.get(GRAPHIC, "draw:stroke") == Some("none") => ChartType::Scatter,
         "scatter" => ChartType::Bubble,
-        "radar" | "filled-radar" if stacked || percentage => return None,
         "radar" => ChartType::Radar,
         "filled-radar" => ChartType::FilledRadar,
-        "stock" => ChartType::Stock,
         // The sizes of real bubbles would be lost.
         _ => return None,
-    })
+    };
+    let can_stand = kind.is_bar_like() || matches!(class, "chart:line" | "chart:area");
+    Some((kind, if can_stand { pile } else { Pile::No }))
+}
+
+/// The space between columns, which a file has at the chart or at an axis.
+fn spaces(look: &Layers<'_>, chart: &mut Chart) {
+    if let Some(gap) = look.get(CHART, "chart:gap-width").and_then(value) {
+        chart.gap_width = (gap / 100.0).clamp(0.0, 5.0);
+    }
+    if let Some(overlap) = look.get(CHART, "chart:overlap").and_then(value) {
+        chart.overlap = (overlap / 100.0).clamp(-1.0, 1.0);
+    }
+}
+
+/// The names and the values of all series, for the text.
+fn numbers(rows: &[Row]) -> Vec<String> {
+    let rows = rows.iter().map(|row| {
+        let values = row.series.values.iter().flatten().take(MOST_NUMBERS);
+        let values = values.map(|value| numfmt::format("General", *value, None));
+        let words = std::iter::once(row.series.name.clone()).chain(values);
+        words.collect::<Vec<_>>().join(" ").trim().to_owned()
+    });
+    rows.collect()
 }
 
 fn text(element: Option<&El>) -> Option<String> {
@@ -235,6 +294,10 @@ fn value(text: &str) -> Option<f64> {
 }
 
 impl<'a> Reader<'a> {
+    fn mark(&self, fit: Fit) {
+        self.fit.set(self.fit.get().max(fit));
+    }
+
     fn look(&self, element: &El) -> Layers<'a> {
         let mut layers = Layers::default();
         if let Some(name) = element.attr("chart:style-name") {
@@ -258,10 +321,22 @@ impl<'a> Reader<'a> {
             has_tenths: self.has_tenths,
         };
         let get = |name: &str| look.get(GRAPHIC, name);
-        // A part of a chart is solid if the file has only a color for it.
-        let is_plain = get("draw:fill").is_none();
-        if let Some(rgb) = get("draw:fill-color").and_then(color).filter(|_| is_plain) {
-            return Some(Fill::solid(ColorRef::rgb(rgb)));
+        let ink = get("draw:fill-color").and_then(color);
+        let is_there = |attribute: &str, element: &str| {
+            let own = get(attribute).and_then(|name| self.styles.other(element, name));
+            own.is_some()
+        };
+        // A part of a chart is solid if the file has only a color for it. A pattern that
+        // the file does not have must not hide the values.
+        let is_known = match get("draw:fill") {
+            None => false,
+            Some("solid") => ink.is_some(),
+            Some("gradient") => is_there("draw:fill-gradient-name", "draw:gradient"),
+            Some("hatch") => is_there("draw:fill-hatch-name", "draw:hatch"),
+            Some(_) => true,
+        };
+        if !is_known {
+            return ink.map(|rgb| Fill::solid(ColorRef::rgb(rgb)));
         }
         let mut picture = |_: &El| {
             self.lacks_parts.set(true);
@@ -285,11 +360,10 @@ impl<'a> Reader<'a> {
             .attr("chart:name")
             .is_some_and(|name| name.starts_with("secondary"));
         let is_hidden = get("chart:display-label") == Some("false");
-        let format = axis.attr("chart:style-name").and_then(|_| {
-            let mut styles = look.styles().rev();
-            let name = styles.find_map(|style| style.attr("style:data-style-name"))?;
-            self.formats.format_code(name)
-        });
+        let mut styles = look.styles().rev();
+        let form = styles.find_map(|style| style.attr("style:data-style-name"));
+        let format = form.and_then(|name| self.formats.format_code(name));
+        let form = form.and_then(|name| self.formats.kind(name));
         let title = text(axis.child("chart:title"));
         let is_value = axis.attr("chart:dimension") == Some("y")
             || matches!(chart.kind, ChartType::Scatter | ChartType::Bubble);
@@ -300,7 +374,7 @@ impl<'a> Reader<'a> {
         // circle has axes in the file, but not on the page.
         let is_circle = matches!(chart.kind, ChartType::Pie | ChartType::Doughnut);
         if is_value && !is_circle && (is_other_way || is_logarithmic) {
-            self.is_simpler.set(true);
+            self.mark(Fit::Less);
         }
         match axis.attr("chart:dimension") {
             Some("x") if !is_second => {
@@ -308,9 +382,11 @@ impl<'a> Reader<'a> {
                 chart.cat_reversed = is_other_way;
                 let range = axis.child("chart:categories");
                 let range = range.and_then(|range| range.attr("table:cell-range-address"));
+                self.form.set(form);
                 if let Some(range) = range {
                     let cells = self.cells(range);
-                    chart.categories = cells.into_iter().map(|cell| cell.text).collect();
+                    let form = format.filter(|_| matches!(form, Some(Kind::Date | Kind::Time)));
+                    chart.categories = self.categories(axis, cells, form.as_deref());
                 }
             }
             Some("y") if is_second => {
@@ -322,6 +398,7 @@ impl<'a> Reader<'a> {
             }
             Some("y") => {
                 chart.axis_titles.1 = title;
+                spaces(&look, chart);
                 chart.y_min = get("chart:minimum").and_then(number);
                 chart.y_max = get("chart:maximum").and_then(number);
                 chart.y_major = get("chart:interval-major").and_then(number);
@@ -346,28 +423,55 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Gives the names of those that DeckCraft cannot draw. Nothing if the others
-    /// would be wrong without them.
-    fn series(
+    /// The names under an axis. LibreOffice writes a day into the table of a chart as
+    /// the number that a table calculates with, and the axis has the form for it.
+    fn categories(&self, axis: &El, cells: Vec<Cell>, form: Option<&str>) -> Vec<String> {
+        let mut kinds = ["chartooo:axis-type", "chart:axis-type"].iter();
+        let kind = kinds.find_map(|name| axis.attr(name));
+        let has_scale = ["chartooo:date-scale", "chart:date-scale"]
+            .iter()
+            .any(|name| axis.child(*name).is_some());
+        // Other numbers, for example years, are only names there.
+        let is_found = kind == Some("auto") && has_scale && form.is_some();
+        if kind == Some("date") || is_found {
+            let days: Vec<_> = cells.iter().filter_map(|cell| cell.value).collect();
+            let steps = days.windows(2).map(|pair| pair[1] - pair[0]);
+            let (least, most) = steps.fold((f64::INFINITY, 0.0_f64), |(least, most), step| {
+                (least.min(step), most.max(step))
+            });
+            // DeckCraft gives the same space to each day in the order of the file. The
+            // months have it, with 28 to 31 days.
+            if days.len() > 1 && (least <= 0.0 || most > least * 1.2) {
+                self.mark(Fit::Less);
+            }
+        }
+        let name = |cell: Cell| match (form, cell.value) {
+            (Some(form), Some(value)) if number(&cell.text).is_some() => {
+                numfmt::format(form, value, None)
+            }
+            _ => cell.text,
+        };
+        cells.into_iter().map(name).collect()
+    }
+
+    /// The series as the file has them. Nothing if DeckCraft does not know the kind of
+    /// one. The texts without a place go to the others.
+    fn rows(
         &self,
         area: &El,
         look: &Layers<'a>,
         class: &str,
-        chart: &mut Chart,
-    ) -> Option<Vec<String>> {
-        let mut left_out = Vec::new();
+        others: &mut Vec<String>,
+    ) -> Option<Vec<Row>> {
         let mut shared: Vec<Vec<Option<f64>>> = Vec::new();
-        let mut kinds = Vec::new();
+        let mut rows = Vec::new();
         for element in area.children("chart:series").take(MOST_SERIES) {
             let mut layers = look.clone();
             layers.join(&self.look(element));
             let numbers = |address: Option<&str>| -> Vec<Option<f64>> {
                 let cells = address.map(|address| self.cells(address));
-                cells
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|cell| cell.value)
-                    .collect()
+                let cells = cells.unwrap_or_default().into_iter();
+                cells.map(|cell| cell.value).collect()
             };
             let values = numbers(element.attr("chart:values-cell-range-address"));
             let name = element.attr("chart:label-cell-address").map(|label| {
@@ -380,148 +484,239 @@ impl<'a> Reader<'a> {
             if !domains.is_empty() {
                 shared.clone_from(&domains);
             }
-            let own_class = element.attr("chart:class").unwrap_or(class);
-            let Some(kind) = kind(class, own_class, &layers) else {
-                left_out.push(name.unwrap_or_default());
-                continue;
-            };
-            kinds.push(kind);
+            // LibreOffice writes the class of a circle at each ring.
+            let own_class = element.attr("chart:class");
+            let own_class = own_class.filter(|_| class != "chart:ring").unwrap_or(class);
+            let (kind, pile) = kind(class, own_class, &layers)?;
             let get = |name: &str| layers.get(CHART, name);
-            let mut series = Series {
-                name: name.unwrap_or_default(),
-                fill: self.fill(&self.look(element)),
-                line: self.line(&layers),
-                kind: Some(kind),
-                smooth: get("chart:interpolation").is_some_and(|it| it.contains("spline")),
-                marker: match get("chart:symbol-type") {
-                    Some("none") | None => Some("none".into()),
-                    Some(_) => None,
+            let mut row = Row {
+                kind,
+                pile,
+                empty: match (kind, get("chart:treat-empty-cells")) {
+                    (ChartType::Area, Some("ignore")) if pile == Pile::No => Empty::Across,
+                    (ChartType::Area, _) => Empty::Zero,
+                    (ChartType::Column | ChartType::Bar, _) => Empty::Across,
+                    (_, Some("use-zero")) => Empty::Zero,
+                    (_, Some("ignore")) => Empty::Across,
+                    _ => Empty::Gap,
                 },
-                secondary_axis: element
-                    .attr("chart:attached-axis")
-                    .is_some_and(|axis| axis.starts_with("secondary")),
-                ..Series::default()
+                series: Series {
+                    name: name.unwrap_or_default(),
+                    values,
+                    fill: self.fill(&self.look(element)),
+                    line: self.line(&layers),
+                    smooth: get("chart:interpolation").is_some_and(|it| it.contains("spline")),
+                    marker: match get("chart:symbol-type") {
+                        Some("none") | None => Some("none".into()),
+                        Some(_) => None,
+                    },
+                    secondary_axis: element
+                        .attr("chart:attached-axis")
+                        .is_some_and(|axis| axis.starts_with("secondary")),
+                    ..Series::default()
+                },
+                ..Row::default()
             };
-            match kind {
-                ChartType::Scatter | ChartType::Bubble => {
-                    series.x_values = shared.first().cloned().unwrap_or_default();
-                    series.values = values;
-                }
-                _ => series.values = values,
+            if matches!(kind, ChartType::Scatter | ChartType::Bubble) {
+                let xs = shared.first().cloned().unwrap_or_default();
+                // Names in place of numbers, or nothing. The points have the numbers 1, 2, 3.
+                let is_named = !xs.iter().any(Option::is_some);
+                let count = 1..=row.series.values.len();
+                row.series.x_values = if is_named {
+                    count.map(|at| Some(at as f64)).collect()
+                } else {
+                    xs
+                };
             }
-            self.labels(element, &layers, kind, &mut series);
-            left_out.extend(self.trends(element, &layers, &mut series));
+            self.labels(element, &layers, &mut row);
+            others.extend(self.trends(element, &layers, &mut row.series));
             let mut at = 0_usize;
             for point in element.children("chart:data-point") {
                 let count = point.attr("chart:repeated").and_then(|it| it.parse().ok());
                 let count: usize = count.unwrap_or(1);
                 if let Some(fill) = self.fill(&self.look(point)) {
-                    let last = at.saturating_add(count).min(series.values.len());
-                    series
-                        .point_fills
-                        .extend((at..last).map(|at| (at, fill.clone())));
+                    let last = at.saturating_add(count).min(row.series.values.len());
+                    let fills = (at..last).map(|at| (at, fill.clone()));
+                    row.series.point_fills.extend(fills);
                 }
                 at = at.saturating_add(count);
             }
-            chart.series.push(series);
+            rows.push(row);
         }
-        let first = kinds.first().copied();
-        let is_mixed = kinds.iter().any(|kind| Some(*kind) != first);
-        let is_percent = is_on(look, "chart:percentage");
-        if chart.kind == ChartType::Stock {
-            // Low, high and close, or open and these. Another one is the volume.
-            // DeckCraft wants the high ones before the low ones.
-            if is_mixed || !matches!(kinds.len(), 3 | 4) {
-                return None;
-            }
-            let low = usize::from(chart.series.len() > 3);
-            chart.series.swap(low, low + 1);
-        } else if is_mixed && is_percent {
+        Some(rows)
+    }
+
+    /// Puts the series into the chart, in the form that DeckCraft draws right. Nothing
+    /// if there is none.
+    fn arrange(&self, mut rows: Vec<Row>, size: (f64, f64), chart: &mut Chart) -> Option<()> {
+        self.mark(known::together(&rows));
+        let is_stock = chart.kind == ChartType::Stock;
+        let values = || rows.iter().flat_map(|row| &row.series.values);
+        let is_block = |row: &&Row| {
+            row.kind.is_bar_like() || matches!(row.kind, ChartType::Pie | ChartType::Doughnut)
+        };
+        let blocks = rows.iter().filter(is_block);
+        if blocks.map(|row| row.series.values.len()).sum::<usize>() > MOST_BLOCKS {
             return None;
-        } else {
-            chart.kind = first.unwrap_or(chart.kind);
-            let is_flat = matches!(chart.kind, ChartType::Bar | ChartType::StackedBar);
-            if chart.series.iter().any(|series| series.secondary_axis) {
-                // DeckCraft has a second axis only for charts of several types.
-                self.is_simpler
-                    .set(self.is_simpler.get() || is_flat || is_percent);
-                if !is_flat && !is_percent {
-                    chart.kind = ChartType::Combo;
+        }
+        match rows.first()?.kind {
+            ChartType::Stock => {
+                // Low, high and close, or open and these. Another one is the volume.
+                // DeckCraft wants the high ones before the low ones.
+                if !matches!(rows.len(), 3 | 4) {
+                    return None;
+                }
+                chart.up_down_bars = rows.len() > 3;
+                let low = rows.len() - 3;
+                rows.swap(low, low + 1);
+            }
+            // Only the first one is drawn. For a circle, LibreOffice does the same.
+            ChartType::Doughnut if rows.len() > 1 => return None,
+            // A part of a circle cannot be less than nothing.
+            ChartType::Pie | ChartType::Doughnut => {
+                if values().flatten().any(|value| *value < 0.0) {
+                    return None;
+                }
+                rows.truncate(1);
+            }
+            // DeckCraft draws a line to the middle.
+            ChartType::Radar | ChartType::FilledRadar => {
+                let is_open = |row: &Row| row.empty != Empty::Zero;
+                if rows.iter().any(is_open) && values().any(Option::is_none) {
+                    return None;
                 }
             }
-            if is_mixed {
-                chart.kind = ChartType::Combo;
-            }
+            ChartType::Scatter | ChartType::Bubble => self.points(&rows),
+            _ => {}
         }
-        for series in &mut chart.series {
+        for row in &mut rows {
             // DeckCraft would draw it at the height of the values alone.
-            let is_piled = series
-                .kind
-                .is_some_and(|kind| kind.stacked() || kind.percent());
-            if is_piled && !series.trendlines.is_empty() {
-                series.trendlines.clear();
-                self.is_simpler.set(true);
+            if row.pile != Pile::No && !row.series.trendlines.is_empty() {
+                row.series.trendlines.clear();
+                self.mark(Fit::Less);
             }
         }
-        if is_percent {
-            shares(chart);
-        }
-        pile(chart);
-        if chart.kind != ChartType::Combo {
-            for series in &mut chart.series {
-                series.kind = None;
+        values::colors(&mut rows);
+        values::zeros(&mut rows);
+        let words = values::words(chart, &rows);
+        values::shares(chart, &mut rows);
+        let places = values::pile(chart, &mut rows);
+        let mut numbers = Vec::new();
+        if words.iter().flatten().any(|word| !word.is_empty()) {
+            let is_even = chart.y_log_base.is_none();
+            let own = is_even.then(|| values::numbers(chart, &rows, &words, &places, size));
+            match own.flatten() {
+                Some(own) => numbers = own,
+                None => self.lacks_numbers.set(true),
             }
         }
+        values::sort(&mut rows);
+        rows.extend(numbers);
+        let trends = |rows: &[Row]| -> usize {
+            let trends = rows.iter().map(|row| row.series.trendlines.len());
+            trends.sum()
+        };
+        let before = trends(&rows);
+        let mut rows = values::gaps(rows)?;
+        if trends(&rows) != before {
+            self.mark(Fit::Less);
+        }
+        if chart.y_log_base.is_some() {
+            values::over_zero(&mut rows);
+        }
+        values::limits(chart, &rows);
+        for row in &mut rows {
+            if row.kind == ChartType::Line && row.series.marker.is_none() {
+                row.kind = ChartType::LineMarkers;
+            }
+        }
+        let first = rows.first()?.kind;
+        // DeckCraft has a second axis only for charts of several kinds.
+        let has_second = rows.iter().any(|row| row.series.secondary_axis);
+        let is_mixed = rows.iter().any(|row| row.kind != first);
+        let is_combo = is_mixed || has_second && first != ChartType::Bar;
+        chart.kind = match first {
+            _ if is_stock => ChartType::Stock,
+            _ if is_combo => ChartType::Combo,
+            _ => first,
+        };
+        let extra = rows.iter().enumerate().filter(|(_, row)| row.is_extra);
+        chart.legend_entries = extra
+            .filter_map(|(at, _)| {
+                Some(LegendEntry {
+                    idx: u32::try_from(at).ok()?,
+                    // Too small for the page, and DeckCraft leaves no space for it.
+                    size: Some(0.001),
+                    bold: None,
+                    color: None,
+                })
+            })
+            .collect();
+        let series = rows.into_iter().map(|row| Series {
+            kind: is_combo.then_some(row.kind),
+            // One line in the legend for each part of a circle.
+            fill: row
+                .series
+                .fill
+                .filter(|_| !matches!(row.kind, ChartType::Pie | ChartType::Doughnut)),
+            ..row.series
+        });
+        chart.series = series.collect();
         if chart.y_log_base.is_some() {
             self.logarithmic(chart);
         }
-        if chart.kind == ChartType::Line && chart.series.iter().any(|it| it.marker.is_none()) {
-            chart.kind = ChartType::LineMarkers;
+        Some(())
+    }
+
+    /// DeckCraft writes the numbers under points with one digit behind the point, and
+    /// begins at zero.
+    fn points(&self, rows: &[Row]) {
+        let xs = rows.iter().flat_map(|row| row.series.x_values.iter());
+        let ends = (f64::INFINITY, f64::NEG_INFINITY);
+        let (low, high) = xs
+            .flatten()
+            .fold(ends, |(low, high), x| (low.min(*x), high.max(*x)));
+        let mut steps = (2..=12).map(|most| {
+            let (_, _, step) = axis_scale(low.min(0.0), high, None, None, None, most, false);
+            step * 10.0
+        });
+        let has_digits = steps.any(|step| (step - step.round()).abs() > 1e-6);
+        // Years, for example: all points would be one above the other.
+        let is_far = high > low && high - low < high * 0.1;
+        let has_form = !matches!(self.form.get(), None | Some(Kind::Number));
+        if has_digits || is_far || has_form {
+            self.mark(Fit::Wrong);
         }
-        if matches!(chart.kind, ChartType::Pie | ChartType::Doughnut) {
-            // Only the first one is drawn. For a circle, LibreOffice does the same.
-            if chart.series.len() > 1 && chart.kind == ChartType::Doughnut {
-                return None;
-            }
-            for series in &mut chart.series {
-                // One line in the legend for each part.
-                series.fill = None;
-            }
-        }
-        Some(left_out)
     }
 
     /// The numbers at the points of a series. Only those that DeckCraft can write
     /// as the file wants them.
-    fn labels(&self, element: &El, look: &Layers<'a>, kind: ChartType, series: &mut Series) {
+    fn labels(&self, element: &El, look: &Layers<'a>, row: &mut Row) {
         let label = |look: &Layers<'a>| {
             let label = look.get(CHART, "chart:data-label-number");
             label.map(str::to_owned)
         };
         let own = label(look).unwrap_or_else(|| "none".into());
-        let is_percent = is_on(look, "chart:percentage");
-        let is_circle = matches!(kind, ChartType::Pie | ChartType::Doughnut);
-        let has_place = !matches!(
-            kind,
-            ChartType::Area
-                | ChartType::StackedArea
-                | ChartType::Scatter
-                | ChartType::Bubble
-                | ChartType::Stock
+        let is_circle = matches!(row.kind, ChartType::Pie | ChartType::Doughnut);
+        let is_column = row.kind.is_bar_like();
+        let is_line = matches!(
+            row.kind,
+            ChartType::Line | ChartType::Radar | ChartType::FilledRadar
         );
+        // These get their numbers later, when the place of each part is known.
+        let is_part = (is_column || is_line) && row.pile != Pile::No;
+        let is_written = match own.as_str() {
+            "none" => false,
+            "percentage" => is_circle || is_part,
+            _ => is_circle || is_column || is_line,
+        };
         let form = |name: &str| {
             let mut styles = look.styles().rev();
             let name = styles.find_map(|style| style.attr(name))?;
             self.formats.format_code(name)
         };
-        // The values of these charts are shares already, except those of columns.
-        let is_column = matches!(kind, ChartType::PercentBar | ChartType::PercentColumn);
-        let is_written = match own.as_str() {
-            "none" => false,
-            "percentage" => is_circle || is_percent && !is_column,
-            _ => !is_percent || is_column,
-        };
-        series.data_labels = Some(is_written && has_place);
+        let series = &mut row.series;
+        series.data_labels = Some(is_written && !is_part);
         series.number_format = if own == "percentage" {
             let form = form("style:percentage-data-style-name");
             form.filter(|form| is_share(form)).or(Some("0%".into()))
@@ -535,14 +730,22 @@ impl<'a> Reader<'a> {
                 *value /= if sum > 0.0 { sum } else { 1.0 };
             }
         }
-        let has_text = ["chart:data-label-text", "loext:data-label-series"];
-        let has_text = has_text.iter().any(|name| is_on(look, name));
-        let is_lost = own != "none" && !(is_written && has_place);
+        row.numbers = match own.as_str() {
+            _ if !is_written || !is_part => None,
+            "percentage" => Some(Numbers::Shares),
+            _ => Some(Numbers::Values),
+        };
+        let has_text = ["chart:data-label-text", "chart:data-label-series"];
+        let has_text =
+            has_text.iter().any(|name| is_on(look, name)) || is_on(look, "loext:data-label-series");
         let mut points = element.children("chart:data-point");
         let has_others =
             points.any(|point| label(&self.look(point)).is_some_and(|label| label != own));
-        if has_text || is_lost || has_others || own == "value-and-percentage" {
-            self.is_simpler.set(true);
+        if own != "none" && !is_written || has_others {
+            self.lacks_numbers.set(true);
+        }
+        if has_text || own == "value-and-percentage" {
+            self.mark(Fit::Less);
         }
     }
 
@@ -555,14 +758,13 @@ impl<'a> Reader<'a> {
             .children("chart:regression-curve")
             .map(|curve| (self.look(curve), curve.child("chart:equation")))
             .collect();
-        if curves.is_empty() {
+        let is_own = !curves.is_empty();
+        if !is_own {
             // Before version 1.2 it was a property of the series.
             curves.push((look.clone(), None));
         }
-        let others = ["chart:error-indicator", "chart:mean-value"];
-        let has_others = others.iter().any(|name| element.child(*name).is_some());
-        if has_others || curves.len() > MOST {
-            self.is_simpler.set(true);
+        if curves.len() > MOST {
+            self.mark(Fit::Less);
         }
         curves.truncate(MOST);
         let xs: Vec<_> = (1..=series.values.len())
@@ -587,7 +789,10 @@ impl<'a> Reader<'a> {
             let count = |name: &str| get(name).and_then(|count| count.parse::<u32>().ok());
             let is_usual = matches!(get("moving-type"), None | Some("prior"));
             let kind = match get("type") {
-                None | Some("none") => continue,
+                Some("none") => continue,
+                // LibreOffice writes the line of the mean value like this.
+                None if is_own => None,
+                None => continue,
                 Some("linear") => Some(TrendlineType::Linear),
                 Some("logarithmic") => Some(TrendlineType::Log),
                 Some("exponential") => Some(TrendlineType::Exp),
@@ -627,7 +832,7 @@ impl<'a> Reader<'a> {
             if is_drawn {
                 series.trendlines.push(trend);
             } else {
-                self.is_simpler.set(true);
+                self.mark(Fit::Less);
             }
         }
         names
@@ -668,60 +873,6 @@ impl<'a> Reader<'a> {
 /// Whether a form of numbers is one for percentages.
 fn is_share(form: &str) -> bool {
     form.contains('%')
-}
-
-/// Lines and areas of shares. DeckCraft can do this itself only for columns.
-fn shares(chart: &mut Chart) {
-    if !chart.y_format.as_deref().is_some_and(is_share) {
-        chart.y_format = Some("0%".into());
-    }
-    if !matches!(chart.kind, ChartType::StackedLine | ChartType::StackedArea) {
-        return;
-    }
-    chart.y_min = chart.y_min.or(Some(0.0));
-    chart.y_max = chart.y_max.or(Some(1.0));
-    let longest = chart.series.iter().map(|series| series.values.len());
-    for at in 0..longest.max().unwrap_or(0) {
-        let values = chart.series.iter_mut();
-        let mut values: Vec<_> = values
-            .filter_map(|series| series.values.get_mut(at)?.as_mut())
-            .collect();
-        let sum: f64 = values.iter().map(|value| value.abs()).sum();
-        for value in &mut values {
-            **value = if sum > 0.0 { value.abs() / sum } else { 0.0 };
-        }
-    }
-}
-
-/// Areas that stand on each other. DeckCraft draws each one down to the axis and
-/// over the ones before it. So they get their sums, and the highest one is first.
-fn pile(chart: &mut Chart) {
-    let is_piled = |series: &Series| {
-        series.kind == Some(ChartType::StackedArea) && chart.kind != ChartType::Stock
-    };
-    let places: Vec<_> = (0..chart.series.len())
-        .filter(|at| is_piled(&chart.series[*at]))
-        .collect();
-    let mut sums: Vec<f64> = Vec::new();
-    for at in &places {
-        let series = &mut chart.series[*at];
-        series.kind = Some(ChartType::Area);
-        let length = series.values.len().max(sums.len());
-        sums.resize(length, 0.0);
-        series.values.resize(length, None);
-        for (value, sum) in series.values.iter_mut().zip(&mut sums) {
-            *sum += value.unwrap_or(0.0);
-            *value = Some(*sum);
-        }
-    }
-    for (first, last) in places.iter().zip(places.iter().rev()) {
-        if first < last {
-            chart.series.swap(*first, *last);
-        }
-    }
-    if chart.kind == ChartType::StackedArea {
-        chart.kind = ChartType::Area;
-    }
 }
 
 impl Table {
@@ -884,7 +1035,7 @@ mod tests {
     #[test]
     fn the_series_have_the_values_of_the_table() {
         let chart = read("bar", r#"chart:vertical="true" chart:stacked="true""#, BOTH);
-        assert_eq!(chart.kind, ChartType::StackedBar);
+        assert_eq!(chart.kind, ChartType::Bar);
         assert_eq!(chart.title.as_deref(), Some("Rain"));
         assert_eq!(chart.categories, ["May", "June"]);
         assert!(chart.gridlines);
@@ -893,10 +1044,11 @@ mod tests {
             .iter()
             .map(|series| series.name.as_str())
             .collect();
-        assert_eq!(names, ["North", "South"]);
-        assert_eq!(chart.series[0].values, [Some(4.5), None]);
-        assert_eq!(chart.series[1].values, [Some(7.0), Some(1.0)]);
-        assert!(chart.series[0].fill.is_some() && chart.series[1].fill.is_none());
+        // Each part ends at the sum, and the lower ones are drawn over the higher ones.
+        assert_eq!(names, ["South", "North"]);
+        assert_eq!(chart.series[0].values, [Some(11.5), Some(1.0)]);
+        assert_eq!(chart.series[1].values, [Some(4.5), None]);
+        assert_eq!((chart.overlap, chart.gap_width), (1.0, 1.0));
     }
 
     #[test]
@@ -908,7 +1060,8 @@ mod tests {
         );
         let chart = read("bar", "", &series);
         assert_eq!(chart.kind, ChartType::Combo);
-        assert_eq!(chart.series[0].kind, Some(ChartType::Line));
+        // A line with one point would be nothing without a symbol.
+        assert_eq!(chart.series[0].kind, Some(ChartType::LineMarkers));
         assert_eq!(chart.series[1].kind, Some(ChartType::Column));
     }
 
@@ -924,9 +1077,7 @@ mod tests {
     fn lines_and_areas_of_shares_end_at_a_hundred_percent() {
         let plot = r#"chart:percentage="true" chart:stacked="true""#;
         let lines = read("line", plot, &BOTH.replace("$B$3", "$B$2"));
-        assert_eq!(lines.kind, ChartType::StackedLine);
-        assert_eq!(values(&lines)[0], [0.3913]);
-        assert_eq!(values(&lines)[1], [0.6087, 1.0]);
+        assert_eq!(values(&lines), [vec![0.3913], vec![1.0, 1.0]]);
         assert_eq!((lines.y_min, lines.y_max), (Some(0.0), Some(1.0)));
         assert_eq!(lines.y_format.as_deref(), Some("0%"));
         // The area that is on top of the others is drawn first.
@@ -934,13 +1085,6 @@ mod tests {
         assert_eq!(areas.kind, ChartType::Area);
         assert_eq!(values(&areas), [[1.0, 1.0], [0.3913, 0.0]]);
         assert_eq!(areas.series[1].name, "North");
-        // The numbers at the points would be the shares, and not those of the file.
-        let labels = r#"chart:data-label-number="value""#;
-        let series = BOTH.replace("<chart:series ", r#"<chart:series chart:style-name="y" "#);
-        let series = series.replace(r#" chart:style-name="s""#, "");
-        let drawn = part("line", plot, labels, &series).unwrap();
-        assert!(drawn.is_simpler);
-        assert_eq!(drawn.chart.series[0].data_labels, Some(false));
     }
 
     #[test]

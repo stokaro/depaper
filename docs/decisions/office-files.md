@@ -308,9 +308,17 @@ A PDF of DeckCraft has pages of one size. A drawing can have others, so the conv
 
 What is not on the pages has a line: 3D scenes, the depth of a shape, form fields and videos, pictures in a format that DeckCraft does not read (SVG and PDF), other amounts of red, green, blue or gamma in a picture, a chart whose numbers stand in another file, a shape without a readable outline, and the end of a page over 5 m. An inserted letter or table is drawn again if its picture has the format of LibreOffice, which no library here reads. It is simpler then, and only the first sheet is on the page, so it has a line too. The text has all words of it. A formula is one line of text without fractions and roots, and has a line too.
 
-A chart must not say something wrong. DeckCraft draws all bubbles with one size, only the first of several rings, and no mix of columns and lines of percentages. Such a chart is not drawn: the page has its picture from the file, or nothing, with a line. DeckCraft has no lines and areas of percentages, so the reader calculates the shares. On a logarithmic axis, the smallest column gets a height, so the axis can begin one step lower. Of a circle with several series, only the first one is on the page. LibreOffice does the same.
+A chart must not say something wrong. So the reader has [a list](../../crates/odf-pages/src/chart/known.rs) of what is drawn: the kinds of series, which of them can stand together, and each property with its values. We made 189 small charts with LibreOffice, and compared the pages one by one. A chart with anything that is not in the list is not drawn. The page has its picture from the file, or nothing, with a line, and the text has its names and numbers. LibreOffice saves this picture as a StarView metafile, which Depaper cannot read, so the place stays empty for its files. These charts are not drawn today:
 
-A chart is drawn and has a line if only a part of it is missing: a label of a single point, with words, or with a percentage next to a column; a bar for errors; the line of a mean value; a trend line that DeckCraft cannot calculate as LibreOffice does; a value axis that goes the other way; or a second axis for columns that lie. [#355](https://github.com/stokaro/depaper/issues/355) has the list.
+- bubbles, several rings, surfaces, and a circle with a part in a second circle or with a negative value
+- lines with steps, lines that lie, points in the order of their x values, and nets on each other or with a missing value
+- columns of a hundred percent with lines over them, and a chart with everything on the second axis
+- stock charts with the volume
+- points whose numbers on the x axis DeckCraft would write wrong: years, small steps such as 0.02, and dates
+
+DeckCraft draws some charts in another way than LibreOffice, so [the reader](../../crates/odf-pages/src/chart/values.rs) changes their form. It adds up the values of stacked columns, lines and areas for each axis, and calculates the shares of a hundred percent. The numbers in stacked columns are series of their own that have no line in the legend. A line with a missing value becomes two lines. The fixed end of an axis is left out if a point would stand behind it. On a logarithmic axis, the smallest column gets a height, so the axis can begin one step lower. Of a circle with several series, only the first one is on the page. LibreOffice does the same. If the names under an axis have no space, some of them are only in the text.
+
+A chart is drawn and has a line if a part of it is missing or simpler: a label of a single point, with words, or at a point or an area; a bar for errors; the line of a mean value; a trend line that DeckCraft cannot calculate as LibreOffice does; the table of the values below it; a drawing on top; a picture as a color; days without the same time between them; an axis for values that goes the other way; or a second axis for columns that lie. A chart with depth is drawn flat, without a line. [#355](https://github.com/stokaro/depaper/issues/355) has the list.
 
 Depaper calculates no field and no cell. It shows the result that the file has: its text, or its value if there is no text. A field with neither is empty, and has a line. A date that changes every day often has no text in the file. It gets the day of the last save, because the author saw that one.
 
@@ -327,6 +335,8 @@ Nothing read these files here before, so the reader has limits of its own below 
 | Table | 100,000 cells, 1,000 columns, 500 copies of a row | left out, with a line |
 | Inserted table | 200 rows, 100 columns | only in the text, with a line |
 | Chart | 200,000 cells, 500 series | left out, with a line |
+| Columns or parts of a circle in a chart | 20,000 | only in the text, with a line |
+| Numbers in the stacked columns of a chart | 500 | only in the text, with a line |
 | Levels of lists, of styles | 10, 64 | the last level counts |
 | Side of a page | 5.08 m | cut, with a line |
 
@@ -356,7 +366,7 @@ These differences from LibreOffice are visible:
 | A field for the date of today, or for the name of the file | the day of the conversion, the path of a temporary copy | what the author saw at the last save |
 | A cell of a table with a value and no text | empty | the value |
 | A picture without a width or a height in the file | a thin line | with the ratio of the picture |
-| Charts | | the axes can end at another number, the grid is lighter, and labels stand at other places. Their words cannot be selected in the PDF, as for `pptx`. |
+| Charts | | the axes can end at another number, the grid is lighter, labels stand at other places, and the parts of a circle or a net go round the other way. Their words cannot be selected in the PDF, as for `pptx`. |
 | An inserted letter or table with a picture that only LibreOffice reads | its picture | the text, or the used cells of the first sheet |
 | A formula | with fractions and roots | one line of text |
 | 3D | drawn | missing, or only the front |

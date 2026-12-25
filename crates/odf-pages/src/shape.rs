@@ -358,15 +358,19 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
 
     /// Words that belong to the page, but that nobody draws.
     pub fn only_text(&mut self, lines: Vec<String>) {
-        let lines = lines.into_iter().filter(|line| !line.trim().is_empty());
-        let paragraphs: Vec<_> = lines.map(plain).collect();
-        if !paragraphs.is_empty() {
+        let lines: Vec<_> = lines
+            .into_iter()
+            .filter(|line| !line.trim().is_empty())
+            .collect();
+        if !lines.is_empty() {
+            // One paragraph for all. A paragraph for each of 100,000 cells of a chart
+            // needs 300 MB.
             let id = self.around.store.id();
             self.shapes.push(Shape {
                 id,
                 hidden: true,
                 text: Some(TextBody {
-                    paragraphs,
+                    paragraphs: vec![plain(lines.join("\n"))],
                     ..TextBody::default()
                 }),
                 ..Shape::default()
