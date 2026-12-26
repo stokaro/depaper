@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// See the module for Linux.
+#[allow(dead_code, reason = "only Linux tells the watcher about files")]
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Notice {
     Changed(PathBuf),
