@@ -13,6 +13,7 @@ use crate::moves::Signal;
 use crate::object::Change;
 use crate::password::Passwords;
 use crate::search::SearchIndex;
+use crate::secret::Seal;
 use crate::templates::Templates;
 use crate::{Actor, Error};
 
@@ -31,6 +32,7 @@ pub struct Archive {
     passwords: Passwords,
     renewals: Arc<Mutex<()>>,
     secret_key: hmac::Key,
+    seal: Option<Seal>,
     keeps_history: bool,
     needs_confirmation: bool,
     search: Option<SearchIndex>,
@@ -50,6 +52,7 @@ impl Archive {
             passwords: Passwords::new(),
             renewals: Arc::default(),
             secret_key: hmac::Key::new(hmac::HMAC_SHA256, &[]),
+            seal: None,
             keeps_history: true,
             needs_confirmation: false,
             search: None,
@@ -74,11 +77,12 @@ impl Archive {
         self.keeps_history
     }
 
-    /// Ties the sessions to the key of the installation, so that another key
-    /// ends them. The server needs it. A command that starts no session does
-    /// not.
+    /// Ties the sessions and the stored secrets to the key of the installation,
+    /// so that another key ends the sessions, and nobody can read the secrets
+    /// with it. The server needs it. A command that uses neither does not.
     pub fn with_secret_key(mut self, key: &str) -> Self {
         self.secret_key = hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes());
+        self.seal = Some(Seal::new(key));
         self
     }
 
@@ -163,7 +167,7 @@ impl Archive {
     }
 
     pub(crate) fn change<'a>(
-        &self,
+        &'a self,
         connection: &'a mut Connection,
         actor: &'a Actor,
     ) -> Change<'a> {
@@ -171,6 +175,7 @@ impl Archive {
             connection,
             actor,
             keeps_history: self.keeps_history,
+            seal: self.seal.as_ref(),
             has_fields_in_names: self.has_fields_in_names(),
         }
     }
@@ -204,6 +209,10 @@ impl Archive {
 
     pub(crate) fn secret_key(&self) -> &hmac::Key {
         &self.secret_key
+    }
+
+    pub(crate) fn seal(&self) -> Result<&Seal, Error> {
+        self.seal.as_ref().ok_or(Error::NoSecretKey)
     }
 }
 

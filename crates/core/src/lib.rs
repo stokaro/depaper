@@ -21,6 +21,8 @@ mod history;
 mod import;
 mod label;
 mod live;
+mod mail_account;
+mod mail_rule;
 mod media;
 mod moves;
 mod object;
@@ -35,6 +37,7 @@ mod right;
 mod saved_view;
 mod search;
 mod second_factor;
+mod secret;
 mod session;
 mod sharing;
 mod sign_in;
@@ -82,6 +85,8 @@ pub use live::{
     Audience, BulkEnd, BulkOperation, ImportProgress, ImportStep, Listener, ListenerEnd,
     LiveMessage,
 };
+pub use mail_account::{MailAccount, MailAccountInput};
+pub use mail_rule::{MailRule, MailRuleInput};
 pub use moves::{Moves, Renamed};
 pub use object::{
     Change, Column, Editable, Filter, Found, List, Object, Opened, Order, Page, Reading, Selection,
@@ -99,6 +104,7 @@ pub use search::{
     Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult, SearchState, SearchStatus,
     SearchText,
 };
+pub use secret::Secret;
 pub use session::{CodeCheck, SECOND_STEP};
 pub use sharing::{
     Allowed, Grants, GrantsInput, Holders, HoldersInput, Sharing, SharingDetails, SharingInput,

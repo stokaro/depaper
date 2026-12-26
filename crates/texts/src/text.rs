@@ -221,6 +221,10 @@ texts! {
 
     // Tags, correspondents and the other labels.
     "name-taken" => NameTaken,
+    "mail-account-name-taken" => MailAccountNameTaken,
+    "password-of-other-server" => PasswordOfOtherServer,
+    "action-without-parameter" => ActionWithoutParameter,
+    "unknown-mail-color" => UnknownMailColor { colors: String },
     "names-taken" => NamesTaken,
     "wrong-expression" => WrongExpression { reason: String },
     "wrong-color" => WrongColor,

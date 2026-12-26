@@ -18,9 +18,9 @@ use common::documents::insert;
 use common::{NewDocument, NewFile, Test, TestDatabase, named, random_password};
 use depaper_core::{
     Actor, BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document,
-    DocumentInput, DocumentType, Editable, Group, GroupInput, LabelSelection, NewPassword,
-    NoteInput, SavedView, SavedViewInput, SharingInput, StoragePath, StoragePathInput, Tag,
-    TagInput, User, UserInput,
+    DocumentInput, DocumentType, Editable, Group, GroupInput, LabelSelection, MailAccount,
+    MailAccountInput, MailRule, MailRuleInput, NewPassword, NoteInput, SavedView, SavedViewInput,
+    Secret, SharingInput, StoragePath, StoragePathInput, Tag, TagInput, User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
@@ -171,6 +171,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::repair_search_index",
     "Archive::replace_password",
     "Archive::save_preferences",
+    "Archive::seal_mail_accounts",
     "Archive::search",
     "Archive::second_step",
     "Archive::share_labels",
@@ -239,6 +240,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Question::holders",
     "Question::holders_by_name",
     "Received::write",
+    "Opened::password",
     "Removals::run",
     "Renewals::finish",
     "Renewals::read_all",
@@ -541,7 +543,10 @@ async fn storage_path(test: &Test) -> i64 {
 
 #[tokio::test]
 async fn every_change_of_a_document_has_a_stamp() {
-    let test = &Test::new(TestDatabase::create(System::Sqlite).await).await;
+    let mut test = Test::new(TestDatabase::create(System::Sqlite).await).await;
+    // The password of a mail account needs it.
+    test.archive = test.archive.with_secret_key(&random_password());
+    let test = &test;
     let (author, _) = test.user("author", &[]).await;
     let group = test.group("group", &[]).await;
     let bank = test.create::<Correspondent>(named("Bank")).await;
@@ -601,6 +606,22 @@ async fn every_change_of_a_document_has_a_stamp() {
         ..Default::default()
     };
     let view = test.create::<SavedView>(view_named("view")).await.object.id;
+    let account_named = |name: &str| MailAccountInput {
+        name: Some(name.into()),
+        imap_server: Some("mail.example.org".into()),
+        imap_port: Some(993),
+        username: Some("ada".into()),
+        password: Some(Secret::new(random_password())),
+        ..Default::default()
+    };
+    let account = test.create::<MailAccount>(account_named("account")).await;
+    let account = account.object.id;
+    let rule_named = |name: &str| MailRuleInput {
+        name: Some(name.into()),
+        account_id: Some(account),
+        ..Default::default()
+    };
+    let rule = test.create::<MailRule>(rule_named("rule")).await.object.id;
     let files = Files::new();
     let trash = files.trash(&test.archive);
     // The documents that each function changes.
@@ -724,6 +745,36 @@ async fn every_change_of_a_document_has_a_stamp() {
         (
             "Archive::delete SavedView",
             delete::<SavedView>(test, view),
+            no_document,
+        ),
+        (
+            "Archive::create MailAccount",
+            create::<MailAccount>(test, account_named("a")),
+            no_document,
+        ),
+        (
+            "Opened::save MailAccount",
+            save::<MailAccount>(test, account, account_named("b")),
+            no_document,
+        ),
+        (
+            "Archive::create MailRule",
+            create::<MailRule>(test, rule_named("a")),
+            no_document,
+        ),
+        (
+            "Opened::save MailRule",
+            save::<MailRule>(test, rule, rule_named("b")),
+            no_document,
+        ),
+        (
+            "Archive::delete MailRule",
+            delete::<MailRule>(test, rule),
+            no_document,
+        ),
+        (
+            "Archive::delete MailAccount",
+            delete::<MailAccount>(test, account),
             no_document,
         ),
         (

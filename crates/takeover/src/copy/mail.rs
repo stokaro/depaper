@@ -11,6 +11,14 @@ const ACCOUNT_NUMBERS: &str =
 const RULE_NUMBERS: &str =
     "numbers of mail rules that do not fit, which are the nearest possible ones now";
 
+/// The takeover has no key to encrypt a secret, so the next start of the server
+/// does it. This beginning says that the rest is clear text, also for a password
+/// that itself begins like an encrypted one. `secret.rs` in the crate
+/// `depaper-core` reads it.
+fn in_clear(secret: &str) -> String {
+    format!("clear:{secret}")
+}
+
 impl Copy<'_, '_> {
     /// The names of the mail rules that the first superuser has. A name is
     /// unique for each owner.
@@ -35,9 +43,9 @@ impl Copy<'_, '_> {
                     imap_port: known.in_32_bits(account.imap_port, ACCOUNT_NUMBERS),
                     imap_security: account.imap_security,
                     username: account.username,
-                    password: account.password,
+                    password: in_clear(&account.password),
                     is_token: account.is_token,
-                    refresh_token: account.refresh_token,
+                    refresh_token: account.refresh_token.as_deref().map(in_clear),
                     token_expires_at: account.expiration,
                     character_set: account.character_set,
                     account_type: account.account_type,
