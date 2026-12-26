@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { filtersFrom } from '../documents/list-address.ts';
-import { areSame, type Rule, readRules, withoutRule, writeRules } from './rules.ts';
+import { areSame, leavingRules, type Rule, readRules, withoutRule, writeRules } from './rules.ts';
 
 const rule = (rule_type: number, value: string | null): Rule => ({ rule_type, value });
 const read = (...rules: Rule[]) => readRules(rules).filters;
@@ -124,6 +124,28 @@ describe('several rules', () => {
     expect(read(rule(0, 'invoice'), rule(48, 'car'))).toEqual({ title_search: 'invoice car' });
   });
 
+  it.each([
+    [8, '2024-03-10', 43, '2024-05-20'],
+    [9, '2024-05-02', 44, '2024-02-29'],
+    [13, '2024-03-10', 45, '2024-05-20'],
+    [14, '2024-05-02', 46, '2024-02-29'],
+  ])(
+    'of the types %i and %s keep both numbers, because of two equal ones only the last counts',
+    (older, day, newer, other) => {
+      for (const rules of [
+        [rule(older, day), rule(newer, other)],
+        [rule(newer, other), rule(older, day)],
+        // The list cannot use the newer one here, and the older one still counts.
+        [rule(older, day), rule(newer, 'soon')],
+      ]) {
+        const { filters } = readRules(rules);
+        const saved = writeRules({ ...filters, is_tagged: 'true' }, rules);
+        expect(saved).toEqual([...rules, rule(7, 'true')]);
+        expect(readRules(saved).filters).toEqual({ ...filters, is_tagged: 'true' });
+      }
+    },
+  );
+
   it('keep their places, and a changed filter comes to the place of the old one', () => {
     const rules = [rule(26, '1'), rule(6, '5'), rule(47, 'text/plain'), rule(6, '7')];
     const filters = { ...read(...rules), tags__id__all: '5,7,8' };
@@ -153,7 +175,6 @@ describe('a rule that the list cannot use', () => {
     rule(2, 'not a number'),
     rule(9, '2024-02-30'),
     rule(6, '5,six'),
-    rule(7, 'perhaps'),
   ];
 
   it.each(unusable)('stays with $rule_type and $value, whatever else changes', (own) => {
@@ -171,8 +192,11 @@ describe('a rule that the list cannot use', () => {
     const rules = [rule(48, 'invoice'), rule(49, 'car')];
     expect(readRules(rules)).toMatchObject({ filters: { text: 'car' }, unusable: [0] });
     expect(writeRules({ text: 'car' }, rules)).toEqual(rules);
-    // It must not begin to filter when the user takes the other one away.
+    expect(leavingRules({ text: 'car' }, rules, [])).toEqual([]);
+    // It must not begin to filter when the user takes the other one away, and the page can say it before.
     expect(writeRules({}, rules)).toEqual([]);
+    expect(leavingRules({}, rules, [])).toEqual([0]);
+    expect(leavingRules({}, rules, [0])).toEqual([]);
   });
 
   it('is also one of several users who share, because the list takes only one', () => {
@@ -180,6 +204,15 @@ describe('a rule that the list cannot use', () => {
     expect(readRules(rules)).toMatchObject({ filters: {}, unusable: [0, 1] });
     expect(writeRules({}, rules)).toEqual(rules);
   });
+
+  it.each(['True', '', null, 'perhaps', '0'])(
+    'is not a yes/no rule with %o: it means "no" and stays',
+    (value) => {
+      const rules = [rule(7, value)];
+      expect(readRules(rules)).toMatchObject({ filters: { is_tagged: 'false' }, unusable: [] });
+      expect(writeRules({ is_tagged: 'false', text: 'car' }, rules)).toEqual([...rules, rule(49, 'car')]);
+    },
+  );
 
   it('is not one without a value. It filters nothing, and stays', () => {
     const rules = [rule(48, ''), rule(20, null), rule(6, '  ')];

@@ -1671,7 +1671,7 @@ view-filters-back = Back to the filters of the view
 view-saved = The view "{ $name }" is saved.
 view-not-saved = The view "{ $name }" was not saved.
 view-unanswered = The server did not answer. Depaper loads the view "{ $name }" again. Look whether it is still marked as changed.
-view-changed-meanwhile = Somebody else has changed the view "{ $name }". Nothing was saved. Compare your list with the new state, and save once more if you still want to.
+view-changed-meanwhile = The view "{ $name }" was changed meanwhile. Nothing was saved. Compare your list with the new state, and save once more if you still want to.
 view-foreign = You may not change this view. Your changes are only for you, and you can save them as a new view.
 # Title of a question
 view-leave = Leave the changed view "{ $name }"?
@@ -1691,6 +1691,12 @@ view-unusable =
     { $count ->
         [one] Depaper cannot use one rule of this view yet. The list can show more documents than the view means. The rule stays in the view.
        *[other] Depaper cannot use { $count } rules of this view yet. The list can show more documents than the view means. The rules stay in the view.
+    }
+# Rules that had no effect until now. The list of them stands below.
+view-leaving =
+    { $count ->
+        [one] One rule of this view had no effect until now. Without the filter that you have taken away, it would begin to filter. So it goes away when you save the view.
+       *[other] { $count } rules of this view had no effect until now. Without the filter that you have taken away, they would begin to filter. So they go away when you save the view.
     }
 view-take-out = Take this rule out
 view-take-out-of = Take this rule out: { $name }

@@ -1456,7 +1456,7 @@ view-filters-back = Zurück zu den Filtern der Ansicht
 view-saved = Die Ansicht „{ $name }“ ist gespeichert.
 view-not-saved = Die Ansicht „{ $name }“ wurde nicht gespeichert.
 view-unanswered = Der Server hat nicht geantwortet. Depaper lädt die Ansicht „{ $name }“ noch einmal. Bitte sehen Sie nach, ob sie noch als geändert markiert ist.
-view-changed-meanwhile = Jemand anderes hat die Ansicht „{ $name }“ geändert. Es wurde nichts gespeichert. Vergleichen Sie Ihre Liste mit dem neuen Stand, und speichern Sie noch einmal, wenn Sie es weiterhin möchten.
+view-changed-meanwhile = Die Ansicht „{ $name }“ wurde inzwischen geändert. Es wurde nichts gespeichert. Vergleichen Sie Ihre Liste mit dem neuen Stand, und speichern Sie noch einmal, wenn Sie es weiterhin möchten.
 view-foreign = Sie dürfen diese Ansicht nicht ändern. Ihre Änderungen gelten nur für Sie, und Sie können sie als neue Ansicht speichern.
 view-leave = Die geänderte Ansicht „{ $name }“ verlassen?
 view-leave-reason = Die Liste zeigt etwas anderes als die gespeicherte Ansicht. Sie können sie speichern oder ohne Speichern verlassen.
@@ -1473,6 +1473,11 @@ view-unusable =
     { $count ->
         [one] Depaper kann eine Regel dieser Ansicht noch nicht verwenden. Die Liste kann mehr Dokumente zeigen, als die Ansicht meint. Die Regel bleibt in der Ansicht.
        *[other] Depaper kann { $count } Regeln dieser Ansicht noch nicht verwenden. Die Liste kann mehr Dokumente zeigen, als die Ansicht meint. Die Regeln bleiben in der Ansicht.
+    }
+view-leaving =
+    { $count ->
+        [one] Eine Regel dieser Ansicht hatte bisher keine Wirkung. Ohne den Filter, den Sie entfernt haben, würde sie anfangen zu filtern. Deshalb fällt sie weg, wenn Sie die Ansicht speichern.
+       *[other] { $count } Regeln dieser Ansicht hatten bisher keine Wirkung. Ohne den Filter, den Sie entfernt haben, würden sie anfangen zu filtern. Deshalb fallen sie weg, wenn Sie die Ansicht speichern.
     }
 view-take-out = Diese Regel herausnehmen
 view-take-out-of = Diese Regel herausnehmen: { $name }

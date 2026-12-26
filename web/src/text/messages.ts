@@ -960,6 +960,7 @@ export interface Messages {
   'view-leave-out': undefined;
   'view-leave-out-of': { name: string | number };
   'view-unusable': { count: number };
+  'view-leaving': { count: number };
   'view-take-out': undefined;
   'view-take-out-of': { name: string | number };
   'view-rule-similar': { id: string | number };

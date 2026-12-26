@@ -121,7 +121,9 @@ function filterOf({ rule_type, value }: Rule): Filter | 'idle' | 'unusable' {
   if (name === undefined) return 'unusable';
   if (canBeEmpty.includes(rule_type) && (value === null || value === anyValue))
     return [emptyOf(rule_type), String(value === null)];
-  const text = value?.trim();
+  const text = value?.trim() ?? '';
+  // For the page of v3.6.3, everything else means "no", also a rule without a value.
+  if (documentParameters[name] === 'boolean') return [name, String(text === 'true' || text === '1')];
   if (!text) return 'idle';
   const older = olderDays[rule_type];
   const filter = older ? ([parameters[older.type], besideDay(text, older.days)] as const) : [name, text];
@@ -327,22 +329,27 @@ export function areSame(one: Filters, other: Filters): boolean {
   return texts[0] === texts[1];
 }
 
-/** A rule in the form of new clients. Only the older ones for days change. */
-function renewed(rule: Rule): Rule {
+/**
+ * A rule in the form of new clients. Only the older ones for days change. If the view also has the newer rule, both
+ * count, and two rules with one number would not: then the last one covers the other.
+ */
+function renewed(rule: Rule, saved: readonly Rule[]): Rule {
   const older = olderDays[rule.rule_type];
-  const day = older && besideDay(rule.value?.trim() ?? '', older.days);
-  return older && day ? { rule_type: older.type, value: day } : rule;
+  if (!older || saved.some(({ rule_type }) => rule_type === older.type)) return rule;
+  const day = besideDay(rule.value?.trim() ?? '', older.days);
+  return day ? { rule_type: older.type, value: day } : rule;
 }
 
-/**
- * The rules for these filters. What still means the same as in the saved view keeps its rules and their places.
- * `removed` has the positions of the rules that the list cannot use and that the user does not want any more.
- */
-export function writeRules(
-  filters: Filters,
-  saved: readonly Rule[] = [],
-  removed: readonly number[] = [],
-): Rule[] {
+interface Written {
+  rules: Rule[];
+  /**
+   * The positions of the rules that go away although nobody has taken them out. The list could not use them, and
+   * without the rule beside them they would begin to filter, for example the first of two searches.
+   */
+  leaving: number[];
+}
+
+function write(filters: Filters, saved: readonly Rule[], removed: readonly number[]): Written {
   const { filters: old, sources } = readRules(saved);
   const [before, now] = [meaningOf(old), meaningOf(filters)];
   /** The key of each rule that has made a filter. */
@@ -350,29 +357,49 @@ export function writeRules(
   for (const [name, from] of sources)
     for (const index of from) keys.set(index, before.keys.get(name) ?? name);
   const written = new Set<string>();
-  const write = (key: string): Rule[] => {
+  const newRules = (key: string): Rule[] => {
     const value = now.values.get(key);
     if (value === undefined || written.has(key)) return [];
     written.add(key);
     return rulesFor(key, value);
   };
-  /** The rules that no filter shows, so nobody has decided about them. */
-  const untouched = new Set<Rule>();
+  /** The rules that no filter shows, so nobody has decided about them, with their positions. */
+  const untouched = new Map<Rule, number>();
   const kept = saved.flatMap((rule, index) => {
     const key = keys.get(index);
     if (key === undefined) {
       if (removed.includes(index)) return [];
       const copy = { ...rule };
-      untouched.add(copy);
+      untouched.set(copy, index);
       return [copy];
     }
-    if (before.meaning.get(key) !== now.meaning.get(key)) return write(key);
+    if (before.meaning.get(key) !== now.meaning.get(key)) return newRules(key);
     written.add(key);
-    return [renewed(rule)];
+    return [renewed(rule, saved)];
   });
-  const rules = [...kept, ...[...now.meaning.keys()].flatMap(write)];
-  // Without the rule beside it, a rule can filter that did nothing before, for example the second of two searches.
+  const rules = [...kept, ...[...now.meaning.keys()].flatMap(newRules)];
   const { sources: next } = readRules(rules);
-  const surprises = [...next].flatMap(([, from]) => from).map((index) => rules[index] as Rule);
-  return rules.filter((rule) => !untouched.has(rule) || !surprises.includes(rule));
+  const filtering = new Set([...next].flatMap(([, from]) => from).map((index) => rules[index] as Rule));
+  const isLeaving = (rule: Rule) => untouched.has(rule) && filtering.has(rule);
+  return {
+    rules: rules.filter((rule) => !isLeaving(rule)),
+    leaving: rules.filter(isLeaving).map((rule) => untouched.get(rule) as number),
+  };
 }
+
+/**
+ * The rules for these filters. What still means the same as in the saved view keeps its rules and their places.
+ * `removed` has the positions of the rules that the list cannot use and that the user does not want any more.
+ */
+export const writeRules = (
+  filters: Filters,
+  saved: readonly Rule[] = [],
+  removed: readonly number[] = [],
+): Rule[] => write(filters, saved, removed).rules;
+
+/** The positions of the rules that the user has not taken out and that go away with a save all the same. */
+export const leavingRules = (
+  filters: Filters,
+  saved: readonly Rule[],
+  removed: readonly number[],
+): number[] => write(filters, saved, removed).leaving;

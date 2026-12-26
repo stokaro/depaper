@@ -59,15 +59,17 @@ function ViewList({ view }: { view: View }) {
   const place = usePlace(view);
   const { address, setAddress, list, path } = place;
   useUnsavedView(list);
-  const { save, isSaving } = useSaveView();
+  const { save, isSaving } = useSaveView(view.id);
   const noSave = useNoSave(view, address);
   const display = useMemo(() => displayIn(address), [address]);
-  const saveNow = async () => {
+  const saveNow = async (): Promise<void> => {
     const isSaved = await save(view, address);
     // The page shows the saved state now, so it gets the short address. The user stays on this page of the list.
     const page = searchText(withPage(new URLSearchParams(), pageFrom(address)));
     if (isSaved) navigate(`${path}${page}`, { replace: true });
   };
+  const saveInView =
+    noSave === 'view-foreign' ? undefined : { run: saveNow, isDisabled: isSaving || noSave !== undefined };
   return (
     <DisplayContext value={[display, (changes) => setAddress((current) => withDisplay(current, changes))]}>
       <DocumentListPage
@@ -78,11 +80,8 @@ function ViewList({ view }: { view: View }) {
           resetFilters: hasOtherFilters(address, view)
             ? () => setAddress((current) => withSavedFilters(current, view))
             : undefined,
-          save:
-            noSave === 'view-foreign'
-              ? undefined
-              : { run: saveNow, isDisabled: isSaving || noSave !== undefined },
-          notes: (names) => <ViewNotes place={place} names={names} view={view} />,
+          save: saveInView,
+          notes: (names) => <ViewNotes place={place} names={names} view={view} save={saveInView} />,
         }}
       />
     </DisplayContext>

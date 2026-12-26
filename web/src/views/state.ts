@@ -51,15 +51,20 @@ export function savedAddress(view: View): URLSearchParams {
   });
 }
 
-/** Whether the address of the page has a state of its own. The page of the list alone is no change. */
-export const hasOwnState = (search: URLSearchParams): boolean =>
-  [...search.keys()].some((name) => name !== 'page');
-
-/** The state that the page shows, from its address. */
+/**
+ * The state that the page shows, from its address. The page itself always writes the whole state, together with
+ * `changed`. In an address from somewhere else, each part takes the place of the same part of the saved view.
+ */
 export function shownAddress(search: URLSearchParams, view: View): URLSearchParams {
-  const shown = hasOwnState(search) ? new URLSearchParams(search) : savedAddress(view);
-  const page = search.get('page');
-  if (page) shown.set('page', page);
+  const isWhole = search.has('changed');
+  const shown = isWhole ? new URLSearchParams(search) : savedAddress(view);
+  if (!isWhole) {
+    // The direction belongs to the order, and the list takes one of the two searches at once.
+    if (search.has('sort')) shown.delete('reverse');
+    if (search.has('text')) shown.delete('title_search');
+    if (search.has('title_search')) shown.delete('text');
+    for (const [name, value] of search) shown.set(name, value);
+  }
   shown.set('view', String(view.id));
   return shown;
 }

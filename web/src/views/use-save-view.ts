@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 import type { Location } from 'react-router';
 import { api, body } from '../api/client.ts';
 import { isAway } from '../api/failure.ts';
@@ -7,7 +8,7 @@ import { detailsOf } from '../attributes/kinds.ts';
 import { filtersFrom } from '../documents/list-address.ts';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
-import { isBelow } from '../parts/here.ts';
+import { isBelow, useIsHere } from '../parts/here.ts';
 import { useFailureText } from '../parts/message.tsx';
 import { useUnsaved } from '../parts/unsaved.tsx';
 import { useMyself, usePreference } from '../start/app.tsx';
@@ -19,10 +20,32 @@ import { bodyOf, partsOf, stateOf, type View } from './state.ts';
 /** The newest state of each view that the user has heard about, for a second attempt to save. */
 const seen = new Map<number, string>();
 
+/** The views that were not saved because of a newer state, with this state. The page of the view says it. */
+let refused: ReadonlyMap<number, string> = new Map();
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+function refuse(id: number, state: string | undefined): void {
+  const next = new Map(refused);
+  next.delete(id);
+  if (state !== undefined) next.set(id, state);
+  refused = next;
+  for (const listener of listeners) listener();
+}
+
+/** Whether the last save has stopped because of the state that the view has now. */
+export function useIsRefused(view: View): boolean {
+  const all = useSyncExternalStore(subscribe, () => refused);
+  return all.get(view.id) === stateOf(view);
+}
+
 const oneView = (id: number) => ({ params: { path: { id } } });
 
-/** Puts the state of the list into the saved view. The result tells whether it has worked. */
-export function useSaveView() {
+/** Puts the state of the list into the saved view with this ID. The result tells whether it has worked. */
+export function useSaveView(id: number | undefined) {
+  const isHere = useIsHere(`/view/${id}`, true);
   const queries = useQueryClient();
   const { text } = useLanguage();
   const failureText = useFailureText();
@@ -36,7 +59,9 @@ export function useSaveView() {
       if (state !== (address.get('changed') ?? stateOf(view)) && state !== seen.get(view.id)) {
         seen.set(view.id, state);
         remember(now);
-        notify({ kind: 'alarm', text: text('view-changed-meanwhile', { name: now.name }) });
+        refuse(view.id, state);
+        // The page of the view says it at the list, where the user compares. A popup would cover the controls there.
+        if (!isHere()) notify({ kind: 'alarm', text: text('view-changed-meanwhile', { name: now.name }) });
         return false;
       }
       const saved = body(
@@ -45,8 +70,13 @@ export function useSaveView() {
           body: bodyOf(partsOf(address, now)),
         }),
       );
+      refuse(view.id, undefined);
       // Without the right to see it any more, the answer has only the number.
-      if ('name' in saved) remember(saved);
+      if ('name' in saved) {
+        remember(saved);
+        // The back button leads to an older state of the list, and the user knows what came after it.
+        seen.set(view.id, stateOf(saved));
+      }
       notify({ kind: 'good', text: text('view-saved', { name: view.name }) });
       return true;
     },
@@ -85,7 +115,7 @@ export function useUnsavedView(list: string | undefined): void {
   const view = id === undefined ? undefined : data?.get(id);
   const asks = usePreference('saved_views.warn_on_unsaved_change');
   const address = new URLSearchParams(list);
-  const { save } = useSaveView();
+  const { save } = useSaveView(id);
   const mayChange = may(useMyself(), 'change_savedview') && !!view?.user_can_change;
   const isPossible = !withoutRule(filtersFrom(address)).length;
   const canSave = mayChange && isPossible;

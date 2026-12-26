@@ -15,7 +15,7 @@ import { useKeys } from '../keys/use-keys.ts';
 import { notify } from '../notices/store.ts';
 import { may, type Right } from '../pages/table.ts';
 import { ActionButton } from '../parts/button.tsx';
-import { focusContent } from '../parts/focus.ts';
+import { focusContent, useFocusStays } from '../parts/focus.ts';
 import { useIsHere } from '../parts/here.ts';
 import { LaterPart } from '../parts/later-part.tsx';
 import { hasMouse } from '../parts/media.ts';
@@ -292,10 +292,12 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
     { key: 'Mod+Back', meaning: text('previous-page'), run: () => page > 1 && goTo(page - 1) },
   ]);
 
+  // Many buttons above the list go away with their own click, for example the one that takes all filters away.
+  const stays = useFocusStays();
   return (
     <div className={styles.page}>
       <PageTitle page={title} />
-      <header className={styles.top}>
+      <header {...stays} className={styles.top}>
         <div className={styles.heading}>
           <h1 dir="auto">{title}</h1>
           {shown?.isChanged && <span className={styles.changed}>{text('view-changed')}</span>}

@@ -131,6 +131,36 @@ test('a shared view stays as it is, and the list of the other user becomes an ow
   });
 });
 
+test('a view with an older and a newer rule for one day shows the same documents after a save', async ({
+  page,
+  request,
+}) => {
+  const archive = await Archive.open(page, request, base, more);
+  const own = randomBytes(4).toString('hex');
+  for (const [name, created] of [
+    ['march', '2024-03-15'],
+    ['june', '2024-06-15'],
+  ] as const) {
+    const id = await archive.import(`${name}-${own}.txt`, `${name} ${own}`);
+    await archive.change(id, { title: `${name} ${own}`, created });
+  }
+  const filter_rules = [
+    { rule_type: 9, value: '2024-05-02' },
+    { rule_type: 44, value: '2024-02-29' },
+  ];
+  const id = await archive.create('saved_views', { name: `Since May ${own}`, filter_rules });
+  await page.goto(`${base}/view/${id}`);
+  await expect(cards(page)).toHaveText([new RegExp(`june ${own}`)]);
+  await page.getByRole('radio', { name: 'Table' }).click();
+  await expect(mark(page)).toBeVisible();
+  await choose(page, 'Save the view');
+  await expect(mark(page)).toHaveCount(0);
+  await page.reload();
+  await expect(cards(page)).toHaveText([new RegExp(`june ${own}`)]);
+  const [view] = await archive.list('saved_views', 'page_size=50');
+  expect(view.filter_rules).toEqual(filter_rules.map((one) => expect.objectContaining(one)));
+});
+
 test('the server takes the filter of each kind of rule, and finds the right days', async ({
   page,
   request,

@@ -204,6 +204,15 @@ test.describe('the page of a view', () => {
     await expect(mark(page)).toHaveCount(0);
   });
 
+  test('keeps its filters with an address that names only another order', async ({ page }) => {
+    const { id } = await create(page);
+    await page.goto(`view/${id}`);
+    const before = await loaded(page);
+    await page.goto(`documents?view=${id}&sort=title`);
+    await expect(mark(page)).toBeVisible();
+    await expect.poll(async () => (await loaded(page)).toSorted()).toEqual(before.toSorted());
+  });
+
   test('has an older address with the same documents', async ({ page }) => {
     const { id } = await create(page);
     await page.goto(`view/${id}`);
@@ -339,14 +348,16 @@ test.describe('a changed view', () => {
     await expect(mark(page)).toBeVisible();
     await page.request.patch(`api/saved_views/${id}/`, { data: { filter_rules: [rule(6, '4')] } });
     await choose(page, 'Save the view');
-    const words = page.getByText(/Somebody else has changed the view.*Nothing was saved/);
-    await expect(words.first()).toBeVisible();
+    const words = page.getByRole('alert').filter({ hasText: /was changed meanwhile\. Nothing was saved/ });
+    await expect(words).toBeVisible();
+    // A popup would cover the controls that the user needs now.
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
     expect(await stored(page, id)).toMatchObject({ filter_rules: [rule(6, '4')], display_mode: null });
     await expect(mark(page)).toBeVisible();
     // The user knows it now, and wants the own state all the same.
-    await press(page.getByRole('alertdialog').filter({ hasText: 'Somebody else' }), 'Close');
-    await choose(page, 'Save the view');
+    await press(words, 'Save the view');
     await expect(mark(page)).toHaveCount(0);
+    await expect(words).toHaveCount(0);
     expect(await stored(page, id)).toMatchObject({ filter_rules: [tax], display_mode: 'table' });
   });
 
@@ -360,10 +371,39 @@ test.describe('a changed view', () => {
     await page.reload();
     await expect(mark(page)).toBeVisible();
     await choose(page, 'Save the view');
-    await expect(
-      page.getByText(/Somebody else has changed the view.*Nothing was saved/).first(),
-    ).toBeVisible();
+    await expect(page.getByText(/was changed meanwhile\. Nothing was saved/)).toBeVisible();
     expect((await stored(page, id)).filter_rules).toEqual([rule(6, '4')]);
+  });
+
+  test('can come back after the own save, and is saved without a question', async ({ page }) => {
+    const { id } = await create(page);
+    await page.goto(`view/${id}`);
+    await form(page, 'Table').click();
+    await expect(mark(page)).toBeVisible();
+    await form(page, 'Large cards').click();
+    await expect(form(page, 'Large cards')).toBeChecked();
+    await choose(page, 'Save the view');
+    await expect(mark(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(form(page, 'Table')).toBeChecked();
+    await expect(mark(page)).toBeVisible();
+    await choose(page, 'Save the view');
+    await expect(mark(page)).toHaveCount(0);
+    expect((await stored(page, id)).display_mode).toBe('table');
+  });
+
+  test('is saved on the way from a document, or the user reads there why not', async ({ page }) => {
+    const { id } = await create(page);
+    await page.goto(`view/${id}`);
+    await form(page, 'Table').click();
+    await page.locator('[data-document] a[href*="/details"]').first().click();
+    await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
+    await page.request.patch(`api/saved_views/${id}/`, { data: { filter_rules: [rule(6, '4')] } });
+    await sidebar(page).getByRole('link', { name: 'Dashboard' }).click();
+    await press(leaving(page), 'Save and leave');
+    await expect(page.getByRole('alertdialog').filter({ hasText: 'was changed meanwhile' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
+    expect((await stored(page, id)).display_mode).toBeNull();
   });
 });
 
@@ -472,6 +512,32 @@ test.describe('a rule', () => {
     await choose(page, 'Save the view');
     await expect(mark(page)).toHaveCount(0);
     expect((await stored(page, id)).filter_rules).toEqual([tax, rule(6, '4'), rule(21, '12')]);
+  });
+
+  test('that would begin to filter goes away with the save, and the page says so before', async ({
+    page,
+  }) => {
+    const { id } = await create(page, { filter_rules: [rule(48, 'invoice'), rule(49, 'note')] });
+    await page.goto(`view/${id}`);
+    await expect(page.getByText('The rule stays in the view.')).toBeVisible();
+    await page.getByRole('searchbox').fill('');
+    await expect(page.getByText('So it goes away when you save the view.')).toBeVisible();
+    await expect(page.getByText('The rule stays in the view.')).toHaveCount(0);
+    await choose(page, 'Save the view');
+    await expect(mark(page)).toHaveCount(0);
+    expect((await stored(page, id)).filter_rules).toEqual([]);
+  });
+
+  test('gives the focus to a neighbor when its button goes away', async ({ page }) => {
+    const { id } = await create(page, { filter_rules: [rule(42, '["x"]'), rule(17, '998'), tax] });
+    await page.goto(`view/${id}`);
+    const header = page.getByRole('main').locator('header');
+    for (const name of [/^Take this rule out/, /^Remove it from the filter/, new RegExp(`^${back}$`)]) {
+      const button = page.getByRole('button', { name });
+      await button.press('Enter');
+      await expect(button).toHaveCount(0);
+      await expect(header.locator('button:focus')).toHaveCount(1);
+    }
   });
 
   test('of each kind survives a change of the form', async ({ page }) => {

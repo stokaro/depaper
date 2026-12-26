@@ -53,6 +53,26 @@ const goTo = (address: URLSearchParams, one = view) => {
 };
 
 describe('the page of a view', () => {
+  it('lays a part of a state from another address over the saved one', () => {
+    const own = {
+      ...view,
+      sort_reverse: true,
+      filter_rules: [...view.filter_rules, { rule_type: 48, value: 'car' }],
+    };
+    const shown = shownAddress(search('sort=created&text=house&correspondent__id=3&page=2'), own);
+    expect(filtersFrom(shown)).toEqual({
+      tags__id__all: '3',
+      is_tagged: 'true',
+      text: 'house',
+      correspondent__id: '3',
+    });
+    expect(orderFrom(shown)).toEqual({ field: 'created', descending: false });
+    expect(displayIn(shown)).toMatchObject({ form: 'table' });
+    expect(shown.get('page')).toBe('2');
+    // The page writes the whole state, so a filter that is missing there is one that the user has taken away.
+    expect(filtersFrom(shownAddress(search('changed=x&sort=created'), own))).toEqual({});
+  });
+
   it('shows the saved state at its plain address', () => {
     expect(filtersFrom(saved)).toEqual({ tags__id__all: '3', is_tagged: 'true' });
     expect(orderFrom(saved)).toEqual({ field: 'title', descending: false });
