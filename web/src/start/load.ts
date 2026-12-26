@@ -20,9 +20,10 @@ const nobody: Myself = {
 function attemptsFor({ kind, wait }: RequestError): number {
   if (kind === 'broken') return 2;
   // Later, `watchServer()` repeats it with longer pauses, and the page says that it has failed.
-  if (kind === 'away') return isShortFailure() ? 2 : 0;
+  if (kind === 'away' && !isShortFailure()) return 0;
+  if (kind === 'away' && !wait) return 2;
   // Nobody waits longer without a word, and more questions make a busy server slower.
-  return kind === 'busy' && wait && wait <= 10 ? 1 : 0;
+  return (kind === 'away' || kind === 'busy') && wait && wait <= 10 ? 1 : 0;
 }
 
 export function createQueries(): QueryClient {

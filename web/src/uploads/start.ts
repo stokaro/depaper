@@ -1,6 +1,6 @@
-import { RequestError } from '../api/failure.ts';
+import { isAway, RequestError } from '../api/failure.ts';
 import { myselfQuery } from '../api/queries.ts';
-import { serverState, subscribeToBack } from '../api/server-state.ts';
+import { serverState, setFailing, subscribeToBack } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
 import { readPreference } from '../preferences/table.ts';
@@ -18,6 +18,8 @@ import { keptLines, outcomeText } from './text.ts';
 const pauses = { open: 1000, idle: 20_000, message: 200 };
 /** Milliseconds. An address that fails is not asked faster than this. */
 const longestPause = 30_000;
+/** After so many failures, the page says that the state of the imports does not load. */
+const lasting = 3;
 /** A failure in every file of a large folder must not cover the page with popups. */
 const popupsInTenSeconds = 3;
 
@@ -103,8 +105,9 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
       wait = (error instanceof RequestError && error.wait) || 0;
       if (error) hasGap = true;
       hadReason = hasReason();
-      // The frame tells about it, and `subscribeToBack()` says when to ask again.
-      if (error instanceof RequestError && error.kind === 'away') return clearTimeout(timer);
+      setFailing(uploads, isAway(error) && failures >= lasting ? 'imports' : undefined);
+      // `subscribeToBack()` says when to ask again.
+      if (isAway(error)) return clearTimeout(timer);
     }
     const slower = failures && Math.max(1000 * wait, Math.min(1000 * 2 ** failures, longestPause));
     if (!live.isOpen) askSoon(Math.max(uploads.hasOpenTasks() ? pauses.open : pauses.idle, slower));

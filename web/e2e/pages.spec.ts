@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import type { components } from '../src/api/schema.ts';
 import {
   asUser,
@@ -171,28 +171,43 @@ test.describe('when the server refuses', () => {
   });
 });
 
-test.describe('when the answer is lost', () => {
-  test.use({ expectedMessages: [/Failed to load|Failed to fetch|Load failed|NetworkError|access control/] });
+/** The server has done the work, and its answer does not arrive. */
+const losses = [
+  ['the connection is closed', (route: Route) => route.abort()],
+  [
+    // The gateway names a time, and it does not know what the server has done.
+    'a gateway gives up',
+    (route: Route) => route.fulfill({ status: 504, headers: { 'Retry-After': '5' }, body: 'Timeout' }),
+  ],
+] as const;
 
-  test('the dialog says where to look, because a second try would do it twice', async ({ page }) => {
-    await page.route(/\/api\/documents\/(rotate|merge)\/$/, async (route) => {
-      await route.fetch();
-      await route.abort();
+for (const [name, lose] of losses)
+  test.describe(`when ${name} before the answer`, () => {
+    test.use({
+      expectedMessages: [
+        /status of 504|Failed to load|Failed to fetch|Load failed|NetworkError|access control/,
+      ],
     });
-    await select(page, [first, second]);
-    await open.turn(page);
-    await press(turning(page), 'Turn right');
-    await press(turning(page), 'Turn');
-    await expect(turning(page)).toContainText('to see whether their pages are turned');
-    await expect(turning(page)).toBeFocused();
-    await press(turning(page), 'Cancel');
-    await open.join(page);
-    await press(joining(page), 'Join');
-    await expect(joining(page)).toContainText('to see whether there is a new document');
-    await press(joining(page), 'Cancel');
-    await expect.poll(async () => (await joined(page)).length).toBe(1);
+
+    test('the dialog says where to look, because a second try would do it twice', async ({ page }) => {
+      await page.route(/\/api\/documents\/(rotate|merge)\/$/, async (route) => {
+        await route.fetch();
+        await lose(route);
+      });
+      await select(page, [first, second]);
+      await open.turn(page);
+      await press(turning(page), 'Turn right');
+      await press(turning(page), 'Turn');
+      await expect(turning(page)).toContainText('to see whether their pages are turned');
+      await expect(turning(page)).toBeFocused();
+      await press(turning(page), 'Cancel');
+      await open.join(page);
+      await press(joining(page), 'Join');
+      await expect(joining(page)).toContainText('to see whether there is a new document');
+      await press(joining(page), 'Cancel');
+      await expect.poll(async () => (await joined(page)).length).toBe(1);
+    });
   });
-});
 
 /** Goes there as a user of the keyboard does. A dialog has fewer places than this. */
 async function tabTo(page: Page, target: Locator): Promise<void> {

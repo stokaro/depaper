@@ -2,10 +2,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { pageAddress } from '../address.ts';
 import {
   askNow,
-  failingParts,
+  failingPart,
   hasLostChange,
   serverState,
-  subscribeToFailingParts,
+  subscribeToFailingPart,
   subscribeToServer,
 } from '../api/server-state.ts';
 import { ActionButton } from '../parts/button.tsx';
@@ -16,15 +16,13 @@ import { checkSession } from '../start/watch.ts';
 import { useLanguage } from '../text/language.tsx';
 import styles from './server-notices.module.css';
 
-const isAboutImports = (address: string) => address.includes('/api/tasks/');
-
 /** Stands above the page while the server does not answer, or while a part of the page does not load. */
 export function AwayNotice() {
   const { text } = useLanguage();
   const isAway = useSyncExternalStore(subscribeToServer, serverState) === 'away';
-  const failing = useSyncExternalStore(subscribeToFailingParts, failingParts);
-  if (!isAway && !failing.length) return null;
-  const part = failing.every(isAboutImports) ? 'imports-away' : 'part-away';
+  const failing = useSyncExternalStore(subscribeToFailingPart, failingPart);
+  if (!isAway && !failing) return null;
+  const part = failing === 'imports' ? 'imports-away' : 'part-away';
   return (
     <div className={styles.away}>
       <Message

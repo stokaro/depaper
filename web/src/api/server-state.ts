@@ -23,13 +23,13 @@ const longestAway = 5;
 const longestAnswer = 5000;
 /** Milliseconds. After so much time without a failure, the pauses begin with the first one again. */
 const calm = 60_000;
+/** Seconds. A time in `Retry-After` counts up to here, because one address must not hold all the others for longer. */
+const longestWait = 300;
 /**
  * Milliseconds. A failure so shortly before the end of a pause begins the next one. A query repeats itself after the
  * same time, so this is common. Whoever has just failed does not know it yet, and would miss the end of the pause.
  */
 const margin = 500;
-/** After so many failures of one address, the page says that a part does not load. */
-const lasting = 3;
 
 let state: ServerState = 'ready';
 let hasRefusedChange = false;
@@ -39,13 +39,17 @@ let lastFailure = Number.NEGATIVE_INFINITY;
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** The end of the running pause. */
 let end = 0;
+/** A change got no answer. If the server has made it, everything on the page can be old. */
+let hasOpenChange = false;
+/** An answer has named this time. Before it, only the user can ask again. */
+let earliest = 0;
 /** The newest question whether the server is there. The answers to older ones do not count. */
 let question = 0;
 let isChecking = false;
-/** The addresses that fail while others work. `round` is the last one in which somebody has asked. */
-const failures = new Map<string, { count: number; round: number }>();
-let round = 0;
-let failing: readonly string[] = [];
+/** What an open page can miss although the server is there. */
+export type Part = 'page' | 'imports';
+/** Whoever needs an answer, has failed and asks again. A request that nobody repeats is not here. */
+const failing = new Map<unknown, Part>();
 const listeners = new Set<(state: ServerState) => void>();
 const waiting = new Set<(isAll: boolean) => void>();
 const watching = new Set<() => void>();
@@ -55,10 +59,25 @@ export const serverState = (): ServerState => state;
 /** Whether the server has refused a change since the session ended. Files are sent again by themselves. */
 export const hasLostChange = (): boolean => hasRefusedChange;
 
-/** The addresses that have failed again and again, although the server is there. */
-export const failingParts = (): readonly string[] => failing;
+/** The part that does not load although the server is there. The page says more than the imports alone. */
+export function failingPart(): Part | undefined {
+  const parts = [...failing.values()];
+  return parts.includes('page') ? 'page' : parts[0];
+}
 
-export function subscribeToFailingParts(listener: () => void): () => void {
+/**
+ * Says that `who` needs an answer and does not get one. Without a part, this is over: the answer is there, or
+ * nobody needs it any more.
+ */
+export function setFailing(who: unknown, part?: Part): void {
+  changeFailing(() => {
+    // While the whole server is away, everything fails. Later all of it loads again, and shows what still fails.
+    if (part && state === 'ready') failing.set(who, part);
+    else failing.delete(who);
+  });
+}
+
+export function subscribeToFailingPart(listener: () => void): () => void {
   watching.add(listener);
   return () => watching.delete(listener);
 }
@@ -69,8 +88,9 @@ export function subscribeToServer(listener: (state: ServerState) => void): () =>
 }
 
 /**
- * Tells when a request without an answer can be sent again. With `isAll`, the server was away or the session was
- * over, so everything on the page can be old. Without it, only a part has failed, and the rest needs nothing.
+ * Tells when a request without an answer can be sent again. With `isAll`, everything on the page can be old: the
+ * server was away, the session was over, or nobody knows whether the server has made a change. Without it, only a
+ * part has failed, and the rest needs nothing.
  */
 export function subscribeToBack(listener: (isAll: boolean) => void): () => void {
   waiting.add(listener);
@@ -91,11 +111,10 @@ const tellBack = (isAll: boolean): void => {
   for (const listener of [...waiting]) listener(isAll);
 };
 
-function changeFailures(change: () => void): void {
+function changeFailing(change: () => void): void {
+  const before = failingPart();
   change();
-  const next = [...failures].flatMap(([address, { count }]) => (count >= lasting ? [address] : []));
-  if (next.join() === failing.join()) return;
-  failing = next;
+  if (failingPart() === before) return;
   for (const listener of [...watching]) listener();
 }
 
@@ -110,13 +129,14 @@ function change(next: ServerState): void {
   if (state === next) return;
   state = next;
   stopTimer();
-  changeFailures(() => failures.clear());
+  changeFailing(() => failing.clear());
+  hasOpenChange = false;
   tellState();
   if (next === 'ready') tellBack(true);
 }
 
-/** Every request reports how it ended. An end without a failure has no kind. */
-export function report(kind?: FailureKind, isChange = false, address = ''): void {
+/** Every request reports how it ended. An end without a failure has no kind. `wait` is the time in `Retry-After`. */
+export function report(kind?: FailureKind, isChange = false, wait = 0): void {
   if (kind === 'signed-out') {
     // Several requests can end with the session, and the change is not always the first one.
     const isNews = isChange && state === 'signed-out' && !hasRefusedChange;
@@ -126,19 +146,13 @@ export function report(kind?: FailureKind, isChange = false, address = ''): void
     return;
   }
   // Without a session, an answer to another request does not make the page usable again.
-  if (state === 'signed-out') return;
-  if (kind !== 'away') {
-    if (failures.has(address)) changeFailures(() => failures.delete(address));
-    return;
-  }
+  if (state === 'signed-out' || kind !== 'away') return;
+  hasOpenChange ||= isChange;
+  earliest = Math.max(earliest, Date.now() + 1000 * Math.min(wait, longestWait));
   const pause = nextPause();
-  // The question that is on its way tells about the server.
-  if (state === 'away') return;
-  if (address) {
-    const count = (failures.get(address)?.count ?? 0) + 1;
-    changeFailures(() => failures.set(address, { count, round }));
-  }
   if (pause !== undefined) void check(pause);
+  // The pause has begun with a failure that did not name so long a time.
+  else if (state === 'ready' && timer !== undefined && end < earliest) startPause(0);
 }
 
 /** All failures that come together have one pause. */
@@ -174,23 +188,24 @@ async function check(pause: number): Promise<void> {
   const answer = await isThere(AbortSignal.timeout(longestAnswer));
   if (answer === undefined) return;
   isChecking = false;
-  if (answer) {
-    end = Date.now() + pause * 1000;
-    timer = setTimeout(askFailed, pause * 1000);
-    return;
-  }
+  if (answer) return startPause(pause);
   change('away');
   waitForServer(0, pause);
 }
 
-/** Whoever has failed asks again now. An address that nobody has asked for since the last time is over. */
+/** The next question comes after so many seconds, but not before the time that an answer has named. */
+function startPause(pause: number): void {
+  clearTimeout(timer);
+  end = Math.max(Date.now() + 1000 * pause, earliest);
+  timer = setTimeout(askFailed, end - Date.now());
+}
+
+/** Whoever has failed asks again now. */
 function askFailed(): void {
+  const isAll = hasOpenChange;
+  hasOpenChange = false;
   stopTimer();
-  changeFailures(() => {
-    for (const [address, one] of failures) if (one.round < round) failures.delete(address);
-  });
-  round += 1;
-  tellBack(false);
+  tellBack(isAll);
 }
 
 function waitForServer(attempts: number, pause: number): void {

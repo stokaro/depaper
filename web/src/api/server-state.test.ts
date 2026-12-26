@@ -101,23 +101,21 @@ describe('a server that is away', () => {
 });
 
 describe('one address that fails while the others work', () => {
-  const address = 'http://server/api/tasks/';
-
   it('is not forgotten if it fails right before the end of a pause', async () => {
     const { report, isCalm, events } = await begin();
-    report('away', false, address);
+    report('away');
     // A query repeats itself after the same time. It has failed, and does not know it yet.
     await vi.advanceTimersByTimeAsync(996);
-    report('away', false, address);
+    report('away');
     await vi.advanceTimersByTimeAsync(1000);
     expect(events).toEqual([]);
     expect(isCalm()).toBe(false);
     await vi.advanceTimersByTimeAsync(1100);
     expect(events).toEqual(['failed again']);
     // In the middle of a pause, a failure changes nothing.
-    report('away', false, address);
+    report('away');
     await seconds(2);
-    report('away', false, address);
+    report('away');
     await seconds(2);
     expect(events).toEqual(['failed again', 'failed again']);
   });
@@ -127,13 +125,13 @@ describe('one address that fails while the others work', () => {
     const times: number[] = [];
     const ask = () => {
       times.push(Math.round(Date.now() / 1000));
-      report('away', false, address);
+      report('away');
     };
     const start = Math.round(Date.now() / 1000);
     subscribeToBack(ask);
     ask();
     for (let second = 0; second < 90; second += 1) {
-      report(undefined, false, 'http://server/api/documents/');
+      report();
       await seconds(1);
     }
     expect(times.map((time) => time - start)).toEqual([0, 1, 3, 7, 15, 30, 55, 80]);
@@ -141,48 +139,104 @@ describe('one address that fails while the others work', () => {
     expect(events).not.toContain('all again');
   });
 
-  it('is named from the third failure to the next answer', async () => {
-    const { report, failingParts } = await begin();
-    for (const names of [[], [], [address]]) {
-      report('away', false, address);
-      expect(failingParts()).toEqual(names);
-      await seconds(8);
-    }
-    report(undefined, false, address);
-    expect(failingParts()).toEqual([]);
+  it('is named as long as somebody needs it, and the page says more than the imports', async () => {
+    const { setFailing, failingPart, subscribeToFailingPart } = await begin();
+    const seen: unknown[] = [];
+    subscribeToFailingPart(() => seen.push(failingPart()));
+    setFailing('uploads', 'imports');
+    setFailing('tags', 'page');
+    setFailing('types', 'page');
+    setFailing('tags');
+    setFailing('types');
+    setFailing('uploads');
+    expect(seen).toEqual(['imports', 'page', 'imports', undefined]);
   });
 
-  it('is forgotten when nobody asks for it any more', async () => {
-    const { report, failingParts, subscribeToBack } = await begin();
-    const stop = subscribeToBack(() => report('away', false, address));
-    report('away', false, address);
-    await seconds(10);
-    expect(failingParts()).toEqual([address]);
-    stop();
-    report('away', false, 'http://server/api/tags/');
-    await seconds(60);
-    report('away', false, 'http://server/api/tags/');
-    await seconds(60);
-    expect(failingParts()).toEqual([]);
+  it('is not named after a stop of the whole server, before it fails again', async () => {
+    const { report, setFailing, failingPart, serverState } = await begin();
+    setFailing('tags', 'page');
+    health = false;
+    report('away');
+    await seconds(0);
+    expect(serverState()).toBe('away');
+    setFailing('types', 'page');
+    health = true;
+    await seconds(5);
+    expect(serverState()).toBe('ready');
+    expect(failingPart()).toBeUndefined();
+    setFailing('types', 'page');
+    expect(failingPart()).toBe('page');
   });
 
   it('begins with the first pause again after a calm time', async () => {
     const { report, events } = await begin();
     for (let index = 0; index < 4; index += 1) {
-      report('away', false, address);
+      report('away');
       await seconds(20);
     }
     await seconds(61);
     events.length = 0;
-    report('away', false, address);
+    report('away');
     await seconds(1);
     expect(events).toEqual(['failed again']);
+  });
+
+  it('is a reason to load everything once when it was a change, because nobody knows the result', async () => {
+    const { report, events } = await begin();
+    report('away', true);
+    await seconds(1.1);
+    expect(events).toEqual(['all again']);
+    report('away');
+    await seconds(2.1);
+    expect(events).toEqual(['all again', 'failed again']);
+  });
+
+  it('is not asked again before the time that an answer has named', async () => {
+    const { report, askNow, events } = await begin();
+    report('away', false, 10);
+    await seconds(9);
+    expect(events).toEqual([]);
+    await seconds(1.1);
+    expect(events).toEqual(['failed again']);
+    // The pause has begun, and then another answer names a longer time.
+    report('away');
+    await seconds(1);
+    report('away', true, 30);
+    await seconds(29);
+    expect(events).toHaveLength(1);
+    await seconds(1.1);
+    expect(events).toHaveLength(2);
+    // The user does not have to wait.
+    report('away', false, 100);
+    await seconds(1);
+    askNow();
+    expect(events).toHaveLength(3);
+  });
+
+  it('does not wait for a named time without an end', async () => {
+    const { report, events } = await begin();
+    report('away', false, 86_400);
+    await seconds(299);
+    expect(events).toEqual([]);
+    await seconds(2);
+    expect(events).toEqual(['failed again']);
+  });
+
+  it('does not make a server that is away wait for the named time', async () => {
+    const { report, serverState } = await begin();
+    health = false;
+    report('away', false, 100);
+    await seconds(0);
+    expect(serverState()).toBe('away');
+    health = true;
+    await seconds(2);
+    expect(serverState()).toBe('ready');
   });
 
   it('keeps a request waiting that must know what the server has', async () => {
     const { report, isCalm } = await begin();
     expect(isCalm()).toBe(true);
-    report('away', true, address);
+    report('away', true);
     expect(isCalm()).toBe(false);
     await seconds(0.5);
     expect(isCalm()).toBe(false);

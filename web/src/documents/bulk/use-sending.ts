@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { api, body, RequestError } from '../../api/client.ts';
+import { api, body } from '../../api/client.ts';
+import { isAway } from '../../api/failure.ts';
 import { answerLimit } from '../../api/server-state.ts';
 import { detailsOf } from '../../attributes/kinds.ts';
 import { notify } from '../../notices/store.ts';
@@ -123,9 +124,6 @@ export interface News {
   /** It is another one each time. */
   turn: number;
 }
-
-/** Nobody knows whether the server has got the request. */
-const isAway = (error: unknown) => error instanceof RequestError && error.kind === 'away';
 
 /** Sends a change of the selected documents, and asks once more when their number has changed. */
 export function useSending(onStarted: () => void) {

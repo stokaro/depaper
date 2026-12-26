@@ -25,7 +25,7 @@ const send: UploadServer['send'] = (file, key, onSent) =>
     request.upload.onprogress = ({ loaded, total }) => onSent(loaded / total);
     request.upload.onload = () => onSent(1);
     const fail = (error: RequestError) => {
-      report(error.kind);
+      report(error.kind, false, error.wait);
       refuse(error);
     };
     request.onerror = () => fail(new RequestError(undefined));

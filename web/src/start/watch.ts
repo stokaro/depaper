@@ -1,11 +1,12 @@
-import type { Query } from '@tanstack/react-query';
 import { takeServerNotice } from '../address.ts';
 import { RequestError } from '../api/client.ts';
+import { isAway } from '../api/failure.ts';
 import { myselfQuery } from '../api/queries.ts';
-import { hasLostChange, serverState, signedIn, subscribeToBack } from '../api/server-state.ts';
+import { hasLostChange, serverState, setFailing, signedIn, subscribeToBack } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
 import { forgetUnsaved } from '../parts/unsaved.tsx';
 import type { App } from './app.tsx';
+import { hasNoAnswer, watchQueries } from './failing.ts';
 import { type TabMessage, tabs } from './load.ts';
 
 /**
@@ -43,17 +44,15 @@ export async function checkSession({ queries, myself, language }: App): Promise<
 /** Connects the parts that wait for something from outside of the page. */
 export function watchServer(app: App): void {
   const { queries, preferences, language, failure } = app;
+  watchQueries(queries);
+  const waitForStart = (error: unknown) => setFailing(app, isAway(error) ? 'page' : undefined);
+  if (failure) waitForStart(failure);
   subscribeToBack((isAll) => {
     // Without the first answer there is nothing to continue with. The page begins again when it is there.
     if (failure) {
       const question = queries.fetchQuery({ ...myselfQuery, staleTime: 0 });
-      return void question.then(
-        () => location.reload(),
-        () => {},
-      );
+      return void question.then(() => location.reload(), waitForStart);
     }
-    const hasNoAnswer = ({ state: { error } }: Query) =>
-      error instanceof RequestError && error.kind === 'away';
     if (isAll) queries.invalidateQueries();
     else queries.refetchQueries({ type: 'active', predicate: hasNoAnswer });
   });

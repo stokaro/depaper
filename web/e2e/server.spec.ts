@@ -13,7 +13,7 @@ import {
 
 test.use({
   expectedMessages: [
-    /401|403|502|503|Failed to load|access control|Failed to fetch|Load failed|NetworkError/,
+    /401|403|50[234]|Failed to load|access control|Failed to fetch|Load failed|NetworkError/,
   ],
 });
 
@@ -135,6 +135,11 @@ for (const [name, number, fail] of failures) {
     const notice = page.getByText('The state of the imports does not load. Depaper tries again by itself.');
     await expect(notice).toBeVisible();
     await expect(page.getByText('The server does not answer.')).toHaveCount(0);
+    await page
+      .getByRole('link', { name: /^Settings/ })
+      .first()
+      .click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     // After 0, 1, 3 and 7 seconds.
     await expect.poll(() => times('/api/tasks/')).toBe(4);
     await page.waitForTimeout(3000);
@@ -143,11 +148,6 @@ for (const [name, number, fail] of failures) {
     // Nothing else loads again. The language and the rights of the user come only once too.
     expect(times('/api/tags/')).toBeLessThanOrEqual(1);
     expect(times('/api/ui_settings/')).toBeLessThanOrEqual(1);
-    await page
-      .getByRole('link', { name: /^Settings/ })
-      .first()
-      .click();
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.unroute('**/api/tasks/**');
     await page.getByRole('button', { name: 'Try now' }).click();
     await expect(notice).toHaveCount(0);
@@ -196,6 +196,40 @@ for (const [name, number, fail] of failures) {
   });
 }
 
+test('an address that names a time is not asked before it', async ({ page }) => {
+  const asked: number[] = [];
+  await page.route('**/api/tasks/**', (route) => {
+    asked.push(Date.now());
+    return route.fulfill({ status: 504, headers: { 'Retry-After': '6' }, body: 'Gateway timeout' });
+  });
+  await page.goto('documents');
+  await expect.poll(() => asked.length, { timeout: 20_000 }).toBe(2);
+  const [before = 0, after = 0] = asked;
+  expect(after - before).toBeGreaterThanOrEqual(5900);
+});
+
+test('a save that a gateway gives up on says that nobody knows the result', async ({ page }) => {
+  const id = ownDocument(242);
+  let isLost = false;
+  await page.route(`**/api/documents/${id}/**`, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      await route.fetch();
+      isLost = true;
+    }
+    // The page asks for the document again to see whether the server has the changes. That fails too.
+    if (!isLost) return route.fallback();
+    return route.fulfill({ status: 504, headers: { 'Retry-After': '5' }, body: 'Gateway timeout' });
+  });
+  await page.goto(`documents/${id}/details`);
+  await title(page).fill('A new title');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('nobody knows yet whether it has your changes')).toBeVisible();
+  await expect(title(page)).toHaveValue('A new title');
+  // As soon as the page hears from the server again, it knows.
+  await page.unroute(`**/api/documents/${id}/**`);
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible({ timeout: 20_000 });
+});
+
 test('a list that fails says so, and comes back by itself', async ({ page }) => {
   const list = /\/api\/tags\//;
   await page.route(list, (route) => route.fulfill({ status: 502, body: 'Bad gateway' }));
@@ -207,6 +241,69 @@ test('a list that fails says so, and comes back by itself', async ({ page }) => 
   await expect(page.getByRole('row').nth(1)).toBeVisible();
   await expect(failure).toHaveCount(0);
   await expect(page.getByText('A part of this page does not load.')).toHaveCount(0);
+});
+
+test('what a page has not loaded is over when the user leaves it', async ({ page }) => {
+  let asked = 0;
+  await page.route('**/api/tags/*', (route) => {
+    asked += 1;
+    return route.fulfill({ status: 502, body: 'Bad gateway' });
+  });
+  await page.goto('attributes/tags');
+  const notice = page.getByText('A part of this page does not load.');
+  await expect(notice).toBeVisible();
+  await page
+    .getByRole('link', { name: /^Settings/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  const before = asked;
+  await page.waitForTimeout(6000);
+  await expect(notice).toHaveCount(0);
+  expect(asked).toBe(before);
+});
+
+test('a search that fails is over when the user searches for something else', async ({ page }) => {
+  let asked = 0;
+  await page.route(/\/api\/documents\/\?.*title_search=slow/, (route) => {
+    asked += 1;
+    return route.fulfill({ status: 504, body: 'Gateway timeout' });
+  });
+  await page.goto('documents?title_search=slow');
+  const notice = page.getByText('A part of this page does not load.');
+  await expect(notice).toBeVisible();
+  const field = page.getByRole('searchbox', { name: 'Title' });
+  await field.fill('piano');
+  await field.press('Enter');
+  await expect(page.locator('[data-document]').first()).toContainText('Piano');
+  await expect(notice).toHaveCount(0);
+  const before = asked;
+  await page.waitForTimeout(6000);
+  await expect(notice).toHaveCount(0);
+  expect(asked).toBe(before);
+});
+
+test('a save that fails again and again is no part that does not load', async ({ page }) => {
+  const id = ownDocument(243);
+  let asked = 0;
+  await page.route(`**/api/documents/${id}/**`, (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    asked += 1;
+    return route.fulfill({ status: 502, body: 'Bad gateway' });
+  });
+  await page.goto(`documents/${id}/details`);
+  await title(page).fill('A new title');
+  const failure = page.getByRole('main').getByRole('alert');
+  for (const times of [1, 2, 3, 4]) {
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => asked).toBe(times);
+    await expect(failure).toContainText('The server did not answer');
+    await page.waitForTimeout(1500);
+  }
+  await expect(page.getByText('Depaper tries again by itself.')).toHaveCount(0);
+  expect(asked).toBe(4);
+  await expect(title(page)).toHaveValue('A new title');
 });
 
 test('a page that cannot begin because of one address goes on when it answers', async ({ page }) => {
