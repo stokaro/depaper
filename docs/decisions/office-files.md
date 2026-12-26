@@ -405,7 +405,7 @@ What it reads:
 
 LibreOffice decides which cells are on a page, and the reader does the same: it leaves out a page without a value, a line and a drawing, prints up to 83 empty rows and 29 empty columns that have the same ground or lines, and shows a sheet that the author did not want on paper only if no other one is printed.
 
-Depaper calculates nothing. A formula without a result in the file has an empty cell and a line. What is not on the pages has a line too: form fields, drawings that are more than a simple shape, inserted documents, a chart that nobody here can draw right, pictures in a header, a color rule that the reader cannot read, and older values of changed cells. The text has their words.
+Depaper calculates nothing. A formula without a result in the file has an empty cell and a line. What is not on the pages has a line too: form fields, drawings that are more than a simple shape, inserted documents, a chart that nobody here can draw right, pictures in a header, a color rule that the reader cannot read, and older values of changed cells. The text has their words, but not the older values.
 
 The limits below the 1 GB and the 5 minutes of the child process:
 

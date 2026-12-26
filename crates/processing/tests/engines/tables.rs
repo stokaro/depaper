@@ -1,14 +1,16 @@
 //! Tables of OpenDocument: what must not be lost, and files that somebody made to
 //! hurt the server.
 
+use std::path::Path;
+
 use depaper_processing::Missing;
 use depaper_test_documents::office::{OfficeDocument, pack};
 use depaper_test_documents::open;
 
 use crate::common::*;
 use crate::office::{
-    WRITTEN, assert_archive_has, assert_properties, convert, lost, missing_fonts, office, pictures,
-    unseen,
+    Trap, WRITTEN, assert_archive_has, assert_properties, convert, lost, missing_fonts, office,
+    pictures, unseen,
 };
 
 pub const ODS: &str = "application/vnd.oasis.opendocument.spreadsheet";
@@ -85,6 +87,45 @@ fn what_a_table_loses_has_a_line() {
     let object = r#"<draw:frame svg:width="4cm" svg:height="2cm"><draw:object xlink:href="./Nowhere"/></draw:frame>"#;
     let table = with(SECOND, &format!("{object}{SECOND}"));
     is_there("object.ods", &table, &Missing::Objects { count: 1 });
+}
+
+/// Tables that name something outside of the file.
+pub fn lures(secret: &Path) -> Vec<Trap> {
+    let secret = format!("file://{}", secret.display());
+    let server = "http://127.0.0.1:9/table.ods";
+    let before_the_word = |part: String| pack(&with(SECOND, &format!("{part}{SECOND}")).parts);
+    let picture = |link: &str| {
+        let size = r#"svg:width="4cm" svg:height="2cm""#;
+        before_the_word(format!(
+            r#"<draw:frame {size}><draw:image xlink:href="{link}"/></draw:frame>"#
+        ))
+    };
+    let source = |link: &str| {
+        before_the_word(format!(
+            r#"<table:cell-range-source table:name="A1" xlink:type="simple" xlink:href="{link}"/>"#
+        ))
+    };
+    let formula = |formula: &str| {
+        before_the_word(format!(
+            r#"</table:table-cell><table:table-cell table:formula="of:={formula}"/><table:table-cell>"#
+        ))
+    };
+    vec![
+        ("table-picture-of-the-system", ODS, picture(&secret)),
+        ("table-picture-of-the-network", ODS, picture(server)),
+        ("table-source-of-the-system", ODS, source(&secret)),
+        ("table-source-of-the-network", ODS, source(server)),
+        (
+            "table-formula-of-the-system",
+            ODS,
+            formula(&format!("'{secret}'#$Sheet1.A1")),
+        ),
+        (
+            "table-formula-of-the-network",
+            ODS,
+            formula("WEBSERVICE(&quot;http://127.0.0.1:9/&quot;)"),
+        ),
+    ]
 }
 
 /// One element of a few bytes can stand for all cells of a sheet.

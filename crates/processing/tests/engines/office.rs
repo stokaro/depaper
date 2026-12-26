@@ -1724,6 +1724,7 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
     std::fs::write(&secret, "Secretword").unwrap();
     let mut files = lures(&secret);
     files.extend(crate::pages::lures(&secret));
+    files.extend(crate::tables::lures(&secret));
     files.push(("letter", DOCX, pack(&office::docx().parts)));
     files.push(("talk", PPTX, pack(&office::pptx().parts)));
     files.push(("rich-text", RTF, rich_text::letter().content.into()));
