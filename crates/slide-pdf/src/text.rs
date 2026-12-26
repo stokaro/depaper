@@ -341,20 +341,35 @@ impl Line {
         })
     }
 
-    /// Each letter with its place and its width. A form can stand for more than one
-    /// letter, and they get the same width then.
+    /// Each letter with its place and its width, from the left to the right. A form
+    /// can stand for more than one letter, and they get the same width then.
     fn letters(&self) -> Vec<(char, f32, f32)> {
         let mut letters = Vec::new();
         let mut left = 0.0;
         for glyph in &self.glyphs {
             let text = &self.text[glyph.text_range.clone()];
-            let width = glyph.x_advance / text.chars().count().max(1) as f32;
-            let inside = text.chars().enumerate();
+            let mut inside: Vec<_> = text.chars().collect();
+            if inside.iter().copied().all(is_from_the_right) {
+                inside.reverse();
+            }
+            let width = glyph.x_advance / inside.len().max(1) as f32;
+            let inside = inside.into_iter().enumerate();
             letters.extend(inside.map(|(at, letter)| (letter, left + at as f32 * width, width)));
             left += glyph.x_advance;
         }
         letters
     }
+}
+
+/// The blocks of Unicode for Hebrew, Arabic, Syriac and other scripts that are written
+/// from the right to the left.
+fn is_from_the_right(letter: char) -> bool {
+    matches!(letter,
+        '\u{590}'..='\u{8ff}'
+        | '\u{fb1d}'..='\u{fdff}'
+        | '\u{fe70}'..='\u{fefe}'
+        | '\u{10800}'..='\u{10fff}'
+        | '\u{1e800}'..='\u{1efff}')
 }
 
 /// The part of the text for each glyph. Several glyphs can stand for one letter,
@@ -377,4 +392,35 @@ fn places(run: &GlyphRun, text: &str) -> Vec<Range<usize>> {
         byte(*letter)..end
     });
     places.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The letters of a line whose forms have these texts, from the left to the right.
+    fn letters(text: &str, forms: &[&str]) -> String {
+        let glyphs = forms.iter().map(|form| {
+            let start = text.find(form).unwrap();
+            let place = start..start + form.len();
+            KrillaGlyph::new(GlyphId::new(1), 1.0, 0.0, 0.0, 0.0, place, None)
+        });
+        let line = Line {
+            start: Affine::IDENTITY,
+            glyphs: glyphs.collect(),
+            text: text.to_owned(),
+        };
+        let letters = line.letters();
+        assert!(letters.is_sorted_by_key(|(_, left, _)| *left));
+        letters.into_iter().map(|(letter, ..)| letter).collect()
+    }
+
+    /// Lam and alef have one form together.
+    #[test]
+    fn letters_of_one_form_keep_the_order_of_their_script() {
+        let word = "السلام";
+        let seen = letters(word, &["م", "لا", "س", "ل", "ا"]);
+        assert_eq!(seen.chars().rev().collect::<String>(), word);
+        assert_eq!(letters("office", &["o", "ffi", "c", "e"]), "office");
+    }
 }
