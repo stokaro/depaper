@@ -177,17 +177,35 @@ The text has an empty line where the next line does not stand directly below the
 
 Text recognition has the same step. Tesseract adds signs for the direction (U+200E and U+200F), which must be removed, or a search does not find the word. In Chinese and Japanese it gives nearly each letter as a word of its own. Depaper joins the letters that stand side by side, or a search for a word of two letters finds nothing.
 
+### Picture files
+
+The crate `uturis-picture` of [Uturis](https://github.com/stokaro/uturis) reads all picture files except HEIC. Uturis is a project of Stokaro under the MIT License, and ArcForge uses it too. The crates are not on crates.io, so `Cargo.toml` names one commit. The code for TIFF files, which was here before, went there, and Depaper has no copy of it ([#408](https://github.com/stokaro/depaper/issues/408)).
+
+The crate gives the pixels, the facts of the file, and what is missing. The rest is here, in `crates/processing/src/job/picture_file.rs`:
+
+- which formats are documents: JPEG, PNG, TIFF, GIF, BMP and WebP. The crate can read more.
+- the limit for the pixels, before a pixel is read
+- the size of the page, white paper behind transparent parts, and colors that nobody knows
+- what happens with a damaged file
+
+| What is wrong | Result |
+| --- | --- |
+| A part of the picture is missing, because the file is cut | imported. The task has a note with the numbers of these pages, as for [office files](office-files.md), and the log says how many rows are missing |
+| A part is damaged | the same. JPEG and PNG do not say how far the damage goes, so the note also says that a part can be wrong |
+| Lines of a fax got lost | the same. A line that cannot be read looks like the line above it, and missing lines are white |
+| A tenth of the rows or less is left | refused as damaged |
+| The list of the pages in a TIFF file ends early | imported with the pages that are there, and with a note that others can be missing |
+| The crate cannot say what is right, or nothing can be read | refused as damaged |
+
+A person may have nothing but this file, so a page with a gap is better than none, and the original stays as it is. The archive file has the pixels that Depaper has read. A JPEG with such a note is not copied into it, because each program shows a damaged one in its own way.
+
+A JPEG has no checksum, so Depaper cannot find all damage in it. In a test, 111 small JPEG files got one or two wrong bits and could still be read. 19 of them had a note. Of the other 92, 15 had clearly wrong pixels, and nothing says so. PNG has checksums.
+
+The child process opens the file and gives it to the crate. So the crate never sees a path, and a large TIFF file does not have to fit into the memory.
+
 ### TIFF files
 
-TIFF is a frame for many kinds of data. Depaper reads those that v3.6.3 reads. The crate `tiff` does not know all of them, so Depaper gives it each frame as a new file whose pixels have a form that the crate knows. The pixels are unpacked while the crate reads them:
-
-| Kind | Who unpacks it |
-| --- | --- |
-| Fax group 3 (compressions 2, 3 and 32771) | own code after the standard ITU-T T.4, with the tables of codes in the crate `fax` |
-| LZW, also in the form from before TIFF 6.0 | `weezl`. The crate `tiff` uses it too, but refuses some tiles that are wider than the picture |
-| LZMA, Zstandard | `lzma-rust2` and `ruzstd`, with at most 128 MiB for each strip |
-| Each color stored alone | the crate `tiff` reads each color as a gray picture, and Depaper puts them together |
-| BigTIFF, the first pixel in the lowest bit, palettes, gray values with a sign | the new file does not have these properties |
+TIFF is a frame for many kinds of data. Depaper reads those that v3.6.3 reads: fax of the groups 3 and 4, LZW also in the form from before TIFF 6.0, Deflate, JPEG, PackBits, LZMA and Zstandard, BigTIFF, both orders of bytes and bits, palettes, and colors that are stored alone. The documentation of the crate has the complete list.
 
 89 invented pages of these kinds went through v3.6.3 and Depaper (2026-12-23):
 
@@ -197,7 +215,7 @@ TIFF is a frame for many kinds of data. Depaper reads those that v3.6.3 reads. T
 
 The two numbers of a resolution can be different, as in a fax. Then Depaper makes the picture longer on one side, so that its pixels are square. If a mistake in the numbers would make it larger than `PAPERLESS_OCR_MAX_IMAGE_PIXELS` allows, Depaper does not use them, and the report says so. With 0, which is no limit for the file itself, the usual 100 million pixels count here. This holds for all kinds of pictures.
 
-A fax can lose lines on the telephone network. A line that cannot be read looks like the line above it, missing lines are white, and the report has their number.
+Before [#439](https://github.com/stokaro/depaper/issues/439), Depaper had its own code for this, and it showed some files wrong without a word: the rest of a fax line that ended too early was black, a palette with small values gave a black page, and a value beside the colors spoiled them in files with `Predictor` 2. [documents.md](../documents.md#tiff-files-with-wrong-pages) says how to read such documents again.
 
 ## The options
 
@@ -468,9 +486,9 @@ This is a technical summary and not legal advice.
 | qpdf | 12.4.4 | Apache-2.0 | program, own build. The measurements above used 12.2.0 from Debian. |
 | PDFium | 161.0.8218 | BSD-3-Clause and Apache-2.0, with parts under other permissive licenses | library with a fixed checksum from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) |
 | `pdfium-render` | 0.9.8 | MIT or Apache-2.0 | linked. It needs `libloading` under the ISC license. |
-| `fax`, `tiff`, `ruzstd` | 0.3.0, 0.11.3, 0.9.1 | MIT | linked |
-| `lzma-rust2` | 0.27.0 | Apache-2.0 | linked |
-| `image`, `read-fonts`, `weezl` | 0.25.10, 0.47.0, 0.1.12 | MIT or Apache-2.0 | linked |
+| `uturis-picture`, `uturis-base` | commit 4a28dfe4 of Uturis | MIT | linked, read picture files. They need `tiff` 0.11.3, `fax` 0.3.0 and `ruzstd` 0.9.1 under MIT, `lzma-rust2` 0.27.0 under Apache-2.0, and `weezl` 0.1.12 and `zune-jpeg` 0.5.19 under several permissive licenses. |
+| `fax` | 0.3.0 | MIT | linked, writes black and white pictures into PDF files |
+| `image`, `read-fonts` | 0.25.10, 0.47.0 | MIT or Apache-2.0 | linked |
 | `craft-heif`, `heic-rs` | commit c09cc994 of craft-libs, 0.1.4 | MIT or Apache-2.0 | linked, read HEIC pictures. The BSD notice of HM is with them, see [`xtask/origins.md`](../../xtask/origins.md#the-decoder-for-heic-pictures). |
 | Color profiles from [Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) | v2 micro | CC0-1.0 | built in |
 | Liberation fonts | 2.1.5 | OFL-1.1 | files from the Debian package `fonts-liberation`, 4 MB, for PDFs without their fonts. Liberation Serif is also built into the program for the thumbnails of texts, with its license in `crates/processing/fonts`. |

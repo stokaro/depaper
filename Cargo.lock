@@ -2685,12 +2685,10 @@ dependencies = [
  "heic-rs",
  "image",
  "jiff",
- "lzma-rust2",
  "pdfium-render",
  "read-fonts 0.47.0",
  "resvg",
  "rustix",
- "ruzstd",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -2700,7 +2698,8 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-normalization",
- "weezl",
+ "uturis-base",
+ "uturis-picture",
 ]
 
 [[package]]
@@ -4343,6 +4342,7 @@ dependencies = [
  "bytemuck",
  "byteorder-lite",
  "color_quant",
+ "exr",
  "gif",
  "image-webp",
  "moxcms",
@@ -7671,6 +7671,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
+name = "uturis-base"
+version = "0.0.0"
+source = "git+https://github.com/stokaro/uturis?rev=4a28dfe48f8e25a40eaa3957e157eda4d8b4f911#4a28dfe48f8e25a40eaa3957e157eda4d8b4f911"
+
+[[package]]
+name = "uturis-picture"
+version = "0.0.0"
+source = "git+https://github.com/stokaro/uturis?rev=4a28dfe48f8e25a40eaa3957e157eda4d8b4f911#4a28dfe48f8e25a40eaa3957e157eda4d8b4f911"
+dependencies = [
+ "fax 0.3.0",
+ "flate2",
+ "gif",
+ "image",
+ "image-webp",
+ "lzma-rust2",
+ "png",
+ "ruzstd",
+ "tiff",
+ "uturis-base",
+ "weezl",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "uuid"
 version = "1.29.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8616,9 +8640,9 @@ checksum = "83412b4e98c3b9386bce8aa6428a708ddb8e820c73d45078e1fc05946d5c9903"
 
 [[package]]
 name = "zune-core"
-version = "0.5.5"
+version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
 
 [[package]]
 name = "zune-inflate"
@@ -8631,9 +8655,9 @@ dependencies = [
 
 [[package]]
 name = "zune-jpeg"
-version = "0.5.17"
+version = "0.5.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
 dependencies = [
  "zune-core",
 ]

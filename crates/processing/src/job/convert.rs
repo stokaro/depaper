@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use depaper_office::{Missing, Names};
 use serde::{Deserialize, Serialize};
 
 use super::archive::{Archive, PageParts, Whole};
@@ -19,6 +20,7 @@ use super::keep::Keeper;
 use super::links::{Goals, Link};
 use super::losses;
 use super::metadata::Metadata;
+use super::office::limited;
 use super::pages::{PICTURE_DPI, Page, check_size, recognize, whole_page};
 use super::picture::Picture;
 use super::picture_file::{self, PictureFile};
@@ -38,6 +40,8 @@ pub struct Converted {
     pub report: Report,
     /// An archive file was wanted, and it shows everything.
     pub has_archive: bool,
+    /// Only for pictures: what the pages do not have, because the file is damaged.
+    pub missing: Vec<Missing>,
 }
 
 /// Reads a PDF, and writes the archive file to `output` if it is wanted.
@@ -118,6 +122,7 @@ fn convert(
         pages: texts,
         report,
         has_archive,
+        missing: Vec::new(),
     })
 }
 
@@ -254,13 +259,13 @@ pub fn pictures(
     wishes: &Wishes<'_>,
 ) -> Result<Converted> {
     let settings = wishes.settings;
-    let file = PictureFile::open(input)?;
-    let count = file.frame_count()?;
+    let mut file = PictureFile::open(input)?;
     let rules = picture_file::Rules {
         pixels: settings.pixel_limit(),
         dpi: settings.image_dpi.map(|dpi| dpi as f32),
         dpi_wins: settings.mode == Mode::Off,
     };
+    let count = file.frame_count(&rules);
     let languages = settings.languages.joined();
     // The size of a page is known only after a look at its picture.
     let mut archive = if wishes.archive {
@@ -272,7 +277,9 @@ pub fn pictures(
         pages: Vec::new(),
         report: Report::default(),
         has_archive: wishes.archive,
+        missing: Vec::new(),
     };
+    let mut damaged = Names::default();
     let indexes: Vec<_> = (0..count).collect();
     for group in indexes.chunks(settings.pages_at_once.max(1)) {
         let mut frames = Vec::new();
@@ -291,6 +298,10 @@ pub fn pictures(
             is_read.then(read).transpose()
         })?;
         for ((index, frame), scan) in frames.into_iter().zip(scans) {
+            if frame.is_damaged {
+                damaged.count += 1;
+                damaged.names.push((index + 1).to_string());
+            }
             let mut report = PageReport {
                 number: index + 1,
                 is_recognized: scan.is_some(),
@@ -317,6 +328,15 @@ pub fn pictures(
             converted.report.pages.push(report);
         }
     }
+    if damaged.count > 0 {
+        converted.missing.push(Missing::PartsOfPictures(damaged));
+    }
+    if file.lacks_frames() {
+        let warning = "the list of the frames is damaged, so pages can be missing at the end";
+        converted.report.warnings.push(warning.into());
+        converted.missing.push(Missing::LastPictures);
+    }
+    converted.missing = limited(converted.missing);
     if let Some(archive) = archive {
         archive.finish(&Whole {
             metadata: Metadata::default().with_settings(settings),
@@ -390,7 +410,7 @@ fn add_picture(
     check_size(settings.output, index, &area)?;
     let (encoded, stored) = match &jpeg {
         Some(jpeg) => (
-            from_jpeg(jpeg, file.data(), own_profile.as_deref())?,
+            from_jpeg(jpeg, &file.data()?, own_profile.as_deref())?,
             jpeg.upright,
         ),
         None => {

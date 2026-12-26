@@ -49,6 +49,8 @@ resvg = { opt-level = 2 }
 simd-adler32 = { opt-level = 2 }
 tiff = { opt-level = 2 }
 tiny-skia = { opt-level = 2 }
+uturis-base = { opt-level = 2 }
+uturis-picture = { opt-level = 2 }
 vello_common = { opt-level = 2 }
 vello_cpu = { opt-level = 2 }
 weezl = { opt-level = 2 }

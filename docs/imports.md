@@ -33,6 +33,8 @@ The recognition reads a tilted scan on a level copy. The page in the archive fil
 
 `PAPERLESS_OCR_CLEAN` removes small dots, dark borders and shadows at the edges of a scan before the recognition. A dark area stays if something light stands in it, because it can be a part of the page with words. With `clean-final`, the archive file shows the page without the dots and without the dark lid of the scanner: a border that is nearly black and runs along a whole side of the page. Shadows, photos and other dark parts of the page stay there. An empty black bar along a whole side looks like the lid, so it goes too, also if it is a redaction or the head of a letter. The option `--no-noisefilter` in `unpaper_args` of `PAPERLESS_OCR_USER_ARGS` keeps the dots, and `--no-blackfilter` keeps the borders and shadows.
 
+A damaged picture is imported too, if a part of it can be read. The task has a line in `missing` that names the pages, for example "A part of page 2 is missing or can be wrong". **Compare such a page with the paper or with another copy**, because a number on it can be wrong. The log has more: how many rows are missing, and whether the file is cut or damaged. A picture with almost nothing left is refused. **No note does not prove that a JPEG is right:** the format has no checksum, so a single wrong byte can change the picture, and nothing shows it.
+
 ### Office files
 
 Depaper reads these office files itself. It needs no Tika, no Gotenberg and no LibreOffice, and `PAPERLESS_TIKA_ENABLED=false` refuses them.

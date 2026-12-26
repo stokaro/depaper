@@ -123,9 +123,9 @@ pub struct Processed {
     pub archive: Option<ArchiveFile>,
     /// For the log. It contains no text of the document.
     pub report: Report,
-    /// Only for an office file and a mail: what the document does not have.
+    /// Only for an office file, a mail and a picture: what the document does not have.
     pub missing: Vec<Missing>,
-    /// The same two: when it was created or sent, as the file has it.
+    /// Only for an office file and a mail: when it was created or sent, as the file has it.
     pub created: Option<String>,
 }
 
@@ -524,6 +524,7 @@ impl Processing {
             pages,
             report,
             has_archive,
+            missing,
         }) = answer
         else {
             return Err(unexpected());
@@ -541,6 +542,7 @@ impl Processing {
             text: rules::join(&pages),
             archive,
             report,
+            missing,
             ..Processed::default()
         })
     }

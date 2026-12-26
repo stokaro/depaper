@@ -650,6 +650,32 @@ async fn a_damaged_pdf_is_read_and_its_file_stays_as_it_is() {
     working.stop().await;
 }
 
+/// The end of the file got lost, for example on a full disk of the scanner.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cut_scan_is_imported_and_names_the_page_to_compare() {
+    LazyLock::force(&LOG);
+    let importer = importer().await;
+    let working = importer.start().await;
+    let mut content = sample("page.png");
+    content.truncate(content.len() * 6 / 10);
+    let record = import(&importer, &working, "cut-scan.png", &content).await;
+    assert_eq!(record.status, "success", "{record:?}");
+    let missing = &record.result["missing"];
+    let expected = json!([{ "kind": "parts_of_pictures", "count": 1, "names": ["1"] }]);
+    assert_eq!(missing, &expected);
+    let id = record.result["document_id"].as_i64().unwrap();
+    let document = importer.document(&Actor::system(), id).await;
+    assert!(!document.content.is_empty() && has_archive_file(&document));
+    let original = stored(&importer, "originals", id, "png");
+    assert_eq!(original, Some(content));
+    let log = log_of("cut-scan.png");
+    assert!(
+        log.contains("the file ends too early, missing lines"),
+        "{log}"
+    );
+    working.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_log_and_the_reason_explain_a_missing_archive_file() {
     LazyLock::force(&LOG);

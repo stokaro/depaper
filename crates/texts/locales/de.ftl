@@ -445,6 +445,12 @@ missing-pictures =
         [one] Ein Bild fehlt auf den Seiten: { $names }
        *[other] { $count } Bilder fehlen auf den Seiten: { $names }
     }
+damaged-pages =
+    { $count ->
+        [one] Die Datei ist beschädigt. Ein Teil von Seite { $names } fehlt oder kann falsch sein, zum Beispiel eine Zahl. Vergleichen Sie die Seite mit dem Original.
+       *[other] Die Datei ist beschädigt. Teile von { $count } Seiten fehlen oder können falsch sein, zum Beispiel eine Zahl: { $names }. Vergleichen Sie die Seiten mit dem Original.
+    }
+missing-last-pages = Die Datei ist beschädigt, und am Ende können Seiten fehlen. Vergleichen Sie das Dokument mit dem Original.
 pictures-on-servers =
     { $count ->
         [one] Ein Bild dieser E-Mail liegt auf einem Server im Internet. Depaper lädt es nicht, deshalb zeigen die Seiten es nicht.

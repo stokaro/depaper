@@ -31,6 +31,10 @@ These are in `READ`.
 | `pulldown-cmark` 0.13.6 | `src/utils.rs:5` | A function of a project under the GPL. Its author permitted the use there. |
 | `subsetter` 0.2.6 | `src/cff/dict/top_dict.rs:67` | It keeps the entries of a font that Ghostscript keeps. Behavior, no code. |
 
+### The crates of Uturis
+
+`uturis-picture` and `uturis-base` at `4a28dfe4` have no such comment. Both are by the owner of Depaper, under the MIT License. Their code comes from ArcForge and from Depaper. [`ORIGINS.md`](https://github.com/stokaro/uturis/blob/main/ORIGINS.md) there has the list. The rules of Depaper about paperless-ngx hold there too, see its [`AGENTS.md`](https://github.com/stokaro/uturis/blob/main/AGENTS.md).
+
 ### The decoder for HEIC pictures
 
 `heic-rs` 0.1.4 and `craft-heif` at c09cc994 have no such comment. The notice of `heic-rs` says that it was written from the text of the specification. It names `rust_h265` and `scuffle-h265` as "consulted for cross-checking header syntax only, with no code copied". Because `rust_h265` has code from FFmpeg, `src/hevc` of `heic-rs` was compared on 2026-12-24 with `rust_h265` 0.5.0, and with the sources of FFmpeg 7.1 (LGPL), libde265 1.0.15 (LGPL) and HM 16.20 (BSD), the reference program of the standard.

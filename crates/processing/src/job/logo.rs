@@ -5,10 +5,10 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 use image::codecs::jpeg::JpegEncoder;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits};
 use serde::{Deserialize, Serialize};
 
-use super::picture_file::{MOST_BYTES, has_end, image_error, unreadable};
+use super::picture_file::{MOST_BYTES, not_supported, unreadable};
 use super::svg;
 use crate::error::{Error, FileError, Result};
 use crate::processing::cannot_read;
@@ -66,6 +66,21 @@ pub fn read(input: &Path, limit: Option<u64>, fonts: &[PathBuf]) -> Result<(Logo
             Ok((LogoKind::Png, png(&image)?))
         }
         _ => Err(FileError::NoLogo.into()),
+    }
+}
+
+/// The decoder fills a part that is missing with one color. The marks for the
+/// start and the end of the pixels cannot stand between them.
+fn has_end(data: &[u8]) -> bool {
+    let last = |mark: [u8; 2]| data.windows(2).rposition(|pair| pair == mark);
+    last([0xff, 0xda]) < last([0xff, 0xd9])
+}
+
+/// The library tells a file with a mistake from one that it cannot read.
+fn image_error(error: ImageError) -> Error {
+    match error {
+        ImageError::Unsupported(error) => not_supported(error),
+        error => unreadable(error),
     }
 }
 

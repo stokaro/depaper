@@ -1,20 +1,21 @@
 //! Files with pictures: what they show, how large it is, and which way is up.
+//!
+//! The crate `uturis-picture` reads the files, except HEIC. This module has the rules of
+//! Depaper: which files it takes, how a picture becomes a page, and what a person reads
+//! about a damaged one. The parent of this process ends it when the time is over, so
+//! nothing stops the crate here.
 
-use std::io::{Cursor, Read, Seek};
-use std::path::Path;
+use std::fs::File;
+use std::io::{Read, Seek};
+use std::path::{Path, PathBuf};
 
 use image::imageops::interpolate_bilinear;
-use image::metadata::Orientation;
-use image::{AnimationDecoder, DynamicImage, GrayImage, ImageDecoder, ImageError, ImageFormat};
-use image::{ImageBuffer, ImageReader, Limits, Pixel, RgbImage};
-use tiff::decoder::{Decoder, DecodingResult};
-use tiff::tags::{CompressionMethod, Tag};
-use tiff::{TiffError, TiffUnsupportedError};
+use image::{DynamicImage, GrayImage, ImageBuffer, Pixel, RgbImage};
+use uturis_base::{Gap, Instead, LimitKind, Limits, NotShown, Stop};
+use uturis_picture::{Channels, Direction, Format, Profile, Request};
 
-use super::fax::Damage;
 use super::picture::{Picture, Pixels};
-use super::profile;
-use super::tiff_file::{FrameFile, Lists};
+use super::{profile, too_little_memory};
 use crate::error::{Error, FileError, Result};
 use crate::processing::cannot_read;
 use crate::settings::USUAL_PIXELS;
@@ -24,18 +25,17 @@ const PAGE_WIDTH: f32 = 595.276 / 72.0;
 /// A picture with more pixels does not fit into the memory of one process, also
 /// if the settings have no limit.
 pub const MOST_BYTES: u64 = 4 << 30;
-const RARE_JPEG: &str = "it is a JPEG of a rare kind";
+const MOST_FRAMES: u32 = 10_000;
 
 pub struct PictureFile {
-    data: Vec<u8>,
-    kind: Kind,
+    path: PathBuf,
+    content: Content,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Kind {
-    Heic,
-    Tiff,
-    Other(ImageFormat),
+enum Content {
+    /// `uturis-picture` does not read it.
+    Heic(Vec<u8>),
+    Other(uturis_picture::PictureFile<File>),
 }
 
 /// What the settings say about pictures.
@@ -59,6 +59,8 @@ pub struct Frame {
     pub jpeg: Option<Jpeg>,
     /// What a person should know.
     pub notes: Vec<String>,
+    /// The file is cut or damaged, so a part of the picture is missing or wrong.
+    pub is_damaged: bool,
 }
 
 #[derive(Debug)]
@@ -83,35 +85,27 @@ pub fn not_supported(reason: impl std::fmt::Display) -> Error {
     FileError::PictureNotSupported { reason }.into()
 }
 
-/// The libraries tell a file with a mistake from one that they cannot read.
-pub fn image_error(error: ImageError) -> Error {
+/// The crate tells a file with a mistake from one that it cannot read.
+fn picture_error(error: uturis_base::Error) -> Error {
+    use uturis_base::Error as Reason;
     match error {
-        ImageError::Unsupported(error) => not_supported(error),
-        error => unreadable(error),
-    }
-}
-
-fn tiff_error(error: TiffError) -> Error {
-    match error {
-        TiffError::UnsupportedError(TiffUnsupportedError::UnsupportedCompressionMethod(method)) => {
-            not_supported(compression(method))
+        Reason::UnknownFormat => not_supported("its format is not known"),
+        Reason::NotSupported { what } => not_supported(what),
+        Reason::Damaged { what } => unreadable(what),
+        Reason::EndMissing => unreadable("it ends too early"),
+        Reason::Limit {
+            kind: LimitKind::Frames,
+            ..
+        } => unreadable("the picture has too many frames"),
+        // The rules have looked at the pixels before.
+        Reason::Limit { .. } => too_little_memory(),
+        Reason::NoSuchPage { index, .. } => {
+            let page = index as usize + 1;
+            FileError::NoSuchPage { page }.into()
         }
-        TiffError::UnsupportedError(error) => not_supported(error),
+        Reason::Read(error) => cannot_read(&error),
         error => unreadable(error),
     }
-}
-
-/// The numbers are those of libtiff, which most programs use for TIFF files.
-fn compression(method: CompressionMethod) -> String {
-    let name = match method.to_u16() {
-        6 => "an old kind of JPEG",
-        34661 => "JBIG",
-        34712 => "JPEG 2000",
-        34887 => "LERC",
-        50001 => "WebP",
-        number => return format!("its compression has the number {number}"),
-    };
-    format!("its compression is {name}")
 }
 
 #[cfg(feature = "heic")]
@@ -127,207 +121,221 @@ fn heic_error(error: craft_heif::Error) -> Error {
 
 impl PictureFile {
     pub fn open(path: &Path) -> Result<Self> {
-        let data = std::fs::read(path).map_err(|error| cannot_read(&error))?;
-        if data.is_empty() {
+        let failed = |error| cannot_read(&error);
+        let mut file = File::open(path).map_err(failed)?;
+        let mut head = Vec::new();
+        let mut start = file.by_ref().take(Format::HEAD as u64);
+        start.read_to_end(&mut head).map_err(failed)?;
+        if head.is_empty() {
             return Err(FileError::Empty.into());
         }
-        let kind = if data.get(4..8) == Some(b"ftyp") {
-            Kind::Heic
-        } else if Lists::new(&data).is_some() {
-            Kind::Tiff
+        file.rewind().map_err(failed)?;
+        let content = if head.get(4..8) == Some(b"ftyp") {
+            let mut data = Vec::new();
+            file.read_to_end(&mut data).map_err(failed)?;
+            Content::Heic(data)
         } else {
-            let format = image::guess_format(&data);
-            Kind::Other(format.map_err(|_| not_supported("its format is not known"))?)
+            use Format::{Bmp, Gif, Jpeg, Png, Tiff, WebP};
+            // The crate knows more, and Depaper takes no document in them.
+            let (Bmp | Gif | Jpeg | Png | Tiff | WebP) =
+                Format::detect(&head, None).ok_or_else(unknown_format)?
+            else {
+                return Err(unknown_format());
+            };
+            // The rules look at the pixels, because they give a warning first.
+            let mut limits = Limits::none();
+            limits.decoder_bytes = MOST_BYTES;
+            limits.frames = MOST_FRAMES;
+            let file = uturis_picture::PictureFile::open(file, None, &limits, &Stop::new());
+            Content::Other(file.map_err(picture_error)?)
         };
-        Ok(Self { data, kind })
+        Ok(Self {
+            path: path.to_owned(),
+            content,
+        })
     }
 
     /// The bytes of the file, for a copy of a JPEG.
-    pub fn data(&self) -> &[u8] {
-        &self.data
+    pub fn data(&self) -> Result<Vec<u8>> {
+        std::fs::read(&self.path).map_err(|error| cannot_read(&error))
     }
 
     /// Whether the picture already lost something when it was compressed.
     pub fn is_lossy(&self) -> bool {
-        use ImageFormat::{Jpeg, WebP};
-        matches!(self.kind, Kind::Heic | Kind::Other(Jpeg | WebP))
-    }
-
-    pub fn frame_count(&self) -> Result<usize> {
-        match self.kind {
-            Kind::Tiff => Ok(self.lists()?.frames()?.len()),
-            _ => Ok(1),
+        match &self.content {
+            Content::Heic(_) => true,
+            Content::Other(file) => matches!(file.format(), Format::Jpeg | Format::WebP),
         }
     }
 
-    fn lists(&self) -> Result<Lists<'_>> {
-        Lists::new(&self.data).ok_or_else(|| unreadable("its head is missing"))
+    pub fn frame_count(&mut self, rules: &Rules) -> usize {
+        let count = match &self.content {
+            // The others are animations, and a page shows their first picture.
+            Content::Other(file) if file.format() == Format::Tiff => file.frames() as usize,
+            _ => 1,
+        };
+        // The end of the file can be missing in its last frame, or in front of it.
+        if count > 1 && self.lacks_frames() {
+            let last = self.frame(count - 1, rules);
+            if matches!(last, Err(Error::File(FileError::Damaged { .. }))) {
+                return count - 1;
+            }
+        }
+        count
     }
 
-    pub fn frame(&self, index: usize, rules: &Rules) -> Result<Frame> {
-        match self.kind {
-            Kind::Heic => self.heic(rules),
-            Kind::Tiff => self.tiff(index, rules),
-            Kind::Other(format) => self.other(format, rules),
+    /// Whether the list of the frames is damaged, so that some can be missing.
+    pub fn lacks_frames(&self) -> bool {
+        match &self.content {
+            Content::Other(file) => file.format() == Format::Tiff && file.frames_gap().is_some(),
+            Content::Heic(_) => false,
         }
     }
 
-    fn other(&self, format: ImageFormat, rules: &Rules) -> Result<Frame> {
-        let is_jpeg = format == ImageFormat::Jpeg;
-        // The library calls some rare kinds damaged.
-        let is_rare = is_jpeg && is_rare_jpeg(&self.data);
-        let problem = |error| match error {
-            ImageError::Unsupported(_) if is_jpeg => not_supported(RARE_JPEG),
-            ImageError::Decoding(_) if is_rare => not_supported(RARE_JPEG),
-            error => image_error(error),
-        };
-        let reader = ImageReader::with_format(Cursor::new(&self.data), format);
-        let mut decoder = reader.into_decoder().map_err(problem)?;
-        let (width, height) = decoder.dimensions();
-        let mut notes = rules.check(width, height)?;
-        let mut limits = Limits::no_limits();
-        limits.max_alloc = Some(MOST_BYTES);
-        decoder.set_limits(limits).map_err(problem)?;
-        let orientation = decoder.orientation().map_err(problem)?;
-        let profile = decoder.icc_profile().ok().flatten();
-        let exif = decoder.exif_metadata().ok().flatten();
-        let head = match format {
-            ImageFormat::Jpeg => jpeg_head(&self.data),
-            _ => None,
-        };
-        let is_cmyk = head.as_ref().is_some_and(|head| head.channels == 4);
-        if is_cmyk
-            && !profile
-                .as_deref()
-                .is_some_and(|data| profile::fits(data, 4))
-        {
-            return Err(FileError::ColorsNotKnown.into());
+    pub fn frame(&mut self, index: usize, rules: &Rules) -> Result<Frame> {
+        match &mut self.content {
+            Content::Heic(data) => heic(data, rules),
+            Content::Other(file) => other(file, index, rules),
         }
-        let mut image = DynamicImage::from_decoder(decoder).map_err(problem)?;
-        image.apply_orientation(orientation);
-        let own = match format {
-            ImageFormat::Png => png_resolution(&self.data),
-            ImageFormat::Bmp => bmp_resolution(&self.data),
-            ImageFormat::Jpeg => jpeg_resolution(&self.data),
-            _ => None,
+    }
+}
+
+fn unknown_format() -> Error {
+    not_supported("its format is not known")
+}
+
+fn other(
+    file: &mut uturis_picture::PictureFile<File>,
+    index: usize,
+    rules: &Rules,
+) -> Result<Frame> {
+    let index = u32::try_from(index).unwrap_or(u32::MAX);
+    let info = file.info(index, &Stop::new()).map_err(picture_error)?;
+    let mut notes = rules.check(info.width, info.height)?;
+    let profile = match &info.profile {
+        Some(Profile::Icc(data)) => Some(data.clone()),
+        _ => None,
+    };
+    if info.channels == Channels::Cmyk
+        && !profile
+            .as_deref()
+            .is_some_and(|data| profile::fits(data, 4))
+    {
+        return Err(FileError::ColorsNotKnown.into());
+    }
+    let request = Request::full().of_frame(index).with_gaps();
+    let picture = file.decode(&request, &Stop::new()).map_err(picture_error)?;
+    let is_damaged = add_gaps(&picture.not_shown, info.height, &mut notes)?;
+    if info.format != Format::Tiff && info.frames > 1 {
+        notes.push("it is an animation, and only its first picture is used".into());
+    }
+    let own = info.upright_resolution().map(|own| (own.x, own.y));
+    let own = own.and_then(usable);
+    let is_gray = info.channels == Channels::Gray;
+    let pixels = on_paper(picture.width, picture.height, picture.pixels, is_gray)
+        .ok_or_else(|| unreadable("it is not complete"))?;
+    let mut frame = frame(pixels, own, rules, notes);
+    frame.is_damaged = is_damaged;
+    // Each program shows a damaged JPEG in its own way, and the notes are about this one.
+    let is_copied = own.is_none_or(is_square) && !is_damaged && info.bits == 8;
+    let jpeg = info.jpeg.filter(|jpeg| is_copied && !jpeg.is_lossless);
+    let jpeg = jpeg.filter(|jpeg| matches!(jpeg.components, 1 | 3 | 4));
+    frame.jpeg = jpeg.map(|jpeg| Jpeg {
+        width: info.width,
+        height: info.height,
+        channels: jpeg.components,
+        is_inverted: jpeg.components == 4 && jpeg.adobe_transform.is_some(),
+        upright: upright(info.direction),
+    });
+    // The crate turned the colors of a CMYK picture into RGB.
+    let channels = head_channels(&frame);
+    frame.profile = profile::needed(profile, channels, &mut frame.notes);
+    Ok(frame)
+}
+
+/// Says what is missing in a cut or damaged picture of `height` rows. The answer is whether
+/// something is.
+fn add_gaps(not_shown: &[NotShown], height: u32, notes: &mut Vec<String>) -> Result<bool> {
+    let mut is_damaged = false;
+    let mut good = height;
+    for part in not_shown {
+        let (missing, why, instead) = match part {
+            // A page has 8 bits for each color.
+            NotShown::Depth { .. } => continue,
+            NotShown::Rows {
+                missing,
+                why,
+                instead,
+            } => (missing, why, instead),
         };
-        let own = own.or_else(|| exif_resolution(exif.as_deref()?));
-        let own = own.map(|(x, y)| {
-            if is_on_its_side(orientation) {
-                (y, x)
-            } else {
-                (x, y)
+        let reason = match why {
+            Gap::EndMissing => "the file ends too early",
+            Gap::Damaged => "the file is damaged",
+        };
+        if *missing == Some(0) {
+            notes.push(format!("{reason}, but the picture is complete"));
+            continue;
+        }
+        is_damaged = true;
+        good = good.saturating_sub(missing.unwrap_or(0));
+        notes.push(match (missing, instead, why) {
+            (Some(rows), Instead::RowAbove, _) => {
+                format!("damaged lines, each shown like the line above it: {rows} of {height}")
+            }
+            (Some(rows), _, _) => format!("{reason}, missing lines: {rows} of {height}"),
+            (None, _, Gap::EndMissing) => format!("{reason}, so a part of the picture is missing"),
+            (None, _, Gap::Damaged) => {
+                format!("{reason}, so a part of the picture is missing or wrong")
             }
         });
-        if format == ImageFormat::Jpeg && !has_end(&self.data) {
-            notes.push("the file ends too early, so a part of the picture is missing".into());
-        }
-        if self.is_animated(format) {
-            notes.push("it is an animation, and only its first picture is used".into());
-        }
-        let mut frame = frame(image, own, rules, notes);
-        let is_square = own.is_none_or(is_square);
-        frame.jpeg = head.filter(|_| is_square).map(|head| Jpeg {
-            upright: upright(orientation),
-            ..head
-        });
-        // The library turned the colors of a CMYK picture into RGB.
-        let channels = head_channels(&frame);
-        frame.profile = profile::needed(profile, channels, &mut frame.notes);
-        Ok(frame)
     }
-
-    fn is_animated(&self, format: ImageFormat) -> bool {
-        use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
-        let data = || Cursor::new(self.data.as_slice());
-        match format {
-            ImageFormat::Gif => GifDecoder::new(data())
-                .is_ok_and(|decoder| decoder.into_frames().take(2).count() > 1),
-            ImageFormat::WebP => {
-                WebPDecoder::new(data()).is_ok_and(|decoder| decoder.has_animation())
-            }
-            _ => false,
-        }
+    // Half a page can still be of use. Some lines that look good are in any data.
+    if good <= height / 10 {
+        return Err(unreadable("almost all of its lines are lost"));
     }
+    Ok(is_damaged)
+}
 
-    #[cfg(feature = "heic")]
-    fn heic(&self, rules: &Rules) -> Result<Frame> {
-        use heic_rs::ChromaFormat::Yuv422;
+#[cfg(feature = "heic")]
+fn heic(data: &[u8], rules: &Rules) -> Result<Frame> {
+    use heic_rs::ChromaFormat::Yuv422;
 
-        let head = craft_heif::probe(&self.data).map_err(heic_error)?;
-        // heic-rs 0.1.4 reads many of these with wrong colors, and without an
-        // error.
-        if heic_rs::probe(&self.data).is_ok_and(|head| head.chroma == Yuv422) {
-            let reason = "it is a HEIC picture with colors in the form 4:2:2, \
-                which some cameras of Canon and Sony write";
-            return Err(not_supported(reason));
-        }
-        let notes = rules.check(head.width, head.height)?;
-        let options = craft_heif::Options {
-            // The file consists of parts, and they can have more pixels than
-            // the size that was checked.
-            max_pixels: rules.most_pixels(),
-            ..craft_heif::Options::default()
-        };
-        let image = craft_heif::decode(&self.data, &options).map_err(heic_error)?;
-        let (width, height) = (image.width, image.height);
-        // This takes the data, because a large picture is there only once then.
-        let pixels = image.data.into_iter();
-        let pixels = pixels.map(|value| (value >> 8) as u8).collect();
-        let picture = match image.has_alpha {
-            false => RgbImage::from_raw(width, height, pixels).map(Into::into),
-            true => image::RgbaImage::from_raw(width, height, pixels).map(Into::into),
-        };
-        let picture = picture.ok_or_else(|| unreadable("it is not complete"))?;
-        let mut frame = frame(picture, None, rules, notes);
-        let channels = head_channels(&frame);
-        frame.profile = profile::needed(image.icc, channels, &mut frame.notes);
-        Ok(frame)
+    let head = craft_heif::probe(data).map_err(heic_error)?;
+    // heic-rs 0.1.4 reads many of these with wrong colors, and without an
+    // error.
+    if heic_rs::probe(data).is_ok_and(|head| head.chroma == Yuv422) {
+        let reason = "it is a HEIC picture with colors in the form 4:2:2, \
+            which some cameras of Canon and Sony write";
+        return Err(not_supported(reason));
     }
+    let notes = rules.check(head.width, head.height)?;
+    let options = craft_heif::Options {
+        // The file consists of parts, and they can have more pixels than
+        // the size that was checked.
+        max_pixels: rules.most_pixels(),
+        ..craft_heif::Options::default()
+    };
+    let image = craft_heif::decode(data, &options).map_err(heic_error)?;
+    let (width, height) = (image.width, image.height);
+    // This takes the data, because a large picture is there only once then.
+    let pixels = image.data.into_iter();
+    let pixels = pixels.map(|value| (value >> 8) as u8).collect();
+    let pixels = match image.has_alpha {
+        false => uturis_picture::Pixels::Rgb(pixels),
+        true => uturis_picture::Pixels::Rgba(pixels),
+    };
+    let pixels = on_paper(width, height, pixels, false);
+    let pixels = pixels.ok_or_else(|| unreadable("it is not complete"))?;
+    let mut frame = frame(pixels, None, rules, notes);
+    let channels = head_channels(&frame);
+    frame.profile = profile::needed(image.icc, channels, &mut frame.notes);
+    Ok(frame)
+}
 
-    #[cfg(not(feature = "heic"))]
-    fn heic(&self, _: &Rules) -> Result<Frame> {
-        let media_type = "image/heic".into();
-        Err(FileError::Unsupported { media_type }.into())
-    }
-
-    fn tiff(&self, index: usize, rules: &Rules) -> Result<Frame> {
-        let lists = self.lists()?;
-        let frames = lists.frames()?;
-        let list = *frames
-            .get(index)
-            .ok_or_else(|| unreadable("the frame is missing"))?;
-        let file = FrameFile::new(&lists, list, None)?;
-        let (is_palette, damage) = (file.is_palette, file.damage.clone());
-        let mut decoder = Decoder::new(file).map_err(tiff_error)?;
-        let (width, height) = decoder.dimensions().map_err(tiff_error)?;
-        let mut notes = rules.check(width, height)?;
-        let palette = decoder
-            .find_tag_unsigned_vec::<u16>(Tag::ColorMap)
-            .ok()
-            .flatten();
-        let palette = match is_palette {
-            true => Some(palette.ok_or_else(|| unreadable("its palette is missing"))?),
-            false => None,
-        };
-        let resolution = tiff_resolution(&mut decoder);
-        let orientation = decoder.find_tag_unsigned::<u16>(Tag::Orientation);
-        let orientation = orientation.ok().flatten();
-        let orientation = orientation.and_then(|value| Orientation::from_exif(value as u8));
-        let orientation = orientation.unwrap_or(Orientation::NoTransforms);
-        let profile = decoder.find_tag(Tag::IccProfile).ok().flatten();
-        let profile = profile.and_then(|value| value.into_u8_vec().ok());
-        let plane = |index| FrameFile::new(&lists, list, Some(index));
-        let mut image = tiff_image(decoder, plane, palette.as_deref(), profile.as_deref())?;
-        notes.extend(lost_lines(damage.get(), height)?);
-        image.apply_orientation(orientation);
-        let is_turned = is_on_its_side(orientation);
-        let resolution = resolution.map(|(x, y)| if is_turned { (y, x) } else { (x, y) });
-        let mut frame = frame(image, resolution, rules, notes);
-        let channels = head_channels(&frame);
-        frame.profile = profile::needed(profile, channels, &mut frame.notes);
-        Ok(frame)
-    }
+#[cfg(not(feature = "heic"))]
+fn heic(_: &[u8], _: &Rules) -> Result<Frame> {
+    let media_type = "image/heic".into();
+    Err(FileError::Unsupported { media_type }.into())
 }
 
 /// A small picture of one frame. It has no more pixels than the frame itself.
@@ -337,15 +345,15 @@ pub fn preview(
     size: (u32, u32),
     pixels: Option<u64>,
 ) -> Result<Picture> {
-    let file = PictureFile::open(path)?;
-    if index >= file.frame_count()? {
-        return Err(FileError::NoSuchPage { page: index + 1 }.into());
-    }
+    let mut file = PictureFile::open(path)?;
     let rules = Rules {
         pixels,
         dpi: None,
         dpi_wins: false,
     };
+    if index >= file.frame_count(&rules) {
+        return Err(FileError::NoSuchPage { page: index + 1 }.into());
+    }
     let Picture { pixels, dpi } = file.frame(index, &rules)?.picture;
     let image = match pixels {
         Pixels::Gray(image) => DynamicImage::from(image),
@@ -361,13 +369,6 @@ pub fn preview(
         other => Pixels::Rgb(other.into_rgb8()),
     };
     Ok(Picture { pixels, dpi })
-}
-
-/// The decoder fills a part that is missing with one color. The marks for the
-/// start and the end of the pixels cannot stand between them.
-pub fn has_end(data: &[u8]) -> bool {
-    let last = |mark: [u8; 2]| data.windows(2).rposition(|pair| pair == mark);
-    last([0xff, 0xda]) < last([0xff, 0xd9])
 }
 
 impl Rules {
@@ -401,21 +402,18 @@ fn head_channels(frame: &Frame) -> u8 {
     }
 }
 
-fn frame(
-    image: DynamicImage,
-    own: Option<(f32, f32)>,
-    rules: &Rules,
-    mut notes: Vec<String>,
-) -> Frame {
-    let image = on_paper(image);
+fn frame(pixels: Pixels, own: Option<(f32, f32)>, rules: &Rules, mut notes: Vec<String>) -> Frame {
+    let mut size = match &pixels {
+        Pixels::Gray(image) => image.dimensions(),
+        Pixels::Rgb(image) => image.dimensions(),
+    };
     let set = rules.dpi.map(|dpi| (dpi, dpi));
     let without_own = set.unwrap_or_else(|| {
-        let dpi = image.width() as f32 / PAGE_WIDTH;
+        let dpi = size.0 as f32 / PAGE_WIDTH;
         (dpi, dpi)
     });
     let own = own.filter(|_| set.is_none() || !rules.dpi_wins);
     let (mut x, mut y) = own.unwrap_or(without_own);
-    let mut size = (image.width(), image.height());
     // The pixels of a fax are higher than wide. A page has square ones.
     if !is_square((x, y)) {
         let side = |pixels: u32, dpi: f32| (pixels as f32 * x.max(y) / dpi).round() as u32;
@@ -446,15 +444,16 @@ fn frame(
             "it has {dpi:.0} dpi, so its page is small and its text can be missing"
         ));
     }
-    let pixels = match image {
-        DynamicImage::ImageLuma8(image) => Pixels::Gray(stretched(image, size)),
-        other => Pixels::Rgb(stretched(other.into_rgb8(), size)),
+    let pixels = match pixels {
+        Pixels::Gray(image) => Pixels::Gray(stretched(image, size)),
+        Pixels::Rgb(image) => Pixels::Rgb(stretched(image, size)),
     };
     Frame {
         picture: Picture { pixels, dpi },
         profile: None,
         jpeg: None,
         notes,
+        is_damaged: false,
     }
 }
 
@@ -483,334 +482,66 @@ fn is_square((x, y): (f32, f32)) -> bool {
     (x - y).abs() <= 0.02 * x.max(y)
 }
 
-/// Eight bits for each channel, and white paper behind transparent parts.
-fn on_paper(image: DynamicImage) -> DynamicImage {
-    match image {
-        DynamicImage::ImageLuma8(_) | DynamicImage::ImageRgb8(_) => image,
-        DynamicImage::ImageLuma16(_) => image.into_luma8().into(),
-        image if image.color().has_alpha() => {
-            let has_color = image.color().has_color();
-            let image = image.into_rgba8();
-            let (width, height) = image.dimensions();
-            let mut data = image.into_raw();
-            let count = data.len() / 4;
-            for index in 0..count {
-                let alpha = u16::from(data[index * 4 + 3]);
-                for channel in 0..3 {
-                    let value = u16::from(data[index * 4 + channel]);
-                    let value = (value * alpha + 255 * (255 - alpha)) / 255;
-                    data[index * 3 + channel] = value as u8;
-                }
-            }
-            data.truncate(count * 3);
-            let image = RgbImage::from_raw(width, height, data).map(DynamicImage::from);
-            let image = image.unwrap_or_default();
-            if has_color {
-                image
-            } else {
-                image.into_luma8().into()
-            }
+/// White paper behind transparent parts. Nothing if the size does not fit.
+fn on_paper(
+    width: u32,
+    height: u32,
+    pixels: uturis_picture::Pixels,
+    is_gray: bool,
+) -> Option<Pixels> {
+    use uturis_picture::Pixels::{Gray, Rgb, Rgba};
+    let data = match pixels {
+        Gray(data) => return GrayImage::from_raw(width, height, data).map(Pixels::Gray),
+        Rgb(data) => return RgbImage::from_raw(width, height, data).map(Pixels::Rgb),
+        Rgba(data) => data,
+    };
+    // In the same memory, because a large picture has no room for a second one.
+    let mut data = data;
+    let channels = if is_gray { 1 } else { 3 };
+    let count = data.len() / 4;
+    for index in 0..count {
+        let alpha = u16::from(data[index * 4 + 3]);
+        for channel in 0..channels {
+            let value = u16::from(data[index * 4 + channel]);
+            let value = (value * alpha + 255 * (255 - alpha)) / 255;
+            data[index * channels + channel] = value as u8;
         }
-        image => image.into_rgb8().into(),
     }
-}
-
-fn is_on_its_side(orientation: Orientation) -> bool {
-    use Orientation::{Rotate90, Rotate90FlipH, Rotate270, Rotate270FlipH};
-    matches!(
-        orientation,
-        Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH
-    )
-}
-
-fn upright(orientation: Orientation) -> [f32; 6] {
-    match orientation {
-        Orientation::NoTransforms => [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
-        Orientation::FlipHorizontal => [-1.0, 0.0, 0.0, 1.0, 1.0, 0.0],
-        Orientation::Rotate180 => [-1.0, 0.0, 0.0, -1.0, 1.0, 1.0],
-        Orientation::FlipVertical => [1.0, 0.0, 0.0, -1.0, 0.0, 1.0],
-        Orientation::Rotate90FlipH => [0.0, -1.0, -1.0, 0.0, 1.0, 1.0],
-        Orientation::Rotate90 => [0.0, -1.0, 1.0, 0.0, 0.0, 1.0],
-        Orientation::Rotate270FlipH => [0.0, 1.0, 1.0, 0.0, 0.0, 0.0],
-        Orientation::Rotate270 => [0.0, 1.0, -1.0, 0.0, 1.0, 0.0],
-    }
-}
-
-/// The values of the pixels in a TIFF file. More than 8 bits are cut to 8.
-fn tiff_values(decoder: Decoder<impl Read + Seek>) -> Result<Vec<u8>> {
-    let mut limits = tiff::decoder::Limits::default();
-    limits.decoding_buffer_size = MOST_BYTES as usize;
-    limits.intermediate_buffer_size = MOST_BYTES as usize;
-    // The file for the library was checked when it was made.
-    limits.ifd_value_size = MOST_BYTES as usize;
-    let mut buffer = DecodingResult::U8(Vec::new());
-    let mut decoder = decoder.with_limits(limits);
-    decoder
-        .read_image_to_buffer(&mut buffer)
-        .map_err(tiff_error)?;
-    match buffer {
-        DecodingResult::U8(values) => Ok(values),
-        DecodingResult::U16(values) => Ok(values.iter().map(|value| (value >> 8) as u8).collect()),
-        _ => Err(rare_colors()),
-    }
-}
-
-fn rare_colors() -> Error {
-    not_supported("its colors are stored in a rare way")
-}
-
-/// Decodes a frame. If each color is stored alone, `plane` has the file of one.
-/// A palette has all values of red first, then green and blue.
-fn tiff_image<R: Read + Seek>(
-    mut decoder: Decoder<R>,
-    plane: impl Fn(usize) -> Result<R>,
-    palette: Option<&[u16]>,
-    profile: Option<&[u8]>,
-) -> Result<DynamicImage> {
-    use tiff::ColorType::{CMYK, Gray, GrayA, RGB, RGBA, YCbCr};
-    let (width, height) = decoder.dimensions().map_err(tiff_error)?;
-    let kind = decoder.colortype().map_err(tiff_error)?;
-    let layout = decoder.image_buffer_layout().map_err(tiff_error)?;
-    let pixels = if layout.planes == 1 {
-        tiff_values(decoder)?
-    } else if matches!(kind.bit_depth(), 8 | 16) {
-        let values = |index| tiff_values(Decoder::new(plane(index)?).map_err(tiff_error)?);
-        let planes = (0..kind.num_samples().into()).map(values);
-        let planes = planes.collect::<Result<Vec<_>>>()?;
-        let count = width as usize * height as usize;
-        if planes.iter().any(|plane| plane.len() != count) {
-            return Err(unreadable("it is not complete"));
-        }
-        let pixel = |index| planes.iter().map(move |plane| plane[index]);
-        (0..count).flat_map(pixel).collect()
+    data.truncate(count * channels);
+    if is_gray {
+        GrayImage::from_raw(width, height, data).map(Pixels::Gray)
     } else {
-        return Err(rare_colors());
-    };
-    let image = match (kind, palette) {
-        (Gray(bits @ (1 | 2 | 4 | 8)), palette) => {
-            let values = spread(&pixels, width, bits);
-            if let Some(palette) = palette {
-                let count = palette.len() / 3;
-                let color = |value: &u8| {
-                    let value = usize::from(*value);
-                    [0, 1, 2].map(|channel| {
-                        let place = value + channel * count;
-                        let entry = palette.get(place).filter(|_| value < count);
-                        entry.map_or(0, |entry| (entry >> 8) as u8)
-                    })
-                };
-                let colors = values.iter().flat_map(color).collect();
-                RgbImage::from_raw(width, height, colors).map(DynamicImage::from)
-            } else {
-                let step = 255 / ((1_u16 << bits) - 1) as u8;
-                let values = values.iter().map(|value| value * step).collect();
-                GrayImage::from_raw(width, height, values).map(DynamicImage::from)
-            }
-        }
-        (Gray(16), None) => GrayImage::from_raw(width, height, pixels).map(Into::into),
-        (GrayA(8 | 16), None) => {
-            image::GrayAlphaImage::from_raw(width, height, pixels).map(Into::into)
-        }
-        (RGB(8 | 16), None) => RgbImage::from_raw(width, height, pixels).map(Into::into),
-        (RGBA(8 | 16), None) => image::RgbaImage::from_raw(width, height, pixels).map(Into::into),
-        (YCbCr(8), None) => {
-            let colors = pixels.as_chunks::<3>().0.iter().flat_map(|color| {
-                let [light, blue, red] = color.map(f32::from);
-                let (blue, red) = (blue - 128.0, red - 128.0);
-                let green = light - 0.344_136 * blue - 0.714_136 * red;
-                [light + 1.402 * red, green, light + 1.772 * blue].map(|value| value.round() as u8)
-            });
-            RgbImage::from_raw(width, height, colors.collect()).map(Into::into)
-        }
-        (CMYK(8 | 16), None) => {
-            if !profile.is_some_and(|data| profile::fits(data, 4)) {
-                return Err(FileError::ColorsNotKnown.into());
-            }
-            let colors = pixels.as_chunks::<4>().0.iter().flat_map(|color| {
-                let [cyan, magenta, yellow, black] = color.map(|ink| 255 - u16::from(ink));
-                [cyan, magenta, yellow].map(|light| (light * black / 255) as u8)
-            });
-            RgbImage::from_raw(width, height, colors.collect()).map(Into::into)
-        }
-        _ => return Err(rare_colors()),
-    };
-    image.ok_or_else(|| unreadable("it is not complete"))
-}
-
-/// One byte for each value. The lines of a TIFF file begin at a new byte.
-fn spread(packed: &[u8], width: u32, bits: u8) -> Vec<u8> {
-    if bits == 8 {
-        return packed.to_vec();
+        RgbImage::from_raw(width, height, data).map(Pixels::Rgb)
     }
-    let in_byte = 8 / usize::from(bits);
-    let width = width as usize;
-    let lines = packed.chunks(width.div_ceil(in_byte));
-    let lines = lines.flat_map(|line| {
-        (0..width).map(move |x| {
-            let byte = line.get(x / in_byte).copied().unwrap_or(0);
-            let shift = 8 - usize::from(bits) * (x % in_byte + 1);
-            byte >> shift & ((1_u16 << bits) - 1) as u8
-        })
-    });
-    lines.collect()
 }
 
-/// What a person should know about the lines of a fax that got lost on the way.
-fn lost_lines(damage: Damage, height: u32) -> Result<Vec<String>> {
-    let Damage { spoiled, missing } = damage;
-    // Half a page can still be of use. Some lines that look good are in any data.
-    let good = height.saturating_sub(spoiled).saturating_sub(missing);
-    if good <= height / 10 {
-        return Err(unreadable("almost all of its lines are lost"));
+fn upright(direction: Direction) -> [f32; 6] {
+    match direction {
+        Direction::Upright => [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+        Direction::Mirror => [-1.0, 0.0, 0.0, 1.0, 1.0, 0.0],
+        Direction::Turn180 => [-1.0, 0.0, 0.0, -1.0, 1.0, 1.0],
+        Direction::Flip => [1.0, 0.0, 0.0, -1.0, 0.0, 1.0],
+        Direction::Turn90Mirror => [0.0, -1.0, -1.0, 0.0, 1.0, 1.0],
+        Direction::Turn90 => [0.0, -1.0, 1.0, 0.0, 0.0, 1.0],
+        Direction::Turn270Mirror => [0.0, 1.0, 1.0, 0.0, 0.0, 0.0],
+        Direction::Turn270 => [0.0, 1.0, -1.0, 0.0, 1.0, 0.0],
     }
-    let spoiled = (spoiled > 0).then(|| {
-        format!("damaged lines, each shown like the line above it: {spoiled} of {height}")
-    });
-    let missing = (missing > 0).then(|| format!("missing lines: {missing} of {height}"));
-    Ok(spoiled.into_iter().chain(missing).collect())
 }
 
+/// Many files have a resolution without a sense.
 fn usable((x, y): (f32, f32)) -> Option<(f32, f32)> {
     let is_real = |dpi: f32| (2.0..100_000.0).contains(&dpi);
     (is_real(x) && is_real(y)).then_some((x, y))
 }
 
-/// `unit` is 2 for an inch and 3 for a centimeter.
-fn in_inches((x, y): (f32, f32), unit: Option<usize>) -> Option<(f32, f32)> {
-    match unit.unwrap_or(2) {
-        2 => usable((x, y)),
-        3 => usable((x * 2.54, y * 2.54)),
-        _ => None,
-    }
-}
-
-fn tiff_resolution(decoder: &mut Decoder<impl Read + Seek>) -> Option<(f32, f32)> {
-    use tiff::decoder::ifd::Value::{Double, Float, Rational};
-    let mut number = |tag| match decoder.find_tag(tag).ok().flatten()? {
-        Rational(above, below) => Some(above as f32 / below as f32),
-        Float(value) => Some(value),
-        Double(value) => Some(value as f32),
-        value => value.into_u32().ok().map(|value| value as f32),
-    };
-    let resolution = (number(Tag::XResolution)?, number(Tag::YResolution)?);
-    let unit = decoder
-        .find_tag_unsigned(Tag::ResolutionUnit)
-        .ok()
-        .flatten();
-    in_inches(resolution, unit)
-}
-
-/// The resolution in the first list of EXIF data.
-fn exif_resolution(data: &[u8]) -> Option<(f32, f32)> {
-    let lists = Lists::new(data.strip_prefix(b"Exif\0\0").unwrap_or(data))?;
-    let list = lists.first()?;
-    let fraction = |tag| lists.first_fraction(list, tag);
-    let resolution = (fraction(Tag::XResolution)?, fraction(Tag::YResolution)?);
-    in_inches(resolution, lists.first_number(list, Tag::ResolutionUnit))
-}
-
-fn png_resolution(data: &[u8]) -> Option<(f32, f32)> {
-    let mut at = 8;
-    loop {
-        let length = u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?) as usize;
-        let kind = data.get(at + 4..at + 8)?;
-        let content = data.get(at + 8..(at + 8).checked_add(length)?)?;
-        match (kind, content) {
-            (b"pHYs", [x @ .., 1]) if length == 9 => {
-                let (x, y) = x.split_at(4);
-                let dpi = |value: &[u8]| {
-                    let value = value
-                        .iter()
-                        .fold(0_u32, |sum, byte| sum << 8 | u32::from(*byte));
-                    value as f32 * 0.0254
-                };
-                return usable((dpi(x), dpi(y)));
-            }
-            (b"pHYs" | b"IDAT" | b"IEND", _) => return None,
-            _ => at += 12 + length,
-        }
-    }
-}
-
-fn bmp_resolution(data: &[u8]) -> Option<(f32, f32)> {
-    let dpi = |at: usize| {
-        let value = i32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?);
-        Some(value as f32 * 0.0254)
-    };
-    usable((dpi(38)?, dpi(42)?))
-}
-
-/// The parts of a JPEG file before its pixels: their marks and contents.
-fn jpeg_parts(data: &[u8]) -> impl Iterator<Item = (u8, &[u8])> {
-    let mut at = 2;
-    std::iter::from_fn(move || {
-        while data.get(at) == Some(&0xff) && data.get(at + 1) == Some(&0xff) {
-            at += 1;
-        }
-        let [0xff, mark, high, low] = *data.get(at..at + 4)? else {
-            return None;
-        };
-        // The pixels begin.
-        if mark == 0xda {
-            return None;
-        }
-        let length = usize::from(u16::from_be_bytes([high, low]));
-        let content = data.get(at + 4..at + 2 + length)?;
-        at += 2 + length;
-        Some((mark, content))
-    })
-}
-
-fn jpeg_resolution(data: &[u8]) -> Option<(f32, f32)> {
-    let (_, content) = jpeg_parts(data).find(|(mark, _)| *mark == 0xe0)?;
-    let [b'J', b'F', b'I', b'F', 0, _, _, unit, x1, x2, y1, y2, ..] = *content else {
-        return None;
-    };
-    let x = f32::from(u16::from_be_bytes([x1, x2]));
-    let y = f32::from(u16::from_be_bytes([y1, y2]));
-    // The numbers of the units are one less than in TIFF files.
-    in_inches((x, y), Some(usize::from(unit) + 1))
-}
-
-/// More than 8 bits for each color, or several pictures of different sizes that
-/// belong together.
-fn is_rare_jpeg(data: &[u8]) -> bool {
-    jpeg_parts(data).any(|(mark, content)| match mark {
-        0xc0..=0xc3 | 0xc9..=0xcb => content.first().is_some_and(|&bits| bits != 8),
-        0xc5..=0xc7 | 0xcd..=0xcf => true,
-        _ => false,
-    })
-}
-
-/// Nothing if a PDF cannot have the bytes of this file as they are.
-fn jpeg_head(data: &[u8]) -> Option<Jpeg> {
-    let mut is_inverted = false;
-    let mut size = None;
-    for (mark, content) in jpeg_parts(data) {
-        match (mark, content) {
-            // Simple, extended and progressive pictures.
-            (0xc0..=0xc2, [8, y1, y2, x1, x2, channels @ (1 | 3 | 4), ..]) => {
-                let side = |high, low| u32::from(u16::from_be_bytes([high, low]));
-                size = Some((side(*x1, *x2), side(*y1, *y2), *channels));
-            }
-            (0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf, _) => return None,
-            (0xee, content) => is_inverted |= content.starts_with(b"Adobe"),
-            _ => {}
-        }
-    }
-    let (width, height, channels) = size?;
-    (width > 0 && height > 0).then_some(Jpeg {
-        width,
-        height,
-        channels,
-        is_inverted: is_inverted && channels == 4,
-        upright: upright(Orientation::NoTransforms),
-    })
-}
-
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
+    use image::metadata::Orientation;
+    use image::{DynamicImage, ImageFormat};
     use tiff::encoder::{TiffEncoder, colortype};
+    use tiff::tags::Tag;
 
     use super::*;
 
@@ -824,6 +555,13 @@ mod tests {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), data).unwrap();
         PictureFile::open(file.path())?.frame(0, rules)
+    }
+
+    fn pixels(frame: &Frame) -> &[u8] {
+        match &frame.picture.pixels {
+            Pixels::Gray(image) => image.as_raw(),
+            Pixels::Rgb(image) => image.as_raw(),
+        }
     }
 
     fn error(data: &[u8]) -> Error {
@@ -875,7 +613,7 @@ mod tests {
         // The compression, which stands for a JPEG inside.
         bmp[30] = 4;
         let files = [
-            (compressed(3), "it is a fax with colors"),
+            (compressed(3), "a fax with colors"),
             (compressed(6), "an old kind of JPEG"),
             (compressed(34661), "JBIG"),
             (compressed(34712), "JPEG 2000"),
@@ -891,9 +629,12 @@ mod tests {
                 "50000 values for each pixel",
             ),
             (bmp, "JPEG compression"),
-            (jpeg_with(|head| head[4] = 12), "a rare kind"),
-            (jpeg_with(|head| head[1] = 0xc5), "a rare kind"),
-            (jpeg_with(|head| head[1] = 0xc9), "a rare kind"),
+            (jpeg_with(|head| head[4] = 12), "a JPEG with 12 bits"),
+            (
+                jpeg_with(|head| head[1] = 0xc5),
+                "a JPEG with several sizes",
+            ),
+            (jpeg_with(|head| head[1] = 0xc9), "a JPEG with"),
         ];
         for (data, part) in files {
             let error = error(&data);
@@ -978,12 +719,185 @@ mod tests {
         }
     }
 
+    fn sample(name: &str) -> Vec<u8> {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-documents/files/tiff");
+        std::fs::read(folder.join(format!("{name}.tif"))).unwrap()
+    }
+
+    /// The files of `tiffcp` show the same as the plain ones.
+    #[test]
+    fn each_kind_of_tiff_file_shows_the_same_picture() {
+        for (plain, names) in [
+            (
+                "lines",
+                &[
+                    "fax-1d",
+                    "fax-1d-fill",
+                    "fax-2d",
+                    "fax-2d-reversed",
+                    "fax-g4-reversed",
+                    "zstd-reversed",
+                ][..],
+            ),
+            (
+                "colors",
+                &["lzma", "zstd", "planes", "planes-tiles", "big", "big-end"],
+            ),
+            ("gray", &["lzma-tiles", "zstd-tiles", "lzw-reversed"]),
+        ] {
+            let plain_frame = first_frame(&sample(plain), &RULES).unwrap();
+            let is_shown = pixels(&plain_frame).iter().any(|value| *value != 255);
+            assert!(is_shown, "{plain}");
+            for name in names {
+                let frame = first_frame(&sample(&format!("{plain}-{name}")), &RULES).unwrap();
+                assert!(pixels(&frame) == pixels(&plain_frame), "{plain}-{name}");
+                assert_eq!(frame.picture.dpi, plain_frame.picture.dpi, "{plain}-{name}");
+                assert_eq!((frame.notes, frame.is_damaged), (vec![], false), "{name}");
+            }
+        }
+    }
+
+    /// Many different pixels, so that each part of the file is long.
+    fn photo() -> DynamicImage {
+        let photo = RgbImage::from_fn(200, 100, |x, y| {
+            let noise = (x * 7919 + y * 104_729).wrapping_mul(2_654_435_761) >> 25;
+            image::Rgb([noise as u8, (x + 20) as u8, (y * 2) as u8])
+        });
+        photo.into()
+    }
+
+    fn file(format: ImageFormat) -> Vec<u8> {
+        let mut data = Cursor::new(Vec::new());
+        photo().write_to(&mut data, format).unwrap();
+        data.into_inner()
+    }
+
+    #[test]
+    fn the_rest_of_a_cut_or_damaged_picture_is_shown_and_named() {
+        let cut = |format, share: usize| {
+            let mut data = file(format);
+            data.truncate(data.len() * share / 100);
+            data
+        };
+        let damaged = |format| {
+            let mut data = file(format);
+            let middle = data.len() * 7 / 10;
+            data[middle..middle + 8].fill(0x55);
+            data
+        };
+        let whole = photo().into_rgb8();
+        for (name, data, note) in [
+            ("a cut PNG", cut(ImageFormat::Png, 60), "ends too early"),
+            ("a cut JPEG", cut(ImageFormat::Jpeg, 60), "ends too early"),
+            ("a cut TIFF", cut_tiff(60), "ends too early"),
+            (
+                "a damaged PNG",
+                damaged(ImageFormat::Png),
+                "missing or wrong",
+            ),
+        ] {
+            let frame =
+                first_frame(&data, &RULES).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert!(frame.is_damaged, "{name}");
+            // Its own bytes could look different in each program.
+            assert!(frame.jpeg.is_none(), "{name}");
+            let notes = frame.notes.join("; ");
+            assert!(notes.contains(note), "{name}: {notes}");
+            let shown = pixels(&frame);
+            let is_near = |(a, b): (&u8, &u8)| a.abs_diff(*b) < 60;
+            let first = shown.iter().zip(whole.iter()).take(200 * 3 * 40);
+            let near = first.filter(|pair| is_near(*pair)).count();
+            assert!(near > 200 * 3 * 38, "{name}: {near}");
+        }
+        for data in [
+            cut(ImageFormat::Png, 5),
+            cut(ImageFormat::Jpeg, 8),
+            cut_tiff(8),
+        ] {
+            let error = error(&data);
+            let is_damaged = matches!(error, Error::File(FileError::Damaged { .. }));
+            assert!(is_damaged, "{error}");
+        }
+        // Nothing is missing here, and the last mark is not a part of the picture.
+        let mut png = file(ImageFormat::Png);
+        png.truncate(png.len() - 12);
+        let frame = first_frame(&png, &RULES).unwrap();
+        assert!(!frame.is_damaged && pixels(&frame) == whole.as_raw());
+    }
+
+    /// Its list is in front of the pixels, so it is still there if the end is missing.
+    fn cut_tiff(share: usize) -> Vec<u8> {
+        const STRIPS: u32 = 20;
+        let photo = photo().into_rgb8();
+        let strip = photo.as_raw().len() as u32 / STRIPS;
+        // The three depths of the colors, and the places and the lengths of the strips.
+        let more = 8 + 2 + 9 * 12 + 4;
+        let (places, lengths) = (more + 6, more + 6 + 4 * STRIPS);
+        let first = lengths + 4 * STRIPS;
+        let entries = [
+            (256_u16, 3_u16, 1, photo.width()),
+            (257, 3, 1, photo.height()),
+            (258, 3, 3, more),
+            (259, 3, 1, 1),
+            (262, 3, 1, 2),
+            (273, 4, STRIPS, places),
+            (277, 3, 1, 3),
+            (278, 3, 1, photo.height() / STRIPS),
+            (279, 4, STRIPS, lengths),
+        ];
+        let mut data = b"II*\0\x08\0\0\0\x09\0".to_vec();
+        for (tag, kind, count, value) in entries {
+            data.extend([tag.to_le_bytes(), kind.to_le_bytes()].concat());
+            data.extend([count.to_le_bytes(), value.to_le_bytes()].concat());
+        }
+        data.extend([0, 0, 0, 0, 8, 0, 8, 0, 8, 0]);
+        data.extend(
+            (0..STRIPS).flat_map(|strip_index| (first + strip_index * strip).to_le_bytes()),
+        );
+        data.extend((0..STRIPS).flat_map(|_| strip.to_le_bytes()));
+        data.extend(photo.as_raw());
+        data.truncate(data.len() * share / 100);
+        data
+    }
+
+    #[test]
+    fn a_file_with_a_damaged_list_of_frames_shows_the_first_ones() {
+        let mut data = Cursor::new(Vec::new());
+        let mut encoder = TiffEncoder::new(&mut data).unwrap();
+        for shade in [10, 90] {
+            let image = encoder.new_image::<colortype::Gray8>(4, 4).unwrap();
+            image.write_data(&[shade; 16]).unwrap();
+        }
+        let mut data = data.into_inner();
+        let open = |data: &[u8]| {
+            let file = tempfile::NamedTempFile::new().unwrap();
+            std::fs::write(file.path(), data).unwrap();
+            PictureFile::open(file.path()).unwrap()
+        };
+        let mut whole = open(&data);
+        assert_eq!(
+            (whole.frame_count(&RULES), whole.lacks_frames()),
+            (2, false)
+        );
+        // Where the second list is: behind the entries of the first one.
+        let list = u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize;
+        let count = usize::from(u16::from_le_bytes([data[list], data[list + 1]]));
+        let next = list + 2 + 12 * count;
+        data[next..next + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        let mut damaged = open(&data);
+        assert_eq!(
+            (damaged.frame_count(&RULES), damaged.lacks_frames()),
+            (1, true)
+        );
+        assert_eq!(pixels(&damaged.frame(0, &RULES).unwrap()), [10; 16]);
+    }
+
     #[test]
     fn a_page_has_square_pixels_unless_it_would_be_too_large() {
         let gray = GrayImage::from_fn(100, 60, |x, y| image::Luma([(x * y % 256) as u8]));
         let page = |own, rules: &Rules| {
-            let image = DynamicImage::from(gray.clone());
-            let Frame { picture, notes, .. } = frame(image, Some(own), rules, Vec::new());
+            let pixels = Pixels::Gray(gray.clone());
+            let Frame { picture, notes, .. } = frame(pixels, Some(own), rules, Vec::new());
             let Pixels::Gray(pixels) = picture.pixels else {
                 panic!("the picture has colors");
             };
@@ -1030,10 +944,10 @@ mod tests {
     #[test]
     fn all_orientations_lead_to_the_same_upright_picture() {
         // One dark pixel at the top left of the upright picture.
-        for value in 1..=8 {
-            let orientation = Orientation::from_exif(value).unwrap();
+        for value in 1..=8_u8 {
+            let direction = Direction::from_exif(value.into()).unwrap();
             let mut image = GrayImage::from_pixel(2, 2, image::Luma([255]));
-            let [a, b, c, d, e, f] = upright(orientation);
+            let [a, b, c, d, e, f] = upright(direction);
             for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                 // The middle of the stored pixel, from the bottom left corner.
                 let (u, v) = (0.25 + 0.5 * x as f32, 0.75 - 0.5 * y as f32);
@@ -1043,7 +957,7 @@ mod tests {
                 }
             }
             let mut image = DynamicImage::from(image);
-            image.apply_orientation(orientation);
+            image.apply_orientation(Orientation::from_exif(value).unwrap());
             let dark: Vec<_> = image.into_luma8().into_raw();
             assert_eq!(dark, [0, 255, 255, 255], "{value}");
         }

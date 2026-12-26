@@ -25,4 +25,5 @@ mod text;
 #[path = "../../../child/tests/common/threads.rs"]
 #[cfg(target_os = "linux")]
 mod threads;
+mod tiff_files;
 mod word;
