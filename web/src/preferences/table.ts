@@ -213,6 +213,7 @@ const serverValues = [
   'app_logo',
   'trash_delay',
   'trash_cleanup_enabled',
+  'time_zone',
   'auditlog_enabled',
   'email_enabled',
   'ai_enabled',
@@ -287,6 +288,38 @@ export const hasValue = <Name extends Preference>(
   name: Name,
   value: PreferenceValue<Name>,
 ): boolean => valueAt(stored, name) !== undefined && isSame(readPreference(stored, name), value);
+
+/** What the page knew when the user made a change: the object of the server, and the one that it showed. */
+export interface Base {
+  stored: Json;
+  seen: Json;
+}
+
+/**
+ * The same changes for an object that is newer than the one that the user saw. A list is stored as a whole, but the
+ * user has put in or taken out only some entries. What another device has put in since stays, and what it has taken
+ * out does not come back. The order is the one of the user.
+ */
+export function forNewest(
+  changes: PreferenceChanges,
+  baseOf: (name: Preference) => Base,
+  newest: Json,
+): PreferenceChanges {
+  const merged = Object.entries(changes).map(([key, value]) => {
+    const name = key as Preference;
+    if (!Array.isArray(value)) return [name, value];
+    const { stored, seen } = baseOf(name);
+    const [before, shown, now] = [stored, seen, newest].map(
+      (json) => new Set(readPreference(json, name) as readonly unknown[]),
+    ) as [Set<unknown>, Set<unknown>, Set<unknown>];
+    const own = value.filter((entry) => now.has(entry) || !before.has(entry));
+    const others = [...now].filter(
+      (entry) => !(value as unknown[]).includes(entry) && !before.has(entry) && !shown.has(entry),
+    );
+    return [name, [...own, ...others]];
+  });
+  return Object.fromEntries(merged);
+}
 
 /**
  * The complete object to store: what was read, with the changes, and without

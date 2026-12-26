@@ -6,7 +6,6 @@ mod many;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query, SelectStatement};
 use depaper_database::{Connection, System, folded, sort_key};
 use depaper_texts::Text;
-use fancy_regex::Regex;
 use serde_json::json;
 use unicode_normalization::UnicodeNormalization;
 
@@ -93,14 +92,15 @@ impl Label {
                 .or(old.map(|old| old.match_ignores_case))
                 .unwrap_or(true),
         };
-        // An old installation can have expressions that Depaper cannot read.
-        // They must not get in the way of a change of the name.
+        // An old installation can have expressions that Depaper cannot search for. They
+        // must not get in the way of a change of the name. For a new one, the user hears it
+        // here, because later only the log says why the rule finds nothing.
         let rule = |label: &Self| (label.match_algorithm, label.match_text.clone());
         if label.match_algorithm == MatchAlgorithm::RegularExpression as i32
             && old.map(rule) != Some(rule(&label))
-            && let Err(error) = Regex::new(&label.match_text)
+            && let Err(mistake) = depaper_matching::check(&label.match_text)
         {
-            let reason = error.to_string();
+            let reason = mistake.to_string();
             problems.add("match", Text::WrongExpression { reason });
         }
         problems.into_result(label)

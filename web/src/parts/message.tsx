@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { ListChanging } from '../api/all-pages.ts';
 import { RequestError } from '../api/failure.ts';
-import type { MessageId } from '../text/catalog.ts';
+import type { MessageId, Translate } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { ActionButton } from './button.tsx';
 import { AlarmIcon, CheckIcon, InfoIcon } from './icons.tsx';
@@ -33,15 +34,21 @@ const texts = {
   forbidden: 'failure-forbidden',
   missing: 'failure-missing',
   refused: 'failure-refused',
+  'too-large': 'failure-too-large',
   busy: 'failure-busy',
   full: 'failure-full',
   broken: 'failure-broken',
 } as const satisfies Record<string, MessageId>;
 
 /** What went wrong, and what the user can do. */
+export const textOfFailure = (error: unknown, text: Translate): string => {
+  if (error instanceof ListChanging) return text('failure-list-changing');
+  return text(error instanceof RequestError ? texts[error.kind] : 'failure-here');
+};
+
 export function useFailureText(): (error: unknown) => string {
   const { text } = useLanguage();
-  return (error) => text(error instanceof RequestError ? texts[error.kind] : 'failure-here');
+  return (error) => textOfFailure(error, text);
 }
 
 /** These reasons belong to the whole request, and all others to the field or filter with this name. */

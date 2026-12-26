@@ -26,7 +26,7 @@ pub fn convert(file: &Path) -> Result<Converted> {
         let most = most as u64;
         missing.push(Missing::LastPagesOnlyInText { most });
     }
-    sheet::draw(&read.workbook, &layouts, &read.texts, missing)
+    sheet::draw(&mut read.workbook, &layouts, &read.texts, missing)
 }
 
 fn lost(lost: Lost) -> Vec<Missing> {

@@ -217,6 +217,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Journal::open",
     "Journal::read",
     "Keeper::step",
+    "LabelRules::read",
     "Listener::next",
     "Looks::find",
     "Made::add",

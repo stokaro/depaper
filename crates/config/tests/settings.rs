@@ -458,6 +458,28 @@ fn the_pages_of_a_mail_have_one_of_four_layouts() {
     }
 }
 
+#[test]
+fn an_expression_always_has_some_time() {
+    const NAME: &str = "PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS";
+    let time = |value| settings(&[(NAME, value)]).import.expression_time;
+    let usual = Duration::from_millis(100);
+    assert_eq!(settings(&[]).import.expression_time, usual);
+    assert_eq!(time("0.5"), Duration::from_millis(500));
+    assert_eq!(time("2"), Duration::from_secs(2));
+    assert_eq!(time("1e30"), Duration::from_hours(1));
+    // Without any time, no expression would ever fit.
+    for value in ["0", "-1"] {
+        assert_eq!(time(value), usual);
+        let warnings = load_text(&[(NAME, value)]).warnings;
+        assert!(
+            warnings.iter().any(|warning| warning.contains(NAME)),
+            "{warnings:?}"
+        );
+    }
+    let problems = load_text(&[(NAME, "soon")]).settings.unwrap_err();
+    assert!(problems.to_string().contains(NAME));
+}
+
 /// The program brings its web interface. The folder belongs to the old
 /// installation, and nothing reads or changes it.
 #[test]

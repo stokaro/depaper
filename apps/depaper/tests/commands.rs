@@ -94,6 +94,17 @@ async fn a_command_that_is_missing_says_so_and_does_nothing() {
     assert!(!test.directory.path().join("depaper.sqlite3").exists());
 }
 
+/// Old notes tell the users of MariaDB to run it before an update.
+#[tokio::test]
+async fn the_command_for_uuids_has_nothing_to_do() {
+    let test = TestDatabase::create(System::Sqlite).await;
+    let (code, text) = output(&mut command(&test, &["convert_mariadb_uuid"]));
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("nothing to convert"), "{text}");
+    let (code, text) = output(&mut command(&test, &["convert_mariadb_uuid", "--all"]));
+    assert_eq!(code, Some(2), "{text}");
+}
+
 #[tokio::test]
 async fn other_names_and_wrong_options_change_nothing() {
     let test = TestDatabase::create(System::Sqlite).await;

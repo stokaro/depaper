@@ -1,8 +1,10 @@
 #!/bin/sh
 # The packages of other projects in the server, for `image/Dockerfile`.
 #
-#   dependencies.sh build    compiles them, and leaves only what this build uses
-#   dependencies.sh times    makes Cargo see which of them are up to date
+#   dependencies.sh empty        leaves of the crates of Depaper only what names them
+#   dependencies.sh build        compiles them, and leaves only what this build uses
+#   dependencies.sh times        makes Cargo see which of them are up to date
+#   dependencies.sh own-files    lists the files of Depaper that they contain
 #
 # The build can begin with the result of an older one. Cargo decides then what it
 # compiles again. Nothing of the older build stays that this one does not use, so
@@ -10,18 +12,53 @@
 set -eu
 
 build=target/release/build
-sources=$CARGO_HOME/git
-packages=$CARGO_HOME/registry
 
-# Other packages contain these two, see `[patch]` in Cargo.toml. Cargo takes a file
-# as changed if it is newer than the last build, and each checkout gives all files a
-# new time. So a file with the content of the last build gets an old time here, and
-# every other file gets the time of now.
-own_files() {
-    find crates/last-font crates/sheet-pdf crates/processing/fonts -type f -exec sha256sum {} +
+# Some crates of Depaper take the place of a package that others need, see `[patch]` in
+# Cargo.toml. These crates, and the ones that they need themselves, are compiled with
+# the packages. All other crates are empty then.
+real_crates() {
+    crates=$(sed -n 's|.* path = "\(crates/[^"]*\)".*|\1|p' Cargo.toml)
+    while [ -n "$crates" ]; do
+        echo "$crates"
+        crates=$(for crate in $crates; do
+            sed -n 's|.* path = "\.\./\([^"]*\)".*|crates/\1|p' "$crate/Cargo.toml"
+        done)
+    done | sort -u
 }
 
-times() {
+# Whether a package is one of the empty crates.
+is_empty() {
+    case $1 in depaper*) ;; *) return 1 ;; esac
+    for crate in $(real_crates); do
+        if grep -qxF "name = \"$1\"" "$crate/Cargo.toml"; then return 1; fi
+    done
+}
+
+# A test or an example that a manifest names would need its file, so the manifests do
+# not name any after this.
+empty() {
+    real=$(real_crates)
+    for manifest in $(find */ -name Cargo.toml); do
+        folder=${manifest%/*}
+        if echo "$real" | grep -qxF "$folder"; then continue; fi
+        find "$folder" -mindepth 1 -maxdepth 1 ! -name Cargo.toml ! -name fonts -exec rm -rf {} +
+        awk '/^\[/ { named = /^\[\[(bin|bench|example|test)\]\]/ } !named' "$manifest" >/tmp/manifest
+        cat /tmp/manifest >"$manifest"
+        mkdir "$folder/src"
+        touch "$folder/src/lib.rs"
+        echo 'fn main() {}' | tee "$folder/src/main.rs" >"$folder/build.rs"
+    done
+}
+
+# One of the crates has a font from the last folder.
+own_files() {
+    find $(real_crates) crates/processing/fonts -type f -exec sha256sum {} + | sort
+}
+
+# Cargo takes a file as changed if it is newer than the last build, and each checkout
+# gives all files a new time. So a file with the content of the last build gets an old
+# time here, and every other file gets the time of now.
+set_times() {
     own_files | while read -r sum file; do
         if grep -qxF "$sum  $file" target/own-files 2>/dev/null; then
             touch -d "2000-01-01 00:00" "$file"
@@ -69,8 +106,10 @@ check() {
     rm -rf "$packages/src"
     cargo tree --offline --locked --package depaper --edges normal,build --prefix none \
         --format "{p}" >/tmp/tree
-    # Without the packages of Depaper itself, and without the sign for a repetition.
-    grep -v "^depaper" /tmp/tree | sed 's/ (\*)$//' | sort -u >/tmp/expected
+    # Without the empty crates, and without the sign for a repetition.
+    while read -r name rest; do
+        is_empty "$name" || echo "$name $rest"
+    done </tmp/tree | sed 's/ (\*)$//' | sort -u >/tmp/expected
     cut -d ' ' -f 1 /tmp/expected | uniq -c >/tmp/versions
     while read -r versions name; do
         # A macro is a library that the compiler loads. A build script and its result
@@ -85,8 +124,8 @@ check() {
     # One version can have several libraries, with different features.
     grep -o "\"/[^\"]*/$build/[^\"]*" /tmp/units | tr -d '"' | sort -u >/tmp/files
     while read -r file; do
-        case $file in */"$build"/depaper*) continue ;; esac
-        if [ ! -e "$file" ]; then
+        name=${file##*/"$build"/}
+        if ! is_empty "${name%%/*}" && [ ! -e "$file" ]; then
             echo "$file is gone" >&2
             exit 1
         fi
@@ -97,18 +136,27 @@ check() {
 }
 
 case $1 in
+empty)
+    empty
+    ;;
+own-files)
+    own_files
+    ;;
 times)
-    times
+    set_times
     ;;
 build)
-    times
+    sources=$CARGO_HOME/git
+    packages=$CARGO_HOME/registry
+    set_times
     cargo build --release --locked --package depaper \
         --message-format json-render-diagnostics >/tmp/units
     grep -o "/$build/[^/\"]*/[0-9a-f]*" /tmp/units >/tmp/used
-    # The packages of Depaper itself were empty here.
     for unit in "$build"/*/*; do
-        case $unit in "$build"/depaper*) rm -rf "$unit" && continue ;; esac
-        grep -qxF "/$unit" /tmp/used || rm -rf "$unit"
+        name=${unit%/*}
+        if is_empty "${name##*/}" || ! grep -qxF "/$unit" /tmp/used; then
+            rm -rf "$unit"
+        fi
     done
     own_files >target/own-files
     keep_sources

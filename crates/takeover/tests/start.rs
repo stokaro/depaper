@@ -35,7 +35,7 @@ async fn mark(old: &Installation) -> Takeover {
     mark
 }
 
-on_both_systems! {
+on_every_old_system! {
     async fn an_old_database_is_taken_over_once(old: Installation) {
         let before = old.old_content().await;
         old.start().await.unwrap().close().await;
@@ -226,14 +226,12 @@ on_both_systems! {
     /// Everyone may see an object without an owner. An administrator can repair
     /// these objects in the old installation, so the message names them.
     async fn a_missing_owner_is_named(old: Installation) {
-        if old.places.database.system() == System::Postgres {
-            old.drop_foreign_keys().await;
-        }
+        old.drop_foreign_keys().await;
         old.run_old("UPDATE documents_document SET owner_id = 999 WHERE id IN (3, 5, 8);
                      UPDATE documents_storagepath SET owner_id = 999 WHERE id = 2;
-                     INSERT INTO documents_correspondent (id, name, match, matching_algorithm, is_insensitive, owner_id)
+                     INSERT INTO documents_correspondent (id, name, \"match\", matching_algorithm, is_insensitive, owner_id)
                         SELECT 100 + id, 'New ' || id, '', 0, is_insensitive, 999 FROM documents_tag WHERE id <= 6;
-                     INSERT INTO documents_correspondent (id, name, match, matching_algorithm, is_insensitive, owner_id)
+                     INSERT INTO documents_correspondent (id, name, \"match\", matching_algorithm, is_insensitive, owner_id)
                         SELECT 100 + id, 'New ' || id, '', 0, is_insensitive, 999 FROM documents_correspondent WHERE id > 100;"
         ).await;
         refused(&old, &[
@@ -283,9 +281,7 @@ on_both_systems! {
     }
 
     async fn files_next_to_an_old_database_without_documents_are_reported(old: Installation) {
-        if old.places.database.system() == System::Postgres {
-            old.drop_foreign_keys().await;
-        }
+        old.drop_foreign_keys().await;
         old.run_old("DELETE FROM documents_document").await;
         let log = Log::start();
         old.start().await.unwrap();
@@ -306,9 +302,7 @@ on_both_systems! {
     /// paperless-ngx v3.6.3 answers 500 to every request about them, so nobody
     /// can give them another owner.
     async fn objects_that_nobody_can_repair_go_to_the_superuser(old: Installation) {
-        if old.places.database.system() == System::Postgres {
-            old.drop_foreign_keys().await;
-        }
+        old.drop_foreign_keys().await;
         let tables = [
             ("documents_sharelink", "depaper_share_links"),
             ("documents_sharelinkbundle", "depaper_share_link_bundles"),
@@ -443,21 +437,6 @@ on_every_system! {
         assert!(names.is_empty(), "{names:?}");
         assert!(!new.places.media_directory.exists());
     }
-}
-
-#[tokio::test]
-#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
-async fn an_old_mariadb_database_is_refused() {
-    let old = Installation::empty(System::MariaDb).await;
-    old.test
-        .run_sql(
-            "CREATE TABLE django_migrations (id INT, app TEXT, name TEXT);
-             CREATE TABLE documents_document (id INT)",
-        )
-        .await;
-    old.start_fails(&["cannot take data over from MariaDB"])
-        .await;
-    assert_eq!(old.content().await, [""; 0]);
 }
 
 #[tokio::test]
@@ -605,16 +584,16 @@ async fn a_log_that_is_not_merged_is_read() {
     assert!(fs::exists(file.with_file_name("db.sqlite3-wal")).unwrap());
 }
 
-/// Another process begins the takeover after the first one lost its lock.
-#[tokio::test]
-#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
-async fn a_lost_lock_stops_the_takeover_on_postgresql() {
-    let old = Installation::old(System::Postgres).await;
+/// Another process begins the takeover after the first one lost its lock. `rows`
+/// has the numbers from 1 to 60,000, and `end_lock` a query that ends the connection
+/// of the lock.
+async fn a_lost_lock_stops_the_takeover(system: System, rows: &str, end_lock: &str) {
+    let old = Installation::old(system).await;
     // Enough rows, so that the takeover has many portions.
-    old.run_old(
+    old.run_old(&format!(
         "INSERT INTO documents_note (note, created, document_id, format)
-         SELECT 'note ' || number, now(), 1, 'plain' FROM generate_series(1, 60000) AS number",
-    )
+         SELECT 'note ' || number, now(), 1, 'plain' FROM {rows}"
+    ))
     .await;
     old.start().await.unwrap().close().await;
     old.test
@@ -626,11 +605,7 @@ async fn a_lost_lock_stops_the_takeover_on_postgresql() {
         while attempt().await == last {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        // Only the connection of the lock is there without a transaction.
-        let ended = "(SELECT pg_terminate_backend(pid) AS ended FROM pg_locks \
-                     WHERE locktype = 'advisory' AND granted AND database = \
-                     (SELECT oid FROM pg_database WHERE datname = current_database())) AS locks";
-        assert_eq!(old.rows("ended", ended).await, ["1"]);
+        old.test.run_sql(end_lock).await;
     };
     let (started, ()) = tokio::join!(old.start(), end_lock);
     let error = started.err().unwrap().to_string();
@@ -638,6 +613,26 @@ async fn a_lost_lock_stops_the_takeover_on_postgresql() {
     assert_eq!(mark(&old).await, Takeover::Started);
     old.start().await.unwrap();
     assert_eq!(old.rows("count(*)", "depaper_notes").await, ["60003"]);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_lost_lock_stops_the_takeover_on_postgresql() {
+    // Only the connection of the lock is there without a transaction.
+    let end_lock = "SELECT pg_terminate_backend(pid) FROM pg_locks \
+                    WHERE locktype = 'advisory' AND granted AND database = \
+                    (SELECT oid FROM pg_database WHERE datname = current_database())";
+    let rows = "generate_series(1, 60000) AS number";
+    a_lost_lock_stops_the_takeover(System::Postgres, rows, end_lock).await;
+}
+
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_lost_lock_stops_the_takeover_on_mariadb() {
+    let end_lock = "KILL CONNECTION IS_USED_LOCK(\
+                    CONCAT('depaper_', LEFT(SHA2(DATABASE(), 256), 40)))";
+    let rows = "(SELECT seq AS number FROM seq_1_to_60000) AS numbers";
+    a_lost_lock_stops_the_takeover(System::MariaDb, rows, end_lock).await;
 }
 
 /// An old installation on the disk with 4 MB that `tools/test-disks.sh mount`

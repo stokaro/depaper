@@ -1,14 +1,18 @@
 //! Finds the old database and makes sure that the takeover understands it.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
-use depaper_database::{DatabaseSettings, Snapshot, System};
+use depaper_database::{DatabaseSettings, Snapshot, System, escaped, folded};
 use depaper_storage::{default_name, extension};
+use futures_util::TryStreamExt;
 use tokio::time::Instant;
 
-use crate::old::{self, ACTION_OBJECTS, CONFIGURATION, OTHER_TABLES, TABLES, TRIGGER_OBJECTS};
+use crate::old::{
+    self, ACTION_OBJECTS, CONFIGURATION, Kind, OTHER_TABLES, TABLES, TRIGGER_OBJECTS, expression,
+    quoted,
+};
 use crate::{Error, Places, files, versions};
 
 /// How long a start waits for the end of the old container.
@@ -46,6 +50,9 @@ const NOT_REPAIRABLE: [&str; 6] = [
     "paperless_mail_mailrule",
     "paperless_mail_processedmail",
 ];
+
+/// More than a statement with one text has beside this text.
+const LARGEST_REST: i64 = 1000;
 
 /// How many numbers of each kind a message has.
 pub const NAMED: usize = 10;
@@ -147,11 +154,6 @@ impl OldDatabase {
 
     /// Fails if the takeover cannot work. It only reads.
     pub async fn check(mut self, places: &Places) -> Result<Self, Error> {
-        if self.snapshot.system() == System::MariaDb {
-            return Err(Error::MariaDb {
-                place: place(places),
-            });
-        }
         let sql = "SELECT app, name FROM django_migrations ORDER BY id";
         let migrations: Vec<(String, String)> = self.snapshot.all(sql.into()).await?;
         versions::check(&migrations, || place(places))?;
@@ -162,6 +164,8 @@ impl OldDatabase {
             });
         }
         self.check_owners(places).await?;
+        self.check_times(places).await?;
+        self.check_texts(places).await?;
         self.check_files(places).await?;
         self.check_space(places).await?;
         Ok(self)
@@ -227,13 +231,137 @@ impl OldDatabase {
         // Nobody can sign in as one of the two internal accounts. The copy uses
         // the same rule.
         let sql = "SELECT count(*) FROM auth_user WHERE is_superuser AND is_active \
-                   AND username <> 'AnonymousUser' \
-                   AND NOT (username = 'consumer' AND (password = '' OR password LIKE '!%'))";
+                   AND CAST(username AS TEXT) <> 'AnonymousUser' \
+                   AND NOT (CAST(username AS TEXT) = 'consumer' \
+                   AND (password = '' OR password LIKE '!%'))";
         if count > 0 && self.snapshot.all::<(i64,)>(sql.into()).await?[0].0 == 0 {
             return Err(Error::NoSuperuser {
                 place: place(places),
                 count,
             });
+        }
+        Ok(())
+    }
+
+    /// MariaDB has a limit for one statement, and Depaper needs more for a text than
+    /// paperless-ngx, because it stores some texts twice.
+    async fn check_texts(&mut self, places: &Places) -> Result<(), Error> {
+        if self.snapshot.system() != System::MariaDb {
+            return Ok(());
+        }
+        let sql = "SELECT CAST(@@max_allowed_packet AS BIGINT)".to_owned();
+        let limit = self.snapshot.all::<(i64,)>(sql).await?[0].0;
+        // The folded text can be three times as long as the other one.
+        let least = limit / 4 - LARGEST_REST;
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let mut largest = 0;
+        let mut is_too_large = |text: &str| {
+            let needed = text.len() + folded(text).len() + LARGEST_REST as usize;
+            largest = largest.max(needed);
+            needed >= limit
+        };
+
+        let sql = format!(
+            "SELECT CAST(id AS BIGINT), content FROM documents_document \
+             WHERE OCTET_LENGTH(content) > {least} ORDER BY id"
+        );
+        let mut ids = Vec::new();
+        let mut texts = self.snapshot.rows::<(i64, String)>(sql);
+        while let Some((id, text)) = texts.try_next().await? {
+            if is_too_large(&text) {
+                ids.push((id,));
+            }
+        }
+        drop(texts);
+
+        // The other kinds of fields have at most 200 characters.
+        let sql = format!(
+            "SELECT CAST(document_id AS BIGINT), CAST(field.name AS TEXT), value_long_text \
+             FROM documents_customfieldinstance AS value \
+             JOIN documents_customfield AS field ON field.id = value.field_id \
+             WHERE OCTET_LENGTH(value_long_text) > {least} ORDER BY document_id, field.id"
+        );
+        let mut fields = Vec::new();
+        let mut texts = self.snapshot.rows::<(i64, String, String)>(sql);
+        while let Some((document, field, text)) = texts.try_next().await? {
+            if is_too_large(&text) {
+                let field = escaped(&field);
+                fields.push(format!(
+                    "the custom field {field} of the document {document}"
+                ));
+            }
+        }
+        drop(texts);
+
+        let mut objects = Vec::new();
+        if !ids.is_empty() {
+            objects.push(format!(
+                "the documents and versions with the {}",
+                numbers(&ids)
+            ));
+        }
+        if !fields.is_empty() {
+            objects.push(first(&fields));
+        }
+        match objects.is_empty() {
+            true => Ok(()),
+            false => Err(Error::LargeTexts {
+                place: place(places),
+                objects: objects.join(", and of "),
+                needed: largest,
+                limit,
+            }),
+        }
+    }
+
+    /// MariaDB can have a time such as 0000-00-00. It gives no value for it, so nobody
+    /// could say later which row it is.
+    async fn check_times(&mut self, places: &Places) -> Result<(), Error> {
+        let system = self.snapshot.system();
+        if system != System::MariaDb {
+            return Ok(());
+        }
+        let mut times: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for table in TABLES {
+            let columns = table.columns.iter();
+            let columns = columns.filter(|(_, kind)| matches!(kind, Kind::Time | Kind::Date));
+            let columns = columns.map(|(column, _)| *column);
+            times.entry(table.name).or_default().extend(columns);
+        }
+        // A query of its own reads this table.
+        times.insert("auditlog_logentry", BTreeSet::from(["timestamp"]));
+        for (table, columns) in times {
+            if columns.is_empty() {
+                continue;
+            }
+            // This table has no other number, and its key is a secret.
+            let row = match table {
+                "authtoken_token" => "user_id",
+                _ => "id",
+            };
+            let is_wrong = |column: &str| {
+                let time = expression(system, column, Kind::Time);
+                let column = quoted(system, column);
+                format!("({time} IS NULL AND NOT ({column} <=> NULL))")
+            };
+            let which: Vec<_> = columns.iter().map(|column| is_wrong(column)).collect();
+            let names = columns.iter().zip(&which);
+            let names = names.map(|(column, which)| format!("WHEN {which} THEN '{column}'"));
+            let names = names.collect::<Vec<_>>().join(" ");
+            let sql = format!(
+                "SELECT CAST({row} AS BIGINT), CAST(CASE {names} END AS TEXT) FROM {table} \
+                 WHERE {} ORDER BY {row} LIMIT 1",
+                which.join(" OR ")
+            );
+            let found: Vec<(i64, String)> = self.snapshot.all(sql).await?;
+            if let Some((id, column)) = found.into_iter().next() {
+                return Err(Error::WrongTime {
+                    place: place(places),
+                    table,
+                    column,
+                    row: format!("{row} {id}"),
+                });
+            }
         }
         Ok(())
     }
@@ -287,7 +415,13 @@ impl OldDatabase {
             (&places.database, old_settings(places))
         else {
             // A server does not tell its free space.
-            let sql = "SELECT pg_database_size(current_database())";
+            let sql = match self.snapshot.system() {
+                System::MariaDb => {
+                    "SELECT CAST(COALESCE(SUM(data_length + index_length), 0) AS BIGINT) \
+                     FROM information_schema.tables WHERE table_schema = DATABASE()"
+                }
+                System::Sqlite | System::Postgres => "SELECT pg_database_size(current_database())",
+            };
             let size = self.snapshot.all::<(i64,)>(sql.into()).await?[0].0;
             tracing::info!(
                 "the database has {} MB, and the new tables can need twice as much",

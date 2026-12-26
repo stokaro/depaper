@@ -9,7 +9,10 @@ use deckcraft_text::datetime::DateTime;
 
 use crate::photo::is_photo;
 use crate::shapes::{Element, Sheet};
-use crate::{Scale, has_own_picture, queue};
+use crate::{Scale, has_own_picture};
+
+/// The threads that draw one picture of a slide.
+const THREADS: u16 = 4;
 
 pub struct Area {
     sheet: Sheet,
@@ -125,7 +128,7 @@ impl Area {
             } else {
                 scale.usual
             },
-            threads: queue::THREADS as u16,
+            threads: THREADS,
             now,
             transparent_background: matches!(self.shapes, Shapes::These(_)),
             ..RenderOpts::default()

@@ -21,6 +21,7 @@ depaper-core = { path = "../../crates/core" }
 depaper-database = { path = "../../crates/database" }
 depaper-file-names = { path = "../../crates/file-names" }
 depaper-http = { path = "../../crates/http" }
+depaper-matching = { path = "../../crates/matching" }
 depaper-processing = { path = "../../crates/processing" }
 depaper-storage = { path = "../../crates/storage" }
 depaper-takeover = { path = "../../crates/takeover" }

@@ -112,6 +112,7 @@ A word without a field looks in the title, in the text, and in the names of the 
 - `created` is a date without a time, so a moment stands for its day. `added` and `modified` are moments, and `now` alone finds none of them.
 - With a sign, `m` is a minute and `mo` a month: `-10m`, `-10mo`. After `now`, `m` is a minute and `M` a month: `now-1M`.
 - The server reads the clock at each search, so a saved view with `created:today` shows other documents on the next day.
+- The web interface has a menu for the common periods. It writes them into `query` behind a comma, as in `rent,created:"this month"`, and shows them again when a saved view has the same text. The days in the menu are the ones of the server, whatever the time zone of the browser is.
 
 A wrong value has the status 400. The answer lists all wrong values of the query, and says for each what is right. The [differences](#differences-from-v363) name the spellings that only v3.6.3 knows.
 

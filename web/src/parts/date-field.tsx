@@ -26,7 +26,11 @@ const loadCalendar = async () => (await import('./month-calendar.tsx')).MonthCal
 const useDateLocale = (): string =>
   new Intl.DateTimeFormat(useFormats().dateLocales).resolvedOptions().locale;
 
-type DateProps = { limits?: Years } & (
+type DateProps = {
+  limits?: Years;
+  /** The user has chosen a day in the calendar, and is not typing. This comes after `onChange`. */
+  onPicked?: (day: string) => void;
+} & (
   | ({ isOptional?: false } & FieldProps<string | Unclear>)
   /** An empty field means that there is no date. */
   | ({ isOptional: true } & FieldProps<string | null | Unclear>)
@@ -48,6 +52,7 @@ export function DateField({
   isReadOnly = false,
   isOptional = false,
   limits = years,
+  onPicked,
 }: DateProps) {
   const { text } = useLanguage();
   const { dateForm: formNow, dayInWords } = useFormats();
@@ -109,7 +114,11 @@ export function DateField({
       value={shown}
       onChange={type}
       onBlur={finish}
-      onKeyDown={(event) => isEnd(event) && finish()}
+      onKeyDown={(event) => {
+        if (isEnd(event)) finish();
+        // React Aria keeps every key here, and the window around the field would stay open.
+        if (event.key === 'Escape') event.continuePropagation();
+      }}
       inputMode="numeric"
       isInvalid={!!(error || reason)}
       isReadOnly={isReadOnly}
@@ -137,6 +146,7 @@ export function DateField({
                       setOwn(false);
                       setLeft(true);
                       report(day.toString());
+                      onPicked?.(day.toString());
                       close();
                     }}
                   />

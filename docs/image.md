@@ -4,7 +4,7 @@ The image has everything that one installation needs: the server with its web in
 
 **No image is published yet** ([#63](https://github.com/stokaro/depaper/issues/63)), and much of paperless-ngx is missing. Do not use it for real documents. Make a backup before you try it with a copy of an existing installation, see [the takeover](decisions/takeover.md).
 
-The first start takes over the data of an installation with SQLite or PostgreSQL. With MariaDB, that comes with [#67](https://github.com/stokaro/depaper/issues/67). Until then, Depaper stops with a message when it finds such data, and it changes nothing. A new installation can use all three.
+The first start takes over the data of an installation with SQLite, PostgreSQL or MariaDB, and Depaper goes on with the same system.
 
 ## Build and start
 
@@ -368,10 +368,10 @@ A build of the image without a cache compiles about 1,000 packages of other proj
 | What | When it is made again |
 | --- | --- |
 | The tools of the image, from Tesseract to Ptah and its license texts | after a change of their versions or of `image/Dockerfile`, and each week |
-| The compiled packages of other projects, the stage `dependencies` | after a change of `Cargo.lock`, a `Cargo.toml`, `image/Dockerfile` or a package of others that Depaper has changed. The build then goes on from the last state, and Cargo compiles only what is different. After a change of the image with the compilers or of their stage in `image/Dockerfile`, it begins without an older state, and each week `main` does so too. |
+| The compiled packages of other projects, the stage `dependencies` | after a change of `Cargo.lock`, a `Cargo.toml`, `image/Dockerfile` or a crate of Depaper that packages of others need. The build then goes on from the last state, and Cargo compiles only what is different. After a change of the image with the compilers or of their stage in `image/Dockerfile`, it begins without an older state, and each week `main` does so too. |
 | The test documents | after a change in `crates/test-documents` |
 
-[`image/dependencies.sh`](../image/dependencies.sh) compiles the packages and removes what the build does not use, so nothing of an older version stays. It also protects the packages in `[patch]`, whose files are in this repository. Cargo sees a change only by the time of a file. The script gives an old time only to a file with exactly the content that was compiled, so a changed one is always compiled again.
+[`image/dependencies.sh`](../image/dependencies.sh) compiles the packages and removes what the build does not use, so nothing of an older version stays. It also protects the packages in `[patch]` whose files are in this repository, and the crates that they need. It finds them in the `Cargo.toml` files, so nobody has to keep a list. Cargo sees a change only by the time of a file. The script gives an old time only to a file with exactly the content that was compiled, so a changed one is always compiled again.
 
 Cargo does not see a new compiler for C, which some packages need, for example SQLite. That is why the name of a state has the image with the compilers in it. The packages that `apk add` installs beside it can change without a new line in `image/Dockerfile`. Then only the new state of the next week has them.
 

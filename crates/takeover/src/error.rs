@@ -86,11 +86,34 @@ pub enum Error {
     NoSuperuser { place: String, count: i64 },
 
     #[error(
-        "{place} has the data of a paperless-ngx installation, and this version of Depaper cannot \
-         take data over from MariaDB. Depaper has changed nothing. Continue with paperless-ngx, or \
-         give Depaper an empty database"
+        "the text of {objects} in {place} is too large for the server. Depaper stores each such \
+         text twice, the second time for searches, and the largest one needs {needed} bytes at once. The server takes less than {limit}, which is its \
+         setting max_allowed_packet. Depaper has changed nothing, and the old data is as it was. \
+         Set max_allowed_packet of MariaDB to {}M or more, start the server again and then \
+         Depaper. In a compose file, this is the line \"command: --max-allowed-packet={}M\" of \
+         the MariaDB service",
+        megabytes(*needed),
+        megabytes(*needed)
     )]
-    MariaDb { place: String },
+    LargeTexts {
+        place: String,
+        objects: String,
+        needed: usize,
+        limit: usize,
+    },
+
+    #[error(
+        "{place} has a time without a day, such as 0000-00-00, in the column {column} of the \
+         table {table}, where {row} is. No calendar has it, so Depaper has changed nothing. Write \
+         a real time there, and start Depaper again"
+    )]
+    WrongTime {
+        place: String,
+        table: &'static str,
+        column: String,
+        /// The column with the number of the row, and the number.
+        row: String,
+    },
 
     #[error(
         "{place} has documents, but none of their {count} originals is in {}. \
@@ -168,6 +191,40 @@ pub enum Error {
     #[error("the takeover of the old database has begun but not ended. Start Depaper to finish it")]
     Unfinished,
 
+    #[error(
+        "the tables of Depaper in {place} do not have the form that this version needs. Perhaps \
+         the server has not started since the last update, or somebody interrupted its start. \
+         Nothing has changed. Start the server once, or run \"depaper migrate\", and then this \
+         command again"
+    )]
+    NotReady { place: String },
+
+    #[error(
+        "Depaper cannot read its own tables in {place}. Depaper has changed nothing, and the data of \
+         paperless-ngx is as it was. Start Depaper again. If this message comes again, somebody \
+         probably interrupted an earlier start in the middle of a change of the tables. {advice}. \
+         The database says: {reason}"
+    )]
+    OwnTables {
+        place: String,
+        advice: &'static str,
+        /// With its own reasons, see [`reasons`].
+        reason: String,
+    },
+
+    #[error(
+        "Depaper could not prepare its own tables in {place}. The data of paperless-ngx is as it \
+         was. The reason is at the end. If a right or space is missing, or if the connection \
+         ended, correct that and start Depaper again. If it is something else: {advice}. The \
+         reason: {reason}"
+    )]
+    Migration {
+        place: String,
+        advice: &'static str,
+        /// With its own reasons, see [`reasons`].
+        reason: String,
+    },
+
     #[error("Depaper has never seen an old database, so there is nothing to compare")]
     NoTakeover,
 
@@ -201,6 +258,37 @@ pub enum Error {
     )]
     Mark(String),
 }
+
+/// A usual value of a setting in megabytes that is large enough for so many bytes.
+fn megabytes(bytes: usize) -> usize {
+    (bytes / (1 << 20) + 1).next_power_of_two()
+}
+
+/// An error with everything that led to it.
+pub fn reasons(error: &depaper_database::Error) -> String {
+    let mut text = error.to_string();
+    let mut next = std::error::Error::source(error);
+    while let Some(reason) = next {
+        // Some errors have the text of their reason already.
+        let more = reason.to_string();
+        if !text.ends_with(&more) {
+            text = format!("{text}: {more}");
+        }
+        next = reason.source();
+    }
+    text
+}
+
+/// The advice if Depaper has users or documents.
+pub const HAS_DATA: &str = "Restore the backup from before the last update of Depaper, and write \
+     this message to https://github.com/stokaro/depaper/issues";
+/// The advice after a first start that did not end.
+pub const EMPTY_TABLES: &str = "Depaper has no users and no documents there, so you can remove \
+     its tables, and the next start makes them again. Their names begin with \"depaper_\". Do \
+     not remove other tables: they have the data of paperless-ngx";
+pub const EMPTY_FILE: &str = "Depaper has no users and no documents there, so you can remove this \
+     file, and the next start makes it again. Do not remove db.sqlite3: it has the data of \
+     paperless-ngx";
 
 /// The commands for the case that both archives exist.
 pub const IGNORE: &str = "depaper old-database ignore";

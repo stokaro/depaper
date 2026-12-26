@@ -1,6 +1,8 @@
 /** The filters, the order and the counts of the synthetic document list. */
 
 import type { components } from '../src/api/schema.ts';
+import { daysOf } from '../src/documents/filters/days.ts';
+import { dateNames, periodIn, restOf } from '../src/documents/filters/query.ts';
 import type { Archive } from './archive.ts';
 
 type Document = components['schemas']['Document'];
@@ -33,6 +35,25 @@ function labelTest(name: string, value: string): Test | undefined {
   return undefined;
 }
 
+/**
+ * The words of a query, and its periods. This server has the days of the interface, in UTC. So it cannot show that
+ * they are the right ones. `proxies/dates.spec.ts` compares them with the real server.
+ */
+function queryTest(query: string): Test {
+  const today = new Date().toISOString().slice(0, 10);
+  const limits = dateNames.flatMap((date) => {
+    const period = periodIn(query, date);
+    return period ? [{ date, ...daysOf(period, today) }] : [];
+  });
+  const words = restOf(query);
+  return (document) =>
+    hasWords(`${document.title}\n${document.content}`, words) &&
+    limits.every(({ date, from, to }) => {
+      const day = document[date].slice(0, 10);
+      return day >= from && day <= to;
+    });
+}
+
 /** The filters that the tests of the interface use. The real server has more. */
 function testOf(name: string, value: string, archive: Archive): Test | undefined {
   const inbox = () => archive.tags.filter((tag) => tag.is_inbox_tag).map(({ id }) => id);
@@ -41,7 +62,7 @@ function testOf(name: string, value: string, archive: Archive): Test | undefined
     title__icontains: ({ title }) => plain(title).includes(plain(value)),
     text: ({ title, content }) => hasWords(`${title}\n${content}`, value),
     title_search: ({ title }) => hasWords(title, value),
-    query: ({ title, content }) => hasWords(`${title}\n${content}`, value),
+    query: queryTest(value),
     title_content: ({ title, content }) => plain(`${title}\n${content}`).includes(plain(value)),
     mime_type: ({ mime_type: type }) => plain(type).includes(plain(value)),
     tags__id__all: ({ tags }) => ids(value).every((id) => tags.includes(id)),
@@ -58,6 +79,10 @@ function testOf(name: string, value: string, archive: Archive): Test | undefined
     created__month: ({ created }) => Number(created.slice(5, 7)) === Number(value),
     created__date__gte: ({ created }) => created >= value,
     created__date__lte: ({ created }) => created <= value,
+    added__date__gte: ({ added }) => added.slice(0, 10) >= value,
+    added__date__lte: ({ added }) => added.slice(0, 10) <= value,
+    shared_by__id: ({ owner, is_shared_by_requester }) =>
+      owner === Number(value) && is_shared_by_requester === true,
   };
   return labelTest(name, value) ?? (Object.hasOwn(tests, name) ? tests[name] : undefined);
 }
@@ -75,7 +100,7 @@ const asHtml = (text: string) =>
 
 /** What the server adds to a document that a search has found: the place with a whole word, as HTML. */
 export function withHit(document: Document, query: URLSearchParams): Document {
-  const [word] = plain(query.get('text') || query.get('query') || '').split(/\s+/);
+  const [word] = plain(query.get('text') || restOf(query.get('query') ?? '') || '').split(/\s+/);
   if (!word) return document;
   const { content } = document;
   const start = plain(` ${content} `).indexOf(` ${word} `);

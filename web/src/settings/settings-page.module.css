@@ -135,6 +135,8 @@
   }
 
   .area {
+    /* It takes the height of its content, or the buttons would stand on it. */
+    min-height: auto;
     overflow: visible;
   }
 }

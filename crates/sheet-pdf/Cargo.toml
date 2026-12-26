@@ -11,7 +11,9 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
+depaper-pdf-pictures = { path = "../pdf-pictures" }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images", "rayon"] }
 unicode-bidi = "0.3.18"
 wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
 

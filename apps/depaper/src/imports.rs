@@ -113,6 +113,7 @@ pub fn check(
             takes_office_files: settings.import.takes_office_files,
             mail_layout: processing::mail_layout(settings.import.mail_layout),
             names,
+            expression_time: settings.import.expression_time,
             apart: own_folders::apart(settings),
             old_files: None,
         },

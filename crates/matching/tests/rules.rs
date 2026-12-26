@@ -1,0 +1,192 @@
+//! The rules as a whole, with the process for expressions.
+
+use std::time::{Duration, Instant};
+
+use depaper_matching::{Algorithm, Answer, Limit, Mistake, Reason, Rule, Rules, Runner, Stop};
+
+const LETTER: &str = "alpha begins here. delta gamma then\nomega\nsigma over there. INV-2024. \
+                      half-part under_score übung. Springf eld, Miss.";
+
+/// The program of the tests is not optimized, so an expression needs much more time than on
+/// a real server.
+fn runner(limit: Limit) -> Runner {
+    Runner::new(
+        env!("CARGO_BIN_EXE_depaper-matching").into(),
+        limit,
+        Stop::new(),
+    )
+}
+
+fn rule(number: i32, pattern: &str, ignores_case: bool) -> Rule {
+    Rule {
+        algorithm: match number {
+            1 => Algorithm::AnyWord,
+            2 => Algorithm::AllWords,
+            3 => Algorithm::ExactText,
+            4 => Algorithm::Expression,
+            _ => Algorithm::SimilarText,
+        },
+        pattern: pattern.into(),
+        ignores_case,
+    }
+}
+
+fn expressions(text: &str, patterns: &[&str], limit: Limit) -> Vec<Answer> {
+    let rules = patterns.iter().map(|pattern| rule(4, pattern, true));
+    let (answers, error) = Rules::new(rules).search(text, &runner(limit));
+    assert!(error.is_none(), "{error:?}");
+    answers
+}
+
+fn is_yes(answer: &Answer) -> bool {
+    matches!(answer, Answer::Yes(_))
+}
+
+#[test]
+fn rules_find_their_documents() {
+    let cases = [
+        (1, "alpha beta", true, true),
+        (1, "alphas", true, false),
+        (1, "\"delta   gamma\" zulu", true, true),
+        (1, "\"omega sigma\"", true, true),
+        (1, "part", true, true),
+        (1, "under", true, false),
+        (1, "Übung", true, true),
+        (1, "ALPHA", false, false),
+        (2, "alpha omega", true, true),
+        (2, "alpha nothere", true, false),
+        (3, "delta gamma", true, true),
+        (3, "omega sigma", true, false),
+        (3, "elta gamma", true, false),
+        (3, " Miss. ", true, true),
+        (4, "^alpha", true, true),
+        (4, "^omega", true, false),
+        (4, "omega.sigma", true, false),
+        (4, r"inv-\d{4}", true, true),
+        (4, "ALPHA", false, false),
+        (5, "Springfield, Miss.", true, true),
+        (5, "Springfield, Mich.", true, false),
+        (5, "ALPHA BEGINS", false, false),
+        // Nothing to look for.
+        (1, "", true, false),
+        (1, "\" \"", true, false),
+        (2, " ", true, false),
+        (2, "\" \"", true, false),
+        (3, " ", true, false),
+        (4, "", true, false),
+        (5, "", true, false),
+        (5, "...", true, false),
+    ];
+    let rules = Rules::new(cases.map(|(number, pattern, case, _)| rule(number, pattern, case)));
+    let runner = runner(Limit::new(Duration::from_secs(1)));
+    let answers = rules.search(LETTER, &runner).0;
+    for ((number, pattern, _, expected), answer) in cases.iter().zip(&answers) {
+        assert_eq!(is_yes(answer), *expected, "{number} {pattern:?}");
+        assert!(
+            is_yes(answer) || *answer == Answer::No,
+            "{pattern:?} {answer:?}"
+        );
+    }
+    assert_eq!(answers[0], Answer::Yes(Reason::Word("alpha".into())));
+    // The same rules are good for the next text.
+    let answers = rules.search("nothing of it", &runner).0;
+    assert!(
+        answers.iter().all(|answer| *answer == Answer::No),
+        "{answers:?}"
+    );
+    assert!(
+        rules
+            .search("", &runner)
+            .0
+            .iter()
+            .all(|answer| *answer == Answer::No)
+    );
+}
+
+#[test]
+fn a_slow_expression_does_not_hold_up_the_others() {
+    let text = "a".repeat(60) + "! INV-2024";
+    let patterns = [
+        r"((a+)+)\2$",
+        "(",
+        r"INV-\d+",
+        r"((a+)+)\2$",
+        r"(?<=INV-)\d+",
+        "(a+)+$",
+    ];
+    let limit = Limit::new(Duration::from_secs(1));
+    let start = Instant::now();
+    let answers = expressions(&text, &patterns, limit);
+    let time = start.elapsed();
+    assert_eq!([&answers[0], &answers[3]], [&Answer::TooLong; 2]);
+    assert_eq!(
+        answers[1],
+        Answer::Mistake(Mistake::NotClosed { what: '(' })
+    );
+    assert!(is_yes(&answers[2]) && is_yes(&answers[4]), "{answers:?}");
+    assert_eq!(answers[5], Answer::No);
+    assert!(time < Duration::from_secs(20), "{time:?}");
+}
+
+#[test]
+fn all_expressions_together_have_a_limit() {
+    let text = "a".repeat(60) + "! INV-2024";
+    let mut patterns = vec![r"((a+)+)\2$"; 20];
+    patterns.push(r"INV-\d+");
+    patterns.push(r"(?<=INV-)\d+");
+    let limit = Limit {
+        for_each: Duration::from_millis(500),
+        for_all: Duration::from_millis(2750),
+    };
+    let answers = expressions(&text, &patterns, limit);
+    let count = |wanted: Answer| answers.iter().filter(|answer| **answer == wanted).count();
+    // The one that cannot need long was the first.
+    assert!(is_yes(&answers[20]), "{answers:?}");
+    // How many are possible depends on the time that the first ones took.
+    let too_long = count(Answer::TooLong);
+    assert!((4..=6).contains(&too_long), "{answers:?}");
+    assert_eq!(count(Answer::NotTried), 21 - too_long);
+}
+
+/// Each open way needs memory, and the process has little of it.
+#[test]
+fn an_expression_with_much_memory_ends_alone() {
+    let text = "ab".repeat(1_000_000) + "! INV-2024";
+    let limit = Limit::new(Duration::from_secs(10));
+    let answers = expressions(
+        &text,
+        &[r"(?:(a)(?=b)|(b))*?\1$", r"INV-\d+", r"(?<=INV-)\d+"],
+        limit,
+    );
+    assert!(!is_yes(&answers[0]), "{:?}", answers[0]);
+    assert!(is_yes(&answers[1]) && is_yes(&answers[2]), "{answers:?}");
+}
+
+#[test]
+fn a_missing_process_leaves_the_other_rules() {
+    let runner = Runner::new(
+        "/no/such/program".into(),
+        Limit::new(Duration::from_secs(1)),
+        Stop::new(),
+    );
+    let rules = Rules::new([rule(1, "alpha", true), rule(4, "alpha", true)]);
+    let (answers, error) = rules.search(LETTER, &runner);
+    assert!(is_yes(&answers[0]) && error.is_some());
+    assert_eq!(answers[1], Answer::NotTried);
+}
+
+#[test]
+fn nothing_slow_begins_after_a_stop() {
+    let stop = Stop::new();
+    let runner = Runner::new(
+        env!("CARGO_BIN_EXE_depaper-matching").into(),
+        Limit::new(Duration::from_secs(1)),
+        stop.clone(),
+    );
+    let rules = Rules::new([1, 4, 5].map(|number| rule(number, "alpha", true)));
+    assert!(rules.search(LETTER, &runner).0.iter().all(is_yes));
+    stop.stop();
+    let (answers, error) = rules.search(LETTER, &runner);
+    assert!(is_yes(&answers[0]) && error.is_none());
+    assert_eq!(answers[1..], [Answer::NotTried, Answer::NotTried]);
+}

@@ -49,6 +49,10 @@ On MariaDB, a migration that was interrupted starts again from its first stateme
 
 The test `every_mariadb_migration_can_run_twice` writes rows into all tables, applies each migration two times and compares the content.
 
+## Read before the migrations
+
+A start looks at its own tables before it applies the migrations, for example to see whether a takeover has ended. The tables can be those of an older version. On MariaDB, they can also be in the middle of a migration, because the server keeps each statement alone and somebody can interrupt a start after every one of them. So code that runs there asks first whether all columns that it reads are there, and it never relies on their order. `State` in `crates/takeover/src/lib.rs` is the only such code. The tests in `crates/takeover/tests/migrations.rs` stop after each statement of all migrations, also of new ones.
+
 ## Correct a migration that fails
 
 A migration that is in a release never changes, with one exception: it fails for some users, and the next release has to correct it. On PostgreSQL and SQLite nothing of a failed migration remains, so every statement can change.

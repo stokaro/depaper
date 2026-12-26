@@ -8,21 +8,44 @@ use gridcraft_engine::cmd::print::{
 };
 use gridcraft_engine::display::cell_text;
 use gridcraft_model::{Anchor, AnchorMode, Chart, ShapeKind, Sheet, StyleId, Visibility, Workbook};
-use gridcraft_pdf::{Font, has_left_out_pictures, letters_without_font, text_width};
+use gridcraft_pdf::{Font, letters_without_font, text_width};
 use gridcraft_xlsx::Format;
 
 use super::cells::{self, Span};
 use super::{old_sheets, pictures, unreadable};
 use crate::{Converted, Error, Kind, Missing, Names, Result};
 
-pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
-    match gridcraft_xlsx::sniff(content) {
+/// What GridCraft and Depaper read in a file.
+struct Table {
+    workbook: Workbook,
+    /// The places that `widen` needs, only of the newer format.
+    spans: Option<Vec<Vec<Span>>>,
+    /// Texts that no page has, with the numbers of their sheets.
+    texts: Vec<(usize, String)>,
+    missing: Vec<Missing>,
+}
+
+pub fn convert(content: Vec<u8>, kind: Kind) -> Result<Converted> {
+    let mut table = read(content, kind)?;
+    widen(&mut table.workbook, table.spans.as_deref());
+    let options = PrintOptions {
+        all_sheets: true,
+        ..PrintOptions::default()
+    };
+    let pages = layouts(&table.workbook, &options);
+    draw(&mut table.workbook, &pages, &table.texts, table.missing)
+}
+
+/// The file leaves the memory here. Its pictures are in the workbook too, and the pages
+/// need the room.
+fn read(content: Vec<u8>, kind: Kind) -> Result<Table> {
+    match gridcraft_xlsx::sniff(&content) {
         Format::Encrypted => return Err(Error::Password),
         Format::LegacyBinary => return Err(unreadable("it has no workbook")),
         Format::Xls => {}
         // GridCraft takes a file without a known form for a list of values.
         _ if kind == Kind::Xls => {
-            return Err(match content {
+            return Err(match &content[..] {
                 // The first record of Excel 2, 3 and 4.
                 [0x09, 0 | 2 | 4, ..] => Error::TooOld,
                 _ => unreadable("it has no workbook"),
@@ -35,26 +58,25 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         _ => "file.xlsx",
     };
     // GridCraft refuses a file with names of sheets that Excel does not allow.
-    let renamed = (kind == Kind::Xls).then(|| depaper_old_sheets::with_allowed_names(content));
+    let renamed = (kind == Kind::Xls).then(|| depaper_old_sheets::with_allowed_names(&content));
     let renamed = renamed.flatten();
     // It keeps the results that the formulas have in the file.
     let (mut workbook, lost) =
-        gridcraft_engine::io::open_bytes(name, renamed.as_deref().unwrap_or(content))
+        gridcraft_engine::io::open_bytes(name, renamed.as_deref().unwrap_or(&content))
             .map_err(refused)?;
     drop(renamed);
     let mut sentences = lost;
-    // Texts that no page has.
     let mut texts = Vec::new();
     let mut spans = None;
     let mut missing = match kind {
         Kind::Xlsx => {
-            let (missing, found) = cells::complete(content, &mut workbook);
+            let (missing, found) = cells::complete(&content, &mut workbook);
             spans = Some(found);
             missing
         }
         Kind::Xls => {
             sentences.retain(|sentence| !old_sheets::is_known(sentence));
-            let rest = old_sheets::complete(content, &mut workbook);
+            let rest = old_sheets::complete(&content, &mut workbook);
             texts = rest.texts;
             rest.missing
         }
@@ -69,27 +91,28 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     {
         missing.push(Missing::Controls);
     }
-    widen(&mut workbook, spans.as_deref());
-    let options = PrintOptions {
-        all_sheets: true,
-        ..PrintOptions::default()
-    };
-    let pages = layouts(&workbook, &options);
-    let places = pictures::take_away_the_last(&mut workbook, &pages, pictures::MOST_ON_PAGES);
-    add_pictures(&mut missing, places);
-    draw(&workbook, &pages, &texts, missing)
+    Ok(Table {
+        workbook,
+        spans,
+        texts,
+        missing,
+    })
 }
 
 /// Draws the pages of a workbook. `texts` has words that no page shows, with the
-/// numbers of their sheets.
+/// numbers of their sheets. The workbook has no pictures after that.
 pub fn draw(
-    workbook: &Workbook,
+    workbook: &mut Workbook,
     pages: &[SheetLayout],
     texts: &[(usize, String)],
     mut missing: Vec<Missing>,
 ) -> Result<Converted> {
-    let pdf = render_pdf(workbook, pages, "", "").map_err(unreadable)?;
-    if has_left_out_pictures() {
+    let (aside, places) = pictures::put_aside(workbook);
+    add_pictures(&mut missing, places);
+    let workbook = &*workbook;
+    let (pdf, has_left_out) = aside.draw(|| render_pdf(workbook, pages, "", ""));
+    let pdf = pdf.map_err(unreadable)?;
+    if has_left_out {
         // For example a damaged picture inside of a cell.
         missing.push(Missing::Other);
     }

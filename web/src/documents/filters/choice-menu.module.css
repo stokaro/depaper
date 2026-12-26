@@ -73,3 +73,23 @@
   overflow: hidden;
   white-space: nowrap;
 }
+
+.window {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+
+.fields {
+  /* Hidden texts scroll with their fields. */
+  position: relative;
+  display: grid;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  max-width: calc(100vw - 1.5rem);
+  max-height: inherit;
+  overflow: auto;
+  padding: var(--space-4);
+  outline: none;
+}

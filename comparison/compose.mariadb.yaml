@@ -1,0 +1,25 @@
+# The reference on MariaDB. `check-takeover` adds this file to compose.yaml.
+services:
+  reference:
+    # Without its tables, the reference does not start, and it does not wait long.
+    depends_on: { database: { condition: service_healthy } }
+    environment:
+      PAPERLESS_DBENGINE: mariadb
+      PAPERLESS_DBHOST: database
+      PAPERLESS_DBPASS: ${REFERENCE_DB_PASSWORD:?}
+
+  database:
+    image: mariadb:${MARIADB_VERSION:-12.3}
+    # The comparison needs the same collation for all tables of the reference, and
+    # the default is not the same in each version of MariaDB.
+    command: --collation-server=utf8mb4_unicode_ci
+    ports: ["127.0.0.1:${REFERENCE_DB_PORT:?}:3306"]
+    environment:
+      MARIADB_USER: paperless
+      MARIADB_DATABASE: paperless
+      MARIADB_PASSWORD: ${REFERENCE_DB_PASSWORD:?}
+      MARIADB_ROOT_PASSWORD: ${REFERENCE_DB_PASSWORD:?}
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 1s
+      retries: 180

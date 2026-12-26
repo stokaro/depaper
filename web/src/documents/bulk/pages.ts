@@ -26,25 +26,6 @@ export type PageChange =
 export const turnOf = (degrees: number): 0 | QuarterTurns =>
   (((degrees % 360) + 360) % 360) as 0 | QuarterTurns;
 
-/** The list with one entry at another place. */
-export function moved(order: readonly number[], from: number, to: number): number[] {
-  const next = [...order];
-  next.splice(to, 0, ...next.splice(from, 1));
-  return next;
-}
-
-/** The list with one entry directly before or after another one. */
-export function movedBeside(
-  order: readonly number[],
-  id: number,
-  other: number,
-  side: 'before' | 'after',
-): number[] {
-  if (id === other) return [...order];
-  const rest = order.filter((one) => one !== id);
-  return rest.toSpliced(rest.indexOf(other) + (side === 'after' ? 1 : 0), 0, id);
-}
-
 /** What the end of an operation says about single documents. */
 export interface Notes {
   leftOut: readonly Exception[];
@@ -105,11 +86,11 @@ export function groupsOf(exceptions: readonly Exception[]): Map<string, number[]
   return groups;
 }
 
-/** `more` is the number of other documents that nobody can name. */
+/** `more` is the number of other documents that nobody can name. One without an entry in `titles` can have a title. */
 export function listOf(ids: readonly number[], titles: Titles, text: Translate, more = 0): string {
   const names = ids
     .slice(0, mostNamed)
-    .map((id) => titles.get(id) || text('untitled', { id: String(id) }))
+    .map((id) => titles.get(id) || text(titles.has(id) ? 'untitled' : 'document-number', { id: String(id) }))
     .join(', ');
   const rest = Math.max(ids.length - mostNamed, 0) + more;
   return rest > 0 ? text('names-and-more', { names, count: rest }) : names;

@@ -19,7 +19,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use codes::{App, RecoveryCodes};
 use common::{Installation, ptah_program, random_password};
-use depaper_database::{DatabaseSettings, System};
+use depaper_core::{Actor, Archive, MailAccount};
+use depaper_database::{Database, DatabaseSettings, System};
 use depaper_storage::{Folder, MediaStore};
 use ring::pbkdf2;
 use serde_json::{Value, json};
@@ -34,8 +35,14 @@ fn program(old: &Installation, arguments: &[&str]) -> Command {
         .env("DEPAPER_PTAH", ptah_program())
         .env("PAPERLESS_DATA_DIR", &places.data_directory)
         .env("PAPERLESS_MEDIA_ROOT", &places.media_directory);
-    if let DatabaseSettings::Postgres(server) = &places.database {
+    let server = match &places.database {
+        DatabaseSettings::Sqlite { .. } => None,
+        DatabaseSettings::Postgres(server) => Some(("postgresql", server)),
+        DatabaseSettings::MariaDb(server) => Some(("mariadb", server)),
+    };
+    if let Some((engine, server)) = server {
         program
+            .env("PAPERLESS_DBENGINE", engine)
             .env("PAPERLESS_DBHOST", &server.host)
             .env("PAPERLESS_DBPORT", server.port.to_string())
             .env("PAPERLESS_DBNAME", &server.name)
@@ -46,9 +53,13 @@ fn program(old: &Installation, arguments: &[&str]) -> Command {
 }
 
 fn serve(old: &Installation) -> Server {
+    serve_with_key(old, &random_password())
+}
+
+fn serve_with_key(old: &Installation, key: &str) -> Server {
     Server::run(
         program(old, &["serve"])
-            .env("PAPERLESS_SECRET_KEY", random_password())
+            .env("PAPERLESS_SECRET_KEY", key)
             .env("PAPERLESS_BIND_ADDR", "127.0.0.1")
             .env("PAPERLESS_PORT", "0")
             .env(
@@ -62,7 +73,7 @@ fn log(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).unwrap()
 }
 
-on_both_systems! {
+on_every_old_system! {
     async fn a_killed_takeover_ends_with_the_next_start(old: Installation) {
         let before = old.old_content().await;
         let output = program(&old, &["migrate"]).output().unwrap();
@@ -191,6 +202,55 @@ on_both_systems! {
         let server = serve(&old);
         server.wait_for("nobody can read the stored passwords of 2 mail accounts");
         server.wait_for("listening on ");
+    }
+
+    /// A password can look like a mark of Depaper, and it can have any letters.
+    async fn an_unusual_password_of_a_mail_account_is_the_same_after_the_first_start(old: Installation) {
+        let secret = random_name();
+        let passwords = [
+            (11, format!("sealed:1:{secret}")),
+            (12, format!("clear:{secret}")),
+            (13, String::new()),
+            (14, format!("Schlüssel 密码 🔑 ' \" \\ % {secret} ")),
+        ];
+        for (id, password) in &passwords {
+            let password = old.quoted(password);
+            old.run_old(&format!(
+                "INSERT INTO paperless_mail_mailaccount (id, name, imap_server, imap_port,
+                     imap_security, username, password, is_token, character_set, account_type,
+                     refresh_token)
+                 VALUES ({id}, 'Account {id}', 'mail', 993, 2, 'box', {password}, FALSE, 'UTF-8', 1,
+                     {password})"
+            )).await;
+        }
+        let output = program(&old, &["migrate"]).output().unwrap();
+        assert!(output.status.success(), "{}", log(&output));
+        let stored = async |id: &i64, column: &str| {
+            old.rows(column, &format!("depaper_mail_accounts WHERE id = {id}")).await.remove(0)
+        };
+        for (id, password) in &passwords {
+            for column in ["password", "refresh_token"] {
+                assert_eq!(stored(id, column).await, format!("clear:{password}"));
+            }
+        }
+
+        let key = random_password();
+        let mut server = serve_with_key(&old, &key);
+        server.wait_for("the passwords of 6 mail accounts are encrypted now");
+        server.wait_for("listening on ");
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+        let database = Database::connect(&old.places.database).await.unwrap();
+        let archive = Archive::new(database).with_secret_key(&key);
+        let system = Actor::system();
+        for (id, password) in &passwords {
+            for column in ["password", "refresh_token"] {
+                assert!(stored(id, column).await.starts_with("sealed:1:"));
+            }
+            let account = archive.open::<MailAccount>(&system, *id).await.unwrap();
+            let found = account.password().await.unwrap().unwrap();
+            assert_eq!(found.expose(), password);
+        }
     }
 
     /// Whoever goes back to the reference signs in with the old password.
@@ -443,6 +503,7 @@ fn remove_additions(path: &str, content: &mut Value) {
         let own = settings.remove("depaper_version").unwrap();
         assert_eq!(own, env!("CARGO_PKG_VERSION"));
         assert_eq!(settings.remove("trash_cleanup_enabled").unwrap(), true);
+        assert_eq!(settings.remove("time_zone").unwrap(), "UTC");
     }
     let documents = match content.get("results").is_some() {
         true => content["results"].as_array_mut().unwrap().iter_mut(),
@@ -660,7 +721,7 @@ async fn add_in_paperless(old: &Installation, id: i64, name: &str, content: &str
     std::fs::write(thumbnails.join(format!("{id:07}.webp")), content).unwrap();
 }
 
-on_both_systems! {
+on_every_old_system! {
     /// A user tries Depaper, works in v3.6.3 again, and comes back. Both have
     /// the same media folder and count from the same number, so two documents
     /// have one number, and two owners.
@@ -709,9 +770,7 @@ on_both_systems! {
         let new_name = "2023/New name.txt";
         std::fs::rename(old.original(texts[0]), old.original(new_name)).unwrap();
         std::fs::remove_file(old.original(texts[1])).unwrap();
-        if old.places.database.system() == System::Postgres {
-            old.drop_foreign_keys().await;
-        }
+        old.drop_foreign_keys().await;
         old.run_old(&format!(
             "UPDATE documents_document SET filename = '{new_name}' WHERE id = 3;
              DELETE FROM documents_document WHERE id = 5"

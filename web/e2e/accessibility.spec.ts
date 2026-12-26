@@ -46,11 +46,11 @@ for (const { colorScheme, width } of sizes) {
       });
     }
 
-    for (const [name, { opener, open }] of Object.entries(dialogs)) {
+    for (const [name, { opener, open, accepted }] of Object.entries(dialogs)) {
       test(`the dialog "${name}" has no problem`, async ({ page }) => {
         await open(page, await opener(page));
         await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toBeVisible();
-        expect(await problems(page)).toEqual([]);
+        expect(await problems(page, accepted)).toEqual([]);
       });
     }
   });
@@ -268,7 +268,7 @@ test.describe('in the language with long and marked texts', () => {
  * come from the catalog too, but nothing writes them again.
  */
 const older =
-  /^(?:aria-label="Page |sorted by column |You do not have the right|This is not a regular expression|The server still has to change |This template has a mistake\.|\W*[\w ]+\.\w+\W* was not added\.)/;
+  /^(?:aria-label="Page |sorted by column |You do not have the right|This is not a regular expression|The server still has to change |This template has a mistake\.|Depaper is bringing documents back: |\W*[\w ]+\.\w+\W* was not added\.)/;
 
 const opened: Pick<View, 'name' | 'prepare' | 'again'>[] = [
   ...views,

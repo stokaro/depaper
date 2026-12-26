@@ -12,7 +12,12 @@ const hour = 60 * 60 * 1000;
 export const firstWithTrash = 1_000_000;
 
 /** What the server adds to the preferences of each user. Nobody stores it. */
-export const serverSettings = { trash_delay: 30, trash_cleanup_enabled: true, auditlog_enabled: true };
+export const serverSettings = {
+  trash_delay: 30,
+  trash_cleanup_enabled: true,
+  auditlog_enabled: true,
+  time_zone: 'UTC',
+};
 
 /** The document `index` was deleted an hour and `index` days ago. */
 const deleted = (id: number, index: number, owner: number | null): Document =>
@@ -60,7 +65,11 @@ export function createTrash(archive: Archive) {
       const seen = of(reader)
         .filter((document) => rights === undefined || [null, reader].includes(document.owner))
         .toSorted((one, other) => Date.parse(other.deleted_at ?? '') - Date.parse(one.deleted_at ?? ''))
-        .map((document) => ({ ...document, user_access: accessOf(document, reader, rights) }));
+        .map((document) => ({
+          ...document,
+          // As from the server, only for who asks for it.
+          ...(query.get('user_access') === 'true' && { user_access: accessOf(document, reader, rights) }),
+        }));
       const fields = query.get('fields')?.split(',');
       if (!fields) return seen;
       return seen.map((entry) =>

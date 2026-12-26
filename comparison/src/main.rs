@@ -269,7 +269,7 @@ fn run(arguments: &Arguments) -> Result<bool> {
                     .any(|start| case.starts_with(start));
                 wanted(case) && !is_data && !changing.contains(case)
             };
-            let systems = [System::Sqlite, System::Postgres].into_iter();
+            let systems = [System::Sqlite, System::Postgres, System::MariaDb].into_iter();
             let mut is_good = true;
             for system in systems.filter(|one| system.is_none_or(|system| system == *one)) {
                 println!("The reference has the database {system:?}.");

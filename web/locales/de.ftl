@@ -30,6 +30,9 @@ navigation-wide = Namen der Seiten zeigen
 tab-title = { $page } – { $archive }
 to-dashboard = { $archive }, zur Übersicht
 loading = Wird geladen
+loading-long = Der Server braucht dafür länger als sonst.
+new-day = Auf dem Server hat ein neuer Tag begonnen. Die Liste zeigt noch die Dokumente vom { $date }, weil Sie einige davon ausgewählt haben.
+new-day-load = Liste neu laden
 back-to-documents = Zurück zu den Dokumenten
 back-to-dashboard = Zur Übersicht
 close = Schließen
@@ -304,6 +307,7 @@ column-added = Hinzugefügt
 column-modified = Geändert
 column-score = Relevanz
 untitled = Dokument { $id } ohne Titel
+document-number = Dokument { $id }
 no-documents = Noch keine Dokumente.
 no-documents-help = Laden Sie Dateien mit dem Knopf oben hoch, oder legen Sie sie auf dieser Seite ab.
 no-matches = Kein Dokument passt zu diesen Filtern.
@@ -377,6 +381,42 @@ filter-tags-any = Eines dieser Schlagwörter
 filter-one-of-mode = Dokumente haben
 filter-one-of = Eines davon
 filter-none-of = Keines davon
+filter-dates = Zeiten
+period = Zeitraum
+period-any = Jederzeit
+period-today = Heute
+period-yesterday = Gestern
+period-last-week = Seit 7 Tagen
+period-last-month = Seit einem Monat
+period-last-quarter = Seit 3 Monaten
+period-last-year = Seit einem Jahr
+period-this-month = Dieser Monat
+period-this-year = Dieses Jahr
+period-previous-week = Vorige Woche
+period-previous-month = Voriger Monat
+period-previous-quarter = Voriges Quartal
+period-previous-year = Voriges Jahr
+day-range = { $from } bis { $to }
+days-from = ab { $from }
+days-until = bis { $to }
+days-since = Seit { $time }
+day-from = Von
+day-to = Bis
+day-today = { $field }: heute
+days-turned = Dieser Tag liegt vor dem ersten, darum passt kein Dokument.
+period-and-days = Der Zeitraum und die Tage darunter gelten zusammen. Ein Dokument muss zu beiden passen.
+days-of-server = Der Server zählt die Tage in der Zeitzone { $zone }. Dort ist jetzt der { $date }.
+sharing-documents = Dokumente
+sharing-all = Alle Dokumente
+sharing-mine = Meine
+sharing-with-me = Mit mir geteilt
+sharing-by-me = Von mir geteilt
+sharing-of = Eigentümer: { $names }
+sharing-not-of = Eigentümer: nicht { $names }
+sharing-by = Von { $names } geteilt
+sharing-hide-unowned = Dokumente, die niemandem gehören, ausblenden
+sharing-owners = Bestimmte Eigentümer
+sharing-no-owners = Niemand ist ausgewählt.
 filter-year = { $field } in { $date }
 filter-after = { $field } nach dem { $date }
 filter-from = { $field } ab { $date }
@@ -481,12 +521,24 @@ bulk-other-number = Es wurde noch nichts geändert. Zur Auswahl gehört inzwisch
 bulk-other-tags = Es wurde noch nichts geändert. Inzwischen wurde ein Schlagwort verschoben, angelegt oder gelöscht, deshalb ändern sich jetzt andere Schlagwörter. Bitte prüfen Sie die Namen, und bestätigen Sie noch einmal.
 bulk-other-tags-repeated = Inzwischen wurde ein Schlagwort verschoben, angelegt oder gelöscht, deshalb ändern sich jetzt andere Schlagwörter. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
 bulk-tags-unknown = Es wurde noch nichts geändert, weil die Schlagwörter nicht geladen wurden. Ohne sie kann Depaper nicht sagen, welche sich ändern. Bestätigen Sie noch einmal, um es erneut zu versuchen.
+bulk-list-unknown = Es wurde noch nichts geändert, weil der Server nicht rechtzeitig gesagt hat, welche Dokumente in der Liste sind.
+bulk-list-changing = Es wurde noch nichts geändert, weil sich die Liste ändert, während Depaper sie liest. Versuchen Sie es gleich noch einmal.
+bulk-list-changed = Die Liste hat sich geändert, seit Sie sie gesehen haben. Die Frage betrifft die Dokumente, die jetzt darin sind.
 bulk-other-number-repeated = Die Auswahl hat jetzt eine andere Anzahl von Dokumenten: { $count }. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
+bulk-other-documents = Es wurde noch nichts geändert. Inzwischen sind andere Dokumente in der Liste. Prüfen Sie sie, und bestätigen Sie noch einmal.
+bulk-other-documents-repeated = Jetzt sind andere Dokumente in der Liste. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
+bulk-came = Neu in der Liste: { $names }.
+bulk-left = Nicht mehr in der Liste: { $names }.
+bulk-listing = Depaper sieht nach, welche Dokumente in der Liste sind.
 bulk-closed-number = Zur Auswahl gehört inzwischen eine andere Zahl von Dokumenten: { $count }.
+bulk-closed-documents = Inzwischen sind andere Dokumente in der Liste.
 bulk-closed-tags = Inzwischen wurde ein Schlagwort verschoben, angelegt oder gelöscht, deshalb würden sich jetzt andere Schlagwörter ändern.
 bulk-closed-unknown = Die Schlagwörter wurden nicht geladen, deshalb kann Depaper nicht sagen, welche sich ändern würden.
+bulk-closed-list = Der Server hat nicht rechtzeitig gesagt, welche Dokumente in der Liste sind.
+bulk-closed-changing = Die Liste ändert sich, während Depaper sie liest.
 bulk-gone = Gelöscht oder für Sie nicht mehr sichtbar: { $names }.
 bulk-no-right = Sie dürfen nicht alle ausgewählten Dokumente ändern.
+bulk-old-day = Auf dem Server hat ein neuer Tag begonnen, darum ist die ganze Liste jetzt eine andere. Laden Sie die Liste zuerst neu.
 bulk-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann den Zugriff ändern.
 bulk-uncounted = Anwenden geht erst, wenn Depaper weiß, was die ausgewählten Dokumente haben. Ihre Auswahl bleibt.
 bulk-counting = Depaper sieht noch nach, was die ausgewählten Dokumente haben. Danach geht es weiter.
@@ -520,6 +572,8 @@ bulk-unknown =
 bulk-more = Aktionen
 turn = Seiten drehen …
 join = Zusammenfügen …
+read-again = Neu einlesen …
+delete-selected = Löschen …
 names-and-more = { $names } und { $count } weitere
 turn-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann seine Seiten drehen.
 turn-too-many = Depaper kann höchstens { $count } Dokumente auf einmal drehen. Bitte wählen Sie weniger aus.
@@ -547,10 +601,10 @@ join-question =
 join-confirm = Zusammenfügen
 join-help = Das Archiv bekommt ein neues Dokument mit den Seiten dieser Dokumente, in dieser Reihenfolge.
 join-order = Reihenfolge der Seiten
-join-drag = { $title } verschieben
-join-up = { $title } nach oben
-join-down = { $title } nach unten
-join-moved = { $title } ist jetzt Nummer { $position } von { $count }.
+order-drag = { $title } verschieben
+order-up = { $title } nach oben
+order-down = { $title } nach unten
+order-moved = { $title } ist jetzt Nummer { $position } von { $count }.
 join-left-out = Keine PDF-Datei. Sie wird ausgelassen.
 join-with-archive = Ist mit der Archivversion dabei.
 join-too-few-files = Weniger als zwei dieser Dokumente können dabei sein.
@@ -836,6 +890,107 @@ delete-confirm = In den Papierkorb
 document-deleted = Im Papierkorb: { $title }
 open-trash = Papierkorb öffnen
 
+## Deleting selected documents, and reading them again
+
+delete-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann es löschen.
+delete-may-not = Sie haben nicht das Recht, Dokumente zu löschen.
+delete-question =
+    { $count ->
+        [one] { $count } Dokument löschen?
+       *[other] { $count } Dokumente löschen?
+    }
+delete-goes-to-trash =
+    { $count ->
+        [one] Es kommt mit allen seinen Versionen in den Papierkorb.
+       *[other] Sie kommen mit allen ihren Versionen in den Papierkorb.
+    }
+delete-days =
+    { $days ->
+        [one] Der Papierkorb behält ein Dokument { $days } Tag. So lange können Sie es zurückholen. Danach löscht es der Server endgültig.
+       *[other] Der Papierkorb behält ein Dokument { $days } Tage. So lange können Sie es zurückholen. Danach löscht es der Server endgültig.
+    }
+delete-no-days = Ein Dokument bleibt im Papierkorb, bis jemand es endgültig löscht. So lange können Sie es zurückholen.
+delete-waiting =
+    { $count ->
+        [one] Der Server verschiebt { $count } Dokument in den Papierkorb.
+       *[other] Der Server verschiebt { $count } Dokumente in den Papierkorb. Sie können weiterarbeiten.
+    }
+delete-done =
+    { $count ->
+        [one] { $count } Dokument ist im Papierkorb.
+       *[other] { $count } Dokumente sind im Papierkorb.
+    }
+delete-done-one = Im Papierkorb: { $title }
+undo = Rückgängig
+undo-waiting =
+    { $count ->
+        [one] Der Papierkorb ist noch beschäftigt. Danach kommt { $count } Dokument zurück. Wenn Sie diesen Tab schließen, bleibt es im Papierkorb.
+       *[other] Der Papierkorb ist noch beschäftigt. Danach kommen { $count } Dokumente zurück. Wenn Sie diesen Tab schließen, bleiben sie im Papierkorb.
+    }
+undo-progress =
+    { $count ->
+        [one] Depaper holt { $count } Dokument zurück. Wenn Sie diesen Tab schließen, bleibt es vielleicht im Papierkorb.
+       *[other] Depaper holt Dokumente zurück: { $done } von { $count } sind fertig. Sie können weiterarbeiten. Wenn Sie diesen Tab schließen, bleiben die anderen im Papierkorb.
+    }
+undo-some =
+    { $count ->
+        [one] { $count } Dokument ist wieder da. Nicht mehr im Papierkorb: { $gone }.
+       *[other] { $count } Dokumente sind wieder da. Nicht mehr im Papierkorb: { $gone }.
+    }
+undo-none = Keines dieser Dokumente ist noch im Papierkorb.
+undo-partly = { $done } von { $total } Dokumenten sind wieder da. Die anderen sind noch im Papierkorb.
+undo-failed = Es wurde nichts wiederhergestellt. Die Dokumente sind noch im Papierkorb.
+undo-unanswered = Der Server hat nicht geantwortet. Soweit Depaper weiß, sind { $done } von { $total } Dokumenten wieder da. Der Papierkorb zeigt die anderen.
+delete-failed =
+    { $count ->
+        [one] { $count } Dokument konnte nicht gelöscht werden. Es wurde nichts gelöscht.
+       *[other] { $count } Dokumente konnten nicht gelöscht werden. Es wurde nichts gelöscht.
+    }
+delete-unanswered = Der Server hat nicht geantwortet. Der Papierkorb zeigt, ob die Dokumente dort sind.
+delete-unknown = Der Server verschiebt die Dokumente in den Papierkorb. Danach sind sie nicht mehr in der Liste.
+read-question =
+    { $count ->
+        [one] { $count } Dokument neu einlesen?
+       *[other] { $count } Dokumente neu einlesen?
+    }
+read-help = Der Server liest das gespeicherte Original mit den jetzigen Einstellungen, zum Beispiel mit einer anderen Sprache. Der neue Text und das neue Vorschaubild ersetzen die alten, und auch die Archivversion wird ersetzt, wenn die Einstellungen eine vorsehen. Das Original und alle Felder bleiben.
+read-corrected = Auch ein Text, den jemand von Hand korrigiert hat, wird ersetzt.
+read-history = Der alte Text bleibt im Verlauf des Dokuments.
+read-no-stop = Sobald es begonnen hat, kann niemand es anhalten. Neue Dateien kommen zuerst dran, bei vielen Dokumenten kann es also Stunden dauern.
+read-confirm = Neu einlesen
+read-waiting = Der Server bereitet das neue Einlesen vor.
+read-progress =
+    { $count ->
+        [one] Der Server liest { $count } Dokument neu ein. Sie können weiterarbeiten.
+       *[other] Der Server liest Dokumente neu ein: { $done } von { $count } sind fertig. Sie können weiterarbeiten oder diese Seite schließen.
+    }
+read-done =
+    { $count ->
+        [one] { $count } Dokument wurde neu eingelesen.
+       *[other] { $count } Dokumente wurden neu eingelesen.
+    }
+read-partly =
+    { $count ->
+        [one] { $count } von { $all } Dokumenten konnte nicht neu eingelesen werden. Es bleibt, wie es war.
+       *[other] { $count } von { $all } Dokumenten konnten nicht neu eingelesen werden. Sie bleiben, wie sie waren.
+    }
+read-more-failed =
+    { $count ->
+        [one] { $count } weiteres Dokument konnte nicht eingelesen werden.
+       *[other] { $count } weitere Dokumente konnten nicht eingelesen werden.
+    }
+read-failed =
+    { $count ->
+        [one] Das neue Einlesen von { $count } Dokument hat nicht begonnen. Es wurde nichts geändert.
+       *[other] Das neue Einlesen von { $count } Dokumenten hat nicht begonnen. Es wurde nichts geändert.
+    }
+read-unanswered = Der Server hat nicht geantwortet, vielleicht liest er die Dokumente also neu ein. Sehen Sie sich nach einer Weile den Text von einem davon an.
+read-unknown =
+    { $count ->
+        [one] Der Server liest { $count } Dokument neu ein. Danach hat es seinen neuen Text. Depaper kann hier nicht sagen, wann das ist und ob es fehlschlägt.
+       *[other] Der Server liest { $count } Dokumente neu ein. Danach hat jedes seinen neuen Text. Depaper kann hier nicht sagen, wann das letzte fertig ist und ob eines fehlschlägt.
+    }
+
 ## Lists and dialogs of tags, correspondents, document types and storage paths
 
 # Below the title of a list. $kind is tags, correspondents, document_types or storage_paths.
@@ -1064,6 +1219,7 @@ trash-read-only = Sie haben nicht das Recht, diese Dokumente wiederherzustellen 
 trash-is-empty = Der Papierkorb ist leer.
 trash-is-empty-help = Ein Dokument, das Sie löschen, kommt zuerst hierher. So können Sie es zurückholen.
 trash-empty = Papierkorb leeren
+trash-restore-all = Alle wiederherstellen
 trash-selected = Ausgewählte Dokumente
 trash-restore-selected = Wiederherstellen
 trash-delete-selected = Endgültig löschen
@@ -1102,6 +1258,12 @@ trash-ask-versions =
     }
 trash-ask-forever = Niemand kann das rückgängig machen.
 trash-confirm = Endgültig löschen
+trash-ask-restore = Alles wiederherstellen?
+trash-ask-restore-all =
+    { $count ->
+        [one] { $count } Dokument kommt aus dem Papierkorb zurück.
+       *[other] { $count } Dokumente kommen aus dem Papierkorb zurück, auch die, die Sie vor einiger Zeit gelöscht haben.
+    }
 trash-restoring = Wird wiederhergestellt
 trash-deleting = { $done } von { $total } endgültig gelöscht
 trash-progress = Fortschritt beim Löschen
@@ -1446,6 +1608,8 @@ failure-signed-out = Ihre Sitzung ist beendet. Melden Sie sich erneut an.
 failure-forbidden = Sie haben nicht das Recht dazu.
 failure-missing = Das gibt es nicht, oder Sie dürfen es nicht sehen.
 failure-refused = Der Server nimmt das nicht an.
+failure-too-large = Das ist mehr, als der Server oder ein Proxy davor in einer Anfrage annimmt. Es wurde nichts geändert. Ein Administrator kann eine höhere Grenze einstellen.
+failure-list-changing = Die Liste ändert sich, während Depaper sie liest. Versuchen Sie es gleich noch einmal.
 failure-busy = Der Server kann das gerade nicht tun. Versuchen Sie es gleich noch einmal.
 failure-full = Die Festplatte des Servers ist voll.
 failure-broken = Der Server hat ein Problem. Der Grund steht in seinem Protokoll.
@@ -1593,3 +1757,53 @@ picture-telephone = Telefon
 picture-truck = Lastwagen
 picture-upc-scan = Strichcode
 picture-wallet2 = Geldbörse
+
+## The page with all saved views
+
+views-none = Es gibt noch keine gespeicherten Ansichten.
+views-none-help = Öffnen Sie die Dokumente, setzen Sie die Filter, die Sie brauchen, und speichern Sie die Liste mit „Ansichten“. Die Ansicht erscheint dann hier.
+views-help = Hier ändern Sie den Namen einer Ansicht, ihr Aussehen und wo sie erscheint. Ihre Filter ändern Sie in der Liste der Ansicht selbst. Alles auf dieser Seite wartet, bis Sie speichern.
+views-order = Reihenfolge in der Seitenleiste
+views-order-help = Ziehen Sie eine Ansicht an eine andere Stelle, oder nehmen Sie die beiden Schaltflächen daneben. Auch die Reihenfolge wartet auf „Speichern“.
+views-number =
+    { $count ->
+        [one] { $count } Ansicht
+       *[other] { $count } Ansichten
+    }
+views-changed-count =
+    { $count ->
+        [one] { $count } Ansicht ist geändert.
+       *[other] { $count } Ansichten sind geändert.
+    }
+views-places-changed = Die Plätze der Ansichten sind geändert.
+views-not-saved = Nicht gespeichert: { $names }. Der Grund steht bei der Ansicht.
+views-show-failed = Ansicht zeigen
+views-places-not-saved = Depaper konnte nicht speichern, wo die Ansichten erscheinen.
+view-lost = Die Ansicht „{ $name }“ gibt es nicht mehr, oder Sie dürfen sie jetzt nicht sehen. Ihre Änderungen daran sind weg.
+view-fixed = Sie dürfen diese Ansicht nicht ändern. Sie können aber wählen, wo sie bei Ihnen erscheint.
+view-conflict = Das hat jemand anderes inzwischen gespeichert.
+view-page-size = Dokumente in der Übersicht
+view-page-size-help = Ohne eine Zahl sind es 10. Im Moment hat die Übersicht nur einen Link zu der Ansicht.
+form-usual = Übliche Form
+columns-help = Ein Klick oder die Eingabetaste bringt ein Feld in die andere Gruppe, und Sie können es auch ziehen. Die Reihenfolge in einer Gruppe hat keine Wirkung.
+columns-shown = Sichtbar
+columns-hidden = Ausgeblendet
+columns-usual = Nichts ist ausgewählt, also zeigt die Liste ihre üblichen Felder.
+column-shown = { $name } ist jetzt sichtbar.
+column-hidden = { $name } ist jetzt ausgeblendet.
+column-unknown = Ein Feld, das Sie nicht sehen dürfen
+view-save-first = Speichern oder verwerfen Sie zuerst Ihre Änderungen an dieser Ansicht.
+view-access-help = Das teilt nur die Ansicht. Alle sehen weiterhin nur ihre eigenen Dokumente und die, die mit ihnen geteilt sind.
+view-no-access = Gespeichert. Sie können die Ansicht „{ $title }“ nicht mehr sehen.
+view-delete = Ansicht { $name } löschen
+view-delete-title = Diese Ansicht löschen?
+view-delete-reason = Die Ansicht „{ $name }“ verschwindet aus der Seitenleiste und der Übersicht. Ihre Dokumente bleiben.
+view-delete-of-all = Die Ansicht gehört niemandem, also verlieren alle sie.
+view-delete-shared = Auch diese verlieren sie: { $names }.
+view-delete-others =
+    { $count ->
+        [one] Auch { $count } anderer Benutzer oder eine andere Gruppe verliert sie.
+       *[other] Auch { $count } andere Benutzer und Gruppen verlieren sie.
+    }
+view-delete-unknown = Depaper konnte nicht herausfinden, wer diese Ansicht noch hat. Auch diese Personen verlieren sie.
+view-deleted = Gelöscht: die Ansicht „{ $name }“

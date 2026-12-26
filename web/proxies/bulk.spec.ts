@@ -143,16 +143,16 @@ test('a document that arrives before the confirmation is a new question, and one
   await openMenu(page, 'Tags');
   await entry(page, `Read ${mark}`).click();
   await button(page, 'Apply').click();
-  await expect(question(page, 2)).toBeVisible();
+  await expect(question(page, 2).getByRole('button', { name: 'Change' })).toBeEnabled();
   ids.push(await archive.import('three.txt', `Three ${mark}\n`, more));
   await confirm(page, 2);
-  await expect(question(page, 3)).toContainText('Nothing has changed yet');
+  await expect(question(page, 3)).toContainText(/Nothing has changed yet.*New in the list: \W*three\W/);
   for (const id of ids) expect((await archive.read(id)).tags).toEqual([inbox]);
   await confirm(page, 3);
   await expect(done(page, 3)).toBeVisible();
   for (const id of ids) expect((await archive.read(id)).tags).toContain(read);
 
-  // The selection is still the whole list. Without one document, the request names only this one.
+  // The selection is still the whole list. Without one document, the request names the two others.
   const left = ids[1] ?? 0;
   // A place in the card where no control is.
   await page.locator(`[data-document="${left}"]`).click({ position: { x: 3, y: 12 } });
@@ -162,7 +162,8 @@ test('a document that arrives before the confirmation is a new question, and one
   await button(page, 'Apply').click();
   const sent = page.waitForRequest(/\/bulk_edit\/$/);
   await confirm(page, 2);
-  expect((await sent).postDataJSON()).toMatchObject({ all: true, excluded_documents: [left] });
+  const { documents } = (await sent).postDataJSON();
+  expect(documents.toSorted()).toEqual(ids.filter((id) => id !== left).toSorted());
   await expect(done(page, 2)).toBeVisible();
   for (const id of ids) expect((await archive.read(id)).document_type).toBe(id === left ? null : type);
 });

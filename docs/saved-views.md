@@ -2,11 +2,10 @@
 
 A saved view is a filter of the document list with a name, an order and a form. The server only stores it. A client reads the view and asks for the documents with `GET /api/documents/`, so a view shows nobody more than the list does.
 
-The web interface saves the document list as a view, opens it at `/view/<id>`, and changes it there. These parts are planned:
+The web interface saves the document list as a view, opens it at `/view/<id>`, and changes its filters there. The page `/savedviews` has all views, and changes everything else. These parts are planned:
 
 - the documents of a view on the dashboard ([#153](https://github.com/stokaro/depaper/issues/153)). There is only a link now.
 - the number of documents and the order of the views in the sidebar ([#148](https://github.com/stokaro/depaper/issues/148))
-- the page with all views, where a user renames, shares and deletes them ([#167](https://github.com/stokaro/depaper/issues/167))
 
 ## The parts of a view
 
@@ -31,6 +30,16 @@ A save of the list writes only the filters, the order, the form and the columns.
 - **A rule for something that was deleted stays too.** The page says that the filter names something that was deleted or that this user may not see, and offers to remove it.
 - **A filter that no rule can say is never left out without a word.** An address can have some, for example `title__istartswith`. The user has to take them out before a save, because the view would show more documents than the list. Where a rule means exactly the same, the interface uses it: `created__gte` becomes rule 44.
 - **The server does not compare the state of a view.** So the interface reads the view again right before a save. If somebody else has changed it, nothing is saved, and the user decides again.
+
+## The page with all views
+
+A user changes any number of views on `/savedviews`, and saves them together. The two switches for the sidebar and the dashboard and the order in the sidebar wait for the same button. The access and the deletion have a dialog of their own.
+
+- **A request has only the fields that the user has changed.** The interface reads each view again right before. If somebody else has changed the same field, this view is not saved, and the user decides. A change of another field stays, and the visible fields of both are put together.
+- **One view that is refused does not stop the others.** The page names it and leads to it. If the server does not answer, the rest waits.
+- **Somebody who may see a view but not change it** can still decide where it appears, because this belongs to the user.
+- **`page_size` counts for the dashboard**, with 10 documents if a view has none. The list of a view has the page size of the user.
+- **The question before a deletion names who else loses the view**: the owner and the users and groups with access, as far as this user may see them. The others are only a number.
 
 ## Columns with custom fields
 

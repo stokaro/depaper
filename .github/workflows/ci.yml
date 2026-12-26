@@ -172,6 +172,8 @@ jobs:
             cat rust-toolchain.toml
           } | sha256sum | cut -c 1-16)
           echo "state=image-dependencies-${{ matrix.platform }}-$compiler" >>"$GITHUB_OUTPUT"
+          own=$(image/dependencies.sh own-files)
+          echo "own=$(echo "$own" | sha256sum | cut -c 1-16)" >>"$GITHUB_OUTPUT"
         id: names
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: tools
@@ -186,7 +188,7 @@ jobs:
         id: dependencies
         with:
           path: target/image-dependencies
-          key: ${{ steps.names.outputs.state }}-${{ steps.names.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/dependencies.sh', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'crates/last-font/src/**', 'crates/sheet-pdf/src/**', 'crates/processing/fonts/**') }}
+          key: ${{ steps.names.outputs.state }}-${{ steps.names.outputs.week }}-${{ hashFiles('image/Dockerfile', 'image/dependencies.sh', '.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ steps.names.outputs.own }}
           restore-keys: |
             ${{ steps.names.outputs.state }}-${{ steps.names.outputs.week }}-
             ${{ github.ref != 'refs/heads/main' && format('{0}-', steps.names.outputs.state) || '' }}

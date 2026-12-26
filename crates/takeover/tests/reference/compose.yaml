@@ -7,11 +7,13 @@ services:
     image: ghcr.io/paperless-ngx/paperless-ngx:${REFERENCE_VERSION:-3.6.3}
     depends_on:
       postgres: { condition: service_healthy }
+      mariadb: { condition: service_healthy }
       broker: { condition: service_started }
     environment:
       PAPERLESS_REDIS: redis://broker:6379
       PAPERLESS_DBENGINE: ${REFERENCE_ENGINE:-postgresql}
-      PAPERLESS_DBHOST: postgres
+      # The services have the names of the systems. SQLite does not use it.
+      PAPERLESS_DBHOST: ${REFERENCE_DATABASE:-postgres}
       PAPERLESS_DBPASS: ${REFERENCE_PASSWORD:?}
       PAPERLESS_SECRET_KEY: ${REFERENCE_PASSWORD:?}
       PAPERLESS_ADMIN_USER: admin
@@ -53,6 +55,18 @@ services:
       test: [CMD, pg_isready, --host=127.0.0.1, --username=paperless]
       interval: 1s
       retries: 60
+
+  mariadb:
+    image: mariadb:${MARIADB_VERSION:-12.3}
+    environment:
+      MARIADB_USER: paperless
+      MARIADB_DATABASE: paperless
+      MARIADB_PASSWORD: ${REFERENCE_PASSWORD:?}
+      MARIADB_ROOT_PASSWORD: ${REFERENCE_PASSWORD:?}
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 1s
+      retries: 120
 
   identity:
     image: ghcr.io/dexidp/dex:v2.44.0

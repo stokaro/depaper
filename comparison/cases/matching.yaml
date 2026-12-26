@@ -1,0 +1,264 @@
+# The rules of tags, correspondents, types and paths (#103). Each case has a text of its own and
+# one tag for each rule, so the tags of the document say which rules fit.
+
+- case: words
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Rule 01", matching_algorithm: 1, match: "meter", is_insensitive: true}, name: tag.rule01, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 02", matching_algorithm: 1, match: "METER", is_insensitive: true}, name: tag.rule02, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 03", matching_algorithm: 1, match: "METER", is_insensitive: false}, name: tag.rule03, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 04", matching_algorithm: 1, match: "meters", is_insensitive: true}, name: tag.rule04, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 05", matching_algorithm: 1, match: "boat meter", is_insensitive: true}, name: tag.rule05, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 06", matching_algorithm: 1, match: "gas", is_insensitive: true}, name: tag.rule06, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 07", matching_algorithm: 1, match: "gas_2", is_insensitive: true}, name: tag.rule07, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 08", matching_algorithm: 1, match: "water", is_insensitive: true}, name: tag.rule08, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 09", matching_algorithm: 1, match: "\"of   gas_2\" boat", is_insensitive: true}, name: tag.rule09, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 10", matching_algorithm: 1, match: "\"4711. the\"", is_insensitive: true}, name: tag.rule10, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 11", matching_algorithm: 1, match: "\"gas_2 water\"", is_insensitive: true}, name: tag.rule11, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 12", matching_algorithm: 1, match: "\"meter", is_insensitive: true}, name: tag.rule12, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 13", matching_algorithm: 1, match: "\"meter shows", is_insensitive: true}, name: tag.rule13, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 14", matching_algorithm: 1, match: "\"meter\"boat", is_insensitive: true}, name: tag.rule14, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 15", matching_algorithm: 1, match: "'meter'", is_insensitive: true}, name: tag.rule15, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 16", matching_algorithm: 1, match: "zürich", is_insensitive: true}, name: tag.rule16, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 17", matching_algorithm: 1, match: "ZÜRICH", is_insensitive: false}, name: tag.rule17, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 18", matching_algorithm: 1, match: "izmir", is_insensitive: true}, name: tag.rule18, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 19", matching_algorithm: 1, match: "ızmır", is_insensitive: true}, name: tag.rule19, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 20", matching_algorithm: 1, match: "12,50", is_insensitive: true}, name: tag.rule20, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 21", matching_algorithm: 1, match: "pay.*eur", is_insensitive: true}, name: tag.rule21, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 22", matching_algorithm: 2, match: "kunz meter", is_insensitive: true}, name: tag.rule22, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 23", matching_algorithm: 2, match: "kunz boat", is_insensitive: true}, name: tag.rule23, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 24", matching_algorithm: 2, match: "\"shows 4711\" pay", is_insensitive: true}, name: tag.rule24, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 25", matching_algorithm: 2, match: "meter \"\"", is_insensitive: true}, name: tag.rule25, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 26", matching_algorithm: 0, match: "meter", is_insensitive: true}, name: tag.rule26, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 27", matching_algorithm: 1, match: "", is_insensitive: true}, name: tag.rule27, only: [match, matching_algorithm, is_insensitive]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: new.txt, pages: ["Your meter shows 4711.\nThe price of gas_2 and water-3\nrose in Zürich and İzmir. Pay 12,50 EUR to Kunz."]}}
+      name: {task.new: $}
+    - request: GET /api/tasks/?task_id={task.new}
+      until: {"results[0].status": [success, failure]}
+      name: {document.new: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.new}/", only: [tags]}
+    - DELETE /api/documents/{document.new}/
+    - {request: POST /api/trash/, json: {documents: ["{document.new}"], action: empty}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.rule01}", "{tag.rule02}", "{tag.rule03}", "{tag.rule04}", "{tag.rule05}", "{tag.rule06}", "{tag.rule07}", "{tag.rule08}", "{tag.rule09}", "{tag.rule10}", "{tag.rule11}", "{tag.rule12}", "{tag.rule13}", "{tag.rule14}", "{tag.rule15}", "{tag.rule16}", "{tag.rule17}", "{tag.rule18}", "{tag.rule19}", "{tag.rule20}", "{tag.rule21}", "{tag.rule22}", "{tag.rule23}", "{tag.rule24}", "{tag.rule25}", "{tag.rule26}", "{tag.rule27}"], object_type: tags, operation: delete}}
+- case: exact texts
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Rule 01", matching_algorithm: 3, match: "boat leaves", is_insensitive: true}, name: tag.rule01, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 02", matching_algorithm: 3, match: "leaves  at", is_insensitive: true}, name: tag.rule02, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 03", matching_algorithm: 3, match: "leaves at", is_insensitive: true}, name: tag.rule03, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 04", matching_algorithm: 3, match: "noon.\nBring", is_insensitive: true}, name: tag.rule04, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 05", matching_algorithm: 3, match: "noon. Bring", is_insensitive: true}, name: tag.rule05, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 06", matching_algorithm: 3, match: "oat leaves", is_insensitive: true}, name: tag.rule06, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 07", matching_algorithm: 3, match: "the ticket, straße 7", is_insensitive: true}, name: tag.rule07, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 08", matching_algorithm: 3, match: "the ticket, strasse 7", is_insensitive: true}, name: tag.rule08, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 09", matching_algorithm: 3, match: "THE BOAT", is_insensitive: false}, name: tag.rule09, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 10", matching_algorithm: 3, match: "The boat", is_insensitive: false}, name: tag.rule10, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 11", matching_algorithm: 3, match: "\"boat\"", is_insensitive: true}, name: tag.rule11, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 12", matching_algorithm: 3, match: "key", is_insensitive: true}, name: tag.rule12, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 13", matching_algorithm: 3, match: " ticket ", is_insensitive: true}, name: tag.rule13, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 14", matching_algorithm: 3, match: "", is_insensitive: true}, name: tag.rule14, only: [match, matching_algorithm, is_insensitive]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: new.txt, pages: ["The boat leaves  at noon.\nBring the ticket, STRAẞE 7, and a key."]}}
+      name: {task.new: $}
+    - request: GET /api/tasks/?task_id={task.new}
+      until: {"results[0].status": [success, failure]}
+      name: {document.new: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.new}/", only: [tags]}
+    - DELETE /api/documents/{document.new}/
+    - {request: POST /api/trash/, json: {documents: ["{document.new}"], action: empty}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.rule01}", "{tag.rule02}", "{tag.rule03}", "{tag.rule04}", "{tag.rule05}", "{tag.rule06}", "{tag.rule07}", "{tag.rule08}", "{tag.rule09}", "{tag.rule10}", "{tag.rule11}", "{tag.rule12}", "{tag.rule13}", "{tag.rule14}"], object_type: tags, operation: delete}}
+- case: letters
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Rule 01", matching_algorithm: 1, match: "grösse", is_insensitive: true}, name: tag.rule01, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 02", matching_algorithm: 1, match: "größe", is_insensitive: true}, name: tag.rule02, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 03", matching_algorithm: 1, match: "x²y", is_insensitive: true}, name: tag.rule03, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 04", matching_algorithm: 1, match: "x", is_insensitive: true}, name: tag.rule04, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 05", matching_algorithm: 1, match: "kg", is_insensitive: true}, name: tag.rule05, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 06", matching_algorithm: 1, match: "ⅷ", is_insensitive: true}, name: tag.rule06, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 07", matching_algorithm: 1, match: "σοφος", is_insensitive: true}, name: tag.rule07, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 08", matching_algorithm: 1, match: "jardín", is_insensitive: true}, name: tag.rule08, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 09", matching_algorithm: 1, match: "jardi", is_insensitive: true}, name: tag.rule09, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 10", matching_algorithm: 1, match: "почта", is_insensitive: true}, name: tag.rule10, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 11", matching_algorithm: 1, match: "東京", is_insensitive: true}, name: tag.rule11, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 12", matching_algorithm: 1, match: "東京都", is_insensitive: true}, name: tag.rule12, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 13", matching_algorithm: 1, match: "kelvin", is_insensitive: true}, name: tag.rule13, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 14", matching_algorithm: 1, match: "kelvin", is_insensitive: false}, name: tag.rule14, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 15", matching_algorithm: 1, match: "naive", is_insensitive: true}, name: tag.rule15, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 16", matching_algorithm: 1, match: "a", is_insensitive: true}, name: tag.rule16, only: [match, matching_algorithm, is_insensitive]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: new.txt, pages: ["Größe x²y ½kg Ⅷ ΣΟΦΟΣ jardín ПОЧТА 東京都 Kelvin naïve a‿b"]}}
+      name: {task.new: $}
+    - request: GET /api/tasks/?task_id={task.new}
+      until: {"results[0].status": [success, failure]}
+      name: {document.new: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.new}/", only: [tags]}
+    - DELETE /api/documents/{document.new}/
+    - {request: POST /api/trash/, json: {documents: ["{document.new}"], action: empty}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.rule01}", "{tag.rule02}", "{tag.rule03}", "{tag.rule04}", "{tag.rule05}", "{tag.rule06}", "{tag.rule07}", "{tag.rule08}", "{tag.rule09}", "{tag.rule10}", "{tag.rule11}", "{tag.rule12}", "{tag.rule13}", "{tag.rule14}", "{tag.rule15}", "{tag.rule16}"], object_type: tags, operation: delete}}
+- case: expressions
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Rule 01", matching_algorithm: 4, match: "^order", is_insensitive: true}, name: tag.rule01, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 02", matching_algorithm: 4, match: "^fee", is_insensitive: true}, name: tag.rule02, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 03", matching_algorithm: 4, match: "(?m)^fee", is_insensitive: true}, name: tag.rule03, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 04", matching_algorithm: 4, match: "the end$", is_insensitive: true}, name: tag.rule04, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 05", matching_algorithm: 4, match: "the end\\Z", is_insensitive: true}, name: tag.rule05, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 06", matching_algorithm: 4, match: "harbor$", is_insensitive: true}, name: tag.rule06, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 07", matching_algorithm: 4, match: "harbor.fee", is_insensitive: true}, name: tag.rule07, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 08", matching_algorithm: 4, match: "(?s)harbor.fee", is_insensitive: true}, name: tag.rule08, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 09", matching_algorithm: 4, match: "ab-\\d{4}", is_insensitive: true}, name: tag.rule09, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 10", matching_algorithm: 4, match: "ab-\\d{4}", is_insensitive: false}, name: tag.rule10, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 11", matching_algorithm: 4, match: "\\d+(?= eur)", is_insensitive: true}, name: tag.rule11, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 12", matching_algorithm: 4, match: "(?<=ab-)\\d+", is_insensitive: true}, name: tag.rule12, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 13", matching_algorithm: 4, match: "(?<!ab-)\\b2041", is_insensitive: true}, name: tag.rule13, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 14", matching_algorithm: 4, match: "(\\w+): 30 eur, \\1: 40", is_insensitive: true}, name: tag.rule14, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 15", matching_algorithm: 4, match: "(?P<what>fee).*(?P=what)", is_insensitive: true}, name: tag.rule15, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 16", matching_algorithm: 4, match: "[[]", is_insensitive: true}, name: tag.rule16, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 17", matching_algorithm: 4, match: "[a&&b]rder", is_insensitive: true}, name: tag.rule17, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 18", matching_algorithm: 4, match: "fee: 30 e(?>u*)ur", is_insensitive: true}, name: tag.rule18, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 19", matching_algorithm: 4, match: "e{,1}nd", is_insensitive: true}, name: tag.rule19, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 20", matching_algorithm: 4, match: "\\bend\\b", is_insensitive: true}, name: tag.rule20, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 21", matching_algorithm: 4, match: "", is_insensitive: true}, name: tag.rule21, only: [match, matching_algorithm, is_insensitive]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: new.txt, pages: ["Order AB-2041 of the harbor\nFee: 30 EUR, fee: 40 EUR\nThe end\n"]}}
+      name: {task.new: $}
+    - request: GET /api/tasks/?task_id={task.new}
+      until: {"results[0].status": [success, failure]}
+      name: {document.new: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.new}/", only: [tags]}
+    - DELETE /api/documents/{document.new}/
+    - {request: POST /api/trash/, json: {documents: ["{document.new}"], action: empty}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.rule01}", "{tag.rule02}", "{tag.rule03}", "{tag.rule04}", "{tag.rule05}", "{tag.rule06}", "{tag.rule07}", "{tag.rule08}", "{tag.rule09}", "{tag.rule10}", "{tag.rule11}", "{tag.rule12}", "{tag.rule13}", "{tag.rule14}", "{tag.rule15}", "{tag.rule16}", "{tag.rule17}", "{tag.rule18}", "{tag.rule19}", "{tag.rule20}", "{tag.rule21}"], object_type: tags, operation: delete}}
+- case: similar texts
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Rule 01", matching_algorithm: 5, match: "harbour of kiel", is_insensitive: true}, name: tag.rule01, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 02", matching_algorithm: 5, match: "harbour of kiel", is_insensitive: false}, name: tag.rule02, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 03", matching_algorithm: 5, match: "harbor of kiel", is_insensitive: false}, name: tag.rule03, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 04", matching_algorithm: 5, match: "harbor of Kiel", is_insensitive: false}, name: tag.rule04, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 05", matching_algorithm: 5, match: "germany", is_insensitive: true}, name: tag.rule05, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 06", matching_algorithm: 5, match: "germany kiel", is_insensitive: true}, name: tag.rule06, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 07", matching_algorithm: 5, match: "kiel", is_insensitive: true}, name: tag.rule07, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 08", matching_algorithm: 5, match: "kial", is_insensitive: true}, name: tag.rule08, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 09", matching_algorithm: 5, match: "the harbors of kiels", is_insensitive: true}, name: tag.rule09, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 10", matching_algorithm: 5, match: "the harbors if kiels", is_insensitive: true}, name: tag.rule10, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 11", matching_algorithm: 5, match: "the hxrbor if kiels", is_insensitive: true}, name: tag.rule11, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 12", matching_algorithm: 5, match: "lighthouse", is_insensitive: true}, name: tag.rule12, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 13", matching_algorithm: 5, match: "xpayment t", is_insensitive: true}, name: tag.rule13, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 14", matching_algorithm: 5, match: "...", is_insensitive: true}, name: tag.rule14, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 15", matching_algorithm: 5, match: "dünn und", is_insensitive: true}, name: tag.rule15, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 16", matching_algorithm: 5, match: "Of this month: payment to the harbor of Kiel, Germany. Dünn und klein. Ends with a lighthouse in the north", is_insensitive: true}, name: tag.rule16, only: [match, matching_algorithm, is_insensitive]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: new.txt, pages: ["Payment to the harbor of Kiel, Ger-many. Dünn und klein. Ends with a lighthous"]}}
+      name: {task.new: $}
+    - request: GET /api/tasks/?task_id={task.new}
+      until: {"results[0].status": [success, failure]}
+      name: {document.new: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.new}/", only: [tags]}
+    - DELETE /api/documents/{document.new}/
+    - {request: POST /api/trash/, json: {documents: ["{document.new}"], action: empty}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.rule01}", "{tag.rule02}", "{tag.rule03}", "{tag.rule04}", "{tag.rule05}", "{tag.rule06}", "{tag.rule07}", "{tag.rule08}", "{tag.rule09}", "{tag.rule10}", "{tag.rule11}", "{tag.rule12}", "{tag.rule13}", "{tag.rule14}", "{tag.rule15}", "{tag.rule16}"], object_type: tags, operation: delete}}
+# The first one by name wins, and what the sender has chosen stays.
+- case: one of several
+  version: 10
+  steps:
+    - {request: POST /api/correspondents/, json: {name: "Rule Z", matching_algorithm: 1, match: lantern}, name: correspondent.rule_z, only: [name]}
+    - {request: POST /api/correspondents/, json: {name: "rule b", matching_algorithm: 1, match: lantern}, name: correspondent.rule_b, only: [name]}
+    - {request: POST /api/correspondents/, json: {name: "Rule C", matching_algorithm: 1, match: lantern}, name: correspondent.rule_c, only: [name]}
+    - {request: POST /api/document_types/, json: {name: "Rule Two", matching_algorithm: 1, match: lantern}, name: document_type.rule_two, only: [name]}
+    - {request: POST /api/document_types/, json: {name: "Rule One", matching_algorithm: 1, match: lantern}, name: document_type.rule_one, only: [name]}
+    - {request: POST /api/storage_paths/, json: {name: "Rule Path", matching_algorithm: 1, match: lantern, path: "rules/{{ title }}"}, name: storage_path.rule_path, only: [name]}
+    - {request: POST /api/tags/, json: {name: "Rule Above", matching_algorithm: 1, match: nothing}, name: tag.rule_above, only: [name]}
+    - {request: POST /api/tags/, json: {name: "Rule Below", matching_algorithm: 1, match: lantern, parent: "{tag.rule_above}"}, name: tag.rule_below, only: [name]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: new.txt, pages: ["A lantern for the pier"]}}
+      name: {task.new: $}
+    - request: GET /api/tasks/?task_id={task.new}
+      until: {"results[0].status": [success, failure]}
+      name: {document.new: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.new}/", only: [correspondent, document_type, storage_path, tags]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: chosen.txt, pages: ["A lantern for the other pier"]}, correspondent: "{correspondent.finch}", document_type: "{document_type.contract}", tags: ["{tag.paid}"]}
+      name: {task.chosen: $}
+    - request: GET /api/tasks/?task_id={task.chosen}
+      until: {"results[0].status": [success, failure]}
+      name: {document.chosen: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.chosen}/", only: [correspondent, document_type, storage_path, tags]}
+    # A new version changes no label.
+    - {request: POST /api/tags/, json: {name: Rule Late, matching_algorithm: 1, match: pier}, name: tag.rule_late, only: [name]}
+    - {request: "POST /api/documents/{document.new}/update_version/", multipart: {document: {file: second.txt, pages: ["A lantern at the end of the pier"]}}, name: {task.second: $}}
+    - {request: "GET /api/tasks/?task_id={task.second}", until: {"results[0].status": [success, failure]}, only: ["results[].status"]}
+    - {request: "GET /api/documents/{document.new}/", only: [correspondent, document_type, storage_path, tags]}
+    - DELETE /api/documents/{document.new}/
+    - DELETE /api/documents/{document.chosen}/
+    - {request: POST /api/trash/, json: {documents: ["{document.new}", "{document.chosen}"], action: empty}}
+    - DELETE /api/correspondents/{correspondent.rule_z}/
+    - DELETE /api/correspondents/{correspondent.rule_b}/
+    - DELETE /api/correspondents/{correspondent.rule_c}/
+    - DELETE /api/document_types/{document_type.rule_two}/
+    - DELETE /api/document_types/{document_type.rule_one}/
+    - DELETE /api/storage_paths/{storage_path.rule_path}/
+    - DELETE /api/tags/{tag.rule_late}/
+    - DELETE /api/tags/{tag.rule_below}/
+    - DELETE /api/tags/{tag.rule_above}/
+# Only what the owner of the document may see counts.
+- case: rules of others
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: Rule Hidden, matching_algorithm: 1, match: anchor, owner: "{user.admin}"}, name: tag.rule_hidden, only: [name]}
+    - {request: POST /api/tags/, json: {name: Rule Open, matching_algorithm: 1, match: anchor, owner: null}, name: tag.rule_open, only: [name]}
+    - {request: POST /api/tags/, json: {name: Rule Shared, matching_algorithm: 1, match: anchor, owner: "{user.admin}", set_permissions: {view: {users: ["{user.editor}"], groups: []}, change: {users: [], groups: []}}}, name: tag.rule_shared, only: [name]}
+    - request: POST /api/documents/post_document/
+      as: editor
+      multipart: {document: {file: new.txt, pages: ["An anchor of iron"]}}
+      name: {task.new: $}
+    - request: GET /api/tasks/?task_id={task.new}
+      until: {"results[0].status": [success, failure]}
+      name: {document.new: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.new}/", only: [tags]}
+    - DELETE /api/documents/{document.new}/
+    - {request: POST /api/trash/, json: {documents: ["{document.new}"], action: empty}}
+    - DELETE /api/tags/{tag.rule_hidden}/
+    - DELETE /api/tags/{tag.rule_open}/
+    - DELETE /api/tags/{tag.rule_shared}/
+# Depaper is different here on purpose, see docs/matching.md.
+- case: terms with signs
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: "Rule 01", matching_algorithm: 1, match: "c++", is_insensitive: true}, name: tag.rule01, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 02", matching_algorithm: 1, match: "inc.", is_insensitive: true}, name: tag.rule02, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 03", matching_algorithm: 1, match: "(boat)", is_insensitive: true}, name: tag.rule03, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 04", matching_algorithm: 2, match: "c++ inc.", is_insensitive: true}, name: tag.rule04, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 05", matching_algorithm: 3, match: "Kunz Inc.", is_insensitive: true}, name: tag.rule05, only: [match, matching_algorithm, is_insensitive]}
+    - {request: POST /api/tags/, json: {name: "Rule 06", matching_algorithm: 1, match: "\" \"", is_insensitive: true}, name: tag.rule06, only: [match, matching_algorithm, is_insensitive]}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: new.txt, pages: ["Kunz Inc. teaches C++ on a (boat) in May"]}}
+      name: {task.new: $}
+    - request: GET /api/tasks/?task_id={task.new}
+      until: {"results[0].status": [success, failure]}
+      name: {document.new: "results[0].related_document_ids[0]"}
+      only: ["results[].status"]
+    - {request: "GET /api/documents/{document.new}/", only: [tags]}
+    - DELETE /api/documents/{document.new}/
+    - {request: POST /api/trash/, json: {documents: ["{document.new}"], action: empty}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{tag.rule01}", "{tag.rule02}", "{tag.rule03}", "{tag.rule04}", "{tag.rule05}", "{tag.rule06}"], object_type: tags, operation: delete}}
+- case: expressions with a mistake
+  version: 10
+  steps:
+    - {request: POST /api/tags/, json: {name: Rule Wrong 1, matching_algorithm: 4, match: "("}}
+    - {request: POST /api/tags/, json: {name: Rule Wrong 2, matching_algorithm: 4, match: "a**"}}
+    - {request: POST /api/tags/, json: {name: Rule Wrong 3, matching_algorithm: 4, match: "[z-a]"}}
+    - {request: POST /api/tags/, json: {name: Rule Wrong 4, matching_algorithm: 4, match: "(a)\\2"}}
+    - {request: POST /api/tags/, json: {name: Rule Words, matching_algorithm: 1, match: "("}, name: tag.words, only: [match]}
+    - {request: "PATCH /api/tags/{tag.words}/", json: {matching_algorithm: 4}, only: [match]}
+    - DELETE /api/tags/{tag.words}/

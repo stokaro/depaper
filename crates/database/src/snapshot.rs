@@ -53,8 +53,15 @@ impl Snapshot {
             }
             DatabaseSettings::MariaDb(server) => {
                 let mut connection = mariadb_connection(settings, server).await?;
+                // A server can have another level for all its connections, and
+                // then each statement would see a new state. With this
+                // collation, texts are the same only if all characters are.
                 sqlx::raw_sql(
-                    "SET SESSION wait_timeout = 31536000, net_write_timeout = 31536000; \
+                    "SET SESSION wait_timeout = 31536000, net_write_timeout = 31536000, \
+                     max_statement_time = 0, idle_transaction_timeout = 0, \
+                     idle_readonly_transaction_timeout = 0; \
+                     SET NAMES utf8mb4 COLLATE utf8mb4_nopad_bin; \
+                     SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ; \
                      START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY",
                 )
                 .execute(&mut connection)
@@ -73,8 +80,16 @@ impl Snapshot {
     }
 
     /// The rows of a query, one after the other, so that a large table does
-    /// not have to fit into the memory. `sql` must not contain data.
+    /// not have to fit into the memory. `sql` must not contain data. A `CAST` can
+    /// have the types `BIGINT` and `TEXT` on every system.
     pub fn rows<T: Record + 'static>(&mut self, sql: String) -> BoxStream<'_, Result<T, Error>> {
+        let sql = match self.system() {
+            System::Sqlite | System::Postgres => sql,
+            System::MariaDb => {
+                let sql = sql.replace(" AS BIGINT)", " AS SIGNED)");
+                sql.replace(" AS TEXT)", " AS CHAR)")
+            }
+        };
         let query = AssertSqlSafe(sql);
         match &mut self.0 {
             Link::Sqlite(link) => Box::pin(sqlx::query_as(query).fetch(link).err_into()),

@@ -12,12 +12,12 @@ use deckcraft_model::style::{
 };
 use deckcraft_model::{Fill, Geom, Presentation, Rgba, Shape, ShapeKind};
 use deckcraft_render::PlacedText;
+use depaper_pdf_pictures::Queue;
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 
 use crate::area::SmallPhoto;
 use crate::cover::has_holes;
 use crate::photo::{Form as PhotoForm, Photo, Photos, Wanted, one_point};
-use crate::queue::Queue;
 use crate::shapes::{Element, Sheet};
 use crate::strokes;
 

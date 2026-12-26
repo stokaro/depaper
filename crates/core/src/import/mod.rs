@@ -29,6 +29,7 @@ use std::io;
 use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
@@ -104,6 +105,8 @@ pub struct ImportSettings {
     pub takes_office_files: bool,
     pub mail_layout: MailLayout,
     pub names: FileNames,
+    /// The processor time for the regular expression of one tag, correspondent, type or path.
+    pub expression_time: Duration,
     /// It knows the folders of Depaper, so that no file from there is imported and
     /// deleted.
     pub apart: Arc<Apart>,

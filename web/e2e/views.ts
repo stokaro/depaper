@@ -15,6 +15,7 @@ import {
   requestsOf,
   scrollTo,
   showAs,
+  withoutLiveConnection,
 } from './test.ts';
 
 /**
@@ -86,14 +87,19 @@ export const differentAddresses = addresses.filter(
     !planned.slice(1).some(({ path }) => path === address) && !/^view\/|^settings\/general$/.test(address),
 );
 
+/** Up to 30 documents. Each has another title, because two links with one name have to lead to the same place. */
+async function differentTitles(page: Page): Promise<number[]> {
+  const answer = await page.request.get('api/documents/?page_size=400&fields=id,title');
+  const { results }: { results: { id: number; title: string }[] } = await answer.json();
+  return [...new Map(results.map(({ id, title }) => [title, id])).values()].slice(0, 30);
+}
+
 /**
  * A list with a second page, in which each document has another title. The controls of a document have its title
  * in their names, and the invented archive has many documents with the same one.
  */
 export async function openList(page: Page, settings: object = {}): Promise<void> {
-  const answer = await page.request.get('api/documents/?page_size=400&fields=id,title');
-  const { results }: { results: { id: number; title: string }[] } = await answer.json();
-  const ids = [...new Map(results.map(({ id, title }) => [title, id])).values()].slice(0, 30);
+  const ids = await differentTitles(page);
   const shown = { documentListSize: 25, ...settings };
   await asUser(page, { settings: shown });
   await page.goto(`documents?id__in=${ids.join()}`);
@@ -345,6 +351,14 @@ const documentViews: View[] = [
         .click();
       await expect(page.getByRole('dialog', { name: 'Dates' })).toBeVisible();
     },
+    again: async (page) => {
+      const button = await page.locator('[data-document] button[aria-expanded="true"]').elementHandle();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await button?.scrollIntoViewIfNeeded();
+      await button?.click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    },
   },
   {
     name: 'the open filter by tags',
@@ -358,6 +372,43 @@ const documentViews: View[] = [
       if (await more.isVisible()) await more.click();
       await tags.click();
       await expect(page.getByRole('option').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'the open menu for the dates, with a period and days, and another day on the server',
+    prepare: async (page) => {
+      // The browser of these tests is in Auckland, where a day begins first.
+      await page.clock.install({ time: new Date('2026-03-10T17:00:00Z') });
+      const both =
+        'query=created:"previous quarter"&created__date__gte=2026-02-01&created__date__lte=2026-01-01';
+      await page.goto(`documents?${encodeURI(both)}`);
+      await page.getByRole('button', { name: /^Dates/ }).click();
+      await expect(page.getByText('The period and the days below count together.')).toBeVisible();
+      await expect(page.getByText(/The server counts the days in the time zone/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the open menu for the owner',
+    prepare: async (page) => {
+      await page.goto(`documents?owner__id__in=2,3&id__in=${await differentTitles(page)}`);
+      await page.getByRole('button', { name: /^Owner/ }).click();
+      await expect(page.getByRole('radio', { name: /^Owner: / })).toBeChecked();
+    },
+  },
+  {
+    name: 'a list of the day before with selected documents',
+    prepare: async (page) => {
+      await ownArchive(page);
+      // Two minutes in one moment look like a lost connection, and the page would load the list again.
+      await withoutLiveConnection(page);
+      await page.clock.install({ time: new Date('2026-03-10T23:59:00Z') });
+      const ids = await differentTitles(page);
+      await page.goto(`documents?query=${encodeURIComponent('created:"this year"')}&id__in=${ids}`);
+      await expect(page.locator('[data-document]').first()).toBeVisible();
+      await page.evaluate(() => (globalThis.document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('a');
+      await page.clock.runFor('02:00');
+      await expect(page.getByText(/The list still shows the documents of/)).toBeVisible();
     },
   },
   {
@@ -558,6 +609,21 @@ const documentViews: View[] = [
       await page.getByRole('button', { name: 'Empty the trash' }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: 'Delete for good' }).click();
       await expect(page.getByRole('progressbar')).toContainText(/200\W* of \W*450\W* deleted for good/);
+    },
+  },
+  {
+    name: 'a long restore, with a notice that says how far it is',
+    prepare: async (page) => {
+      await ownTrash(page, 450);
+      let requests = 0;
+      await page.route('**/api/trash/', async (route) => {
+        requests += 1;
+        if (requests === 1) await route.continue();
+      });
+      await page.goto('trash');
+      await page.getByRole('button', { name: 'Restore all' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
+      await expect(page.getByRole('alertdialog')).toContainText(/200\W* of \W*450\W* are done/);
     },
   },
   {
@@ -1023,6 +1089,23 @@ const savedViews: View[] = [
     },
   },
   {
+    name: 'all saved views with changes, one of somebody else and an order',
+    prepare: async (page) => {
+      await openView(page);
+      const { id } = await (await page.request.post('api/saved_views/', { data: { name: 'Bills' } })).json();
+      const saved_views = { sidebar_views_visible_ids: [1, id], dashboard_views_visible_ids: [] };
+      await page.request.post('api/ui_settings/', { data: { settings: { saved_views } } });
+      await page.goto('savedviews');
+      const bills = page.getByRole('region', { name: 'Bills', exact: true });
+      await bills.getByRole('textbox', { name: 'Name' }).fill('My bills');
+      await page.request.patch(`api/saved_views/${id}/`, { data: { name: 'Our bills' } });
+      await bills.getByRole('option', { name: 'Pages' }).press('Enter');
+      await bills.getByText(/^Picture: /).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText(/^Not saved: /)).toBeVisible();
+    },
+  },
+  {
     name: 'the dashboard with a saved view',
     prepare: async (page) => {
       await openView(page);
@@ -1061,6 +1144,7 @@ export const views: View[] = [...documentViews, ...bulkViews, ...savedViews, ...
 export const popovers: Record<string, string> = {
   'documents/add-field-menu.tsx': 'a document with the list of other custom fields',
   'documents/filters/entry-popover.tsx': 'the open filter by tags',
+  'documents/filters/menu-frame.tsx': 'the open menu for the owner',
   'documents/list/parts.tsx': 'the dates of a card',
   'frame/bell.tsx': 'the list of notifications',
   'frame/frame.tsx': 'the navigation with icons only, and the one of a phone',
@@ -1073,6 +1157,8 @@ export interface DialogView {
   /** Goes to the page and finds the control that opens the dialog. The focus has to come back to it. */
   opener: (page: Page) => Promise<Locator>;
   open: (page: Page, opener: Locator) => Promise<void>;
+  /** As in `View`. */
+  accepted?: string[];
   /** The control with the focus after the dialog, if it is not the opener. */
   back?: (page: Page) => Locator;
 }
@@ -1211,6 +1297,25 @@ export const dialogs: Record<string, DialogView> = {
   'join-question': fromActions(2, 'Join', (page) =>
     expect(page.getByRole('grid', { name: 'Order of the pages' }).getByRole('row')).toHaveCount(2),
   ),
+  'view-delete-title': {
+    opener: async (page) => {
+      await ownArchive(page);
+      await page.goto('savedviews');
+      return page.getByRole('button', { name: /^Delete the view/ });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByText('so all users lose it')).toBeVisible();
+    },
+    // The lists with the fields are behind the dialog, where nobody can reach an entry.
+    accepted: ['^aria_child_tabbable:'],
+  },
+  'read-question': fromActions(2, 'Read again', (page) =>
+    expect(page.getByText('Nobody can stop this after it has begun')).toBeVisible(),
+  ),
+  'delete-question': fromActions(2, 'Delete', (page) =>
+    expect(page.getByText('They go to the trash with all their versions')).toBeVisible(),
+  ),
   'remove-hidden-title': {
     opener: async (page) => {
       await page.goto('parts');
@@ -1245,6 +1350,14 @@ export const dialogs: Record<string, DialogView> = {
       await ownTrash(page, 3);
       await page.goto('trash');
       return page.getByRole('button', { name: 'Empty the trash' });
+    },
+    open: press,
+  },
+  'trash-ask-restore': {
+    opener: async (page) => {
+      await ownTrash(page, 3);
+      await page.goto('trash');
+      return page.getByRole('button', { name: 'Restore all' });
     },
     open: press,
   },

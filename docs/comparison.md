@@ -33,7 +33,7 @@ All other failing cases are work that is still to do. They are in the report, an
 
 ## After a takeover
 
-`cargo xtask compare check-takeover` shows whether an old installation gives the same answers after the change to Depaper ([#19](https://github.com/stokaro/depaper/issues/19), [#20](https://github.com/stokaro/depaper/issues/20)). It fills a new reference with the synthetic data and stops it. Then it starts Depaper on a copy of the files, with the same secret key, and runs all cases that only read. With SQLite, the copy has the database too. With PostgreSQL, Depaper uses the database of the reference. The command tries both, and `--system sqlite` or `--system postgres` selects one. It needs Docker and about five minutes. The reports are in `target/comparison/takeover-sqlite` and `target/comparison/takeover-postgres`.
+`cargo xtask compare check-takeover` shows whether an old installation gives the same answers after the change to Depaper ([#19](https://github.com/stokaro/depaper/issues/19), [#20](https://github.com/stokaro/depaper/issues/20), [#67](https://github.com/stokaro/depaper/issues/67)). It fills a new reference with the synthetic data and stops it. Then it starts Depaper on a copy of the files, with the same secret key, and runs all cases that only read. With SQLite, the copy has the database too. With PostgreSQL and MariaDB, Depaper uses the database of the reference. The command tries all three, and `--system sqlite`, `--system postgres` or `--system mariadb` selects one. `MARIADB_VERSION=10.11` selects another MariaDB. The reference needs the tables for time zones of MariaDB, and Depaper must not. So the command empties them before Depaper starts. It needs Docker and about five minutes for each system. The reports are in `target/comparison/takeover-sqlite` and so on.
 
 The command also compares the number of objects. It asks both servers for every list of the API that Depaper has, for example `/api/users/`, and fails if a number is different or 0. A new list needs no work here, but the synthetic data must have an object for it.
 
@@ -214,4 +214,4 @@ ssh -N -L 18017:127.0.0.1:18017 -L 18018:127.0.0.1:18018 \
 cargo xtask compare record tags/ --keep
 ```
 
-`REFERENCE_PORT` changes the first port. The search part uses the next one, and `check-takeover` the two after it, for the reference and for PostgreSQL. `REFERENCE_PROJECT` changes the name of the Docker Compose project. Two people who share a computer need both.
+`REFERENCE_PORT` changes the first port. The search part uses the next one, and `check-takeover` the two after it, for the reference and for its database server. `REFERENCE_PROJECT` changes the name of the Docker Compose project. Two people who share a computer need both.

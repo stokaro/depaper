@@ -40,11 +40,14 @@ use super::target::{ImportTarget, sender};
 use super::values::title;
 use super::{Imports, Inner, blocking, progress};
 use crate::configuration::{Effect, Saved};
-use crate::document::creation::{ArchiveCopy, FileNotes, NewDocument, NewFile, create_document};
+use crate::document::creation::{
+    ArchiveCopy, FileNotes, NewDocument, NewFile, create_document, viewer_of_new,
+};
 use crate::document::holders::{Asker, OldNames, Question};
 use crate::document::naming::{Names, Naming, NoName};
 use crate::document::version::{self, NewVersion, add_version};
 use crate::document::{NumberProblem, problem_of_number};
+use crate::matching::LabelRules;
 use crate::pages::{self, Part, Settled};
 use crate::persistence::{GaveUp, Tries, concerns_all, persist};
 use crate::{Actor, Error, FilePlace, ImportStep, reasons};
@@ -357,6 +360,9 @@ impl Imports {
                 file: new_file,
             }),
         };
+        if let New::Document(new) = &mut new {
+            self.add_fitting(task, &name, new, stop).await?;
+        }
         // Two versions at once would plan the same number. The second one would find
         // the name taken, and could still get the number: `Main_v5_01`.
         let turn = match &new {
@@ -396,6 +402,53 @@ impl Imports {
             }
         }
         Ok(outcome)
+    }
+
+    /// Gives the document the labels whose rules fit its text. What the sender has chosen
+    /// stays. The files get their names after this, because these can have the labels in
+    /// them. A label that somebody deletes before the document is there is left out with the
+    /// same check as one that the sender has chosen.
+    async fn add_fitting(
+        &self,
+        task: &Running,
+        name: &str,
+        new: &mut NewDocument,
+        stop: &Stop,
+    ) -> Result<(), End> {
+        let database = self.0.archive.database();
+        let rules = self.persist(task, name, || async {
+            let mut connection = database.connection().await?;
+            let owner = progress::owner(&mut connection, task).await?;
+            Ok(match viewer_of_new(&mut connection, owner).await? {
+                Some(viewer) => Some(LabelRules::read(&mut connection, &viewer).await?),
+                None => None,
+            })
+        });
+        let Some(rules) = rules.await?.filter(|rules| !rules.is_empty()) else {
+            return Ok(());
+        };
+        let text = std::mem::take(&mut new.file.text);
+        let own = self.0.processing.own_program().to_owned();
+        let time = self.0.settings.expression_time;
+        let of_search = stop.clone();
+        let work = move || {
+            let answers = rules.search(&text, &own, time, &of_search);
+            (text, rules, answers)
+        };
+        let (text, rules, answers) = blocking(work).await;
+        new.file.text = text;
+        if stop.is_stopped() {
+            return Err(End::Stopped);
+        }
+        let fitting = rules.fitting(answers);
+        let first = |ids: &[i64]| ids.first().copied();
+        new.correspondent_id = new.correspondent_id.or(first(&fitting.correspondents));
+        new.document_type_id = new.document_type_id.or(first(&fitting.document_types));
+        new.storage_path_id = new.storage_path_id.or(first(&fitting.storage_paths));
+        let more = fitting.tags.into_iter();
+        let more: Vec<_> = more.filter(|tag| !new.tags.contains(tag)).collect();
+        new.tags.extend(more);
+        Ok(())
     }
 
     /// The archive serial number that the new document takes over from an old

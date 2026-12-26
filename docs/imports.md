@@ -9,9 +9,10 @@ Every new document comes into the archive in the same way, whatever brings its f
 3. The import calculates the checksum of the file, and looks for documents with the same one.
 4. It finds the type from the content. The name of the file matters only for a PDF whose first bytes are damaged, and for a [text that looks like something else](#texts).
 5. It reads the text, and makes the archive file and the thumbnail. [document-engines.md](decisions/document-engines.md) has the details.
-6. It stores the files in the media folder, under the name that a [template](file-names.md) gives, or under the number of the new document.
-7. One transaction creates the document with its text, tags, fields, permissions and history, leaves the mark for the search index, and gives the task the status `success`.
-8. The import deletes the file at the source: the copy of an upload, or the file in the consumption folder.
+6. The [rules](matching.md) of tags, correspondents, types and paths look at the text, and the document gets those that fit.
+7. It stores the files in the media folder, under the name that a [template](file-names.md) gives, or under the number of the new document.
+8. One transaction creates the document with its text, tags, fields, permissions and history, leaves the mark for the search index, and gives the task the status `success`.
+9. The import deletes the file at the source: the copy of an upload, or the file in the consumption folder.
 
 A number of a document is never used twice, also when an import fails or when the document is deleted later. So there can be gaps.
 
@@ -435,7 +436,7 @@ let task_id = imports.add(&Actor::system(), import).await?;
 - **`owner_id` in the values** is who gets the document and the task. It is not the actor: a mail rule can give its documents to a user.
 - **An error of `add`** means that there is no task, and the file is where it was. Only the upload checks the type of the file at this moment, so that the sender gets an answer. For other sources, the task fails later and has the reason.
 
-A step that changes values during the import, such as matching ([#103](https://github.com/stokaro/depaper/issues/103)) or a workflow ([#129](https://github.com/stokaro/depaper/issues/129)), belongs into `import` in [`work.rs`](../crates/core/src/import/work.rs), before the files are stored. `tell` in the same file says to open pages that a step begins, see [live-connection.md](live-connection.md). Keep slow work out of the last transaction, because all imports wait for each other there.
+A step that changes values during the import, such as the [rules of tags](matching.md#how-it-works) or a workflow ([#129](https://github.com/stokaro/depaper/issues/129)), belongs into `import` in [`work.rs`](../crates/core/src/import/work.rs), before the files are stored. `tell` in the same file says to open pages that a step begins, see [live-connection.md](live-connection.md). Keep slow work out of the last transaction, because all imports wait for each other there.
 
 ## Another kind of background work
 

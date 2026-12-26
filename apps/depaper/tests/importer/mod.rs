@@ -77,6 +77,8 @@ pub fn settings() -> ImportSettings {
         takes_office_files: true,
         mail_layout: depaper_processing::MailLayout::default(),
         names: FileNames::default(),
+        // The programs of the tests are not optimized, so they need much more of it.
+        expression_time: Duration::from_secs(5),
         apart: Arc::default(),
         old_files: None,
     }

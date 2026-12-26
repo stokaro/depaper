@@ -47,8 +47,13 @@ export type Send = (action: TrashAction, ids: number[]) => Promise<readonly numb
 export async function runWork(action: TrashAction, ids: readonly number[], send: Send): Promise<void> {
   for (let start = 0; start < ids.length; start += atOnce) {
     const { length } = await send(action, ids.slice(start, start + atOnce));
-    set({ action, done: (work?.done ?? 0) + length, total: ids.length });
+    tellWork((work?.done ?? 0) + length);
   }
 }
+
+/** Says how much is done. */
+export const tellWork = (done: number): void => {
+  if (work) set({ ...work, done });
+};
 
 export const endWork = (): void => set(undefined);

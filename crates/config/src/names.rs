@@ -322,7 +322,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     planned("PAPERLESS_DATE_PARSER_LANGUAGES", 105),
     planned("PAPERLESS_IGNORE_DATES", 109),
     planned("PAPERLESS_NUMBER_OF_SUGGESTED_DATES", 105).checked::<i64>(),
-    planned("PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS", 103).checked::<f64>(),
+    used("PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS"),
     planned("PAPERLESS_CLASSIFIER_MATCH_THRESHOLD", 104).checked::<f64>(),
     not_needed("PAPERLESS_FILENAME_PARSE_TRANSFORMS"),
     // Search

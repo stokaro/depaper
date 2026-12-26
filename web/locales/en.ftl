@@ -46,6 +46,11 @@ tab-title = { $page } – { $archive }
 # Link around the logo. $archive is the title of the installation.
 to-dashboard = { $archive }, to the dashboard
 loading = Loading
+# After some seconds, beside the text above or alone
+loading-long = The server needs longer than usual for this.
+# At midnight, for a list with a period such as "today". $date is the day before.
+new-day = A new day has begun on the server. The list still shows the documents of { $date }, because you have selected some of them.
+new-day-load = Load the list again
 back-to-documents = Back to the documents
 back-to-dashboard = Go to the dashboard
 close = Close
@@ -370,6 +375,8 @@ column-modified = Changed
 column-score = Relevance
 # Shown for a document that has no title.
 untitled = Untitled document { $id }
+# For a document whose title Depaper does not know
+document-number = Document { $id }
 no-documents = No documents yet.
 no-documents-help = Upload files with the button at the top, or drop them on this page.
 no-matches = No document matches these filters.
@@ -459,6 +466,52 @@ filter-tags-any = One of these tags
 filter-one-of-mode = Documents have
 filter-one-of = One of these
 filter-none-of = None of these
+# The menu for the date of a document and the date of its import. Each has a period, or a first and a last day.
+filter-dates = Dates
+period = Period
+period-any = Any time
+# Also a button that writes the present day into a field.
+period-today = Today
+period-yesterday = Yesterday
+# These four end with today, and begin so long ago. "Previous month" is the one of the calendar.
+period-last-week = Past 7 days
+period-last-month = Past month
+period-last-quarter = Past 3 months
+period-last-year = Past year
+period-this-month = This month
+period-this-year = This year
+period-previous-week = Previous week
+period-previous-month = Previous month
+period-previous-quarter = Previous quarter
+period-previous-year = Previous year
+# The days of a period, and what the button of the menu says. All of these are dates.
+day-range = { $from } to { $to }
+days-from = from { $from }
+days-until = until { $to }
+# $time is a date with a time.
+days-since = Since { $time }
+day-from = From
+day-to = To
+# $field is "From" or "To".
+day-today = { $field }: today
+days-turned = This day is before the first one, so no document fits.
+# Only a saved view of another program can have both.
+period-and-days = The period and the days below count together. A document has to fit both.
+# $zone is the name of a time zone, such as Europe/Berlin.
+days-of-server = The server counts the days in the time zone { $zone }. It is { $date } there now.
+# The menu for the owner. "Me" is the user who reads it.
+sharing-documents = Documents
+sharing-all = All documents
+sharing-mine = Mine
+sharing-with-me = Shared with me
+sharing-by-me = Shared by me
+# $names has one or more users.
+sharing-of = Owner: { $names }
+sharing-not-of = Owner: not { $names }
+sharing-by = Shared by { $names }
+sharing-hide-unowned = Hide documents without an owner
+sharing-owners = Chosen owners
+sharing-no-owners = Nobody is chosen.
 # $field is a date, for example "Added". $date is a day or a year.
 filter-year = { $field } in { $date }
 filter-after = { $field } after { $date }
@@ -581,15 +634,30 @@ bulk-other-tags = Nothing has changed yet. In the meantime, somebody has moved, 
 # The same, after an attempt without an answer.
 bulk-other-tags-repeated = Somebody has moved, added or deleted a tag, so other tags change now. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
 bulk-tags-unknown = Nothing has changed yet, because the tags did not load. Without them, Depaper cannot say which ones change. Confirm once more to try again.
+bulk-list-unknown = Nothing has changed yet, because the server did not say in time which documents are in the list.
+bulk-list-changing = Nothing has changed yet, because the list changes while Depaper reads it. Try again in a moment.
+# When the question opens. The names of the documents can follow.
+bulk-list-changed = The list has changed since you saw it. The question is about the documents that are in it now.
 # The selection has another number of documents, after an attempt without an answer.
 bulk-other-number-repeated = The selection now has another number of documents: { $count }. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
+# The names of the documents follow.
+bulk-other-documents = Nothing has changed yet. In the meantime, other documents are in the list. Check them, and confirm once more.
+bulk-other-documents-repeated = Other documents are in the list now. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
+bulk-came = New in the list: { $names }.
+bulk-left = No longer in the list: { $names }.
+# While the page asks which documents the question is about
+bulk-listing = Depaper is looking which documents are in the list.
 # The details of a notice, after "Nothing was changed". The user has closed the dialog before the answer came.
 bulk-closed-number = In the meantime, the selection has got another number of documents: { $count }.
+bulk-closed-documents = In the meantime, other documents are in the list.
 bulk-closed-tags = In the meantime, somebody has moved, added or deleted a tag, so other tags would change now.
 bulk-closed-unknown = The tags did not load, so Depaper cannot say which ones would change.
+bulk-closed-list = The server did not say in time which documents are in the list.
+bulk-closed-changing = The list changes while Depaper reads it.
 # After one of the two sentences above. $names has titles of documents. The page cannot tell which of the two it is.
 bulk-gone = Deleted or hidden from you: { $names }.
 bulk-no-right = You may not change all of the selected documents.
+bulk-old-day = A new day has begun on the server, so the whole list is another one now. Load the list again first.
 bulk-not-owner = One of the selected documents belongs to somebody else. Only the owner can change its access.
 # In a menu that cannot say what a change would do. The reason stands above it.
 bulk-uncounted = Nothing can be applied before Depaper knows what the selected documents have. Your choice stays.
@@ -630,6 +698,8 @@ bulk-unknown =
 bulk-more = Actions
 turn = Turn the pages …
 join = Join …
+read-again = Read again …
+delete-selected = Delete …
 # $names has the titles of the first documents.
 names-and-more = { $names } and { $count } more
 turn-not-owner = One of the selected documents belongs to somebody else. Only the owner can turn its pages.
@@ -659,12 +729,12 @@ join-question =
 join-confirm = Join
 join-help = The archive gets a new document with the pages of these documents, in this order.
 join-order = Order of the pages
-# $title is the title of a document.
-join-drag = Move { $title }
-join-up = Move { $title } up
-join-down = Move { $title } down
-# For screen readers, after a document has moved.
-join-moved = { $title } is number { $position } of { $count } now.
+# In a list that the user puts into an order. $title is the title of a document or the name of a view.
+order-drag = Move { $title }
+order-up = Move { $title } up
+order-down = Move { $title } down
+# For screen readers, after an entry has moved.
+order-moved = { $title } is number { $position } of { $count } now.
 join-left-out = Not a PDF file. It is left out.
 join-with-archive = Takes part with its archive version.
 join-too-few-files = Fewer than two of these documents can take part.
@@ -1004,6 +1074,117 @@ delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
 open-trash = Open the trash
 
+## Deleting selected documents, and reading them again
+
+delete-not-owner = One of the selected documents belongs to somebody else. Only the owner can delete it.
+delete-may-not = You do not have the right to delete documents.
+delete-question =
+    { $count ->
+        [one] Delete { $count } document?
+       *[other] Delete { $count } documents?
+    }
+delete-goes-to-trash =
+    { $count ->
+        [one] It goes to the trash with all its versions.
+       *[other] They go to the trash with all their versions.
+    }
+delete-days =
+    { $days ->
+        [one] The trash keeps a document for { $days } day, and you can bring it back until then. After that, the server deletes it for good.
+       *[other] The trash keeps a document for { $days } days, and you can bring it back until then. After that, the server deletes it for good.
+    }
+# In its place, when an administrator has switched off the regular clean-up.
+delete-no-days = A document stays in the trash until somebody deletes it for good, and you can bring it back until then.
+delete-waiting =
+    { $count ->
+        [one] The server is moving { $count } document to the trash.
+       *[other] The server is moving { $count } documents to the trash. You can go on working.
+    }
+delete-done =
+    { $count ->
+        [one] { $count } document is in the trash.
+       *[other] { $count } documents are in the trash.
+    }
+# For a single document. $title is its title.
+delete-done-one = In the trash: { $title }
+# The button in this notice. It brings the documents back.
+undo = Undo
+# The trash does one thing at a time.
+undo-waiting =
+    { $count ->
+        [one] The trash is still busy. After that, { $count } document comes back. If you close this tab, it stays in the trash.
+       *[other] The trash is still busy. After that, { $count } documents come back. If you close this tab, they stay in the trash.
+    }
+undo-progress =
+    { $count ->
+        [one] Depaper is bringing { $count } document back. If you close this tab, it can stay in the trash.
+       *[other] Depaper is bringing documents back: { $done } of { $count } are done. You can go on working. If you close this tab, the others stay in the trash.
+    }
+# After it. $count documents are back, and $gone were not in the trash any more.
+undo-some =
+    { $count ->
+        [one] { $count } document is back. Not in the trash any more: { $gone }.
+       *[other] { $count } documents are back. Not in the trash any more: { $gone }.
+    }
+undo-none = None of these documents is in the trash any more.
+undo-partly = { $done } of { $total } documents are back. The others are still in the trash.
+undo-failed = Nothing was restored. The documents are still in the trash.
+undo-unanswered = The server did not answer. As far as Depaper knows, { $done } of { $total } documents are back. The trash shows the others.
+delete-failed =
+    { $count ->
+        [one] Deleting { $count } document has failed. Nothing was deleted.
+       *[other] Deleting { $count } documents has failed. Nothing was deleted.
+    }
+delete-unanswered = The server did not answer. Look at the trash to see whether the documents are there.
+delete-unknown = The server is moving the documents to the trash. They leave the list when it is done.
+read-question =
+    { $count ->
+        [one] Read { $count } document again?
+       *[other] Read { $count } documents again?
+    }
+read-help = The server reads the stored original with the present settings, for example with another language. A new text and a new thumbnail take the place of the old ones, and a new archive version if the settings make one. The original and all fields stay.
+read-corrected = A text that somebody has corrected by hand is replaced too.
+# After it, when the archive keeps a history.
+read-history = The history of the document keeps the old text.
+read-no-stop = Nobody can stop this after it has begun. New files go first, so it can take hours for many documents.
+read-confirm = Read again
+read-waiting = The server is preparing to read the documents again.
+# $done of the $count documents are at their end. The notice stays until the last one.
+read-progress =
+    { $count ->
+        [one] The server is reading { $count } document again. You can go on working.
+       *[other] The server is reading documents again: { $done } of { $count } are done. You can go on working, or close this page.
+    }
+read-done =
+    { $count ->
+        [one] { $count } document was read again.
+       *[other] { $count } documents were read again.
+    }
+# $count documents of $all have failed.
+read-partly =
+    { $count ->
+        [one] { $count } of { $all } documents could not be read again. It stays as it was.
+       *[other] { $count } of { $all } documents could not be read again. They stay as they were.
+    }
+# Below the documents that have their names there
+read-more-failed =
+    { $count ->
+        [one] { $count } more document could not be read.
+       *[other] { $count } more documents could not be read.
+    }
+read-failed =
+    { $count ->
+        [one] Reading { $count } document again has not begun. Nothing was changed.
+       *[other] Reading { $count } documents again has not begun. Nothing was changed.
+    }
+read-unanswered = The server did not answer, so it may read the documents again. Look at the text of one of them after a while.
+# Without the right to see tasks, or when somebody else has started readings at the same moment.
+read-unknown =
+    { $count ->
+        [one] The server is reading { $count } document again. It has its new text when that is done. Depaper cannot say here when that is, and whether it fails.
+       *[other] The server is reading { $count } documents again. Each one has its new text when it is done. Depaper cannot say here when the last one is done, and whether one fails.
+    }
+
 ## Lists and dialogs of tags, correspondents, document types and storage paths
 
 # Below the title of a list. $kind is tags, correspondents, document_types or storage_paths.
@@ -1234,6 +1415,7 @@ trash-is-empty = The trash is empty.
 trash-is-empty-help = A document that you delete comes here first, so you can bring it back.
 # Button for all pages of the list.
 trash-empty = Empty the trash
+trash-restore-all = Restore all
 # The group of buttons for the selected documents.
 trash-selected = Selected documents
 trash-restore-selected = Restore
@@ -1282,6 +1464,13 @@ trash-ask-versions =
     }
 trash-ask-forever = Nobody can undo this.
 trash-confirm = Delete for good
+# The question before everything in the trash comes back
+trash-ask-restore = Restore everything?
+trash-ask-restore-all =
+    { $count ->
+        [one] { $count } document comes back from the trash.
+       *[other] { $count } documents come back from the trash, also the ones that you deleted some time ago.
+    }
 # In the line below the list, while the server works
 trash-restoring = Restoring
 trash-deleting = { $done } of { $total } deleted for good
@@ -1659,6 +1848,9 @@ failure-signed-out = Your session has ended. Sign in again.
 failure-forbidden = You do not have the right to do this.
 failure-missing = This does not exist, or you may not see it.
 failure-refused = The server does not accept this.
+# The status 413. It can also come from a proxy.
+failure-too-large = This is more than the server, or a proxy in front of it, takes in one request. Nothing was changed. An administrator can set a higher limit.
+failure-list-changing = The list changes while Depaper reads it. Try again in a moment.
 # The server has too much to do, or does not reach its database. In most places, its own words stand below.
 failure-busy = The server cannot do this now. Try again in a moment.
 failure-full = The disk of the server is full.
@@ -1818,3 +2010,61 @@ picture-telephone = Telephone
 picture-truck = Truck
 picture-upc-scan = Bar code
 picture-wallet2 = Wallet
+
+## The page with all saved views
+
+views-none = No saved views yet.
+views-none-help = Open the documents, set the filters that you need, and save the list with "Views". The view then appears here.
+views-help = Here you change the name of a view, its look, and where it appears. You change its filters in the list of the view itself. Everything on this page waits until you save it.
+views-order = Order in the sidebar
+views-order-help = Drag a view to another place, or use the two buttons beside it. The order waits for "Save" too.
+# Below the cards, when there are several pages
+views-number =
+    { $count ->
+        [one] { $count } view
+       *[other] { $count } views
+    }
+# Beside the buttons at the end of the page
+views-changed-count =
+    { $count ->
+        [one] { $count } view is changed.
+       *[other] { $count } views are changed.
+    }
+views-places-changed = The places of the views are changed.
+views-not-saved = Not saved: { $names }. The reason stands at the view.
+views-show-failed = Show the view
+views-places-not-saved = Depaper could not save where the views appear.
+# Somebody else has deleted the view while this user was changing it.
+view-lost = The view "{ $name }" does not exist any more, or you may not see it now. Your changes to it are gone.
+view-fixed = You may not change this view. You can still choose where it appears for you.
+# After the name of a field and the value that somebody else has saved
+view-conflict = Somebody else has saved this in the meantime.
+view-page-size = Documents on the dashboard
+view-page-size-help = Without a number, it is 10. At the moment, the dashboard only has a link to the view.
+form-usual = Usual form
+columns-help = A click or Enter takes a field to the other group, and you can drag it too. The order in a group has no effect.
+columns-shown = Shown
+columns-hidden = Hidden
+columns-usual = Nothing is chosen, so the list shows its usual fields.
+# For screen readers, after a field has gone to the other group
+column-shown = { $name } is shown now.
+column-hidden = { $name } is hidden now.
+# In place of the name of a custom field
+column-unknown = A field that you may not see
+view-save-first = Save or discard your changes of this view first.
+view-access-help = This shares only the view. Everybody still sees only their own documents and the ones that are shared with them.
+view-no-access = Saved. You cannot see the view "{ $title }" any more.
+# $name is the name of a view.
+view-delete = Delete the view { $name }
+view-delete-title = Delete this view?
+view-delete-reason = The view "{ $name }" disappears from the sidebar and the dashboard. Its documents stay.
+view-delete-of-all = The view belongs to nobody, so all users lose it.
+# $names has users and groups.
+view-delete-shared = They lose it too: { $names }.
+view-delete-others =
+    { $count ->
+        [one] { $count } other user or group loses it too.
+       *[other] { $count } other users and groups lose it too.
+    }
+view-delete-unknown = Depaper could not find out who else has this view. They lose it too.
+view-deleted = Deleted: the view "{ $name }"

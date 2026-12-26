@@ -23,10 +23,10 @@ use crate::pages::{ODG, ODP};
 use crate::tables::ODS;
 
 const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+pub const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 pub const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const DOC: &str = "application/msword";
-const XLS: &str = "application/vnd.ms-excel";
+pub const XLS: &str = "application/vnd.ms-excel";
 const PPT: &str = "application/vnd.ms-powerpoint";
 const RTF: &str = "text/rtf";
 pub const WRITTEN: &str = "2013-12-23T10:15:00Z";
@@ -455,13 +455,13 @@ fn old_sheet_with(records: &[Vec<u8>]) -> old_sheet::Sheet {
 }
 
 /// An old table with one sheet, and with the pictures that its shapes name.
-fn old_table(pictures: &[(u16, u16, Vec<u8>)], records: &[Vec<u8>]) -> Vec<u8> {
+pub fn old_table(pictures: &[(u16, u16, Vec<u8>)], records: &[Vec<u8>]) -> Vec<u8> {
     let globals = [old_sheet::globals(&[]), old_sheet::pictures(pictures)];
     let sheets = [old_sheet_with(records)];
     old_sheet::file(&old_sheet::workbook(&globals.concat(), &sheets))
 }
 
-fn shape(object: u16, form: u16) -> Shape {
+pub fn shape(object: u16, form: u16) -> Shape {
     Shape {
         object,
         form,

@@ -5,6 +5,7 @@ import {
   comeBack,
   documentsOfServer,
   expect,
+  ownArchive,
   ownDocument,
   ownTag,
   requestsOf,
@@ -192,6 +193,30 @@ test.describe('a document', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
     await expect(serial).not.toHaveAccessibleDescription(/has this number already/);
+  });
+
+  test('gives up when the server says nothing before the save, and keeps the entries', async ({ page }) => {
+    // The page waits 20 seconds for the newest state.
+    test.slow();
+    await ownArchive(page);
+    await page.goto('documents/101/details');
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await title.fill('Filed with a silent server');
+    let isSilent = true;
+    const changes = sentChanges(page);
+    await page.route(requestsOf(101), async (route) => {
+      if (!isSilent) await route.continue();
+    });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Nothing was saved.' })).toBeVisible({
+      timeout: 40_000,
+    });
+    await expect(title).toHaveValue('Filed with a silent server');
+    expect(changes).toEqual([]);
+    isSilent = false;
+    await expect(page.getByText('Depaper tries again by itself.')).toHaveCount(0, { timeout: 30_000 });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
   });
 
   test('keeps the entries when the server cannot be reached', async ({ page, request }) => {

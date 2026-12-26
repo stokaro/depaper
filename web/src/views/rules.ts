@@ -5,6 +5,7 @@
 
 import { documentParameters } from '../api/parameters.ts';
 import type { components } from '../api/schema.ts';
+import { sameQuery } from '../documents/filters/query.ts';
 import type { Filters } from '../documents/list-address.ts';
 
 export type Rule = components['schemas']['SavedViewFilterRule'];
@@ -274,10 +275,11 @@ function usual([name, value]: Filter): Filter | undefined {
   return Object.hasOwn(types, name) ? [name, value] : undefined;
 }
 
-const sorted = (name: string, value: string) =>
-  isList(name)
-    ? [...new Set(idsIn(value))].sort((one, other) => Number(one) - Number(other)).join(',')
-    : value.trim();
+function sorted(name: string, value: string): string {
+  if (name === 'query') return sameQuery(value);
+  if (!isList(name)) return value.trim();
+  return [...new Set(idsIn(value))].sort((one, other) => Number(one) - Number(other)).join(',');
+}
 
 /** What the filters mean, and the ones that no rule can say. */
 function meaningOf(filters: Filters) {

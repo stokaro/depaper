@@ -83,7 +83,6 @@ export const pages: MainPage[] = [
     icon: ViewIcon,
     group: 'manage',
     rights: ['view_savedview'],
-    planned: 167,
     hides: 'saved_views',
   },
   {
