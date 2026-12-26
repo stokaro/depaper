@@ -13,6 +13,7 @@ use tungstenite::{HandshakeError, Message, WebSocket};
 use ureq::Agent;
 use ureq::http::{Request, Uri};
 
+use crate::limit;
 use crate::rules::RawAnswer;
 use crate::traces;
 
@@ -76,6 +77,7 @@ impl Client {
             }
             None => self.agent.run(request.body(())?),
         };
+        limit::answered(!matches!(answer, Err(ureq::Error::Timeout(_))));
         let mut answer = answer.with_context(|| format!("{method} {address}"))?;
         let headers = answer.headers().iter().map(|(name, value)| {
             let value = String::from_utf8_lossy(value.as_bytes()).into_owned();

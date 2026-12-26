@@ -18,6 +18,8 @@ The reference needs much more time than Depaper. So the workflow divides its cas
 
 The report is in `target/comparison/report.md` and in the summary of the CI run. It counts all operations of the API description, also those without a case. `target/comparison/failures.txt` names each difference with the case, the request and the field.
 
+The suite prints the name of each case when it begins. The run ends if a case or a start of Depaper takes more than five minutes, or if three requests in a row get no answer in a minute. It names the last step then, and shows the end of the server's log. So the last lines of a job always say where it hung.
+
 ## What makes a run fail
 
 `comparison/passing.txt` lists the cases that Depaper passes. A run fails when

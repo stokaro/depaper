@@ -8,6 +8,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
@@ -17,6 +19,7 @@ use uuid::Uuid;
 use crate::Suite;
 use crate::client::Client;
 use crate::clock::Clock;
+use crate::limit;
 use crate::names::Names;
 use crate::run::{Host, Missing, PART, Patience, SCRIPTS, Server};
 use crate::stand_in::StandIn;
@@ -28,6 +31,39 @@ pub struct Depaper {
     names: Names,
     clock: Clock,
     installation: Rc<Installation>,
+}
+
+/// How long the program may need until it takes requests.
+const LONGEST_START: Duration = Duration::from_mins(5);
+
+/// How much of a log helps to see why a server hangs.
+const LAST_LINES: usize = 30;
+
+/// The processes that run now, by their number, with their logs.
+static SERVERS: Mutex<Vec<(u32, PathBuf)>> = Mutex::new(Vec::new());
+
+/// Ends all servers when the program has to end at once, and prints what they said last.
+pub(crate) fn end_servers() {
+    let servers = SERVERS.lock().unwrap_or_else(PoisonError::into_inner);
+    for (process, log) in servers.iter() {
+        let _ = Command::new("kill")
+            .args(["-KILL", &process.to_string()])
+            .status();
+        let text = std::fs::read(log).unwrap_or_default();
+        let text = String::from_utf8_lossy(&text);
+        let lines: Vec<_> = text.lines().collect();
+        let last = &lines[lines.len().saturating_sub(LAST_LINES)..];
+        eprintln!("The end of {}:\n{}", log.display(), last.join("\n"));
+    }
+}
+
+fn servers(change: impl FnOnce(&mut Vec<(u32, PathBuf)>)) {
+    change(&mut SERVERS.lock().unwrap_or_else(PoisonError::into_inner));
+}
+
+/// Another process can get the number of one that has ended.
+fn forget(process: u32) {
+    servers(|servers| servers.retain(|(server, _)| *server != process));
 }
 
 /// What Depaper finds at its first start.
@@ -84,6 +120,11 @@ impl Installation {
 
     /// Starts the program and returns its address.
     fn serve(&self, settings: &[(&str, &str)], log: &Path) -> Result<(Child, String)> {
+        let what = format!("the start of Depaper with the log {}", log.display());
+        limit::within(LONGEST_START, &what, || self.start(settings, log))
+    }
+
+    fn start(&self, settings: &[(&str, &str)], log: &Path) -> Result<(Child, String)> {
         let mut process = self
             .command()
             .envs(settings.iter().copied())
@@ -91,11 +132,14 @@ impl Installation {
             .stderr(Stdio::piped())
             .spawn()
             .with_context(|| format!("{} does not start", self.program.display()))?;
+        let id = process.id();
+        servers(|servers| servers.push((id, log.into())));
         let mut lines = BufReader::new(process.stderr.take().context("no log")?).lines();
         let mut log = std::fs::File::create(log)?;
         let mut last = String::new();
         let url = loop {
             let Some(line) = lines.next().transpose()? else {
+                forget(id);
                 bail!("Depaper ended at its start: {last}");
             };
             writeln!(log, "{line}")?;
@@ -195,6 +239,7 @@ impl Depaper {
     }
 
     fn end(&mut self) {
+        forget(self.process.id());
         let _ = self.process.kill();
         let _ = self.process.wait();
     }

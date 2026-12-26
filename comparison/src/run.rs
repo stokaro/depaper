@@ -12,6 +12,7 @@ use crate::case::{Case, Step};
 use crate::client::{Body, Client, Live, Part, form_body, multipart_body};
 use crate::clock::{Clock, Period};
 use crate::leftovers::Objects;
+use crate::limit;
 use crate::names::Names;
 use crate::operations::Operation;
 use crate::path::Pattern;
@@ -30,6 +31,10 @@ const TIME_TO_FILL: time::Duration = time::Duration::minutes(5);
 
 /// How long `heard` waits when the case names no last message.
 const SILENCE: Duration = Duration::from_secs(2);
+
+/// How long one case may take. The steps of a case have shorter limits, but not all of
+/// them.
+const LONGEST_CASE: Duration = Duration::from_mins(5);
 
 /// The folder where the script in `data/script.sh` writes.
 pub const SCRIPTS: &str = "scripts";
@@ -195,10 +200,13 @@ impl Server {
     pub fn fill(&mut self, suite: &Suite, done: &mut Done) -> Result<()> {
         self.wait_for_enough_time();
         for case in &suite.data {
-            for variant in case.variants() {
-                let outcomes = self.run_variant(suite, case, &variant, true);
-                done(case, variant, outcomes)?;
-            }
+            within_case(case, || -> Result<()> {
+                for variant in case.variants() {
+                    let outcomes = self.run_variant(suite, case, &variant, true);
+                    done(case, variant, outcomes)?;
+                }
+                Ok(())
+            })?;
         }
         Ok(())
     }
@@ -227,17 +235,20 @@ impl Server {
                 continue;
             }
             watch.begin(case);
-            for variant in case.variants() {
-                let outcomes = self.run_variant(suite, case, &variant, false);
-                done(case, variant, outcomes)?;
-            }
-            if let (false, Some(before)) = (case.only_reads(), &mut before) {
-                let after = Objects::of(&self.client, &self.names)?;
-                let changes = before.changes(&after).into_iter();
-                let changes = changes.map(|change| format!("{}: {change}", case.id));
-                self.leftovers.get_or_insert_default().extend(changes);
-                *before = after;
-            }
+            within_case(case, || -> Result<()> {
+                for variant in case.variants() {
+                    let outcomes = self.run_variant(suite, case, &variant, false);
+                    done(case, variant, outcomes)?;
+                }
+                if let (false, Some(before)) = (case.only_reads(), &mut before) {
+                    let after = Objects::of(&self.client, &self.names)?;
+                    let changes = before.changes(&after).into_iter();
+                    let changes = changes.map(|change| format!("{}: {change}", case.id));
+                    self.leftovers.get_or_insert_default().extend(changes);
+                    *before = after;
+                }
+                Ok(())
+            })?;
         }
         watch.end();
         Ok(())
@@ -274,11 +285,10 @@ impl Server {
             today: [rules::today(), rules::today()],
             is_data: keep,
         };
-        let outcomes = case
-            .steps
-            .iter()
-            .enumerate()
-            .map(|(index, step)| scene.run(step, variant, &label(variant, index)));
+        let outcomes = case.steps.iter().enumerate().map(|(index, step)| {
+            limit::step(&format!("step {} of {variant}", index + 1));
+            scene.run(step, variant, &label(variant, index))
+        });
         let outcomes = outcomes.collect();
         if keep {
             self.names = scene.names;
@@ -288,6 +298,12 @@ impl Server {
         }
         outcomes
     }
+}
+
+/// Says which case runs now, so that the last line of a job names the one that hangs.
+fn within_case<T>(case: &Case, work: impl FnOnce() -> T) -> T {
+    println!("{}", case.id);
+    limit::within(LONGEST_CASE, &format!("the case {}", case.id), work)
 }
 
 /// Tells how long the cases of one file took, as soon as they are done. So a run
