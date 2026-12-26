@@ -216,16 +216,26 @@ on_every_system! {
             let of_the_dead: BTreeSet<_> = notes(&importer).await.into_iter().collect();
             let mut server = start(&importer, &settings, &ids, false);
             let start = Instant::now();
-            // Files are on their way only for a small part of the time.
+            // Files are on their way only for a small part of the time. In every second
+            // round, a new name in the folder is the sign and not a note. So a file
+            // whose note comes too late has no note when the server dies.
+            let names: BTreeSet<_> = importer.files("media/documents").into_iter().collect();
+            let is_new = |name: &String| {
+                !names.contains(name) && !name.contains(".depaper-tmp-")
+            };
             loop {
-                let now = notes(&importer).await;
-                if now.iter().any(|note| !of_the_dead.contains(note)) {
+                if round % 2 == 1 {
+                    if importer.files("media/documents").iter().any(is_new) {
+                        break;
+                    }
+                } else if notes(&importer).await.iter().any(|note| !of_the_dead.contains(note)) {
                     break;
                 }
                 assert!(start.elapsed() < LONGEST, "the server reads nothing");
                 tokio::time::sleep(Duration::from_millis(1)).await;
             }
-            let moment = uuid::Uuid::new_v4().as_u128() % 25_000;
+            let longest = if round % 2 == 1 { 3_000 } else { 25_000 };
+            let moment = uuid::Uuid::new_v4().as_u128() % longest;
             tokio::time::sleep(Duration::from_micros(moment as u64)).await;
             server.kill();
             round += 1;

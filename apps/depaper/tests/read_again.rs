@@ -505,6 +505,31 @@ on_every_system! {
         working.stop().await;
     }
 
+    /// An older database came back without the end of a removal. A reading keeps the
+    /// files that this old note names.
+    async fn a_note_about_a_removal_never_becomes_one_about_a_reading(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let working = importer.start().await;
+        let id = add(&importer, &working, "a text", ImportValues::default()).await;
+        let other = importer.path("media/documents/originals/Other.txt");
+        fs::write(&other, "of the removed document").unwrap();
+        let (identity, checksum) = media(&importer).read_identity(Folder::Originals, "Other.txt").unwrap();
+        let note = json!({ "files": [{
+            "folder": "originals", "path": "Other.txt",
+            "identity": identity.as_str(), "checksum": checksum,
+        }]});
+        importer.test.sql(&format!(
+            "INSERT INTO depaper_unfinished_removals (file_id, note) VALUES ({id}, '{note}')"
+        )).await;
+        let (renewals, stop) = (Renewals::new(working.imports.clone()), Stop::new());
+        let counts = renewals.read_all(vec![id], WhatAgain::Everything, 1, &stop, |_| ());
+        assert_eq!(counts.await.unwrap().done, 1);
+        has_no_notes(&importer).await;
+        assert_eq!(fs::read(&other).unwrap(), b"of the removed document");
+        assert!(original(&importer, id).exists());
+        working.stop().await;
+    }
+
     /// The disk with the originals hangs, and somebody starts the server again and
     /// again. The document is not the reason.
     async fn an_attempt_without_the_original_does_not_count(database: TestDatabase) {
@@ -650,6 +675,43 @@ on_every_system! {
         has_no_notes(&importer).await;
         working.stop().await;
     }
+}
+
+/// Somebody deletes the document after the note about its new files, and before they
+/// belong to it.
+#[tokio::test]
+async fn a_document_that_goes_between_two_steps_gets_nothing() {
+    let database = TestDatabase::create(depaper_database::System::Sqlite).await;
+    let importer = Importer::new(database).await;
+    let working = importer.start().await;
+    let id = add(&importer, &working, "a text", ImportValues::default()).await;
+    let corrected = DocumentInput {
+        content: Some("corrected".into()),
+        ..Default::default()
+    };
+    change(&importer, id, corrected).await;
+    let files = importer.files("media");
+    let picture =
+        fs::read(importer.path(&format!("media/documents/depaper-thumbnails/{id:07}.webp")))
+            .unwrap();
+    let test = &importer.test;
+    test.sql(&format!(
+        "CREATE TRIGGER go AFTER INSERT ON depaper_unfinished_removals BEGIN \
+         UPDATE depaper_documents SET deleted_at = 1 WHERE id = {id}; END"
+    ))
+    .await;
+    let (renewals, stop) = (Renewals::new(working.imports.clone()), Stop::new());
+    let counts = renewals.read_all(vec![id], WhatAgain::Everything, 1, &stop, |_| ());
+    assert_eq!(counts.await.unwrap().failed, 1);
+    test.sql("DROP TRIGGER go").await;
+    has_no_notes(&importer).await;
+    test.sql("UPDATE depaper_documents SET deleted_at = NULL")
+        .await;
+    assert_eq!(text(&importer, id).await, "corrected");
+    assert_eq!(importer.files("media"), files);
+    let now = importer.path(&format!("media/documents/depaper-thumbnails/{id:07}.webp"));
+    assert_eq!(fs::read(now).unwrap(), picture);
+    working.stop().await;
 }
 
 /// Whoever may only look at documents starts nothing.

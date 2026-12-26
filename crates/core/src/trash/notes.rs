@@ -418,6 +418,16 @@ pub(crate) async fn give_new_files(
 /// of the old data.
 async fn renewal_of(connection: &mut Connection, version: i64) -> Result<Note, Error> {
     let found = read(connection, Some(&[version])).await?.pop();
+    let found = found.filter(|note| {
+        // Somebody has put an older database back. The files of a removal stay then, as
+        // they do when a server finds the note.
+        if note.renewal.is_none() {
+            tracing::warn!(
+                "the version {version} was removed and is there again, so its files stay"
+            );
+        }
+        note.renewal.is_some()
+    });
     let mut note = found.unwrap_or(Note {
         version,
         files: Vec::new(),

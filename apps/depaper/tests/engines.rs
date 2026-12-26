@@ -4,6 +4,8 @@
 
 #[path = "../../../crates/core/tests/common/mod.rs"]
 mod common;
+#[path = "../../../crates/core/tests/common/files.rs"]
+mod files;
 mod importer;
 #[allow(dead_code)]
 mod killed;

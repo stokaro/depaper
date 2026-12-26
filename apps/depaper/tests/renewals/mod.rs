@@ -3,13 +3,15 @@
 
 pub mod kills;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::time::Duration;
 
 use depaper_core::{
-    Actor, FileNames, FilePlace, ImportValues, Location, Moves, OldFiles, Renewals, StoragePath,
-    StoragePathInput, Trash, Unread, WhatAgain,
+    Actor, Document, DocumentDetails, DocumentInput, FileNames, FilePlace, ImportValues, Location,
+    Moves, OldFiles, Renewals, SharingInput, StoragePath, StoragePathInput, Trash, Unread,
+    WhatAgain,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Query};
@@ -18,6 +20,7 @@ use depaper_storage::{Folder, MediaStore};
 use depaper_test_documents::office::{self, pack};
 
 use crate::common::{TestDatabase, named};
+use crate::files::OldDatabase;
 use crate::importer::{Importer, Working, upload};
 use crate::page_edits::pdf;
 use crate::program::program;
@@ -209,6 +212,86 @@ async fn the_old_program_keeps_its_archive_file() {
     let archive = importer.test.archive.clone();
     Trash::new(archive, media, None, None).finish().await;
     assert_eq!(importer.files("media/documents/archive").len(), 1);
+    assert!(notes(&importer).await.is_empty());
+}
+
+/// The whole life of a document beside an old installation. Each file belongs to
+/// somebody at each moment, so in the end no file is left.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_file_is_left_after_readings_and_new_titles() {
+    let mut importer = importer().await;
+    importer.settings.processing.archive_files = ArchiveFiles::Always;
+    importer.settings.names = FileNames {
+        template: Some("{{ title }}".into()),
+        removes_missing: false,
+    };
+    let old = OldDatabase::default();
+    old.names(&[]);
+    importer.settings.old_files = Some(old.question());
+    let working = importer.start().await;
+    let system = Actor::system();
+    let values = ImportValues {
+        title: Some("Rent".into()),
+        ..Default::default()
+    };
+    let content = pdf(&["Rent"], false);
+    let task = upload(&working.imports, &system, "a.pdf", &content, values);
+    let record = importer.end_of(&task.await.unwrap()).await;
+    let id = record.result["document_id"].as_i64().unwrap();
+    let test = &importer.test;
+    test.sql("UPDATE depaper_installation SET takeover = 'finished'")
+        .await;
+    let of_the_old = [Folder::Originals, Folder::ArchiveFiles].map(|folder| (folder, "Rent.pdf"));
+    old.names(&of_the_old);
+    let kept = ["archive/Rent.pdf", "originals/Rent.pdf"];
+    let content =
+        || kept.map(|name| fs::read(importer.path("media/documents").join(name)).unwrap());
+    let before = content();
+
+    let moves = Moves::new(working.imports.clone());
+    for title in ["Letter", "Bill"] {
+        let document = test.archive.open::<Document>(&system, id).await.unwrap();
+        let input = DocumentInput {
+            title: Some(title.into()),
+            ..Default::default()
+        };
+        let details = (DocumentDetails::default(), false);
+        let sharing = SharingInput::default();
+        let changed = document.change(&input, &sharing, details);
+        changed.await.unwrap();
+        moves.rename_all(|_, _| ()).await.unwrap();
+        for _ in 0..2 {
+            assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1);
+            moves.rename_all(|_, _| ()).await.unwrap();
+        }
+        let name = format!("{title}.pdf");
+        assert_eq!(archive_file(&importer, id).await, Some(name.clone()));
+        let files = importer.files("media/documents/archive");
+        assert_eq!(
+            files,
+            BTreeSet::from([name, "Rent.pdf".into()])
+                .into_iter()
+                .collect::<Vec<_>>()
+        );
+        assert!(content() == before, "{title}");
+    }
+    working.stop().await;
+
+    let media = MediaStore::open(&importer.path("media")).unwrap();
+    let trash = Trash::new(test.archive.clone(), media, None, Some(old.question()));
+    test.archive.move_to_trash(&system, id).await.unwrap();
+    trash.empty(&system, Some(&[id])).await.unwrap();
+    trash.finish().await;
+    let documents = || {
+        let mut files = importer.files("media/documents");
+        files.retain(|name| !name.ends_with('/') && !name.contains(".depaper-archive"));
+        files
+    };
+    assert_eq!(documents(), kept);
+    assert!(content() == before);
+    old.names(&[]);
+    trash.finish().await;
+    assert_eq!(documents(), [""; 0]);
     assert!(notes(&importer).await.is_empty());
 }
 
