@@ -24,9 +24,9 @@ Usage: cargo xtask <command>
                          same time: `postgres` and `mariadb` have the tests with
                          this word in their name, `rules` has everything else
   check --part <part> <half>
-                         Only the test programs of one half: `a-p` or `q-z`, by
-                         the first letter. `a-p` also has the unit tests and the
-                         tests in the documentation, and `q-z` of `rules` has
+                         Only the test programs of one half: `a-k` or `l-z`, by
+                         the first letter. `a-k` also has the unit tests and the
+                         tests in the documentation, and `l-z` of `rules` has
                          the checks that are no tests.
   compare                Compare Depaper with the recorded answers of
                          paperless-ngx. docs/comparison.md has the other
@@ -63,8 +63,8 @@ fn main() -> ExitCode {
             rules(root()).and_then(|()| test(root(), None, &["--include-ignored"]))
         }
         ["check", "--part", part] => check_part(root(), part, None),
-        ["check", "--part", part, "a-p"] => check_part(root(), part, Some(Half::First)),
-        ["check", "--part", part, "q-z"] => check_part(root(), part, Some(Half::Second)),
+        ["check", "--part", part, "a-k"] => check_part(root(), part, Some(Half::First)),
+        ["check", "--part", part, "l-z"] => check_part(root(), part, Some(Half::Second)),
         ["compare"] => compare(root(), &["check"]),
         ["compare", arguments @ ..] => compare(root(), arguments),
         ["check", "--engines"] => check_engines(root()),
@@ -122,7 +122,9 @@ fn rules(root: &Path) -> Result<()> {
 }
 
 /// CI divides the test programs of each part over two jobs. A program is in a half
-/// by the first letter of its name, so CI forgets no new one.
+/// by the first letter of its name, so CI forgets no new one. Both halves should
+/// need about the same time. If one gets much slower, choose another letter here
+/// and in ci.yml. The logs of CI have the time of each program.
 #[derive(Clone, Copy, PartialEq)]
 enum Half {
     First,
@@ -188,7 +190,7 @@ fn programs_of(metadata: &Value, half: Half) -> BTreeSet<String> {
             && !list(&target["required-features"]).contains(&"engine-tests".into())
     });
     let names = programs.filter_map(|target| target["name"].as_str().map(String::from));
-    let of_half = names.filter(|name| (name.as_str() < "q") == (half == Half::First));
+    let of_half = names.filter(|name| (name.as_str() < "l") == (half == Half::First));
     of_half.collect()
 }
 
@@ -295,12 +297,12 @@ mod tests {
             _ => json!({ "kind": ["test"], "name": name, "required-features": features }),
         };
         let metadata = json!({ "packages": [
-            { "targets": [{ "kind": ["lib"], "name": "a" }, program("pages", &[])] },
+            { "targets": [{ "kind": ["lib"], "name": "a" }, program("killed", &[])] },
             { "targets": [program("heic", &["heic"]), program("engines", &["engine-tests"])] },
-            { "targets": [program("queue", &[]), program("Zebra", &[]), program("pages", &[])] },
+            { "targets": [program("labels", &[]), program("Zebra", &[]), program("killed", &[])] },
         ] });
         let programs = |half| Vec::from_iter(programs_of(&metadata, half));
-        assert_eq!(programs(Half::First), ["Zebra", "heic", "pages"]);
-        assert_eq!(programs(Half::Second), ["queue"]);
+        assert_eq!(programs(Half::First), ["Zebra", "heic", "killed"]);
+        assert_eq!(programs(Half::Second), ["labels"]);
     }
 }
