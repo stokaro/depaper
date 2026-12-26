@@ -43,6 +43,8 @@ pub enum Failure {
     TooMany { wait: u64 },
     /// Any other status, with the key `detail`.
     Refused(StatusCode, Text),
+    /// The same as plain text, for the paths where clients show it as it is.
+    Plain(StatusCode, Text),
     /// 500. The error goes to the log, and the client does not see it.
     Broken(depaper_core::Error),
 }
@@ -176,6 +178,7 @@ impl IntoResponse for Failure {
                 (headers, refused(status, detail)).into_response()
             }
             Self::Refused(status, detail) => refused(status, detail),
+            Self::Plain(status, detail) => texts::plain(status, detail),
             Self::Broken(error) => {
                 tracing::error!("a request failed: {}", reasons(&error));
                 refused(StatusCode::INTERNAL_SERVER_ERROR, Text::ServerProblem)

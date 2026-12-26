@@ -5073,6 +5073,29 @@
       }
     ]
   },
+  "mail/test of an account without the right to add one": {
+    "checksum": "8c70007569a14376",
+    "results": [
+      {
+        "for": [
+          "stranger v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
   "mail/test of an account: POST /api/mail_accounts/4711/process/ {}": {
     "checksum": "282a6833bb30085f",
     "results": [
@@ -5092,6 +5115,28 @@
             "body": {
               "detail": "<text>"
             }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/test of an account: POST /api/mail_accounts/test/ {\"id\":4711,\"imap_port\":993,\"imap_server\":\"mail.invalid\",\"password\":\"x\",\"username\":\"x\"}": {
+    "checksum": "e694dfd5989440d9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
           }
         ]
       }

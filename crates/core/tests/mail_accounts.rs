@@ -170,6 +170,19 @@ on_every_system! {
         }
     }
 
+    async fn a_password_for_another_server_is_not_given_out(database: TestDatabase) {
+        let test = with_key(database).await;
+        let id = create(&test, "Box", &random_password()).await;
+        let opened = test.archive.open::<MailAccount>(&test.system, id).await.unwrap();
+        let moved = MailAccountInput {
+            imap_server: Some("new.example.org".into()),
+            ..account("Box", &random_password())
+        };
+        save(&test, id, moved).await.unwrap();
+        let answer = opened.password().await;
+        assert!(matches!(answer, Err(Error::ChangedMeanwhile)), "{answer:?}");
+    }
+
     async fn the_start_seals_what_a_takeover_has_left(database: TestDatabase) {
         let test = with_key(database).await;
         let mut ids = Vec::new();

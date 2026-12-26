@@ -37,6 +37,7 @@ use depaper_config::{
     Accounts, MailSettings, Problems, Proxy, Schedule, SecretKey, SignIn, TimeZone,
 };
 use depaper_core::{Appearance, Archive, Imports, TaskKind, Trash};
+use depaper_mail::Mailboxes;
 use depaper_storage::MediaStore;
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, WeakShared};
@@ -51,6 +52,7 @@ use cookies::Cookies;
 use limit::Limit;
 use requests::Requests;
 use resources::documents::files::from_old_address;
+use resources::mail_accounts::MailTests;
 use web::Web;
 pub use web::WebFiles;
 
@@ -83,6 +85,8 @@ pub struct Settings {
     pub accounts: Accounts,
     /// The server for outgoing mail.
     pub mail: MailSettings,
+    /// How the server reaches the mailboxes of mail accounts.
+    pub mailboxes: Mailboxes,
     /// The kinds of tasks that the queue of this server can do as regular jobs.
     pub jobs: Vec<TaskKind>,
     /// The regular job and the requests share it. Without it, the server has one
@@ -110,6 +114,10 @@ impl Settings {
             variables: settings.variables.clone(),
             accounts: settings.accounts.clone(),
             mail: settings.mail.clone(),
+            mailboxes: Mailboxes::new(
+                settings.mail.certificates.clone(),
+                settings.allows_internal_mail_servers,
+            ),
             jobs: Vec::new(),
             trash: None,
             connections: settings.connections,
@@ -137,6 +145,8 @@ pub(crate) struct State {
     /// it.
     code_limit: Limit<String>,
     account_mail: AccountMail,
+    mailboxes: Mailboxes,
+    mail_tests: MailTests,
 }
 
 impl State {
@@ -243,6 +253,8 @@ fn state(imports: Imports, mut settings: Settings, requests: &Requests) -> Arc<S
     let trash = settings.trash.take();
     Arc::new(State {
         account_mail,
+        mailboxes: settings.mailboxes.clone(),
+        mail_tests: MailTests::new(),
         trash: trash
             .unwrap_or_else(|| Trash::new(archive.clone(), imports.media().clone(), None, None)),
         addresses: Addresses::new(&settings.proxy),

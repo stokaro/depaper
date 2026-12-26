@@ -7,9 +7,10 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use depaper_core::{Actor, PasswordCheck, PasswordOnly};
+use depaper_mail::is_public;
 
 use crate::State;
-use crate::address::{Client, Visit, is_public};
+use crate::address::{Client, Visit};
 use crate::api::Failure;
 use crate::limit;
 use crate::texts::Text;

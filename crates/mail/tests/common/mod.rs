@@ -1,16 +1,16 @@
 //! A mail server that only catches mail. It delivers nothing, and it keeps
 //! what clients say.
 
+mod certificates;
+
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use certificates::certificates;
 use depaper_mail::{Encryption, MailSettings, Mailer, Password};
-use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair, KeyUsagePurpose};
-use rustls::ServerConfig;
-use rustls::pki_types::PrivateKeyDer;
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
@@ -133,38 +133,6 @@ impl Server {
         change(&mut settings);
         Mailer::new(settings)
     }
-}
-
-/// An authority, and a server with a certificate for the name.
-fn certificates(name: &str, signs_itself: bool) -> (String, TlsAcceptor) {
-    let mut params = CertificateParams::new([name.to_owned()]).unwrap();
-    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-    params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
-    let common_name = "The authority of a test";
-    params
-        .distinguished_name
-        .push(DnType::CommonName, common_name);
-    let key = KeyPair::generate().unwrap();
-    let authority = params.self_signed(&key).unwrap();
-    let pem = authority.pem();
-    let (certificate, key) = if signs_itself {
-        (authority, key)
-    } else {
-        let issuer = Issuer::new(params, key);
-        let key = KeyPair::generate().unwrap();
-        let params = CertificateParams::new([name.to_owned()]).unwrap();
-        (params.signed_by(&key, &issuer).unwrap(), key)
-    };
-    let key = PrivateKeyDer::try_from(key.serialize_der()).unwrap();
-    #[expect(deprecated, reason = "the client uses it too")]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(vec![certificate.der().clone()], key)
-        .unwrap();
-    (pem, TlsAcceptor::from(Arc::new(config)))
 }
 
 trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}

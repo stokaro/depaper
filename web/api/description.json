@@ -2584,6 +2584,84 @@
         ],
         "type": "object"
       },
+      "MailAccountTestRequest": {
+        "properties": {
+          "account_type": {
+            "description": "* `1`: IMAP\n* `2`: Gmail\n* `3`: Outlook",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "character_set": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "expiration": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "The ID of an existing account. Its password counts if this one has nothing but asterisks.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "imap_port": {
+            "type": "integer"
+          },
+          "imap_security": {
+            "description": "* `1`: None\n* `2`: TLS\n* `3`: STARTTLS",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "imap_server": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "is_token": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "password": {
+            "description": "The password or the access token. With nothing but asterisks, the stored one stays. It is needed again after a change of `imap_server`, `imap_port` or `imap_security`.",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "imap_server",
+          "username",
+          "imap_port",
+          "password"
+        ],
+        "type": "object"
+      },
+      "MailAccountTestResult": {
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "type": "object"
+      },
       "MailRule": {
         "properties": {
           "account": {
@@ -12602,6 +12680,82 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_accounts"
+        ]
+      }
+    },
+    "/api/mail_accounts/test/": {
+      "post": {
+        "operationId": "mail_accounts_test_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountTestRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountTestRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccountTestResult"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },

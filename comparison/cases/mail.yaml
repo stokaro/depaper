@@ -255,7 +255,12 @@
   version: 10
   each:
     - {request: POST /api/mail_accounts/test/, json: {}}
+    - {request: POST /api/mail_accounts/test/, json: {id: 4711, imap_server: mail.invalid, imap_port: 993, username: x, password: x}}
     - {request: "POST /api/mail_accounts/4711/process/", json: {}}
+- case: test of an account without the right to add one
+  as: [stranger, viewer]
+  version: 10
+  steps: [{request: POST /api/mail_accounts/test/, json: {imap_server: mail.invalid, imap_port: 993, username: x, password: x}}]
 - case: rule
   version: 10
   steps:
