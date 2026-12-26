@@ -1,9 +1,14 @@
 import { Button, DialogTrigger } from 'react-aria-components';
 import { IconButton } from '../../parts/button.tsx';
 import { CrossIcon, DownIcon } from '../../parts/icons.tsx';
+import { LaterPart } from '../../parts/later-part.tsx';
 import { useLanguage } from '../../text/language.tsx';
 import styles from './choice-menu.module.css';
-import { EntryList, type EntryListProps, EntryPopover } from './entry-list.tsx';
+import type { EntryListProps } from './entry-list.tsx';
+import { EntryPopover } from './entry-popover.tsx';
+
+/** The search in the entries is a large part of the list, and nobody needs it before a menu is open. */
+const loadEntries = async () => (await import('./entry-list.tsx')).EntryList;
 
 /** The chosen entries are the ones of the filter, also those that it excludes. */
 export interface ChoiceMenuProps extends Omit<EntryListProps, 'noteOf' | 'onPicked' | 'end' | 'empty'> {
@@ -40,7 +45,7 @@ export function ChoiceMenu({
           <DownIcon />
         </Button>
         <EntryPopover label={text('filter-of', { name: label })}>
-          <EntryList {...props} onPicked={() => onOpenChange(false)} />
+          <LaterPart load={loadEntries} {...props} onPicked={() => onOpenChange(false)} />
         </EntryPopover>
       </DialogTrigger>
       {isActive && (
