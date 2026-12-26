@@ -362,12 +362,16 @@ export interface Messages {
   'bulk-tags-removed': { count: number; names: string | number };
   'bulk-tags-below': { count: number; names: string | number };
   'bulk-tags-below-private': undefined;
+  'bulk-all-names': undefined;
   'bulk-fields-removed': { count: number; names: string | number };
   'bulk-value-new': { field: string | number; name: string | number };
   'bulk-value-none': { field: string | number };
   'bulk-values-help': undefined;
   'bulk-values-incomplete': undefined;
   'bulk-other-number': { count: string | number };
+  'bulk-other-tags': undefined;
+  'bulk-other-tags-repeated': undefined;
+  'bulk-tags-unknown': undefined;
   'bulk-other-number-repeated': { count: string | number };
   'bulk-no-right': undefined;
   'bulk-not-owner': undefined;
@@ -558,6 +562,8 @@ export interface Messages {
   'saved-no-access': undefined;
   'entries-kept': undefined;
   'save-tags-unknown': undefined;
+  'save-with-inbox': { count: number; parents: string | number; tags: string | number };
+  'save-more-tags': undefined;
   'save-unanswered': undefined;
   'fields-deleted': { count: number; fields: string | number };
   'field-deleted': undefined;
@@ -570,7 +576,7 @@ export interface Messages {
   'conflict-take': undefined;
   'conflict-keep': undefined;
   'conflict-gone': undefined;
-  'tags-new-below': { tags: string | number; parents: string | number };
+  'tags-new-below': { count: number; tags: string | number; parents: string | number };
   'tags-left-below': { count: number; tags: string | number; parents: string | number };
   'tags-keep-all': undefined;
   'tags-remove-all': undefined;

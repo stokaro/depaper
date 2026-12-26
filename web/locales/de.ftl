@@ -463,10 +463,11 @@ bulk-tags-removed =
     }
 bulk-tags-below =
     { $count ->
-        [one] Hat ein Dokument das Schlagwort darunter, fällt es auch weg: { $names }
-       *[other] Hat ein Dokument eines der Schlagwörter darunter, fällt es auch weg: { $names }
+        [one] Dieses Schlagwort liegt darunter und wird auch entfernt, wo ein Dokument es hat: { $names }
+       *[other] Diese Schlagwörter liegen darunter und werden auch entfernt, wo ein Dokument sie hat: { $names }
     }
-bulk-tags-below-private = Auch Schlagwörter darunter, die Sie nicht sehen dürfen, fallen weg.
+bulk-tags-below-private = Falls es darunter Schlagwörter gibt, die Sie nicht sehen dürfen, fallen diese Schlagwörter auch weg.
+bulk-all-names = Alle Namen
 bulk-fields-removed =
     { $count ->
         [one] Dieses eigene Feld fällt mit seinen Werten weg: { $names }
@@ -477,6 +478,9 @@ bulk-value-none = { $field }: Der bisherige Wert fällt weg.
 bulk-values-help = Alle ausgewählten Dokumente bekommen diese Werte anstelle der bisherigen. Ein leeres Feld hat danach keinen Wert.
 bulk-values-incomplete = Es wurde nichts gesendet. Einer der Werte ist nicht vollständig.
 bulk-other-number = Es wurde noch nichts geändert. Zur Auswahl gehört inzwischen eine andere Zahl von Dokumenten: { $count }. Bitte prüfen Sie das, und bestätigen Sie noch einmal.
+bulk-other-tags = Es wurde noch nichts geändert. Inzwischen wurde ein Schlagwort verschoben, angelegt oder gelöscht, deshalb ändern sich jetzt andere Schlagwörter. Bitte prüfen Sie die Namen, und bestätigen Sie noch einmal.
+bulk-other-tags-repeated = Inzwischen wurde ein Schlagwort verschoben, angelegt oder gelöscht, deshalb ändern sich jetzt andere Schlagwörter. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
+bulk-tags-unknown = Es wurde noch nichts geändert, weil die Schlagwörter nicht geladen wurden. Ohne sie kann Depaper nicht sagen, welche sich ändern. Bestätigen Sie noch einmal, um es erneut zu versuchen.
 bulk-other-number-repeated = Die Auswahl hat jetzt eine andere Anzahl von Dokumenten: { $count }. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
 bulk-no-right = Sie dürfen nicht alle ausgewählten Dokumente ändern.
 bulk-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann den Zugriff ändern.
@@ -753,7 +757,13 @@ discard = Änderungen verwerfen
 saved-title = Gespeichert: { $title }
 saved-no-access = Gespeichert. Sie können dieses Dokument nicht mehr sehen.
 entries-kept = Nichts wurde gespeichert. Ihre Eingaben sind noch hier.
-save-tags-unknown = Nichts wurde gespeichert, weil die Namen der Schlagwörter nicht geladen wurden. Eines davon könnte mit einem Schlagwort wegfallen, das Sie entfernt haben. Ihre Eingaben sind noch hier.
+save-tags-unknown = Nichts wurde gespeichert, weil die Namen der Schlagwörter nicht geladen wurden. Eines davon könnte mit einem Schlagwort wegfallen, das dieses Speichern entfernt. Ihre Eingaben sind noch hier.
+save-with-inbox =
+    { $count ->
+        [one] Ihre Einstellungen entfernen Schlagwörter des Posteingangs bei jedem Speichern. Dieses Schlagwort liegt unter { $parents } und wird auch entfernt: { $tags }
+       *[other] Ihre Einstellungen entfernen Schlagwörter des Posteingangs bei jedem Speichern. Diese Schlagwörter liegen unter { $parents } und werden auch entfernt: { $tags }
+    }
+save-more-tags = Nichts wurde gespeichert. Inzwischen liegt noch ein Schlagwort unter einem Schlagwort des Posteingangs, und dieses Speichern würde es auch entfernen. Sehen Sie sich die Namen darunter an, und speichern Sie noch einmal.
 # After a save. The connection broke before the answer came.
 save-unanswered = Der Server hat nicht geantwortet. Noch ist nicht klar, ob er Ihre Änderungen hat. Ihre Eingaben sind noch hier.
 # Above the form. $fields are the names of custom fields.
@@ -774,7 +784,11 @@ conflict-take = Übernehmen
 conflict-keep = Meine Eingabe behalten
 # In the place of the value, when somebody else has taken the custom field away.
 conflict-gone = Jemand anderes hat dieses Feld vom Dokument entfernt.
-tags-new-below = Inzwischen neu: { $tags }. Das gehört zu { $parents }, und das haben Sie entfernt.
+tags-new-below =
+    { $count ->
+        [one] Neu in der Zwischenzeit: { $tags } gehört zu etwas, das Sie entfernt haben: { $parents }
+       *[other] Neu in der Zwischenzeit: { $tags } gehören zu etwas, das Sie entfernt haben: { $parents }
+    }
 tags-left-below =
     { $count ->
         [one] { $tags } gehört zu etwas, das Sie entfernt haben: { $parents }

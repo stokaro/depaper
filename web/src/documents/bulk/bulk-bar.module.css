@@ -19,3 +19,11 @@
   color: var(--ink-soft);
   font-size: var(--text-small);
 }
+
+.names > summary {
+  cursor: pointer;
+}
+
+.names > p {
+  margin-block-start: var(--space-2);
+}

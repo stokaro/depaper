@@ -584,7 +584,7 @@ test.describe('the present state of the documents', () => {
     await apply(page).click();
     await expect(question(page, 3)).toContainText('This tag is removed: \u2068Flat\u2069');
     await expect(question(page, 3)).toContainText(
-      /one of the tags below, it goes away too: \W*Appliances, Kitchen/,
+      /These tags lie below and are removed too, from each document that has one of them: \W*Appliances, Kitchen/,
     );
     await expect(question(page, 3)).not.toContainText('may not see');
   });
@@ -597,7 +597,114 @@ test.describe('the present state of the documents', () => {
     await action(page, 'Tags').click();
     await entry(page, 'Car').click();
     await apply(page).click();
-    await expect(question(page, 3)).toContainText('Tags below that you may not see go away too.');
+    await expect(question(page, 3)).toContainText(
+      'If there are tags below that you may not see, they go away too.',
+    );
+  });
+
+  /** Somebody else puts a tag below another one. No message tells an open page. */
+  const move = async (page: Page, tag: number, parent: number) =>
+    expect((await page.request.patch(`api/tags/${tag}/`, { data: { parent } })).ok()).toBe(true);
+
+  /** The menu has the removal of `Flat`, and all documents have `Car` too, which lies somewhere else. */
+  async function planFlat(page: Page) {
+    const [car, flat] = [await idOf(page, 'tags', 'Car'), await idOf(page, 'tags', 'Flat')];
+    for (const id of plain) await patch(page, id, { tags: [car, flat] });
+    const sent = await open(page, plain);
+    const asked = page.waitForResponse('**/api/tags/*');
+    await action(page, 'Tags').click();
+    await asked;
+    await entry(page, 'Flat').click();
+    return { car, flat, sent };
+  }
+
+  for (const place of ['menu', 'question'])
+    test(`has another tag below the removed one since the ${place} is open: the user reads it`, async ({
+      page,
+    }) => {
+      const { car, flat, sent } = await planFlat(page);
+      if (place === 'menu') await move(page, car, flat);
+      await apply(page).click();
+      await expect(question(page, 3)).toContainText('This tag is removed: \u2068Flat\u2069');
+      if (place === 'question') await move(page, car, flat);
+      await confirm(question(page, 3));
+      await expect(question(page, 3)).toContainText('Nothing has changed yet. In the meantime, somebody has');
+      await expect(question(page, 3)).toContainText('These tags are removed: \u2068Car, Flat\u2069');
+      // A second Enter must not send it unread.
+      await expect(question(page, 3)).toBeFocused();
+      expect(sent).toEqual([]);
+      await confirm(question(page, 3));
+      await expect(done(page, 3)).toBeVisible();
+      expect(sent).toHaveLength(1);
+      expect((await stored(page, 101)).tags).toEqual([]);
+    });
+
+  test('has a new tag below the removed one since the question is open: a superuser reads it too', async ({
+    page,
+  }) => {
+    const { flat, sent } = await planFlat(page);
+    await apply(page).click();
+    await expect(question(page, 3)).toBeVisible();
+    const data = { name: 'Balcony', parent: flat };
+    const balcony = (await (await page.request.post('api/tags/', { data })).json()).id;
+    await patch(page, 102, { tags: [flat, balcony] });
+    await page.waitForTimeout(1000);
+    await confirm(question(page, 3));
+    await expect(question(page, 3)).toContainText('These tags are removed: \u2068Balcony, Flat\u2069');
+    expect(sent).toEqual([]);
+    expect((await stored(page, 102)).tags).toContain(balcony);
+  });
+
+  test('has another tag below the removed one, and the user wants no question: this is one', async ({
+    page,
+  }) => {
+    await asUser(page, { settings: { bulk_edit: { confirmation_dialogs: false } } });
+    const { car, flat, sent } = await planFlat(page);
+    await move(page, car, flat);
+    await apply(page).click();
+    await expect(question(page, 3)).toContainText('These tags are removed: \u2068Car, Flat\u2069');
+    expect(sent).toEqual([]);
+    await question(page, 3).getByRole('button', { name: 'Cancel' }).click();
+    expect((await stored(page, 101)).tags).toEqual([car, flat]);
+  });
+
+  test('has tags that do not load: nothing is sent, and it works again', async ({ page }) => {
+    const { sent } = await planFlat(page);
+    await apply(page).click();
+    await page.route('**/api/tags/*', (route) => route.fulfill({ status: 503, json: { detail: 'Later.' } }));
+    await confirm(question(page, 3));
+    await expect(question(page, 3)).toContainText('Nothing has changed yet, because the tags did not load');
+    expect(sent).toEqual([]);
+    await page.unroute('**/api/tags/*');
+    await confirm(question(page, 3));
+    await expect(done(page, 3)).toBeVisible();
+    expect(sent).toHaveLength(1);
+  });
+
+  test('has very many tags below the removed one: ten have their names, and the buttons stay in sight', async ({
+    page,
+  }) => {
+    const top = (await (await page.request.post('api/tags/', { data: { name: 'Many' } })).json()).id;
+    const below: number[] = [];
+    for (let index = 0; index < 120; index += 1) {
+      const data = { name: `Entry ${String(index).padStart(3, '0')}`, parent: top };
+      below.push((await (await page.request.post('api/tags/', { data })).json()).id);
+    }
+    for (const id of plain) await patch(page, id, { tags: [top, ...below.slice(0, 60)] });
+    await open(page, plain);
+    await action(page, 'Tags').click();
+    await menu(page).getByRole('searchbox').fill('Many');
+    await entry(page, 'Many').first().click();
+    await apply(page).click();
+    const dialog = question(page, 3);
+    // The tag that the user has clicked is one of the ten.
+    await expect(dialog).toContainText(/Entry 008, Many\W* and \W*51\W* more/);
+    await expect(dialog).toContainText(/Entry 069\W* and \W*50\W* more/);
+    await expect(dialog.getByRole('button', { name: 'Change' })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByText(/Entry 059/)).toBeHidden();
+    await dialog.getByText('All names').click();
+    await expect(dialog.getByText(/Entry 059/)).toBeVisible();
+    await expect(dialog.getByText(/Entry 119/)).toBeVisible();
   });
 
   test('can make the change needless: then there is no question', async ({ page }) => {
@@ -700,6 +807,31 @@ test.describe('an answer that is lost', () => {
     await confirm(question(page, 1));
     await expect(notice(page, /^There is nothing to change/)).toBeVisible();
     await expect(page.getByRole('alertdialog', { name: /^Change/ })).toHaveCount(0);
+  });
+
+  test('is not forgotten when the tags are other ones or do not load', async ({ page }) => {
+    const [car, flat] = [await idOf(page, 'tags', 'Car'), await idOf(page, 'tags', 'Flat')];
+    for (const id of plain) await patch(page, id, { tags: [car, flat] });
+    await open(page, plain);
+    await action(page, 'Tags').click();
+    await entry(page, 'Flat').click();
+    await apply(page).click();
+    await page.route('**/api/documents/bulk_edit/', (route) => route.abort());
+    await confirm(question(page, 3));
+    await expect(question(page, 3)).toContainText('Look at the list to see whether it has changed');
+    await page.route('**/api/tags/*', (route) => route.abort());
+    const failed = page.waitForEvent('requestfailed', (one) => one.url().includes('/api/tags/'));
+    await confirm(question(page, 3));
+    await failed;
+    await expect(question(page, 3).getByRole('button', { name: 'Change' })).toBeEnabled();
+    await expect(question(page, 3)).toContainText('Look at the list to see whether it has changed');
+    await expect(question(page, 3)).not.toContainText('Nothing has changed yet');
+    await page.unroute('**/api/tags/*');
+    expect((await page.request.patch(`api/tags/${car}/`, { data: { parent: flat } })).ok()).toBe(true);
+    await confirm(question(page, 3));
+    await expect(question(page, 3)).toContainText('it may have made the change already');
+    await expect(question(page, 3)).toContainText('Car, Flat');
+    await expect(question(page, 3)).not.toContainText('Nothing has changed yet');
   });
 });
 

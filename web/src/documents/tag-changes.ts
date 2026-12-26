@@ -36,6 +36,7 @@ export function compareTags(
   removesInboxTags: boolean,
 ): TagChange[] {
   const removed = before.filter((id) => !shown.includes(id));
+  const inbox = shown.filter((id) => removesInboxTags && !after.includes(id) && tags.get(id)?.is_inbox_tag);
   const changes: TagChange[] = [];
   const add = (change: TagChange) => {
     const same = changes.find(({ way, reason }) => way === change.way && reason === change.reason);
@@ -56,10 +57,30 @@ export function compareTags(
     }
     const others = removed.filter((other) => isBelow(id, other, tags));
     const isInbox = removesInboxTags && tags.get(id)?.is_inbox_tag;
+    if (!others.length && !isInbox) others.push(...inbox.filter((other) => isBelow(id, other, tags)));
     const reason = others.length ? 'above' : isInbox ? 'inbox' : undefined;
     add({ way: 'removed', reason, tags: [id], others });
   }
   return changes;
+}
+
+/**
+ * The tags that go away with the inbox tags, if each save takes these away. The server keeps the ones that the
+ * same save adds, with everything above them.
+ */
+export function goneWithInbox(
+  stored: readonly number[],
+  shown: readonly number[],
+  tags: Known<Tag>,
+): { tags: number[]; parents: number[] } | undefined {
+  const added = shown
+    .filter((id) => !stored.includes(id))
+    .reduce<number[]>((all, id) => withTag(all, id, tags), []);
+  const old = shown.filter((id) => !added.includes(id));
+  const inbox = old.filter((id) => tags.get(id)?.is_inbox_tag);
+  const gone = old.filter((id) => !inbox.includes(id) && inbox.some((parent) => isBelow(id, parent, tags)));
+  if (!gone.length) return undefined;
+  return { tags: gone, parents: inbox.filter((parent) => gone.some((id) => isBelow(id, parent, tags))) };
 }
 
 /** Tags that are still chosen below a tag that the user has removed. The server would remove them too. */
@@ -69,12 +90,12 @@ export interface LeftBelow {
   parents: number[];
   /** All removed tags that must come back with them. */
   needed: number[];
-  /** Somebody else has added them. Otherwise it is not known. */
+  /** Somebody else has added or moved them. Otherwise it is not known. */
   areNew: boolean;
 }
 
 /**
- * Finds them in a form. A tag with a name goes away with all below it, so what is left there is new. Tags that
+ * Finds them in a form. A tag with a name goes away with all below it, so what is left there has come since. Tags that
  * the user may not see go away alone, because the page cannot know what lies below them.
  */
 export function leftBelowRemoved(

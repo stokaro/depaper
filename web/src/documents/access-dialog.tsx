@@ -67,8 +67,8 @@ export function AccessDialog({
 }: AccessDialogProps) {
   const { text } = useLanguage();
   const queries = useQueryClient();
-  const people = usePeople(isOpen);
   const [draft, setDraft] = useState<Draft<Sharing>>();
+  const people = usePeople(isOpen, [draft?.stored]);
   const [typed, setTyped] = useState<SharingTyped>({});
   const current = useRef(draft);
   useLayoutEffect(() => {

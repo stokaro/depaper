@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { api, body, type Document, RequestError } from '../api/client.ts';
@@ -7,7 +7,6 @@ import {
   documentQuery,
   isStillSeen,
   loadCustomFields,
-  loadTags,
   tagsQuery,
   withAccess,
 } from '../api/queries.ts';
@@ -44,8 +43,16 @@ import {
   Unanswered,
 } from './draft.ts';
 import type { Names } from './names.ts';
+import { MoreTagsGo, newestTags } from './newest-tags.ts';
 import { shownVersion } from './shown-version.ts';
-import { compareTags, differences, keepLeft, leftBelowRemoved, removeLeft } from './tag-changes.ts';
+import {
+  compareTags,
+  differences,
+  goneWithInbox,
+  keepLeft,
+  leftBelowRemoved,
+  removeLeft,
+} from './tag-changes.ts';
 import { tagWords } from './tag-words.ts';
 import type { CustomFields } from './use-custom-fields.ts';
 
@@ -96,12 +103,6 @@ function stopAt(reason: Stop['reason'], [field]: (keyof Fields)[]): void {
   if (field) throw new Stop(field, reason);
 }
 
-/**
- * The user has removed a tag, and the names of others did not load. Nobody can say whether one of these lies
- * below the removed one and would go away with it. Nothing was sent.
- */
-export class TagsUnknown extends Error {}
-
 /** What happens after a save: nothing, the next document, or the way back to the list. */
 export type AfterSave = () => void;
 
@@ -110,6 +111,8 @@ interface Saved {
   open: (keyof Fields)[];
   /** The changes of a save before, if the server did not answer to it. */
   lost: Draft<Fields> | undefined;
+  /** The page has said that these tags go away with an inbox tag. */
+  announced: readonly number[];
   then?: AfterSave;
 }
 
@@ -144,12 +147,17 @@ function requestOf(now: Document, edits: Partial<Fields>, known: Names['tag']) {
 const leftTagsOf = (draft: Draft<Fields>, tags: Names['tag']) =>
   tags ? leftBelowRemoved(draft.stored.tags, shown(draft).tags, tags) : undefined;
 
-/** Whether a tag without a name could go away with one that the user has removed. Null means no right to see tags. */
-const needsNames = ({ stored, edits: { tags: left } }: Draft<Fields>, known: Names['tag']): boolean =>
-  !!left &&
-  known !== null &&
-  stored.tags.some((id) => !left.includes(id)) &&
-  stored.tags.some((id) => left.includes(id) && !known?.has(id));
+/** Whether another tag can go away with one that this save removes. It depends on the present tree. */
+function mayLoseTags(draft: Draft<Fields>, tags: Names['tag'], removesInboxTags: boolean): boolean {
+  const before = draft.stored.tags;
+  const left = before.filter((id) => shown(draft).tags.includes(id));
+  // As long as the tags did not load, each one can be an inbox tag.
+  const hasInbox = removesInboxTags && left.some((id) => !tags || tags.get(id)?.is_inbox_tag);
+  return hasInbox ? left.length > 1 : left.length > 0 && left.length < before.length;
+}
+
+/** Milliseconds. Nobody tells about another tree, so a page with a removed tag asks again after this time. */
+const pauseOfTags = 30_000;
 
 /** The fields that wait for a decision of the user. */
 const undecided = (draft: Draft<Fields>, tags: Names['tag']): (keyof Fields)[] => [
@@ -203,12 +211,13 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     onSeek(field);
   };
 
-  /** The names can be older than the document. */
-  const newestTags = async () => {
-    const newest = await loadTags(answerLimit());
-    queries.setQueryData(tagsQuery.queryKey, newest);
-    return newest;
-  };
+  // The user can then read before the save what goes away.
+  useQuery({
+    ...tagsQuery,
+    enabled: !!tags && isChanged(draft) && mayLoseTags(draft, tags, removesInboxTags),
+    staleTime: 0,
+    refetchInterval: pauseOfTags,
+  });
 
   const newestFields = async (known: CustomFields): Promise<CustomFields> => {
     try {
@@ -228,8 +237,12 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   // This asks directly: a shared query starts again whenever the server comes back.
   const newestState = async () =>
     body(await api.GET('/api/documents/{id}/', { params: { path: { id }, query: withAccess } }));
+  const inboxTagsOf = (one: Draft<Fields>, known: Names['tag']) =>
+    removesInboxTags && known && isChanged(one)
+      ? goneWithInbox(one.stored.tags, shown(one).tags, known)
+      : undefined;
   const save = useMutation({
-    mutationFn: async ({ entries, open, lost }: Saved) => {
+    mutationFn: async ({ entries, open, lost, announced }: Saved) => {
       stopAt('open', open);
       let known = tags;
       let present = fields;
@@ -251,14 +264,13 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
         const deletedBefore = deletedOf(all, present);
         const latest = leaveOut(all, deletedBefore);
         const { edits } = latest;
-        // The page can have loaded the new tag before the save, so the state at the click says nothing.
-        if (needsNames(latest, known))
-          known = await newestTags().catch((error) => {
-            // The end of the session has its own dialog, and it must know that this change was not saved.
-            throw error instanceof RequestError && error.kind === 'signed-out' ? error : new TagsUnknown();
-          });
+        // Somebody can have added a tag or moved one, and the page can have heard of it before the click or not
+        // at all. So only the present tree counts. Null means no right to see tags.
+        if (known !== null && isChanged(latest) && mayLoseTags(latest, known, removesInboxTags))
+          known = await newestTags(queries);
         stopAt('conflict', undecided(latest, known));
         if (!isChanged(latest)) return { answer: now, sent: edits, known, tagChanges: [] };
+        if (inboxTagsOf(latest, known)?.tags.some((id) => !announced.includes(id))) throw new MoreTagsGo();
         const json = requestOf(now, edits, known);
         const query = { ...withAccess, version: shownVersion(now), unchanged_since: now.modified };
         let answer: Document | { id: number };
@@ -289,7 +301,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
         if (known === null || !isStillSeen(answer) || !differences({ ...request, after: answer.tags }).length)
           return { answer, sent: edits, known, tagChanges: [] };
         // The save is done. Without an answer, the page says what it can with the names that it knows.
-        known = await newestTags().catch(() => known);
+        known = await newestTags(queries).catch(() => known);
         // Without any names, nobody can choose a tag on the page.
         const changes = known && compareTags({ ...request, after: answer.tags }, known, removesInboxTags);
         return { answer, sent: edits, known, tagChanges: changes ?? [] };
@@ -345,6 +357,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   const open = openFields(draft, typed).filter((name) => !deleted.some((gone) => gone === name));
   const waiting = undecided(possible, tags);
   const leftTags = leftTagsOf(draft, tags);
+  const inboxTags = inboxTagsOf(possible, tags);
   const changeTags = (next: (chosen: number[]) => number[]) =>
     setDraft((present) => edit(present, 'tags', next(shown(present).tags)));
   const stop = error instanceof Stop ? error.reason : undefined;
@@ -362,6 +375,8 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
         keep: () => changeTags((chosen) => keepLeft(chosen, leftTags, tags)),
         remove: () => changeTags((chosen) => removeLeft(chosen, leftTags, tags)),
       },
+    /** Tags that this save takes away with an inbox tag, because of the settings. */
+    inboxTags,
     /** What the server did to the tags with the last save, beyond what the user wanted. */
     tagChanges: save.data?.tagChanges ?? [],
     typed,
@@ -412,7 +427,7 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
       // After a save without an answer, a try without entries finds out what the server has.
       if (!(canSave || lost) || save.isPending) return;
       setSought(undefined);
-      save.mutate({ entries: draft, open, lost, ...(then && { then }) });
+      save.mutate({ entries: draft, open, lost, announced: inboxTags?.tags ?? [], ...(then && { then }) });
     },
     discard: () => {
       setSought(undefined);

@@ -76,9 +76,11 @@ export function Line({
       const [tags = '', parents = ''] = [leftTags.tags, leftTags.parents].map((ids) =>
         tagNames(ids, names?.tag, text),
       );
-      return leftTags.areNew
-        ? text('tags-new-below', { tags, parents })
-        : text('tags-left-below', { count: leftTags.tags.length, tags, parents });
+      return text(leftTags.areNew ? 'tags-new-below' : 'tags-left-below', {
+        count: leftTags.tags.length,
+        tags,
+        parents,
+      });
     }
     return stored[name] === undefined ? text('conflict-gone') : text('conflict-value', { value: theirs() });
   };

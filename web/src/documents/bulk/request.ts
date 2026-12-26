@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { api, body, type Counts, type Document, RequestError } from '../../api/client.ts';
+import { api, body, type Counts, type Document, RequestError, type Tag } from '../../api/client.ts';
 import { idsAtOnce, matchingIds } from '../../api/queries.ts';
 import { answerLimit } from '../../api/server-state.ts';
 import type { Filters } from '../list-address.ts';
@@ -90,9 +90,11 @@ export interface Again {
   count: number;
   /** Only for a change that has a question about them. */
   counts?: Counts;
+  /** The present tree, if the clicked tags mean something else in it. */
+  tags?: ReadonlyMap<number, Tag>;
 }
 
-async function lookAgain(target: Target): Promise<Again> {
+export async function lookAgain(target: Target): Promise<Again> {
   const [count, counts] = await Promise.all([numberOf(target), countsOf(target, answerLimit())]);
   return { count, counts };
 }
@@ -124,7 +126,7 @@ async function startJoin({
   return task_id;
 }
 
-/** The work has a task, or nothing has begun because the selection has another number of documents. */
+/** The work has a task, or nothing has begun because the user has seen another selection or other tags. */
 export type Started = { taskId: string } | Again;
 
 /**

@@ -4,7 +4,7 @@ import type { Counts, CustomValue } from '../../api/client.ts';
 import type { components } from '../../api/schema.ts';
 import { type Sharing, writeSharing } from '../../parts/sharing.ts';
 import type { SharingWay } from '../../parts/sharing-dialog.tsx';
-import { isBelow } from '../../parts/tag-tree.ts';
+import { type InTree, isBelow, type Known, tagsBelow, withTag } from '../../parts/tag-tree.ts';
 import type { MessageId, Translate } from '../../text/catalog.ts';
 import type { Names } from '../names.ts';
 import { type NewValue, noSteps, type Step, type Steps, shareOf, stepOfTag, withStep } from './plan.ts';
@@ -127,15 +127,48 @@ export function effectOf(
   return { kind, value };
 }
 
-/** Says what will happen, one sentence for each kind of change. Only a superuser sees every tag for sure. */
+/** Everything that the clicked tags bring or take away, whether a document has it or not. */
+const relatedTags = (steps: Steps, tags: Known<InTree>) =>
+  new Set(
+    [...steps].flatMap(([id, step]) =>
+      (step === 'add' ? withTag([], id, tags) : [id, ...tagsBelow(id, tags)]).map((one) => `${step} ${one}`),
+    ),
+  );
+
+/** Whether these clicks now mean something else than with the tree that the user has seen. */
+export function hasOtherTags(steps: Steps, seen: Known<InTree>, now: Known<InTree>): boolean {
+  const [before, after] = [relatedTags(steps, seen), relatedTags(steps, now)];
+  return before.size !== after.size || [...after].some((one) => !before.has(one));
+}
+
+/** A question with more names would push its buttons out of the window. */
+export const mostNames = 10;
+
+/**
+ * Says what will happen, one sentence for each kind of change. Only a superuser sees every tag for sure. After
+ * `most` names, a sentence has only the number of the others.
+ */
 export function linesOf(
   effect: Effect,
   items: Items,
-  { text, formats, seesAll }: { text: Translate; formats: string[]; seesAll: boolean },
+  {
+    text,
+    formats,
+    seesAll,
+    most = Number.POSITIVE_INFINITY,
+  }: { text: Translate; formats: string[]; seesAll: boolean; most?: number },
 ): string[] {
   const { compare } = new Intl.Collator(formats, { numeric: true });
   const nameOf = (id: number) => items.get(id)?.name ?? text('gone-or-private', { id: String(id) });
-  const list = (ids: readonly number[]) => ids.map(nameOf).toSorted(compare).join(', ');
+  const isClicked = (id: number) => effect.kind === 'tag' && effect.steps.has(id);
+  const list = (ids: readonly number[]) => {
+    const sorted = ids.toSorted((one, other) => compare(nameOf(one), nameOf(other)));
+    if (ids.length <= most) return sorted.map(nameOf).join(', ');
+    // What the user has clicked comes first.
+    const first = [...sorted.filter(isClicked), ...sorted.filter((id) => !isClicked(id))].slice(0, most);
+    const names = sorted.filter((id) => first.includes(id)).map(nameOf);
+    return text('names-and-more', { names: names.join(', '), count: ids.length - most });
+  };
   const line = (
     id: 'bulk-tags-added' | 'bulk-tags-removed' | 'bulk-tags-below' | 'bulk-fields-removed',
     ids: number[],

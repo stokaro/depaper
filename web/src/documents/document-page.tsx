@@ -59,13 +59,14 @@ import { wordsToMark } from './filters/choices.ts';
 import { filtersFrom } from './list-address.ts';
 import { useNames } from './names.ts';
 import { type Neighbor, useNeighbors } from './neighbors.ts';
+import { TagsUnknown } from './newest-tags.ts';
 import { noteOpened } from './place.ts';
 import type { DuplicatesSectionProps } from './sections/duplicates.tsx';
 import type { FileDataSectionProps } from './sections/file-data.tsx';
 import type { HistorySectionProps } from './sections/history.tsx';
 import type { NotesSectionProps } from './sections/notes.tsx';
 import { useCustomFields } from './use-custom-fields.ts';
-import { TagsUnknown, useDocumentForm } from './use-document-form.ts';
+import { useDocumentForm } from './use-document-form.ts';
 import { useNotes } from './use-notes.ts';
 
 // The fields come first, and they stay when the preview cannot be loaded.

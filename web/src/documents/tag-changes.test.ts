@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Tag } from '../api/client.ts';
-import { compareTags, keepLeft, leftBelowRemoved, removeLeft } from './tag-changes.ts';
+import { compareTags, goneWithInbox, keepLeft, leftBelowRemoved, removeLeft } from './tag-changes.ts';
 
 /** House > (Rent > 2026, Repairs), Car alone, and Inbox. The tag 99 is private. */
 const [house, rent, year, repairs, car, inbox, hidden] = [1, 2, 3, 4, 5, 6, 99];
@@ -24,6 +24,27 @@ const tags = new Map<number, Tag>(
     },
   ]),
 );
+
+/** A tag below the inbox, for the tests that need one. */
+const letters = 7;
+
+describe('the tags that go away with the inbox', () => {
+  const withLetters = new Map([...tags, [letters, { ...tags.get(car), id: letters, parent: inbox } as Tag]]);
+  const gone = (stored: number[], shown: number[]) => goneWithInbox(stored, shown, withLetters);
+
+  it('are the ones below it', () => {
+    expect(gone([inbox, letters, car], [inbox, letters, car])).toEqual({ tags: [letters], parents: [inbox] });
+    expect(gone([inbox, car], [inbox, car])).toBeUndefined();
+    expect(gone([letters, car], [letters, car])).toBeUndefined();
+  });
+
+  it('are not the ones that the user has removed or added', () => {
+    expect(gone([inbox, letters], [inbox])).toBeUndefined();
+    // The server keeps the inbox for the new tag below it.
+    expect(gone([inbox, car], [inbox, car, letters])).toBeUndefined();
+    expect(gone([car], [car, inbox, letters])).toBeUndefined();
+  });
+});
 
 describe('the tags after a save', () => {
   const compare = (before: number[], shown: number[], after: number[], removesInboxTags = false) =>
@@ -61,6 +82,18 @@ describe('the tags after a save', () => {
   it('can miss the inbox, if the user wants that', () => {
     expect(compare([inbox, car], [inbox, car], [car], true)).toEqual([
       { way: 'removed', reason: 'inbox', tags: [inbox], others: [] },
+    ]);
+  });
+
+  it('can miss one below the inbox', () => {
+    const withLetters = new Map([
+      ...tags,
+      [letters, { ...tags.get(car), id: letters, parent: inbox } as Tag],
+    ]);
+    const request = { before: [inbox, letters, car], shown: [inbox, letters, car], after: [car] };
+    expect(compareTags(request, withLetters, true)).toEqual([
+      { way: 'removed', reason: 'inbox', tags: [inbox], others: [] },
+      { way: 'removed', reason: 'above', tags: [letters], others: [inbox] },
     ]);
   });
 

@@ -499,17 +499,32 @@ test('tags that the server keeps, and tags that come while the user edits, are n
   expect(await sorted()).toEqual([single]);
 
   // The page knows both tags, but not that one of them belongs to the other one now.
-  await ben.archive.change(id, { tags: [parent, single, moved] });
-  await page.reload();
-  await expect(chip('Moved')).toBeVisible();
-  const answer = await request.patch(`${base}/api/tags/${moved}/`, { headers: ofAdmin, data: { parent } });
-  expect(answer.status()).toBe(200);
-  await remove('Parent');
+  const left = page.getByRole('group', {
+    name: new RegExp(`^New in the meantime: \\W*Moved ${own}\\W* belongs to`),
+  });
+  const place = async (tag: number, parent: number | null) => {
+    const answer = await request.patch(`${base}/api/tags/${tag}/`, { headers: ofAdmin, data: { parent } });
+    expect(answer.status()).toBe(200);
+  };
+  for (const pause of [0, 300, 3000]) {
+    await place(moved, null);
+    await ben.archive.change(id, { tags: [parent, single, moved] });
+    await page.reload();
+    await expect(chip('Moved')).toBeVisible();
+    const asked = page.waitForResponse(/\/api\/tags\//);
+    await remove('Parent');
+    await asked;
+    await place(moved, parent);
+    await page.waitForTimeout(pause);
+    await button(page, 'Save').click();
+    await expect(left).toBeFocused();
+    await expect(left).toContainText(`Parent ${own}`);
+    expect(await sorted()).toEqual([parent, single, moved]);
+  }
+  await left.getByRole('button', { name: 'Remove all of them' }).click();
   await save();
-  await expect(
-    page.getByText(new RegExp(`^Removed together with \\W*Parent ${own}\\W*Moved ${own}`)),
-  ).toBeVisible();
   await expect(chip('Moved')).toHaveCount(0);
+  await expect(page.getByText(/^Removed together/)).toHaveCount(0);
   expect(await sorted()).toEqual([single]);
   await ben.page.close();
 });
