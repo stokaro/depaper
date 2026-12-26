@@ -1724,6 +1724,12 @@
   depaper: ""
   issue: 85
   reason: Only the owner of a document and superusers see the path of its file. It can have the name of a label that another reader may not know.
+- case: document-files/file name and deleted correspondent
+  field: body.media_filename
+  reference: private/Named by Goes away.txt
+  depaper: private/Named by none.txt
+  issue: 140
+  reason: When a tag, a correspondent or a document type is deleted, the files of its documents get new names. The reference keeps the old ones until the next change of each document, and the path still has the name of the label.
 - case: bulk/deletion of objects of others
   field: body
   reference: <page>

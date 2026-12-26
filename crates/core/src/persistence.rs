@@ -1,4 +1,4 @@
-//! How a task goes on after a failure of the database.
+//! How work in the background goes on after a failure.
 
 use std::time::Duration;
 
@@ -123,6 +123,18 @@ where
             () = sleep(pause) => {}
         }
     }
+}
+
+/// Whether an error that has just come concerns all documents and notes, so that
+/// work on many of them has to stop.
+pub(crate) async fn concerns_all(archive: &Archive, error: &Error) -> bool {
+    error.concerns_all() && !is_lone_cut(archive, error).await
+}
+
+/// Something about a document can cut the connection each time. Then the database
+/// is there, and only this document has the problem.
+pub(crate) async fn is_lone_cut(archive: &Archive, error: &Error) -> bool {
+    error.meaning() == Meaning::Cut && archive.ping().await.is_ok()
 }
 
 #[cfg(test)]

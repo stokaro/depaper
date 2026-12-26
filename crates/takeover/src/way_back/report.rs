@@ -6,7 +6,7 @@ use depaper_database::{DatabaseSettings, Snapshot, System, escaped};
 
 use super::LastLook;
 use super::hints::OldDocuments;
-use super::removed::waiting_files;
+use super::removed::{old_names, only_in_depaper, waiting_files};
 use super::versions::{FILES, IDENTITIES, IN_ORDER, IS_LOST, Part, Version};
 use crate::check::{OldDatabase, place};
 use crate::{Error, Places};
@@ -31,6 +31,11 @@ impl Loss {
             "thumbnail" => self.has_thumbnail_note,
             _ => true,
         })
+    }
+
+    /// paperless-ngx deletes the thumbnail together with its document.
+    pub fn is_only_thumbnail(&self) -> bool {
+        self.lost_files == Part::Thumbnail.name()
     }
 
     pub async fn read(settings: &DatabaseSettings, only_news: bool) -> Result<Vec<Self>, Error> {
@@ -69,23 +74,15 @@ pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Erro
     for (version, old) in lost.iter().zip(old_places) {
         let old_paths = [old.old_original_path, old.old_archive_path, None];
         for (part, old_path) in Part::ALL.into_iter().zip(old_paths) {
-            let Some(path) = &version.paths[part as usize] else {
+            let Some(place) = version.place(part, &places.media_directory) else {
                 continue;
             };
             if !version.is_lost[part as usize] {
                 continue;
             }
-            let folder = places.media_directory.join(version.folder(part).path());
-            let _ = write!(text, "  document {}", version.document_id);
-            if version.id != version.document_id {
-                let _ = write!(text, ", version {}", version.id);
-            }
-            let name = match part {
-                Part::Archive => "archive file",
-                part => part.name(),
-            };
-            let _ = write!(text, ", {name}: {}", escaped(folder.join(path).display()));
+            let _ = write!(text, "  {}: {place}", version.named(part));
             if let Some(old_path) = old_path {
+                let folder = places.media_directory.join(version.folder(part).path());
                 let old_path = escaped(folder.join(old_path).display());
                 let _ = write!(
                     text,
@@ -102,7 +99,12 @@ pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Erro
         );
     }
 
-    text.push_str(&waiting_files(&places.database, &places.media_directory).await?);
+    for part in [
+        waiting_files(&places.database, &places.media_directory).await?,
+        old_names(&places.database, &places.media_directory).await?,
+    ] {
+        text.push_str(&part);
+    }
     if !is_taken_over {
         return Ok(text);
     }
@@ -112,8 +114,24 @@ pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Erro
         return Ok(text);
     };
     let versions = Version::read(&places.database, false).await?;
-    let new = OldDocuments::read(&mut old.snapshot, &versions, &last.takeover).await?;
-    let new = new.new;
+    let documents = OldDocuments::read(&mut old.snapshot, &versions, &last.takeover).await?;
+    let gone = only_in_depaper(&places.database, &documents.gone).await?;
+    if !gone.is_empty() {
+        let _ = writeln!(
+            text,
+            "{place} does not have these documents and versions anymore. Depaper has given other \
+             names to their files, so it still has them. If nobody should have them, delete them \
+             in Depaper too, and empty the trash:"
+        );
+    }
+    for version in gone {
+        for part in Part::WITH_PATH {
+            if let Some(place) = version.place(part, &places.media_directory) {
+                let _ = writeln!(text, "  {}: {place}", version.named(part));
+            }
+        }
+    }
+    let new = documents.new;
     if new.is_empty() {
         let _ = writeln!(text, "{place} has no document that Depaper does not have.");
     } else {

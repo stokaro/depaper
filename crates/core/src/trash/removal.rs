@@ -9,7 +9,7 @@ use super::notes::{self, NotedFile};
 use crate::document::custom_field;
 use crate::document::parts::FILES;
 use crate::object::Change;
-use crate::{Error, Kind, search, sharing};
+use crate::{Error, Kind, moves, search, sharing};
 
 const HISTORY: &str = "depaper_history_entries";
 const BUNDLES: &str = "depaper_share_link_bundles";
@@ -55,7 +55,8 @@ pub(super) async fn remove(
     let mut versions = versions_of(connection, &documents).await?;
     versions.extend(&alone);
 
-    let lost = notes::write(connection, &versions).await?;
+    let more_names = moves::give_up(connection, &documents, &versions).await?;
+    let lost = notes::write(connection, &versions, &more_names).await?;
     // A foreign key would remove these too, but then nobody hears of it.
     custom_field::remove_links_to(change, &documents, &fields).await?;
     let connection = &mut *change.connection;

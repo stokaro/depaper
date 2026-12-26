@@ -41,12 +41,13 @@ Messages go to the standard error output, line by line and without control chara
 | `manage_superuser` | Creates the first administrator from the [settings](settings.md#first-administrator). |
 | `document_consumer` | Gives the files of the [consumption folder](imports.md#the-consumption-folder) to the server, and goes on with new ones until you stop it. The server does this itself, unless `PAPERLESS_CONSUMER_DISABLE` is on. `document_consumer <folder>` does it with another folder. With `--oneshot`, it ends when the files that are there now are given to the server. A running server does the imports. |
 | `document_index reindex` | Builds the [search index](search.md) again. |
+| `document_renamer` | Gives the files of all documents the names that they should have, see [file-names.md](file-names.md#all-documents-at-once). |
 | `document_index optimize` | Does nothing and ends with 0, because the index needs no such care. It exists for old cron jobs. |
 | `prune_audit_logs` | Deletes the entries of the [history](documents.md#history) whose object does not exist anymore, all or none of them, and prints the kind and the number of each object. The entries of documents in the trash stay. The server can run meanwhile. With SQLite, other changes wait until the deletion ends, about a second for a million entries. |
 
 `depaper serve` starts the server. `depaper old-database` is about the old data of a [takeover](decisions/takeover.md). Its three commands work without the checks of the installation, because they are a way out when something is wrong:
 
-- `report` prints the files that the last start did not find, the documents that only the old database has, and the files of [removed documents](trash.md#beside-an-old-installation) that wait for the end of the old data. It writes to the standard output and changes nothing.
+- `report` prints the files that the last start did not find, the documents that only the old database has, the files of [removed documents](trash.md#beside-an-old-installation) that wait for the end of the old data, and the [old names](migration.md#new-names-for-files) of files that Depaper has renamed. It writes to the standard output and changes nothing.
 - `ignore` ends the messages of the start about them.
 - `take-over` removes the data of Depaper and takes the old data over at the next start. It asks for a confirmation of each loss with an option.
 
@@ -65,7 +66,6 @@ Each of them prints the issue that brings it, does nothing else, and ends with t
 | `document_fuzzy_match` | [#214](https://github.com/stokaro/depaper/issues/214) |
 | `document_importer` | [#144](https://github.com/stokaro/depaper/issues/144) |
 | `document_llmindex` | [#211](https://github.com/stokaro/depaper/issues/211) |
-| `document_renamer` | [#140](https://github.com/stokaro/depaper/issues/140) |
 | `document_retagger` | [#192](https://github.com/stokaro/depaper/issues/192) |
 | `document_sanity_checker` | [#146](https://github.com/stokaro/depaper/issues/146) |
 | `invalidate_cachalot` | [#222](https://github.com/stokaro/depaper/issues/222) |

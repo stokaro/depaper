@@ -28,6 +28,8 @@ use depaper_core::Archive;
 use crate::administrator::{FromSettings, NewPassword, NewSuperuser};
 use crate::consumption::Consumer;
 use crate::history::PruneHistory;
+use crate::imports::Engines;
+use crate::renamer::RenamerCommand;
 use crate::search::IndexCommand;
 
 /// All commands with an own name. `check`, `migrate` and `old-database` are in
@@ -37,6 +39,7 @@ const COMMANDS: [Entry; 19] = [
     here::<NewSuperuser>(),
     here::<FromSettings>(),
     here::<IndexCommand>(),
+    here::<RenamerCommand>(),
     missing("convert_mariadb_uuid", 67),
     missing("document_archiver", 118),
     here::<Consumer>(),
@@ -45,7 +48,6 @@ const COMMANDS: [Entry; 19] = [
     missing("document_fuzzy_match", 214),
     missing("document_importer", 144),
     missing("document_llmindex", 211),
-    missing("document_renamer", 140),
     missing("document_retagger", 192),
     missing("document_sanity_checker", 146),
     missing("document_thumbnails", 118),
@@ -69,6 +71,8 @@ pub type StopSignal = Pin<Box<dyn Future<Output = ()> + Send>>;
 pub struct Work<'a> {
     pub settings: &'a Settings,
     pub archive: &'a Archive,
+    /// For a command that works with the files. The checks have found them.
+    pub engines: Option<Engines>,
     pub stop: StopSignal,
 }
 

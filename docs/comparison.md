@@ -12,7 +12,9 @@ cargo xtask compare check-takeover        # Depaper on what a filled reference l
 cargo xtask compare stop                  # remove a reference that --keep left
 ```
 
-A pull request runs only the first command, because it needs no reference. CI splits it into two jobs, `check --skip-corpus` and `check corpus/`, because the [search part](#search) has to import many documents. The workflow `comparison.yml` runs `check-reference`, the first command and `check-takeover` every week. Start it by hand before a release.
+A pull request runs only the first command, because it needs no reference. CI splits it into two jobs, `check --skip-corpus` and `check corpus/`, because the [search part](#search) has to import many documents. The workflow `comparison.yml` runs `check-reference`, the first command and `check-takeover` every week, in jobs of their own. Start it by hand before a release.
+
+The reference needs much more time than Depaper. So the workflow divides its cases over three jobs with `check-reference --skip-corpus --part 1/3` and so on. Each run names the files whose cases took ten seconds or more. If a job comes near its limit, look there first, and then add a part.
 
 The report is in `target/comparison/report.md` and in the summary of the CI run. It counts all operations of the API description, also those without a case. `target/comparison/failures.txt` names each difference with the case, the request and the field.
 

@@ -42,7 +42,7 @@ use crate::document::naming::{Names, Naming, NoName};
 use crate::document::version::{self, NewVersion, add_version};
 use crate::document::{NumberProblem, problem_of_number};
 use crate::pages::{self, Part, Settled};
-use crate::persistence::{GaveUp, Tries, persist};
+use crate::persistence::{GaveUp, Tries, concerns_all, persist};
 use crate::{Actor, Error, FilePlace, ImportStep, reasons};
 
 /// After how many seconds the log says that an import waits for the lock of the
@@ -614,17 +614,23 @@ impl Imports {
         name: &str,
         file: &Opened,
     ) -> Result<Vec<i64>, End> {
-        let database = self.0.archive.database();
-        let found = self.persist(task, name, || async {
-            let mut connection = database.connection().await?;
-            duplicate::find(&mut connection, &file.checksum).await
-        });
-        let found = found.await?;
-        self.refuse_own_file(task, name, file, &found).await?;
-        let checksum = file.checksum.clone();
-        let has_content =
-            move |found: &Match, media: &MediaStore| found.has_content(media, &checksum);
-        let (found, lost) = self.first_with(found, has_content).await;
+        let mut matches = self.matches(task, name, file).await?;
+        self.refuse_own_file(task, name, file, &matches).await?;
+        let (found, lost) = loop {
+            let checksum = file.checksum.clone();
+            let has_content =
+                move |found: &Match, media: &MediaStore| found.has_content(media, &checksum);
+            let (found, lost) = self.first_with(matches.clone(), has_content).await;
+            if found.is_some() || lost.is_empty() {
+                break (found, lost);
+            }
+            // The files can have got new names since the question.
+            let now = self.matches(task, name, file).await?;
+            if now == matches {
+                break (None, lost);
+            }
+            matches = now;
+        };
         let Some(found) = found else {
             return Ok(lost);
         };
@@ -637,6 +643,15 @@ impl Imports {
             "the archive has this file already, and gets it once more"
         );
         Ok(lost)
+    }
+
+    async fn matches(&self, task: &Running, name: &str, file: &Opened) -> Result<Vec<Match>, End> {
+        let database = self.0.archive.database();
+        self.persist(task, name, || async {
+            let mut connection = database.connection().await?;
+            duplicate::find(&mut connection, &file.checksum).await
+        })
+        .await
     }
 
     /// The settings can lead the consumption folder to the files of the archive. Then
@@ -654,13 +669,25 @@ impl Imports {
         if found.is_empty() {
             return Ok(());
         }
-        let (source, copies) = (source.clone(), Copies::new(&self.0.media, found));
         let path = escaped(source.path().display());
-        let look = move || match SourceFolder::of_file(&source.folder, &source.name) {
-            Ok((folder, _)) => Ok(copies.only_present().are_in(&folder)?),
-            Err(error) => Err(error.into()),
+        let mut found = found.to_vec();
+        let is_ours = loop {
+            let (source, copies) = (source.clone(), Copies::new(&self.0.media, &found));
+            let look = move || match SourceFolder::of_file(&source.folder, &source.name) {
+                Ok((folder, _)) => Ok(copies.only_present().are_in(&folder)?),
+                Err(error) => Err(error.into()),
+            };
+            let is_ours: Result<bool, SourceTrouble> = self.in_folder(task, look).await?;
+            if is_ours.is_err() {
+                // Perhaps a stored file has got a new name, and its old folder is gone.
+                let now = self.matches(task, name, file).await?;
+                if now != found {
+                    found = now;
+                    continue;
+                }
+            }
+            break is_ours;
         };
-        let is_ours: Result<bool, SourceTrouble> = self.in_folder(task, look).await?;
         let message = match is_ours {
             Ok(false) => return Ok(()),
             Ok(true) => {
@@ -1129,9 +1156,17 @@ impl Imports {
         written.await
     }
 
-    /// Waits for the lock until the import has to stop. Nobody may break the
-    /// lock of another program, also when that program hangs.
     async fn lock_media(&self, name: &str, stop: &Stop) -> Result<MediaLock, End> {
+        let lock = self.wait_for_lock(stop).await;
+        lock.map_err(|error| self.cannot_store(name, &error))
+    }
+
+    /// Waits for the lock until the task has to stop. Nobody may break the lock of
+    /// another program, also when that program hangs.
+    pub(crate) async fn wait_for_lock(
+        &self,
+        stop: &Stop,
+    ) -> Result<MediaLock, depaper_storage::Error> {
         let (media, stop) = (self.0.media.clone(), stop.clone());
         let lock = blocking(move || {
             let mut seconds = 0;
@@ -1141,7 +1176,7 @@ impl Imports {
                         seconds += 1;
                         if seconds == LONG_WAIT {
                             tracing::warn!(
-                                "an import waits for {}; another program holds this lock, \
+                                "a task waits for {}; another program holds this lock, \
                                  perhaps a server that hangs or a paused container",
                                 path.display()
                             );
@@ -1151,7 +1186,7 @@ impl Imports {
                 }
             }
         });
-        lock.await.map_err(|error| self.cannot_store(name, &error))
+        lock.await
     }
 
     fn cannot_store(&self, name: &str, error: &depaper_storage::Error) -> End {
@@ -1325,6 +1360,7 @@ impl Imports {
         is_unclear.store(true, Ordering::Relaxed);
         transaction.commit().await?;
         archive.ring();
+        archive.follow_names_later();
         Ok(())
     }
 
@@ -1428,8 +1464,10 @@ impl Imports {
             match left {
                 Left::Import(note) => imports.push((task, note)),
                 Left::Files(names) => {
-                    if self.discard_files(names).await {
-                        notes::delete(&mut database.writer().await?, task).await?;
+                    if self.discard_files(names).await
+                        && let Err(error) = self.forget_note(task).await
+                    {
+                        self.go_on_after(task, error).await?;
                     }
                 }
             }
@@ -1458,29 +1496,61 @@ impl Imports {
         let ended = notes::of_ended(&mut database.connection().await?).await?;
         for (task, left) in ended {
             let Left::Import(note) = left else { continue };
-            let asker = Asker::Import(task);
-            let known = match self.known_beside(asker, &lock, &note.files).await {
-                Ok(known) => known,
-                Err(Error::OldFilesUnknown(reason)) => {
-                    tracing::warn!(
-                        "the files of the unfinished import {task} stay for now, because the old \
-                         database can name them: {}",
-                        escaped(reason)
-                    );
-                    continue;
-                }
-                Err(error) => return Err(error),
-            };
-            let (imports, lock) = (self.clone(), Arc::clone(&lock));
             let has_source = sources.get(&task).copied();
-            let followed = blocking(move || {
-                let Inner { media, area, .. } = &*imports.0;
-                note.follow(media, &lock, area, &known, has_source)
-            });
-            if !followed.await {
-                continue;
+            if let Err(error) = self.finish_note(&lock, task, note, has_source).await {
+                self.go_on_after(task, error).await?;
             }
-            notes::delete(&mut database.writer().await?, task).await?;
+        }
+        Ok(())
+    }
+
+    /// The other notes can still get their end, unless this error comes for all.
+    async fn go_on_after(&self, task: i64, error: Error) -> Result<(), Error> {
+        if concerns_all(&self.0.archive, &error).await {
+            return Err(error);
+        }
+        tracing::warn!(
+            "cannot end the work on the files of the unfinished import {task} now, and the server \
+             goes on with the others: {}",
+            reasons(&error)
+        );
+        Ok(())
+    }
+
+    async fn forget_note(&self, task: i64) -> Result<(), Error> {
+        let mut writer = self.0.archive.database().writer().await?;
+        Ok(notes::delete(&mut writer, task).await?)
+    }
+
+    /// `has_source` says whether the file in the folder of a user is there, if the
+    /// note asks for it and the folder has answered.
+    async fn finish_note(
+        &self,
+        lock: &Arc<MediaLock>,
+        task: i64,
+        note: Note,
+        has_source: Option<bool>,
+    ) -> Result<(), Error> {
+        let asker = Asker::Import(task);
+        let known = match self.known_beside(asker, lock, &note.files).await {
+            Ok(known) => known,
+            Err(Error::OldFilesUnknown(reason)) => {
+                tracing::warn!(
+                    "the files of the unfinished import {task} stay for now, because the old \
+                     database can name them: {}",
+                    escaped(reason)
+                );
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        };
+        let (imports, lock) = (self.clone(), Arc::clone(lock));
+        let is_done = blocking(move || {
+            let Inner { media, area, .. } = &*imports.0;
+            note.follow(media, &lock, area, &known, has_source)
+        });
+        if is_done.await {
+            self.forget_note(task).await?;
         }
         Ok(())
     }

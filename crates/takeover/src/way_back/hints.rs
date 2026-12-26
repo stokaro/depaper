@@ -26,6 +26,9 @@ pub struct OldDocuments {
     /// The numbers of the documents and versions that only the old database
     /// has, with the time when they were added.
     pub new: Vec<(i64, i64)>,
+    /// The numbers of the versions from the takeover that the old database does
+    /// not have anymore.
+    pub gone: Vec<i64>,
 }
 
 /// The export of v3.6.3 cuts a time after its milliseconds.
@@ -64,6 +67,11 @@ impl OldDocuments {
         }
         drop(rows);
         new.sort_unstable();
+        let gone = versions.iter().zip(&is_same).filter(|(version, is_same)| {
+            let is_old = version.id <= takeover.last_number && version.added_at < takeover.began_at;
+            is_old && !**is_same
+        });
+        let gone = gone.map(|(version, _)| version.id).collect();
 
         let mut hints = vec![Hints::default(); versions.len()];
         let mut add = |part: Part, id: i64, path: String| {
@@ -94,7 +102,7 @@ impl OldDocuments {
             add(Part::Original, id, path);
         }
         drop(rows);
-        Ok(Self { hints, new })
+        Ok(Self { hints, new, gone })
     }
 }
 

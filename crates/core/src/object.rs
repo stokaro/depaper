@@ -171,6 +171,9 @@ pub struct Change<'a> {
     pub(crate) connection: &'a mut Connection,
     pub(crate) actor: &'a Actor,
     pub(crate) keeps_history: bool,
+    /// Whether a custom field can change the names of the files of a document
+    /// without a storage path.
+    pub(crate) has_fields_in_names: bool,
 }
 
 /// A value that a query reads, with the name of the field in `Object`.
@@ -565,8 +568,9 @@ impl Archive {
             .take();
         transaction.execute(&delete).await?;
         transaction.commit().await?;
-        // A custom field takes its values away from documents.
+        // Documents lose their labels and the values of custom fields.
         self.ring();
+        self.follow_names_later();
         Ok(())
     }
 }
@@ -642,6 +646,7 @@ impl<T: Editable> Opened<'_, T> {
         transaction.commit().await?;
         // A tag or a custom field can change documents.
         self.archive.ring();
+        self.archive.follow_names_later();
         Ok(written)
     }
 }

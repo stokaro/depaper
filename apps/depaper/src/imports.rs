@@ -144,15 +144,26 @@ impl Engines {
         settings: &depaper_config::Settings,
         old_files: OldFiles,
     ) -> anyhow::Result<Imports> {
+        let scratch = settings.directories.scratch.clone();
+        let imports = self.open(archive, settings, old_files).await?;
+        let media = imports.media().clone();
+        spawn_blocking(move || remove_unfinished_files(&media));
+        spawn_blocking(move || remove_unfinished_work(&scratch));
+        Ok(imports)
+    }
+
+    /// Opens the folders, for a command that can run beside the server.
+    pub async fn open(
+        self,
+        archive: Archive,
+        settings: &depaper_config::Settings,
+        old_files: OldFiles,
+    ) -> anyhow::Result<Imports> {
         let root = settings.directories.media.clone();
         let media = spawn_blocking(move || MediaStore::find(&root)).await??;
         archive.check_media(&media).await?;
         let root = settings.directories.media.clone();
         let media = spawn_blocking(move || open_media(&root)).await??;
-        let for_tidying = media.clone();
-        spawn_blocking(move || remove_unfinished_files(&for_tidying));
-        let scratch = settings.directories.scratch.clone();
-        spawn_blocking(move || remove_unfinished_work(&scratch));
         let data = &settings.directories.data;
         let Self {
             processing,

@@ -85,6 +85,37 @@ impl Test {
         self.raw.run_sql(statement).await;
     }
 
+    /// From now on, the database refuses this change, for example `UPDATE`, for
+    /// each row that fits, with an error that never passes.
+    pub async fn refuse(&self, change: &str, table: &str, rows: &str) {
+        let sql = match self.database.system() {
+            System::Sqlite => format!(
+                "CREATE TRIGGER refused BEFORE {change} ON {table} WHEN {rows}
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END"
+            ),
+            System::Postgres => format!(
+                "CREATE OR REPLACE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql
+                 AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+                 CREATE TRIGGER refused BEFORE {change} ON {table} FOR EACH ROW
+                 WHEN ({rows}) EXECUTE FUNCTION refuse()"
+            ),
+            System::MariaDb => format!(
+                "CREATE TRIGGER refused BEFORE {change} ON {table} FOR EACH ROW
+                 IF {rows} THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused'; END IF"
+            ),
+        };
+        self.sql(&sql).await;
+    }
+
+    /// Takes back what [`Self::refuse`] did for this table.
+    pub async fn refuse_nothing(&self, table: &str) {
+        let table = match self.database.system() {
+            System::Postgres => format!(" ON {table}"),
+            System::Sqlite | System::MariaDb => String::new(),
+        };
+        self.sql(&format!("DROP TRIGGER refused{table}")).await;
+    }
+
     /// The owners of all rows of a table.
     pub async fn owners(&self, table: &str) -> Vec<Option<i64>> {
         let mut connection = self.database.connection().await.unwrap();

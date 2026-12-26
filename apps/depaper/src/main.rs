@@ -13,6 +13,7 @@ mod languages;
 mod log;
 mod own_folders;
 mod processing;
+mod renamer;
 mod search;
 
 use std::collections::BTreeSet;
@@ -28,7 +29,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use commands::{Chosen, StopSignal, Work};
 use container::{Start, Step};
 use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
-use depaper_core::{Archive, Imports, OldFiles, Trash, reasons};
+use depaper_core::{Archive, Imports, Moves, OldFiles, Trash, reasons};
 use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
 use depaper_processing::CHILD_PROCESS;
@@ -413,8 +414,22 @@ async fn run(
             let forgetting = tokio::spawn(async move { live.forget_live_events().await });
             let indexing = tokio::spawn(async move { archive.keep_search_index().await });
             let last_trash = trash.clone();
-            // The last server can have stopped in the middle of its work.
-            let removing = tokio::spawn(async move { last_trash.finish().await });
+            let moves = Moves::new(imports.clone());
+            let last_moves = moves.clone();
+            // The last server can have stopped in the middle of its work. The
+            // names of moved files come first, so that no other work is in doubt
+            // about them.
+            let removing = tokio::spawn(async move {
+                if let Err(error) = last_moves.repair().await {
+                    tracing::error!(
+                        "cannot end the moves of files that a stop has interrupted, and the \
+                         server tries it again later: {}",
+                        reasons(&error)
+                    );
+                }
+                last_trash.finish().await;
+            });
+            let moving = tokio::spawn(async move { moves.run().await });
             let watching = watcher.map(|watcher| tokio::spawn(watcher.run()));
             let mut settings = depaper_http::Settings::new(settings)?;
             settings.trash = Some(trash);
@@ -430,8 +445,9 @@ async fn run(
             forgetting.abort();
             // The index can lose its last changes. The next start finds them.
             indexing.abort();
-            // Its notes stay, and the next start goes on.
+            // Their notes stay, and the next start goes on.
             removing.abort();
+            moving.abort();
             // A file is in the queue, or the next start finds it in the folder.
             if let Some(watching) = watching {
                 watching.abort();
@@ -441,6 +457,7 @@ async fn run(
             let work = Work {
                 settings,
                 archive: &archive,
+                engines: parts.and_then(|parts| parts.engines),
                 stop,
             };
             command.run(work).await?;

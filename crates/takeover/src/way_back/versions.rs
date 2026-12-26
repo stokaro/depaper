@@ -1,17 +1,21 @@
 //! The files that Depaper has in its database, and what tells whether a file is
 //! still the right one.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
+use std::path::Path;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Connection, DatabaseSettings, Snapshot};
+use depaper_database::{Connection, DatabaseSettings, Snapshot, escaped};
 use depaper_storage::{Folder, Identity, default_name, extension, thumbnail_name};
 use futures_util::TryStreamExt;
+use serde::{Deserialize, Serialize};
 
 use crate::Error;
 
 pub const FILES: &str = "depaper_document_files";
 pub const IDENTITIES: &str = "depaper_file_identities";
+pub const MOVES: &str = "depaper_unfinished_moves";
 
 /// A file of a document or a version. Each of them can get lost alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -117,6 +121,26 @@ impl Version {
         }
     }
 
+    /// Where a file is, for a message.
+    pub fn place(&self, part: Part, media_directory: &Path) -> Option<String> {
+        let folder = media_directory.join(self.folder(part).path());
+        let path = folder.join(self.paths[part as usize].as_ref()?);
+        Some(escaped(path.display()).to_string())
+    }
+
+    /// The version and one of its files, for a list.
+    pub fn named(&self, part: Part) -> String {
+        let mut text = format!("document {}", self.document_id);
+        if self.id != self.document_id {
+            let _ = write!(text, ", version {}", self.id);
+        }
+        let name = match part {
+            Part::Archive => "archive file",
+            part => part.name(),
+        };
+        text + ", " + name
+    }
+
     /// All versions in the order of their numbers, or only those with a lost
     /// file.
     pub async fn read(settings: &DatabaseSettings, only_lost: bool) -> Result<Vec<Self>, Error> {
@@ -124,8 +148,21 @@ impl Version {
             true => format!("WHERE {IS_LOST} {IN_ORDER}"),
             false => "ORDER BY id".into(),
         };
+        Self::read_these(&mut Snapshot::open(settings).await?, &condition).await
+    }
+
+    /// The versions of the documents whose files have another name for
+    /// paperless-ngx.
+    pub async fn with_old_names(snapshot: &mut Snapshot) -> Result<BTreeMap<i64, Self>, Error> {
+        let condition = format!(
+            "WHERE document_id IN (SELECT document_id FROM {MOVES} WHERE old_names IS NOT NULL)"
+        );
+        let versions = Self::read_these(snapshot, &condition).await?.into_iter();
+        Ok(versions.map(|version| (version.id, version)).collect())
+    }
+
+    async fn read_these(snapshot: &mut Snapshot, condition: &str) -> Result<Vec<Self>, Error> {
         let sql = format!("SELECT {} FROM {FILES} {condition}", COLUMNS.join(", "));
-        let mut snapshot = Snapshot::open(settings).await?;
         let rows = snapshot.rows::<Row>(sql);
         Ok(rows.map_ok(Self::from).try_collect().await?)
     }
@@ -139,6 +176,69 @@ pub struct Stored {
     /// Where the original and the archive file were before another document got
     /// the place.
     pub old_paths: [Option<String>; 2],
+    /// The names that Depaper has left to paperless-ngx when it gave the files
+    /// other ones.
+    pub old_names: Vec<OldName>,
+    /// The files that Depaper gave other names when it was stopped.
+    pub on_the_way: Vec<OnTheWay>,
+}
+
+/// A file that is getting another name, in the form of the table [`MOVES`].
+#[derive(Clone, Debug, Deserialize)]
+pub struct OnTheWay {
+    pub version: i64,
+    /// See [`Part::name`].
+    pub part: String,
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Default, Deserialize)]
+struct MoveNote {
+    files: Vec<OnTheWay>,
+}
+
+/// One more name of a file, in the form of the table [`MOVES`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldName {
+    pub version: i64,
+    /// See [`Part::name`].
+    pub part: String,
+    pub path: String,
+}
+
+/// What the table says about the names of the files of a document. The part of the
+/// server that moves files tells about a text that nobody can read.
+#[derive(Default)]
+pub struct OtherNames {
+    pub old: Vec<OldName>,
+    on_the_way: Vec<OnTheWay>,
+}
+
+impl OtherNames {
+    /// Those of all versions of these documents.
+    pub async fn read(
+        connection: &mut Connection,
+        documents: &[i64],
+    ) -> Result<HashMap<i64, Self>, Error> {
+        let names = Query::select()
+            .columns(["document_id", "old_names", "note"].map(Alias::new))
+            .from(Alias::new(MOVES))
+            .and_where(Expr::col(Alias::new("document_id")).is_in(documents.iter().copied()))
+            .take();
+        let names: Vec<(i64, Option<String>, Option<String>)> =
+            connection.fetch_all(&names).await?;
+        let names = names.into_iter().map(|(id, old, note)| {
+            let note = note.and_then(|note| serde_json::from_str::<MoveNote>(&note).ok());
+            let old = old.and_then(|old| serde_json::from_str(&old).ok());
+            let names = Self {
+                old: old.unwrap_or_default(),
+                on_the_way: note.unwrap_or_default().files,
+            };
+            (id, names)
+        });
+        Ok(names.collect())
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -156,6 +256,21 @@ struct StoredRow {
 }
 
 impl Stored {
+    /// All names of a file, each of them once.
+    pub fn names(&self, part: Part) -> Vec<String> {
+        let own = self.version.paths[part as usize].iter();
+        let old = self
+            .old_names
+            .iter()
+            .filter(|name| name.part == part.name());
+        let on_the_way = self.on_the_way.iter();
+        let on_the_way = on_the_way.filter(|file| file.part == part.name());
+        let names = own.chain(old.map(|name| &name.path));
+        let names = names.chain(on_the_way.flat_map(|file| [&file.from, &file.to]));
+        let names: BTreeSet<_> = names.cloned().collect();
+        names.into_iter().collect()
+    }
+
     pub async fn read(
         connection: &mut Connection,
         ids: &[i64],
@@ -181,8 +296,16 @@ impl Stored {
             .and_where(of_files("id").is_in(ids.iter().copied()))
             .take();
         let rows: Vec<StoredRow> = connection.fetch_all(&query).await?;
+        let documents: Vec<_> = rows.iter().map(|row| row.version.document_id).collect();
+        let others = OtherNames::read(connection, &documents).await?;
         let stored = rows.into_iter().map(|row| {
             let identities = [row.original, row.archive, row.thumbnail];
+            let id = row.version.id;
+            let others = others.get(&row.version.document_id);
+            let old_names = others.into_iter().flat_map(|others| &others.old);
+            let old_names = old_names.filter(|name| name.version == id);
+            let on_the_way = others.into_iter().flat_map(|others| &others.on_the_way);
+            let on_the_way = on_the_way.filter(|file| file.version == id);
             let stored = Self {
                 version: row.version.into(),
                 identities: identities.map(|text| Some(Identity::from_text(&text?))),
@@ -192,6 +315,8 @@ impl Stored {
                     row.thumbnail_checksum,
                 ],
                 old_paths: [row.old_original_path, row.old_archive_path],
+                old_names: old_names.cloned().collect(),
+                on_the_way: on_the_way.cloned().collect(),
             };
             (stored.version.id, stored)
         });

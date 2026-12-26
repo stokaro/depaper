@@ -6,6 +6,8 @@
 #[path = "../../../crates/core/tests/common/mod.rs"]
 mod common;
 mod importer;
+#[path = "../../../crates/core/tests/common/log.rs"]
+mod log;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -21,8 +23,9 @@ use depaper_core::{
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
 use depaper_database::{PathColumn, System};
-use depaper_storage::{Folder, MediaStore};
+use depaper_storage::{Folder, Identity, MediaStore};
 use importer::{Importer, is_gone, upload};
+use log::Log;
 use serde_json::{Value, json};
 
 const UPLOADER: [&str; 5] = [
@@ -52,6 +55,53 @@ async fn abandon(work: impl Future, polls: usize) -> bool {
 }
 
 on_every_system! {
+    /// What an interrupted import has left must not stay because of another one.
+    async fn a_note_that_nobody_can_delete_does_not_stop_the_others(database: TestDatabase) {
+        const TABLE: &str = "depaper_unfinished_imports";
+        let importer = Importer::new(database).await;
+        let media = MediaStore::open(&importer.path("media")).unwrap();
+        let area = importer.path("data/depaper-imports");
+        fs::create_dir_all(&area).unwrap();
+        // The files of an import go only while their source is there.
+        let source = area.join("source");
+        fs::write(&source, "the source").unwrap();
+        let source = Identity::of(&fs::metadata(source).unwrap());
+        let left = async |task: i64| {
+            let name = format!("{task:07}.txt");
+            fs::write(media.folder(Folder::Originals).join(&name), format!("left by {task}")).unwrap();
+            let (identity, _) = media.read_identity(Folder::Originals, &name).unwrap();
+            let note = json!({
+                "source": { "file": "source" },
+                "identity": source.as_str(),
+                "delete_source": false,
+                "files": [["originals", name, identity.as_str()]],
+            });
+            importer.test.sql(&format!(
+                "INSERT INTO {TABLE} (task_id, note) VALUES ({task}, '{note}')"
+            )).await;
+            media.folder(Folder::Originals).join(name)
+        };
+        let mut files = Vec::new();
+        for task in [801, 802, 803] {
+            files.push(left(task).await);
+        }
+        importer.test.refuse("DELETE", TABLE, "OLD.task_id = 801").await;
+        let log = Log::start();
+        let working = importer.start().await;
+        let is_named = || log.lines("the unfinished import 801 now").len();
+        // Each import begins with what the last ones left.
+        let task = working.consume(&importer.file("first.txt", b"first")).await;
+        assert_eq!(importer.end_of(&task).await.status, "success");
+        assert!(files.iter().all(|file| !file.exists()));
+        assert_eq!(importer.notes().await, [801]);
+        assert!(is_named() > 0);
+        importer.test.refuse_nothing(TABLE).await;
+        let task = working.consume(&importer.file("second.txt", b"second")).await;
+        assert_eq!(importer.end_of(&task).await.status, "success");
+        assert!(importer.is_tidy().await);
+        working.stop().await;
+    }
+
     /// The client does not know whether the file has arrived. But if there is
     /// a task, it has its file.
     async fn an_upload_that_ends_in_the_middle_leaves_no_task_without_its_file(

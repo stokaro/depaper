@@ -444,6 +444,7 @@ on_every_system! {
             "depaper_notes",
             "depaper_object_user_grants",
             "depaper_share_links",
+            "depaper_unfinished_moves",
             "depaper_unfinished_removals",
         ] {
             assert_eq!(archive.count(table).await, 0, "{table}");

@@ -7,6 +7,7 @@
 //!
 //! - a document or one of its versions, also in the trash
 //! - the note about an import that is not finished
+//! - the note about files that get another name, with the old one and the new one
 //! - the note about a removal that is not finished
 //! - the old database, as long as there is one
 //!
@@ -33,7 +34,8 @@
 //! and the wanted name must be in it too, or an open of it must find nothing.
 //! Everything else is a doubt, and then the two are one name: the other file is
 //! missing, or the folder cannot be read. So the name is not given again, and
-//! the file is not deleted.
+//! the file is not deleted. Whoever has a note about it keeps the note, because
+//! the other file can come back a moment later, or go too.
 //!
 //! # The lock
 //!
@@ -53,7 +55,7 @@ use depaper_storage::{Folder, MediaLock, default_name, extension, thumbnail_name
 
 use super::parts::FILES;
 use crate::import::{self, blocking};
-use crate::{Error, FilePlace, OldFiles, trash};
+use crate::{Error, FilePlace, OldFiles, moves, trash};
 
 /// Something that knows a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +64,8 @@ pub(crate) enum Holder {
     Version(i64),
     /// The note of an import, with the number of its task.
     Import(i64),
+    /// The files of this document are on their way to another name.
+    Move(i64),
     /// The note about a removed version.
     Removal(i64),
     OldDatabase,
@@ -104,8 +108,9 @@ impl Question<'_> {
     ///
     /// Do not call it in a transaction. A name can move while this function asks:
     /// an import gives its names to its document, and a removal gives those of a
-    /// document to a note. So it asks in this order: imports, documents,
-    /// removals. The other way round, a name on its way looks free. In a
+    /// document and of its move to a note. So it asks in this order: imports,
+    /// moves, documents, removals. The other way round, a name on its way looks
+    /// free. Moves themselves work only under the lock that the caller has. In a
     /// transaction, a database can show the same moment for all questions, and
     /// that moment can be before the lock.
     ///
@@ -120,6 +125,30 @@ impl Question<'_> {
         database: &Database,
         places: &[FilePlace],
     ) -> Result<Vec<(Holder, FilePlace)>, Error> {
+        let found = self.holders_by_name(database, places).await?;
+        let found = found.into_iter().map(|(holder, place, _)| (holder, place));
+        Ok(found.collect())
+    }
+
+    /// The same, with the form of the name that the holder has. If it is another
+    /// one, nobody can say whether both are one file.
+    pub async fn holders_by_name(
+        &self,
+        database: &Database,
+        places: &[FilePlace],
+    ) -> Result<Vec<(Holder, FilePlace, String)>, Error> {
+        self.holders_beside(database, places, None).await
+    }
+
+    /// The same, if the caller knows the names of the files on their way already.
+    /// They stay the same as long as it has the lock, and one that a removal
+    /// takes over meanwhile only looks used for longer.
+    pub(super) async fn holders_beside(
+        &self,
+        database: &Database,
+        places: &[FilePlace],
+        moves: Option<&[(i64, FilePlace)]>,
+    ) -> Result<Vec<(Holder, FilePlace, String)>, Error> {
         if places.is_empty() {
             return Ok(Vec::new());
         }
@@ -140,6 +169,13 @@ impl Question<'_> {
             if self.asker != Asker::Import(task) {
                 add(Holder::Import(task), place);
             }
+        }
+        let read = match moves {
+            Some(_) => Vec::new(),
+            None => moves::noted_places(&mut connection).await?,
+        };
+        for (document, place) in moves.unwrap_or(&read) {
+            add(Holder::Move(*document), place.clone());
         }
         for (version, place) in versions_with(&mut connection, places).await? {
             add(Holder::Version(version), place);
@@ -176,8 +212,7 @@ impl Question<'_> {
             })
             .await;
         }
-        let found = found.into_iter().map(|(holder, place, _)| (holder, place));
-        Ok(found.collect())
+        Ok(found)
     }
 }
 

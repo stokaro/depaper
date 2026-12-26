@@ -17,6 +17,7 @@ impl Identity {
         Self(format!("{number}-{size}-{seconds}.{nanoseconds:09}"))
     }
 
+    /// The same for a file in an open folder.
     pub(crate) fn of_stat(file: &Stat) -> Self {
         let (size, number) = (file.st_size, file.st_ino);
         let (seconds, nanoseconds) = (file.st_mtime, file.st_mtime_nsec);

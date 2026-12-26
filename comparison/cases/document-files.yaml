@@ -111,6 +111,32 @@
     - DELETE /api/documents/{document.moved}/
     - {request: POST /api/trash/, json: {documents: ["{document.moved}"], action: empty}}
     - DELETE /api/storage_paths/{storage_path.moves}/
+- case: file name and deleted correspondent
+  version: 10
+  steps:
+    - {request: POST /api/correspondents/, json: {name: Goes away, owner: null}, name: correspondent.gone}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{storage_path.private}"], object_type: storage_paths, operation: set_permissions, owner: "{user.admin}", permissions: {view: {users: ["{user.editor}"], groups: []}, change: {users: [], groups: []}}}}
+    - request: POST /api/documents/post_document/
+      as: editor
+      multipart: {document: {file: named.txt, pages: [This file has a name with a correspondent]}, title: Named, correspondent: "{correspondent.gone}", storage_path: "{storage_path.private}"}
+      name: {task.named: $}
+    - request: GET /api/tasks/?task_id={task.named}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.named: "results[0].related_document_ids[0]"}
+    - {request: "GET /api/documents/{document.named}/metadata/", as: editor, only: [media_filename]}
+    - DELETE /api/correspondents/{correspondent.gone}/
+    # Depaper hides the path from the owner until the file has its new name. A
+    # superuser would see the old name for a moment.
+    - request: GET /api/documents/{document.named}/metadata/
+      as: editor
+      until: {media_filename: [private/Named by Goes away.txt, private/Named by none.txt]}
+      only: [media_filename]
+    - {request: "PATCH /api/documents/{document.named}/", as: editor, json: {title: Again}, only: [title]}
+    - {request: "GET /api/documents/{document.named}/metadata/", as: editor, only: [media_filename]}
+    - DELETE /api/documents/{document.named}/
+    - {request: POST /api/trash/, json: {documents: ["{document.named}"], action: empty}}
+    - {request: POST /api/bulk_edit_objects/, json: {objects: ["{storage_path.private}"], object_type: storage_paths, operation: set_permissions, owner: "{user.admin}", permissions: {view: {users: [], groups: []}, change: {users: [], groups: []}}}}
 - case: deleted document
   version: 10
   steps:

@@ -9,15 +9,14 @@ mod log;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{NewDocument, NewFile, Test, TestDatabase};
-use depaper_core::{Document, Error, FilePlace, OldFiles, Trash};
-use depaper_database::sea_query::{Alias, Query};
-use depaper_database::{System, folded_path};
+use depaper_core::{Document, Error, OldFiles, Trash};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::{PathColumn, System};
 use depaper_storage::{Folder, Identity};
-use files::Files;
+use files::{Files, OldDatabase};
 use log::Log;
 use serde_json::{Value, json};
 use tokio::time::timeout;
@@ -32,7 +31,11 @@ struct Archive {
 
 impl Archive {
     async fn new() -> Self {
-        let test = Test::new(TestDatabase::create(System::Sqlite).await).await;
+        Self::on(TestDatabase::create(System::Sqlite).await).await
+    }
+
+    async fn on(database: TestDatabase) -> Self {
+        let test = Test::new(database).await;
         let files = Files::new();
         Self { test, files }
     }
@@ -108,32 +111,6 @@ impl Archive {
 
     fn identity(&self, path: &str) -> Identity {
         self.files.media.identity(Folder::Originals, path).unwrap()
-    }
-}
-
-/// An old database that names the files in the list. Without a list, nobody can
-/// read it.
-#[derive(Clone, Default)]
-struct OldDatabase(Arc<Mutex<Option<Vec<FilePlace>>>>);
-
-impl OldDatabase {
-    fn names(&self, files: &[(Folder, &str)]) {
-        let files = files.iter().map(|(folder, path)| (*folder, (*path).into()));
-        *self.0.lock().unwrap() = Some(files.collect());
-    }
-
-    fn question(&self) -> OldFiles {
-        let old = self.clone();
-        let form = |file: &FilePlace| (file.0, folded_path(&file.1));
-        OldFiles::new(move |files| {
-            let named = old.0.lock().unwrap().clone();
-            async move {
-                let asked: Vec<_> = files.iter().map(form).collect();
-                let mut named = named.ok_or("it is locked")?;
-                named.retain(|file| asked.contains(&form(file)));
-                Ok(named)
-            }
-        })
     }
 }
 
@@ -555,6 +532,92 @@ async fn the_note_of_the_last_document_goes_after_the_next_import() {
     assert_eq!(log.lines("Rent.pdf"), Vec::<String>::new());
 }
 
+on_every_system! {
+    /// The notes behind it, in the same portion and in the next one, are not about
+    /// this problem.
+    async fn a_note_that_nobody_can_change_does_not_stop_the_others(database: TestDatabase) {
+        const TABLE: &str = "depaper_unfinished_removals";
+        let archive = Archive::on(database).await;
+        let there = archive.document("There.pdf").await;
+        let mut documents = Vec::new();
+        for number in 0..53 {
+            documents.push(archive.document(&format!("{number}.pdf")).await);
+        }
+        let bad = documents[1];
+        for document in &documents {
+            archive.delete(*document).await;
+        }
+        let of_bad = format!("OLD.file_id = {bad}");
+        let trash = archive.files.trash(&archive.test.archive);
+        let is_named = |log: &Log| log.lines(&format!("the removed version {bad},")).len();
+
+        archive.test.refuse("UPDATE", TABLE, &of_bad).await;
+        let log = Log::start();
+        archive.empty(&trash).await;
+        assert_eq!(is_named(&log), 1);
+        let mut expected = [stored(there, "There.pdf"), stored(bad, "1.pdf")].concat();
+        expected.sort();
+        for _ in 0..2 {
+            assert_eq!(archive.files.stored(), expected);
+            let notes = archive.notes().await;
+            assert_eq!(notes.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [bad]);
+            let log = Log::start();
+            trash.finish().await;
+            assert_eq!(is_named(&log), 1);
+        }
+
+        // Its files go, and only the note cannot.
+        archive.test.refuse_nothing(TABLE).await;
+        archive.test.refuse("DELETE", TABLE, &of_bad).await;
+        let last = archive.document("Last.pdf").await;
+        archive.delete(last).await;
+        archive.empty(&trash).await;
+        let log = Log::start();
+        trash.finish().await;
+        assert_eq!(is_named(&log), 1);
+        assert_eq!(archive.files.stored(), stored(there, "There.pdf"));
+        assert_eq!(archive.notes().await.len(), 1);
+
+        archive.test.refuse_nothing(TABLE).await;
+        let log = Log::start();
+        trash.finish().await;
+        assert_eq!(is_named(&log), 0);
+        assert!(archive.notes().await.is_empty());
+        assert_eq!(archive.files.stored(), stored(there, "There.pdf"));
+    }
+}
+
+/// Nobody can remove a file then, so the run ends at once.
+#[tokio::test]
+async fn a_folder_that_nobody_can_lock_keeps_all_notes() {
+    let archive = Archive::new().await;
+    let mut documents = Vec::new();
+    for name in ["One.pdf", "Two.pdf"] {
+        documents.push(archive.document(name).await);
+    }
+    for document in &documents {
+        archive.delete(*document).await;
+    }
+    let before = archive.files.stored();
+    let lock = archive.files.root().join("media/media.lock");
+    let _ = fs::remove_file(&lock);
+    fs::create_dir(&lock).unwrap();
+    let trash = archive.files.trash(&archive.test.archive);
+    let log = Log::start();
+    archive.empty(&trash).await;
+    assert_eq!(log.lines("the files of removed documents stay").len(), 1);
+    assert_eq!(log.lines("the removed version"), [""; 0]);
+    assert_eq!(archive.files.stored(), before);
+    assert_eq!(archive.notes().await.len(), 2);
+    fs::remove_dir(&lock).unwrap();
+    trash.finish().await;
+    assert!(archive.notes().await.is_empty());
+    assert_eq!(
+        archive.files.stored(),
+        ["archive/", "depaper-thumbnails/", "originals/"]
+    );
+}
+
 /// One transaction removes 200 documents. The second one does not work here.
 #[tokio::test]
 async fn the_files_of_the_first_portion_go_at_once() {
@@ -687,6 +750,41 @@ async fn a_file_that_another_document_has_now_stays() {
     assert_eq!(archive.files.stored(), before);
     assert!(archive.notes().await.is_empty());
     assert!(archive.get(document).await.is_ok());
+}
+
+/// `Rent.pdf` and `rent.pdf` can be one file. If one of them is missing, nobody
+/// can say it.
+#[tokio::test]
+async fn a_file_in_doubt_waits_until_that_is_clear() {
+    let archive = Archive::new().await;
+    let gone = archive.document("rent.pdf").await;
+    let there = archive.document("There.pdf").await;
+    let name = async |path: &str| {
+        let values = PathColumn::Original.values(Some(path)).into_iter();
+        let update = Query::update()
+            .table(Alias::new("depaper_document_files"))
+            .values(values.map(|(column, value)| (Alias::new(column), value.into())))
+            .and_where(Expr::col(Alias::new("id")).eq(there))
+            .take();
+        let mut connection = archive.test.database.connection().await.unwrap();
+        connection.execute(&update).await.unwrap();
+    };
+    name("Rent.pdf").await;
+    archive.delete(gone).await;
+    let trash = archive.files.trash(&archive.test.archive);
+    let log = Log::start();
+    archive.empty(&trash).await;
+    assert_eq!(log.lines("almost the same name").len(), 1);
+    let original = archive.files.path(Folder::Originals, "rent.pdf");
+    assert!(original.exists());
+    let notes = archive.notes().await;
+    assert_eq!(notes[0].1["files"].as_array().unwrap().len(), 1);
+
+    name("There.pdf").await;
+    trash.finish().await;
+    assert!(!original.exists());
+    assert_eq!(archive.files.stored(), stored(there, "There.pdf"));
+    assert!(archive.notes().await.is_empty());
 }
 
 #[tokio::test]

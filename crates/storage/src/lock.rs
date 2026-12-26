@@ -11,7 +11,10 @@ use crate::{Error, MediaStore};
 /// How long an import, a move or a deletion waits for another process.
 pub const LOCK_LIMIT: Duration = Duration::from_secs(5 * 60);
 
-const RETRY: Duration = Duration::from_millis(100);
+/// How often somebody who waits looks for the lock. The system does not give it to
+/// them in turn. So a process that takes it again and again must leave it free
+/// for longer than this now and then.
+pub const LOCK_RETRY: Duration = Duration::from_millis(100);
 
 /// The file that every media folder has, also the one of paperless-ngx.
 pub const LOCK: &str = "media.lock";
@@ -54,7 +57,7 @@ impl MediaStore {
             if left.is_zero() {
                 return Err(Error::LockTimeout { path, limit });
             }
-            std::thread::sleep(left.min(RETRY));
+            std::thread::sleep(left.min(LOCK_RETRY));
         }
     }
 }

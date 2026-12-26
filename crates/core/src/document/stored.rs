@@ -3,8 +3,8 @@
 
 use std::fs::Metadata;
 
-use depaper_database::FromRow;
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Query};
+use depaper_database::{Connection, FromRow};
 use depaper_storage::{
     Error as StorageError, Folder, Identity, LoadedFile, MediaStore, default_name, extension,
     thumbnail_name,
@@ -15,7 +15,7 @@ use super::filter::Related;
 use super::holders::old_data;
 use super::parts::FILES;
 use crate::access::column;
-use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Right};
+use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Right, moves};
 
 pub(crate) const IDENTITIES: &str = "depaper_file_identities";
 
@@ -69,6 +69,8 @@ pub struct StoredVersion {
     thumbnail_checksum: Option<String>,
     /// The last change of the document in microseconds since 1970.
     pub modified_at: i64,
+    /// The last time when files of the document got other names.
+    moved_at: Option<i64>,
     created: Date,
     title: String,
     /// Only for a reader who may see the correspondent.
@@ -126,6 +128,28 @@ impl StoredVersion {
             true => Location::Lost,
             false => Location::At(folder, name),
         }
+    }
+
+    /// The names in the database, and since when the files have them.
+    pub(super) fn names(&self) -> (&Option<String>, &Option<String>, Option<i64>) {
+        (&self.original_path, &self.archive_path, self.moved_at)
+    }
+
+    /// Whether Depaper has seen this open file before. Then it is the right one,
+    /// whatever name it has now.
+    pub(super) fn knows(&self, folder: Folder, file: &Metadata) -> bool {
+        let known = match folder {
+            Folder::Originals => &self.original_identity,
+            Folder::ArchiveFiles => &self.archive_identity,
+            _ => &self.thumbnail_identity,
+        };
+        known.as_deref() == Some(Identity::of(file).as_str())
+    }
+
+    /// Whether this installation has seen an old one, see
+    /// [`StoredVersion::check`].
+    pub(super) fn has_notes(&self) -> bool {
+        self.has_notes
     }
 
     /// Whether an open file is the right one. An old installation can work with
@@ -187,11 +211,13 @@ impl StoredVersion {
     }
 
     /// Whether the name in the media folder can contain something that the
-    /// reader cannot see. It keeps the labels and the title of an earlier time
-    /// until #140 moves the files, so this is false only for the owner of the
-    /// document and superusers. It is true for the owner too if the document has
-    /// a label with a hidden name, and for everybody if paperless-ngx has
-    /// written the name after the takeover.
+    /// reader cannot see. A storage path or a custom field can put the name of
+    /// anything into it, so this is false only for the owner of the document and
+    /// superusers. It is true for the owner too if the document has a label with
+    /// a hidden name, or if the files do not have the names of the present state
+    /// yet. It is true for everybody if the name does not follow the document:
+    /// the files could not move, or paperless-ngx has written the name after the
+    /// takeover.
     pub fn has_hidden_name(&self) -> bool {
         self.has_hidden_name || self.has_followed_path
     }
@@ -245,6 +271,8 @@ fn hidden_names(reader: &Actor) -> Condition {
     if let (false, Some(user)) = (reader.is_superuser(), reader.user_id()) {
         let owner = || Kind::Document.column("owner_id");
         others = others.add(owner().is_null()).add(owner().ne(user));
+        // The old names can have labels that the document does not have anymore.
+        others = others.add(moves::is_open(Kind::Document.column("id")));
     }
     let related = [
         Related::Correspondent,
@@ -318,61 +346,26 @@ impl Archive {
         let seen: Option<(i64,)> = connection.fetch_optional(&seen).await?;
         seen.ok_or(Error::Forbidden(Text::DocumentHidden))?;
 
-        let mut found = files;
-        found.left_join(
-            Alias::new(IDENTITIES),
-            column(IDENTITIES, "file_id").equals((Alias::new(FILES), Alias::new("id"))),
-        );
-        for (name, alias) in [
-            ("original", "original_identity"),
-            ("archive", "archive_identity"),
-            ("thumbnail", "thumbnail_identity"),
-            ("thumbnail_checksum", "thumbnail_checksum"),
-        ] {
-            found.expr_as(column(IDENTITIES, name), Alias::new(alias));
-        }
-        match version {
-            Some(version) => found
-                .and_where(column(FILES, "id").eq(version))
-                .and_where(column(FILES, "deleted_at").is_null()),
-            None if id != document => found.and_where(column(FILES, "id").eq(id)),
-            None => found.and_where(column(FILES, "id").eq(newest)),
+        let this = match version {
+            Some(version) => column(FILES, "id")
+                .eq(version)
+                .and(column(FILES, "deleted_at").is_null()),
+            None if id != document => column(FILES, "id").eq(id),
+            None => column(FILES, "id").eq(newest),
         };
-        found
-            .and_where(Kind::Document.column("id").eq(document))
-            .exprs(
-                [
-                    "id",
-                    "document_id",
-                    "mime_type",
-                    "checksum",
-                    "original_path",
-                    "archive_path",
-                    "archive_checksum",
-                    "has_own_thumbnail",
-                    "has_followed_path",
-                    "lost_files",
-                ]
-                .map(|name| column(FILES, name)),
-            )
-            .exprs(["modified_at", "created", "title"].map(|name| Kind::Document.column(name)));
-        let correspondent = actor
-            .visible(Kind::Correspondent)
-            .expr(Kind::Correspondent.column("name"))
-            .and_where(
-                Kind::Correspondent
-                    .column("id")
-                    .eq(Kind::Document.column("correspondent_id")),
-            )
-            .take();
-        let has_hidden_name = Expr::case(hidden_names(actor), true).finally(false);
-        let has_notes = Expr::case(Expr::exists(old_data()), true).finally(false);
-        found
-            .expr_as(has_notes, Alias::new("has_notes"))
-            .expr_as(correspondent, Alias::new("correspondent_name"))
-            .expr_as(has_hidden_name, Alias::new("has_hidden_name"));
-        let found = connection.fetch_optional(&found).await?;
-        found.ok_or(Error::NotFound)
+        let this = this.and(Kind::Document.column("id").eq(document));
+        one_stored(&mut connection, actor, this).await
+    }
+
+    /// The same version as it is now, for whoever could see it a moment before.
+    pub(super) async fn stored_again(
+        &self,
+        actor: &Actor,
+        version: &StoredVersion,
+    ) -> Result<StoredVersion, Error> {
+        let mut connection = self.database().connection().await?;
+        let this = column(FILES, "id").eq(version.id);
+        one_stored(&mut connection, actor, this).await
     }
 
     /// Notes what a look at an open file has found. So nobody has to read all
@@ -418,4 +411,68 @@ impl Archive {
         }
         Ok(())
     }
+}
+
+async fn one_stored(
+    connection: &mut Connection,
+    actor: &Actor,
+    this: Expr,
+) -> Result<StoredVersion, Error> {
+    let documents = Alias::new(Kind::Document.place().table);
+    let mut found = Query::select()
+        .from(Alias::new(FILES))
+        .inner_join(
+            documents.clone(),
+            column(FILES, "document_id").equals((documents, Alias::new("id"))),
+        )
+        .and_where(this)
+        .take();
+    found.left_join(
+        Alias::new(IDENTITIES),
+        column(IDENTITIES, "file_id").equals((Alias::new(FILES), Alias::new("id"))),
+    );
+    for (name, alias) in [
+        ("original", "original_identity"),
+        ("archive", "archive_identity"),
+        ("thumbnail", "thumbnail_identity"),
+        ("thumbnail_checksum", "thumbnail_checksum"),
+    ] {
+        found.expr_as(column(IDENTITIES, name), Alias::new(alias));
+    }
+    found
+        .exprs(
+            [
+                "id",
+                "document_id",
+                "mime_type",
+                "checksum",
+                "original_path",
+                "archive_path",
+                "archive_checksum",
+                "has_own_thumbnail",
+                "has_followed_path",
+                "lost_files",
+            ]
+            .map(|name| column(FILES, name)),
+        )
+        .exprs(
+            ["modified_at", "moved_at", "created", "title"].map(|name| Kind::Document.column(name)),
+        );
+    let correspondent = actor
+        .visible(Kind::Correspondent)
+        .expr(Kind::Correspondent.column("name"))
+        .and_where(
+            Kind::Correspondent
+                .column("id")
+                .eq(Kind::Document.column("correspondent_id")),
+        )
+        .take();
+    let has_hidden_name = Expr::case(hidden_names(actor), true).finally(false);
+    let has_notes = Expr::case(Expr::exists(old_data()), true).finally(false);
+    found
+        .expr_as(has_notes, Alias::new("has_notes"))
+        .expr_as(correspondent, Alias::new("correspondent_name"))
+        .expr_as(has_hidden_name, Alias::new("has_hidden_name"));
+    let found = connection.fetch_optional(&found).await?;
+    found.ok_or(Error::NotFound)
 }

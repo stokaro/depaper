@@ -102,7 +102,8 @@ pub(crate) async fn choose(
     }
 }
 
-fn not_unique() -> Error {
+/// One of the files is not there, or it is there twice.
+pub(super) fn not_unique() -> Error {
     Problems::one("documents", Text::DocumentsNotUnique).into()
 }
 
@@ -118,6 +119,27 @@ pub(crate) async fn require(
     actor
         .require_all(connection, rights.access(), Kind::Document, documents)
         .await
+}
+
+/// Whether all these files are still there when the work is done. A new file
+/// must not bring back the pages of a version that somebody has deleted.
+pub(crate) async fn require_files(
+    connection: &mut Connection,
+    chosen: &[Chosen],
+) -> Result<(), Error> {
+    let files: Vec<_> = chosen.iter().map(|chosen| chosen.file).collect();
+    let there = Query::select()
+        .columns(["id", "document_id"].map(Alias::new))
+        .from(Alias::new(FILES))
+        .and_where(connection.system().id_in_set(column(FILES, "id"), &files))
+        .and_where(column(FILES, "deleted_at").is_null())
+        .take();
+    let there: BTreeMap<i64, i64> = connection.fetch_all(&there).await?.into_iter().collect();
+    let is_there = |chosen: &Chosen| there.get(&chosen.file) == Some(&chosen.document);
+    match chosen.iter().all(is_there) {
+        true => Ok(()),
+        false => Err(Error::NotFound),
+    }
 }
 
 /// What an operation needs besides the right to change documents.

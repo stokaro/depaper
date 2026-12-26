@@ -1,7 +1,8 @@
 name: Comparison with the reference
 
 # Pull requests use the recorded answers. This run asks whether the reference
-# still gives them, and then compares Depaper. Start it before a release.
+# still gives them, and compares Depaper with them and with an old installation.
+# Start it before a release.
 on:
   schedule:
     - cron: "17 3 * * 1"
@@ -10,20 +11,35 @@ on:
 permissions:
   contents: read
 
+env:
+  # The same values as in ci.yml, which writes the cache.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
 jobs:
-  comparison:
+  # Each part starts a reference of its own. If one part is slow or fails, the
+  # others still say what they found.
+  reference:
+    name: reference (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      # The same values as in ci.yml, which writes the cache.
-      CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: "0"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: cases 1/3, arguments: --skip-corpus --part 1/3 }
+          - { part: cases 2/3, arguments: --skip-corpus --part 2/3 }
+          - { part: cases 3/3, arguments: --skip-corpus --part 3/3 }
+          - { part: search, arguments: corpus/ }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &rust
+        run: rustup toolchain install
+      - &cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/cache
@@ -31,12 +47,24 @@ jobs:
             target/debug
           key: tests-${{ hashFiles('.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml') }}
           restore-keys: tests-
+      - run: cargo xtask compare check-reference ${{ matrix.arguments }}
+
+  depaper:
+    name: depaper (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: recorded answers, arguments: check }
+          - { part: takeover, arguments: check-takeover --allow-unlisted }
+    steps:
+      - *checkout
+      - *rust
+      - *cache
       # The cases import scans and PDF files.
       - run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
-      - run: cargo xtask compare check-reference
-      - run: cargo xtask compare
-        if: ${{ !cancelled() }}
-      - run: cat target/comparison/report.md >> "$GITHUB_STEP_SUMMARY"
-        if: ${{ !cancelled() }}
-      - run: cargo xtask compare check-takeover --allow-unlisted
+      - run: cargo xtask compare ${{ matrix.arguments }}
+      - run: find target/comparison -name report.md -exec cat {} + >> "$GITHUB_STEP_SUMMARY"
         if: ${{ !cancelled() }}

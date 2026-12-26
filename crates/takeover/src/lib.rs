@@ -268,6 +268,7 @@ pub async fn take_over(places: &Places, confirmed: Confirmed) -> Result<(), Erro
             documents: state.documents,
         });
     }
+    way_back::remove_new_names(places).await?;
     let database = Database::connect(&places.database).await?;
     Attempt::begin(&mut database.writer().await?).await?;
     database.close().await;

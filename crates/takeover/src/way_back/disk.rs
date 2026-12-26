@@ -28,6 +28,10 @@ pub enum Found {
         /// Only the content says that it is the right one. Another document can
         /// have the same content.
         is_copy: bool,
+        /// One more name of the same file, or of a copy with the same content.
+        /// Depaper has given the file its path, and paperless-ngx has changed
+        /// its own name since then, or the other way around.
+        other_name: Option<String>,
     },
     Lost {
         /// There is something at a place where the file can be.
@@ -109,27 +113,48 @@ impl Check {
     fn find(&self, media: &MediaStore, part: Part) -> Found {
         let slot = part as usize;
         let own = self.stored.version.paths[slot].as_ref();
+        let hint = self.hints.get(slot).into_iter().flatten().next();
+        // Depaper has left this name to paperless-ngx, and uses another one.
+        let is_left = hint.is_some_and(|hint| {
+            let mut left = self.stored.old_names.iter();
+            left.any(|name| name.part == part.name() && name.path == *hint)
+        });
         // The path of Depaper can belong to another document with the same
         // content, so the one of the old database comes first.
-        let hint = self.hints.get(slot).into_iter().flatten();
+        let places = match is_left {
+            true => [own, hint],
+            false => [hint, own],
+        };
         let places = || {
-            hint.clone()
-                .chain(own)
-                .map(|path| (path, Some(path) != own))
+            let places = places.into_iter().flatten();
+            places.map(|path| (path, Some(path) != own))
         };
         let known = self.stored.identities[slot].as_ref();
         let checksum = self.stored.checksums[slot].as_ref();
+        let has_content = |path: &String| {
+            let content = Content::read(media, &self.stored, part, path);
+            matches!(content, Content::Read(_, content) if checksum == Some(&content))
+        };
         if known.is_some() && checksum.is_some() {
             // This opens no file. A large archive can be on a slow network
             // disk.
             let folder = self.stored.version.folder(part);
-            let found = places().find(|(path, _)| media.identity(folder, path).as_ref() == known);
-            if let Some((path, is_new)) = found {
+            let is_known = |path: &String| media.identity(folder, path).as_ref() == known;
+            let is_own = own.is_some_and(is_known);
+            let hint = hint.filter(|path| is_known(path));
+            if is_own || hint.is_some() {
+                // With both names, it is one file, and Depaper keeps its own.
+                let hint = hint.cloned();
+                let (moved_to, other_name) = match is_own {
+                    true => (None, hint.filter(|_| !is_left)),
+                    false => (hint, own.filter(|path| has_content(path)).cloned()),
+                };
                 return Found::There {
-                    moved_to: is_new.then(|| path.clone()),
+                    moved_to,
                     identity: None,
                     checksum: None,
                     is_copy: false,
+                    other_name,
                 };
             }
         }
@@ -148,14 +173,57 @@ impl Check {
                 None => known == Some(&identity),
             };
             if is_right {
+                // In a copy of the media folder, the two names can be two files.
+                // Without a note about this one, it would stay when the document
+                // is gone for good. The old name of `is_left` has one already,
+                // and then this loop has read the other file before.
+                let other_name = own.filter(|path| is_new && !is_left && has_content(path));
                 return Found::There {
                     moved_to: is_new.then(|| path.clone()),
                     is_copy: known != Some(&identity),
                     identity: Some(identity),
                     checksum: checksum.is_none().then_some(content),
+                    other_name: other_name.cloned(),
                 };
             }
             has_other = true;
+        }
+        // Depaper was stopped while the file had only its new name. The server
+        // gives the old one back when it has started.
+        let is_mine = |path: &str| match media.read_identity(self.stored.version.folder(part), path)
+        {
+            Ok((identity, content)) => {
+                known == Some(&identity) || checksum.is_some_and(|checksum| *checksum == content)
+            }
+            Err(_) => false,
+        };
+        let mut on_the_way = self.stored.on_the_way.iter();
+        let is_on_the_way = on_the_way
+            .any(|file| file.part == part.name() && Some(&file.from) == own && is_mine(&file.to));
+        if is_on_the_way {
+            return Found::There {
+                moved_to: None,
+                identity: None,
+                checksum: None,
+                is_copy: false,
+                other_name: None,
+            };
+        }
+        // paperless-ngx has deleted its file, and Depaper has noted one more name.
+        let mut names = self.stored.old_names.iter();
+        let name = names.find(|name| {
+            let is_new = name.part == part.name() && Some(&name.path) != own;
+            is_new && Some(&name.path) != hint && has_content(&name.path)
+        });
+        if let Some(name) = name {
+            let identity = media.identity(self.stored.version.folder(part), &name.path);
+            return Found::There {
+                moved_to: Some(name.path.clone()),
+                is_copy: known != identity.as_ref(),
+                identity,
+                checksum: None,
+                other_name: None,
+            };
         }
         Found::Lost { has_other }
     }

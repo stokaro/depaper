@@ -246,6 +246,19 @@ async fn a_path_with_foreign_words_is_not_in_the_answer() {
     assert_eq!(*ada.get(&path(id)).await.ok(), shown);
     assert_eq!(*ben.get(&path(id)).await.ok(), hidden);
 
+    // The files do not have the names of the present state yet, so the path can
+    // have a label that the owner must not see.
+    let marked =
+        format!("INSERT INTO depaper_unfinished_moves (document_id, mark) VALUES ({id}, 1)");
+    server.test.sql(&marked).await;
+    assert_eq!(*admin.get(&path(id)).await.ok(), shown);
+    assert_eq!(*ada.get(&path(id)).await.ok(), hidden);
+    server
+        .test
+        .sql("DELETE FROM depaper_unfinished_moves")
+        .await;
+    assert_eq!(*ada.get(&path(id)).await.ok(), shown);
+
     // After a way back, the path has the words of paperless-ngx.
     let followed = "UPDATE depaper_document_files SET has_followed_path = TRUE";
     server.test.sql(followed).await;

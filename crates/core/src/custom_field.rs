@@ -15,7 +15,7 @@ use crate::object::Change;
 use crate::random::random_word;
 use crate::{
     Actor, Archive, Column, Editable, Error, Filter, Kind, Object, Order, Problems, TextMatch,
-    history, now, search, workflow,
+    history, moves, now, search, workflow,
 };
 
 /// The key of `extra_data` with the choices of a field.
@@ -295,10 +295,11 @@ impl Editable for CustomField {
                 Some(_) => continue,
             };
         }
-        // The index has the names of the choices.
+        // The index has the names of the choices, and files can have them too.
         if !renamed.is_empty() {
             let documents = documents_with_choices(change.connection, id, &renamed).await?;
-            search::update_later(change.connection, documents).await?;
+            search::update_later(change.connection, documents.clone()).await?;
+            moves::mark_for_fields(change, documents).await?;
         }
         match removed.is_empty() {
             true => Ok(()),

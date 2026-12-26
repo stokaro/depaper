@@ -4,10 +4,11 @@ use depaper_storage::{Folder, MediaStore, default_name, extension};
 
 use crate::access::column;
 use crate::label::lock_these;
-use crate::{Access, Action, Actor, Error, ImportStep, Kind, Right};
+use crate::{Access, Action, Actor, Error, ImportStep, Kind, Right, moves};
 
 const FILES: &str = "depaper_document_files";
 const DOCUMENTS: &str = "depaper_documents";
+const MOVES: &str = "depaper_unfinished_moves";
 
 /// A document that should have a file with this content. It can be hidden from
 /// the user.
@@ -23,6 +24,9 @@ pub(super) struct Match {
     is_original: bool,
     original_path: Option<String>,
     archive_path: Option<String>,
+    /// The texts of [`moves::all_names`].
+    note: Option<String>,
+    old_names: Option<String>,
 }
 
 impl Match {
@@ -68,10 +72,15 @@ pub(super) async fn find(connection: &mut Connection, checksum: &str) -> Result<
         .expr_as(as_bool(has_file("checksum")), Alias::new("is_original"))
         .expr_as(column(FILES, "id"), Alias::new("file_id"))
         .exprs(columns.map(|name| column(FILES, name)))
+        .exprs(["note", "old_names"].map(|name| column(MOVES, name)))
         .from(Alias::new(FILES))
         .inner_join(
             Alias::new(DOCUMENTS),
             column(DOCUMENTS, "id").equals((Alias::new(FILES), Alias::new("document_id"))),
+        )
+        .left_join(
+            Alias::new(MOVES),
+            column(MOVES, "document_id").equals((Alias::new(DOCUMENTS), Alias::new("id"))),
         )
         .and_where(has_file("checksum").or(has_file("archive_checksum")))
         .order_by_expr(column(DOCUMENTS, "created"), Order::Desc)
@@ -105,14 +114,30 @@ impl Match {
         Some((Folder::Originals, path))
     }
 
+    /// The other names that this file can have in the media folder: it is on its way
+    /// to a new one, or an old one has to stay for now.
+    pub fn other_names(&self) -> Vec<(Folder, String)> {
+        let Some((folder, path)) = self.place() else {
+            return Vec::new();
+        };
+        let texts = [&self.note, &self.old_names].map(|text| text.as_deref());
+        let mut names = moves::all_names(self.id, self.file_id, folder, texts);
+        names.retain(|name| *name != path);
+        names.into_iter().map(|name| (folder, name)).collect()
+    }
+
     /// Whether the file is there with the right content. This reads all of it.
     pub fn has_content(&self, media: &MediaStore, checksum: &str) -> bool {
         self.place().is_some_and(|(folder, path)| {
-            let content = media.verify(folder, &path, checksum);
-            if let Err(error) = &content {
-                tracing::warn!("a document does not count as a duplicate: {error}");
+            let Err(error) = media.verify(folder, &path, checksum) else {
+                return true;
+            };
+            let mut others = self.other_names().into_iter();
+            if others.any(|(folder, name)| media.verify(folder, &name, checksum).is_ok()) {
+                return true;
             }
-            content.is_ok()
+            tracing::warn!("a document does not count as a duplicate: {error}");
+            false
         })
     }
 

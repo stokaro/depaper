@@ -1,6 +1,6 @@
 # File names
 
-Depaper stores the original of a document as `documents/originals/0000012.pdf` in the media folder, with the number of the document. A template gives new files a name that people can read:
+Depaper stores the original of a document as `documents/originals/0000012.pdf` in the media folder, with the number of the document. A template gives the files a name that people can read:
 
 ```sh
 PAPERLESS_FILENAME_FORMAT='{{ created_year }}/{{ correspondent }}/{{ title }}'
@@ -10,7 +10,7 @@ The document then has the files `documents/originals/2024/Hollow Pine Energy/Inv
 
 The templates are those of paperless-ngx v3.6.3, and Depaper gives the same names, except for [a few cases](#differences-from-paperless-ngx). [Its documentation](https://docs.paperless-ngx.com/advanced_usage/#file-name-handling) has many examples.
 
-**Only new documents and new versions get a name from a template today.** Files that are stored already stay where they are, also after a change of the title, the template or the storage path. Renaming them comes with [#140](https://github.com/stokaro/depaper/issues/140). Storage paths can be read and tried, and changing them comes with [#98](https://github.com/stokaro/depaper/issues/98).
+The files follow their document: [a change of the title](#when-files-get-new-names) gives them a new name. Storage paths can be read and tried, and changing them comes with [#98](https://github.com/stokaro/depaper/issues/98).
 
 ## Which template counts
 
@@ -21,6 +21,97 @@ The templates are those of paperless-ngx v3.6.3, and Depaper gives the same name
 A new version of a document uses the values of the document, and `_v2`, `_v3` and so on at the end of the name: `Invoice_v2.pdf`. Without a template, the name is `0000012_v2.pdf`.
 
 The default name also comes in the place of a template that gives no name: because it has a mistake, uses an unknown variable, needs too much time, gives an empty text, leads out of the folder, or gives a name that is too long. The document is stored in any case, and the log says why its name is another one.
+
+## When files get new names
+
+Depaper looks at the names of the files of a document after
+
+- a change of the document, for example of its title, date, tags or custom fields, by a person, by many at once or by a rule
+- a new version, or one that goes away
+- its return from the trash
+- a new label of a choice of a custom field, if the template has `custom_fields`
+- the deletion of a tag, a correspondent or a document type that it has
+
+The original and the archive file of all versions get their new names together. If one of them cannot, none does. The document gets a new modification time when its names have changed, and nothing happens if they have not.
+
+These changes do not move files, as in v3.6.3. The next change of a document or [the command](#all-documents-at-once) does it:
+
+- a new name of a tag, a correspondent, a document type, a custom field or a user
+- the deletion of a custom field or a user
+- a new `PAPERLESS_FILENAME_FORMAT`
+
+The deletion of a tag, a correspondent or a document type is different in v3.6.3: the files keep the name of the label until the next change of the document. In Depaper they move at once, in the background. Otherwise the path would still have the name of a label that is gone, and nobody would know anymore that this name was hidden from the owner of the document. One case is left: if a label is hidden from the owner, gets another name, and is shared with them after that, the path shows its earlier name until the next change of the document.
+
+Documents in the trash keep their files where they are. If one of their labels is deleted meanwhile, nobody sees the path of these documents until they are back from the trash and their files have moved.
+
+The answer to a change comes when the files have their new names, so the technical details of the document have the new path. It waits at most five seconds for this, for example while another process works in the media folder, and the server moves the files afterward. A change of more than 200 documents does not wait at all. Until a file has moved, downloads and searches work as before, and the details do not show the path. If a document changes again in this time, its files get the name for the last change.
+
+The history of a document has no entry for a new name, as in v3.6.3.
+
+A name with a number, such as `Invoice_01.pdf`, stays as long as the plain one belongs to another file. When it is free, the document gets it at its next change. Until then nothing about it changes, also if other documents with this title come and go.
+
+A folder that is empty afterward goes away. Folders with anything else inside stay.
+
+### If a file cannot move
+
+A title such as `..`, or a mistake in the template, gives the files their default name, as for a new document. In the following cases, the files stay where they are. The change is saved in any case. The files keep their old names, the log has the document and the reason, and the next change of the document or the command tries it again. If a file is missing, the server also looks again every hour, because it can come back. The document works as before. Its details do not show the path until then, because the old name can have a text that somebody has removed.
+
+- A file is not at its place. But if the right file is at the new place already, for example because somebody has moved it by hand, only the database changes.
+- The old data of paperless-ngx is there, and the file has another content than the one that Depaper knows. It can belong to a document of paperless-ngx. Without old data, nobody else gives files these names. So a file that somebody has replaced by hand moves with its new content.
+- Depaper has no permission for the folder, or the name is too long. This includes the limit of 1,024 characters.
+- The process for the templates does not start, or needs too much time or memory. The template can be a good one.
+- A file at the new place appeared a moment ago. No file is ever replaced.
+- The database refuses something about this document. The server goes on with the other documents.
+
+If nobody can move a file now, for example because the database is away, its disk is full, another program holds the lock of the media folder, or the disk or network share of this folder is away or cannot be written, all marks stay. The server tries it again after a minute. Then the pauses double, up to an hour. Changes of more documents in this time do not make the pauses longer. When the files of one document could move, the server looks at all others at once.
+
+### All documents at once
+
+```sh
+document_renamer
+```
+
+This [command](commands.md) gives the files of all documents the names that they should have now, for example after a new format. It can run beside the server, and it can be stopped at any time. At the end it says how many documents have new names and how many could not get them. The log has the reasons, and the exit code is 0 in both cases, as in v3.6.3. A second run changes nothing. If a number between others is free, the file with the highest one gets it, so all others keep their names. `--no-progress-bar` leaves out the lines about the progress.
+
+Make a backup before the first run with a new format. The names are the only thing that changes, but a mistake in a format gives a wrong name to every file, or the default one.
+
+### A stop at any moment
+
+The path in the database leads to the right file at every moment, also if the server is killed:
+
+1. The transaction that changes the document writes a mark into `depaper_unfinished_moves`. So no change is forgotten.
+2. The server takes the lock of the media folder, looks for free names, checks that each file is the known one, and writes the old and the new names into the note of the document.
+3. Each file gets its new name **beside** the old one. Both names lead to the same file, and no data is copied. The file system refuses a name that is taken, so nothing is replaced.
+4. One transaction writes all new paths of the document.
+5. The old names go, then the folders that are empty, then the note.
+
+| The server ends | Then |
+| --- | --- |
+| before the end of step 1 | nothing has changed |
+| after step 1 | the next start finds the mark and moves the files |
+| after step 2 or 3 | the database still has the old names. The next start takes the new ones away and begins again. |
+| after step 4 | the database has the new names. The next start takes the old ones away. |
+
+Some file systems cannot give a file two names, for example exFAT and many network shares. Linux also refuses a second name for a file of another user. Then the file is renamed in step 3, in a way that fails if the new name is taken. Between this and step 4, the note leads to the file. Everything that reads a file follows it.
+
+A file that somebody reads in this moment is sent completely. A removal of the document for good, while its files move, takes the files under all their names.
+
+Each start and each hour, the server looks for marks and notes that are left. A note goes only when the server has seen the right file at the place that the database has. If the file is not there, for example because a backup is still on its way back, the note stays, and the log has both names once.
+
+Depaper takes a file away only if it is sure whose file it is. So these files stay:
+
+- **A probable copy.** A stop in the middle of a move to another disk, or a backup that does not know files with two names, can leave the same file twice. The second one stays until the document is gone for good, and the log names it at each start. You can delete it.
+- **A file that somebody changed by hand** between a kill and the next start. Then nothing proves that it is the right one. The note stays, the files of this document keep their names, and the log has both. Readers still get the file, except beside an old installation, where it could be the file of another document.
+
+### Beside an old installation
+
+After a takeover, paperless-ngx v3.6.3 still knows the files by their old names, and the [way back](decisions/takeover.md#the-way-back) needs them. So a file has both names as long as the old data is there: Depaper uses the new one, and the old one stays for v3.6.3. This needs no space, because both are the same file. Some programs for backups store such a file twice.
+
+When the old data is gone, the old names go with the next start of the server, or within an hour.
+
+If you work with paperless-ngx again and then return, it can have renamed or deleted its files. Depaper notes all names of a file, also its own former one, so none is left when you delete the document for good. A document that you deleted in paperless-ngx is still in Depaper if its files have new names. The log of the next start names these documents, and `depaper old-database report` lists them. Delete them in Depaper too if nobody should have them.
+
+If the file system cannot give a file two names, the files from the takeover keep their old names until the old data is gone. The log says this once after each start, and `document_renamer` says how many documents wait.
 
 ## Try a template
 

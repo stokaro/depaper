@@ -27,7 +27,19 @@ Do not change other files in the media folder by hand after the takeover. Depape
 
 ## File names
 
-`PAPERLESS_FILENAME_FORMAT` and the storage paths go on working for new documents. The files that you have keep their names. [A few templates](file-names.md#differences-from-paperless-ngx) give another name than in paperless-ngx, for example one with `lipsum()`. Look at the log of the first start: it names a mistake in your format, and shows the new form of an old one.
+`PAPERLESS_FILENAME_FORMAT` and the storage paths go on working. The first start moves no file. A document that you change can get another name for its files, as in paperless-ngx. The deletion of a tag, a correspondent or a document type also gives new names to the files of its documents, and paperless-ngx waits for the next change of each document. [A few templates](file-names.md#differences-from-paperless-ngx) give another name than in paperless-ngx, for example one with `lipsum()`. Look at the log of the first start: it names a mistake in your format, and shows the new form of an old one.
+
+### New names for files
+
+paperless-ngx knows your files by the names that they have at the takeover. So when Depaper gives a file a new name, the old one stays beside it until the old data is gone. Both names lead to the same file, so this needs no space.
+
+If you go back to paperless-ngx:
+
+- It finds its files, with the titles and names of the moment of the takeover.
+- It does not know the new names. Its check of the files still ends with success, but its log can name them as files without a document. `depaper old-database report` lists the old and the new name of each file, so run it before you go back. You can delete the new names by hand. **Never delete a file from this list as long as Depaper is your archive.**
+- A file has two names, and it is still one file. If paperless-ngx changes its content, both names show the new one.
+
+On a disk that cannot give a file two names, such as exFAT and many network shares, Depaper moves no file from the takeover until the old data is gone. [file-names.md](file-names.md#beside-an-old-installation) has the details.
 
 ## Versions
 

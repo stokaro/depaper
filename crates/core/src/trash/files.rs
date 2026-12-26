@@ -20,6 +20,7 @@ use super::{FilePlace, Inner, Trash};
 use crate::document::holders::{Asker, Holder, OldNames, Question};
 use crate::document::parts::FILES;
 use crate::import::blocking;
+use crate::persistence::concerns_all;
 use crate::{Error, reasons};
 
 /// For how many versions one turn has the lock of the media folder. An import
@@ -46,12 +47,24 @@ struct MediaFolder {
     has_looked: bool,
 }
 
+/// What a run has seen until now.
+#[derive(Default)]
+struct Run {
+    folder: MediaFolder,
+    /// The versions whose files wait for the end of the old database, and whose
+    /// notes have said so before.
+    waiting: BTreeSet<i64>,
+}
+
 /// Files that must stay, whatever a note says.
 struct Kept {
     /// The old database names them.
     old: HashSet<FilePlace>,
     /// Something else knows them: a document that is there, or an import.
     in_use: HashSet<FilePlace>,
+    /// Something else knows almost the same name, and the folder cannot say
+    /// whether both are one file.
+    in_doubt: HashSet<FilePlace>,
     /// These versions are there again.
     versions: BTreeSet<i64>,
 }
@@ -99,7 +112,7 @@ impl NotedFile {
     }
 
     fn is_original(&self) -> bool {
-        self.folder.folder() == Folder::Originals
+        self.folder.folder() == Folder::Originals && !self.is_extra
     }
 
     /// Whether the file is not at its place, and Depaper has not removed it.
@@ -143,6 +156,32 @@ impl NotedFile {
             result => result,
         }
     }
+}
+
+/// A move of the files can have stopped at a moment when a file has only its
+/// other name. Then this one is its place.
+fn use_other_names(files: &mut [(NotedFile, Seen)]) {
+    for index in 0..files.len() {
+        let (file, seen) = &files[index];
+        let folder = file.folder;
+        if !file.is_extra || !matches!(seen, Seen::Own(_)) {
+            continue;
+        }
+        let place = files
+            .iter()
+            .position(|(file, _)| file.folder == folder && !file.is_extra);
+        // Without one, an earlier run has done its work.
+        let Some(place) = place else {
+            continue;
+        };
+        let (file, seen) = &files[place];
+        if matches!(seen, Seen::Missing) && file.begun.is_none() {
+            files[index].0.is_extra = false;
+            files[place].0.is_extra = true;
+        }
+    }
+    // The original comes first.
+    files.sort_by_key(|(file, _)| !file.is_original());
 }
 
 /// Removes these files, the original first. The result has those that are still
@@ -236,26 +275,66 @@ impl Inner {
             self.remove_unfinished_copies(&notes).await?;
         }
         let versions: Vec<_> = notes.iter().map(|note| note.version).collect();
-        let (mut folder, mut waiting) = (MediaFolder::default(), 0);
+        let mut run = Run::default();
         for portion in versions.chunks(PORTION) {
+            // Without the lock, nobody can remove a file, whatever the reason is.
             let lock = self.lock().await?;
-            let mut connection = self.archive.database().connection().await?;
-            // Another server can have done the work until now.
-            let notes = notes::read(&mut connection, Some(portion)).await?;
-            drop(connection);
-            let kept = self.kept(&lock, &notes).await?;
-            for note in notes {
-                let is_known = note.waits;
-                let waits = self.finish_note(&lock, note, &kept, &mut folder).await?;
-                waiting += usize::from(waits && is_known);
+            let together = self.follow_these(&lock, portion, &mut run).await;
+            drop(lock);
+            let Err(error) = together else {
+                continue;
+            };
+            if concerns_all(&self.archive, &error).await {
+                return Err(error);
+            }
+            // One of them can be the reason, and the others need not wait for it.
+            for version in portion {
+                let lock = self.lock().await?;
+                let alone = self.follow_these(&lock, &[*version], &mut run).await;
+                drop(lock);
+                let Err(error) = alone else {
+                    continue;
+                };
+                if concerns_all(&self.archive, &error).await {
+                    return Err(error);
+                }
+                tracing::error!(
+                    "cannot end the work on the files of the removed version {version}, so its \
+                     note stays, and the server goes on with the others; it tries it again at its \
+                     next start and with the next run of the schedule: {}",
+                    reasons(&error)
+                );
             }
         }
+        let waiting = run.waiting.len();
         if waiting > 0 {
             tracing::info!(
                 "the files of {} that are gone wait, because the old database still names them; \
                  `depaper old-database report` lists them",
                 counted(waiting, "version")
             );
+        }
+        Ok(())
+    }
+
+    /// Does what the notes of these versions say.
+    async fn follow_these(
+        &self,
+        lock: &Arc<MediaLock>,
+        versions: &[i64],
+        run: &mut Run,
+    ) -> Result<(), Error> {
+        let mut connection = self.archive.database().connection().await?;
+        // Another server can have done the work until now.
+        let notes = notes::read(&mut connection, Some(versions)).await?;
+        drop(connection);
+        let kept = self.kept(lock, &notes).await?;
+        for note in notes {
+            let (version, is_known) = (note.version, note.waits);
+            let waits = self.finish_note(lock, note, &kept, &mut run.folder);
+            if waits.await? && is_known {
+                run.waiting.insert(version);
+            }
         }
         Ok(())
     }
@@ -293,11 +372,12 @@ impl Inner {
             old: OldNames::Ask(self.old_files.as_ref()),
         };
         let (mut old, mut in_use) = (HashSet::new(), HashSet::new());
-        let database = self.archive.database();
-        for (holder, place) in question.holders(database, &places).await? {
+        let (mut in_doubt, database) = (HashSet::new(), self.archive.database());
+        for (holder, place, path) in question.holders_by_name(database, &places).await? {
             match holder {
                 Holder::OldDatabase => old.insert(place),
-                _ => in_use.insert(place),
+                _ if place.1 == path => in_use.insert(place),
+                _ => in_doubt.insert(place),
             };
         }
         let id = || Expr::col(Alias::new("id"));
@@ -312,6 +392,7 @@ impl Inner {
         Ok(Kept {
             old,
             in_use,
+            in_doubt,
             versions: versions.into_iter().map(|(id,)| id).collect(),
         })
     }
@@ -352,7 +433,7 @@ impl Inner {
         let waits = note.waits;
         note.files = waiting;
 
-        let looked = {
+        let mut looked = {
             let (media, files) = (media.clone(), files);
             let looked = move || {
                 let looked = files.into_iter().map(|file| {
@@ -363,13 +444,18 @@ impl Inner {
             };
             blocking(looked).await
         };
-        let is_missing = |(_, seen): &(NotedFile, Seen)| matches!(seen, Seen::Missing);
+        use_other_names(&mut looked);
+        let is_missing =
+            |(file, seen): &(NotedFile, Seen)| !file.is_extra && matches!(seen, Seen::Missing);
         if looked.iter().any(is_missing) && !folder.is_mounted {
             self.check_mounted().await?;
             folder.is_mounted = true;
         }
         let mut originals = looked.iter().filter(|(file, _)| file.is_original());
-        let original = originals.find(|(file, _)| !kept.in_use.contains(&file.place()));
+        let original = originals.find(|(file, _)| {
+            let place = file.place();
+            !kept.in_use.contains(&place) && !kept.in_doubt.contains(&place)
+        });
         if let (Some((file, seen)), false) = (original, folder.has_looked) {
             folder.has_looked = true;
             if file.is_lost(seen) {
@@ -388,12 +474,25 @@ impl Inner {
                 _ if kept.in_use.contains(&file.place()) => {
                     tracing::warn!("{path} belongs to another document or import now, so it stays");
                 }
+                // `Rent.pdf` and `rent.pdf` can be one file. While one of them is
+                // missing, nobody can say it. The other one has its file again
+                // soon, or it goes too.
+                Seen::Own(_) | Seen::Unknown(_) if kept.in_doubt.contains(&file.place()) => {
+                    tracing::warn!(
+                        "{path} belongs to a removed document, but another document or import has \
+                         almost the same name, and perhaps the same file; so it stays, and the \
+                         server looks at it again"
+                    );
+                    unknown.push(file);
+                }
                 Seen::Own(identity) => {
                     file.begun = Some(identity.as_str().into());
                     own.push(file);
                 }
-                // An earlier run has removed it.
-                Seen::Missing if file.begun.is_some() => gone.push(file.place()),
+                // An earlier run has removed it, or a move has not made it.
+                Seen::Missing if file.begun.is_some() || file.is_extra => {
+                    gone.push(file.place());
+                }
                 Seen::Missing => {
                     tracing::warn!("{path} of a removed document was missing already");
                 }
@@ -529,6 +628,7 @@ mod tests {
                 checksum: None,
                 begun: None,
                 new_name: Some("Rent.pdf".into()),
+                is_extra: false,
             };
             let lock = media.lock(LOCK_LIMIT).unwrap();
             let result = file.remove(&lock, Some(&TrashFolder::new(trash.clone())));

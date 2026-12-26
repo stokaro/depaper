@@ -14,6 +14,7 @@ use super::FilePlace;
 use crate::access::column;
 use crate::document::parts::FILES;
 use crate::document::stored::{IDENTITIES, is_lost};
+use crate::moves::MoreName;
 
 const TABLE: &str = "depaper_unfinished_removals";
 
@@ -58,6 +59,10 @@ pub(super) struct NotedFile {
     /// The name that it gets in the folder for removed originals.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_name: Option<String>,
+    /// Whether this is only one more name, from a move of the files. The file
+    /// itself has another place in the note.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_extra: bool,
 }
 
 impl NotedFile {
@@ -105,10 +110,10 @@ struct VersionRow {
     thumbnail_checksum: Option<String>,
 }
 
-impl From<VersionRow> for Note {
+impl Note {
     /// A lost file is not in the note, because something else can be at its
     /// place. An old thumbnail that Depaper does not know is not in it either.
-    fn from(row: VersionRow) -> Self {
+    fn new(row: VersionRow, more_names: &[MoreName]) -> Self {
         let default = || default_name(row.id, &extension(&row.mime_type, false));
         let file = |folder, path, identity, checksum| NotedFile {
             folder,
@@ -117,7 +122,27 @@ impl From<VersionRow> for Note {
             checksum,
             begun: None,
             new_name: None,
+            is_extra: false,
         };
+        let more = more_names.iter().filter(|name| name.version == row.id);
+        let more = more.map(|name| {
+            let (path, original) = (name.path.clone(), &row.original);
+            let file = match name.folder {
+                Folder::ArchiveFiles => {
+                    let checksum = row.archive_checksum.clone();
+                    file(Part::Archive, path, row.archive.clone(), checksum)
+                }
+                _ => {
+                    let checksum = Some(row.checksum.clone());
+                    file(Part::Originals, path, original.clone(), checksum)
+                }
+            };
+            NotedFile {
+                is_extra: true,
+                ..file
+            }
+        });
+        let more: Vec<_> = more.collect();
         let original = file(
             Part::Originals,
             row.original_path.unwrap_or_else(default),
@@ -138,7 +163,17 @@ impl From<VersionRow> for Note {
         });
         let files = [Some(original), archive, thumbnail].into_iter().flatten();
         let lost = row.lost_files.unwrap_or_default();
-        let (lost, files) = files.partition(|file| is_lost(&lost, file.folder.folder()));
+        let (lost, mut files): (Vec<_>, Vec<_>) =
+            files.partition(|file| is_lost(&lost, file.folder.folder()));
+        let is_known = |more: &NotedFile| files.iter().any(|file| file.place() == more.place());
+        let mut more: Vec<_> = more.into_iter().filter(|more| !is_known(more)).collect();
+        // In place of a lost file, its other name counts.
+        for lost in &lost {
+            if let Some(more) = more.iter_mut().find(|more| more.folder == lost.folder) {
+                more.is_extra = false;
+            }
+        }
+        files.extend(more);
         Self {
             version: row.id,
             files,
@@ -149,10 +184,12 @@ impl From<VersionRow> for Note {
 }
 
 /// Writes a note for each of these versions, in the transaction that removes
-/// them. Returns the files that were lost before.
+/// them. `more_names` are those of files that are on their way to another name.
+/// Returns the files that were lost before.
 pub(super) async fn write(
     connection: &mut Connection,
     versions: &[i64],
+    more_names: &[MoreName],
 ) -> Result<Vec<NotedFile>, Error> {
     let these = connection.system().id_in_set(column(FILES, "id"), versions);
     let rows = Query::select()
@@ -181,7 +218,8 @@ pub(super) async fn write(
         .and_where(these)
         .take();
     let rows: Vec<VersionRow> = connection.fetch_all(&rows).await?;
-    let notes: Vec<_> = rows.into_iter().map(Note::from).collect();
+    let notes = rows.into_iter().map(|row| Note::new(row, more_names));
+    let notes: Vec<_> = notes.collect();
     for note in notes.iter().filter(|note| !note.files.is_empty()) {
         note.insert(connection).await?;
     }
@@ -296,14 +334,14 @@ mod tests {
     }
 
     fn paths(row: VersionRow) -> Vec<(Part, String)> {
-        let note = Note::from(row);
+        let note = Note::new(row, &[]);
         let files = note.files.into_iter();
         files.map(|file| (file.folder, file.path)).collect()
     }
 
     #[test]
     fn a_note_survives_the_database() {
-        let mut note = Note::from(row());
+        let mut note = Note::new(row(), &[]);
         note.files[0].begun = Some("1-2-3.4".into());
         note.files[0].new_name = Some("Rent_01.pdf".into());
         note.waits = true;
@@ -315,6 +353,37 @@ mod tests {
             },
             note
         );
+    }
+
+    #[test]
+    fn a_note_has_the_other_names_of_a_moved_file_too() {
+        let name = |version, folder, path: &str| MoreName {
+            version,
+            folder,
+            path: path.into(),
+        };
+        let names = [
+            name(12, Folder::Originals, "2024/New.pdf"),
+            name(12, Folder::Originals, "2024/Rent.pdf"),
+            name(12, Folder::ArchiveFiles, "2024/New.pdf"),
+            name(13, Folder::Originals, "Other.pdf"),
+        ];
+        let lost = VersionRow {
+            lost_files: Some("archive".into()),
+            ..row()
+        };
+        let note = Note::new(lost, &names);
+        let more = note.files[2..].iter();
+        let more: Vec<_> = more
+            .map(|file| (file.place(), file.identity.as_deref(), file.is_extra))
+            .collect();
+        let path = || "2024/New.pdf".to_owned();
+        let original = (Folder::Originals, path());
+        // The archive file was lost at its place, and perhaps it is here.
+        let archive = (Folder::ArchiveFiles, path());
+        let expected = [(original, Some("1-2-3.4"), true), (archive, None, false)];
+        assert_eq!(more, expected);
+        assert_eq!(note.lost.len(), 1);
     }
 
     #[test]

@@ -84,6 +84,10 @@ pub enum Error {
     #[error("cannot ask the old database for its files: {0}")]
     OldFilesUnknown(String),
 
+    /// The files of a document can have names that only this note knows.
+    #[error("nobody can read the note about the names of the files of the document {0}")]
+    UnreadableNote(i64),
+
     /// The programs that read documents do not work.
     #[error("cannot examine the file")]
     Processing(#[source] depaper_processing::Error),
@@ -231,11 +235,29 @@ impl Error {
         }
     }
 
-    /// Whether every other change would have the same error now, because the database
-    /// or its disk is the reason. Otherwise only this one has to wait.
+    /// Whether the same work on every other document, file or note would have this
+    /// error now, so that all of it has to wait. Only what is known to be of this
+    /// kind is in the list. After every other error, the work goes on with the next
+    /// one.
     pub fn concerns_all(&self) -> bool {
-        let is_away = matches!(self.meaning(), Meaning::Away | Meaning::Cut);
-        is_away || self.is_disk_full() || self.trouble().is_some()
+        use depaper_storage::Error as Storage;
+        match self {
+            // A conflict has run again until now. If it is still there, it counts
+            // for all, because a busy database gives it too.
+            Self::Database(error) => {
+                let is_away = matches!(error.meaning(), Meaning::Away | Meaning::Cut);
+                is_away || error.trouble().is_some() || error.is_disk_full()
+            }
+            Self::Storage(
+                Storage::LockTimeout { .. }
+                | Storage::Lock { .. }
+                | Storage::MediaRootMissing { .. },
+            ) => true,
+            Self::Storage(error) => error.of_the_disk().is_some(),
+            // As long as nobody knows what paperless-ngx still needs, all files stay.
+            Self::OldFilesUnknown(_) | Self::NoRandomNumbers | Self::MediaMissing { .. } => true,
+            _ => self.is_disk_full(),
+        }
     }
 
     /// Why the database does not do its work at the moment. Then nothing has
@@ -284,22 +306,47 @@ mod tests {
     }
 
     #[test]
-    fn a_change_that_is_too_large_concerns_no_other() {
+    fn only_what_every_document_would_meet_concerns_all() {
         use depaper_database::Error as Database;
-        let crowd = Database::NoTurn {
-            needed: "a connection",
-            waited: std::time::Duration::ZERO,
-            others: 1,
-        };
-        let too_large = Database::StatementTooLarge { bytes: 9, limit: 8 };
-        for (error, concerns_all) in [
-            (Error::from(crowd), true),
-            (Error::NoSpace, true),
-            (Error::Processing(InstallationError::NoSpace.into()), true),
-            (Error::from(too_large), false),
-            (Error::from(Database::AttemptLost), false),
-        ] {
-            assert_eq!(error.concerns_all(), concerns_all, "{error:?}");
+        use depaper_storage::Error as Storage;
+
+        let path = || PathBuf::from("media");
+        let of_system = |number| std::io::Error::from_raw_os_error(number);
+        let all = [
+            Error::from(Database::NoTurn {
+                needed: "a connection",
+                waited: Duration::ZERO,
+                others: 1,
+            }),
+            Error::NoSpace,
+            Error::Processing(InstallationError::NoSpace.into()),
+            Error::OldFilesUnknown("it is away".into()),
+            Error::MediaMissing { path: path() },
+            Error::Storage(Storage::DiskFull { path: path() }),
+            Error::Storage(Storage::LockTimeout {
+                path: path(),
+                limit: Duration::from_secs(1),
+            }),
+            Error::Storage(Storage::Io {
+                path: path(),
+                source: of_system(5),
+            }),
+        ];
+        for error in all {
+            assert!(error.concerns_all(), "{error:?}");
+        }
+        let one = [
+            Error::from(Database::StatementTooLarge { bytes: 9, limit: 8 }),
+            Error::from(Database::AttemptLost),
+            Error::Storage(Storage::PermissionDenied { path: path() }),
+            Error::Storage(Storage::NameTooLong { path: path() }),
+            Error::Storage(Storage::Io {
+                path: path(),
+                source: of_system(27),
+            }),
+        ];
+        for error in one {
+            assert!(!error.concerns_all(), "{error:?}");
         }
     }
 }

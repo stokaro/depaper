@@ -5,10 +5,10 @@ use std::time::SystemTime;
 
 use axum::Json;
 use depaper_core::{
-    Action, FileCheck, FileFacts, Kind, Location, ProcessingError, Property, Right, StoredVersion,
-    escaped, has_properties,
+    Action, FileFacts, Kind, ProcessingError, Property, Right, StoredVersion, escaped,
+    has_properties,
 };
-use depaper_storage::{Error, Folder, Identity};
+use depaper_storage::{Folder, Identity};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -16,6 +16,9 @@ use super::files;
 use crate::api::{Call, Conditional, Endpoint, Failure, Permission, Validators, blocking};
 
 const PDF: &str = "application/pdf";
+
+/// How often a file can move before the answer is without it.
+const MOST_LOOKS: usize = 5;
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "Metadata")]
@@ -79,15 +82,27 @@ pub(super) fn endpoint() -> Endpoint<Call> {
 }
 
 async fn metadata(call: Call) -> Result<Conditional<MetadataJson>, Failure> {
-    let (id, version) = files::numbers(&call)?;
+    for _ in 1..MOST_LOOKS {
+        let (answer, has_moved) = describe(&call).await?;
+        if !has_moved {
+            return Ok(answer);
+        }
+    }
+    Ok(describe(&call).await?.0)
+}
+
+/// The answer, and whether a file went away between two looks at it. It can have
+/// another name by now.
+async fn describe(call: &Call) -> Result<(Conditional<MetadataJson>, bool), Failure> {
+    let (id, version) = files::numbers(call)?;
     let imports = &call.request.state.imports;
-    let facts = imports.file_facts(&call.actor, id, version).await?;
-    let stored = &facts.stored;
-    let original = look(&call, stored, stored.original()).await;
-    let archive = match stored.archive() {
-        Some(archive) => look(&call, stored, archive).await,
+    let mut facts = imports.file_facts(&call.actor, id, version).await?;
+    let original = look(call, &mut facts.stored, Folder::Originals).await;
+    let archive = match facts.stored.archive() {
+        Some(_) => look(call, &mut facts.stored, Folder::ArchiveFiles).await,
         None => None,
     };
+    let stored = &facts.stored;
     let mut json = MetadataJson::new(&facts);
     json.original_size = original.as_ref().map(|seen| seen.size);
     json.archive_size = archive.as_ref().map(|seen| seen.size);
@@ -96,18 +111,21 @@ async fn metadata(call: Call) -> Result<Conditional<MetadataJson>, Failure> {
     let times = [&original, &archive].map(|seen| seen.as_ref().map(|seen| seen.modified));
     let validators = Validators::of_answer(&json, &times, stored.modified_at);
     if call.request.has_current(&validators) {
-        return Ok(Conditional::Current(validators));
+        return Ok((Conditional::Current(validators), false));
     }
     let original_type = stored.mime_type.to_ascii_lowercase();
+    let were_there = [original.is_some(), archive.is_some()];
     let files = [(original, &*original_type), (archive, PDF)];
-    [json.original_metadata, json.archive_metadata] = properties(&call, stored, files).await;
+    let properties = properties(call, stored, files).await;
+    let has_moved = were_there != [properties[0].is_some(), properties[1].is_some()];
+    [json.original_metadata, json.archive_metadata] = properties;
     if json.original_metadata.is_none() {
         json.original_size = None;
     }
     if json.archive_metadata.is_none() {
         json.archive_size = None;
     }
-    Ok(Conditional::New(Json(json), validators))
+    Ok((Conditional::New(Json(json), validators), has_moved))
 }
 
 impl MetadataJson {
@@ -138,41 +156,15 @@ impl MetadataJson {
 
 /// Looks for a file, and checks that it is the one of this version. Without it,
 /// the rest of the answer is still useful.
-async fn look(call: &Call, version: &StoredVersion, place: Location) -> Option<Seen> {
-    let Location::At(folder, path) = place else {
-        files::lost(version);
-        return None;
-    };
-    let media = call.request.state.media.clone();
-    let (known, name) = (version.clone(), path.clone());
-    let looked = blocking(move || {
-        let file = media.open_file(folder, &name)?;
-        let metadata = file.metadata().map_err(|source| Error::Io {
-            path: name.clone().into(),
-            source,
-        })?;
-        let check = known.check(&media, folder, &name, &metadata)?;
-        Ok((metadata, check))
-    });
-    let (metadata, check) = match looked.await {
-        Ok(found) => found,
-        Err(error) => {
-            files::missing(version, &error);
-            return None;
-        }
-    };
-    files::note(call, version, folder, &path, &check).await;
-    if check == FileCheck::Other {
-        let place = call.request.state.media.folder(folder).join(&path);
-        files::another(version, folder, &place, metadata.len());
-        return None;
-    }
+async fn look(call: &Call, version: &mut StoredVersion, folder: Folder) -> Option<Seen> {
+    // The log has the reason.
+    let opened = files::open(call, version, folder).await.ok()?;
     Some(Seen {
         folder,
-        path,
-        size: metadata.len(),
-        modified: metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-        identity: Identity::of(&metadata),
+        path: opened.path,
+        size: opened.metadata.len(),
+        modified: opened.metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+        identity: Identity::of(&opened.metadata),
     })
 }
 

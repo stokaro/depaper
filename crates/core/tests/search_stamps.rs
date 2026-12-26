@@ -97,6 +97,7 @@ const OTHER_TABLES: &[&str] = &[
     "depaper_tags",
     "depaper_tasks",
     "depaper_unfinished_imports",
+    "depaper_unfinished_moves",
     "depaper_unfinished_removals",
     "depaper_upload_keys",
     "depaper_user_email_addresses",
@@ -115,8 +116,8 @@ const OTHER_TABLES: &[&str] = &[
 ];
 
 /// Public functions that do not write to the tables of the index. The imports of
-/// `queue` need the program of the server, so `apps/depaper/tests/imports.rs`
-/// checks their stamps.
+/// `queue` and the `Moves` need the program of the server, so
+/// `apps/depaper/tests/imports.rs` and `moves.rs` check their stamps.
 const OTHER_FUNCTIONS: &[&str] = &[
     "Actor::require_all",
     "Archive::account_of_link",
@@ -156,6 +157,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::note_check",
     "Archive::notes",
     "Archive::open",
+    "Archive::open_version",
     "Archive::own_account",
     "Archive::ping",
     "Archive::preferences",
@@ -213,7 +215,11 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Made::add",
     "Match::is_still_there",
     "Match::step",
+    "Moves::rename_all",
+    "Moves::repair",
+    "Moves::run",
     "Naming::of_new",
+    "Naming::of_stored",
     "Naming::of_version",
     "Note::save",
     "Note::write",
@@ -221,8 +227,10 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Passwords::check",
     "Passwords::hash",
     "Queue::slot",
+    "Question::better_names",
     "Question::free_names",
     "Question::holders",
+    "Question::holders_by_name",
     "Received::write",
     "Removals::run",
     "Settlement::write",

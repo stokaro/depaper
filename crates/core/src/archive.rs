@@ -9,6 +9,7 @@ use tokio::sync::{Mutex, Semaphore};
 use tokio::time::timeout;
 
 use crate::live::Live;
+use crate::moves::Signal;
 use crate::object::Change;
 use crate::password::Passwords;
 use crate::search::SearchIndex;
@@ -34,6 +35,7 @@ pub struct Archive {
     search: Option<SearchIndex>,
     live: Live,
     tasks: Bell,
+    moves: Signal,
 }
 
 impl Archive {
@@ -51,6 +53,7 @@ impl Archive {
             search: None,
             live: Live::default(),
             tasks: Bell::default(),
+            moves: Signal::default(),
         }
     }
 
@@ -165,6 +168,7 @@ impl Archive {
             connection,
             actor,
             keeps_history: self.keeps_history,
+            has_fields_in_names: self.has_fields_in_names(),
         }
     }
 
@@ -185,6 +189,10 @@ impl Archive {
 
     pub(crate) fn live(&self) -> &Live {
         &self.live
+    }
+
+    pub(crate) fn moves(&self) -> &Signal {
+        &self.moves
     }
 
     pub(crate) fn secret_key(&self) -> &hmac::Key {

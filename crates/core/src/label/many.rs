@@ -64,6 +64,7 @@ impl Archive {
             .await?;
         let changed = repeated(|| self.try_to_delete_labels(actor, selection, expected)).await?;
         self.ring();
+        self.follow_names_later();
         Ok(changed)
     }
 

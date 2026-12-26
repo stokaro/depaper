@@ -266,9 +266,10 @@ on_every_system! {
         assert!(records.iter().all(|(_, record)| record.status == "failure"), "{records:?}");
         assert_eq!(fs::read(&path).unwrap(), b"text");
 
-        // Somebody has put it there again while no server ran.
-        fs::remove_file(&path).unwrap();
-        importer.file("other", b"");
+        // Somebody has put it there again while no server ran. The old file is not
+        // deleted, because the disk could give its number to the new one. Then Depaper
+        // takes the two for one file with a new time.
+        fs::rename(&path, importer.path("taken out")).unwrap();
         importer.file("a.txt", b"text");
         touch(&path);
         let record = end_of(&importer, offer_path(&files, &path, true).await).await;
@@ -440,6 +441,77 @@ on_every_system! {
             assert!(is_gone(&copy).await);
             working.stop().await;
         }
+    }
+
+    /// A template makes a folder without a marker, and the settings lead to it. The file
+    /// has a second name there, and the database still has the first one.
+    async fn a_file_on_its_way_is_a_file_of_the_archive(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.deletes_duplicates = true;
+        let originals = importer.path("media/documents/originals");
+        fs::create_dir_all(originals.join("2024")).unwrap();
+        let mut ways = Vec::new();
+        for (way, has_both) in [("moves", true), ("moves", false), ("stays", true)] {
+            let working = importer.start().await;
+            let content = format!("{way} {has_both}").into_bytes();
+            let values = ImportValues::default();
+            let task = working.upload(&Actor::system(), "a.txt", &content, values).await;
+            assert_eq!(importer.end_of(&task.unwrap()).await.status, "success");
+            working.stop().await;
+            let ids = importer.document_ids().await;
+            let id = *ids.iter().max().unwrap();
+            let from = importer.original(id).await.0;
+            let to = format!("2024/{id}.txt");
+            let (old, new) = (originals.join(&from), originals.join(&to));
+            match has_both {
+                true => fs::hard_link(&old, &new).unwrap(),
+                false => fs::rename(&old, &new).unwrap(),
+            }
+            let identity = folder_file(&new).identity;
+            let text = match way {
+                "moves" => serde_json::json!({ "files": [{
+                    "version": id, "part": "original", "from": from, "to": to,
+                    "identity": identity.as_str(), "checksum": sha256(&content),
+                }] }),
+                _ => serde_json::json!([{ "version": id, "part": "original", "path": to }]),
+            };
+            let column = if way == "moves" { "note" } else { "old_names" };
+            importer
+                .test
+                .sql(&format!(
+                    "INSERT INTO depaper_unfinished_moves (document_id, waits, {column}) \
+                     VALUES ({id}, false, '{text}')"
+                ))
+                .await;
+            ways.push((new, content, has_both));
+        }
+
+        let ids = importer.document_ids().await;
+        let working = importer.start().await;
+        let files = working.imports.folder_files();
+        for (path, content, _) in &ways {
+            let record = end_of(&importer, offer_path(&files, path, true).await).await;
+            assert!(record.message().contains("a file of the archive itself"), "{record:?}");
+            assert_eq!(fs::read(path).unwrap(), *content);
+            // A copy of it is a duplicate, wherever the file of the archive is now.
+            let copy = importer.file("copy.txt", content);
+            let record = end_of(&importer, offer_path(&files, &copy, true).await).await;
+            assert_eq!(record.status, "failure", "{record:?}");
+            assert!(record.message().contains("has this file already"), "{record:?}");
+            assert_eq!(importer.document_ids().await, ids);
+        }
+        working.stop().await;
+
+        // Another server has imported them, and now their deletion is the next step.
+        importer.test.sql("DELETE FROM depaper_folder_files").await;
+        ways.retain(|(.., has_both)| *has_both);
+        for (path, content, _) in &ways {
+            remember(&importer, &folder_file(path), content, "imported").await;
+        }
+        let working = importer.start().await;
+        assert!(ends(&importer).await.values().all(|state| state == "kept"));
+        assert!(ways.iter().all(|(path, ..)| path.exists()));
+        working.stop().await;
     }
 
     /// A kill in the middle of a deletion leaves a name of Depaper. The row says what

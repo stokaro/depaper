@@ -2,6 +2,7 @@
 //! import. qpdf does the work, so these tests are among the ones with engines.
 
 pub mod kills;
+mod moves;
 mod served;
 
 use std::collections::BTreeMap;
@@ -162,7 +163,10 @@ struct World {
 
 impl World {
     async fn new(database: TestDatabase) -> Self {
-        let importer = with_engines(Importer::new(database).await);
+        Self::of(with_engines(Importer::new(database).await)).await
+    }
+
+    async fn of(importer: Importer) -> Self {
         let (user, _) = importer.test.user("ada", &EVERYTHING).await;
         let actor = importer.test.actor(user).await;
         let working = importer.start().await;

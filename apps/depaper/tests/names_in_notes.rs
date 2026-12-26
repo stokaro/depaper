@@ -269,7 +269,9 @@ async fn one_file_for_two_names(world: &World) {
             assert_eq!(new_name, format!("{new_title}_01.txt"));
             world.remove(new).await;
             world.remove(other).await;
-            let _ = fs::remove_file(&path);
+            // Nobody else has this name now, so the note removes the file.
+            world.trash.finish().await;
+            assert!(!path.exists(), "{name}");
         }
     }
     working.stop().await;

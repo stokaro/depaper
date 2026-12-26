@@ -15,7 +15,7 @@ use crate::object::{Change, existing, lock, lock_rows, new_owner, repeated, to_c
 use crate::tree::Tree;
 use crate::{
     Access, Action, Actor, Archive, Date, Error, Found, Kind, Opened, Problems, Reading, Right,
-    SharingDetails, SharingInput, Tag, Written, history, label, now, search, sharing,
+    SharingDetails, SharingInput, Tag, Written, history, label, moves, now, search, sharing,
 };
 
 /// A change of a document. A field with `None` keeps its value.
@@ -57,21 +57,6 @@ impl Opened<'_, Document> {
         let id = self.current().object.id;
         let list = input.custom_fields.iter().flatten();
         let linked = Linked::in_values(list.map(|(field, value)| (*field, value)));
-        let shown = (&details, with_access);
-        repeated(|| self.try_to_change(id, (input, &linked), sharing, shown)).await
-    }
-
-    async fn try_to_change(
-        &self,
-        id: i64,
-        input: (&DocumentInput, &Linked),
-        sharing: &SharingInput,
-        (details, with_access): (&DocumentDetails, bool),
-    ) -> Result<Written<Document>, Error> {
-        let mut transaction = self.archive.database().begin().await?;
-        let mut change = self.archive.change(&mut transaction, self.actor);
-        change_document(&mut change, id, details.version, input, sharing).await?;
-        Event::documents_changed(change.connection, &[id]).await?;
         let reading = Reading {
             actor: self.actor,
             order: &[],
@@ -79,9 +64,36 @@ impl Opened<'_, Document> {
                 grants: true,
                 access: with_access,
             },
-            details: details.clone(),
+            details,
         };
-        let written = written(&mut transaction, &reading, id).await?;
+        let change = || self.try_to_change(id, (input, &linked), sharing, &reading);
+        let changed = repeated(change).await?;
+        // The files follow the change, and this is a part of the answer.
+        if self.archive.follow_names(vec![id]).await.is_empty() {
+            return Ok(changed);
+        }
+        let again = async {
+            let mut connection = self.archive.database().connection().await?;
+            written(&mut connection, &reading, id).await
+        };
+        // The change is final, so a problem is no error for the client: somebody
+        // has moved the document to the trash, or the database is busy.
+        Ok(again.await.unwrap_or(changed))
+    }
+
+    async fn try_to_change(
+        &self,
+        id: i64,
+        input: (&DocumentInput, &Linked),
+        sharing: &SharingInput,
+        reading: &Reading<'_, Document>,
+    ) -> Result<Written<Document>, Error> {
+        let mut transaction = self.archive.database().begin().await?;
+        let mut change = self.archive.change(&mut transaction, self.actor);
+        let version = reading.details.version;
+        change_document(&mut change, id, version, input, sharing).await?;
+        Event::documents_changed(change.connection, &[id]).await?;
+        let written = written(&mut transaction, reading, id).await?;
         transaction.commit().await?;
         self.archive.ring();
         Ok(written)
@@ -115,9 +127,10 @@ pub(super) async fn change_document(
         sharing: old_sharing,
     } = to_change::<Document>(change.connection, actor, id).await?;
     // The lock is there already, so nobody can change the document after this.
-    if input
+    if let Some(time) = input
         .unchanged_since
-        .is_some_and(|time| time != old.modified_at)
+        .filter(|time| *time != old.modified_at)
+        && !moves::is_only_moved(change.connection, id, time).await?
     {
         return Err(Error::ChangedMeanwhile);
     }
@@ -242,6 +255,7 @@ pub(super) async fn change_document(
     if let Some(grants) = &sharing.grants {
         sharing::write(change.connection, Kind::Document, id, grants).await?;
     }
+    moves::mark(change.connection, &[id]).await?;
     let this = Query::select().expr(Expr::val(id)).take();
     search::update_later(change.connection, this).await
 }
@@ -426,7 +440,8 @@ pub(crate) fn these(system: System, documents: &[i64]) -> SelectStatement {
 }
 
 /// Everybody can see that these documents changed now, and the open browsers
-/// hear of it. The query has their IDs in its only column.
+/// hear of it. Somebody looks at the names of their files after the commit. The
+/// query has their IDs in its only column.
 pub(crate) async fn touch(
     connection: &mut Connection,
     documents: SelectStatement,
@@ -440,6 +455,7 @@ pub(crate) async fn touch(
         .and_where(connection.system().id_in_set(id, &ids))
         .take();
     connection.execute(&update).await?;
+    moves::mark(connection, &ids).await?;
     Ok(Event::documents_changed(connection, &ids).await?)
 }
 

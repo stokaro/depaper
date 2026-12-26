@@ -89,6 +89,14 @@ pub enum Error {
         found: String,
     },
 
+    #[error(
+        "the copy of {} at {} does not have the same content, so Depaper has deleted the copy and \
+         keeps the old file; check the disk or the network share of the copy",
+        path.display(),
+        copy.display()
+    )]
+    BadCopy { path: PathBuf, copy: PathBuf },
+
     #[error("cannot read the file that is to be stored")]
     ReadSource(#[source] io::Error),
 
@@ -116,6 +124,48 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+}
+
+/// Errors of a disk or of a network share that is away. Another file would
+/// meet the same one, and it can pass without any help.
+const OF_THE_DISK: [Errno; 19] = [
+    Errno::IO,
+    Errno::STALE,
+    Errno::NXIO,
+    Errno::NODEV,
+    Errno::NOTCONN,
+    Errno::SHUTDOWN,
+    Errno::TIMEDOUT,
+    Errno::HOSTDOWN,
+    Errno::HOSTUNREACH,
+    Errno::NETDOWN,
+    Errno::NETUNREACH,
+    Errno::NETRESET,
+    Errno::CONNRESET,
+    Errno::CONNABORTED,
+    Errno::CONNREFUSED,
+    // These are about the system, and just as little about the file.
+    Errno::NOMEM,
+    Errno::NOBUFS,
+    Errno::MFILE,
+    Errno::NFILE,
+];
+
+impl Error {
+    /// The same error again if the disk is the reason, and not this file or its
+    /// name. A disk with a bad place gives such an error for one file only, so
+    /// the caller has to look whether others work.
+    pub fn of_the_disk(&self) -> Option<Self> {
+        match self {
+            Self::DiskFull { path } => Some(Self::DiskFull { path: path.clone() }),
+            Self::ReadOnly { path } => Some(Self::ReadOnly { path: path.clone() }),
+            Self::Io { path, source } => {
+                let errno = Errno::from_io_error(source)?;
+                OF_THE_DISK.contains(&errno).then(|| Self::at(path, errno))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Why a name from the database is not used.

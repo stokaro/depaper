@@ -343,11 +343,17 @@ fn how_to_restore(ids: &[(i64,)]) -> String {
 
 /// For example "IDs 3, 5".
 pub fn numbers(ids: &[(i64,)]) -> String {
-    let named: Vec<_> = ids.iter().take(NAMED).map(|(id,)| id.to_string()).collect();
     let word = if ids.len() == 1 { "ID" } else { "IDs" };
-    let more = match ids.len().saturating_sub(NAMED) {
+    let ids: Vec<_> = ids.iter().map(|(id,)| id.to_string()).collect();
+    format!("{word} {}", first(&ids))
+}
+
+/// The first ones of a list, and how many more there are.
+pub fn first(all: &[String]) -> String {
+    let more = match all.len().saturating_sub(NAMED) {
         0 => String::new(),
         more => format!(" and {more} more"),
     };
-    format!("{word} {}{more}", named.join(", "))
+    let named = &all[..all.len().min(NAMED)];
+    format!("{}{more}", named.join(", "))
 }

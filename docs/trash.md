@@ -81,7 +81,7 @@ The days count from the time of the deletion to the time of the run, and both co
 With `PAPERLESS_EMPTY_TRASH_DIR`, an original moves into this folder instead. The archive file and the thumbnail are deleted, because Depaper can make them again from the original.
 
 - The folder has no folders below it. A file keeps the last part of its name. If a file with this name is there, the new one gets `_01`, `_02` and so on. Depaper never replaces or deletes a file there.
-- It can be on another disk. Then Depaper copies the file, and deletes the old one when the copy is safe on the disk.
+- It can be on another disk. Then Depaper copies the file, writes the copy to the disk, reads it again, and compares its checksum. The old file goes only if the copy is right.
 - It must exist, and Depaper must be able to write there. Otherwise the server does not start. Use a folder outside of the media folder, so that nobody takes its files for stored documents.
 - If an original cannot move, for example because the folder is full, the original, the archive file and the thumbnail all stay in the media folder. The log names their paths, and the server tries it again.
 - Nothing empties this folder. Look at its size from time to time.
@@ -118,7 +118,7 @@ Depaper cannot tell two copies of one archive apart, for example a test system w
 The database and the media folder are two systems, and no transaction covers both. A document without its files is a loss. Files without a document are only a waste of space. So the order never changes:
 
 1. One transaction removes the document with everything that belongs to it, and writes a note about each version into `depaper_unfinished_removals`. The note has the paths of its files, and what Depaper knows of them: the number, the size, the time and the checksum. Until the end of this transaction, nothing has happened, and the document can still come back.
-2. The server takes the lock of the media folder and looks at each file. A file stays if anything else knows its name: another document, an import that is not finished, or an old database. So does one that is [not the known file](#only-the-known-file-goes). A template can give the name of a removed document to a new one with the same content, so the content alone does not show whose file it is. `Rent.pdf` and `rent.pdf` count as one name, because some disks have only one file for both. If the folder has both, they are two files, and only the one of the removed document goes.
+2. The server takes the lock of the media folder and looks at each file. A file stays if anything else knows its name: another document, an import or a [move](file-names.md#a-stop-at-any-moment) that is not finished, or an old database. So does one that is [not the known file](#only-the-known-file-goes). A template can give the name of a removed document to a new one with the same content, so the content alone does not show whose file it is. `Rent.pdf` and `rent.pdf` count as one name, because some disks have only one file for both. If the folder has both, they are two files, and only the one of the removed document goes. If one of them is missing, nobody can say it. Then the file and its note stay, and the server looks again at its next start and with the next run of the schedule.
 3. It writes into the note which files are there now, and the name that the original gets in the folder for removed originals.
 4. It moves or deletes the original, then the archive file and the thumbnail, and the folders that are empty then.
 5. It removes the note. Now nothing is left, also no path with a title.
@@ -133,6 +133,8 @@ The database and the media folder are two systems, and no transaction covers bot
 
 The answer to a request comes after step 5. If another program has the lock of the media folder, it comes after ten seconds, and the server goes on by itself. The document is gone from the database then. A problem with a file is no error of the request. The log names the file, and the server tries it again at its next start and with the next run of the schedule. A run that finds a file missing which nobody has touched writes a warning and does the rest.
 
+If the work on the files of one version cannot end, for example because the database refuses a change of its note, the server goes on with the others. The log has the number of the version and the reason, once in each run, and the note stays. If nobody can remove a file now, because the database or the lock of the media folder is away, the run ends, and all notes stay.
+
 ### A media folder that is not mounted
 
 It looks as if all files were gone already. Then the notes would go, and the files would stay for ever when the volume is back. So the server looks first whether it finds the original of any document. If not, all notes stay, and the log names the folder. An archive without any document has nothing to look for, so there the notes wait too.
@@ -144,7 +146,7 @@ It looks as if all files were gone already. Then the notes would go, and the fil
 
 ## For developers
 
-`Trash` in `crates/core/src/trash.rs` has all functions. Nothing else removes a document or a stored file of one.
+`Trash` in `crates/core/src/trash.rs` has all functions. Nothing else removes a document or the last name of a stored file.
 
 - `trash/entries.rs` has the rule who sees and removes which entry, and the locks.
 - `trash/removal.rs` has the rows. **Whoever adds a table with data of documents looks here.** A foreign key can remove the rows, but it does not tell the search index, the history or an open page about it.

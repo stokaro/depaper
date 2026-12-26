@@ -27,7 +27,7 @@ use crate::document::version::choose_newest;
 use crate::document::{these, touch};
 use crate::live::Event;
 use crate::object::repeated;
-use crate::{Action, Actor, Archive, Error, Kind, Right, now, search};
+use crate::{Action, Actor, Archive, Error, Kind, Right, moves, now, search};
 use entries::{Entry, hold};
 pub use entries::{TrashOrder, TrashSelection};
 pub(crate) use notes::noted_places;
@@ -121,14 +121,17 @@ impl Trash {
     pub async fn restore(&self, actor: &Actor, ids: &[i64]) -> Result<(), Error> {
         actor.require(Right::To(Action::Delete, Kind::Document))?;
         let archive = &self.0.archive;
-        repeated(|| async {
+        let restored = repeated(|| async {
             let mut transaction = archive.database().begin().await?;
             let entries = hold(&mut transaction, actor, ids).await?;
             restore(&mut transaction, &entries).await?;
-            Ok::<_, Error>(transaction.commit().await?)
-        })
-        .await?;
+            transaction.commit().await?;
+            let documents = entries.iter().map(|entry| entry.document_id);
+            Ok::<Vec<_>, Error>(documents.collect())
+        });
+        let restored = restored.await?;
         archive.ring();
+        archive.follow_names(restored).await;
         Ok(())
     }
 
@@ -264,6 +267,8 @@ async fn restore(connection: &mut Connection, entries: &[Entry]) -> Result<(), E
         connection.execute(&update).await?;
         // The time of the last change stays, like every other value.
         search::update_later(connection, these(system, &documents)).await?;
+        // Their labels can be others now.
+        moves::mark(connection, &documents).await?;
         Event::documents_changed(connection, &documents).await?;
     }
     if versions.is_empty() {
