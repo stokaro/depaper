@@ -563,12 +563,17 @@ Measured with invented files on a busy computer with 3 processors, so the times 
 | File | Before | Now |
 | --- | --- | --- |
 | 200 slides with one photo behind all | 5,422 MB of memory, 217 s, PDF of 630 MB | 47 MB, 0.4 s, 0.4 MB |
+| 200 slides that each have the same photo of 1920 x 1080 points, with other boxes in front of it | refused | 455 MB, PDF of 86 MB |
+| 60 slides that each have the same photo of 12 million points, with other boxes in front of it | refused | 720 MB, 123 MB |
 | 200 slides, each with another photo | 5,766 MB, 379 s, 637 MB | 432 MB, 2.7 s, 52 MB |
 | 50 slides, each with another photo in shades of gray | 1,600 MB, 76 s, 78 MB | 685 MB, 11 s, 19 MB |
 | 50 slides, each with another photo with round corners and a shadow | 1,355 MB, 42 s, 79 MB | 1,152 MB, 15 s, 75 MB |
 | 200 slides, each with 8 cards with a gradient and a shadow, and plain shapes between them | 17 s of processor time, PDF of 27 MB | 46 s, 47 MB |
 
-The photos with round corners are still refused, because it needs more than 1 GB. DeckCraft draws these photos and keeps up to 512 MB of them, and their pictures are stored without loss.
+Two kinds are still refused, because they need more than 1 GB:
+
+- The photos with round corners. DeckCraft draws them and keeps up to 512 MB of them, and their pictures are stored without loss.
+- 120 slides with the photo of 12 million points and other boxes in front of it. What a box covers must not be in the file, so the photo is stored once for each slide. With the same box on 200 slides it is stored once, and the PDF has 2 MB. A photo of the master or the layout is always stored once.
 
 210 presentations of Apache POI became a PDF, with 1,469 pages. 545 pages have no picture that DeckCraft draws, and 40 are such a picture as a whole. The largest of these files needs 477 MB. 1,450 pages have no difference to the pictures of DeckCraft that the comparison sees. On the other 19, an edge of a letter, a photo or a colored area is less than one point of 100 for each inch beside its place. All 210 PDF files became valid PDF/A-2 files.
 

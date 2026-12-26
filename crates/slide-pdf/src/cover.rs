@@ -5,15 +5,23 @@
 
 use std::hash::{BuildHasher, RandomState};
 use std::ops::Range;
+use std::rc::Rc;
 
-use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape as _, Size, Stroke, StrokeOpts};
+use deckcraft_model::style::{LineCap, LineJoin};
+use kurbo::{
+    Affine, BezPath, Cap, Join, PathEl, Point, Rect, Shape as _, Size, Stroke, StrokeOpts,
+};
 
+use crate::draw::MITER_LIMIT;
 use crate::plain::Step;
 
 /// How exact a curve is, in points of the page as a picture. Straight lines are exact,
 /// so a box that ends where the page ends covers everything there.
 const TOLERANCE: f64 = 0.1;
 const EXACT: f64 = -1e-6;
+
+/// Lines and layers in a row of points. A form with more of them covers nothing there.
+const MOST_LINES: usize = 300;
 
 /// The page as a picture. A point counts only if it is covered completely.
 pub struct Covers {
@@ -67,16 +75,25 @@ impl Covers {
                 path,
                 color,
                 width,
-                outside: None,
-                ..
+                cap,
+                join,
+                outside,
             } if color.a == 255 => {
-                // Without the ends and corners, because this is never too much.
                 let style = Stroke::new(*width)
-                    .with_caps(kurbo::Cap::Butt)
-                    .with_join(kurbo::Join::Bevel);
+                    .with_caps(match cap {
+                        LineCap::Flat => Cap::Butt,
+                        LineCap::Round => Cap::Round,
+                        LineCap::Square => Cap::Square,
+                    })
+                    .with_join(match join {
+                        LineJoin::Round => Join::Round,
+                        LineJoin::Bevel => Join::Bevel,
+                        LineJoin::Miter => Join::Miter,
+                    })
+                    .with_miter_limit(MITER_LIMIT.into());
                 let tolerance = TOLERANCE / self.by.determinant().sqrt();
                 let form = kurbo::stroke(path.iter(), &style, &StrokeOpts::default(), tolerance);
-                self.add_form(&form, false);
+                self.add_around(&form, false, outside.as_ref());
             }
             Step::Photo {
                 photo,
@@ -92,6 +109,11 @@ impl Covers {
     }
 
     fn add_form(&mut self, form: &BezPath, even_odd: bool) {
+        self.add_around(form, even_odd, None);
+    }
+
+    /// The form is not visible in the inner one.
+    fn add_around(&mut self, form: &BezPath, even_odd: bool, inner: Option<&BezPath>) {
         let form = self.by * form.clone();
         let place = form.bounding_box();
         let [left, top, right, bottom] = self.window(place);
@@ -99,19 +121,24 @@ impl Covers {
             return;
         }
         self.is_empty = false;
-        if is_box(&form, place) {
+        if inner.is_none() && is_box(&form, place) {
             self.boxes.push(place);
         }
-        let form = Affine::translate((-(left as f64), -(top as f64))) * form;
-        let margin = if has_curves(&form) { TOLERANCE } else { EXACT };
-        let mut rows: Vec<Row> = Vec::new();
-        rows.resize_with(bottom - top, Row::default);
-        for (from, to) in lines(&form) {
-            add_line(&mut rows, from, to, margin);
-        }
-        let points = self.points.chunks_exact_mut(self.width).skip(top);
-        for (row, points) in rows.into_iter().zip(points) {
-            row.add_to(&mut points[left..right], even_odd);
+        let to_window = Affine::translate((-(left as f64), -(top as f64)));
+        let outer = Edges::of(&(to_window * form), even_odd, bottom - top);
+        let inner = inner.map(|inner| to_window * self.by * inner.clone());
+        let inner = inner.map(|inner| Edges::of(&inner, true, bottom - top));
+        let rows = self.points.chunks_exact_mut(self.width).skip(top);
+        for (y, row) in rows.take(bottom - top).enumerate() {
+            let row = &mut row[left..right];
+            let mut is_covered = outer.row(y, row.len(), false);
+            if let Some(inner) = &inner {
+                let is_inner = inner.row(y, row.len(), true);
+                and_not(&mut is_covered, &is_inner);
+            }
+            for (point, is_covered) in row.iter_mut().zip(is_covered) {
+                *point |= is_covered;
+            }
         }
     }
 
@@ -384,65 +411,133 @@ impl Sums {
     }
 }
 
-/// A row of points and the lines around a form that go through it.
-#[derive(Default)]
-struct Row {
-    /// Where a line goes through the middle, and whether it goes down.
-    middle: Vec<(f64, i32)>,
-    /// From the left to the right.
-    edges: Vec<(f64, f64)>,
-}
-
-impl Row {
-    fn add_to(mut self, points: &mut [bool], even_odd: bool) {
-        self.middle.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let width = points.len();
-        let mut is_inside = vec![false; width];
-        let mut level = 0;
-        for pair in self.middle.windows(2) {
-            level += pair[0].1;
-            if (even_odd && level % 2 != 0) || (!even_odd && level != 0) {
-                let start = (pair[0].0.floor().max(0.0) as usize).min(width);
-                let end = (pair[1].0.ceil().max(0.0) as usize).min(width);
-                is_inside[start..end.max(start)].fill(true);
-            }
-        }
-        for (from, to) in self.edges {
-            let start = (from.floor().max(0.0) as usize).min(width);
-            let end = ((to.floor() + 1.0).max(0.0) as usize).min(width);
-            is_inside[start..end.max(start)].fill(false);
-        }
-        for (point, is_inside) in points.iter_mut().zip(is_inside) {
-            *point |= is_inside;
-        }
+fn and_not(points: &mut [bool], others: &[bool]) {
+    for (point, other) in points.iter_mut().zip(others) {
+        *point &= !other;
     }
 }
 
-fn add_line(rows: &mut [Row], from: Point, to: Point, margin: f64) {
-    let (above, below, way) = if from.y <= to.y {
-        (from, to, 1)
-    } else {
-        (to, from, -1)
-    };
-    let first = (above.y - margin).floor().max(0.0) as usize;
-    let last = ((below.y + margin).floor() + 1.0).max(0.0) as usize;
-    let last = last.min(rows.len());
-    let at = |y: f64| {
-        let share = (y - above.y) / (below.y - above.y);
-        above.lerp(below, share.clamp(0.0, 1.0)).x
-    };
-    for (y, row) in rows.iter_mut().enumerate().take(last).skip(first) {
-        let y = y as f64;
-        let ends = if above.y == below.y {
-            (above.x, below.x)
-        } else {
-            (at(y - margin), at(y + 1.0 + margin))
-        };
-        let (left, right) = (ends.0.min(ends.1), ends.0.max(ends.1));
-        row.edges.push((left - margin, right + margin));
-        if above.y <= y + 0.5 && y + 0.5 < below.y {
-            row.middle.push((at(y + 0.5), way));
+/// A line that is not level, from the top to the bottom.
+struct Edge {
+    above: Point,
+    below: Point,
+    /// Whether the form draws it down or up.
+    way: i32,
+}
+
+impl Edge {
+    fn at(&self, y: f64) -> f64 {
+        let share = (y - self.above.y) / (self.below.y - self.above.y);
+        self.above.lerp(self.below, share.clamp(0.0, 1.0)).x
+    }
+
+    /// The height where two lines cross.
+    fn crossing(&self, other: &Self) -> Option<f64> {
+        let top = self.above.y.max(other.above.y);
+        let bottom = self.below.y.min(other.below.y);
+        let [above, below] = [top, bottom].map(|y| self.at(y) - other.at(y));
+        let is_crossing = top < bottom && above * below < 0.0;
+        is_crossing.then(|| top + (bottom - top) * above / (above - below))
+    }
+}
+
+/// The lines of a form that touch each row of points.
+struct Edges {
+    rows: Vec<Vec<Rc<Edge>>>,
+    even_odd: bool,
+    margin: f64,
+}
+
+impl Edges {
+    fn of(form: &BezPath, even_odd: bool, height: usize) -> Self {
+        let margin = if has_curves(form) { TOLERANCE } else { EXACT };
+        let mut rows = vec![Vec::new(); height];
+        for (from, to) in lines(form) {
+            let (above, below, way) = if from.y < to.y {
+                (from, to, 1)
+            } else {
+                (to, from, -1)
+            };
+            if above.y == below.y {
+                continue;
+            }
+            let first = (above.y - margin).floor().max(0.0) as usize;
+            let last = ((below.y + margin).floor() + 1.0).max(0.0) as usize;
+            let edge = Rc::new(Edge { above, below, way });
+            for row in rows.iter_mut().take(last).skip(first) {
+                row.push(Rc::clone(&edge));
+            }
         }
+        Self {
+            rows,
+            even_odd,
+            margin,
+        }
+    }
+
+    /// The points that are inside as a whole, or those of which any part is inside.
+    fn row(&self, y: usize, width: usize, any_part: bool) -> Vec<bool> {
+        let edges = &self.rows[y];
+        if edges.len() > MOST_LINES {
+            return vec![any_part; width];
+        }
+        let (top, bottom) = (y as f64 - self.margin, y as f64 + 1.0 + self.margin);
+        let ends = edges.iter().flat_map(|edge| [edge.above.y, edge.below.y]);
+        let pairs = (1..edges.len()).flat_map(|next| {
+            let edge = &edges[next - 1];
+            edges[next..].iter().map(|other| edge.crossing(other))
+        });
+        let ends = ends.chain(pairs.flatten());
+        let ends = ends.filter(|end| top < *end && *end < bottom);
+        let mut heights: Vec<_> = ends.chain([top, bottom]).collect();
+        if heights.len() > MOST_LINES {
+            return vec![any_part; width];
+        }
+        heights.sort_by(f64::total_cmp);
+        let mut points = vec![!any_part; width];
+        // No line begins, ends or crosses another one in a layer. So a line in the middle
+        // of the form, with the form on both of its sides, is no border.
+        for layer in heights.windows(2).filter(|it| it[1] - it[0] > 1e-9) {
+            let mut is_inside = vec![false; width];
+            for (from, to) in self.layer(edges, layer[0], layer[1], any_part) {
+                let from = (from.max(0.0) as usize).min(width);
+                let to = (to.max(0.0) as usize).min(width);
+                is_inside[from..to.max(from)].fill(true);
+            }
+            for (point, is_inside) in points.iter_mut().zip(is_inside) {
+                *point = if any_part {
+                    *point || is_inside
+                } else {
+                    *point && is_inside
+                };
+            }
+        }
+        points
+    }
+
+    /// From where to where the layer is inside.
+    fn layer(&self, edges: &[Rc<Edge>], top: f64, bottom: f64, any_part: bool) -> Vec<(f64, f64)> {
+        let middle = top.midpoint(bottom);
+        let through = |edge: &&Rc<Edge>| edge.above.y <= top && bottom <= edge.below.y;
+        let mut edges: Vec<_> = edges.iter().filter(through).collect();
+        edges.sort_by(|a, b| a.at(middle).total_cmp(&b.at(middle)));
+        let is_inside = |level: i32| level != 0 && (!self.even_odd || level % 2 != 0);
+        let mut parts = Vec::new();
+        let (mut level, mut start) = (0, 0.0);
+        for edge in edges {
+            let was_inside = is_inside(level);
+            level += edge.way;
+            let (a, b) = (edge.at(top), edge.at(bottom));
+            let (left, right) = (a.min(b) - self.margin, a.max(b) + self.margin);
+            match (was_inside, is_inside(level)) {
+                (false, true) if any_part => start = left.floor(),
+                (false, true) => start = right.ceil(),
+                (true, false) if any_part => parts.push((start, right.ceil())),
+                (true, false) => parts.push((start, left.floor())),
+                _ => {}
+            }
+        }
+        parts
     }
 }
 
@@ -482,7 +577,7 @@ fn is_box(form: &BezPath, place: Rect) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use kurbo::{Circle, Ellipse};
+    use kurbo::{Circle, Ellipse, ParamCurveNearest as _};
 
     use super::*;
 
@@ -514,9 +609,8 @@ mod tests {
     }
 
     /// Everything that is far inside goes, and nothing that a person can see.
-    fn assert_right(form: &BezPath, by: Affine, is_covered: impl Fn(Point) -> bool) {
-        let mut covers = covers(&[(form.clone(), false)]);
-        let hidden = hidden(&mut covers, by).unwrap();
+    fn assert_right(covers: &mut Covers, by: Affine, is_covered: impl Fn(Point) -> bool) {
+        let hidden = hidden(covers, by).unwrap();
         assert!(hidden.contains(&true) && hidden.contains(&false));
         for (number, is_hidden) in hidden.into_iter().enumerate() {
             let (x, y) = ((number % 90) as f64 + 0.5, (number / 90) as f64 + 0.5);
@@ -547,12 +641,181 @@ mod tests {
             turned,
             turned * Affine::FLIP_X * Affine::translate((-45.0, 0.0)),
         ] {
-            assert_right(&tall.to_path(0.01), by, |it| tall.contains(it));
-            assert_right(&round.to_path(0.01), by, |it| round.contains(it));
-            assert_right(&circle.to_path(0.01).reverse_subpaths(), by, |it| {
-                circle.contains(it)
+            let covers = |form: BezPath| covers(&[(form, false)]);
+            assert_right(&mut covers(tall.to_path(0.01)), by, |it| tall.contains(it));
+            assert_right(&mut covers(round.to_path(0.01)), by, |it| {
+                round.contains(it)
             });
+            let circle_back = circle.to_path(0.01).reverse_subpaths();
+            assert_right(&mut covers(circle_back), by, |it| circle.contains(it));
         }
+    }
+
+    /// `kurbo` leads the outline of a line back to its middle at each corner.
+    #[test]
+    fn a_thick_line_covers_all_that_it_hides() {
+        let frame = Rect::new(30.0, 30.0, 70.0, 55.0);
+        let outer = frame.inflate(10.0, 10.0);
+        let inner = frame.inflate(-10.0, -10.0);
+        let bent: BezPath = [(20.0, 40.0), (45.0, 25.0), (70.0, 40.0)]
+            .iter()
+            .enumerate()
+            .map(|(number, to)| match number {
+                0 => PathEl::MoveTo((*to).into()),
+                _ => PathEl::LineTo((*to).into()),
+            })
+            .collect();
+        let far = |path: &BezPath, it: Point| {
+            let far = path.segments().map(|part| part.nearest(it, 1e-6));
+            far.map(|near| near.distance_sq).fold(f64::MAX, f64::min) <= 100.0
+        };
+        let add = |path: &BezPath, cap, join, outside: Option<Rect>| {
+            let mut covers = covers(&[]);
+            covers.add(&Step::Line {
+                path: path.clone(),
+                color: deckcraft_model::Rgba::BLACK,
+                width: 20.0,
+                cap,
+                join,
+                outside: outside.map(|it| it.to_path(0.1)),
+            });
+            covers
+        };
+        let by = Affine::translate((15.0, 15.0));
+        let path = frame.to_path(0.1);
+        let is_in_frame = |it| outer.contains(it) && !inner.contains(it);
+        let mut covers = add(&path, LineCap::Flat, LineJoin::Miter, None);
+        assert_right(&mut covers, by, is_in_frame);
+        // The line around a photo is not in front of it.
+        let mut covers = add(&path, LineCap::Flat, LineJoin::Miter, Some(frame));
+        assert_right(&mut covers, by, |it| {
+            outer.contains(it) && !frame.contains(it)
+        });
+        for path in [&path, &bent] {
+            let mut covers = add(path, LineCap::Round, LineJoin::Round, None);
+            assert_right(&mut covers, by, |it| far(path, it));
+        }
+    }
+
+    struct Random(u64);
+
+    impl Random {
+        fn below(&mut self, end: u64) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0 % end
+        }
+
+        /// Often a whole number, as in boxes that touch each other.
+        fn point(&mut self) -> Point {
+            let is_whole = self.below(3) == 0;
+            let [x, y] = [(); 2].map(|()| self.below(SIDE as u64 * 100) as f64 / 100.0);
+            if is_whole {
+                Point::new(x.round(), y.round())
+            } else {
+                Point::new(x, y)
+            }
+        }
+
+        fn form(&mut self) -> BezPath {
+            let mut form = BezPath::new();
+            for _ in 0..=self.below(2) {
+                form.move_to(self.point());
+                let has_curves = self.below(4) == 0;
+                for _ in 0..self.below(6) + 2 {
+                    match self.below(2) {
+                        0 if has_curves => form.quad_to(self.point(), self.point()),
+                        _ => form.line_to(self.point()),
+                    }
+                }
+                if self.below(2) == 0 {
+                    form.close_path();
+                }
+            }
+            if self.below(2) == 0 {
+                return form;
+            }
+            let caps = [Cap::Butt, Cap::Round, Cap::Square];
+            let joins = [Join::Bevel, Join::Round, Join::Miter];
+            let style = Stroke::new(self.below(120) as f64 / 10.0 + 0.5)
+                .with_caps(caps[self.below(3) as usize])
+                .with_join(joins[self.below(3) as usize]);
+            kurbo::stroke(form.iter(), &style, &StrokeOpts::default(), TOLERANCE)
+        }
+    }
+
+    const SIDE: usize = 32;
+
+    /// As slow and as simple as possible.
+    fn is_inside(lines: &[(Point, Point)], even_odd: bool, point: Point) -> bool {
+        let mut level = 0;
+        for (from, to) in lines {
+            if (from.y <= point.y) != (to.y <= point.y) {
+                let share = (point.y - from.y) / (to.y - from.y);
+                if from.lerp(*to, share).x < point.x {
+                    level += if from.y < to.y { 1 } else { -1 };
+                }
+            }
+        }
+        if even_odd { level % 2 != 0 } else { level != 0 }
+    }
+
+    /// Whether the border of the form goes through a box.
+    fn has_border(lines: &[(Point, Point)], even_odd: bool, place: Rect) -> bool {
+        let near = lines.iter().filter(|(from, to)| {
+            let line = Rect::from_points(*from, *to);
+            line.x0 <= place.x1 && line.x1 >= place.x0 && line.y0 <= place.y1 && line.y1 >= place.y0
+        });
+        near.into_iter().any(|(from, to)| {
+            let beside = (*to - *from).normalize() * 1e-7;
+            let beside = kurbo::Vec2::new(-beside.y, beside.x);
+            let steps = ((*to - *from).hypot() * 16.0).ceil();
+            let mut places = (0..=steps as usize).map(|step| {
+                let share = (step as f64 + 0.37) / (steps + 1.0);
+                from.lerp(*to, share)
+            });
+            places.any(|it| {
+                let is_inside = |it| is_inside(lines, even_odd, it);
+                place.contains(it) && is_inside(it + beside) != is_inside(it - beside)
+            })
+        })
+    }
+
+    #[test]
+    fn random_forms_cover_what_a_slow_check_finds() {
+        let mut random = Random(0x9e37_79b9_7f4a_7c15);
+        let (mut whole, mut parts) = (0, 0);
+        for number in 0..300 {
+            let form = random.form();
+            let even_odd = random.below(2) == 0;
+            let lines = lines(&form);
+            let edges = &Edges::of(&form, even_odd, SIDE);
+            let rows = |any_part| (0..SIDE).flat_map(move |y| edges.row(y, SIDE, any_part));
+            for (at, (is_covered, is_touched)) in rows(false).zip(rows(true)).enumerate() {
+                let (x, y) = (at % SIDE, at / SIDE);
+                let place = Rect::from_origin_size((x as f64, y as f64), (1.0, 1.0));
+                let inside = place.inflate(-0.01, -0.01);
+                let corners = [
+                    place.center(),
+                    inside.origin(),
+                    Point::new(inside.x1, inside.y0),
+                    Point::new(inside.x0, inside.y1),
+                    Point::new(inside.x1, inside.y1),
+                ];
+                let seen = corners.map(|it| is_inside(&lines, even_odd, it));
+                let name = format!("form {number}, point {x} {y}: {}", form.to_svg());
+                assert!(!is_covered || !seen.contains(&false), "{name} is too much");
+                assert!(is_touched || !seen.contains(&true), "{name} is not touched");
+                if is_covered != is_touched || is_covered != seen[0] {
+                    let around = place.inflate(0.25, 0.25);
+                    assert!(has_border(&lines, even_odd, around), "{name} has no border");
+                }
+                whole += usize::from(is_covered);
+                parts += usize::from(is_touched && !is_covered);
+            }
+        }
+        assert!(whole > 20_000 && parts > 20_000, "{whole} and {parts}");
     }
 
     #[test]

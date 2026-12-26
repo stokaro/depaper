@@ -650,6 +650,10 @@ fn what_is_covered_of_a_photo_is_not_in_the_file() {
          <a:chExt cx=\"254000\" cy=\"254000\"/></a:xfrm></p:grpSpPr>{}</p:grpSp>",
         shape(41, [0, 0, 20, 20], "", &format!("rect|{black}"), "")
     );
+    let thick = |place, form: &str, points, end: &str, corner: &str| {
+        let line = line(points, "000000", corner).replace("<a:ln ", &format!("<a:ln {end} "));
+        shape(22, place, "", &format!("{form}|<a:noFill/>{line}"), "")
+    };
     let covers = [
         ("box", box_of(&black), 0),
         ("two", two(22, 195) + &two(23, 245), 0),
@@ -685,6 +689,39 @@ fn what_is_covered_of_a_photo_is_not_in_the_file() {
                 "",
                 &format!("line|{}", line(64.0, "000000", "")),
                 "",
+            ),
+            0,
+        ),
+        (
+            "round end",
+            thick([230, 175, 40, 0], "line", 140.0, "cap=\"rnd\"", ""),
+            0,
+        ),
+        (
+            "square end",
+            thick([245, 175, 10, 0], "line", 120.0, "cap=\"sq\"", ""),
+            0,
+        ),
+        (
+            "corner",
+            thick(
+                [230, 180, 200, 150],
+                "rect",
+                70.0,
+                "",
+                "<a:miter lim=\"800000\"/>",
+            ),
+            0,
+        ),
+        // It is around the photo.
+        (
+            "border",
+            picture(
+                22,
+                [200, 205, 100, 60],
+                "",
+                "<a:srcRect l=\"60000\" t=\"60000\"/>",
+                &line(64.0, "000000", ""),
             ),
             0,
         ),

@@ -18,7 +18,7 @@ use crate::plain::Step;
 use crate::text::{self, Fonts};
 
 /// The usual one of PowerPoint.
-const MITER_LIMIT: f32 = 8.0;
+pub const MITER_LIMIT: f32 = 8.0;
 
 pub fn draw(
     surface: &mut Surface<'_>,
