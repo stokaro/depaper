@@ -153,6 +153,10 @@ impl Copy<'_, '_> {
             if *copies > 0 {
                 known.change("saved views with the name of another one, which stay apart");
             }
+            let page_size = known.in_32_bits(
+                view.page_size,
+                "saved views with a very large page size, which have the largest possible one now",
+            );
             portion.add(
                 "depaper_saved_views",
                 row! {
@@ -164,7 +168,7 @@ impl Copy<'_, '_> {
                     icon: view.icon,
                     sort_field: view.sort_field,
                     sort_reverse: view.sort_reverse,
-                    page_size: view.page_size,
+                    page_size: page_size,
                     display_mode: view.display_mode,
                     display_fields: view.display_fields,
                     owner_id: owner,
