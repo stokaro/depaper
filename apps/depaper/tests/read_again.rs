@@ -229,7 +229,8 @@ on_every_system! {
         assert_eq!(last.changes(), change);
         // Nothing has changed here, so the history says nothing.
         assert_eq!(test.history(second).await.len(), 1);
-        assert_eq!(test.search_updates().await, [first, second]);
+        // The index has the text already.
+        assert_eq!(test.search_updates().await, [first]);
         let heard = anna.heard(test).await;
         for id in [first, second] {
             let is_about = |message: &LiveMessage| {
@@ -257,6 +258,7 @@ on_every_system! {
 
         let (_, tasks) = read(&importer, user, &[id]).await;
         assert_eq!(ends(&importer, &tasks).await[0].status, "success");
+        has_no_notes(&importer).await;
         assert_eq!(text(&importer, id).await, "the new version");
         assert_eq!(thumbnail(&importer, id).unwrap(), old);
         assert_ne!(thumbnail(&importer, version).unwrap(), new);
@@ -357,7 +359,7 @@ on_every_system! {
         let (user, _) = test.user("anna", &EDITOR).await;
         let working = importer.start().await;
         let system = Actor::system();
-        for step in ["name", "version", "trash", "gone", "file"] {
+        for step in ["name", "text", "version", "trash", "gone", "file"] {
             let values = ImportValues { title: Some(step.into()), ..Default::default() };
             let content = format!("a text for {step}");
             let id = add(&importer, &working, &content, values).await;
@@ -371,12 +373,13 @@ on_every_system! {
             };
             match step {
                 "name" => {
-                    let input = DocumentInput { title: Some("other".into()), ..corrected };
+                    let input = DocumentInput { title: Some("other".into()), ..Default::default() };
                     change(&importer, id, input).await;
                     let moves = Moves::new(working.imports.clone());
                     moves.rename_all(|_, _| ()).await.unwrap();
                     assert!(!place.exists());
                 }
+                "text" => change(&importer, id, corrected).await,
                 "version" => {
                     // The import of the new version waits for the picture too.
                     let version = NewFile::default().insert_version(&test.database, id).await;
@@ -401,12 +404,16 @@ on_every_system! {
                     assert_eq!(text(&importer, id).await, content);
                     continue;
                 }
+                "text" => "Somebody has written another text while Depaper read the document",
                 "version" => "It got a new version meanwhile",
                 "trash" | "gone" => "The document is in the trash or removed",
                 _ => "Somebody changed the document or its file",
             };
             assert_eq!(record.status, "failure", "{step}: {record:?}");
             assert!(record.message().contains(words), "{}", record.message());
+            if step == "text" {
+                assert_eq!(text(&importer, id).await, "corrected meanwhile");
+            }
         }
         working.stop().await;
     }
@@ -424,20 +431,77 @@ on_every_system! {
         let (_, tasks) = read(&importer, user, &[id]).await;
         pause.is_reached().await;
         working.stop().await;
-        // The end of the server gives the work to a new task.
+        // The end of the server is no attempt, so the same task waits.
         let record = importer.record(&tasks[0]).await;
-        assert_eq!(record.result["error_type"], "ServerEnded", "{record:?}");
-        let next = record.result["next_task_id"].as_str().unwrap().to_owned();
+        assert_eq!((record.status.as_str(), record.attempt), ("pending", 1), "{record:?}");
         assert_eq!(text(&importer, id).await, "corrected");
         assert_eq!(importer.files("media"), files);
 
         pause.end();
         let working = importer.start().await;
-        let record = ends(&importer, &[next]).await.remove(0);
-        assert_eq!((record.status.as_str(), record.attempt), ("success", 2), "{record:?}");
+        let record = ends(&importer, &tasks).await.remove(0);
+        assert_eq!((record.status.as_str(), record.attempt), ("success", 1), "{record:?}");
         has_no_notes(&importer).await;
         assert_eq!(text(&importer, id).await, "a text");
         assert_eq!(importer.files("scratch"), [""; 0]);
+        working.stop().await;
+    }
+
+    /// The server was killed after the transaction of a reading: the new thumbnail waits
+    /// beside the old one, and an old archive file has to go.
+    async fn a_later_run_ends_what_a_reading_has_left(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let working = importer.start().await;
+        let (system, folder) = (Actor::system(), importer.path("media/documents"));
+        for step in ["start", "deleted", "deleted after the rename"] {
+            let id = add(&importer, &working, &format!("a text for {step}"), ImportValues::default()).await;
+            let place = folder.join(format!("depaper-thumbnails/{id:07}.webp"));
+            let waiting = place.with_extension("new.webp");
+            let old = folder.join(format!("archive/{id:07}.pdf"));
+            // Any other picture will do.
+            let picture = depaper_processing::neutral_thumbnail().webp;
+            assert_ne!(fs::read(&place).unwrap(), picture);
+            fs::write(&waiting, &picture).unwrap();
+            fs::create_dir_all(old.parent().unwrap()).unwrap();
+            fs::write(&old, "the old archive file").unwrap();
+            let media = media(&importer);
+            let known = |folder, name: String| {
+                let (identity, checksum) = media.read_identity(folder, &name).unwrap();
+                json!({ "identity": identity.as_str(), "checksum": checksum })
+            };
+            let new = known(Folder::Thumbnails, format!("{id:07}.new.webp"));
+            let mut file = known(Folder::ArchiveFiles, format!("{id:07}.pdf"));
+            file["folder"] = "archive".into();
+            file["path"] = format!("{id:07}.pdf").into();
+            // It was the first thumbnail of Depaper itself, and it has its place already.
+            let of_the_old_program = folder.join(format!("thumbnails/{id:07}.webp"));
+            if step == "deleted after the rename" {
+                fs::create_dir_all(of_the_old_program.parent().unwrap()).unwrap();
+                fs::rename(&place, &of_the_old_program).unwrap();
+                fs::rename(&waiting, &place).unwrap();
+                let sql = "UPDATE depaper_document_files SET has_own_thumbnail = false WHERE id =";
+                test.sql(&format!("{sql} {id}")).await;
+            }
+            let note = json!({ "files": [file], "renewal": { "thumbnail": new } });
+            test.sql(&format!(
+                "INSERT INTO depaper_unfinished_removals (file_id, note) VALUES ({id}, '{note}')"
+            )).await;
+            if step != "start" {
+                test.archive.move_to_trash(&system, id).await.unwrap();
+                trash(&importer).empty(&system, Some(&[id])).await.unwrap();
+                assert!(!place.exists() && !of_the_old_program.exists(), "{step}");
+            } else {
+                Renewals::new(working.imports.clone()).finish().await;
+                assert_eq!(fs::read(&place).unwrap(), picture);
+                let version = test.archive.stored_version(&system, id, Some(id)).await.unwrap();
+                let loaded = media.load(Folder::Thumbnails, &format!("{id:07}.webp")).unwrap();
+                let check = version.check_loaded(Folder::Thumbnails, &loaded);
+                assert_eq!(check, depaper_core::FileCheck::Known);
+            }
+            has_no_notes(&importer).await;
+            assert!(!waiting.exists() && !old.exists(), "{step}");
+        }
         working.stop().await;
     }
 

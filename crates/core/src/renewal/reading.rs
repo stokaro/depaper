@@ -10,7 +10,7 @@ use depaper_storage::{Error as StorageError, Folder, Identity};
 
 use super::task::note_copy;
 use super::{Caller, Renewals, Trouble, WhatAgain};
-use crate::document::renewed::current_version;
+use crate::document::renewed::{current_version, text_of};
 use crate::import::{Incoming, about_pixels, blocking, read_file, tell_log};
 use crate::{Actor, Error, FileCheck, NotOpened, StoredVersion, escaped, reasons};
 
@@ -22,6 +22,8 @@ pub(super) struct Reading {
     pub identity: Identity,
     pub checksum: String,
     pub text: Option<String>,
+    /// The one of the document before that.
+    pub old_text: Option<String>,
     pub page_count: Option<i32>,
     pub archive: Option<ArchiveFile>,
     /// Nothing if the old one stays.
@@ -55,6 +57,7 @@ impl Renewals {
             identity: copy.identity.clone(),
             checksum: copy.file.checksum(),
             text: None,
+            old_text: None,
             page_count: None,
             archive: None,
             thumbnail: None,
@@ -64,6 +67,7 @@ impl Renewals {
         let processor = self.processor(&reading.version, copy.folder)?;
         let mut pages = None;
         if what == WhatAgain::Everything {
+            reading.old_text = self.text_now(caller, &reading.version).await?;
             self.read_text(caller, &copy, processor, &mut reading)
                 .await?;
         } else if processor == Processor::Office {
@@ -115,6 +119,20 @@ impl Renewals {
             Ok(())
         });
         noted.await
+    }
+
+    /// The text that a person sees now. If somebody corrects it later, theirs counts.
+    async fn text_now(
+        &self,
+        caller: Caller<'_>,
+        version: &StoredVersion,
+    ) -> Result<Option<String>, Trouble> {
+        let database = self.imports.archive().database();
+        let text = self.persist(caller, version.document_id, || async {
+            let mut connection = database.connection().await?;
+            text_of(&mut connection, version.id).await
+        });
+        text.await
     }
 
     /// The version that counts now.

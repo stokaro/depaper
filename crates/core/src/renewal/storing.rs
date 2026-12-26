@@ -95,7 +95,7 @@ impl Renewals {
     ) -> Result<Outcome, Trouble> {
         let (document, version) = (reading.version.document_id, reading.version.id);
         let lock = self.imports.wait_for_lock(caller.stop()).await;
-        let lock = Arc::new(lock.map_err(|error| Trouble::of_storage(&error))?);
+        let lock = Arc::new(lock.map_err(Trouble::of_storage)?);
         // An earlier reading can have left something, and it is about the same files.
         self.trash.end_renewal(&lock, version).await;
         let reading = Arc::new(self.look_again(caller, reading).await?);
@@ -183,7 +183,7 @@ impl Renewals {
             };
             if is_last || !is_about_the_name(&error) {
                 return Err(match error {
-                    NoName::Storage(error) => Trouble::of_storage(&error),
+                    NoName::Storage(error) => Trouble::of_storage(error),
                     error => Trouble::of_server(&format!(
                         "Depaper finds no name for the archive file: {error}."
                     )),
@@ -200,6 +200,7 @@ impl Renewals {
             document: reading.version.document_id,
             version: reading.version.id,
             text: reading.text.clone(),
+            old_text: reading.old_text.clone(),
             page_count: reading.page_count,
             archive: prepared.archive,
             thumbnail: prepared.thumbnail,
@@ -321,6 +322,10 @@ impl Renewals {
         match written.await? {
             Written::Done => Ok(()),
             Written::NotCurrent => Err(changed()),
+            Written::Corrected => Err(Trouble::of_document(
+                "Somebody has written another text while Depaper read the document, and that one \
+                 is newer.",
+            )),
             Written::Lost => Err(Trouble::Stopped),
         }
     }

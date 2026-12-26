@@ -452,14 +452,28 @@ pub(super) async fn lock_documents(
         .collect())
 }
 
-/// Whether an archive file only loses the number behind its name. The new archive file
+/// Whether an archive file only loses the numbers behind its name. The new archive file
 /// of a document that was read again has one for a moment, and nothing about the
-/// document has changed.
+/// document has changed. After a program that was killed, it can have several.
 fn loses_its_number(file: &NotedMove) -> bool {
     const PDF: &str = ".pdf";
-    let base = file.to.strip_suffix(PDF);
-    let number = base.and_then(|base| number_in_series(&file.from, base, PDF));
-    file.part == Part::Archive && number.is_some_and(|number| number > 0)
+    if file.part != Part::Archive || file.from == file.to {
+        return false;
+    }
+    let mut name = file.from.clone();
+    while name != file.to {
+        let shorter = name
+            .strip_suffix(PDF)
+            .and_then(|base| base.rsplit_once('_'));
+        let Some((base, _)) = shorter else {
+            return false;
+        };
+        if number_in_series(&name, base, PDF).is_none() {
+            return false;
+        }
+        name = format!("{base}{PDF}");
+    }
+    true
 }
 
 /// Writes the results of a turn. A document that somebody has removed in the
@@ -587,4 +601,39 @@ pub(super) async fn write_paths(
         connection.execute(&write).await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_behind_the_name_of_an_archive_file_says_nothing_about_the_document() {
+        let loses = |part, from: &str, to: &str| {
+            loses_its_number(&NotedMove {
+                version: 1,
+                part,
+                from: from.into(),
+                to: to.into(),
+                identity: String::new(),
+                checksum: None,
+                was_there: false,
+            })
+        };
+        for (from, to, expected) in [
+            ("a/Letter_01.pdf", "a/Letter.pdf", true),
+            // A program was killed after each of three readings.
+            ("Letter_01_01_12.pdf", "Letter.pdf", true),
+            ("Letter_02_01.pdf", "Letter_02.pdf", true),
+            ("Letter.pdf", "Letter.pdf", false),
+            ("Letter.pdf", "Letter_01.pdf", false),
+            ("Letter_01.pdf", "Rent.pdf", false),
+            ("Letter_1.pdf", "Letter.pdf", false),
+            ("a/Letter_01.pdf", "b/Letter.pdf", false),
+            ("Letter_old_01.pdf", "Letter.pdf", false),
+        ] {
+            assert_eq!(loses(Part::Archive, from, to), expected, "{from} {to}");
+            assert!(!loses(Part::Original, from, to));
+        }
+    }
 }

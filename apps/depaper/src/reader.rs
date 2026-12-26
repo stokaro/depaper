@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail, ensure};
 use clap::Args;
-use depaper_core::{ReadCounts, Renewals, Unread, WhatAgain, counted};
+use depaper_core::{Moves, ReadCounts, Renewals, Unread, WhatAgain, counted};
 use depaper_processing::Stop;
 
 use crate::commands::{Maintenance, Work};
@@ -102,7 +102,12 @@ impl Many {
         let mut engines = engines.context("the checks found an error")?;
         engines.work_on(processes);
         let imports = engines.open(archive.clone(), settings, old_files(settings));
-        let renewals = Renewals::new(imports.await?);
+        let imports = imports.await?;
+        // A new archive file has a number behind its name for a moment. As in the
+        // server, somebody has to give it the right name.
+        let moves = Moves::new(imports.clone());
+        let mover = tokio::spawn(async move { moves.run().await });
+        let renewals = Renewals::new(imports);
         renewals.finish().await;
         let documents = renewals.unread(wanted).await?;
         let all = documents.len();
@@ -123,8 +128,9 @@ impl Many {
                 reading.await
             }
         };
+        mover.abort();
         let counts = counts?;
-        let text = summary(counts);
+        let text = summary(counts, what);
         if counts.is_stopped {
             bail!("a signal ended the program: {text}, and the others stay as they were");
         }
@@ -133,11 +139,13 @@ impl Many {
     }
 }
 
-fn summary(counts: ReadCounts) -> String {
-    let mut text = format!("{} were read again", counted(counts.done, "document"));
-    if counts.done == 1 {
-        text = "1 document was read again".into();
-    }
+fn summary(counts: ReadCounts, what: WhatAgain) -> String {
+    let (one, end) = match what {
+        WhatAgain::Everything => ("document", "read again"),
+        WhatAgain::Thumbnail => ("thumbnail", "drawn again"),
+    };
+    let verb = if counts.done == 1 { "was" } else { "were" };
+    let mut text = format!("{} {verb} {end}", counted(counts.done, one));
     if counts.failed > 0 {
         text += &format!(
             ", and {} stay as they were for the reasons above",
@@ -172,9 +180,12 @@ mod tests {
             done: 1,
             ..Default::default()
         };
-        assert_eq!(summary(counts), "1 document was read again");
+        let of_documents = |counts| summary(counts, WhatAgain::Everything);
+        assert_eq!(of_documents(counts), "1 document was read again");
+        let of_thumbnails = summary(counts, WhatAgain::Thumbnail);
+        assert_eq!(of_thumbnails, "1 thumbnail was drawn again");
         (counts.done, counts.failed) = (0, 2);
         let text = "0 documents were read again, and 2 stay as they were for the reasons above";
-        assert_eq!(summary(counts), text);
+        assert_eq!(of_documents(counts), text);
     }
 }

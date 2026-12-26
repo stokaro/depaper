@@ -5,12 +5,13 @@ use std::pin::pin;
 use depaper_database::Connection;
 use depaper_processing::Stop;
 use depaper_tasks::{
-    ATTEMPTS, Cause, Failure, Kind, NewTask, Outcome, Running, Task, Trigger, write_private_input,
+    ATTEMPTS, Cause, Failure, Kind, NewTask, Outcome, Running, Task, Trigger, Unfinished,
+    write_private_input,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 
-use super::{Caller, Renewals, WhatAgain, failure};
+use super::{Caller, Renewals, Trouble, WhatAgain, failure};
 use crate::Error;
 
 /// The part of the record that no client sees.
@@ -69,14 +70,17 @@ pub(crate) fn counts(task: &Task) -> bool {
     assignment(task).is_none_or(|assignment| assignment.read_by == Some(task.attempt))
 }
 
-/// The success is in the transaction with the change already.
-pub(crate) async fn run(renewals: &Renewals, task: Running) -> Result<Outcome, Failure> {
+/// The success is in the transaction with the change already. If the server stops, the
+/// task waits for the next one, and this attempt does not count: the document is not
+/// the reason. If the time is over, the queue has written that already.
+pub(crate) async fn run(renewals: &Renewals, task: Running) -> Result<Outcome, Unfinished> {
     let Some(Assignment { document, .. }) = assignment(&task) else {
         return Err(Failure::new(
             "InvalidInput",
             "The document stays as it was. This version of Depaper cannot read the task, perhaps \
              because another version has written it. Start the operation again.",
-        ));
+        )
+        .into());
     };
     let stop = Stop::new();
     let caller = Caller::Task(&task, &stop);
@@ -88,7 +92,10 @@ pub(crate) async fn run(renewals: &Renewals, task: Running) -> Result<Outcome, F
             work.await
         }
     };
-    result.map_err(|trouble| failure(document, trouble))
+    result.map_err(|trouble| match trouble {
+        Trouble::Stopped => Unfinished::Waits,
+        trouble => failure(document, trouble).into(),
+    })
 }
 
 /// The words when the queue ends the task.

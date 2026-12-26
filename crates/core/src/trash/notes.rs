@@ -214,20 +214,23 @@ impl Note {
     /// Adds what is left of an earlier renewal of this version, which is gone now.
     fn take_over(&mut self, earlier: Self) {
         if let Some(NewThumbnail { identity, checksum }) = earlier.new_thumbnail() {
-            let mut files = self.files.iter_mut();
-            // It has its place, or the name beside it.
-            if let Some(file) = files.find(|file| file.folder == Part::Thumbnails) {
-                file.begun = Some(identity.clone());
-            }
-            self.files.push(NotedFile {
+            let new = |path| NotedFile {
                 folder: Part::Thumbnails,
-                path: new_thumbnail_name(self.version),
-                identity: Some(identity),
-                checksum: Some(checksum),
+                path,
+                identity: Some(identity.clone()),
+                checksum: Some(checksum.clone()),
                 begun: None,
                 new_name: None,
                 is_extra: true,
-            });
+            };
+            // It has its place, or the name beside it.
+            let mut files = self.files.iter_mut();
+            match files.find(|file| file.folder == Part::Thumbnails) {
+                Some(file) => file.begun = Some(identity.clone()),
+                // The old one was lost, or paperless-ngx has made it.
+                None => self.files.push(new(thumbnail_name(self.version))),
+            }
+            self.files.push(new(new_thumbnail_name(self.version)));
         }
         let known: Vec<_> = self.files.iter().map(NotedFile::place).collect();
         let mut files = earlier.files;

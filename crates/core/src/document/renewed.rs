@@ -27,6 +27,8 @@ pub(crate) struct Renewed {
     pub version: i64,
     /// Nothing if nobody has read the text.
     pub text: Option<String>,
+    /// The one of the document when the reading began, if it was read.
+    pub old_text: Option<String>,
     /// Nothing if nobody can tell.
     pub page_count: Option<i32>,
     pub archive: Option<NewFile>,
@@ -40,6 +42,9 @@ pub(crate) enum Written {
     /// The version is not the newest one of a document that is not in the trash. So
     /// nothing is written.
     NotCurrent,
+    /// Somebody has written another text since the reading began. That one is newer, so
+    /// nothing is written.
+    Corrected,
     /// Somebody else has the task now.
     Lost,
 }
@@ -60,8 +65,18 @@ pub(crate) async fn current_version(
     Ok(current.map(|(id,)| id))
 }
 
+/// The text of a version, if it has one.
+pub(crate) async fn text_of(
+    connection: &mut Connection,
+    version: i64,
+) -> Result<Option<String>, Error> {
+    let texts = parts::texts(connection, Text::All, &[version]).await?;
+    Ok(texts.into_values().next())
+}
+
 #[derive(FromRow)]
 struct Row {
+    page_count: Option<i32>,
     archive_path: Option<String>,
     archive_checksum: Option<String>,
     lost_files: Option<String>,
@@ -101,8 +116,16 @@ impl Renewed {
         if current_version(change.connection, document).await? != Some(version) {
             return Ok(Written::NotCurrent);
         }
+        let old = match self.text {
+            Some(_) => text_of(change.connection, version).await?,
+            None => None,
+        };
+        if old != self.old_text {
+            return Ok(Written::Corrected);
+        }
         let row = row(change.connection, version).await?;
         let row = row.ok_or(Error::NotFound)?;
+        let row_page_count = row.page_count;
         let more_names = match &self.archive {
             Some(_) => moves::give_up_archive(change.connection, document, version).await?,
             None => Vec::new(),
@@ -110,13 +133,13 @@ impl Renewed {
         give_new_files(change.connection, version, &self.files(), &more_names).await?;
 
         let mut changes = Map::new();
-        if let Some(text) = &self.text {
-            let texts = parts::texts(change.connection, Text::All, &[version]).await?;
-            let old = texts.into_values().next();
-            if old.as_ref() != Some(text) {
-                write_text(change.connection, version, old.is_some(), text).await?;
-                changes.insert("content".into(), pair(old.unwrap_or_default(), text));
-            }
+        let mut has_new_text = false;
+        if let Some(text) = &self.text
+            && old.as_ref() != Some(text)
+        {
+            write_text(change.connection, version, old.is_some(), text).await?;
+            changes.insert("content".into(), pair(old.unwrap_or_default(), text));
+            has_new_text = true;
         }
         if let Some(new) = &self.archive {
             self.write_archive(change.connection, &row, new).await?;
@@ -139,8 +162,12 @@ impl Renewed {
         if !changes.is_empty() {
             history::record(change, UPDATE, document, version, &changes.into()).await?;
         }
-        let this = these(change.connection.system(), &[document]);
-        search::update_later(change.connection, this).await?;
+        // The index has the text and the number of pages.
+        let has_new_count = self.page_count.is_some() && self.page_count != row_page_count;
+        if has_new_text || has_new_count {
+            let this = these(change.connection.system(), &[document]);
+            search::update_later(change.connection, this).await?;
+        }
         Event::documents_changed(change.connection, &[document]).await?;
         let Some((task, outcome)) = task else {
             return Ok(Written::Done);
@@ -197,7 +224,12 @@ fn pair(old: String, new: &str) -> Value {
 }
 
 async fn row(connection: &mut Connection, version: i64) -> Result<Option<Row>, Error> {
-    let columns = ["archive_path", "archive_checksum", "lost_files"];
+    let columns = [
+        "page_count",
+        "archive_path",
+        "archive_checksum",
+        "lost_files",
+    ];
     let row = Query::select()
         .exprs(columns.map(|name| column(FILES, name)))
         .from(Alias::new(FILES))

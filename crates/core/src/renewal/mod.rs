@@ -17,7 +17,7 @@ mod task;
 
 use std::time::Duration;
 
-use depaper_processing::{Error as ProcessingError, SettingsError, Stop};
+use depaper_processing::{Error as ProcessingError, InstallationError, SettingsError, Stop};
 use depaper_storage::Error as StorageError;
 use depaper_tasks::{Failure, Outcome, Running};
 use tokio::time::sleep;
@@ -132,29 +132,21 @@ impl Trouble {
         Self::Refused("InstallationError", message)
     }
 
-    fn of_storage(error: &StorageError) -> Self {
-        if let StorageError::LockTimeout { .. } = error {
-            return Self::Stopped;
+    fn of_storage(error: StorageError) -> Self {
+        match error {
+            StorageError::LockTimeout { .. } => Self::Stopped,
+            error => Self::Failed(error.into()),
         }
-        tracing::error!(
-            "cannot store the new files of a document: {}",
-            reasons(error)
-        );
-        let reason = match error {
-            StorageError::DiskFull { .. } => "the disk of the media folder is full",
-            StorageError::ReadOnly { .. } => "the media folder is read-only",
-            StorageError::PermissionDenied { .. } => {
-                "Depaper has no permission to write into the media folder"
-            }
-            _ => "the log of the server has the reason",
-        };
-        Self::of_server(&format!("Depaper cannot store the new files: {reason}."))
     }
 
     fn of_processing(error: &ProcessingError) -> Self {
         match error {
             ProcessingError::File(error) => Self::of_document(format!("{error}.")),
             ProcessingError::Settings(error) => Self::of_settings(error),
+            // Nobody can read the other documents either.
+            ProcessingError::Installation(InstallationError::NoSpace) => {
+                Self::Failed(Error::NoSpace)
+            }
             ProcessingError::Installation(error) => Self::of_server(&format!("{error}.")),
             ProcessingError::Canceled => Self::Stopped,
         }
@@ -203,7 +195,13 @@ impl Renewals {
         stop: &Stop,
     ) -> Result<ReadAgain, Error> {
         match self.renew(Caller::Command(stop), document, what).await {
-            Ok(_) => Ok(ReadAgain::Done),
+            Ok(_) => {
+                // The new archive file gets the right name before the next document.
+                // Otherwise it can have a second number after the next command.
+                let archive = self.imports.archive();
+                archive.follow_names(vec![document]).await;
+                Ok(ReadAgain::Done)
+            }
             Err(Trouble::NotThere) => Ok(ReadAgain::NotThere),
             Err(Trouble::Stopped) => Ok(ReadAgain::Stopped),
             Err(Trouble::Refused(_, message)) => {
@@ -248,6 +246,25 @@ impl Renewals {
     }
 }
 
+fn not_stored(error: &StorageError) -> String {
+    let reason = match error {
+        StorageError::DiskFull { .. } => "the disk of the media folder is full",
+        StorageError::ReadOnly { .. } => "the media folder is read-only",
+        StorageError::PermissionDenied { .. } => {
+            "Depaper has no permission to write into the media folder"
+        }
+        _ => "the log of the server has the reason",
+    };
+    format!("Depaper cannot store the new files: {reason}.")
+}
+
+/// The errors of the engines begin with a small letter.
+fn sentence(message: &str) -> String {
+    let mut rest = message.chars();
+    let first = rest.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(rest).collect()
+}
+
 /// The words in the record of a task.
 fn failure(document: i64, trouble: Trouble) -> Failure {
     let failure = match trouble {
@@ -258,7 +275,7 @@ fn failure(document: i64, trouble: Trouble) -> Failure {
         ),
         Trouble::Refused(error_type, message) => Failure::new(
             error_type,
-            format!("The document stays as it was. {message}"),
+            format!("The document stays as it was. {}", sentence(&message)),
         ),
         Trouble::Failed(error) => {
             tracing::error!(
@@ -266,13 +283,58 @@ fn failure(document: i64, trouble: Trouble) -> Failure {
                 "cannot read a document again: {}",
                 reasons(&error)
             );
-            if let Error::MediaMissing { .. } = error {
-                let message = "The media folder has no file of this archive, so perhaps its disk \
-                               is not mounted.";
-                return self::failure(document, Trouble::of_server(message));
+            match &error {
+                Error::MediaMissing { .. } => {
+                    let message = "The media folder has no file of this archive, so perhaps its \
+                                   disk is not mounted.";
+                    return self::failure(document, Trouble::of_server(message));
+                }
+                Error::Storage(error) => {
+                    return self::failure(document, Trouble::of_server(&not_stored(error)));
+                }
+                error => crate::document::bulk_task::of_database(error),
             }
-            crate::document::bulk_task::of_database(&error)
         }
     };
     failure.with("document_id", document)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reason_is_a_whole_sentence() {
+        let error = "the data for the OCR language xyz is not installed.";
+        let failure = failure(5, Trouble::of_document(error));
+        assert_eq!(
+            failure.message(),
+            "The document stays as it was. The data for the OCR language xyz is not installed."
+        );
+        assert_eq!(sentence(""), "");
+    }
+
+    /// Otherwise a command would read thousands of documents for nothing.
+    #[test]
+    fn a_full_disk_concerns_all_documents() {
+        let path = || "/media/documents/archive/1.pdf".into();
+        for (error, words) in [
+            (StorageError::DiskFull { path: path() }, "is full"),
+            (StorageError::ReadOnly { path: path() }, "is read-only"),
+        ] {
+            let Trouble::Failed(error) = Trouble::of_storage(error) else {
+                panic!("{words}");
+            };
+            assert!(error.concerns_all());
+            let failure = failure(5, Trouble::Failed(error));
+            assert!(failure.message().contains(words), "{}", failure.message());
+            // The path is only for the log.
+            assert!(!failure.message().contains("/media"));
+        }
+        let full = ProcessingError::Installation(InstallationError::NoSpace);
+        let Trouble::Failed(error) = Trouble::of_processing(&full) else {
+            panic!("another trouble");
+        };
+        assert!(error.concerns_all());
+    }
 }

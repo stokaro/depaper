@@ -41,7 +41,7 @@ impl Work for Works {
                 None => Ok(bulk_task::run(self.imports.archive(), &task).await?),
             },
             Kind::BulkDelete => Ok(bulk_task::run(self.imports.archive(), &task).await?),
-            Kind::ReprocessDocument => Ok(renewal::run(&self.renewals, task).await?),
+            Kind::ReprocessDocument => renewal::run(&self.renewals, task).await,
             _ => self.imports.run(task).await,
         }
     }

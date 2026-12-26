@@ -26,7 +26,7 @@ A command reads the same settings as the server, checks the installation first, 
 | --- | --- |
 | 0 | The work is done. |
 | 1 | It failed, or this version of Depaper does not have the command yet. The last line says why. |
-| 2 | The name of the command or an option is unknown, or a value is wrong. |
+| 2 | The name of the command or an option is unknown, or a value has the wrong form, for example a word in place of a number. |
 
 Messages go to the standard error output, line by line and without control characters, so they are readable in the log of a cron job.
 

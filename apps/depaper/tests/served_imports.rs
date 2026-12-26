@@ -210,9 +210,9 @@ on_every_system! {
             let corrected = json!({ "content": "corrected" });
             let first = ids[0].to_string();
             for (arguments, count) in [
-                (&["document_thumbnails"][..], "4 documents were read again"),
-                (&["document_thumbnails", "-d", &first, "--processes", "1"], "1 document was"),
-                (&["document_thumbnails", "-d", "99999", "--no-progress-bar"], "0 documents were"),
+                (&["document_thumbnails"][..], "4 thumbnails were drawn again"),
+                (&["document_thumbnails", "-d", &first, "--processes", "1"], "1 thumbnail was"),
+                (&["document_thumbnails", "-d", "99999", "--no-progress-bar"], "0 thumbnails were"),
             ] {
                 ada.change(&format!("/api/documents/{first}/"), &corrected);
                 let (code, text) = run(arguments);

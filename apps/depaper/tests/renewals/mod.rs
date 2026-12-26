@@ -8,18 +8,20 @@ use std::os::unix::fs::MetadataExt;
 use std::time::Duration;
 
 use depaper_core::{
-    Actor, FilePlace, ImportValues, Location, Moves, OldFiles, Renewals, StoragePath,
+    Actor, FileNames, FilePlace, ImportValues, Location, Moves, OldFiles, Renewals, StoragePath,
     StoragePathInput, Trash, Unread, WhatAgain,
 };
+use depaper_database::System;
 use depaper_database::sea_query::{Alias, Query};
 use depaper_processing::{ArchiveFiles, Mode, Output, Stop};
 use depaper_storage::{Folder, MediaStore};
 use depaper_test_documents::office::{self, pack};
 
-use crate::common::named;
+use crate::common::{TestDatabase, named};
 use crate::importer::{Importer, Working, upload};
 use crate::page_edits::pdf;
-use crate::{has_archive_file, import_document, importer, sample, stored};
+use crate::program::program;
+use crate::{has_archive_file, import_document, importer, programs, sample, stored, with_engines};
 
 pub async fn read(working: &Working, documents: Vec<i64>, what: WhatAgain) -> usize {
     let renewals = Renewals::new(working.imports.clone());
@@ -308,6 +310,55 @@ async fn a_storage_path_names_the_new_archive_file() {
     );
     mover.abort();
     working.stop().await;
+}
+
+/// As an administrator runs it. Nobody else gives the files their names.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_command_keeps_the_names_and_the_times() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let settings = database.settings.clone();
+    let mut importer = with_engines(Importer::new(database).await);
+    importer.settings.processing.archive_files = ArchiveFiles::Always;
+    importer.settings.names = FileNames {
+        template: Some("{{ title }}".into()),
+        removes_missing: false,
+    };
+    let working = importer.start().await;
+    let system = Actor::system();
+    let mut before = Vec::new();
+    for title in ["Letter", "Rent"] {
+        let values = ImportValues {
+            title: Some(title.into()),
+            ..Default::default()
+        };
+        let content = pdf(&[title], false);
+        let task = upload(&working.imports, &system, "a.pdf", &content, values);
+        let record = importer.end_of(&task.await.unwrap()).await;
+        let id = record.result["document_id"].as_i64().unwrap();
+        before.push(importer.document(&system, id).await);
+    }
+    working.stop().await;
+    for round in 0..3 {
+        let output = program("document_archiver", &settings)
+            .arg("--overwrite")
+            .env("PAPERLESS_MEDIA_ROOT", importer.path("media"))
+            .env("PAPERLESS_FILENAME_FORMAT", "{{ title }}")
+            .env("PAPERLESS_ARCHIVE_FILE_GENERATION", "always")
+            .env("DEPAPER_PDFIUM", programs().pdfium)
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{text}");
+        assert!(text.contains("2 documents were read again"), "{text}");
+        let files = importer.files("media/documents/archive");
+        assert_eq!(files, ["Letter.pdf", "Rent.pdf"], "{round}");
+        for document in &before {
+            let after = importer.document(&system, document.id).await;
+            assert_eq!(after.modified_at, document.modified_at, "{round}");
+        }
+        assert!(notes(&importer).await.is_empty());
+    }
 }
 
 /// The administrator has corrected the settings.
