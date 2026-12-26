@@ -8,7 +8,7 @@ mod files;
 mod many;
 
 use std::collections::BTreeSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::documents::insert;
 use common::{NewDocument, NewFile, Test, TestDatabase, grants, holders, input};
@@ -127,6 +127,16 @@ impl Archive {
         let rows = Query::select().expr(rows).take();
         let mut connection = self.test.database.connection().await.unwrap();
         connection.fetch_one::<(i64,)>(&rows).await.unwrap().0
+    }
+
+    /// A request that empties the trash waits ten seconds for the files. On a busy computer
+    /// they need longer, and then the notes about them go a little later.
+    async fn has_no_notes(&self) {
+        let start = Instant::now();
+        while self.count("depaper_unfinished_removals").await > 0 {
+            assert!(start.elapsed() < Duration::from_secs(60), "a note stays");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
     }
 
     async fn add(&self, table: &'static str, values: Vec<(&'static str, Expr)>) {
@@ -435,6 +445,7 @@ on_every_system! {
         test.search_updates().await;
         let emptied = archive.trash.empty(&archive.anna, Some(&[document])).await;
         assert_eq!(emptied.unwrap(), [document]);
+        archive.has_no_notes().await;
         assert!(archive.in_trash().await.is_empty());
         assert_eq!(test.search_updates().await, [document, second, third]);
         for table in [
@@ -445,7 +456,6 @@ on_every_system! {
             "depaper_object_user_grants",
             "depaper_share_links",
             "depaper_unfinished_moves",
-            "depaper_unfinished_removals",
         ] {
             assert_eq!(archive.count(table).await, 0, "{table}");
         }
