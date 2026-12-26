@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { createPdf } from '../dev/pdf.ts';
 import { Archive, button, cards } from './archive.ts';
+import { headersOf } from './users.ts';
 
 /** Deleting selected documents and reading them again, with the real server. The tests of `e2e` have the details. */
 const base = 'http://localhost:9480';
@@ -101,4 +102,47 @@ test('the server goes on with the readings when the browser is closed', async ({
   await expect
     .poll(() => Promise.all(ids.map(async (id) => (await archive.read(id)).content)), { timeout: 25_000 })
     .toEqual(before);
+});
+
+test('another document in the list is a new question, and Undo leaves out what is back already', async ({
+  page,
+  request,
+}) => {
+  const archive = await Archive.open(page, request, base);
+  const mark = randomBytes(4).toString('hex');
+  const tag = await archive.createTag(`Old ${mark}`);
+  const ids: number[] = [];
+  for (const name of ['one', 'two', 'three', 'four'])
+    ids.push(await archive.import(`${name}-${mark}.txt`, `${name} ${mark}`));
+  const [one = 0, two = 0, three = 0, four = 0] = ids;
+  for (const id of [one, two, three]) await archive.change(id, { tags: [tag] });
+  await page.goto(`${base}/documents?tags__id__all=${tag}`);
+  await expect(cards(page)).toHaveCount(3);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('a');
+  await button(page, 'Actions').click();
+  await page.getByRole('menuitem', { name: /^Delete/ }).click();
+  const dialog = page.getByRole('alertdialog', { name: /^Delete \W*3\W* documents\?$/ });
+  await expect(dialog.getByRole('button', { name: 'Move to the trash' })).toBeEnabled();
+  // The number stays the same.
+  await archive.change(two, { tags: [] });
+  await archive.change(four, { tags: [tag] });
+  await press(page, 'Move to the trash');
+  await expect(dialog).toContainText(new RegExp(`New in the list: \\W*four-${mark}`));
+  await expect(dialog).toContainText(new RegExp(`No longer in the list: \\W*two-${mark}`));
+  const shown = async () =>
+    inOrder((await archive.list('documents', 'page_size=50')).map(({ id }: { id: number }) => id));
+  expect(await shown()).toEqual(ids);
+  await press(page, 'Move to the trash');
+  const done = notice(page, /3\W* documents are in the trash/);
+  await expect(done).toBeVisible();
+  expect(await shown()).toEqual([two]);
+  const back = await request.post(`${base}/api/trash/`, {
+    headers: headersOf(archive.user),
+    data: { action: 'restore', documents: [three] },
+  });
+  expect(back.status()).toBe(200);
+  await done.getByRole('button', { name: 'Undo' }).click();
+  await expect(notice(page, /2\W* documents are back\. Not in the trash any more: \W*1/)).toBeVisible();
+  expect(await shown()).toEqual(ids);
 });

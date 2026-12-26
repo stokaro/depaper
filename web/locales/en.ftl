@@ -585,11 +585,19 @@ bulk-other-tags = Nothing has changed yet. In the meantime, somebody has moved, 
 # The same, after an attempt without an answer.
 bulk-other-tags-repeated = Somebody has moved, added or deleted a tag, so other tags change now. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
 bulk-tags-unknown = Nothing has changed yet, because the tags did not load. Without them, Depaper cannot say which ones change. Confirm once more to try again.
-bulk-list-unknown = Nothing has changed yet, because the server did not say in time which documents are in the list. Confirm once more to try again.
+bulk-list-unknown = Nothing has changed yet, because the server did not say in time which documents are in the list.
 # The selection has another number of documents, after an attempt without an answer.
 bulk-other-number-repeated = The selection now has another number of documents: { $count }. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
+# The names of the documents follow.
+bulk-other-documents = Nothing has changed yet. In the meantime, other documents are in the list. Check them, and confirm once more.
+bulk-other-documents-repeated = Other documents are in the list now. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
+bulk-came = New in the list: { $names }.
+bulk-left = No longer in the list: { $names }.
+# While the page asks which documents the question is about
+bulk-listing = Depaper is looking which documents are in the list.
 # The details of a notice, after "Nothing was changed". The user has closed the dialog before the answer came.
 bulk-closed-number = In the meantime, the selection has got another number of documents: { $count }.
+bulk-closed-documents = In the meantime, other documents are in the list.
 bulk-closed-tags = In the meantime, somebody has moved, added or deleted a tag, so other tags would change now.
 bulk-closed-unknown = The tags did not load, so Depaper cannot say which ones would change.
 bulk-closed-list = The server did not say in time which documents are in the list.
@@ -1045,6 +1053,16 @@ delete-done =
     }
 # The button in this notice. It brings the documents back.
 undo = Undo
+# After it. $count documents are back, and $gone were not in the trash any more.
+undo-some =
+    { $count ->
+        [one] { $count } document is back. Not in the trash any more: { $gone }.
+       *[other] { $count } documents are back. Not in the trash any more: { $gone }.
+    }
+undo-none = None of these documents is in the trash any more.
+undo-partly = { $done } of { $total } documents are back. The others are still in the trash.
+undo-failed = Nothing was restored. The documents are still in the trash.
+undo-unanswered = The server did not answer. As far as Depaper knows, { $done } of { $total } documents are back. The trash shows the others.
 delete-failed =
     { $count ->
         [one] Deleting { $count } document has failed. Nothing was deleted.

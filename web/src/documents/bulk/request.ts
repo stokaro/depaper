@@ -3,10 +3,11 @@ import { api, body, type Counts, type Document, RequestError, type Tag } from '.
 import { isAway } from '../../api/failure.ts';
 import { idsAtOnce, matchingIds } from '../../api/queries.ts';
 import { answerLimit } from '../../api/server-state.ts';
+import { mostNamed } from '../../uploads/exceptions.ts';
 import type { Filters } from '../list-address.ts';
 import type { Chosen } from '../selection/selection.ts';
 import { bodyOf, type Change } from './change.ts';
-import type { PageChange, QuarterTurns, Titles } from './pages.ts';
+import type { PageChange, Titles } from './pages.ts';
 
 /** The documents of one change. A later click in the list does not change them. */
 export interface Target {
@@ -15,16 +16,20 @@ export interface Target {
   filters: Filters;
   /** The number that the user has seen. */
   count: number;
+  /** For a choice of the whole list: the documents that the question is about. Missing while nobody knows them. */
+  ids?: readonly number[] | undefined;
 }
 
-const documentsOf = ({ chosen: { isAll, ids }, filters }: Omit<Target, 'count'>) =>
+type Choice = Pick<Target, 'chosen' | 'filters'>;
+
+const documentsOf = ({ chosen: { isAll, ids }, filters }: Choice) =>
   isAll ? { all: true, filters, excluded_documents: [...ids] } : { documents: [...ids] };
 
 /** How many of these documents have each tag, each correspondent, and so on. */
-const countsOf = async (target: Omit<Target, 'count'>, signal: AbortSignal): Promise<Counts> =>
+const countsOf = async (target: Choice, signal: AbortSignal): Promise<Counts> =>
   body(await api.POST('/api/documents/selection_data/', { body: documentsOf(target), signal }));
 
-export const selectionQuery = (target: Omit<Target, 'count'>) =>
+export const selectionQuery = (target: Choice) =>
   queryOptions({
     queryKey: ['documents', 'selection', documentsOf(target)],
     queryFn: ({ signal }) => countsOf(target, signal),
@@ -60,31 +65,28 @@ export const chosenQuery = (ids: readonly number[]) =>
     },
   });
 
-/** Starts the change on the server, and returns the number of its task. */
-async function startChange(target: Target, change: Change): Promise<string> {
-  const { task_id } = body(
-    await api.POST('/api/documents/bulk_edit/', {
-      body: {
-        ...documentsOf(target),
-        ...(target.chosen.isAll && { expected_count: target.count }),
-        ...bodyOf(change),
-        from_webui: true,
-      },
-    }),
-  );
-  return task_id;
+/** The server did not say in time which documents are in the list. Nothing was sent. */
+export class ListUnknown extends Error {}
+
+/** The chosen documents at this moment. A list has the ones that match its filter now. */
+async function documentsNow({ chosen: { isAll, ids }, filters }: Choice): Promise<number[]> {
+  if (!isAll) return [...ids];
+  try {
+    return (await matchingIds(filters)).filter((id) => !ids.has(id));
+  } catch (error) {
+    throw isAway(error) ? new ListUnknown() : error;
+  }
 }
 
-/** The number of documents now. */
-async function numberOf({ chosen: { isAll, ids }, filters }: Target): Promise<number> {
-  if (!isAll) return ids.size;
-  const query = { ...filters, page_size: 1, fields: 'id' };
-  const [{ count }, excluded] = await Promise.all([
-    api.GET('/api/documents/', { params: { query } }).then(body),
-    ids.size ? matchingIds(filters, [...ids]) : [],
-  ]);
-  return count - excluded.length;
-}
+/** The documents of the whole list when a question opens. */
+export const wholeListQuery = (target: Choice) =>
+  queryOptions({
+    queryKey: ['whole-list', documentsOf(target)],
+    queryFn: () => documentsNow(target),
+    // Each question begins with the present list.
+    gcTime: 0,
+    staleTime: 0,
+  });
 
 /** The selection as it is now: the number of documents, and what they have. */
 export interface Again {
@@ -96,18 +98,33 @@ export interface Again {
   /** What is left of the selection, and the documents that somebody has deleted or hidden. */
   chosen?: Chosen;
   gone?: readonly number[] | undefined;
+  /** For the whole list: its documents, the ones that are new in it, and the ones that have left it. */
+  ids?: readonly number[];
+  came?: readonly number[] | undefined;
+  left?: readonly number[] | undefined;
+  /** For the first ones of `came` and `left`. */
+  titles?: Titles;
 }
 
+/** How the whole list differs from the one that the question was about. Undefined if it is the same. */
+async function otherList(target: Target, now: readonly number[]): Promise<Again | undefined> {
+  const { ids: asked, count } = target;
+  // Without a question, the user has only seen the number.
+  if (!asked) return now.length === count ? undefined : { count: now.length, ids: now };
+  const [before, after] = [new Set(asked), new Set(now)];
+  const came = now.filter((id) => !before.has(id));
+  const left = asked.filter((id) => !after.has(id));
+  if (!came.length && !left.length) return undefined;
+  const named = [...came.slice(0, mostNamed), ...left.slice(0, mostNamed)];
+  const titles = await titlesOf(named).catch(() => new Map<number, string>());
+  return { count: now.length, ids: now, came, left, titles };
+}
+
+/** The present state of the selection, for a question that is another one now. */
 export async function lookAgain(target: Target): Promise<Again> {
-  const [count, counts] = await Promise.all([numberOf(target), countsOf(target, answerLimit())]);
-  return { count, counts };
-}
-
-async function startTurn(documents: number[], degrees: QuarterTurns): Promise<string> {
-  const { task_id } = body(
-    await api.POST('/api/documents/rotate/', { body: { documents, degrees, from_webui: true } }),
-  );
-  return task_id;
+  const [now, counts] = await Promise.all([documentsNow(target), countsOf(target, answerLimit())]);
+  const other = target.chosen.isAll ? await otherList(target, now) : undefined;
+  return { count: now.length, ...(target.chosen.isAll && { ids: now }), ...other, counts };
 }
 
 async function startJoin({
@@ -134,10 +151,22 @@ async function startJoin({
 export type Work = Change | PageChange | { kind: 'delete' } | { kind: 'read' };
 
 /**
- * The work has a task, or nothing has begun because the user has seen another selection or other tags. With
- * `documents`, the request has named each document.
+ * The work has a task, or nothing has begun because the user has seen another selection or other tags.
+ * `documents` are the ones in the request.
  */
 export type Started = { taskId: string; documents?: readonly number[] } | Again;
+
+/** Starts the work on exactly these documents, and returns the number of its task. */
+async function start(documents: number[], work: Exclude<Work, { kind: 'join' }>): Promise<string> {
+  const all = { documents, from_webui: true };
+  if (work.kind === 'turn') {
+    const { degrees } = work;
+    return body(await api.POST('/api/documents/rotate/', { body: { ...all, degrees } })).task_id;
+  }
+  if (work.kind === 'delete') return body(await api.POST('/api/documents/delete/', { body: all })).task_id;
+  if (work.kind === 'read') return body(await api.POST('/api/documents/reprocess/', { body: all })).task_id;
+  return body(await api.POST('/api/documents/bulk_edit/', { body: { ...all, ...bodyOf(work) } })).task_id;
+}
 
 /** The server refuses the whole list when somebody has deleted or hidden a document. So this looks what is left. */
 async function withoutGone({ chosen }: Target): Promise<Again | undefined> {
@@ -148,85 +177,39 @@ async function withoutGone({ chosen }: Target): Promise<Again | undefined> {
   return { count: ids.length, chosen: { isAll: false, ids: new Set(ids) }, gone };
 }
 
-/** The answer to a request that the server has refused, if the reason is that the selection is another one now. */
-async function newSelection(target: Target, error: unknown): Promise<Again> {
-  if (!(error instanceof RequestError)) throw error;
-  if (error.status === 409) return { count: await numberOf(target) };
-  if (!['refused', 'missing'].includes(error.kind)) throw error;
-  const left = target.chosen.isAll
-    ? await numberOf(target).then((count) => (count === target.count ? undefined : { count }))
-    : await withoutGone(target);
-  if (!left) throw error;
-  return left;
-}
-
-/** The server did not say in time which documents are in the list. Nothing was sent. */
-export class ListUnknown extends Error {}
-
-async function wholeList(filters: Filters): Promise<number[]> {
-  try {
-    return await matchingIds(filters);
-  } catch (error) {
-    throw isAway(error) ? new ListUnknown() : error;
-  }
-}
-
 /**
- * The request names each document. So no other one can come in between, and the page knows later which ones they
- * were.
+ * Starts the work on the server, on exactly the documents that the user has seen. The request names each one. So no
+ * other document can come in between, and the page knows later which ones they were. `onSend` gets them right before
+ * the request.
  */
-async function named(target: Target, start: (documents: number[]) => Promise<string>): Promise<Started> {
-  const { chosen, filters, count } = target;
-  const documents = chosen.isAll
-    ? (await wholeList(filters)).filter((id) => !chosen.ids.has(id))
-    : [...chosen.ids];
-  if (documents.length !== count) return { count: documents.length };
-  try {
-    return { taskId: await start(documents), documents };
-  } catch (error) {
-    return newSelection(target, error).catch(() => {
-      throw error;
-    });
-  }
-}
-
-async function startDeletion(documents: number[]): Promise<string> {
-  const { task_id } = body(
-    await api.POST('/api/documents/delete/', { body: { documents, from_webui: true } }),
-  );
-  return task_id;
-}
-
-async function read(target: Target): Promise<Started> {
-  try {
-    const { task_id } = body(
-      await api.POST('/api/documents/reprocess/', {
-        body: {
-          ...documentsOf(target),
-          ...(target.chosen.isAll && { expected_count: target.count }),
-          from_webui: true,
-        },
-      }),
-    );
-    return { taskId: task_id };
-  } catch (error) {
-    return newSelection(target, error).catch(() => {
-      throw error;
-    });
-  }
-}
-
-/** Starts the work on the server, but only for as many documents as the user has seen. */
-export async function startWork(target: Target, work: Work): Promise<Started> {
-  if (work.kind === 'turn') return named(target, (documents) => startTurn(documents, work.degrees));
-  if (work.kind === 'delete') return named(target, startDeletion);
-  if (work.kind === 'read') return read(target);
+export async function startWork(
+  target: Target,
+  work: Work,
+  onSend?: (documents: readonly number[]) => void,
+): Promise<Started> {
   if (work.kind === 'join') return { taskId: await startJoin(work) };
+  const { isAll } = target.chosen;
+  const hasCounts = !['turn', 'delete', 'read', 'access'].includes(work.kind);
+  const askAgain = async (again: Again): Promise<Again> =>
+    hasCounts ? { ...again, counts: await countsOf(target, answerLimit()) } : again;
+  const documents = await documentsNow(target);
+  const other = isAll ? await otherList(target, documents) : undefined;
+  if (other) return askAgain(other);
+  onSend?.(documents);
   try {
-    return { taskId: await startChange(target, work) };
+    return { taskId: await start(documents, work), documents };
   } catch (error) {
-    if (!(error instanceof RequestError && error.status === 409)) throw error;
-    return lookAgain(target);
+    const isRefused = error instanceof RequestError && ['refused', 'missing'].includes(error.kind);
+    if (!isRefused) throw error;
+    // Somebody can have deleted or hidden a document in the last moment. The server then refuses all of them.
+    const now = isAll
+      ? await documentsNow(target).then(
+          (ids) => otherList({ ...target, ids: documents }, ids),
+          () => undefined,
+        )
+      : await withoutGone(target).catch(() => undefined);
+    if (!now) throw error;
+    return askAgain(now);
   }
 }
 

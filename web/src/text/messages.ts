@@ -376,7 +376,13 @@ export interface Messages {
   'bulk-tags-unknown': undefined;
   'bulk-list-unknown': undefined;
   'bulk-other-number-repeated': { count: string | number };
+  'bulk-other-documents': undefined;
+  'bulk-other-documents-repeated': undefined;
+  'bulk-came': { names: string | number };
+  'bulk-left': { names: string | number };
+  'bulk-listing': undefined;
   'bulk-closed-number': { count: string | number };
+  'bulk-closed-documents': undefined;
   'bulk-closed-tags': undefined;
   'bulk-closed-unknown': undefined;
   'bulk-closed-list': undefined;
@@ -626,6 +632,11 @@ export interface Messages {
   'delete-waiting': { count: number };
   'delete-done': { count: number };
   'undo': undefined;
+  'undo-some': { count: number; gone: string | number };
+  'undo-none': undefined;
+  'undo-partly': { done: string | number; total: string | number };
+  'undo-failed': undefined;
+  'undo-unanswered': { done: string | number; total: string | number };
   'delete-failed': { count: number };
   'delete-unanswered': undefined;
   'delete-unknown': undefined;

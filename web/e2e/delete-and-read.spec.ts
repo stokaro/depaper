@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import type { components } from '../src/api/schema.ts';
-import { asUser, documentCount, expect, ownArchive, shownDocuments, test } from './test.ts';
+import { asUser, comeBack, documentCount, expect, ownArchive, shownDocuments, test } from './test.ts';
 
 type Schemas = components['schemas'];
 type Document = Schemas['Document'];
@@ -205,10 +205,117 @@ test.describe('deleting', () => {
       await expect(deleting(page)).toContainText(/Deleted or hidden from you: \W*Old invoice/);
     });
 
+    /** A list with the first three documents, all of them selected, and the open question. */
+    async function ask(page: Page): Promise<number> {
+      const name = `Old ${Math.random()}`;
+      const { id: tag } = await (await page.request.post('api/tags/', { data: { name } })).json();
+      for (const id of three) await patch(page, id, { tags: [tag], title: `Letter ${id}` });
+      await patch(page, 104, { title: 'Contract' });
+      await page.goto(`documents?tags__id__all=${tag}`);
+      await expect(page.locator('[data-document]')).toHaveCount(3);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('a');
+      await choose(page, 'Delete …');
+      await expect(deleting(page).getByRole('button', { name: 'Move to the trash' })).toBeEnabled();
+      return tag;
+    }
+
+    test('never deletes a document that has come into the list, also when the number is the same', async ({
+      page,
+    }) => {
+      const sent = requestsTo(page, 'delete');
+      const tag = await ask(page);
+      await patch(page, second, { tags: [] });
+      await patch(page, 104, { tags: [tag] });
+      await press(deleting(page), 'Move to the trash');
+      await expect(deleting(page)).toContainText(/New in the list: \W*Contract\W/);
+      await expect(deleting(page)).toContainText(/No longer in the list: \W*Letter 102\W/);
+      await expect(deleting(page)).toHaveAccessibleName(/^Delete \W*3\W* documents\?$/);
+      expect(sent).toEqual([]);
+      expect(await trash(page)).toEqual([]);
+      // Now the user knows it.
+      await press(deleting(page), 'Move to the trash');
+      await expect(notice(page, /3\W* documents are in the trash/)).toBeVisible();
+      expect(await trash(page)).toEqual([first, third, 104]);
+    });
+
+    test.describe('of a whole list', () => {
+      test.use({ expectedMessages: [/Failed to load|Load failed|NetworkError|access control/] });
+
+      /** One more document comes into the list. Nobody has selected it. */
+      async function comes(page: Page, tag: number, count: RegExp): Promise<void> {
+        await patch(page, 104, { tags: [tag] });
+        await comeBack(page);
+        await expect(page.locator('[data-document="104"]')).toBeVisible();
+        await expect(page.locator('[data-document="104"]')).not.toHaveAttribute('aria-selected', 'true');
+        await expect(documentCount(page)).toHaveText(count);
+      }
+
+      test('selects nothing that comes later, when the user closes the question at once', async ({
+        page,
+      }) => {
+        const tag = await ask(page);
+        let answer = () => {};
+        const isFree = new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        await page.route('**/api/documents/delete/', async (route) => {
+          await isFree;
+          await route.continue();
+        });
+        await press(deleting(page), 'Move to the trash');
+        await page.keyboard.press('Escape');
+        await expect(deleting(page)).toHaveCount(0);
+        answer();
+        await expect(notice(page, /3\W* documents are in the trash/)).toBeVisible();
+        await comes(page, tag, /^\W*1\W* document with these filters$/);
+        await expect(bar(page)).toHaveCount(0);
+      });
+
+      test('selects nothing that comes later, when the answer gets lost', async ({ page }) => {
+        const tag = await ask(page);
+        await page.route('**/api/documents/delete/', async (route) => {
+          await route.fetch();
+          await route.abort();
+        });
+        await press(deleting(page), 'Move to the trash');
+        await expect(deleting(page)).toContainText('The server did not answer');
+        await press(deleting(page), 'Cancel');
+        await comes(page, tag, /^\W*1\W* document with these filters$/);
+      });
+
+      test('that takes only a part keeps the others selected, and nothing that comes later', async ({
+        page,
+      }) => {
+        const tag = await ask(page);
+        await page.route('**/api/documents/delete/', (route) =>
+          route.continue({ postData: JSON.stringify({ documents: [first], from_webui: true }) }),
+        );
+        await press(deleting(page), 'Move to the trash');
+        await expect(documentCount(page)).toHaveText(/^\W*2\W* of \W*2\W* selected$/);
+        await comes(page, tag, /^\W*2\W* of \W*3\W* selected$/);
+      });
+    });
+
+    test('is taken back for all others when one is not in the trash any more', async ({ page }) => {
+      await select(page, three);
+      await choose(page, 'Delete …');
+      await press(deleting(page), 'Move to the trash');
+      const done = notice(page, /3\W* documents are in the trash/);
+      await expect(done).toBeVisible();
+      await page.request.post('api/trash/', { data: { action: 'restore', documents: [second] } });
+      await press(done, 'Undo');
+      await expect(
+        notice(page, /2\W* documents are back\. Not in the trash any more: \W*1\W*\./),
+      ).toBeVisible();
+      expect(await trash(page)).toEqual([]);
+    });
+
     test('asks again when the list has another document', async ({ page }) => {
       await selectAll(page, sixty);
       await choose(page, 'Delete …');
       await expect(deleting(page)).toHaveAccessibleName(/60/);
+      await expect(deleting(page).getByRole('button', { name: 'Move to the trash' })).toBeEnabled();
       await page.request.delete('api/documents/7/');
       await press(deleting(page), 'Move to the trash');
       await expect(deleting(page)).toHaveAccessibleName(/^Delete \W*59\W* documents\?$/);
@@ -235,9 +342,7 @@ test.describe('reading again', () => {
     await expect(progress(page)).toContainText(/[1-5]\W* of \W*6\W* are done/);
     await expect(notice(page, /6\W* documents were read again/)).toBeVisible();
     await expect(progress(page)).toHaveCount(0);
-    expect(sent).toEqual([
-      expect.objectContaining({ all: true, excluded_documents: [], expected_count: 6, from_webui: true }),
-    ]);
+    expect(sent).toEqual([{ documents: expect.arrayContaining(ids), from_webui: true }]);
     for (const id of ids) expect((await stored(page, id)).content).toContain('Read again: ');
     expect((await stored(page, first)).content).toBe(`Read again: ${before}`);
     await expect(documentCount(page)).toHaveText(/6.*selected$/);

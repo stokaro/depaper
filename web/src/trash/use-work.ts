@@ -1,10 +1,10 @@
-import type { MutationOptions } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { api, body, RequestError } from '../api/client.ts';
 import { type TrashEntry, trash } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
-import { textOfFailure } from '../parts/message.tsx';
-import { type App, useApp } from '../start/app.tsx';
+import { useFailureText } from '../parts/message.tsx';
+import { useApp } from '../start/app.tsx';
 import {
   beginWork,
   currentWork,
@@ -35,15 +35,14 @@ const doneTexts = {
 const isUnanswered = (error: unknown) => !(error instanceof RequestError) || error.kind === 'away';
 
 /**
- * Restores or removes entries of the trash, and returns false while there is other work. The notices say only
- * what the server has confirmed. Everything here goes on when the user leaves the page.
+ * Restores or removes entries of the trash. The notices say only what the server has confirmed. Everything
+ * here goes on when the user leaves the page.
  */
-export function startTrashWork(
-  { language, queries }: Pick<App, 'language' | 'queries'>,
-  order: Order,
-): boolean {
-  if (!beginWork(order.action, order.ids.length)) return false;
-  const failureText = (error: unknown) => textOfFailure(error, language.current().text);
+export function useTrashWork(): { work: TrashWork | undefined; start: (order: Order) => void } {
+  const { language } = useApp();
+  const queries = useQueryClient();
+  const failureText = useFailureText();
+  const work = useSyncExternalStore(subscribeToWork, currentWork);
   /** Loads the trash again, also when another page is open. Returns whether the server has sent it. */
   const loadAgain = async (): Promise<boolean> => {
     try {
@@ -55,9 +54,8 @@ export function startTrashWork(
       return error instanceof RequestError && error.kind === 'missing';
     }
   };
-  // It is a mutation as everywhere else, so the frame hears of a failure.
-  const options: MutationOptions<void, Error, Order> = {
-    mutationFn: ({ action, ids }) =>
+  const { mutate } = useMutation({
+    mutationFn: ({ action, ids }: Order) =>
       runWork(action, ids, async (_, documents) => {
         const answer = await api.POST('/api/trash/', { body: { action, documents } });
         return body(answer).doc_ids;
@@ -132,28 +130,9 @@ export function startTrashWork(
       await queries.invalidateQueries({ queryKey: [trash] });
       endWork();
     },
-  };
-  // `onError` has said it.
-  queries
-    .getMutationCache()
-    .build(queries, queries.defaultMutationOptions(options))
-    .execute(order)
-    .catch(() => {});
-  return true;
-}
-
-/** For somebody who does not look at the trash, and cannot see that it is busy. */
-export function restoreWhenFree(app: Pick<App, 'language' | 'queries'>, ids: readonly number[]): void {
-  if (startTrashWork(app, { action: 'restore', ids, versions: 0 })) return;
-  const stop = subscribeToWork(() => {
-    if (currentWork()) return;
-    stop();
-    restoreWhenFree(app, ids);
   });
-}
-
-export function useTrashWork(): { work: TrashWork | undefined; start: (order: Order) => void } {
-  const app = useApp();
-  const work = useSyncExternalStore(subscribeToWork, currentWork);
-  return { work, start: (order) => void startTrashWork(app, order) };
+  const start = (order: Order) => {
+    if (beginWork(order.action, order.ids.length)) mutate(order);
+  };
+  return { work, start };
 }

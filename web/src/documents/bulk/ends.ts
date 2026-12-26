@@ -7,7 +7,7 @@ import { notify } from '../../notices/store.ts';
 import { may } from '../../pages/table.ts';
 import type { App } from '../../start/app.tsx';
 import { currentMyself } from '../../start/myself.ts';
-import { restoreWhenFree } from '../../trash/use-work.ts';
+import { undoDeletion } from '../../trash/undo.ts';
 import { type End, Operations } from './operations.ts';
 import {
   failuresIn,
@@ -169,7 +169,7 @@ export function createOperations(app: App): Operations<Sent> {
           kind: 'good',
           text: text('delete-done', { count }),
           link: { to: '/trash', text: text('open-trash') },
-          ...(documents && { undo: { text: text('undo'), run: () => restoreWhenFree(app, documents) } }),
+          ...(documents && { undo: { text: text('undo'), run: () => void undoDeletion(app, documents) } }),
         },
         { isKept: true },
       );

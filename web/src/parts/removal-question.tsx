@@ -10,6 +10,10 @@ export interface QuestionNews {
   text: string;
   /** Something went wrong. */
   isAlarm?: boolean;
+  /** Only says what the page is doing, so the focus stays where it is. */
+  isQuiet?: boolean;
+  /** The question waits for something that has failed. */
+  onRetry?: () => void;
 }
 
 /**
@@ -20,12 +24,20 @@ export function QuestionChange({ change }: { change: QuestionNews | undefined })
   return change ? <News key={change.count} {...change} /> : null;
 }
 
-function News({ text, isAlarm }: QuestionNews) {
+function News({ text: words, isAlarm, isQuiet, onRetry }: QuestionNews) {
+  const { text } = useLanguage();
   const place = useRef<HTMLDivElement>(null);
-  useEffect(() => place.current?.closest<HTMLElement>('[role=alertdialog], [role=dialog]')?.focus(), []);
+  useEffect(() => {
+    if (!isQuiet) place.current?.closest<HTMLElement>('[role=alertdialog], [role=dialog]')?.focus();
+  }, [isQuiet]);
   return (
     <div ref={place}>
-      <Message kind={isAlarm ? 'alarm' : 'info'}>{text}</Message>
+      <Message
+        kind={isAlarm ? 'alarm' : 'info'}
+        actions={onRetry && <ActionButton onPress={onRetry}>{text('try-again')}</ActionButton>}
+      >
+        {words}
+      </Message>
     </div>
   );
 }

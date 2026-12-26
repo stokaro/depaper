@@ -5,16 +5,16 @@ import { useLanguage } from '../text/language.tsx';
 const usualWait = 10_000;
 
 /** Whether the user has waited for longer than usual. */
-export function useIsLong(isWaiting: boolean): boolean {
+export function useIsLong(isWaiting: boolean, time = usualWait): boolean {
   const [isLong, setLong] = useState(false);
   useEffect(() => {
     if (!isWaiting) return;
-    const timer = setTimeout(() => setLong(true), usualWait);
+    const timer = setTimeout(() => setLong(true), time);
     return () => {
       clearTimeout(timer);
       setLong(false);
     };
-  }, [isWaiting]);
+  }, [isWaiting, time]);
   return isLong;
 }
 

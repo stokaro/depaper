@@ -33,7 +33,8 @@ interface Job {
   target: Target;
   work: Work;
   /** For a change of tags: the ones that the user has seen. */
-  tags: SeenTags;
+  tags?: SeenTags;
+  onSend?: ((documents: readonly number[]) => void) | undefined;
   /** An earlier attempt got no answer, so the server can have done the work already. */
   isRepeated: boolean;
 }
@@ -51,6 +52,8 @@ export interface News {
   text:
     | 'bulk-other-number'
     | 'bulk-other-number-repeated'
+    | 'bulk-other-documents'
+    | 'bulk-other-documents-repeated'
     | 'bulk-other-tags'
     | 'bulk-other-tags-repeated'
     | 'bulk-tags-unknown'
@@ -102,13 +105,13 @@ export function useSending(onStarted: () => void) {
       ...(!isUnknown && { details }),
     });
   const sending = useMutation({
-    mutationFn: async ({ target, work, tags }: Job): Promise<Started> => {
+    mutationFn: async ({ target, work, tags, onSend }: Job): Promise<Started> => {
       if (work.kind === 'tag' && tags) {
         // The server goes by the present tree, and a moved tag would go away without a word.
         const now = await newestTags(queries);
         if (hasOtherTags(work.steps, tags, now)) return { ...(await lookAgain(target)), tags: now };
       }
-      return startWork(target, work);
+      return startWork(target, work, onSend);
     },
     onSuccess: (started, job) => {
       if ('taskId' in started) {
@@ -119,15 +122,21 @@ export function useSending(onStarted: () => void) {
         if (isHere(job)) onStarted();
         return;
       }
-      const { count, tags } = started;
+      const { count, tags, ids } = started;
+      const hasOthers = !!(started.came?.length || started.left?.length);
       queries.invalidateQueries({ queryKey: ['documents'] });
       if (!isHere(job)) {
         const { text } = app.language.current();
-        return tellFailure(job, tags ? text('bulk-closed-tags') : text('bulk-closed-number', { count }));
+        if (tags) return tellFailure(job, text('bulk-closed-tags'));
+        return tellFailure(
+          job,
+          hasOthers ? text('bulk-closed-documents') : text('bulk-closed-number', { count }),
+        );
       }
-      setTarget({ ...job.target, count, ...(started.chosen && { chosen: started.chosen }) });
-      setAgain((before) => ({ ...before, gone: undefined, ...started }));
+      setTarget({ ...job.target, count, ids, ...(started.chosen && { chosen: started.chosen }) });
+      setAgain((before) => ({ ...before, gone: undefined, came: undefined, left: undefined, ...started }));
       if (tags) return tell(job.isRepeated ? 'bulk-other-tags-repeated' : 'bulk-other-tags');
+      if (hasOthers) return tell(job.isRepeated ? 'bulk-other-documents-repeated' : 'bulk-other-documents');
       tell(job.isRepeated ? 'bulk-other-number-repeated' : 'bulk-other-number');
     },
     onError: (error, job) => {
@@ -155,8 +164,8 @@ export function useSending(onStarted: () => void) {
     counts: again?.counts,
     tags: again?.tags,
     news,
-    /** The documents that nobody can change any more. */
-    gone: again?.gone,
+    /** How the documents differ from the ones of the question before. */
+    difference: again,
     /** The news have a lost answer, and tags that did not load. */
     error: isAway(sending.error) || whyNotSent(sending.error) ? null : sending.error,
     isBusy: sending.isPending,
@@ -174,22 +183,29 @@ export function useSending(onStarted: () => void) {
       isOpen.current = false;
       setTarget(undefined);
     },
-    send: (work: Work, to: Target, tags?: SeenTags) => {
+    /** `onSend` gets the documents right before the request, also when the dialog is closed by then. */
+    send: (work: Work, to: Target, { tags, onSend }: Pick<Job, 'tags' | 'onSend'> = {}) => {
       if (sender.current === dialog.current) return;
       sender.current = dialog.current;
-      sending.mutate({ dialog: dialog.current, target: to, work, tags, isRepeated });
+      sending.mutate({ dialog: dialog.current, target: to, work, tags, onSend, isRepeated });
     },
   };
 }
 
 /** The news in words, for the question in the dialog. */
 export function newsFor(
-  { news, gone, target }: Pick<ReturnType<typeof useSending>, 'news' | 'gone' | 'target'>,
+  { news, difference, target }: Pick<ReturnType<typeof useSending>, 'news' | 'difference' | 'target'>,
   titles: Titles,
   text: Translate,
 ): QuestionNews | undefined {
   if (!news) return undefined;
   const words = [text(news.text, { count: target?.count ?? 0 })];
-  if (gone) words.push(text('bulk-gone', { names: listOf(gone, titles, text) }));
+  const { gone, came, left, titles: more = [] } = difference ?? {};
+  const all = new Map([...titles, ...more]);
+  const say = (id: 'bulk-gone' | 'bulk-came' | 'bulk-left', ids: readonly number[] | undefined) =>
+    ids?.length && words.push(text(id, { names: listOf(ids, all, text) }));
+  say('bulk-gone', gone);
+  say('bulk-came', came);
+  say('bulk-left', left);
   return { count: news.turn, text: words.join(' '), isAlarm: news.isAlarm };
 }

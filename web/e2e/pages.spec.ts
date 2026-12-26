@@ -125,9 +125,12 @@ test('the whole list without one is turned, but only as many as the user has see
   await open.turn(page);
   await press(turning(page), 'Turn right');
   await press(turning(page), 'Turn right');
-  await patch(page, 104, { tags: [4] });
+  await expect(turning(page).getByRole('button', { name: 'Turn', exact: true })).toBeEnabled();
+  await patch(page, 104, { tags: [4], title: 'The newest one' });
   await press(turning(page), 'Turn');
-  await expect(turning(page).getByText(/^Nothing has changed yet/)).toContainText(String(shown.length));
+  await expect(turning(page).getByText(/^Nothing has changed yet/)).toContainText(
+    /New in the list: \W*The newest one/,
+  );
   expect(sent).toEqual([]);
   // The choice is still there, and the new number is the question now.
   await expect(turning(page)).toHaveAccessibleName(new RegExp(`\\W${shown.length}\\W* documents\\?$`));
@@ -627,13 +630,23 @@ test.describe('a server that does not say which documents are in the list', () =
     await actions(page).click();
     await inMenu(page, 'Turn').click();
     await press(turning(page), 'Turn right');
-    await press(turning(page), 'Turn');
+    const turn = turning(page).getByRole('button', { name: 'Turn', exact: true });
+    await expect(turning(page)).toContainText('Depaper is looking which documents are in the list.');
+    await expect(turn).toBeDisabled();
     const words = turning(page).getByText(/Nothing has changed yet, because the server did not say in time/);
+    await expect(words).toBeVisible({ timeout: 40_000 });
+    isSilent = false;
+    await press(turning(page), 'Try again');
+    await expect(turn).toBeEnabled();
+    await expect(words).toHaveCount(0);
+    // The page asks once more at the click, and that can fail too.
+    isSilent = true;
+    await turn.click();
     await expect(words).toBeVisible({ timeout: 40_000 });
     await expect(turning(page)).not.toContainText('did not answer');
     expect(sent).toEqual([]);
     isSilent = false;
-    await press(turning(page), 'Turn');
+    await turn.click();
     await expect(notice(page, /pages of \W*60\W* documents are turned/)).toBeVisible();
     expect(sent).toHaveLength(1);
   });

@@ -31,6 +31,8 @@ export interface DocumentSelection {
   onKeys: (keys: Selection) => void;
   selectPage: () => void;
   selectAll: () => void;
+  /** Exactly these documents, and none that comes into the list later. */
+  choose: (ids: readonly number[]) => void;
   clear: () => void;
 }
 
@@ -78,6 +80,7 @@ export function useSelection(filters: Filters, shown: Shown | undefined): Docume
     onKeys,
     selectPage: () => onKeys('all'),
     selectAll: () => store.replace(everything, filters),
+    choose: (ids) => store.replace({ isAll: false, ids: new Set(ids) }),
     clear: () => store.replace(nothing, filters),
   };
 }

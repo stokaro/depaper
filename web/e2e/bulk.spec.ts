@@ -169,10 +169,8 @@ test('the whole list without one document gets a type', async ({ page }) => {
   await expect(done(page, 59)).toBeVisible();
   expect(sent).toEqual([
     {
-      all: true,
-      filters: { id__in: sixty.join() },
-      excluded_documents: [left],
-      expected_count: 59,
+      // Each one has its number in the request, so no other document can come in between.
+      documents: expect.arrayContaining(sixty.filter((id) => id !== left)),
       method: 'set_document_type',
       parameters: { document_type: manual },
       from_webui: true,
@@ -450,8 +448,6 @@ test('documents that lose the tag of the filter leave the selection', async ({ p
 });
 
 test.describe('a list that changes meanwhile', () => {
-  test.use({ expectedMessages: [/409/] });
-
   test('another number of documents is a new question', async ({ page }) => {
     const car = await idOf(page, 'tags', 'Car');
     const school = await idOf(page, 'tags', 'School');
@@ -463,15 +459,17 @@ test.describe('a list that changes meanwhile', () => {
     await action(page, 'Tags').click();
     await entry(page, 'Car').click();
     await apply(page).click();
-    await expect(question(page, 3)).toBeVisible();
-    await patch(page, 104, { tags: [school] });
+    // The question is about the documents that are in the list now.
+    await expect(question(page, 3).getByRole('button', { name: 'Change' })).toBeEnabled();
+    await patch(page, 104, { tags: [school], title: 'Delivery of the newest one' });
     await confirm(question(page, 3));
     await expect(question(page, 4)).toContainText('Nothing has changed yet');
+    await expect(question(page, 4)).toContainText(/New in the list: \W*Delivery of the newest one/);
     await expect(question(page, 4)).toBeFocused();
     expect((await stored(page, 101)).tags).toEqual([school]);
     await confirm(question(page, 4));
     await expect(done(page, 4)).toBeVisible();
-    expect(sent.map(({ expected_count }) => expected_count)).toEqual([3, 4]);
+    expect(sent.map(({ documents }) => documents?.toSorted())).toEqual([[...plain, 104]]);
     for (const id of [...plain, 104]) expect((await stored(page, id)).tags).toContain(car);
   });
 });
@@ -759,6 +757,7 @@ test.describe('the present state of the documents', () => {
     await entry(page, 'Flat').click();
     await apply(page).click();
     await expect(question(page, 3)).toContainText('This tag is removed');
+    await expect(question(page, 3).getByRole('button', { name: 'Change' })).toBeEnabled();
     await patch(page, 104, { tags: [flat, kitchen, school] });
     await confirm(question(page, 3));
     await expect(question(page, 4)).toContainText('Flat, Kitchen');

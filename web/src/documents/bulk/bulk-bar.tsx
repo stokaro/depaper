@@ -8,8 +8,9 @@ import { ActionButton, IconButton, RefusableButton } from '../../parts/button.ts
 import { focusContent } from '../../parts/focus.ts';
 import { CrossIcon, DownIcon } from '../../parts/icons.tsx';
 import { LaterDialog } from '../../parts/later-dialog.tsx';
+import { useIsLong } from '../../parts/loading.tsx';
 import { Action, MenuOf } from '../../parts/menu.tsx';
-import { RemovalQuestion } from '../../parts/removal-question.tsx';
+import { type QuestionNews, RemovalQuestion } from '../../parts/removal-question.tsx';
 import { ignoreSecondClick } from '../../parts/second-click.ts';
 import { useMyself, usePreference } from '../../start/app.tsx';
 import { useLanguage } from '../../text/language.tsx';
@@ -34,7 +35,7 @@ import {
 } from './change.ts';
 import { mostTurned, type Titles } from './pages.ts';
 import { clickField, clickTag } from './plan.ts';
-import { selectionQuery, titlesOf } from './request.ts';
+import { selectionQuery, titlesOf, wholeListQuery } from './request.ts';
 import { newsFor, useSending } from './use-sending.ts';
 import { ValuesDialog } from './values-dialog.tsx';
 
@@ -54,7 +55,7 @@ const creatable = {
 } as const;
 
 export interface BulkBarProps {
-  selection: Pick<DocumentSelection, 'chosen' | 'count' | 'isReady' | 'clear'>;
+  selection: Pick<DocumentSelection, 'chosen' | 'count' | 'isReady' | 'clear' | 'choose'>;
   /** From `membersOf`. */
   filters: Filters;
   /** The documents of the page. The selection can have others. */
@@ -194,15 +195,21 @@ export function BulkBar({
     setOpen(undefined);
     sending.end();
   };
-  const sending = useSending(() => {
-    // "The whole list" would also mean the documents that come after the deletion.
-    if (open?.type === 'delete' && chosen.isAll) selection.clear();
-    close();
-  });
+  const sending = useSending(close);
   const { target } = sending;
   const now = isReady ? { chosen, filters, count } : undefined;
   // The list has loaded in between, and the selection was not compared yet.
   if (open && !target && now) sending.setTarget(now);
+  /** The question is about the documents that are in the list now, and not about their number. */
+  const isListing =
+    !!target?.chosen.isAll && !target.ids && (open?.type === 'wish' ? open.isShown : open !== undefined);
+  const listed = useQuery({
+    ...wholeListQuery(target ?? { chosen: { isAll: false, ids: new Set() }, filters: {} }),
+    enabled: isListing,
+  });
+  if (isListing && target && listed.data)
+    sending.setTarget({ ...target, ids: listed.data, count: listed.data.length });
+  const isSlow = useIsLong(isListing, 1000);
   /** The titles when the dialog was opened. A document that is deleted meanwhile has no other one. */
   const [titles, setTitles] = useState<Titles>(new Map());
   const begin = (next: Open) => {
@@ -256,7 +263,7 @@ export function BulkBar({
     if (!effect) return tellNothing();
     const isShown = asksFirst || needsValues(effect);
     begin({ type: 'wish', wish, isShown });
-    if (!isShown) sending.send(changeOf(effect), now, tagsOf(wish));
+    if (!isShown) sending.send(changeOf(effect), now, { tags: tagsOf(wish) });
   };
   const applyLater = useEffectEvent(applyNow);
   useEffect(() => {
@@ -341,7 +348,19 @@ export function BulkBar({
     setCreating(undefined);
   };
   const { news } = sending;
-  const other = newsFor(sending, titles, text);
+  /** The question cannot be answered before the page knows its documents. */
+  const listing = (): QuestionNews | undefined => {
+    if (!isListing) return undefined;
+    if (listed.isError && !listed.isFetching)
+      return {
+        count: -listed.errorUpdateCount,
+        text: text('bulk-list-unknown'),
+        isAlarm: true,
+        onRetry: () => void listed.refetch(),
+      };
+    return isSlow ? { count: 0, text: text('bulk-listing'), isQuiet: true } : undefined;
+  };
+  const other = newsFor(sending, titles, text) ?? listing();
   const [onlyOne] = target?.count === 1 && !target.chosen.isAll ? target.chosen.ids : [];
   const linesWith = (most?: number) =>
     wish && effect
@@ -367,7 +386,7 @@ export function BulkBar({
     </>
   );
   /** Nothing can be sent before the number is known, and a change of nothing makes no sense. */
-  const isBusy = sending.isBusy || !target?.count;
+  const isBusy = sending.isBusy || isListing || !target?.count;
   const focusOpener = () => (opener.current?.isConnected ? opener.current.focus() : focusContent());
   const creatingLabels =
     creating && creating.kind in creatable
@@ -498,7 +517,7 @@ export function BulkBar({
           isBusy={isBusy}
           error={sending.error}
           change={other}
-          onConfirm={() => target && wish && sending.send(changeOf(effect), target, tagsOf(wish))}
+          onConfirm={() => target && wish && sending.send(changeOf(effect), target, { tags: tagsOf(wish) })}
           onClose={close}
           onFocusLost={focusOpener}
         >
@@ -525,7 +544,7 @@ export function BulkBar({
           count={target?.count}
           example={known[0]}
           isOpen
-          isBusy={sending.isBusy}
+          isBusy={isBusy}
           error={sending.error}
           change={other}
           onSend={(degrees) => target && sending.send({ kind: 'turn', degrees }, target)}
@@ -568,14 +587,21 @@ export function BulkBar({
           isBusy={isBusy}
           error={sending.error}
           change={other}
-          onConfirm={() => target && sending.send({ kind: 'delete' }, target)}
+          onConfirm={() =>
+            target &&
+            sending.send({ kind: 'delete' }, target, {
+              // From now on, these ones are selected and no longer "the whole list". It would also mean the documents
+              // that come into the list later.
+              onSend: selection.choose,
+            })
+          }
           onClose={close}
           onFocusLost={focusOpener}
         />
       )}
       {open?.type === 'access' && (
         <BulkAccessDialog
-          count={target?.count}
+          count={isListing ? undefined : target?.count}
           known={known}
           isBusy={sending.isBusy}
           error={sending.error}

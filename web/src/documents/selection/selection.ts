@@ -96,8 +96,8 @@ export class SelectionStore {
     this.#set({ ...this.#selected, chosen });
   }
 
-  /** Chooses everything that matches the filter of the list, or nothing. */
-  replace(chosen: typeof everything | typeof nothing, filters: Filters = this.#wanted): void {
+  /** Takes another choice. It is right for this filter, or for the one of the list. */
+  replace(chosen: Chosen, filters: Filters = this.#wanted): void {
     // An older check does not matter any more.
     this.#check += 1;
     this.#wanted = filters;

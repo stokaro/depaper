@@ -483,9 +483,15 @@ bulk-other-number = Es wurde noch nichts geändert. Zur Auswahl gehört inzwisch
 bulk-other-tags = Es wurde noch nichts geändert. Inzwischen wurde ein Schlagwort verschoben, angelegt oder gelöscht, deshalb ändern sich jetzt andere Schlagwörter. Bitte prüfen Sie die Namen, und bestätigen Sie noch einmal.
 bulk-other-tags-repeated = Inzwischen wurde ein Schlagwort verschoben, angelegt oder gelöscht, deshalb ändern sich jetzt andere Schlagwörter. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
 bulk-tags-unknown = Es wurde noch nichts geändert, weil die Schlagwörter nicht geladen wurden. Ohne sie kann Depaper nicht sagen, welche sich ändern. Bestätigen Sie noch einmal, um es erneut zu versuchen.
-bulk-list-unknown = Es wurde noch nichts geändert, weil der Server nicht rechtzeitig gesagt hat, welche Dokumente in der Liste sind. Bestätigen Sie noch einmal, um es erneut zu versuchen.
+bulk-list-unknown = Es wurde noch nichts geändert, weil der Server nicht rechtzeitig gesagt hat, welche Dokumente in der Liste sind.
 bulk-other-number-repeated = Die Auswahl hat jetzt eine andere Anzahl von Dokumenten: { $count }. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
+bulk-other-documents = Es wurde noch nichts geändert. Inzwischen sind andere Dokumente in der Liste. Prüfen Sie sie, und bestätigen Sie noch einmal.
+bulk-other-documents-repeated = Jetzt sind andere Dokumente in der Liste. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
+bulk-came = Neu in der Liste: { $names }.
+bulk-left = Nicht mehr in der Liste: { $names }.
+bulk-listing = Depaper sieht nach, welche Dokumente in der Liste sind.
 bulk-closed-number = Zur Auswahl gehört inzwischen eine andere Zahl von Dokumenten: { $count }.
+bulk-closed-documents = Inzwischen sind andere Dokumente in der Liste.
 bulk-closed-tags = Inzwischen wurde ein Schlagwort verschoben, angelegt oder gelöscht, deshalb würden sich jetzt andere Schlagwörter ändern.
 bulk-closed-unknown = Die Schlagwörter wurden nicht geladen, deshalb kann Depaper nicht sagen, welche sich ändern würden.
 bulk-closed-list = Der Server hat nicht rechtzeitig gesagt, welche Dokumente in der Liste sind.
@@ -873,6 +879,15 @@ delete-done =
        *[other] { $count } Dokumente sind im Papierkorb.
     }
 undo = Rückgängig
+undo-some =
+    { $count ->
+        [one] { $count } Dokument ist wieder da. Nicht mehr im Papierkorb: { $gone }.
+       *[other] { $count } Dokumente sind wieder da. Nicht mehr im Papierkorb: { $gone }.
+    }
+undo-none = Keines dieser Dokumente ist noch im Papierkorb.
+undo-partly = { $done } von { $total } Dokumenten sind wieder da. Die anderen sind noch im Papierkorb.
+undo-failed = Es wurde nichts wiederhergestellt. Die Dokumente sind noch im Papierkorb.
+undo-unanswered = Der Server hat nicht geantwortet. Soweit Depaper weiß, sind { $done } von { $total } Dokumenten wieder da. Der Papierkorb zeigt die anderen.
 delete-failed =
     { $count ->
         [one] { $count } Dokument konnte nicht gelöscht werden. Es wurde nichts gelöscht.
