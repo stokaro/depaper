@@ -2,7 +2,7 @@ import { MutationCache, type Query, QueryCache, QueryClient } from '@tanstack/re
 import { pageAddress, readCookie } from '../address.ts';
 import { api, body, type Myself, RequestError } from '../api/client.ts';
 import { myselfQuery } from '../api/queries.ts';
-import { report, serverState, subscribeToServer } from '../api/server-state.ts';
+import { isCalm, isShortFailure, report, subscribeToBack } from '../api/server-state.ts';
 import { PreferenceStore } from '../preferences/store.ts';
 import { readPreference } from '../preferences/table.ts';
 import { loadLanguage } from '../text/load.ts';
@@ -18,7 +18,9 @@ const nobody: Myself = {
 
 /** How often a question is repeated. */
 function attemptsFor({ kind, wait }: RequestError): number {
-  if (kind === 'away' || kind === 'broken') return 2;
+  if (kind === 'broken') return 2;
+  // Later, `watchServer()` repeats it with longer pauses, and the page says that it has failed.
+  if (kind === 'away') return isShortFailure() ? 2 : 0;
   // Nobody waits longer without a word, and more questions make a busy server slower.
   return kind === 'busy' && wait && wait <= 10 ? 1 : 0;
 }
@@ -62,12 +64,11 @@ const lock = <Result>(step: () => Promise<Result>): Promise<Result> =>
 export const tabs = new BroadcastChannel(`depaper ${pageAddress('')}`);
 export type TabMessage = 'preferences-changed' | 'signed-in';
 
-/** Ends when the server answers again. The interface asks by itself whether it is back. */
+/** Ends when a request without an answer can be sent again. */
 const whenBack = (): Promise<void> =>
   new Promise((done) => {
-    if (serverState() === 'ready') return done();
-    const stop = subscribeToServer((state) => {
-      if (state !== 'ready') return;
+    if (isCalm()) return done();
+    const stop = subscribeToBack(() => {
       stop();
       done();
     });

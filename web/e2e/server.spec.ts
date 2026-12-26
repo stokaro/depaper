@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test';
 import {
   allDocuments,
   asUser,
+  comeBack,
   documentCount,
   expect,
   ownDocument,
@@ -114,6 +115,109 @@ test('a server that is away is noticed, and the page goes on when it is back', a
   await expect(title(page)).toHaveValue('Typed while the server is away');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+});
+
+/** How a proxy or the network answers for one address, and an own document for each. */
+const failures = [
+  ['with 502', 257, (route: Route) => route.fulfill({ status: 502, body: 'Bad gateway' })],
+  ['with 503', 258, (route: Route) => route.fulfill({ status: 503, body: 'Too many requests' })],
+  ['with a closed connection', 277, (route: Route) => route.abort('connectionreset')],
+] as const;
+
+for (const [name, number, fail] of failures) {
+  test(`one address that fails ${name} is asked slowly, and the rest goes on`, async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+    const times = (path: string) => asked.filter((one) => one.endsWith(path)).length;
+    await page.route('**/api/tasks/**', fail);
+    await page.goto('documents');
+    await expect(documentCount(page)).toHaveText(allDocuments);
+    const notice = page.getByText('The state of the imports does not load. Depaper tries again by itself.');
+    await expect(notice).toBeVisible();
+    await expect(page.getByText('The server does not answer.')).toHaveCount(0);
+    // After 0, 1, 3 and 7 seconds.
+    await expect.poll(() => times('/api/tasks/')).toBe(4);
+    await page.waitForTimeout(3000);
+    expect(times('/api/tasks/')).toBe(4);
+    expect(times('/healthz')).toBe(4);
+    // Nothing else loads again. The language and the rights of the user come only once too.
+    expect(times('/api/tags/')).toBeLessThanOrEqual(1);
+    expect(times('/api/ui_settings/')).toBeLessThanOrEqual(1);
+    await page
+      .getByRole('link', { name: /^Settings/ })
+      .first()
+      .click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.unroute('**/api/tasks/**');
+    await page.getByRole('button', { name: 'Try now' }).click();
+    await expect(notice).toHaveCount(0);
+  });
+
+  test(`names that fail ${name} on an open document are asked for slowly, and come later`, async ({
+    page,
+    request,
+  }) => {
+    const id = ownDocument(number);
+    /** Newer than the names of the page. */
+    const added = { tags: 11, correspondents: 1 };
+    let state: 'old' | 'broken' | 'back' = 'old';
+    const asked: string[] = [];
+    page.on('request', (one) => asked.push(new URL(one.url()).pathname));
+    const times = (path: string) => asked.filter((one) => one.endsWith(path)).length;
+    for (const [kind, newest] of Object.entries(added))
+      await page.route(`**/api/${kind}/*`, async (route) => {
+        if (state === 'broken') return fail(route);
+        if (state === 'back') return route.continue();
+        const answer = await (await route.fetch()).json();
+        const results = answer.results.filter((one: { id: number }) => one.id !== newest);
+        return route.fulfill({ json: { ...answer, count: results.length, results } });
+      });
+    await page.goto(`documents/${id}/details`);
+    await expect(title(page)).toBeVisible();
+    const tags = page.getByRole('grid', { name: 'Tags', exact: true }).getByRole('row');
+    state = 'broken';
+    const data = { tags: [8, added.tags], correspondent: added.correspondents };
+    expect((await request.patch(`api/documents/${id}/`, { data })).ok()).toBe(true);
+    asked.length = 0;
+    await comeBack(page);
+    await expect(tags.filter({ hasText: 'private' })).toBeVisible();
+    // Both lists together, after 0, 1, 3 and 7 seconds.
+    await expect.poll(() => times('/api/tags/'), { timeout: 15_000 }).toBe(4);
+    await page.waitForTimeout(3000);
+    expect(times('/api/tags/')).toBe(4);
+    expect(times('/api/correspondents/')).toBe(4);
+    expect(times('/healthz')).toBe(4);
+    expect(times(`/api/documents/${id}/`)).toBeLessThanOrEqual(2);
+    expect(times('/api/ui_settings/')).toBeLessThanOrEqual(1);
+    state = 'back';
+    await page.getByRole('button', { name: 'Try now' }).click();
+    await expect(tags.filter({ hasText: 'Kitchen' })).toBeVisible();
+    await expect(tags.filter({ hasText: 'private' })).toHaveCount(0);
+  });
+}
+
+test('a list that fails says so, and comes back by itself', async ({ page }) => {
+  const list = /\/api\/tags\//;
+  await page.route(list, (route) => route.fulfill({ status: 502, body: 'Bad gateway' }));
+  await page.goto('attributes/tags');
+  const failure = page.getByRole('main').getByRole('alert');
+  await expect(failure).toContainText('The server does not answer.');
+  await expect(page.getByText('A part of this page does not load.')).toBeVisible();
+  await page.unroute(list);
+  await expect(page.getByRole('row').nth(1)).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  await expect(page.getByText('A part of this page does not load.')).toHaveCount(0);
+});
+
+test('a page that cannot begin because of one address goes on when it answers', async ({ page }) => {
+  let isBroken = true;
+  await page.route('**/api/ui_settings/', (route) =>
+    isBroken ? route.fulfill({ status: 502, body: 'Bad gateway' }) : route.continue(),
+  );
+  await page.goto('documents');
+  await expect(page.getByText('A part of this page does not load.')).toBeVisible();
+  isBroken = false;
+  await expect(documentCount(page)).toHaveText(allDocuments, { timeout: 30_000 });
 });
 
 test('a busy server takes neither a save nor a file, and both can be sent again', async ({

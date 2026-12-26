@@ -855,7 +855,7 @@ const bulkViews: View[] = [
     accepted: behindOpenChoices,
     prepare: async (page) => {
       await page.route('**/api/documents/selection_data/', (route) =>
-        route.fulfill({ status: 503, json: { detail: 'The database does not answer.' } }),
+        route.fulfill({ status: 503, body: 'Too many requests' }),
       );
       await actionsOfSelection(page);
       await openAction(page, 'Tags');

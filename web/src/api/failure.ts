@@ -17,8 +17,7 @@ export type FailureKind =
 
 function kindOf(status: number, wait?: number): FailureKind {
   // A server that names a time is there. Without it, the answer comes from a proxy.
-  if (status === 503 && wait) return 'busy';
-  if ([502, 503, 504].includes(status)) return 'away';
+  if ([502, 503, 504].includes(status)) return wait ? 'busy' : 'away';
   if (status === 401) return 'signed-out';
   if (status === 403) return 'forbidden';
   if (status === 404) return 'missing';

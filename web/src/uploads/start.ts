@@ -1,5 +1,6 @@
+import { RequestError } from '../api/failure.ts';
 import { myselfQuery } from '../api/queries.ts';
-import { serverState, subscribeToServer } from '../api/server-state.ts';
+import { serverState, subscribeToBack } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
 import { readPreference } from '../preferences/table.ts';
@@ -15,6 +16,8 @@ import { keptLines, outcomeText } from './text.ts';
  * program could start one. With the connection, a question follows only a message that leaves something open.
  */
 const pauses = { open: 1000, idle: 20_000, message: 200 };
+/** Milliseconds. An address that fails is not asked faster than this. */
+const longestPause = 30_000;
 /** A failure in every file of a large folder must not cover the page with popups. */
 const popupsInTenSeconds = 3;
 
@@ -75,6 +78,10 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
   let isAsking = false;
   /** The connection was closed for a time, and no message tells what has happened. */
   let hasGap = true;
+  /** How often the question has failed since the last answer. */
+  let failures = 0;
+  /** Seconds that the server has named. */
+  let wait = 0;
   const hasQuestion = () => hasGap || uploads.hasQuestion();
   const askSoon = (pause: number) => {
     clearTimeout(timer);
@@ -87,14 +94,21 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
     if (serverState() === 'ready' && isWanted) {
       isAsking = true;
       hasGap = false;
-      // The frame tells about a server that is away. The next question comes in any case.
-      await uploads.ask().catch(() => {
-        hasGap = true;
-      });
+      const error = await uploads.ask().then(
+        () => undefined,
+        (error: unknown) => error ?? new Error('The question has failed'),
+      );
       isAsking = false;
+      failures = error ? failures + 1 : 0;
+      wait = (error instanceof RequestError && error.wait) || 0;
+      if (error) hasGap = true;
+      hadReason = hasReason();
+      // The frame tells about it, and `subscribeToBack()` says when to ask again.
+      if (error instanceof RequestError && error.kind === 'away') return clearTimeout(timer);
     }
-    if (!live.isOpen) askSoon(uploads.hasOpenTasks() ? pauses.open : pauses.idle);
-    else if (hasQuestion()) askSoon(pauses.open);
+    const slower = failures && Math.max(1000 * wait, Math.min(1000 * 2 ** failures, longestPause));
+    if (!live.isOpen) askSoon(Math.max(uploads.hasOpenTasks() ? pauses.open : pauses.idle, slower));
+    else if (hasQuestion()) askSoon(Math.max(pauses.open, slower));
     hadReason = hasReason();
   };
   /** Whether the next question should come soon. */
@@ -124,8 +138,7 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
     if (!document.hidden) void ask();
   });
   window.addEventListener('online', () => void ask());
-  subscribeToServer((state) => {
-    if (state !== 'ready') return;
+  subscribeToBack(() => {
     uploads.resume();
     void ask();
   });

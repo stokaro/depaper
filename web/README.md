@@ -175,12 +175,14 @@ Each input is a part of its own in `src/parts/`. It takes `label`, `value`, `onC
 
 `src/api/client.ts` is the only way to the API. It is typed from the files in `api/`, and it sends the CSRF token. `body()` returns the answer or throws a `RequestError`, whose `kind` says what went wrong:
 
-| `kind`       | What happens without any code on the page                                                                                                                                                           |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `signed-out` | A dialog opens the sign-in in another window. The page stays as it is, with everything that the user has typed.                                                                                     |
-| `away`       | A message stands above the page, and the interface asks until the server is back. Then it loads its data again.                                                                                     |
-| `busy`       | A question is asked once more after the time in `Retry-After`. Then the page shows the failure, and the user can try again. A 503 with this header is this kind too, for example for a slow search. |
-| `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                                                                                                              |
+| `kind`       | What happens without any code on the page                                                                                                                                                                       |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signed-out` | A dialog opens the sign-in in another window. The page stays as it is, with everything that the user has typed.                                                                                                 |
+| `away`       | If `healthz` does not answer either, a message stands above the page until the server is back. Then everything loads again once. Otherwise only what has failed is asked again, see below.                      |
+| `busy`       | A question is asked once more after the time in `Retry-After`. Then the page shows the failure, and the user can try again. A 502, 503 or 504 with this header is this kind too, for example for a slow search. |
+| `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                                                                                                                          |
+
+One address can fail while the others work, for example behind a proxy that limits the requests. `src/api/server-state.ts` has one clock for everything that fails: 1, 2, 4, 8, 15 and then 25 seconds. **Do not repeat a request with a timer of your own, and do not take the answer of another address for a sign.** `subscribeToBack()` tells when to ask again, and a query needs nothing. After the third failure, a message above the page says that a part does not load.
 
 A page itself shows only that its own request failed: with `Failure` in the place of missing data, with the texts of `reasons` at the fields of a form, or with `notify()` for something without a place. It keeps what the user has typed.
 

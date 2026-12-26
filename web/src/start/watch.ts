@@ -1,7 +1,8 @@
+import type { Query } from '@tanstack/react-query';
 import { takeServerNotice } from '../address.ts';
 import { RequestError } from '../api/client.ts';
 import { myselfQuery } from '../api/queries.ts';
-import { hasLostChange, serverState, signedIn, subscribeToServer } from '../api/server-state.ts';
+import { hasLostChange, serverState, signedIn, subscribeToBack } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
 import { forgetUnsaved } from '../parts/unsaved.tsx';
 import type { App } from './app.tsx';
@@ -42,11 +43,19 @@ export async function checkSession({ queries, myself, language }: App): Promise<
 /** Connects the parts that wait for something from outside of the page. */
 export function watchServer(app: App): void {
   const { queries, preferences, language, failure } = app;
-  subscribeToServer((state) => {
-    if (state !== 'ready') return;
-    // Without the first answer there is nothing to continue with.
-    if (failure) location.reload();
-    else queries.invalidateQueries();
+  subscribeToBack((isAll) => {
+    // Without the first answer there is nothing to continue with. The page begins again when it is there.
+    if (failure) {
+      const question = queries.fetchQuery({ ...myselfQuery, staleTime: 0 });
+      return void question.then(
+        () => location.reload(),
+        () => {},
+      );
+    }
+    const hasNoAnswer = ({ state: { error } }: Query) =>
+      error instanceof RequestError && error.kind === 'away';
+    if (isAll) queries.invalidateQueries();
+    else queries.refetchQueries({ type: 'active', predicate: hasNoAnswer });
   });
   // A refused change means that the rights of the user are not the ones that this page knows. With the new
   // ones, the buttons that the server refuses go away.

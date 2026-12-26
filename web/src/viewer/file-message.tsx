@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { RequestError } from '../api/failure.ts';
-import { subscribeToServer } from '../api/server-state.ts';
+import { subscribeToBack } from '../api/server-state.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { LockIcon } from '../parts/icons.tsx';
 import { Failure, Message } from '../parts/message.tsx';
@@ -63,9 +63,8 @@ export function FileFailure({ file, error, isPartly, onRetry }: FileFailureProps
   useEffect(() => {
     if (!isWaiting) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = subscribeToServer((state) => {
+    const stop = subscribeToBack(() => {
       clearTimeout(timer);
-      if (state !== 'ready') return;
       const rest = Math.max(nextAttempt - Date.now(), 0);
       timer = setTimeout(() => {
         nextAttempt = Date.now() + pause;

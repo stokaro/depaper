@@ -125,6 +125,8 @@ export interface Messages {
   'signed-in-page': undefined;
   'stay-here': undefined;
   'server-away': undefined;
+  'imports-away': undefined;
+  'part-away': undefined;
   'try-now': undefined;
   'title-start-failed': undefined;
   'start-failed': undefined;
