@@ -1,12 +1,14 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RequestError } from '../api/failure.ts';
-import { failingPart } from '../api/server-state.ts';
+import { failingPart, report, subscribeToBack } from '../api/server-state.ts';
 import { askFailedQueries, watchQueries } from './failing.ts';
 
 vi.mock('../address.ts', () => ({ pageAddress: (path: string) => `/${path}` }));
 
 let queries: QueryClient;
+/** The clock belongs to the page, so all tests have the same one, and each goes on where the last one has ended. */
+let now = Date.now();
 /** What the server answers for each query. */
 let answers: Record<string, () => string>;
 const fail = (status: number) => () => {
@@ -14,12 +16,21 @@ const fail = (status: number) => () => {
 };
 
 beforeEach(() => {
+  vi.useFakeTimers({ now });
+  vi.stubGlobal('fetch', async () => ({ ok: true }));
   queries = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } });
   answers = {};
   watchQueries(queries);
 });
 
-afterEach(() => queries.clear());
+afterEach(async () => {
+  queries.clear();
+  // After this time, nothing runs any more.
+  await vi.advanceTimersByTimeAsync(100_000);
+  now = Date.now();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const optionsOf = (name: string) => ({ queryKey: [name], queryFn: () => answers[name]?.() ?? 'fine' });
 
@@ -122,7 +133,88 @@ it('a query that has failed just now waits for the next round, and one without a
   await settled();
   await askFailedQueries(queries);
   expect(asked).toEqual(['tags', 'types']);
-  await new Promise((done) => setTimeout(done, 550));
+  await vi.advanceTimersByTimeAsync(550);
   await askFailedQueries(queries);
   expect(asked).toEqual(['tags', 'types', 'tags']);
+});
+
+const wait = (time: number) => new Promise((done) => setTimeout(done, time));
+
+/** The time between the status of an answer and its body, in milliseconds. */
+it.each([1, 5, 100, 700])(
+  'a query is asked again whenever it fails, with a body after %d ms',
+  async (body) => {
+    const stop = subscribeToBack(() => void askFailedQueries(queries));
+    const forgotten: number[] = [];
+    for (let start = 1; start < 1100; start += 1) {
+      // Another address fails first, and its pause can end at any moment of this question.
+      report('away');
+      await vi.advanceTimersByTimeAsync(start);
+      let asked = 0;
+      const name = `tags ${start}`;
+      const queryFn = async () => {
+        asked += 1;
+        if (asked > 1) return 'fine';
+        report('away');
+        await wait(body);
+        throw new RequestError(502);
+      };
+      const leave = new QueryObserver(queries, { queryKey: [name], queryFn }).subscribe(() => {});
+      await vi.advanceTimersByTimeAsync(40_000);
+      if (asked < 2 || failingPart()) forgotten.push(start);
+      leave();
+      // After a calm time, the pauses are short again.
+      await vi.advanceTimersByTimeAsync(61_000);
+    }
+    stop();
+    expect(forgotten).toEqual([]);
+  },
+  60_000,
+);
+
+it('a slow answer arrives, although the pauses of the others are shorter', async () => {
+  const stop = subscribeToBack(() => void askFailedQueries(queries));
+  let asked = 0;
+  let isBroken = false;
+  const queryFn = async () => {
+    asked += 1;
+    if (isBroken) {
+      report('away');
+      throw new RequestError(502);
+    }
+    await wait(12_000);
+    return 'fine';
+  };
+  const leave = new QueryObserver(queries, { queryKey: ['slow'], queryFn }).subscribe(() => {});
+  await vi.advanceTimersByTimeAsync(12_100);
+  isBroken = true;
+  void queries.refetchQueries({ queryKey: ['slow'] });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(failingPart()).toBe('page');
+  isBroken = false;
+  // Another address fails again and again.
+  const other = setInterval(() => report('away'), 700);
+  await vi.advanceTimersByTimeAsync(14_000);
+  clearInterval(other);
+  expect(failingPart()).toBeUndefined();
+  expect(asked).toBe(3);
+  leave();
+  stop();
+});
+
+it('a query is asked again also when somebody has set the clock of the computer back', async () => {
+  const stop = subscribeToBack(() => void askFailedQueries(queries));
+  answers.tags = () => {
+    report('away');
+    throw new RequestError(502);
+  };
+  open('tags');
+  await vi.advanceTimersByTimeAsync(100);
+  expect(failingPart()).toBe('page');
+  answers.tags = () => 'fine';
+  vi.setSystemTime(Date.now() - 3_600_000);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(failingPart()).toBeUndefined();
+  vi.setSystemTime(Date.now() + 3_600_000);
+  stop();
 });

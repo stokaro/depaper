@@ -19,9 +19,13 @@ export function watchQueries(queries: QueryClient): void {
   });
 }
 
-/** Asks again for everything on the open page that has failed before this moment. */
+/**
+ * Asks again for everything on the open page that has failed before this moment. A question that is still on its
+ * way goes on. Otherwise a slow answer would never arrive.
+ */
 export const askFailedQueries = (queries: QueryClient): Promise<void> =>
   queries.refetchQueries({
     type: 'active',
-    predicate: (query) => hasFailed(query) && !isJustNow(query.state.errorUpdatedAt),
+    predicate: (query) =>
+      hasFailed(query) && query.state.fetchStatus === 'idle' && !isJustNow(query.state.errorUpdatedAt),
   });

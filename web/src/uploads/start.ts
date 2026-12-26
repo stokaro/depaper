@@ -102,10 +102,11 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
       failures = error ? failures + 1 : 0;
       if (error) hasGap = true;
       hadReason = hasReason();
-      setFailing(uploads, canPass(error) && failures >= lasting ? 'imports' : undefined);
+      const part = failures >= lasting ? 'imports' : 'quiet';
+      setFailing(uploads, canPass(error) ? part : undefined);
       // `subscribeToBack()` says when to ask again.
       if (canPass(error)) return clearTimeout(timer);
-    }
+    } else setFailing(uploads);
     const slower = failures && Math.min(1000 * 2 ** failures, longestPause);
     if (!live.isOpen) askSoon(Math.max(uploads.hasOpenTasks() ? pauses.open : pauses.idle, slower));
     else if (hasQuestion()) askSoon(Math.max(pauses.open, slower));

@@ -38,6 +38,7 @@ let hasRefusedChange = false;
 let attempt = 0;
 let lastFailure = Number.NEGATIVE_INFINITY;
 let timer: ReturnType<typeof setTimeout> | undefined;
+let roundEnd: ReturnType<typeof setTimeout> | undefined;
 /** The longest time in seconds that a failure has named since the last pause began. */
 let named = 0;
 /** A change got no answer. If the server has made it, everything on the page can be old. */
@@ -47,8 +48,11 @@ let question = 0;
 let isChecking = false;
 /** What an open page can miss although the server is there. */
 export type Part = 'page' | 'imports';
-/** Whoever needs an answer, has failed and asks again. A request that nobody repeats is not here. */
-const failing = new Map<unknown, Part>();
+/**
+ * Whoever needs an answer, has failed and asks again. A request that nobody repeats is not here. What is `quiet`
+ * has failed too seldom for a message.
+ */
+const failing = new Map<unknown, Part | 'quiet'>();
 const listeners = new Set<(state: ServerState) => void>();
 const waiting = new Set<(isAll: boolean) => void>();
 const watching = new Set<() => void>();
@@ -61,19 +65,21 @@ export const hasLostChange = (): boolean => hasRefusedChange;
 /** The part that does not load although the server is there. The page says more than the imports alone. */
 export function failingPart(): Part | undefined {
   const parts = [...failing.values()];
-  return parts.includes('page') ? 'page' : parts[0];
+  return (['page', 'imports'] as const).find((part) => parts.includes(part));
 }
 
 /**
  * Says that `who` needs an answer and does not get one. Without a part, this is over: the answer is there, or
  * nobody needs it any more.
  */
-export function setFailing(who: unknown, part?: Part): void {
+export function setFailing(who: unknown, part?: Part | 'quiet'): void {
   changeFailing(() => {
     // While the whole server is away, everything fails. Later all of it loads again, and shows what still fails.
     if (part && state === 'ready') failing.set(who, part);
     else failing.delete(who);
   });
+  // After an answer, the others of this round can still name a time.
+  if (part) goOn();
 }
 
 export function subscribeToFailingPart(listener: () => void): () => void {
@@ -99,8 +105,18 @@ export function subscribeToBack(listener: (isAll: boolean) => void): () => void 
 /** Whether nothing has failed just now. Otherwise `subscribeToBack` tells when to go on. */
 export const isCalm = (): boolean => state === 'ready' && !isChecking && timer === undefined;
 
-/** Whether a failure at this time belongs to the next round. */
-export const isJustNow = (time: number): boolean => Date.now() - time < margin;
+/** Ends when a request that has failed can be sent again. */
+export const whenBack = (): Promise<void> =>
+  new Promise((done) => {
+    if (isCalm()) return done();
+    const stop = subscribeToBack(() => {
+      stop();
+      done();
+    });
+  });
+
+/** Whether a failure at this time belongs to the next round. Somebody can set the clock of the computer back. */
+export const isJustNow = (time: number): boolean => Math.abs(Date.now() - time) < margin;
 
 /** The first two pauses are so short that a question can wait for them before it says that it has failed. */
 export const isShortFailure = (): boolean => attempt <= 2;
@@ -195,6 +211,14 @@ async function beginPause(): Promise<void> {
   named = 0;
 }
 
+/**
+ * As long as something fails, a pause runs or a question is on its way. Who hears of a failure late, or leaves a
+ * round out, is not forgotten this way.
+ */
+function goOn(): void {
+  if (failing.size && isCalm()) void beginPause();
+}
+
 /** Whoever has failed asks again now. */
 function askFailed(): void {
   const isAll = hasOpenChange;
@@ -203,6 +227,9 @@ function askFailed(): void {
   stopTimer();
   tellBack(isAll);
   if (isMissed && isCalm()) void beginPause();
+  // The next pause does not begin at once, because the new answers can name a time for it.
+  clearTimeout(roundEnd);
+  roundEnd = setTimeout(goOn, longestAnswer);
 }
 
 function waitForServer(attempts: number, pause: number): void {
@@ -219,5 +246,5 @@ function waitForServer(attempts: number, pause: number): void {
 export function askNow(): void {
   named = 0;
   if (state === 'away') waitForServer(0, 0);
-  else if (timer !== undefined) askFailed();
+  else if (state === 'ready') askFailed();
 }

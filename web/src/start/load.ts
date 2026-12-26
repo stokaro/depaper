@@ -3,7 +3,7 @@ import { pageAddress, readCookie } from '../address.ts';
 import { api, body, type Myself, RequestError } from '../api/client.ts';
 import { isTemporary } from '../api/failure.ts';
 import { myselfQuery } from '../api/queries.ts';
-import { isCalm, isShortFailure, report, subscribeToBack } from '../api/server-state.ts';
+import { isShortFailure, report, whenBack } from '../api/server-state.ts';
 import { PreferenceStore } from '../preferences/store.ts';
 import { readPreference } from '../preferences/table.ts';
 import { loadLanguage } from '../text/load.ts';
@@ -63,16 +63,6 @@ const lock = <Result>(step: () => Promise<Result>): Promise<Result> =>
 /** Tells the other tabs of this browser what they cannot see themselves. */
 export const tabs = new BroadcastChannel(`depaper ${pageAddress('')}`);
 export type TabMessage = 'preferences-changed' | 'signed-in';
-
-/** Ends when a request without an answer can be sent again. */
-const whenBack = (): Promise<void> =>
-  new Promise((done) => {
-    if (isCalm()) return done();
-    const stop = subscribeToBack(() => {
-      stop();
-      done();
-    });
-  });
 
 function leaveForSignIn(): Promise<never> {
   const here = `${location.pathname}${location.search}${location.hash}`;

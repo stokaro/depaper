@@ -139,6 +139,8 @@ describe('one address that fails while the others work', () => {
     const { setFailing, failingPart, subscribeToFailingPart } = await begin();
     const seen: unknown[] = [];
     subscribeToFailingPart(() => seen.push(failingPart()));
+    setFailing('uploads', 'quiet');
+    expect(failingPart()).toBeUndefined();
     setFailing('uploads', 'imports');
     setFailing('tags', 'page');
     setFailing('types', 'page');
@@ -150,8 +152,8 @@ describe('one address that fails while the others work', () => {
 
   it('is not named after a stop of the whole server, before it fails again', async () => {
     const { report, setFailing, failingPart, serverState } = await begin();
-    setFailing('tags', 'page');
     health = false;
+    setFailing('tags', 'page');
     report('away');
     await seconds(0);
     expect(serverState()).toBe('away');
@@ -202,6 +204,61 @@ describe('one address that fails while the others work', () => {
     expect(events).toHaveLength(2);
     await seconds(5);
     expect(events).toHaveLength(3);
+  });
+
+  it('is asked in the next round if it says later that it has failed, or was left out', async () => {
+    const { report, setFailing, askNow, isCalm, events } = await begin();
+    // The status of the answer comes at once, and its body after the end of the pause.
+    report('away');
+    await seconds(1.6);
+    expect(events).toEqual(['failed again']);
+    expect(isCalm()).toBe(true);
+    setFailing('tags', 'page');
+    expect(isCalm()).toBe(false);
+    await seconds(2.1);
+    expect(events).toHaveLength(2);
+    // Nobody asked for it in this round. The user does not have to wait, and the clock goes on by itself.
+    expect(isCalm()).toBe(true);
+    askNow();
+    expect(events).toHaveLength(3);
+    await seconds(5 + 4 + 0.1);
+    expect(events).toHaveLength(4);
+    setFailing('tags');
+    await seconds(60);
+    expect(events).toHaveLength(4);
+  });
+
+  it('is not asked before the time that each new answer names', async () => {
+    const { report, setFailing, subscribeToBack } = await begin();
+    const start = Date.now();
+    const times: number[] = [];
+    const ask = () => {
+      times.push(Math.round((Date.now() - start) / 1000));
+      setTimeout(() => {
+        report('busy', false, 30);
+        setFailing('tags', 'page');
+      }, 50);
+    };
+    subscribeToBack(ask);
+    ask();
+    await seconds(125);
+    expect(times).toEqual([0, 30, 60, 90, 120]);
+  });
+
+  it('waits for the time that it names although another one of the round has its answer before', async () => {
+    const { report, setFailing, isCalm, events } = await begin();
+    report('away');
+    setFailing('tags', 'page');
+    setFailing('types', 'page');
+    await seconds(1.1);
+    expect(events).toHaveLength(1);
+    setFailing('tags');
+    expect(isCalm()).toBe(true);
+    report('busy', false, 30);
+    await seconds(29);
+    expect(events).toHaveLength(1);
+    await seconds(1.1);
+    expect(events).toHaveLength(2);
   });
 
   it('does not wait for a named time without an end', async () => {
@@ -293,7 +350,10 @@ function part(server: Awaited<ReturnType<typeof begin>>, random: () => number, i
   const own = random() < 0.4 ? 5000 + random() * 30_000 : 0;
   const named = random() < 0.4 ? Math.ceil(random() * 90) : 0;
   const kind = random() < 0.5 ? 'away' : 'busy';
+  // Some answers have a body that comes long after the status.
+  const body = random() < 0.2 ? 1500 : 20;
   const wait = (time: number) => new Promise((done) => setTimeout(done, time));
+  let failedAt = 0;
   const one = { isFine: false, isAsking: false, hasFailed: false, asked: 0, own };
   const ask = async () => {
     if (one.isAsking) return;
@@ -304,16 +364,20 @@ function part(server: Awaited<ReturnType<typeof begin>>, random: () => number, i
       if (!isBroken()) break;
       server.report(kind, false, named);
       // Whoever asks hears of the failure a moment later.
-      await wait(random() * 20);
-      if (!isQuery || named > 10 || !server.isShortFailure() || tries === 2)
-        return void Object.assign(one, { isAsking: false, hasFailed: true, isFine: false });
+      await wait(random() * body);
+      if (!isQuery || named > 10 || !server.isShortFailure() || tries === 2) {
+        Object.assign(one, { isAsking: false, hasFailed: true, isFine: false });
+        failedAt = Date.now();
+        return server.setFailing(one, isQuery ? 'page' : 'quiet');
+      }
       await wait(1000 * (named || 2 ** tries));
     }
     server.report();
+    server.setFailing(one);
     Object.assign(one, { isAsking: false, isFine: true });
   };
   server.subscribeToBack((isAll) => {
-    if (isAll || one.hasFailed) void ask();
+    if (isAll || (one.hasFailed && !server.isJustNow(failedAt))) void ask();
   });
   if (own) setInterval(() => void ask(), own);
   void ask();
