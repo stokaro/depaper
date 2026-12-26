@@ -162,9 +162,19 @@ A change writes many rows in parts, and PostgreSQL would plan the statements of 
 1. A note in `depaper_unfinished_removals` says that the new files belong to nobody.
 2. The files get their names. The new archive file gets a free one, because the old one still has the best name. The new thumbnail waits under a name beside the old one, because a thumbnail has only one fixed name.
 3. One transaction writes the new text, the path of the archive file, the entry in the history and the end of the task. In the same transaction, the note changes: it has the old archive file and the new thumbnail now.
-4. The new thumbnail replaces the old one by a rename, the database learns about it, and the old archive file goes. After that, the archive file gets the name that it [should have](file-names.md). The commands do this themselves after each document, so they need no server for it.
+4. The new thumbnail replaces the old one by a rename, the database learns about it, and the old archive file goes.
+5. The new archive file gets the name of the old one, as in every [move](file-names.md): a note, a second name for the file, the path in the database, and then the first name goes.
 
-After an interruption, the next start does what the note says: before step 3 the new files go, and after it step 4 happens. Whoever asks for the thumbnail between the rename and the next transaction gets the new one, because the note names it. `apps/depaper/tests/renewals/kills.rs` kills a server at random moments and looks at every file.
+All of this happens under one lock of the media folder, so no other document with the same title can take the name. If the name is not free, for example because the old database still needs the file, the new file keeps its number, and a mark says that somebody has to look at the name later. When the file that had the name goes, the names are looked at again. A new title counts more than the old name: if the file has got another name since the reading, it keeps that one.
+
+**The path and the checksum in the database always belong to the same file.** After step 3, the path leads to the new file under its number, and then to the same file under the old name. On a disk where a file cannot have two names, the note of the move leads to it for a moment. So a reader gets this:
+
+- Whoever has opened the old archive file reads it to its end, also if it is deleted meanwhile. This counts for a download, and for the operations on pages, which look at the end whether it was still the right one.
+- Whoever has asked the database before the reading and opens the file after it finds nothing at the path, or a file with another checksum. Then the server asks the database again and sends the new file.
+- A viewer that loads a file in parts has the `ETag` of the old one. With the next part, it gets the whole new file.
+- Whoever asks for the thumbnail between the rename and the next transaction gets the new one, because the note names it.
+
+After an interruption, the next start does what the notes say. Before step 3, the new files go. After it, the rest of the steps 4 and 5 happens. If somebody kills a command beside a server, the server does the same within half a minute. If it cannot, for example because nobody may delete a file, it tries again after a minute, then after two, and at last once an hour. The log has the reason each time. A file that the command was just writing has a name such as `.depaper-tmp-…` and belongs to nobody. The next start of the server removes it. `apps/depaper/tests/renewals/kills.rs` kills a server at random moments and looks at every file. Some of the kills come just when the old archive file is gone. `the_name_comes_back_after_a_stop_in_each_step` in the same folder ends step 5 after each of its parts.
 
 [Beside an old installation](trash.md#beside-an-old-installation), the files that the old database names stay until its data is gone.
 

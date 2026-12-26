@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use common::{Demand, TestDatabase, random_password, reveals};
 use depaper_database::{Database, DatabaseSettings, Password, System, Trouble, installation};
-use program::{Server, failure, get, program};
+use program::{OwnPort, Server, failure, get, program};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::{JoinHandle, JoinSet};
@@ -47,7 +47,7 @@ macro_rules! on_every_server {
 /// Stands between the program and the database server. It counts connections
 /// and can end them all, as a restart of the server does.
 struct Relay {
-    port: u16,
+    port: OwnPort,
     target: Target,
     counts: Arc<Counts>,
     task: JoinHandle<()>,
@@ -79,7 +79,8 @@ impl Relay {
             hides_encryption_of,
         };
         let counts = Arc::default();
-        let (port, task) = Self::listen(0, &target, &counts).await;
+        let port = OwnPort::new();
+        let task = Self::listen(&port, &target, &counts).await;
         Self {
             port,
             target,
@@ -88,19 +89,18 @@ impl Relay {
         }
     }
 
-    async fn listen(port: u16, target: &Target, counts: &Arc<Counts>) -> (u16, JoinHandle<()>) {
-        let listener = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
-        let port = listener.local_addr().unwrap().port();
+    async fn listen(port: &OwnPort, target: &Target, counts: &Arc<Counts>) -> JoinHandle<()> {
+        let address = ("127.0.0.1", port.number);
+        let listener = TcpListener::bind(address).await.unwrap();
         let (target, counts) = (target.clone(), Arc::clone(counts));
-        let task = tokio::spawn(async move {
+        tokio::spawn(async move {
             // The end of this set ends all connections.
             let mut connections = JoinSet::new();
             loop {
                 let (client, _) = listener.accept().await.unwrap();
                 connections.spawn(relay(client, target.clone(), Counted::new(&counts)));
             }
-        });
-        (port, task)
+        })
     }
 
     /// Ends all connections, and accepts no new ones.
@@ -113,8 +113,7 @@ impl Relay {
         if !self.task.is_finished() {
             self.stop().await;
         }
-        let (_, task) = Self::listen(self.port, &self.target, &self.counts).await;
-        self.task = task;
+        self.task = Self::listen(&self.port, &self.target, &self.counts).await;
     }
 
     /// Counts from now on, without the connections of the start. One of them
@@ -130,7 +129,7 @@ impl Relay {
     fn settings(&self, test: &TestDatabase) -> DatabaseSettings {
         test.with_server(|server| {
             server.host = "127.0.0.1".into();
-            server.port = self.port;
+            server.port = self.port.number;
         })
     }
 }

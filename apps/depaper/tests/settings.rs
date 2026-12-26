@@ -6,18 +6,11 @@ mod common;
 #[allow(dead_code)]
 mod program;
 
-use std::net::TcpListener;
 use std::path::PathBuf;
 
 use common::{TestDatabase, random_password, reveals};
 use depaper_database::System;
-use program::{Server, failure, get, program};
-
-/// A port that no program uses at the moment.
-fn free_port() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().port().to_string()
-}
+use program::{OwnPort, Server, failure, get, program};
 
 fn file(test: &TestDatabase, name: &str, content: &str) -> PathBuf {
     let path = test.directory.path().join(name);
@@ -66,7 +59,8 @@ async fn every_wrong_value_is_named_in_the_log() {
 #[tokio::test]
 async fn the_environment_wins_over_the_configuration_file() {
     let test = TestDatabase::create(System::Sqlite).await;
-    let (in_file, in_environment) = (free_port(), free_port());
+    let ports = [OwnPort::new(), OwnPort::new()];
+    let [in_file, in_environment] = ports.each_ref().map(|port| port.number.to_string());
     let path = file(
         &test,
         "paperless.conf",
@@ -90,7 +84,8 @@ async fn the_environment_wins_over_the_configuration_file() {
 #[tokio::test]
 async fn a_secret_file_wins_over_the_variable() {
     let test = TestDatabase::create(System::Sqlite).await;
-    let port = free_port();
+    let own = OwnPort::new();
+    let port = own.number;
     let path = file(&test, "port", &format!("{port}\n"));
     let mut serve = program("serve", &test.settings);
     let server = Server::run(serve.env("PAPERLESS_PORT_FILE", path));

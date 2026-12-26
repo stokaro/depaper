@@ -82,6 +82,11 @@ pub struct Duplicate {
     pub deleted_at: Option<i64>,
 }
 
+/// Fills in the other parts of these documents.
+///
+/// Each query sees what was saved until then, and somebody can add or delete a
+/// version after the first one. So everything that depends on a version belongs to
+/// the newest one of the list that is read here, and not to the one of the row.
 pub(super) async fn complete(
     connection: &mut Connection,
     reading: &Reading<'_, Document>,
@@ -103,6 +108,11 @@ pub(super) async fn complete(
         document.tags = tags.remove(&id).unwrap_or_default();
         document.notes = notes.remove(&id).unwrap_or_default();
         document.custom_fields = fields.remove(&id).unwrap_or_default();
+        // The first one is the newest. Without any, somebody has deleted the document
+        // for good meanwhile.
+        if let Some(newest) = document.versions.first() {
+            document.current_file_id = newest.id;
+        }
         let file = details.version.unwrap_or(document.current_file_id);
         let version = document.version(file);
         if details.version.is_some() && version.is_none() {

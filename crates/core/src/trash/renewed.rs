@@ -112,8 +112,42 @@ impl Inner {
         .await
     }
 
-    /// The new archive file of a version could not get the name of the old one.
-    /// Now it can.
+    /// Gives the new archive file the name of the old one, if that one is gone.
+    pub(super) async fn name_archive_file(
+        &self,
+        lock: &Arc<MediaLock>,
+        mut note: Note,
+    ) -> Result<(), Error> {
+        let version = note.version;
+        let Some(renewal) = &mut note.renewal else {
+            return Ok(());
+        };
+        let is_there = |name: &str| {
+            let place = (Folder::ArchiveFiles, name.to_owned());
+            note.files.iter().any(|file| file.place() == place)
+        };
+        let returned = renewal.archive.take_if(|archive| !is_there(&archive.name));
+        let Some(returned) = returned else {
+            return Ok(());
+        };
+        let mut connection = self.archive.database().connection().await?;
+        let document = version_row(&mut connection, version).await?;
+        drop(connection);
+        let has_name = match (&self.moves, document) {
+            (Some(moves), Some((document, _))) => {
+                let this = (document, version);
+                moves.return_name(lock, this, &returned).await?
+            }
+            _ => false,
+        };
+        if !has_name {
+            self.look_at_names(version).await?;
+        }
+        self.save_renewal(&note).await?;
+        Ok(())
+    }
+
+    /// Perhaps the archive file of a version can get a better name now.
     pub(super) async fn look_at_names(&self, version: i64) -> Result<(), Error> {
         let mut transaction = self.archive.database().begin().await?;
         let Some((document, _)) = version_row(&mut transaction, version).await? else {

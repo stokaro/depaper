@@ -50,15 +50,21 @@ pub enum NotOpened {
 struct Now {
     original_path: Option<String>,
     archive_path: Option<String>,
+    archive_checksum: Option<String>,
     moved_at: Option<i64>,
     note: Option<String>,
 }
 
 impl Now {
-    /// Whether the files have moved since somebody asked for this version.
+    /// Whether the files have moved since somebody asked for this version, or whether
+    /// there is another archive file.
     fn is_after(&self, version: &StoredVersion) -> bool {
-        let names = (&self.original_path, &self.archive_path, self.moved_at);
-        names != version.names()
+        let names = [
+            &self.original_path,
+            &self.archive_path,
+            &self.archive_checksum,
+        ];
+        names != version.names() || self.moved_at != version.moved_at()
     }
 }
 
@@ -178,7 +184,7 @@ impl Archive {
         let (documents, notes) = (Kind::Document.place().table, "depaper_unfinished_moves");
         let [original, archive] = PathColumn::ALL.map(PathColumn::name);
         let now = Query::select()
-            .exprs([original, archive].map(|name| column(FILES, name)))
+            .exprs([original, archive, "archive_checksum"].map(|name| column(FILES, name)))
             .expr(column(documents, "moved_at"))
             .expr(column(notes, "note"))
             .from(Alias::new(FILES))

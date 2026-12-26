@@ -136,9 +136,18 @@ impl StoredVersion {
         }
     }
 
-    /// The names in the database, and since when the files have them.
-    pub(super) fn names(&self) -> (&Option<String>, &Option<String>, Option<i64>) {
-        (&self.original_path, &self.archive_path, self.moved_at)
+    /// The names in the database, and since when the files have them. After a new
+    /// reading, another archive file has the same name.
+    pub(super) fn names(&self) -> [&Option<String>; 3] {
+        [
+            &self.original_path,
+            &self.archive_path,
+            &self.archive_checksum,
+        ]
+    }
+
+    pub(super) fn moved_at(&self) -> Option<i64> {
+        self.moved_at
     }
 
     /// Whether Depaper has seen this open file before. Then it is the right one,

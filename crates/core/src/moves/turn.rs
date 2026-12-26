@@ -44,13 +44,17 @@ pub(super) struct Outcome {
     pub is_name_taken: bool,
     /// Files that have their new names and cannot go back. Their note stays.
     pub stuck: Vec<NotedMove>,
+    /// A file only gets the name back that it should have had the whole time, see
+    /// [`Moves::return_name`](super::Moves::return_name). So nothing has changed for
+    /// the document.
+    pub is_return: bool,
     /// The disk is the reason, and not this document.
     pub trouble: Option<StorageError>,
 }
 
 impl Outcome {
     /// What happened to the files of one version.
-    fn add(&mut self, ready: Ready, given: Given) {
+    pub(super) fn add(&mut self, ready: Ready, given: Given) {
         match given {
             Given::Names(ways) => {
                 let moved = ready.files.into_iter().zip(ways).map(|(file, way)| {
@@ -100,13 +104,13 @@ impl Outcome {
 }
 
 /// The files of one version that can get their names now.
-struct Ready {
-    document: i64,
-    version: i64,
-    files: Vec<NotedMove>,
+pub(super) struct Ready {
+    pub document: i64,
+    pub version: i64,
+    pub files: Vec<NotedMove>,
     /// For the files that Depaper has not seen at their new places.
-    identities: Vec<(Part, Identity)>,
-    needs_both: bool,
+    pub identities: Vec<(Part, Identity)>,
+    pub needs_both: bool,
 }
 
 impl Inner {
@@ -285,7 +289,7 @@ impl Inner {
     /// Writes the notes before the first file changes. The result has the
     /// documents that got one: somebody can have changed or removed a document
     /// at this moment.
-    async fn note(
+    pub(super) async fn note(
         &self,
         ready: &[Ready],
         outcomes: &BTreeMap<i64, Outcome>,
@@ -483,7 +487,7 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
     let there = lock_documents(connection, &documents).await?;
     let mut rows = notes::read(connection, &documents).await?;
     let versions = versions(connection, &documents, Which::All).await?;
-    let mut changed = Vec::new();
+    let (mut changed, mut has_news) = (Vec::new(), false);
     for (document, outcome) in outcomes {
         let Some(&(modified, moved, before)) = there.get(document) else {
             continue;
@@ -496,11 +500,14 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
             });
             let files: Vec<_> = files.collect();
             is_moved |= !files.is_empty();
-            is_changed |= files.iter().any(|(file, _)| !loses_its_number(file));
+            is_changed |=
+                !outcome.is_return && files.iter().any(|(file, _)| !loses_its_number(file));
             // Nobody looks at the names in the trash before a file comes back.
             let is_in_trash = outcome.is_in_trash || version.deleted_at.is_some();
             let has_old_name = match outcome.failed.contains(&version.id) {
                 true => true,
+                // Nobody has looked whether the name fits.
+                false if outcome.is_return => version.has_followed_path,
                 false if is_in_trash => version.has_followed_path || outcome.mark.is_some(),
                 // The names that wait are not looked at.
                 false if outcome.waits => version.has_followed_path,
@@ -528,6 +535,7 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
         if is_moved {
             changed.push(*document);
         }
+        has_news |= is_moved && !outcome.is_return;
         let mut row = rows.remove(document).unwrap_or_default();
         let old = row.clone();
         if row.mark == outcome.mark && outcome.can_pass {
@@ -557,7 +565,10 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
     if changed.is_empty() {
         return Ok(());
     }
-    search::update_later(connection, these(connection.system(), &changed)).await?;
+    // The index has the time of the last change, and no names of files.
+    if has_news {
+        search::update_later(connection, these(connection.system(), &changed)).await?;
+    }
     Ok(Event::documents_changed(connection, &changed).await?)
 }
 

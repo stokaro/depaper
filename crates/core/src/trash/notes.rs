@@ -102,6 +102,22 @@ pub(crate) struct NewThumbnail {
 pub(super) struct Renewal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thumbnail: Option<NewThumbnail>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive: Option<ReturnedName>,
+}
+
+/// The new archive file has another name for a moment, and gets this one when the old
+/// file is gone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ReturnedName {
+    pub name: String,
+    /// The name that the file has until then. With another one, somebody has looked at the
+    /// names since, for example after a new title.
+    pub from: String,
+    /// The mark that the reading has made because of the name, see [`moves`]. If it was
+    /// there before, there is none here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<i64>,
 }
 
 /// What is left to do for one removed version, or for one that was read again.
@@ -249,6 +265,12 @@ impl Note {
     pub fn new_thumbnail(&self) -> Option<NewThumbnail> {
         self.renewal.as_ref()?.thumbnail.clone()
     }
+
+    /// The version stays, and its archive file waits for no certain name.
+    pub fn is_about_other_files(&self) -> bool {
+        let renewal = self.renewal.as_ref();
+        renewal.is_some_and(|renewal| renewal.archive.is_none())
+    }
 }
 
 /// Writes a note for each of these versions, in the transaction that removes
@@ -314,7 +336,11 @@ impl Note {
     /// Writes the note in place of the one that is there. Without files, nothing is
     /// left to do.
     pub async fn save(&self, connection: &mut Connection) -> Result<(), Error> {
-        if self.files.is_empty() && self.new_thumbnail().is_none() {
+        let is_named = self
+            .renewal
+            .as_ref()
+            .is_none_or(|renewal| renewal.archive.is_none());
+        if self.files.is_empty() && self.new_thumbnail().is_none() && is_named {
             let delete = Query::delete()
                 .from_table(Alias::new(TABLE))
                 .and_where(Expr::col(Alias::new("file_id")).eq(self.version))
@@ -361,6 +387,9 @@ pub(crate) async fn begin_renewal(
 ) -> Result<(), Error> {
     let mut note = renewal_of(connection, version).await?;
     // Whoever has the lock now has ended the work of everybody before.
+    note.renewal = Some(Renewal::default());
+    // An older file can still wait, but now there is more to do.
+    note.waits = false;
     note.files
         .retain(|noted| !files.iter().any(|file| file.is_at(noted)));
     note.files.extend(files.iter().map(|file| NotedFile {
@@ -384,14 +413,17 @@ pub(crate) async fn begin_renewal(
 /// have to go in their place. Call it before the change of the version. A new
 /// thumbnail comes to its place after the transaction, see [`Renewal`].
 ///
-/// `more_names` are those of the old archive file, if there is a new one.
+/// `more_names` are those of the old archive file, if there is a new one, and
+/// `returned` is the one that the new file gets back.
 pub(crate) async fn give_new_files(
     connection: &mut Connection,
     version: i64,
     new: &[NewFile],
     more_names: &[MoreName],
+    returned: Option<ReturnedName>,
 ) -> Result<(), Error> {
     let mut note = renewal_of(connection, version).await?;
+    note.waits = false;
     note.files
         .retain(|noted| !new.iter().any(|file| file.is_at(noted)));
     let has_new = |folder| new.iter().any(|file| file.folder == folder);
@@ -410,6 +442,7 @@ pub(crate) async fn give_new_files(
             identity: file.identity.as_str().into(),
             checksum: file.checksum.clone(),
         }),
+        archive: returned,
     });
     note.save(connection).await
 }
@@ -446,6 +479,22 @@ pub(crate) async fn coming_thumbnail(
 ) -> Result<Option<NewThumbnail>, Error> {
     let note = read(connection, Some(&[version])).await?.pop();
     Ok(note.and_then(|note| note.new_thumbnail()))
+}
+
+/// The versions that were read again and have something left to do now, with their notes.
+pub(super) async fn open_renewals(
+    connection: &mut Connection,
+) -> Result<Vec<(i64, String)>, Error> {
+    // There can be thousands of notes that wait, and this happens every half minute.
+    let note = || Expr::col(Alias::new("note"));
+    let notes = Query::select()
+        .columns(["file_id", "note"].map(Alias::new))
+        .from(Alias::new(TABLE))
+        .and_where(note().like(r#"%"renewal":{%"#))
+        .and_where(note().not_like(r#"%"waits":true%"#))
+        .order_by(Alias::new("file_id"), Order::Asc)
+        .take();
+    connection.fetch_all(&notes).await
 }
 
 /// The notes of these versions, or all of them.

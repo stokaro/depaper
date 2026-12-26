@@ -391,16 +391,19 @@ on_every_system! {
         let world = World::new(database).await;
         let working = world.importer.start().await;
         let main = world.add(&working, "Main").await.0;
-        let mut lost = 0;
-        for round in 0..12 {
-            let title = format!("Rent {round}");
+        for title in ["Rent 1", "Rent 2"] {
             let name = format!("{title}.txt");
-            let task = world.send(&working, &title).await;
+            // The import has stored its file and cannot write the document, so it
+            // tries that again every two seconds.
+            let test = &world.importer.test;
+            test.refuse("INSERT", "depaper_documents", "NEW.title LIKE 'Rent%'").await;
+            let task = world.send(&working, title).await;
             while !world.has_original(&name) {
-                tokio::time::sleep(Duration::from_micros(200)).await;
+                tokio::time::sleep(Duration::from_millis(1)).await;
             }
-            lost += u32::from(world.take_over(&task, main, &name).await);
-            // The attempt that lost its task, or the import that was faster.
+            assert!(world.take_over(&task, main, &name).await);
+            test.refuse_nothing("depaper_documents").await;
+            // The attempt that lost its task.
             world.importer.end_of(&task).await;
             let mut records = world.importer.records().await;
             let (last, _) = records.pop().unwrap();
@@ -408,11 +411,7 @@ on_every_system! {
             assert_eq!(record.status, "success", "{record:?}");
             assert!(world.importer.is_tidy().await);
             world.name(main).await;
-            if lost == 2 {
-                break;
-            }
         }
-        assert!(lost > 0, "every import was faster than the test");
         working.stop().await;
         world.name(main).await;
     }

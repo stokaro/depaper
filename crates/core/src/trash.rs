@@ -11,6 +11,7 @@ mod files;
 mod notes;
 mod removal;
 mod renewed;
+mod stuck;
 
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -28,12 +29,15 @@ use crate::document::version::choose_newest;
 use crate::document::{these, touch};
 use crate::live::Event;
 use crate::object::repeated;
-use crate::{Action, Actor, Archive, Error, Kind, Right, moves, now, reasons, search};
+use crate::{Action, Actor, Archive, Error, Kind, Moves, Right, moves, now, reasons, search};
 use entries::{Entry, hold};
 pub use entries::{TrashOrder, TrashSelection};
 use files::Run;
-pub(crate) use notes::{NewFile, begin_renewal, coming_thumbnail, give_new_files, noted_places};
+pub(crate) use notes::{
+    NewFile, ReturnedName, begin_renewal, coming_thumbnail, give_new_files, noted_places,
+};
 use removal::Removed;
+pub(crate) use stuck::Stuck;
 
 /// How long a request waits for the files after the database is final. An import
 /// or another server can have the lock of the media folder. The work goes on
@@ -88,6 +92,8 @@ struct Inner {
     old_files: Option<OldFiles>,
     /// Whether only the notes about documents that were read again are followed.
     only_renewals: bool,
+    /// For the names of new archive files. Without it, somebody looks at them later.
+    moves: Option<Moves>,
     /// Only one at a time works on the files.
     turn: Mutex<()>,
 }
@@ -117,6 +123,7 @@ impl Trash {
             folder: folder.map(TrashFolder::new),
             old_files,
             only_renewals: false,
+            moves: None,
             turn: Mutex::new(()),
         }))
     }
@@ -127,6 +134,7 @@ impl Trash {
         archive: Archive,
         media: MediaStore,
         old_files: Option<OldFiles>,
+        moves: Moves,
     ) -> Self {
         Self(Arc::new(Inner {
             archive,
@@ -134,6 +142,7 @@ impl Trash {
             folder: None,
             old_files,
             only_renewals: true,
+            moves: Some(moves),
             turn: Mutex::new(()),
         }))
     }
@@ -153,10 +162,19 @@ impl Trash {
         }
     }
 
-    /// Ends what earlier runs have left. Only for a command that works without the
-    /// server, which does the same at its start.
-    pub(crate) async fn end_renewals(&self) {
-        self.remove_files(None).await;
+    /// Ends what programs have left that were killed while they read documents again.
+    /// Files that wait for the end of the old data are no news.
+    pub(crate) async fn end_renewals(&self, stuck: &mut Stuck) -> Result<(), Error> {
+        let open = async || {
+            let mut connection = self.0.archive.database().connection().await?;
+            notes::open_renewals(&mut connection).await
+        };
+        let ready = stuck.ready(&open().await?);
+        if !ready.is_empty() {
+            self.remove_files(Some(&ready)).await;
+            stuck.remember(&ready, open().await?);
+        }
+        Ok(())
     }
 
     /// Brings these entries back as they were, or none of them if there is a

@@ -16,7 +16,7 @@ use crate::history::{self, UPDATE};
 use crate::label::lock_these;
 use crate::live::Event;
 use crate::object::Change;
-use crate::trash::{NewFile, coming_thumbnail, give_new_files};
+use crate::trash::{NewFile, ReturnedName, coming_thumbnail, give_new_files};
 use crate::{Error, Kind, Text, moves, search};
 
 /// What a reading has found. The files are at their places already, apart from the
@@ -130,7 +130,18 @@ impl Renewed {
             Some(_) => moves::give_up_archive(change.connection, document, version).await?,
             None => Vec::new(),
         };
-        give_new_files(change.connection, version, &self.files(), &more_names).await?;
+        // The new file cannot have the name of the old one yet. If it does not get it
+        // back in the end, the mark says that somebody has to look at the name.
+        let returned = match (&self.archive, &row.archive_path) {
+            (Some(new), Some(name)) => Some(ReturnedName {
+                name: name.clone(),
+                from: new.path.clone(),
+                mark: moves::mark_first(change.connection, document).await?,
+            }),
+            _ => None,
+        };
+        let files = self.files();
+        give_new_files(change.connection, version, &files, &more_names, returned).await?;
 
         let mut changes = Map::new();
         let mut has_new_text = false;
@@ -148,8 +159,6 @@ impl Renewed {
                 // Not its name: that can contain names which not every reader may see.
                 changes.insert("archive_checksum".into(), pair(old, &new.checksum));
             }
-            // The new file cannot have the name of the old one yet.
-            moves::mark(change.connection, &[document]).await?;
         }
         if let Some(count) = self.page_count {
             let update = Query::update()

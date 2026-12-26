@@ -60,7 +60,7 @@ fn follow(world: &World) -> JoinHandle<()> {
     tokio::spawn(async move { moves.run().await })
 }
 
-/// The change returns when the files have their names.
+/// The change waits for the new names of the files, but on a busy computer not long enough.
 async fn rename(world: &World, id: i64, title: &str) {
     let test = world.test();
     let document = test.archive.open::<Document>(&test.system, id).await;
@@ -71,7 +71,8 @@ async fn rename(world: &World, id: i64, title: &str) {
     let (document, sharing) = (document.unwrap(), SharingInput::default());
     let changed = document.change(&input, &sharing, Default::default());
     changed.await.unwrap();
-    assert_eq!(world.importer.original(id).await.0, format!("{title}.pdf"));
+    let name = format!("{title}.pdf");
+    until(&name, async || world.importer.original(id).await.0 == name).await;
 }
 
 async fn until(what: &str, mut is_there: impl AsyncFnMut() -> bool) {
@@ -242,8 +243,13 @@ on_every_system! {
         let worker = follow(&world);
         let root = world.upload("a.pdf", &["Boathouse"]).await;
         let other = world.upload("b.pdf", &["Storeroom"]).await;
+        // An import still needs the lock for its note after its record says that it
+        // has ended. The queue would not begin the next task then, and a test that
+        // waits on this thread would stop the import while it has the lock.
+        assert!(world.importer.is_tidy().await);
         let media = MediaStore::open(&world.importer.path("media")).unwrap();
-        let lock = media.lock(Duration::from_secs(5)).unwrap();
+        let lock = tokio::task::spawn_blocking(move || media.lock(Duration::from_secs(30)));
+        let lock = lock.await.unwrap().unwrap();
         let versions = VersionMerge {
             documents: vec![root, other],
             root,

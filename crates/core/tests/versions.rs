@@ -9,7 +9,8 @@ mod files;
 use common::live::{Browser, reader};
 use common::{NewDocument, NewFile, Test, TestDatabase, grants, holders, input};
 use depaper_core::{
-    Actor, Document, DocumentDetails, Error, LiveMessage, SharingDetails, SharingInput, Trash,
+    Actor, Document, DocumentDetails, Error, LiveMessage, Object, Reading, SharingDetails,
+    SharingInput, Trash,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use files::Files;
@@ -188,6 +189,40 @@ on_every_system! {
 
         assert_eq!(versions.delete(system, ids[0], ids[2]).await, Ok(ids[0]));
         assert_eq!(versions.get(ids[0]).await.current_file_id, ids[0]);
+    }
+
+    /// An answer needs several queries, and somebody changes the versions after the
+    /// first one. All parts that depend on the version still fit together.
+    async fn one_answer_is_about_one_version(database: TestDatabase) {
+        let versions = Versions::new(database).await;
+        let (test, system) = (&versions.test, &versions.test.system);
+        let ids = versions.document(None, 1).await;
+        let other = versions.document(None, 0).await[0];
+        let rows = async || [versions.get(ids[0]).await, versions.get(other).await];
+        let rest = async |mut rows: [Document; 2], version: Option<i64>| {
+            let details = DocumentDetails { version, ..DocumentDetails::all() };
+            let sharing = SharingDetails::default();
+            let reading = Reading { actor: system, order: &[], sharing, details };
+            let mut connection = test.database.connection().await.unwrap();
+            let rows_of = if version.is_some() { &mut rows[..1] } else { &mut rows[..] };
+            Document::complete(&mut connection, &reading, rows_of).await.unwrap();
+            let [document, other] = rows;
+            assert_eq!((other.page_count, &*other.content), (Some(1), "Text of the letter"));
+            let newest = document.versions[0].id;
+            (newest, document.current_file_id, document.page_count, document.content)
+        };
+
+        let before = rows().await;
+        let file = NewFile { text: "text 2".into(), page_count: Some(7), ..Default::default() };
+        let new = file.insert_version(&test.database, ids[0]).await;
+        assert_eq!(rest(before.clone(), None).await, (new, new, Some(7), "text 2".into()));
+        // Somebody has asked for the older one.
+        let (newest, _, pages, content) = rest(before, Some(ids[1])).await;
+        assert_eq!((newest, pages, &*content), (new, Some(1), "text 1"));
+
+        let before = rows().await;
+        versions.delete(system, ids[0], new).await.unwrap();
+        assert_eq!(rest(before, None).await, (ids[1], ids[1], Some(1), "text 1".into()));
     }
 
     async fn a_number_stays_used_after_the_version_is_gone_for_good(database: TestDatabase) {

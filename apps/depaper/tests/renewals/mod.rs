@@ -3,15 +3,16 @@
 
 pub mod kills;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
-use std::time::Duration;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 use depaper_core::{
-    Actor, Document, DocumentDetails, DocumentInput, FileNames, FilePlace, ImportValues, Location,
-    Moves, OldFiles, Renewals, SharingInput, StoragePath, StoragePathInput, Tag, TagInput, Trash,
-    Unread, WhatAgain,
+    Actor, Document, DocumentDetails, DocumentInput, FileCheck, FileNames, FilePlace, ImportValues,
+    Location, Moves, OldFiles, Renewals, SharingInput, StoragePath, StoragePathInput,
+    StoredVersion, Tag, TagInput, Trash, Unread, WhatAgain,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Query};
@@ -24,8 +25,11 @@ use crate::common::{TestDatabase, named};
 use crate::files::OldDatabase;
 use crate::importer::{Importer, Working, upload};
 use crate::page_edits::{pdf, run};
-use crate::program::program;
-use crate::{has_archive_file, import_document, importer, programs, sample, stored, with_engines};
+use crate::program::{Server, program};
+use crate::{
+    has_archive_file, import_document, importer, on_every_system, programs, sample, stored,
+    with_engines,
+};
 
 pub async fn read(working: &Working, documents: Vec<i64>, what: WhatAgain) -> usize {
     let renewals = Renewals::new(working.imports.clone());
@@ -458,9 +462,248 @@ async fn a_storage_path_names_the_new_archive_file() {
     working.stop().await;
 }
 
-/// As an administrator runs it. Nobody else gives the files their names.
+on_every_system! {
+    /// The new archive file gets the name of the old one in four steps. The work ends
+    /// after each of them here, as after a kill. In each case, a reader gets the new file,
+    /// and the next run gives it the name.
+    async fn the_name_comes_back_after_a_stop_in_each_step(database: TestDatabase) {
+        const REMOVALS: &str = "depaper_unfinished_removals";
+        const MOVES: &str = "depaper_unfinished_moves";
+        const FILES: &str = "depaper_document_files";
+        let mut importer = with_engines(Importer::new(database).await);
+        importer.settings.processing.archive_files = ArchiveFiles::Always;
+        let old_database = OldDatabase::default();
+        old_database.names(&[]);
+        importer.settings.old_files = Some(old_database.question());
+        let mut working = importer.start().await;
+        let system = Actor::system();
+        let content = pdf(&["Rent"], false);
+        let task = upload(&working.imports, &system, "a.pdf", &content, ImportValues::default());
+        let record = importer.end_of(&task.await.unwrap()).await;
+        let id = record.result["document_id"].as_i64().unwrap();
+        // So a file that nobody knows is never sent.
+        importer.test.sql("UPDATE depaper_installation SET takeover = 'finished'").await;
+        // An import leaves a mark, so that the mover looks at the name once more.
+        look_at_names(&working).await;
+        assert_eq!(kills::moves(&importer).await, []);
+        let before = names(&importer, id).await;
+        let name = before.2.clone().unwrap();
+        let media = MediaStore::open(&importer.path("media")).unwrap();
+        let archive = importer.test.archive.clone();
+        let version = async || archive.stored_version(&system, id, None).await.unwrap();
+        let is_right = async |mut version: StoredVersion, step: &str| {
+            let opened = archive.open_version(&system, &media, &mut version, Folder::ArchiveFiles);
+            let opened = opened.await.unwrap();
+            assert_ne!(opened.check, FileCheck::Other, "{step}");
+            let (_, checksum) = media.read_identity(Folder::ArchiveFiles, &opened.path).unwrap();
+            assert_eq!(Some(checksum), version.archive_checksum, "{step}");
+        };
+        let new_name = format!("NEW.archive_path = '{name}'");
+        let of_document = format!("OLD.document_id = {id}");
+        // Each reading makes another file. With the same settings, it would have the same
+        // bytes, and nobody could see which one it is.
+        let kinds = [Output::PdfA3, Output::PdfA2].into_iter().cycle();
+        let steps = [
+            ("the old file is gone", "INSERT", REMOVALS, r#"NEW.note LIKE '%"files":[],%"archive"%'"#),
+            ("nobody has noted the move", "INSERT", MOVES, "NEW.note IS NOT NULL"),
+            ("the file has both names", "UPDATE", FILES, &*new_name),
+            ("the database has the name", "DELETE", MOVES, &*of_document),
+        ];
+        for ((step, change, table, rows), output) in steps.into_iter().zip(kinds) {
+            working.stop().await;
+            importer.settings.processing.output = output;
+            working = importer.start().await;
+            let old = version().await;
+            importer.test.refuse(change, table, rows).await;
+            assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1, "{step}");
+            importer.test.refuse_nothing(table).await;
+            assert_ne!(version().await.archive_checksum, old.archive_checksum, "{step}");
+            let left = (notes(&importer).await, kills::moves(&importer).await);
+            assert!(!(left.0.is_empty() && left.1.is_empty()), "{step}");
+            // Somebody has asked for the document before the reading or after it.
+            is_right(old.clone(), step).await;
+            is_right(version().await, step).await;
+
+            Renewals::new(working.imports.clone()).finish().await;
+            assert_eq!(names(&importer, id).await, before, "{step}");
+            assert!(notes(&importer).await.is_empty(), "{step}");
+            assert_eq!(kills::moves(&importer).await, [], "{step}");
+            let files = importer.files("media/documents/archive");
+            assert_eq!(files, std::slice::from_ref(&name), "{step}");
+            is_right(old, step).await;
+        }
+
+        // Somebody has deleted the old file by hand. The new one gets its name all the same.
+        let place = importer.path("media/documents/archive").join(&name);
+        fs::remove_file(&place).unwrap();
+        assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1);
+        assert_eq!(names(&importer, id).await, before);
+        // Or another file is there. It stays, and the new one keeps its number.
+        fs::write(&place, "%PDF-something that nobody knows").unwrap();
+        assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1);
+        let (modified, original, archive) = names(&importer, id).await;
+        assert_eq!((modified, original), (before.0, before.1.clone()));
+        assert_ne!(archive, before.2);
+        is_right(version().await, "another file").await;
+        assert_eq!(fs::read(&place).unwrap(), b"%PDF-something that nobody knows");
+        // When it is gone, the next look at the names gives the name back.
+        fs::remove_file(&place).unwrap();
+        look_at_names(&working).await;
+        assert_eq!(names(&importer, id).await, before);
+        working.stop().await;
+    }
+}
+
+/// A document with the title `Old` that has its names, beside an old installation.
+async fn beside_old_data() -> (Importer, Working, OldDatabase, i64) {
+    let mut importer = importer().await;
+    importer.settings.processing.archive_files = ArchiveFiles::Always;
+    importer.settings.names = FileNames {
+        template: Some("{{ title }}".into()),
+        removes_missing: false,
+    };
+    let old = OldDatabase::default();
+    old.names(&[]);
+    importer.settings.old_files = Some(old.question());
+    let working = importer.start().await;
+    let values = ImportValues {
+        title: Some("Old".into()),
+        ..Default::default()
+    };
+    let content = pdf(&["Rent"], false);
+    let system = Actor::system();
+    let task = upload(&working.imports, &system, "a.pdf", &content, values);
+    let record = importer.end_of(&task.await.unwrap()).await;
+    let id = record.result["document_id"].as_i64().unwrap();
+    let finished = "UPDATE depaper_installation SET takeover = 'finished'";
+    importer.test.sql(finished).await;
+    look_at_names(&working).await;
+    (importer, working, old, id)
+}
+
+async fn look_at_names(working: &Working) {
+    let moves = Moves::new(working.imports.clone());
+    moves.rename_all(|_, _| ()).await.unwrap();
+}
+
+/// Somebody corrects the title while the new archive file waits for the old name. The
+/// file gets the name of the new title then, and never the old one again.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_command_keeps_the_names_and_the_times() {
+async fn a_new_title_counts_more_than_the_old_name() {
+    let (importer, working, old, id) = beside_old_data().await;
+    let system = Actor::system();
+    let retitle = async |title: &str| {
+        let archive = &importer.test.archive;
+        let document = archive.open::<Document>(&system, id).await.unwrap();
+        let input = DocumentInput {
+            title: Some(title.into()),
+            ..Default::default()
+        };
+        let details = (DocumentDetails::default(), false);
+        let sharing = SharingInput::default();
+        let changed = document.change(&input, &sharing, details);
+        changed.await.unwrap();
+        look_at_names(&working).await;
+        assert_eq!(
+            archive_file(&importer, id).await.unwrap(),
+            format!("{title}.pdf")
+        );
+    };
+
+    // The reading was killed after the old file was gone.
+    let moves = "depaper_unfinished_moves";
+    importer
+        .test
+        .refuse("INSERT", moves, "NEW.note IS NOT NULL")
+        .await;
+    assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1);
+    importer.test.refuse_nothing(moves).await;
+    retitle("New").await;
+    Renewals::new(working.imports.clone()).finish().await;
+    assert_eq!(archive_file(&importer, id).await.unwrap(), "New.pdf");
+
+    // The old database still needs the old file, and is gone at the next reading.
+    old.names(&[(Folder::ArchiveFiles, "New.pdf")]);
+    assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1);
+    retitle("Newer").await;
+    old.names(&[]);
+    assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1);
+    assert_eq!(archive_file(&importer, id).await.unwrap(), "Newer.pdf");
+    assert_eq!(importer.files("media/documents/archive"), ["Newer.pdf"]);
+    assert!(notes(&importer).await.is_empty());
+    working.stop().await;
+}
+
+/// The old installation needs the first archive file, and the document is read twice.
+/// Then the old data goes, and the file loses its number.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_loses_its_number_with_the_old_data() {
+    let (importer, working, old, id) = beside_old_data().await;
+    let start = async || {
+        let media = MediaStore::open(&importer.path("media")).unwrap();
+        let archive = importer.test.archive.clone();
+        Trash::new(archive, media, None, Some(old.question()))
+            .finish()
+            .await;
+    };
+    old.names(&[(Folder::ArchiveFiles, "Old.pdf")]);
+    assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1);
+
+    // The second reading is killed. The server ends it, although the first file waits.
+    let identities = "depaper_file_identities";
+    importer
+        .test
+        .refuse("INSERT", identities, "NEW.thumbnail IS NOT NULL")
+        .await;
+    assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1);
+    importer.test.refuse_nothing(identities).await;
+    assert_eq!(importer.files("media/documents/archive").len(), 3);
+    Renewals::new(working.imports.clone()).finish().await;
+    look_at_names(&working).await;
+    let files = importer.files("media/documents/archive");
+    assert_eq!(files, ["Old.pdf", "Old_01.pdf"]);
+
+    // The server stops after the first file is gone: before its note is, or before
+    // somebody knows that the name is free.
+    old.names(&[]);
+    let removals = "depaper_unfinished_removals";
+    for (change, table, rows) in [
+        ("DELETE", removals, "OLD.note IS NOT NULL"),
+        ("INSERT", "depaper_unfinished_moves", "NEW.mark IS NOT NULL"),
+    ] {
+        importer.test.refuse(change, table, rows).await;
+        start().await;
+        importer.test.refuse_nothing(table).await;
+        assert_eq!(importer.files("media/documents/archive"), ["Old_01.pdf"]);
+        assert!(!notes(&importer).await.is_empty(), "{table}");
+    }
+    start().await;
+    // `look_at_names` looks at all documents, and a server only at those with a mark.
+    assert_eq!(kills::moves(&importer).await.len(), 1);
+    look_at_names(&working).await;
+    assert_eq!(importer.files("media/documents/archive"), ["Old.pdf"]);
+    assert_eq!(archive_file(&importer, id).await.unwrap(), "Old.pdf");
+    assert!(notes(&importer).await.is_empty());
+    working.stop().await;
+}
+
+/// The time of the last change, the name of the original and the one of the archive
+/// file.
+async fn names(importer: &Importer, id: i64) -> (i64, String, Option<String>) {
+    let system = Actor::system();
+    let version = importer.test.archive.stored_version(&system, id, None);
+    let version = version.await.unwrap();
+    (
+        version.modified_at,
+        version.shown_original(),
+        version.shown_archive(),
+    )
+}
+
+/// The commands as an administrator runs them, beside a server. Documents with the same
+/// title have numbers behind the names of their files, and keep them.
+#[tokio::test(flavor = "multi_thread")]
+async fn commands_beside_a_server_keep_names_and_times() {
     let database = TestDatabase::create(System::Sqlite).await;
     let settings = database.settings.clone();
     let mut importer = with_engines(Importer::new(database).await);
@@ -471,40 +714,117 @@ async fn the_command_keeps_the_names_and_the_times() {
     };
     let working = importer.start().await;
     let system = Actor::system();
-    let mut before = Vec::new();
-    for title in ["Letter", "Rent"] {
+    let mut before = BTreeMap::new();
+    for title in ["Same", "Rent", "Same", "Same", "Same", "Same", "Same"] {
         let values = ImportValues {
             title: Some(title.into()),
             ..Default::default()
         };
-        let content = pdf(&[title], false);
+        let content = pdf(&[&format!("{title}{}", before.len())], false);
         let task = upload(&working.imports, &system, "a.pdf", &content, values);
         let record = importer.end_of(&task.await.unwrap()).await;
         let id = record.result["document_id"].as_i64().unwrap();
-        before.push(importer.document(&system, id).await);
+        before.insert(id, names(&importer, id).await);
     }
     working.stop().await;
-    for round in 0..3 {
-        let output = program("document_archiver", &settings)
-            .arg("--overwrite")
+    let now = async || {
+        let mut now = BTreeMap::new();
+        for id in before.keys() {
+            now.insert(*id, names(&importer, *id).await);
+        }
+        now
+    };
+    let command = |name| {
+        let mut command = program(name, &settings);
+        command
             .env("PAPERLESS_MEDIA_ROOT", importer.path("media"))
             .env("PAPERLESS_FILENAME_FORMAT", "{{ title }}")
             .env("PAPERLESS_ARCHIVE_FILE_GENERATION", "always")
+            .env("PAPERLESS_CONSUMPTION_DIR", importer.path("consume"))
             .env("DEPAPER_PDFIUM", programs().pdfium)
-            .env("PATH", std::env::var_os("PATH").unwrap())
-            .output()
-            .unwrap();
-        let text = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{text}");
-        assert!(text.contains("2 documents were read again"), "{text}");
-        let files = importer.files("media/documents/archive");
-        assert_eq!(files, ["Letter.pdf", "Rent.pdf"], "{round}");
-        for document in &before {
-            let after = importer.document(&system, document.id).await;
-            assert_eq!(after.modified_at, document.modified_at, "{round}");
+            .env("PATH", std::env::var_os("PATH").unwrap());
+        command
+    };
+    // The server imports these while the commands work.
+    let more = std::cell::Cell::new(0);
+    let import_more = || {
+        for _ in 0..4 {
+            more.set(more.get() + 1);
+            let name = format!("more-{}.pdf", more.get());
+            fs::write(importer.path("consume").join(&name), pdf(&[&name], false)).unwrap();
         }
-        assert!(notes(&importer).await.is_empty());
+    };
+    let read_all = || {
+        let mut command = command("document_archiver");
+        command.args(["--overwrite", "--processes", "2"]);
+        command.stdout(Stdio::null()).stderr(Stdio::piped());
+        command.spawn().unwrap()
+    };
+    let mut server = Server::run(&mut command("serve"));
+    server.wait_for("listening on ");
+    for round in 0..3 {
+        import_more();
+        for running in [read_all(), read_all(), read_all()] {
+            let output = running.wait_with_output().unwrap();
+            let text = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "{text}");
+            assert!(text.contains(" documents were read again"), "{text}");
+            assert!(!text.contains(" ERROR "), "{text}");
+        }
+        assert_eq!(now().await, before, "{round}");
     }
+
+    // The server ends what they leave when somebody kills them.
+    for round in 0..3 {
+        import_more();
+        let mut running = [read_all(), read_all(), read_all()];
+        let moment = 500 + uuid::Uuid::new_v4().as_u128() % 2500;
+        tokio::time::sleep(Duration::from_millis(moment as u64)).await;
+        for command in &mut running {
+            command.kill().unwrap();
+            command.wait().unwrap();
+        }
+        let begin = Instant::now();
+        while !(notes(&importer).await.is_empty() && kills::moves(&importer).await.is_empty()) {
+            assert!(begin.elapsed() < Duration::from_mins(1), "{round}");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        assert_eq!(now().await, before, "{round}");
+    }
+
+    // Each document has one archive file in the end, also the new ones. A command that
+    // dies can leave a file that it was just writing. The next start removes it.
+    let expected = before.len() + more.get();
+    let is_tidy = async |also_unfinished: bool| {
+        let mut files = importer.files("media/documents/archive");
+        files.retain(|name| also_unfinished || !name.starts_with(".depaper-tmp-"));
+        let open = (notes(&importer).await, kills::moves(&importer).await);
+        let is_done = open.0.is_empty() && open.1.is_empty();
+        let waiting = importer.files("consume");
+        let state = format!("{expected}, {files:?}, {waiting:?}, {open:?}");
+        (
+            files.len() == expected && is_done && waiting.is_empty(),
+            state,
+        )
+    };
+    let becomes_tidy = async |also_unfinished: bool| {
+        let begin = Instant::now();
+        loop {
+            let (is_tidy, state) = is_tidy(also_unfinished).await;
+            if is_tidy {
+                break;
+            }
+            assert!(begin.elapsed() < Duration::from_mins(1), "{state}");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    };
+    becomes_tidy(false).await;
+    server.signal("-TERM");
+    assert!(server.wait_for_end().success());
+    let server = Server::run(&mut command("serve"));
+    server.wait_for("listening on ");
+    becomes_tidy(true).await;
+    assert_eq!(now().await, before);
 }
 
 /// The administrator has corrected the settings.

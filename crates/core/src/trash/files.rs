@@ -516,7 +516,6 @@ impl Inner {
                 }
             }
         }
-        let mut frees_name = false;
         // The original goes first, or everything stays.
         let blocks = |file: &NotedFile| self.folder.is_some() && file.is_original();
         if unknown.iter().any(blocks) {
@@ -526,6 +525,13 @@ impl Inner {
         if let Some(trash) = &self.folder {
             own = self.choose_name(trash, own, &mut note).await;
         }
+        // Also one that somebody has removed who was killed after that.
+        let gone_places = gone.iter().map(|(folder, _)| *folder);
+        let mut going = own
+            .iter()
+            .map(|file| file.folder.folder())
+            .chain(gone_places);
+        let frees_name = going.any(|folder| folder == Folder::ArchiveFiles);
         if !gone.is_empty() {
             let lock = Arc::clone(lock);
             let remove = move || {
@@ -545,9 +551,6 @@ impl Inner {
                 return Ok(false);
             }
             let own = note.files.split_off(left);
-            frees_name |= own
-                .iter()
-                .any(|file| file.folder.folder() == Folder::ArchiveFiles);
             let (lock, trash) = (Arc::clone(lock), self.folder.clone());
             let removed = blocking(move || remove_all(&lock, trash.as_ref(), owner, own));
             let (left, problems) = removed.await;
@@ -556,10 +559,15 @@ impl Inner {
             }
             note.files.extend(left);
         }
-        self.save(&note).await?;
-        if frees_name && note.renewal.is_some() {
+        // The mark comes before the note goes. With a kill in between, both are there, and
+        // the mover waits for the lock.
+        if frees_name && note.is_about_other_files() {
             self.look_at_names(note.version).await?;
         }
+        if !self.save(&note).await? {
+            return Ok(false);
+        }
+        self.name_archive_file(lock, note).await?;
         Ok(waits)
     }
 
