@@ -44,6 +44,8 @@ import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { fileOf } from '../viewer/file.ts';
 import { PrintButton } from '../viewer/print.tsx';
+import { addressOfList } from '../views/address.ts';
+import { useUnsavedView } from '../views/use-save-view.ts';
 import type { AccessDialogProps } from './access-dialog.tsx';
 import { useListAddress } from './display.ts';
 import {
@@ -138,7 +140,8 @@ export function DocumentPage() {
   const [end, setEnd] = useState<number>();
   if (isGone && isOnTheWay && !isLoading && !target && end !== id) setEnd(id);
 
-  const listAddress = list === undefined ? lastList : `/documents${list}`;
+  const listAddress = list === undefined ? lastList : addressOfList(list);
+  useUnsavedView(list);
   const close = () => navigate(listAddress);
   const addressOf = (other: Neighbor) => `/documents/${other.id}/${section}`;
   const wayTo = (other: Neighbor, way: Step): Way => ({ list: other.list, step: way, before: id });

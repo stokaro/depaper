@@ -1,12 +1,10 @@
-import { type ReactNode, type RefObject, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import {
   Autocomplete,
-  Dialog,
   Input,
   ListBox,
   ListBoxItem,
   ListLayout,
-  Popover,
   SearchField,
   Virtualizer,
 } from 'react-aria-components';
@@ -216,26 +214,5 @@ function Row({
       )}
       {count !== undefined && <span className={styles.count}>{count}</span>}
     </ListBoxItem>
-  );
-}
-
-/** The window above the page for such a list. Without a trigger, it belongs to the `DialogTrigger` around it. */
-export function EntryPopover({
-  label,
-  children,
-  ...props
-}: {
-  label: string;
-  children: ReactNode;
-  triggerRef?: RefObject<Element | null>;
-  isOpen?: boolean;
-  onOpenChange?: (isOpen: boolean) => void;
-}) {
-  return (
-    <Popover {...props} className={styles.popover ?? ''} placement="bottom start">
-      <Dialog aria-label={label} className={styles.dialog ?? ''}>
-        {children}
-      </Dialog>
-    </Popover>
   );
 }

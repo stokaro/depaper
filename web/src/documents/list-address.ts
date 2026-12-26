@@ -77,8 +77,8 @@ export function withPage(address: URLSearchParams, page: number): URLSearchParam
   return next;
 }
 
-/** Parameters of the address that belong to the interface. */
-const own = ['sort', 'reverse', 'page', 'view'];
+/** Parameters of the address that belong to the interface. The ones from `view` on are only for saved views. */
+const own = ['sort', 'reverse', 'page', 'view', 'changed', 'form', 'columns', 'without'];
 
 /** Parameters of the API that change the form of the answer. An address must not set them. */
 const forms = [

@@ -6,8 +6,7 @@ const addresses = {
   '': 'Dashboard',
   dashboard: 'Dashboard',
   documents: 'Documents',
-  'documents?view=1': 'Documents',
-  'view/1': 'Saved view',
+  'view/1': 'Papers of the house',
   'attributes/tags': 'Tags',
   'attributes/correspondents': 'Correspondents',
   'attributes/documenttypes': 'Document types',
@@ -46,6 +45,8 @@ const older = {
   'settings/mail': 'mail',
   'settings/usersgroups': 'usersgroups',
   'settings/savedviews': 'savedviews',
+  'documents?view=1': 'view/1',
+  'view/999': '404',
 };
 
 const endsAt = async (page: Page, path: string) => {

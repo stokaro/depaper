@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from 'react';
+import { Fragment, type ReactNode, useId } from 'react';
 import { Button, Focusable } from 'react-aria-components';
 import { NavLink } from 'react-router';
 import { documentation } from '../address.ts';
@@ -16,6 +16,8 @@ import { useSaveOnTheSide } from '../preferences/save.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
+import { useShownViews } from '../views/shown-views.ts';
+import { ViewPicture } from '../views/view-picture.tsx';
 import styles from './navigation.module.css';
 
 interface EntryProps {
@@ -107,6 +109,31 @@ function Group({
   );
 }
 
+/** The saved views that the user has put here. #148 adds their numbers and their order. */
+function Views({ narrow }: { narrow: boolean }) {
+  const { text } = useLanguage();
+  const views = useShownViews('sidebar');
+  if (!views.length) return null;
+  return (
+    <Group heading={text('title-saved-views')} narrow={narrow}>
+      {views.map(({ id, name, icon }) => (
+        <li key={id}>
+          <Hint text={name} placement="end" isOff={!narrow}>
+            <Focusable>
+              <NavLink to={`/view/${id}`} className={styles.entry ?? ''}>
+                <ViewPicture name={icon} />
+                <span className={narrow ? styles.unseen : styles.label} dir="auto">
+                  {name}
+                </span>
+              </NavLink>
+            </Focusable>
+          </Hint>
+        </li>
+      ))}
+    </Group>
+  );
+}
+
 /** The links to all pages that the user may open. `narrow` shows only their signs. */
 export function Navigation({ narrow = false }: { narrow?: boolean }) {
   const { text } = useLanguage();
@@ -121,39 +148,42 @@ export function Navigation({ narrow = false }: { narrow?: boolean }) {
       {groups.map(({ id, heading }) => {
         const entries = visible.filter(({ group }) => group === id);
         const showsDocumentation = id === 'administer' && !hidden.includes('documentation');
-        if (!entries.length && !showsDocumentation) return null;
+        const views = id === 'work' && <Views narrow={narrow} />;
+        if (!entries.length && !showsDocumentation) return views && <Fragment key={id}>{views}</Fragment>;
         return (
-          <Group
-            key={id}
-            heading={heading && entries.length ? text(heading as 'group-manage') : undefined}
-            narrow={narrow}
-          >
-            {entries.map((page) => (
-              <li key={page.path}>
-                {page.parts ? (
-                  <Parts page={page} narrow={narrow} />
-                ) : (
-                  <Entry
-                    page={page}
-                    address={page.path === 'documents' ? list : `/${page.path}`}
-                    narrow={narrow}
-                  />
-                )}
-              </li>
-            ))}
-            {showsDocumentation && (
-              <li>
-                <Hint text={text('documentation')} placement="end" isOff={!narrow}>
-                  <Focusable>
-                    <a href={documentation} target="_blank" rel="noreferrer" className={styles.entry}>
-                      <DocumentationIcon />
-                      <span className={narrow ? styles.unseen : styles.label}>{text('documentation')}</span>
-                    </a>
-                  </Focusable>
-                </Hint>
-              </li>
-            )}
-          </Group>
+          <Fragment key={id}>
+            <Group
+              heading={heading && entries.length ? text(heading as 'group-manage') : undefined}
+              narrow={narrow}
+            >
+              {entries.map((page) => (
+                <li key={page.path}>
+                  {page.parts ? (
+                    <Parts page={page} narrow={narrow} />
+                  ) : (
+                    <Entry
+                      page={page}
+                      address={page.path === 'documents' ? list : `/${page.path}`}
+                      narrow={narrow}
+                    />
+                  )}
+                </li>
+              ))}
+              {showsDocumentation && (
+                <li>
+                  <Hint text={text('documentation')} placement="end" isOff={!narrow}>
+                    <Focusable>
+                      <a href={documentation} target="_blank" rel="noreferrer" className={styles.entry}>
+                        <DocumentationIcon />
+                        <span className={narrow ? styles.unseen : styles.label}>{text('documentation')}</span>
+                      </a>
+                    </Focusable>
+                  </Hint>
+                </li>
+              )}
+            </Group>
+            {views}
+          </Fragment>
         );
       })}
     </nav>
