@@ -412,6 +412,16 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the question before a choice of a custom field goes away',
+    prepare: async (page) => {
+      await page.goto('attributes/customfields');
+      // A phone has no button beside the name.
+      await page.getByRole('button', { name: 'Payment', exact: true }).click();
+      await page.getByRole('button', { name: /^Remove the choice \W*Paid/ }).click();
+      await expect(page.getByRole('group', { name: 'Remove this choice?' })).toBeVisible();
+    },
+  },
+  {
     name: 'a document with open choices',
     accepted: behindOpenChoices,
     prepare: async (page) => {
@@ -1246,6 +1256,20 @@ export const dialogs: Record<string, DialogView> = {
     open: async (page, opener) => {
       await opener.press('Enter');
       await page.getByRole('button', { name: 'New custom field' }).press('Enter');
+    },
+  },
+  'edit-field': {
+    opener: async (page) => {
+      await page.goto('attributes/customfields');
+      return page.getByRole('button', { name: 'Payment', exact: true });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      const choices = page.getByRole('group', { name: 'Choices' });
+      await choices.getByRole('textbox').nth(0).fill('');
+      await choices.getByRole('button', { name: 'Add a choice' }).click();
+      await page.keyboard.type((await choices.getByRole('textbox').nth(1).inputValue()) || 'Twice');
+      await expect(choices.getByText('This choice needs a name.')).toBeVisible();
     },
   },
   'access-title': {

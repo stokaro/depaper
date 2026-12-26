@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { Button, Label as FieldLabel, Input, SearchField } from 'react-aria-components';
+import { type ComponentProps, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { RequestError } from '../api/client.ts';
 import { pageFrom, withPage } from '../documents/list-address.ts';
@@ -11,9 +10,8 @@ import { AttributeTabs } from '../pages/attribute-tabs.tsx';
 import { may } from '../pages/table.ts';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { type ChoiceColumn, ChoiceTable } from '../parts/choice-table.tsx';
-import fieldStyles from '../parts/fields.module.css';
 import { useIsHere } from '../parts/here.ts';
-import { CrossIcon, EditIcon, MoreIcon, PeopleIcon, PlusIcon, TrashIcon } from '../parts/icons.tsx';
+import { EditIcon, MoreIcon, PeopleIcon, PlusIcon, TrashIcon } from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
 import { ListLine } from '../parts/list-line.tsx';
 import { Loading } from '../parts/loading.tsx';
@@ -40,6 +38,7 @@ import {
 } from './address.ts';
 import { kinds, type LabelKind, labelsQuery, newTitles, rightTo } from './kinds.ts';
 import styles from './labels-page.module.css';
+import { NameFilter } from './name-filter.tsx';
 import { alsoGone, type LabelRow, rowsOf } from './rows.ts';
 import { useDeletion } from './use-deletion.ts';
 import { useLabelSelection } from './use-label-selection.ts';
@@ -263,57 +262,6 @@ export function LabelsPage({ kind }: { kind: LabelKind }) {
         onClose={() => setSharing(false)}
       />
     </Page>
-  );
-}
-
-/** Milliseconds after the last key, until the list follows. */
-const patience = 300;
-
-function NameFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const { text } = useLanguage();
-  const [typed, setTyped] = useState(value);
-  /** What the address has, or will have in a moment. */
-  const reported = useRef(value);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  // The way back in the history changes the address too.
-  useEffect(() => {
-    if (value === reported.current) return;
-    reported.current = value;
-    setTyped(value);
-  }, [value]);
-  const report = (next: string) => {
-    clearTimeout(timer.current);
-    if (next.trim() === reported.current) return;
-    reported.current = next.trim();
-    onChange(next);
-  };
-  return (
-    <SearchField
-      className={`${fieldStyles.field} ${styles.filter}`}
-      value={typed}
-      onChange={(next) => {
-        setTyped(next);
-        clearTimeout(timer.current);
-        // An empty field shows everything at once, also after Escape.
-        if (!next) report(next);
-        else timer.current = setTimeout(() => report(next), patience);
-      }}
-      onSubmit={report}
-    >
-      <FieldLabel className={fieldStyles.label}>{text('labels-filter')}</FieldLabel>
-      <div className={fieldStyles.input}>
-        <Input autoComplete="off" />
-        {typed && (
-          <Button
-            className={fieldStyles.inner}
-            aria-label={text('empty-field', { field: text('labels-filter') })}
-          >
-            <CrossIcon />
-          </Button>
-        )}
-      </div>
-    </SearchField>
   );
 }
 

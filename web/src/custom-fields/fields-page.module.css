@@ -1,0 +1,10 @@
+.name {
+  display: grid;
+  justify-items: start;
+  max-width: 100%;
+}
+
+.actions {
+  display: inline-flex;
+  gap: var(--space-1);
+}

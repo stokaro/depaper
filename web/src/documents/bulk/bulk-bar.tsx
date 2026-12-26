@@ -41,7 +41,7 @@ import { newsFor, useSending } from './use-sending.ts';
 import { ValuesDialog } from './values-dialog.tsx';
 
 const loadLabelDialog = async () => (await import('../../attributes/label-dialog.tsx')).LabelDialog;
-const loadFieldDialog = async () => (await import('../create-field-dialog.tsx')).CreateFieldDialog;
+const loadFieldDialog = async () => (await import('../../custom-fields/field-dialog.tsx')).FieldDialog;
 const loadTurnDialog = async () => (await import('./turn-dialog.tsx')).TurnDialog;
 const loadJoinDialog = async () => (await import('./join-dialog.tsx')).JoinDialog;
 const loadReadQuestion = async () => (await import('./read-question.tsx')).ReadQuestion;

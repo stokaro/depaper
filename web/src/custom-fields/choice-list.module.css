@@ -1,0 +1,62 @@
+.choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices > legend {
+  margin-block-end: var(--space-1);
+  padding: 0;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: start;
+}
+
+.name {
+  flex: 1;
+  min-width: 8rem;
+}
+
+/* The whole box takes a finger, and not only the line with the text. The buttons are close. */
+.row .name input {
+  align-self: stretch;
+  height: auto;
+}
+
+.question {
+  flex-basis: 100%;
+  outline: none;
+}
+
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}

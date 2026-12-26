@@ -1603,10 +1603,51 @@ custom-fields-hidden =
        *[other] This document has { $count } custom fields that you may not see.
     }
 new-field = New custom field
+edit-field = Change the custom field
 field-kind = Type
-field-kind-hint = The type cannot change after a document has a value.
+field-kind-hint = The type cannot be changed later.
+# For a field that exists.
+field-kind-fixed = The type of a field stays, because the values of the documents belong to it.
 field-options = Choices
-field-options-hint = One choice on each line.
+# A choice without a name yet. $number is its place in the list.
+choice-number = Choice { $number }
+choice-add = Add a choice
+# $name is the name of a choice, or "Choice 3".
+choice-remove = Remove the choice { $name }
+choice-empty = This choice needs a name.
+choice-double = Another choice has this name too.
+# The question before a stored choice goes away
+choice-ask = Remove this choice?
+choice-ask-reason = Every document with the choice “{ $name }” loses this value when you save. The field stays on the document.
+choice-ask-confirm = Remove the choice
+choice-ask-keep = Keep it
+# Two people have given a choice another name. $before is the old one.
+choice-renamed = You have renamed the choice “{ $before }” to “{ $own }”. Somebody else now calls it “{ $other }”. Nothing was saved.
+choice-renamed-take = Use the other name
+choice-renamed-keep = Keep my name
+# The buttons are the ones of the question above.
+choice-removed-renamed = You remove the choice “{ $before }”. Somebody else now calls it “{ $other }”. Nothing was saved.
+# The user has changed the name to $name, and somebody else has removed the choice.
+choice-gone = Somebody else has removed the choice that you have called “{ $name }”. Its documents have lost the value.
+choice-gone-take = Leave it out
+choice-gone-keep = Add it as a new choice
+# The page with all custom fields
+fields-count =
+    { $count ->
+        [one] { $count } custom field
+       *[other] { $count } custom fields
+    }
+fields-none = There are no custom fields yet.
+fields-none-help = A custom field holds something that documents have no place for, such as the number of an invoice or a due date.
+fields-ask =
+    { $count ->
+        [0] The field “{ $name }” goes away. No document that you can see has it.
+        [one] The field “{ $name }” goes away, with its value in { $count } document.
+       *[other] The field “{ $name }” goes away, with its values in { $count } documents.
+    }
+# For a user who does not see all documents.
+fields-ask-hidden = Documents that you may not see lose it too.
+fields-ask-views = Saved views lose its column. A saved view that filters by this field does not work any more until somebody changes the filter.
 field-currency = Usual currency
 field-currency-hint = Three letters, for example EUR. Empty means the currency of the language.
 type-text = Text

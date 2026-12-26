@@ -395,7 +395,9 @@ test.describe('custom fields', () => {
     await dialog.getByRole('button', { name: /Type$/ }).click();
     await page.getByRole('option', { name: 'Choice' }).click();
     await expect(dialog.getByRole('button', { name: 'Create' })).toBeDisabled();
-    await dialog.getByRole('textbox', { name: 'Choices' }).fill('Cellar\nAttic\n\nAttic');
+    await dialog.getByRole('textbox', { name: /^Choice \W*1\W*$/ }).fill('Cellar');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Attic');
     await dialog.getByRole('button', { name: 'Create' }).click();
     await expect(dialog).toHaveCount(0);
     const choice = page.getByRole('combobox', { name });

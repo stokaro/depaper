@@ -69,7 +69,9 @@ test('one field of each type keeps its value, and is null when it is emptied', a
   const creation = page.getByRole('dialog', { name: 'New custom field' });
   await creation.getByRole('button', { name: /Type$/ }).click();
   await page.getByRole('option', { name: 'Choice' }).click();
-  await creation.getByRole('textbox', { name: 'Choices' }).fill('Open\nPaid');
+  await creation.getByRole('textbox', { name: /^Choice \W*1\W*$/ }).fill('Open');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Paid');
   await button(page, 'Create').click();
   await expect(creation).toHaveCount(0);
 
