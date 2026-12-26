@@ -350,6 +350,40 @@ fn colored_cells_without_a_value_are_on_the_page_of_a_value() {
 }
 
 #[test]
+fn columns_that_stand_alone_in_the_file_give_the_same_cells() {
+    let lines = r#"<style:table-cell-properties fo:border="1pt solid #000000"/>"#;
+    let styles = cell_style("lined", lines) + &cell_style("bare", "");
+    let column = |more: &str, style: &str| {
+        format!(r#"<table:table-column {more} table:default-cell-style-name="{style}"/>"#)
+    };
+    let cells = r#"<table:table-cell table:number-columns-repeated="5"/>"#;
+    let row = row(&[cells, &cell("", "end")].concat());
+    let three = r#"table:number-columns-repeated="3""#;
+    let together = [
+        column(three, "lined"),
+        column("", "bare"),
+        column("", "lined"),
+    ];
+    let alone = [
+        column("", "lined").repeat(3),
+        column("", "bare"),
+        column("", "lined"),
+    ];
+    let [together, alone] =
+        [together, alone].map(|columns| open(&styles, &(columns.concat() + &row)));
+    for read in [&together, &alone] {
+        assert_eq!(read.lost, Default::default());
+        for place in ["A1", "C1", "E1"] {
+            assert!(
+                style(read, place).borders.top.style != Default::default(),
+                "{place}"
+            );
+        }
+        assert!(read.workbook.sheets[0].cell(at("D1")).is_none());
+    }
+}
+
+#[test]
 fn a_long_text_goes_on_over_the_next_page() {
     let joined = |look: &str| {
         let text = cell(r#"office:value-type="string""#, &"word ".repeat(40));
@@ -555,6 +589,43 @@ fn a_pale_shape_does_not_hide_the_cells() {
     assert_eq!(shape(r#"draw:opacity="40%""#), (true, 1));
     assert_eq!(shape(r#"draw:opacity="0%""#), (true, 0));
     assert_eq!(shape(r#"draw:opacity-name="fading""#), (true, 1));
+}
+
+#[test]
+fn a_logo_on_each_sheet_is_read_once() {
+    struct Logo(String, u32);
+    impl Files for Logo {
+        fn read(&mut self, name: &str) -> Option<Vec<u8>> {
+            if name == "content.xml" {
+                return Some(self.0.clone().into_bytes());
+            }
+            (name == "Pictures/logo.png").then_some(())?;
+            self.1 += 1;
+            let mut logo = std::io::Cursor::new(Vec::new());
+            let points = image::RgbaImage::from_pixel(4, 2, image::Rgba([9, 9, 9, 255]));
+            points.write_to(&mut logo, image::ImageFormat::Png).ok()?;
+            Some(logo.into_inner())
+        }
+    }
+    let sheet = |turn: &str| {
+        format!(
+            r#"<table:table table:name="s{turn}"><table:shapes>
+               <draw:frame svg:width="2cm" svg:height="1cm" {turn}>
+               <draw:image xlink:href="Pictures/logo.png"/></draw:frame></table:shapes></table:table>"#
+        )
+    };
+    let turned = r#"draw:transform="rotate (1.5707963) translate (1cm 3cm)""#;
+    let sheets = [sheet(""), sheet(""), sheet(turned)].concat();
+    let content = part(&format!(
+        "<office:body><office:spreadsheet>{sheets}</office:spreadsheet></office:body>"
+    ));
+    let mut files = Logo(content, 0);
+    let read = read(&mut files).unwrap();
+    let [first, second, third] = [0, 1, 2].map(|index| &read.workbook.sheets[index].images[0]);
+    assert!(std::sync::Arc::ptr_eq(&first.data, &second.data));
+    // Another turn is another picture.
+    assert!(first.data != third.data);
+    assert_eq!(files.1, 2);
 }
 
 #[test]

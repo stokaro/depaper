@@ -1,5 +1,6 @@
 //! Pictures, charts and drawings on a sheet.
 
+use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::Arc;
 
@@ -61,8 +62,16 @@ impl Sharp {
     }
 }
 
+/// The type and the bytes of a picture that is ready for the pages.
+type Ready = (&'static str, Arc<Vec<u8>>);
+
+/// The pictures of the file, with their name, cut, turn and opacity. A logo can be on
+/// each sheet.
+pub type Known = HashMap<(String, String, u64, u64), Option<Ready>>;
+
 pub struct Drawer<'a> {
     pub files: &'a mut dyn Files,
+    pub known: &'a mut Known,
     pub styles: &'a Styles,
     pub lost: &'a mut Lost,
     /// Texts that stand on no page.
@@ -177,10 +186,38 @@ impl Drawer<'_> {
         ]
         .iter()
         .any(|name| frame.child(*name).is_some());
+        let look = self.look(frame);
+        let clip = look.get(GRAPHIC, "fo:clip").map(str::to_owned);
+        let opacity = look
+            .part("draw:image-opacity")
+            .or(look.part("draw:opacity"));
+        let opacity = opacity.unwrap_or(1.0);
+        let mut ready = |image: &El| {
+            let prepare = |bytes| {
+                let (mime, data) = drawable(bytes, clip.as_deref(), place.turn, opacity)?;
+                Some((mime, Arc::new(data)))
+            };
+            let Some(name) = image.attr("xlink:href").filter(|name| !name.is_empty()) else {
+                return Some(prepare(self.picture(image)?));
+            };
+            let cut = clip.clone().unwrap_or_default();
+            let key = (
+                name.to_owned(),
+                cut,
+                place.turn.to_bits(),
+                opacity.to_bits(),
+            );
+            if let Some(known) = self.known.get(&key) {
+                return Some(known.clone());
+            }
+            let ready = prepare(self.picture(image)?);
+            self.known.insert(key, ready.clone());
+            Some(ready)
+        };
         // A program can write the same picture in several formats.
         let mut images = frame.children("draw:image");
-        let picture = images.find_map(|image| Some((image, self.picture(image)?)));
-        let Some((image, bytes)) = picture else {
+        let picture = images.find_map(|image| Some((image, ready(image)?)));
+        let Some((image, ready)) = picture else {
             if is_object {
                 self.lost.objects += 1;
             } else if let Some(image) = frame.child("draw:image") {
@@ -192,13 +229,7 @@ impl Drawer<'_> {
         for image in frame.children("draw:image") {
             self.keep(image);
         }
-        let look = self.look(frame);
-        let clip = look.get(GRAPHIC, "fo:clip").map(str::to_owned);
-        let opacity = look
-            .part("draw:image-opacity")
-            .or(look.part("draw:opacity"));
-        let opacity = opacity.unwrap_or(1.0);
-        let Some((mime, data)) = drawable(bytes, clip.as_deref(), place.turn, opacity) else {
+        let Some((mime, data)) = ready else {
             if is_object {
                 self.lost.objects += 1;
             } else {
@@ -209,7 +240,7 @@ impl Drawer<'_> {
         sheet.images.push(Image {
             id: sheet.images.len() as u32 + 1,
             anchor: anchor(place, cell, sheet),
-            data: Arc::new(data),
+            data,
             mime: mime.to_owned(),
             alt: String::new(),
         });

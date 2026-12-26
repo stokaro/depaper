@@ -16,7 +16,7 @@ use gridcraft_model::{
     Cell, Color, Comment, Hyperlink, LineInfo, NumFmt, Sheet, StyleId, Visibility, Workbook,
 };
 
-use crate::drawing::{Drawer, Sharp};
+use crate::drawing::{Drawer, Known, Sharp};
 use crate::edge::{self, Part};
 use crate::heights;
 use crate::looks::{Form, Looks, Own, PIXEL, usual};
@@ -124,6 +124,7 @@ pub struct Reader<'f> {
     blocks: usize,
     steps: usize,
     row_looks: HashMap<String, (LineInfo, bool, bool)>,
+    pictures: Known,
 }
 
 impl<'f> Reader<'f> {
@@ -146,6 +147,7 @@ impl<'f> Reader<'f> {
             blocks: 0,
             steps: 0,
             row_looks: HashMap::new(),
+            pictures: Known::new(),
         }
     }
 
@@ -756,6 +758,7 @@ impl<'f> Reader<'f> {
         let mut waiting = Vec::new();
         let mut drawer = Drawer {
             files: self.files,
+            known: &mut self.pictures,
             styles: &self.looks.styles,
             lost: &mut self.lost,
             texts: &mut open.texts,
@@ -848,6 +851,7 @@ impl<'f> Reader<'f> {
                 let (mut texts, mut none) = (Vec::new(), Vec::new());
                 let mut drawer = Drawer {
                     files: self.files,
+                    known: &mut self.pictures,
                     styles: &self.looks.styles,
                     lost: &mut self.lost,
                     texts: &mut texts,

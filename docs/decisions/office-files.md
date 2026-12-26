@@ -279,6 +279,7 @@ The issues are in the order of their use:
 | [#349](https://github.com/stokaro/depaper/issues/349) Excel 5 and 95 | `xls` | craft-libs |
 | [#359](https://github.com/stokaro/depaper/issues/359) tables in tables, formulas, drawn lines, old pictures | `rtf` | craft-libs, WordCraft |
 | [#355](https://github.com/stokaro/depaper/issues/355) inserted documents, SVG pictures, 3D and other rare things | `odp`, `odg` | Depaper, DeckCraft |
+| [#381](https://github.com/stokaro/depaper/issues/381) words with their own letters in a cell, free forms, form fields and other rare parts | `ods` | Depaper, GridCraft |
 | [#330](https://github.com/stokaro/depaper/issues/330) results of formulas that the file does not have | `xlsx` | Depaper, and GridCraft for wrong results |
 | [#339](https://github.com/stokaro/depaper/issues/339) each shared crate once | all | Depaper, and a wish to ArtCraft |
 | [#360](https://github.com/stokaro/depaper/issues/360) the words of files inside of a file | all | Depaper |
@@ -435,7 +436,7 @@ Measured with the 1,131 public test tables of LibreOffice, the ODF Toolkit, PhpS
 | Another size of the page | 2 |
 | Files without any line about something that is missing or simpler | 860 |
 
-In 129 of the compared files without a line, a word of the pages of LibreOffice is nowhere here. The words are the numbers of axes, which are drawn but have no text in the PDF, results that LibreOffice calculates again, such as `RAND()` and `TODAY()`, names of days and months in the language of the program, and the header that it adds to a file without styles. The slowest file needs 10 seconds.
+In 129 of the compared files without a line, a word of the pages of LibreOffice is nowhere here. The words are the numbers of axes, which are drawn but have no text in the PDF, results that LibreOffice calculates again, such as `RAND()` and `TODAY()`, names of days and months in the language of the program, the name of its temporary copy of the file, and the header that it adds to a file without styles. The slowest file needs 10 seconds.
 
 These differences from LibreOffice are visible:
 
@@ -449,7 +450,7 @@ These differences from LibreOffice are visible:
 | Charts | | as in [a presentation](#opendocument-presentations-and-drawings), and without a frame around them |
 | A drawing with a pale ground over the cells | the cells can be seen through it | without a ground, with a line |
 | A connection with corners, a free form | as in the file | a straight line, or a box, with a line |
-| A joined cell with a value that is larger than 20 pages | only its first pages | all its pages |
+| A joined cell over 149 columns and 213 rows, in one file | on 22 pages | on all 110 pages |
 | A file without styles for its pages | a header with the name of the sheet, and a footer | neither |
 
 ## Compared with paperless-ngx v3.6.3
@@ -470,6 +471,18 @@ These differences from LibreOffice are visible:
 | Text box in `odt` | with color and frame | the text without them, and `letter.odt` has 3 pages in place of 4 |
 | Numbers of chapters in one old `odt` with 56 pages | begin with 1 | begin with 2, and 60 pages |
 | Chart in a presentation | sharp at any size, words can be found on the page | a picture. The text has the words. |
+
+14 tables in `ods` came later: the invented one, a copy that LibreOffice wrote, and 12 from public tests, by LibreOffice, Excel, `odfpy` and others. v3.6.3 refused one of them, which has no styles. Depaper imports all. The other 13 have the same size of the page in both, and 12 of them the same number of pages. The last one is the table with the very large joined cell. The day of creation is the same for all 13. Next to the differences from LibreOffice [above](#opendocument-tables), these are visible:
+
+| Part | v3.6.3 | Depaper |
+| --- | --- | --- |
+| Result of a formula | calculated again. The invented table says 4711, and the page has 2. | the result in the file |
+| Comment that the file shows all the time | on the page and in the text | only in the text, with a line |
+| Header that no sheet uses, with `???` for its fields | in the text | not in the text |
+| Names of the sheets | not in the text | in the text |
+| Title of the file | in the text | in the metadata |
+| Text box without a style | as large as its text | as large as the file says |
+| File whose part `mimetype` is not the first one | refused | imported |
 
 ## The measure
 

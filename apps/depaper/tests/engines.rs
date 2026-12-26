@@ -1062,7 +1062,7 @@ async fn an_office_file_that_cannot_be_imported_stays_in_its_folder() {
         (
             "table.ods",
             pack(&vec![("mimetype".into(), table.into())]),
-            "spreadsheet yet",
+            "one of its parts is missing",
         ),
         (
             "secret.docx",
