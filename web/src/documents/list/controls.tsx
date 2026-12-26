@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { type Selection, ToggleButton, ToggleButtonGroup } from 'react-aria-components';
+import type { CustomField } from '../../api/client.ts';
 import { ActionButton } from '../../parts/button.tsx';
 import { Hint } from '../../parts/hint.tsx';
 import {
@@ -15,7 +16,7 @@ import { useSaveOnTheSide } from '../../preferences/save.ts';
 import { usePreference } from '../../start/app.tsx';
 import type { MessageId } from '../../text/catalog.ts';
 import { useLanguage } from '../../text/language.tsx';
-import { type CustomKey, customKey } from '../custom-fields.ts';
+import { type CustomKey, customKey, isCustomKey } from '../custom-fields.ts';
 import { fields as builtIn, type FieldId, type Form, forms, useDisplay, useFields } from '../display.ts';
 import type { Order, OrderField } from '../list-address.ts';
 import { useCustomFields } from '../use-custom-fields.ts';
@@ -23,7 +24,7 @@ import styles from './controls.module.css';
 
 const only = (selection: Selection) => (selection === 'all' ? undefined : [...selection][0]);
 
-const orders: Record<OrderField, MessageId> = {
+const orders: Record<Exclude<OrderField, CustomKey>, MessageId> = {
   title: 'column-title',
   correspondent__name: 'column-correspondent',
   created: 'column-created',
@@ -42,10 +43,13 @@ const orders: Record<OrderField, MessageId> = {
 export function SortMenu({
   shown,
   hasRelevance,
+  columns,
   onOrder,
 }: {
   shown: Order;
   hasRelevance: boolean;
+  /** The custom fields that the list shows. */
+  columns: readonly CustomField[];
   onOrder: (order: Order) => void;
 }) {
   const { text } = useLanguage();
@@ -55,11 +59,15 @@ export function SortMenu({
       .filter((id) => !offered.includes(id))
       .flatMap((id) => ('sort' in builtIn[id] ? [builtIn[id].sort as OrderField] : [])),
   );
-  const choices = (Object.keys(orders) as OrderField[]).filter(
+  const choices = (Object.keys(orders) as (keyof typeof orders)[]).filter(
     (field) => !hidden.has(field) && (field !== 'score' || hasRelevance),
   );
   const direction = shown.descending ? 'descending' : 'ascending';
-  const name = text(orders[shown.field] as 'column-title');
+  const { field } = shown;
+  const custom = columns.find(({ id }) => customKey(id) === field);
+  const name = isCustomKey(field)
+    ? (custom?.name ?? text('title-custom-fields'))
+    : text(orders[field] as 'column-title');
   return (
     <MenuOf
       aria-label={text('order')}
@@ -83,11 +91,18 @@ export function SortMenu({
           if (field) onOrder({ ...shown, field });
         }}
       >
-        {choices.map((field) => (
-          <Action key={field} id={field}>
-            {text(orders[field] as 'column-title')}
-          </Action>
-        ))}
+        {[
+          ...choices.map((field) => (
+            <Action key={field} id={field}>
+              {text(orders[field] as 'column-title')}
+            </Action>
+          )),
+          ...columns.map(({ id, name }) => (
+            <Action key={id} id={customKey(id)} isName>
+              {name}
+            </Action>
+          )),
+        ]}
       </MenuPart>
       <MenuPart
         title={text('direction')}

@@ -98,8 +98,28 @@ function besideDay(date: string, days: number): string | undefined {
   return /^\d{4}-/.test(next) ? next : undefined;
 }
 
+/** Whether this is a query for custom fields. Only the server knows whether the fields exist. */
+function isQuery(query: unknown): boolean {
+  if (!Array.isArray(query)) return false;
+  if (query.length === 3)
+    return ['string', 'number'].includes(typeof query[0]) && typeof query[1] === 'string';
+  const [word, value] = query;
+  if (query.length !== 2 || typeof word !== 'string') return false;
+  if (/^not$/i.test(word)) return isQuery(value);
+  return /^(and|or)$/i.test(word) && Array.isArray(value) && value.length > 0 && value.every(isQuery);
+}
+
+function isQueryText(text: string): boolean {
+  try {
+    return isQuery(JSON.parse(text));
+  } catch {
+    return false;
+  }
+}
+
 /** The value that the list takes, or nothing. The list would refuse all documents because of one wrong value. */
 function usable(name: string, value: string): string | undefined {
+  if (name === 'custom_field_query') return isQueryText(value) ? value : undefined;
   switch (documentParameters[name]) {
     case 'boolean':
       return { 1: 'true', true: 'true', 0: 'false', false: 'false' }[value.toLowerCase()];
@@ -245,6 +265,7 @@ const types: Readonly<Record<string, number>> = {
   custom_fields__id__all: 38,
   custom_fields__id__in: 39,
   custom_fields__id__none: 40,
+  custom_field_query: 42,
   created__year: 10,
   created__month: 11,
   created__day: 12,

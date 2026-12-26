@@ -73,6 +73,7 @@ export const documentParameters: Readonly<Record<string, ParameterKind>> = {
   is_in_inbox: 'boolean',
   has_custom_fields: 'boolean',
   custom_fields__icontains: 'string',
+  custom_field_query: 'string',
   archive_serial_number: 'integer',
   archive_serial_number__gt: 'integer',
   archive_serial_number__gte: 'integer',
@@ -119,6 +120,5 @@ export const documentParameters: Readonly<Record<string, ParameterKind>> = {
   title_search: 'string',
   query: 'string',
   more_like_id: 'refused',
-  custom_field_query: 'refused',
   include_selection_data: 'boolean',
 };

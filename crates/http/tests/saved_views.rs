@@ -244,8 +244,8 @@ async fn the_document_list_knows_the_parameter_of_each_rule() {
             _ => "1",
         };
         let answer = admin.get(&format!("/api/documents/?{name}={value}")).await;
-        // #208 and #190 bring these two.
         match name.as_str() {
+            // #208 brings the first one. The second one knows that 1 is not a query.
             "more_like_id" | "custom_field_query" => answer.wrong(&[&name]),
             _ => drop(answer.ok()),
         }

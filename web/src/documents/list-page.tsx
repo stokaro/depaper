@@ -324,6 +324,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
             <SortMenu
               shown={order ?? orderOfServer(filters)}
               hasRelevance={hasRelevance(filters)}
+              columns={columns}
               onOrder={(next) => setAddress((current) => withOrder(current, next))}
             />
             <SelectMenu

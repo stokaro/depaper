@@ -26,7 +26,7 @@ const view: View = {
   owner: 1,
   filter_rules: [
     { rule_type: 6, value: '3' },
-    { rule_type: 42, value: '["OR",[["9","exists","true"]]]' },
+    { rule_type: 21, value: '12' },
     { rule_type: 7, value: 'true' },
   ],
   sort_field: 'title',
@@ -160,17 +160,17 @@ describe('a save', () => {
     });
   });
 
-  it('keeps a query of custom fields when the user changes the tag', () => {
-    const [, query, tagged] = filter_rules;
+  it('keeps a rule that the list cannot use when the user changes the tag', () => {
+    const [, similar, tagged] = filter_rules;
     const changed = withFilters(saved, ['tags__id__all'], { tags__id__all: '4' });
-    expect(partsOf(changed, view).filter_rules).toEqual([{ rule_type: 6, value: '4' }, query, tagged]);
+    expect(partsOf(changed, view).filter_rules).toEqual([{ rule_type: 6, value: '4' }, similar, tagged]);
   });
 
   it('keeps an order that the list does not know, until the user chooses one', () => {
-    const other = { ...view, sort_field: 'custom_field_9', sort_reverse: true };
+    const other = { ...view, sort_field: 'checksum', sort_reverse: true };
     const address = shownAddress(search(), other);
     expect(orderFrom(address)).toBeUndefined();
-    expect(partsOf(address, other)).toMatchObject({ sort_field: 'custom_field_9', sort_reverse: true });
+    expect(partsOf(address, other)).toMatchObject({ sort_field: 'checksum', sort_reverse: true });
     const chosen = withOrder(address, { field: 'title', descending: false });
     expect(partsOf(chosen, other)).toMatchObject({ sort_field: 'title', sort_reverse: false });
   });
@@ -211,7 +211,7 @@ describe('the list that a document remembers', () => {
 });
 
 describe('a view that somebody else changes meanwhile', () => {
-  const newer: View = { ...view, filter_rules: [{ rule_type: 21, value: '12' }, ...view.filter_rules] };
+  const newer: View = { ...view, filter_rules: [{ rule_type: 21, value: '13' }, ...view.filter_rules] };
 
   it('is still compared with the state that the user has begun with', () => {
     const first = goTo(withDisplay(saved, { form: 'largeCards' }));

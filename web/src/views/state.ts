@@ -10,8 +10,8 @@ import { type Display, type FieldId, type Form, fieldIds, forms } from '../docum
 import {
   type Filters,
   filtersFrom,
+  isOrderField,
   type Order,
-  orderFields,
   orderFrom,
   orderOfServer,
   searchText,
@@ -41,7 +41,7 @@ export function savedAddress(view: View): URLSearchParams {
   const { id, filter_rules, sort_field, sort_reverse, display_mode, display_fields } = view;
   return new URLSearchParams({
     ...readRules(filter_rules).filters,
-    ...(orderFields.some((field) => field === sort_field) && {
+    ...(isOrderField(sort_field ?? '') && {
       sort: sort_field as string,
       ...(sort_reverse && { reverse: '1' }),
     }),

@@ -4352,7 +4352,7 @@ export interface operations {
                 page?: string;
                 /** @description Objects on one page, 25 without it */
                 page_size?: number;
-                /** @description One or more of id, title, correspondent__name, document_type__name, storage_path__name, created, added, modified, archive_serial_number, num_notes, owner, page_count, with commas. A minus in front reverses the order. */
+                /** @description One or more of id, title, correspondent__name, document_type__name, storage_path__name, created, added, modified, archive_serial_number, num_notes, owner, page_count, custom_field_<id>, with commas. A minus in front reverses the order. */
                 ordering?: string;
                 /** @description Shows `permissions` in place of `user_can_change` */
                 full_perms?: boolean;
@@ -4488,6 +4488,8 @@ export interface operations {
                 has_custom_fields?: boolean;
                 /** @description The name of a custom field, its value or its choice contains this text. Deprecated. */
                 custom_fields__icontains?: string;
+                /** @description A query for the values of custom fields, as JSON: `[field, operator, value]`, `["AND", [query, ...]]`, `["OR", [query, ...]]` or `["NOT", query]`. The documentation has the operators of each type. */
+                custom_field_query?: string;
                 /** @description The archive serial number */
                 archive_serial_number?: number;
                 /** @description Larger than this number */
@@ -4580,8 +4582,6 @@ export interface operations {
                 query?: string;
                 /** @description Depaper does not have this filter yet, and refuses it. */
                 more_like_id?: string;
-                /** @description Depaper does not have this filter yet, and refuses it. */
-                custom_field_query?: string;
                 /** @description Adds `selection_data`: for each correspondent, tag, document type, storage path and custom field the number of documents on all pages */
                 include_selection_data?: boolean;
             };

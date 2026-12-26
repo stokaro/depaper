@@ -7,6 +7,7 @@ mod change;
 pub(crate) mod creation;
 pub(crate) mod custom_field;
 mod facts;
+mod field_query;
 mod filter;
 pub(crate) mod holders;
 mod language;
@@ -29,6 +30,7 @@ pub use change::DocumentInput;
 pub(crate) use change::{NumberProblem, move_into_trash, problem_of_number, these, touch};
 pub(crate) use facts::EndOfRequest;
 pub use facts::{Barcode, FileFacts};
+pub use field_query::{FieldQuery, QueryProblem};
 pub use filter::{Offsets, Related, TimeOf};
 pub use naming::FileNames;
 pub use note::{NoteFormat, NoteInput};
@@ -37,6 +39,7 @@ pub use parts::{CustomValue, Duplicate, FieldValue, Note, NoteAuthor, Version};
 pub use selection::{DocumentCounts, DocumentSelection};
 pub use stored::{FileCheck, Location, StoredVersion};
 
+use crate::object::FieldValues;
 use crate::{Actor, Column, Date, Error, Kind, Object, Order, Reading, SearchHit, sharing};
 
 /// A document with everything that belongs to it.
@@ -141,6 +144,13 @@ impl Document {
     /// The same for all documents if the reader may not see notes.
     pub const BY_NOTE_COUNT: Order<Self> = Order::by("note_count");
 
+    /// The value of the custom field with this ID. The names of choices count, or their IDs
+    /// for a reader who may not see custom fields. An amount counts with its number. The documents with a value are first in both directions, then
+    /// the ones with the field.
+    pub const fn by_field(id: i64) -> Order<Self> {
+        Order::by_field(id)
+    }
+
     pub const LONGEST_TITLE: usize = 128;
     pub const LARGEST_SERIAL_NUMBER: i64 = 4_294_967_295;
 
@@ -224,6 +234,14 @@ impl Object for Document {
 
     fn order_values(reader: &Actor) -> Vec<Column> {
         Self::values_for_order(reader)
+    }
+
+    async fn field_values(
+        connection: &mut Connection,
+        reader: &Actor,
+        field: i64,
+    ) -> Result<FieldValues, Error> {
+        field_query::order_values(connection, reader, field).await
     }
 
     fn id(&self) -> i64 {

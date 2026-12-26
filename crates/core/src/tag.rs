@@ -129,7 +129,7 @@ impl Object for Tag {
                 .id_in_set(Self::KIND.column("parent_id"), &parents);
             let mut rows = visible::<Self>(reading.actor);
             rows.and_where(of_parents);
-            object::sort(&mut rows, reading.actor, order);
+            object::sort(connection, &mut rows, reading.actor, order).await?;
             let level = read_rows(connection, reading, rows).await?;
             children.extend(parents.iter().map(|parent| (*parent, Vec::new())));
             parents = level.iter().map(|tag| tag.object.id()).collect();

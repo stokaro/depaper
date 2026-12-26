@@ -41,6 +41,16 @@ fn midnight(day: Date, zone: &TimeZone) -> i64 {
     time.map_or(i64::MAX, |time| time.timestamp().as_microsecond())
 }
 
+/// The day that it is now.
+pub(super) fn today(zone: &TimeZone) -> Date {
+    let now = zone.to_datetime(Timestamp::now());
+    let month = Month::try_from(now.month().unsigned_abs());
+    let today = month
+        .map(|month| Date::from_calendar_date(now.year().into(), month, now.day().unsigned_abs()));
+    // Each day of now is a date.
+    today.ok().and_then(Result::ok).unwrap_or(Date::MIN)
+}
+
 /// The days of a year. A year that no date can have has no days.
 pub(crate) fn year(year: i64) -> Limits<Date> {
     let day = |month, day| {

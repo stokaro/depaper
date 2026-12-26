@@ -312,8 +312,23 @@ filter-planned = Depaper does not have this filter yet.
 filter-unknown = There is no such filter.
 filter-empty = This filter has no value.
 filter-wrong-type = This must be a text, a number, a boolean or a list of numbers.
-order-planned = Depaper cannot sort by a custom field yet.
 too-many-words = This has more than { $words } words. Quotation marks keep words together.
+too-many-fields = A list can be sorted by at most { $fields } custom fields.
+
+## The API: a query for the values of custom fields, for example ["Amount", "gt", 100]
+
+no-field-query = This must be a list: [field, operator, value], ["AND", [query, ...]], ["OR", [query, ...]] or ["NOT", query].
+no-logical-word = A list with two parts begins with AND, OR or NOT.
+no-queries = This must be a list with at least one query.
+query-too-deep = This query has more than { $levels } levels.
+too-many-conditions = This query has more than { $conditions } conditions.
+no-field-of-query = This must be the ID or the name of a custom field.
+# $kind is the name of a type in the API, for example "integer".
+no-operator-of-field = A field of the type { $kind } does not have this operator.
+no-number = This must be a number.
+no-date-of-query = This is not a date, for example 2026-12-31, today, -1 week or in 30 days.
+no-range = This must be a list with the first and the last value.
+too-many-values = This query has more than { $values } values.
 
 ## The API: other objects in a field
 

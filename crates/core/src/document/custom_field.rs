@@ -21,7 +21,7 @@ use crate::{
     Access, Action, Actor, Date, Error, Kind, Month, Problems, Right, access, history, now, search,
 };
 
-const LINKS: &str = "depaper_document_links";
+pub(super) const LINKS: &str = "depaper_document_links";
 
 const LONGEST_TEXT: usize = 128;
 
@@ -33,9 +33,9 @@ const LIST: &str = "custom_fields";
 pub(crate) struct Definition {
     pub id: i64,
     pub name: String,
-    data_type: Option<DataType>,
+    pub(super) data_type: Option<DataType>,
     /// The IDs and the names of the choices.
-    choices: Vec<(String, String)>,
+    pub(super) choices: Vec<(String, String)>,
 }
 
 /// Reads the fields with these IDs. A field that does not exist is missing in
@@ -131,6 +131,13 @@ impl Definition {
     pub(super) fn choice(&self, id: &str) -> Option<&str> {
         let choice = self.choices.iter().find(|(known, _)| known == id);
         choice.map(|(_, label)| &**label)
+    }
+
+    /// The ID of the choice with this ID or, if the reader knows the names, with this name.
+    pub(super) fn choice_named(&self, text: &str, knows_names: bool) -> Option<&str> {
+        let mut choices = self.choices.iter();
+        let is_it = |(id, name): &&(String, String)| id == text || knows_names && name == text;
+        choices.find(is_it).map(|(id, _)| &**id)
     }
 
     /// The value in the history, which shows the name of a choice.

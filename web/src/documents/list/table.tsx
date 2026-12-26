@@ -150,11 +150,11 @@ export function DocumentTable({
             </Column>
           );
         })}
-        {/* The server cannot sort by a custom field yet. */}
         {columns.map((field) => (
           <Column
             key={field.id}
             id={customKey(field.id)}
+            allowsSorting
             className={`${styles.column} ${isAmount(field) ? styles.number : ''}`}
           >
             <UserText>{field.name}</UserText>

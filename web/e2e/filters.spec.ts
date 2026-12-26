@@ -291,8 +291,9 @@ test('every parameter of an address is visible in the bar, and the list is the o
 }) => {
   test.slow();
   for (const [query, words] of addresses) {
-    const isId = /__id/.test(query);
-    const question = isId ? query : query.replace(/=1$/, '=true').replace(/=0$/, '=false');
+    // 1 is a number in these, and a yes in all others.
+    const isNumber = /__(id|month)/.test(query);
+    const question = isNumber ? query : query.replace(/=1$/, '=true').replace(/=0$/, '=false');
     await page.goto(`documents?${query}`);
     // Other tests change documents at the same time. The page follows after 20 seconds at most.
     await expect(async () => {

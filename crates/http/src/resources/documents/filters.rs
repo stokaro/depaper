@@ -32,9 +32,18 @@ pub(super) fn read(filters: &mut Filters<'_, Document>) {
     numbers_and_dates(filters);
     files_and_sharing(filters);
     search::describe(filters);
-    // The first one is #208, the last one is #190.
-    filters.missing(&["more_like_id", "custom_field_query"]);
-    filters.missing_orders("custom_field_");
+    // This one is #208.
+    filters.missing(&["more_like_id"]);
+}
+
+/// The order by a custom field has the ID of the field in its name.
+pub(super) fn field_order(name: &str) -> Result<Option<Order<Document>>, Text> {
+    let Some(id) = name.strip_prefix("custom_field_") else {
+        return Ok(None);
+    };
+    let is_id = !id.is_empty() && id.bytes().all(|digit| digit.is_ascii_digit());
+    let id = is_id.then(|| id.parse().ok()).flatten();
+    id.map(|id| Some(Document::by_field(id))).ok_or(Text::NoId)
 }
 
 macro_rules! text_names {
@@ -174,6 +183,10 @@ fn tags_and_fields(filters: &mut Filters<'_, Document>) {
     let text =
         "The name of a custom field, its value or its choice contains this text. Deprecated.";
     filters.text("custom_fields__icontains", text, Document::with_field_text);
+    let text = "A query for the values of custom fields, as JSON: \
+                `[field, operator, value]`, `[\"AND\", [query, ...]]`, `[\"OR\", [query, ...]]` or \
+                `[\"NOT\", query]`. The documentation has the operators of each type.";
+    filters.field_query(text, Document::with_field_values);
 }
 
 fn numbers_and_dates(filters: &mut Filters<'_, Document>) {
