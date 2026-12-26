@@ -565,7 +565,17 @@ test.describe('a document of the list that is gone', () => {
     await expect.poll(() => shownDocuments(page)).toEqual([ids[0], ids[2]]);
   });
 
+  test('takes "next" away when the page hears of it before the click', async ({ page, request }) => {
+    const ids = await openAt(page, request, [244, 266, 267].map(ownDocument), 2);
+    await remove(request, ids[2]);
+    await expect(next(page)).toBeDisabled();
+    await expect(page.getByText(/^\W*2\W* of \W*2\W*$/)).toBeVisible();
+    await opened(page, ids[1]);
+  });
+
   test('says so when nothing comes after it, and leads on', async ({ page, request }) => {
+    // With the connection, the page can hear of it before the click.
+    await withoutLiveConnection(page);
     const ids = await openAt(page, request, [54, 55, 56].map(ownDocument), 2);
     await remove(request, ids[2]);
     await next(page).click();
