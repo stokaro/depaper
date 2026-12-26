@@ -227,8 +227,25 @@ async fn a_text_that_is_too_large_for_the_server_is_named_on_mariadb() {
     .await;
     assert!(old.old_content().await == before);
 
-    old.run_old("UPDATE documents_document SET content = 'short' WHERE id IN (3, 8)")
-        .await;
+    // A custom field is stored twice too.
+    old.run_old(&format!(
+        "UPDATE documents_document SET content = 'short' WHERE id IN (3, 8);
+         UPDATE documents_customfield SET name = 'A long story' WHERE id = 2;
+         UPDATE documents_customfieldinstance SET value_long_text = REPEAT('Ä', {})
+             WHERE field_id = 2 AND document_id = 1",
+        limit / 4
+    ))
+    .await;
+    old.start_fails(&[
+        "the text of the custom field \"A long story\" of the document 1 in",
+        "--max-allowed-packet=32M",
+        "Depaper has changed nothing",
+    ])
+    .await;
+    old.run_old(
+        "UPDATE documents_customfieldinstance SET value_long_text = NULL WHERE field_id = 2",
+    )
+    .await;
     old.start().await.unwrap();
     let sizes = "depaper_document_texts WHERE OCTET_LENGTH(content) > 1000000 ORDER BY file_id";
     let sizes = old
@@ -357,5 +374,43 @@ async fn a_number_above_31_bits_becomes_the_largest_one_on_mariadb() {
                 "{lines}"
             );
         }
+    }
+}
+
+/// Another program can write such a time, if the server allows it.
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_time_without_a_day_is_named_on_mariadb() {
+    let old = old().await;
+    check(&old.places).await.unwrap();
+    for (table, column, row, real) in [
+        ("documents_document", "added", "id 3", "2024-01-01"),
+        ("documents_document", "created", "id 3", "2024-01-01"),
+        // Without this check, the document would be out of the trash.
+        ("documents_document", "deleted_at", "id 3", ""),
+        ("authtoken_token", "created", "user_id 2", "2024-01-01"),
+        ("auditlog_logentry", "timestamp", "id 1", "2024-01-01"),
+    ] {
+        let place = row.replace(' ', " = ");
+        let change = |value: &str| {
+            format!(
+                "SET SESSION sql_mode = 'ANSI_QUOTES';
+                 UPDATE {table} SET \"{column}\" = {value} WHERE {place}"
+            )
+        };
+        old.run_old(&change("'0000-00-00'")).await;
+        let place = format!("in the column {column} of the table {table}, where {row} is");
+        old.start_fails(&[
+            "a time without a day",
+            &place,
+            "Depaper has changed nothing",
+        ])
+        .await;
+        let real = match real {
+            "" => "NULL".to_owned(),
+            real => format!("'{real}'"),
+        };
+        old.run_old(&change(&real)).await;
+        check(&old.places).await.unwrap();
     }
 }

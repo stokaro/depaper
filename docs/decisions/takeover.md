@@ -57,6 +57,8 @@ A schema of its own on PostgreSQL was the alternative to the prefix. It needs th
 
   Depaper empties its tables only in the third case.
 
+  The row can only be there after a start whose migrations have all ended. On MariaDB, an interrupted start can leave the table without some of its columns, and this counts as a missing row. The three commands for old data work only when the tables have the form of this version. Otherwise they say that the server has to start once.
+
   In the first case, Depaper also stops if the folder for originals contains files. The database is probably not mounted then, or a setting names another one. This holds for all three systems. Unfinished files of Depaper do not count, and neither does a folder `lost+found` that Depaper cannot read.
 
   A start also stops if the media directory itself is missing, before it writes anything. Otherwise a user who forgot both volumes would get an empty archive, mount the volume with the documents, and go on with an archive that does not know them. For the same reason, an archive that never had a document does not start next to existing originals. The user corrects the volumes, uses an empty media directory, or runs `depaper old-database ignore` to leave these files where they are. "Never" means that Depaper has given no number to a document yet, so an archive whose documents were all deleted still starts.

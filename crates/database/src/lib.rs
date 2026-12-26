@@ -33,7 +33,7 @@ pub use escaping::{counted, escaped};
 pub use file_paths::{PathColumn, folded_path, path_key};
 pub use folding::{folded, folded_value, sort_key};
 pub use installation::{Attempt, Installation, Takeover, installation, register};
-pub use migration::migrate;
+pub use migration::{is_migrated, migrate};
 pub use presence::Presence;
 pub use ptah::{Outcome, Ptah};
 pub use sea_query;

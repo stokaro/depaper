@@ -21,7 +21,9 @@ use sqlx::{
 };
 
 #[allow(unused_imports, reason = "not every test file needs all")]
-pub use database::{TestDatabase, check_path_keys, ptah, ptah_program, random_password, reveals};
+pub use database::{
+    TestDatabase, check_path_keys, layout, ptah, ptah_program, random_password, reveals, run_ptah,
+};
 #[allow(unused_imports, reason = "not every test file needs it")]
 pub use log::Log;
 

@@ -86,9 +86,8 @@ pub enum Error {
     NoSuperuser { place: String, count: i64 },
 
     #[error(
-        "the text of the documents and versions with the {objects} in {place} is too large for \
-         the server. Depaper stores each text twice, the second time for searches, and the largest \
-         one needs {needed} bytes at once. The server takes less than {limit}, which is its \
+        "the text of {objects} in {place} is too large for the server. Depaper stores each such \
+         text twice, the second time for searches, and the largest one needs {needed} bytes at once. The server takes less than {limit}, which is its \
          setting max_allowed_packet. Depaper has changed nothing, and the old data is as it was. \
          Set max_allowed_packet of MariaDB to {}M or more, start the server again and then \
          Depaper. In a compose file, this is the line \"command: --max-allowed-packet={}M\" of \
@@ -101,6 +100,19 @@ pub enum Error {
         objects: String,
         needed: usize,
         limit: usize,
+    },
+
+    #[error(
+        "{place} has a time without a day, such as 0000-00-00, in the column {column} of the \
+         table {table}, where {row} is. No calendar has it, so Depaper has changed nothing. Write \
+         a real time there, and start Depaper again"
+    )]
+    WrongTime {
+        place: String,
+        table: &'static str,
+        column: String,
+        /// The column with the number of the row, and the number.
+        row: String,
     },
 
     #[error(
@@ -179,6 +191,26 @@ pub enum Error {
     #[error("the takeover of the old database has begun but not ended. Start Depaper to finish it")]
     Unfinished,
 
+    #[error(
+        "the tables of Depaper in {place} do not have the form that this version needs. Perhaps \
+         the server has not started since the last update, or somebody interrupted its start. \
+         Nothing has changed. Start the server once, or run \"depaper migrate\", and then this \
+         command again"
+    )]
+    NotReady { place: String },
+
+    #[error(
+        "Depaper cannot read its own tables in {place}. Depaper has changed nothing, and the data of \
+         paperless-ngx is as it was. Start Depaper again. If this message comes again, somebody \
+         probably interrupted an earlier start in the middle of a change of the tables. {advice}. \
+         The database says: {source}"
+    )]
+    OwnTables {
+        place: String,
+        advice: &'static str,
+        source: depaper_database::Error,
+    },
+
     #[error("Depaper has never seen an old database, so there is nothing to compare")]
     NoTakeover,
 
@@ -217,6 +249,17 @@ pub enum Error {
 fn megabytes(bytes: usize) -> usize {
     (bytes / (1 << 20) + 1).next_power_of_two()
 }
+
+/// The advice if Depaper has users or documents.
+pub const HAS_DATA: &str = "Restore the backup from before the last update of Depaper, and write \
+     this message to https://github.com/stokaro/depaper/issues";
+/// The advice after a first start that did not end.
+pub const EMPTY_TABLES: &str = "Depaper has no users and no documents there, so you can remove \
+     its tables, and the next start makes them again. Their names begin with \"depaper_\". Do \
+     not remove other tables: they have the data of paperless-ngx";
+pub const EMPTY_FILE: &str = "Depaper has no users and no documents there, so you can remove this \
+     file, and the next start makes it again. Do not remove db.sqlite3: it has the data of \
+     paperless-ngx";
 
 /// The commands for the case that both archives exist.
 pub const IGNORE: &str = "depaper old-database ignore";
