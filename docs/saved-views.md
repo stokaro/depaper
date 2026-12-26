@@ -1,0 +1,39 @@
+# Saved views
+
+A saved view is a filter of the document list with a name, an order and a form. The server only stores it. A client reads the view and asks for the documents with `GET /api/documents/`, so a view shows nobody more than the list does.
+
+The API has the views. The pages for them are planned: the dashboard ([#154](https://github.com/stokaro/depaper/issues/154)) and the views in the list ([#167](https://github.com/stokaro/depaper/issues/167)).
+
+## The parts of a view
+
+`/api/saved_views/` follows the [common rules](api-resources.md) for lists, owners, access and versions. The fields are in the description of the API at `/api/schema/view/`. This page has what the description does not say.
+
+- **The filter rules are written as a whole.** A change without `filter_rules` keeps them. One with a list replaces all of them. They come back in the same order.
+- **A rule has the number of a parameter of the document list, and the value as a text.** `SavedView::RULE_PARAMETERS` in [`saved_view.rs`](../crates/core/src/saved_view.rs) has the 51 numbers of the contract. The server checks the number and the length of the value, and not what the value means. So a view can have a rule for a tag that does not exist anymore. A rule without a value and one with an empty text are different: rule 3 without a value means "no correspondent".
+- **Two rules wait for their filter.** The list answers 400 to `more_like_id` (rule 21, [#208](https://github.com/stokaro/depaper/issues/208)) and `custom_field_query` (rule 42, [#190](https://github.com/stokaro/depaper/issues/190)). A view can have them already.
+- **`PUT` without an owner keeps the owner**, as in v3.6.3. Other kinds lose it.
+- **`sort_field` is not checked**, as in v3.6.3. The list ignores an order that it does not know.
+- **An owner has each name once.** An old installation can have several views with one name. They stay as they are, and none of them can get this name again. A view that gets another name or another owner must be the only one with this name there.
+- A view can name a tag, a user or a custom field that the reader may not see. The answer has only the number.
+- Some rare forms of a request get 400 here, and v3.6.3 accepts them: spaces around the name of a column, a page size such as `"5.0"`, and filter rules in the fields of an HTML form.
+
+## Columns with custom fields
+
+`display_fields` has the names of the columns. `custom_field_3` is the column of the custom field with the ID 3. An empty list is stored as `null`, and the client uses its own columns then.
+
+A new column needs a custom field that the user can see. A hidden field and a missing one have the same answer. A column that the view has already stays allowed, because a client sends back all of them.
+
+When somebody deletes a custom field, all views lose its column. A view in the order of this field gets the order `created`. The filter rules stay, because the view would show more documents without them.
+
+A change of a view holds the custom fields that it names, and the deletion of a field holds the field first and then the views. So the two wait for each other, and no change is lost ([#397](https://github.com/stokaro/depaper/issues/397)).
+
+## The dashboard and the sidebar
+
+Each user decides which views are on the own dashboard and in the own sidebar. This is not a part of the view. The preferences of the user (`/api/ui_settings/`) have the lists `dashboard_views_visible_ids` and `sidebar_views_visible_ids` below `saved_views`.
+
+- In version 9 of the API, a view has the fields `show_on_dashboard` and `show_in_sidebar` instead. They come from the lists of the user who asks, and change only them. Version 10 ignores the two fields.
+- Such a request changes only the entry of its own view, behind a lock of the row of the user. Two of them at the same moment do not lose an entry, and unknown entries stay.
+- Somebody who can see a view but not change it gets 403 for these fields too, as in v3.6.3. In version 10, the same person can change the lists.
+- **The deletion of a view takes its ID out of the lists of all users.** v3.6.3 leaves it there. A client can bring such an ID back, and an old installation can have some. They have no effect. The preferences keep any number that a client writes, and no answer says whether a view with this number exists. But a number disappears when somebody deletes its view. So a user can learn that a hidden view existed, and when it went away, but not its name.
+
+`POST /api/ui_settings/` always replaces all preferences of the user, as in v3.6.3. A client that sends an old copy can remove an entry that another one has just added. The web interface reads the preferences again before it saves, but only the tabs of one browser wait for each other.

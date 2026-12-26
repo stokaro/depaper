@@ -23,7 +23,7 @@ The rules are in `crates/core`, and it knows nothing about HTTP. `crates/http` t
 - The versions 9 and 10, the version headers, `Allow`, and JSON for every error.
 - Pages with links, `page_size`, `ordering`, and the filters that you name.
 - JSON, forms and forms in several parts. All wrong fields come in one answer. Unknown and read-only fields are ignored.
-- `PATCH` changes only the fields that it has. `PUT` needs the required fields and removes a missing owner. Other missing fields keep their value.
+- `PATCH` changes only the fields that it has. `PUT` needs the required fields and removes a missing owner, except for saved views (`PUT_REMOVES_OWNER`). Other missing fields keep their value.
 - The answer to a creation or a change is the object. A user without the permission to view these objects gets only `id`.
 - `HEAD`, `OPTIONS` with a description of the fields, and the schema at `/api/schema/`.
 
@@ -101,11 +101,11 @@ fn input(fields: &mut Fields<'_>) -> GroupInput {
 }
 ```
 
-`Field` has `text`, `text_or_empty`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice` (for numbers), `word` (for texts), `date`, `number_or_null`, `id`, `ids`, `texts`, `time`, `object`, `objects`, `json`, `file`, `any` and `unchecked` (for a value that the core checks). `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
+`Field` has `text`, `text_or_empty`, `text_or_null`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice` (for numbers), `word` (for texts), `date`, `number_or_null`, `id`, `ids`, `texts`, `texts_or_null`, `time`, `object`, `objects`, `json`, `file`, `any` and `unchecked` (for a value that the core checks). `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
 
 A filter with a fixed list of words is `Filters::choices`. One word can stand for several values.
 
-A field that only one version has is an `Option` with `skip_serializing_if`. Compare with `call.request.version`.
+A field that only one version has is an `Option` with `skip_serializing_if`. Compare with `call.request.version`. In `input`, ask `fields.are_for(version)` before you read the field. [Saved views](saved-views.md) have such fields.
 
 ### 4. Tests
 
@@ -136,7 +136,7 @@ Endpoint::new("statistics/", Permission::Always(Right::ViewGlobalStatistics)).ge
 
 `Endpoint::open` is for everybody. Its handler gets no actor, so it cannot read an object by mistake.
 
-`ui_settings` is the example for data that belongs to the acting user. Its functions in `crates/core/src/preferences.rs` take the user from the actor and never an ID, so nobody can ask for the data of another user.
+`ui_settings` is the example for data that belongs to the acting user. The functions of `Archive` in `crates/core/src/preferences.rs` take the user from the actor and never an ID, so nobody can ask for the data of another user.
 
 A handler gets a `Call` with the actor. For `POST`, `PUT` and `PATCH` it also gets a `Body`, which is not read yet: check the rights for the object first, and then read it. The handler returns `Json`, `Created`, `Deleted`, or `Other` for a file. `Body::read_with_file` writes the file of a form to the disk while it arrives, so a large upload needs no memory. `upload.rs` shows it. The types of the content and of the answer are the description in the schema.
 

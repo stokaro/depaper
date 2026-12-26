@@ -216,6 +216,8 @@ texts! {
     "missing-object" => MissingObject { kind: &'static str, id: i64 },
     "repeated-id" => RepeatedId { kind: &'static str },
     "missing-permission" => MissingPermission { permission: String },
+    "missing-column" => MissingColumn { column: String },
+    "too-many-columns" => TooManyColumns { most: usize },
 
     // Tags, correspondents and the other labels.
     "name-taken" => NameTaken,

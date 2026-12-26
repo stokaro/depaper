@@ -69,16 +69,24 @@ impl Opened<'_, Document> {
         let change = || self.try_to_change(id, (input, &linked), sharing, &reading);
         let changed = repeated(change).await?;
         // The files follow the change, and this is a part of the answer.
-        if self.archive.follow_names(vec![id]).await.is_empty() {
+        self.archive.follow_names(vec![id]).await;
+        let Written::Shown(shown) = &changed else {
             return Ok(changed);
-        }
+        };
+        let known = shown.object.modified_at;
+        // They can also move because of another change that came just before.
         let again = async {
             let mut connection = self.archive.database().connection().await?;
-            written(&mut connection, &reading, id).await
+            if modified_at(&mut connection, id).await? == Some(known) {
+                return Ok(None);
+            }
+            let again = written(&mut connection, &reading, id).await?;
+            Ok::<_, Error>(Some(again))
         };
         // The change is final, so a problem is no error for the client: somebody
         // has moved the document to the trash, or the database is busy.
-        Ok(again.await.unwrap_or(changed))
+        let again = again.await.ok().flatten();
+        Ok(again.unwrap_or(changed))
     }
 
     async fn try_to_change(
@@ -98,6 +106,17 @@ impl Opened<'_, Document> {
         self.archive.ring();
         Ok(written)
     }
+}
+
+/// The time of the last change or move. A document that is gone has none.
+async fn modified_at(connection: &mut Connection, id: i64) -> Result<Option<i64>, Error> {
+    let time = Query::select()
+        .column(Alias::new("modified_at"))
+        .from(Alias::new(Kind::Document.place().table))
+        .and_where(Expr::col(Alias::new("id")).eq(id))
+        .take();
+    let time: Option<(i64,)> = connection.fetch_optional(&time).await?;
+    Ok(time.map(|(time,)| time))
 }
 
 /// Changes a document in the transaction of the caller, with all rules. Whoever

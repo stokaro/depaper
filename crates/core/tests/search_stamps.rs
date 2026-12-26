@@ -19,7 +19,8 @@ use common::{NewDocument, NewFile, Test, TestDatabase, named, random_password};
 use depaper_core::{
     Actor, BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document,
     DocumentInput, DocumentType, Editable, Group, GroupInput, LabelSelection, NewPassword,
-    NoteInput, SharingInput, StoragePath, StoragePathInput, Tag, TagInput, User, UserInput,
+    NoteInput, SavedView, SavedViewInput, SharingInput, StoragePath, StoragePathInput, Tag,
+    TagInput, User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
@@ -238,6 +239,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Removals::run",
     "Settlement::write",
     "Shares::visit",
+    "ShownViews::read",
     "Trash::count_old",
     "Trash::finish",
     "Trash::list",
@@ -585,6 +587,12 @@ async fn every_change_of_a_document_has_a_stamp() {
         name: Some(name.into()),
         ..Default::default()
     };
+    let view_named = |name: &str| SavedViewInput {
+        name: Some(name.into()),
+        rules: Some(Vec::new()),
+        ..Default::default()
+    };
+    let view = test.create::<SavedView>(view_named("view")).await.object.id;
     let files = Files::new();
     let trash = files.trash(&test.archive);
     // The documents that each function changes.
@@ -693,6 +701,21 @@ async fn every_change_of_a_document_has_a_stamp() {
         (
             "Archive::delete Group",
             delete::<Group>(test, group),
+            no_document,
+        ),
+        (
+            "Archive::create SavedView",
+            create::<SavedView>(test, view_named("a")),
+            no_document,
+        ),
+        (
+            "Opened::save SavedView",
+            save::<SavedView>(test, view, view_named("b")),
+            no_document,
+        ),
+        (
+            "Archive::delete SavedView",
+            delete::<SavedView>(test, view),
             no_document,
         ),
         (

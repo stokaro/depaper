@@ -594,6 +594,16 @@ impl NamedFile {
         }
     }
 
+    /// The series and the number of a free name that this file got.
+    pub fn in_series(&self, new: &NewName) -> Option<(SeriesKey, u32)> {
+        let NewName::Free(name) = new else {
+            return None;
+        };
+        let number = number_in_series(name, &self.base, &self.extension)?;
+        let series = (self.folder, self.base.clone(), self.extension.clone());
+        Some((series, number))
+    }
+
     /// The number and the name in the series if the present name differs from it
     /// only in its spelling, and the folder takes both for one. Then the folder
     /// says that the new name is taken, by this very file.
@@ -634,10 +644,23 @@ impl NamedFile {
 /// new one must be lower than.
 type Open = (usize, u32);
 
+/// All names that differ only in their number: the folder, the name without a
+/// number, and the extension.
+pub(crate) type SeriesKey = (Folder, String, String);
+
 /// The first number of each series that is perhaps free. Every lower one was
-/// taken when somebody looked. A caller with many files keeps this for all of
-/// them: thousands of files can differ only in their number.
-pub(crate) type Taken = HashMap<(Folder, String, String), u32>;
+/// taken when somebody looked, or belongs to a file that got it here. A caller
+/// with many files keeps this for all of them: thousands of files can differ only
+/// in their number. If a file does not get its number after all, use
+/// [`give_back`].
+pub(crate) type Taken = HashMap<SeriesKey, u32>;
+
+/// This number is perhaps free again.
+pub(crate) fn give_back(taken: &mut Taken, (series, number): (SeriesKey, u32)) {
+    if let Some(next) = taken.get_mut(&series) {
+        *next = Ord::min(number, *next);
+    }
+}
 
 /// The names that the files of one turn get, each under its folded form.
 type Given = HashMap<FilePlace, String>;

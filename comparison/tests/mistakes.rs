@@ -124,7 +124,7 @@ fn name_of(part: &str) -> &str {
 }
 
 /// Parameters that these tests cannot show, and why. A `*` is any path.
-const EXEMPT: [(&str, &str, &str); 23] = [
+const EXEMPT: [(&str, &str, &str); 25] = [
     ("/api/correspondents/", "name", NOT_A_FILTER),
     ("/api/document_types/", "name", NOT_A_FILTER),
     ("/api/storage_paths/", "name", NOT_A_FILTER),
@@ -143,6 +143,8 @@ const EXEMPT: [(&str, &str, &str); 23] = [
     ("/api/processed_mail/", "rule", NO_MAIL),
     ("/api/processed_mail/", "status", NO_MAIL),
     ("/api/processed_mail/", "ordering=-processed", NO_MAIL),
+    ("/api/saved_views/", "ordering=name", TWO_NAMES),
+    ("/api/saved_views/", "ordering=-name", TWO_NAMES),
     ("*", "ordering=nonsense", NOT_AN_ORDER),
     ("*", "full_perms", ONE_FIELD_MORE),
     ("*", "include_selection_data", ONE_FIELD_MORE),
@@ -171,6 +173,8 @@ const EXEMPT: [(&str, &str, &str); 23] = [
 ];
 const NOT_A_FILTER: &str = "the reference has no such filter and ignores the parameter";
 const NOT_AN_ORDER: &str = "the reference ignores an order that it does not know";
+const TWO_NAMES: &str = "one of the two names begins with a small letter, so the order of Depaper \
+                         is the opposite one of the reference; depaper-http tests it";
 const NO_PAGES: &str = "the list has no pages";
 const NO_MAIL: &str = "the reference has no mail server, so the list is empty";
 const ONE_VERSION: &str = "the document has one version, and the case also asks for a wrong one";

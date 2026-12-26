@@ -14,7 +14,7 @@ use super::plan::{self, Candidate, Decision, Which, path_of, versions};
 use super::trouble::{Trouble, check_folder};
 use super::{Inner, Plan, Progress, Turn, Wish};
 use crate::document::holders::old_data;
-use crate::document::naming::{NewName, Taken};
+use crate::document::naming::{NewName, Taken, give_back};
 use crate::document::parts::FILES;
 use crate::document::stored::IDENTITIES;
 use crate::document::these;
@@ -127,6 +127,12 @@ impl Inner {
         let names = question.better_names(database, files, places, taken);
         let (names, holders) = names.await?;
         let of_old = plan::of_old(&holders);
+        let given = documents.iter().zip(candidates.iter().zip(&names));
+        let given = given.filter_map(|(document, (file, name))| {
+            let given = file.named.in_series(name)?;
+            Some((*document, given))
+        });
+        let given: Vec<_> = given.collect();
         // These get their names in the next turn, all files of a document
         // together.
         let later = documents.iter().zip(&names);
@@ -178,6 +184,11 @@ impl Inner {
             }
         }
         let noted = self.note(&ready, &outcomes).await?;
+        // The others do not move now, for example because somebody has just
+        // changed them. Otherwise their next names would have a needless number.
+        for (_, unused) in given.into_iter().filter(|(one, _)| !noted.contains(one)) {
+            give_back(taken, unused);
+        }
         let (ready, changed): (Vec<_>, Vec<_>) = ready
             .into_iter()
             .partition(|ready| noted.contains(&ready.document));

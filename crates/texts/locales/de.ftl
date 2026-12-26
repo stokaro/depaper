@@ -255,6 +255,8 @@ repeated-id =
        *[user] Die ID eines Benutzers kommt in einer Liste mehr als einmal vor.
     }
 missing-permission = Es gibt kein Recht „{ $permission }“.
+missing-column = Es gibt keine Spalte „{ $column }“.
+too-many-columns = Eine gespeicherte Ansicht kann höchstens { $most } Spalten haben.
 
 ## The API: tags, correspondents, document types and storage paths
 

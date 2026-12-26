@@ -10,14 +10,17 @@ use jiff::civil::{self, DateTime};
 use jiff::tz::TimeZone;
 use serde_json::{Map, Value};
 
-use super::Failure;
 use super::values::Values;
+use super::{Failure, Version};
 use crate::texts::{Text, Texts};
 
 /// The fields of an object in a request. A wrong field does not stop the
 /// others, so the client gets all problems at once.
 pub struct Fields<'a> {
     source: Source<'a>,
+    /// The version that the client asks for. The description has the fields of
+    /// all versions.
+    version: Option<Version>,
     zone: &'a TimeZone,
     problems: BTreeMap<String, Texts>,
     known: Vec<&'static str>,
@@ -79,9 +82,15 @@ pub(crate) enum Kind {
 const MOST_PROBLEMS: usize = 20;
 
 impl<'a> Fields<'a> {
-    pub(super) fn new(values: &'a Values, is_partial: bool, zone: &'a TimeZone) -> Self {
+    pub(super) fn new(
+        values: &'a Values,
+        is_partial: bool,
+        zone: &'a TimeZone,
+        version: Option<Version>,
+    ) -> Self {
         Self {
             source: Source::Request { values, is_partial },
+            version,
             zone,
             problems: BTreeMap::new(),
             known: Vec::new(),
@@ -93,6 +102,7 @@ impl<'a> Fields<'a> {
     pub(super) fn describe<T>(read: impl FnOnce(&mut Fields<'_>) -> T) -> Vec<Description> {
         let mut fields = Fields {
             source: Source::Description,
+            version: None,
             zone: &TimeZone::UTC,
             problems: BTreeMap::new(),
             known: Vec::new(),
@@ -120,6 +130,11 @@ impl<'a> Fields<'a> {
             can_be_null: false,
             about: "",
         }
+    }
+
+    /// Whether the next fields exist in this version.
+    pub fn are_for(&self, version: Version) -> bool {
+        self.version.is_none_or(|asked| asked == version)
     }
 
     /// Whether the request can leave out every field.
@@ -221,6 +236,26 @@ impl Field<'_, '_> {
 
     pub fn text_or_empty(self, longest: usize) -> Option<String> {
         self.any_text(longest, true)
+    }
+
+    /// A text, also an empty one, or `null`. Unlike `or_null`, an empty text of
+    /// JSON is a value of its own.
+    pub fn text_or_null(mut self, longest: usize) -> Option<Option<String>> {
+        self.can_be_null = true;
+        let read = |field: Self| field.text_or_empty(longest);
+        match self.is_empty_json_text() {
+            true => read(self).map(Some),
+            false => self.or_null(read),
+        }
+    }
+
+    fn is_empty_json_text(&self) -> bool {
+        match &self.fields.source {
+            Source::Request { values, .. } => {
+                !values.is_form() && values.get(self.name).is_some_and(|value| value == "")
+            }
+            Source::Description => false,
+        }
     }
 
     fn any_text(self, longest: usize, can_be_empty: bool) -> Option<String> {
@@ -339,12 +374,7 @@ impl Field<'_, '_> {
     /// A whole number of this range, or `null`. Unlike `or_null`, an empty text
     /// is wrong.
     pub fn number_or_null(self, range: RangeInclusive<i64>) -> Option<Option<i64>> {
-        let is_empty_text = match &self.fields.source {
-            Source::Request { values, .. } => {
-                !values.is_form() && values.get(self.name).is_some_and(|value| value == "")
-            }
-            Source::Description => false,
-        };
+        let is_empty_text = self.is_empty_json_text();
         let read = |field: Self| {
             field.read(Kind::Number, |value| match whole_number(value)? {
                 number if range.contains(&number) => Ok(number),
@@ -383,6 +413,14 @@ impl Field<'_, '_> {
 
     pub fn texts(self) -> Option<Vec<String>> {
         self.list(Kind::Text { longest: None }, text)
+    }
+
+    /// The same, or `null`. Unlike `or_null`, an empty text is wrong.
+    pub fn texts_or_null(self) -> Option<Option<Vec<String>>> {
+        match self.is_empty_json_text() {
+            true => self.texts().map(Some),
+            false => self.or_null(Self::texts),
+        }
     }
 
     /// A point in time, in microseconds since 1970. Without an offset, the
@@ -463,9 +501,10 @@ impl Field<'_, '_> {
             let kind = Kind::Object(Fields::describe(read));
             return self.read(kind, |_| problem(Text::NoObject));
         }
-        let (is_form, zone) = (self.is_in_form(), self.fields.zone);
+        let is_form = self.is_in_form();
+        let (zone, version) = (self.fields.zone, self.fields.version);
         self.read(Kind::Object(Vec::new()), |value| {
-            object(value, is_form, zone, read)
+            object(value, is_form, zone, version, read)
         })
     }
 
@@ -496,9 +535,10 @@ impl Field<'_, '_> {
 
     /// A list of objects with fields of their own.
     pub fn objects<T>(self, read: impl Fn(&mut Fields<'_>) -> T) -> Option<Vec<T>> {
-        let (is_form, zone) = (self.is_in_form(), self.fields.zone);
+        let is_form = self.is_in_form();
+        let (zone, version) = (self.fields.zone, self.fields.version);
         let kind = Kind::Object(Fields::describe(&read));
-        self.list(kind, |value| object(value, is_form, zone, &read))
+        self.list(kind, |value| object(value, is_form, zone, version, &read))
     }
 
     fn is_in_form(&self) -> bool {
@@ -506,9 +546,13 @@ impl Field<'_, '_> {
     }
 
     fn list<T>(self, kind: Kind, read: impl Fn(&Value) -> Read<T>) -> Option<Vec<T>> {
+        let has_objects = matches!(kind, Kind::Object(_));
         self.read(Kind::List(Box::new(kind)), |value| {
             let Value::Array(items) = value else {
-                return problem(Text::NoList);
+                return match has_objects {
+                    true => Err(of_no_field(Text::NoList)),
+                    false => problem(Text::NoList),
+                };
             };
             let mut results = Vec::with_capacity(items.len());
             let mut problems = BTreeMap::new();
@@ -630,19 +674,24 @@ fn as_object(value: &Value, is_form: bool) -> Option<Map<String, Value>> {
     }
 }
 
+/// The form of a problem with an object, or with a list of them.
+fn of_no_field(problem: Text) -> Texts {
+    let problems = Texts::List(vec![problem]);
+    Texts::Of(BTreeMap::from([("non_field_errors".into(), problems)]))
+}
+
 fn object<T>(
     value: &Value,
     is_form: bool,
     zone: &TimeZone,
+    version: Option<Version>,
     read: impl FnOnce(&mut Fields<'_>) -> T,
 ) -> Read<T> {
     let Some(object) = as_object(value, is_form) else {
-        let problems = Texts::List(vec![Text::NoObject]);
-        let of_object = BTreeMap::from([("non_field_errors".into(), problems)]);
-        return Err(Texts::Of(of_object));
+        return Err(of_no_field(Text::NoObject));
     };
     let values = Values::from(object);
-    let mut fields = Fields::new(&values, false, zone);
+    let mut fields = Fields::new(&values, false, zone, version);
     let result = read(&mut fields);
     match fields.problems.is_empty() {
         true => Ok(result),
@@ -695,7 +744,7 @@ mod tests {
 
     fn run<T>(values: &Values, read: impl FnOnce(&mut Fields<'_>) -> T) -> Result<T, Value> {
         let zone = TimeZone::fixed(jiff::tz::offset(2));
-        let mut fields = Fields::new(values, false, &zone);
+        let mut fields = Fields::new(values, false, &zone, None);
         let result = read(&mut fields);
         match fields.finish(result) {
             Ok(result) => Ok(result),
@@ -879,6 +928,8 @@ mod tests {
         let problems = from_json(json!({ "a": list }), read).unwrap_err();
         assert!(problems["a"]["1"]["id"][0].is_string(), "{problems}");
         assert!(problems["a"]["2"]["non_field_errors"][0].is_string());
+        let problems = from_json(json!({ "a": "x" }), read).unwrap_err();
+        assert!(problems["a"]["non_field_errors"][0].is_string());
         let form = [("a", r#"{"id": 1, "value": "x"}"#), ("a", r#"{"id": 2}"#)];
         let list = from_form(&form, read).unwrap().unwrap();
         assert_eq!(list, [(Some(1), Some(json!("x"))), (Some(2), None)]);

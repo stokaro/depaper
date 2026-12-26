@@ -513,6 +513,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/saved_views/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["saved_views_list"];
+        put?: never;
+        post: operations["saved_views_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/saved_views/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["saved_views_retrieve"];
+        put: operations["saved_views_update"];
+        post?: never;
+        delete: operations["saved_views_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["saved_views_partial_update"];
+        trace?: never;
+    };
     "/api/storage_paths/": {
         parameters: {
             query?: never;
@@ -1652,6 +1684,16 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["Group"][];
         };
+        PaginatedSavedViewList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["SavedView"][];
+        };
         PaginatedStoragePathList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
@@ -1851,6 +1893,92 @@ export interface components {
             name?: string;
             permissions?: string[];
         };
+        PatchedSavedViewRequest: {
+            /** @description Names of columns, for example `title` and `custom_field_3` */
+            display_fields?: string[] | null;
+            /** @enum {string|null} */
+            display_mode?: "table" | "smallCards" | "largeCards" | null;
+            filter_rules?: {
+                /**
+                 * @description * `0`: title_search
+                 *     * `1`: content__icontains
+                 *     * `2`: archive_serial_number
+                 *     * `3`: correspondent__id
+                 *     * `4`: document_type__id
+                 *     * `5`: is_in_inbox
+                 *     * `6`: tags__id__all
+                 *     * `7`: is_tagged
+                 *     * `8`: created__date__lt
+                 *     * `9`: created__date__gt
+                 *     * `10`: created__year
+                 *     * `11`: created__month
+                 *     * `12`: created__day
+                 *     * `13`: added__date__lt
+                 *     * `14`: added__date__gt
+                 *     * `15`: modified__date__lt
+                 *     * `16`: modified__date__gt
+                 *     * `17`: tags__id__none
+                 *     * `18`: archive_serial_number__isnull
+                 *     * `19`: text
+                 *     * `20`: query
+                 *     * `21`: more_like_id
+                 *     * `22`: tags__id__in
+                 *     * `23`: archive_serial_number__gt
+                 *     * `24`: archive_serial_number__lt
+                 *     * `25`: storage_path__id
+                 *     * `26`: correspondent__id__in
+                 *     * `27`: correspondent__id__none
+                 *     * `28`: document_type__id__in
+                 *     * `29`: document_type__id__none
+                 *     * `30`: storage_path__id__in
+                 *     * `31`: storage_path__id__none
+                 *     * `32`: owner__id
+                 *     * `33`: owner__id__in
+                 *     * `34`: owner__isnull
+                 *     * `35`: owner__id__none
+                 *     * `36`: custom_fields__icontains
+                 *     * `37`: shared_by__id
+                 *     * `38`: custom_fields__id__all
+                 *     * `39`: custom_fields__id__in
+                 *     * `40`: custom_fields__id__none
+                 *     * `41`: has_custom_fields
+                 *     * `42`: custom_field_query
+                 *     * `43`: created__date__lte
+                 *     * `44`: created__date__gte
+                 *     * `45`: added__date__lte
+                 *     * `46`: added__date__gte
+                 *     * `47`: mime_type
+                 *     * `48`: title_search
+                 *     * `49`: text
+                 *     * `50`: has_duplicates
+                 * @enum {integer}
+                 */
+                rule_type: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50;
+                value?: string | null;
+            }[];
+            /** @enum {string} */
+            icon?: "archive" | "bank" | "basket" | "bell" | "bookmark" | "boxes" | "briefcase" | "building" | "calculator" | "calendar" | "camera" | "card-checklist" | "cash" | "chat-left-text" | "check-circle" | "clipboard" | "clock-history" | "credit-card" | "download" | "envelope" | "exclamation-triangle" | "file-earmark" | "file-earmark-check" | "file-earmark-lock" | "file-earmark-medical" | "file-earmark-person" | "file-earmark-spreadsheet" | "file-text" | "files" | "folder" | "funnel" | "gear" | "globe2" | "hash" | "heart" | "house" | "inbox" | "journals" | "list-task" | "newspaper" | "paperclip" | "people" | "person" | "printer" | "receipt" | "safe" | "search" | "send" | "shop" | "stack" | "stars" | "tag" | "tags" | "telephone" | "truck" | "upc-scan" | "wallet2";
+            name?: string;
+            owner?: number | null;
+            page_size?: number | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+            /** @description Only in version 9, and only for the user who asks */
+            show_in_sidebar?: boolean;
+            /** @description Only in version 9, and only for the user who asks */
+            show_on_dashboard?: boolean;
+            /** @description A value of `ordering` in the document list, without a minus */
+            sort_field?: string | null;
+            sort_reverse?: boolean;
+        };
         PatchedStoragePathRequest: {
             is_insensitive?: boolean;
             match?: string;
@@ -1986,6 +2114,149 @@ export interface components {
         };
         Saved: {
             success: boolean;
+        };
+        SavedView: {
+            /** @description The columns, for example `title` and `custom_field_3` */
+            display_fields: string[] | null;
+            /** @enum {string|null} */
+            display_mode: "table" | "smallCards" | "largeCards" | null;
+            filter_rules: components["schemas"]["SavedViewFilterRule"][];
+            /** @description The name of a picture */
+            icon: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            owner: number | null;
+            /** Format: int32 */
+            page_size: number | null;
+            /** @description Only with `full_perms` */
+            permissions?: {
+                change: {
+                    groups: number[];
+                    users: number[];
+                };
+                view: {
+                    groups: number[];
+                    users: number[];
+                };
+            };
+            /** @description The same for the sidebar. Only in version 9. */
+            show_in_sidebar?: boolean;
+            /**
+             * @description Whether the user has the view on the dashboard. Only in version 9. In
+             *     version 10, `/api/ui_settings/` has a list of these views.
+             */
+            show_on_dashboard?: boolean;
+            /**
+             * @description A value of `ordering` in the document list, without a minus. Without it,
+             *     the client uses its own order.
+             */
+            sort_field: string | null;
+            sort_reverse: boolean;
+            /** @description Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away. */
+            user_access?: {
+                change: boolean;
+                delete: boolean;
+                share: boolean;
+                view: boolean;
+            };
+            /** @description Missing with `full_perms` */
+            user_can_change?: boolean;
+        };
+        SavedViewFilterRule: {
+            /**
+             * Format: int32
+             * @description The number of a parameter of the document list, from 0 to 50
+             */
+            rule_type: number;
+            /** @description The value of the parameter. Yes and no are `true` and `false`. */
+            value: string | null;
+        };
+        SavedViewRequest: {
+            /** @description Names of columns, for example `title` and `custom_field_3` */
+            display_fields?: string[] | null;
+            /** @enum {string|null} */
+            display_mode?: "table" | "smallCards" | "largeCards" | null;
+            filter_rules: {
+                /**
+                 * @description * `0`: title_search
+                 *     * `1`: content__icontains
+                 *     * `2`: archive_serial_number
+                 *     * `3`: correspondent__id
+                 *     * `4`: document_type__id
+                 *     * `5`: is_in_inbox
+                 *     * `6`: tags__id__all
+                 *     * `7`: is_tagged
+                 *     * `8`: created__date__lt
+                 *     * `9`: created__date__gt
+                 *     * `10`: created__year
+                 *     * `11`: created__month
+                 *     * `12`: created__day
+                 *     * `13`: added__date__lt
+                 *     * `14`: added__date__gt
+                 *     * `15`: modified__date__lt
+                 *     * `16`: modified__date__gt
+                 *     * `17`: tags__id__none
+                 *     * `18`: archive_serial_number__isnull
+                 *     * `19`: text
+                 *     * `20`: query
+                 *     * `21`: more_like_id
+                 *     * `22`: tags__id__in
+                 *     * `23`: archive_serial_number__gt
+                 *     * `24`: archive_serial_number__lt
+                 *     * `25`: storage_path__id
+                 *     * `26`: correspondent__id__in
+                 *     * `27`: correspondent__id__none
+                 *     * `28`: document_type__id__in
+                 *     * `29`: document_type__id__none
+                 *     * `30`: storage_path__id__in
+                 *     * `31`: storage_path__id__none
+                 *     * `32`: owner__id
+                 *     * `33`: owner__id__in
+                 *     * `34`: owner__isnull
+                 *     * `35`: owner__id__none
+                 *     * `36`: custom_fields__icontains
+                 *     * `37`: shared_by__id
+                 *     * `38`: custom_fields__id__all
+                 *     * `39`: custom_fields__id__in
+                 *     * `40`: custom_fields__id__none
+                 *     * `41`: has_custom_fields
+                 *     * `42`: custom_field_query
+                 *     * `43`: created__date__lte
+                 *     * `44`: created__date__gte
+                 *     * `45`: added__date__lte
+                 *     * `46`: added__date__gte
+                 *     * `47`: mime_type
+                 *     * `48`: title_search
+                 *     * `49`: text
+                 *     * `50`: has_duplicates
+                 * @enum {integer}
+                 */
+                rule_type: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50;
+                value?: string | null;
+            }[];
+            /** @enum {string} */
+            icon?: "archive" | "bank" | "basket" | "bell" | "bookmark" | "boxes" | "briefcase" | "building" | "calculator" | "calendar" | "camera" | "card-checklist" | "cash" | "chat-left-text" | "check-circle" | "clipboard" | "clock-history" | "credit-card" | "download" | "envelope" | "exclamation-triangle" | "file-earmark" | "file-earmark-check" | "file-earmark-lock" | "file-earmark-medical" | "file-earmark-person" | "file-earmark-spreadsheet" | "file-text" | "files" | "folder" | "funnel" | "gear" | "globe2" | "hash" | "heart" | "house" | "inbox" | "journals" | "list-task" | "newspaper" | "paperclip" | "people" | "person" | "printer" | "receipt" | "safe" | "search" | "send" | "shop" | "stack" | "stars" | "tag" | "tags" | "telephone" | "truck" | "upc-scan" | "wallet2";
+            name: string;
+            owner?: number | null;
+            page_size?: number | null;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+            /** @description Only in version 9, and only for the user who asks */
+            show_in_sidebar?: boolean;
+            /** @description Only in version 9, and only for the user who asks */
+            show_on_dashboard?: boolean;
+            /** @description A value of `ordering` in the document list, without a minus */
+            sort_field?: string | null;
+            sort_reverse?: boolean;
         };
         /** @description Why a document is in the result of a search */
         SearchHit: {
@@ -5362,6 +5633,280 @@ export interface operations {
                 };
                 content: {
                     "application/json": boolean;
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saved_views_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of name, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedSavedViewList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saved_views_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SavedViewRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SavedViewRequest"];
+                "multipart/form-data": components["schemas"]["SavedViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saved_views_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saved_views_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SavedViewRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SavedViewRequest"];
+                "multipart/form-data": components["schemas"]["SavedViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saved_views_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    saved_views_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedSavedViewRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedSavedViewRequest"];
+                "multipart/form-data": components["schemas"]["PatchedSavedViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedView"] | {
+                        id: number;
+                    };
                 };
             };
             /** @description The request has no success */

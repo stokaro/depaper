@@ -68,6 +68,10 @@ pub(crate) trait Resource: Object {
 /// A resource whose objects a client can create, change and delete by the common
 /// rules of `Editable`.
 pub(crate) trait EditableResource: Resource + Editable {
+    /// Whether an object loses its owner by a `PUT` without one. Everybody can
+    /// see it then.
+    const PUT_REMOVES_OWNER: bool = true;
+
     /// Reads what a client can change, without `owner` and `set_permissions`.
     fn input(fields: &mut Fields<'_>) -> Self::Input;
 }
@@ -184,7 +188,7 @@ async fn update<T: EditableResource>(
     let opened = archive.open::<T>(&call.actor, id).await?;
     let mut input = body.read(&call.request).await?;
     // Other fields that are missing keep their value.
-    if call.request.parts.method == Method::PUT {
+    if T::PUT_REMOVES_OWNER && call.request.parts.method == Method::PUT {
         input.sharing.owner.get_or_insert(None);
     }
     let shown = sharing_details(&call.request.query);

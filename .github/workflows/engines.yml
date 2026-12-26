@@ -80,10 +80,26 @@ jobs:
           restore-keys: engines-${{ runner.arch }}-
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: rm -rf /usr/local/cargo/registry target/debug
+      # The addresses of these files sometimes answer 503 for some minutes. Each script
+      # still looks at its checksums, and downloads what is missing or has changed.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: downloads
+        with:
+          path: &downloaded |
+            target/pdfium
+            target/verapdf
+            target/word-files
+          key: downloads-${{ runner.arch }}-${{ hashFiles('tools/install-pdfium.sh', 'tools/install-verapdf.sh', 'tools/install-word-files.sh') }}
+          restore-keys: downloads-${{ runner.arch }}-
       - run: tools/fetch-dependencies.sh
       - run: tools/install-tesseract.sh /opt/tesseract
       - run: echo /opt/tesseract >> "$GITHUB_PATH"
       - run: cargo xtask ${{ matrix.command }}
+      - if: env.WRITES_CACHE == 'true' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *downloaded
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'

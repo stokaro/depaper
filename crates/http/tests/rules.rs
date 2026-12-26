@@ -530,6 +530,8 @@ async fn the_description_is_open_and_complete() {
             "/api/groups/",
             "/api/groups/{id}/",
             "/api/profile/totp/",
+            "/api/saved_views/",
+            "/api/saved_views/{id}/",
             "/api/storage_paths/",
             "/api/storage_paths/test/",
             "/api/storage_paths/{id}/",

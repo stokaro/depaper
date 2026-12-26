@@ -271,6 +271,9 @@ fields:
   - {on: /api/ui_settings/, field: "settings.permissions.default_edit_users[]", id: user}
   - {on: /api/ui_settings/, field: "settings.permissions.default_view_groups[]", id: group}
   - {on: /api/ui_settings/, field: "settings.permissions.default_edit_groups[]", id: group}
+  - {on: /api/ui_settings/, field: "settings.saved_views.dashboard_views_visible_ids[]", id: saved_view}
+  - {on: /api/ui_settings/, field: "settings.saved_views.sidebar_views_visible_ids[]", id: saved_view}
+  - {on: /api/ui_settings/, field: "settings.saved_views.dashboard_views_sort_order[]", id: saved_view}
   - {field: "**.permissions.*.users[]", id: user}
   - {field: "**.permissions.*.groups[]", id: group}
   - {on: /api/users/, field: "**.groups[]", id: group}

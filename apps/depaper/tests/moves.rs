@@ -14,6 +14,7 @@ mod many;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -31,7 +32,11 @@ use files::{Files, OldDatabase};
 use importer::{programs, settings};
 use log::Log;
 use serde_json::json;
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
+
+/// How many times a test of two changes at once tries it.
+const PAIRS: u64 = 100;
 
 const FORMAT: &str = "{{ created_year }}/{{ correspondent }}/{{ title }}";
 
@@ -295,6 +300,32 @@ on_every_system! {
         assert_eq!(count(&world, moved).await, 2);
         let now = "depaper_documents WHERE moved_at = modified_at";
         assert_eq!(count(&world, now).await, 1);
+    }
+
+    /// The second change can come at each moment of a move: #412.
+    async fn the_second_of_two_quick_changes_returns_the_new_name_and_time(database: TestDatabase) {
+        let world = World::new(database, "{{ title }}").await;
+        let id = world.add("Rent", "Rent.pdf").await;
+        for pair in 0..PAIRS {
+            let title = format!("Rent {pair}");
+            let second = async {
+                let is_first_there = format!("depaper_documents WHERE title = '{title}'");
+                while count(&world, &is_first_there).await == 0 {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+                tokio::time::sleep(Duration::from_millis(pair * 7 % 50)).await;
+                let number = Some(Some(i64::try_from(pair).unwrap()));
+                let input = DocumentInput { archive_serial_number: number, ..Default::default() };
+                world.change(id, input).await.unwrap()
+            };
+            let (first, second) = tokio::join!(world.rename(id, &title), second);
+            assert_eq!(world.right(id).await, both(&title));
+            for changed in [&first, &second] {
+                let path = changed.first_file().unwrap().archive_path.clone();
+                assert_eq!(path, Some(format!("{title}.pdf")));
+            }
+            assert_eq!(second.modified_at, world.modified_at(id).await, "pair {pair}");
+        }
     }
 
     /// Two documents want the same two names, so one often gets the name that the
@@ -1555,6 +1586,54 @@ async fn two_changes_at_once_both_return_the_new_names() {
         let file = changed.first_file().unwrap();
         assert_eq!(file.archive_path.as_deref(), Some("Two.pdf"));
     }
+}
+
+/// The second change comes when the first one has a new name for the file, but
+/// has not written it down.
+#[tokio::test]
+async fn a_name_that_was_not_used_is_free_for_the_next_look() {
+    let old = OldDatabase::default();
+    old.names(&[]);
+    let mut world = World::without_worker(sqlite().await, "{{ title }}", Some(&old)).await;
+    let id = world.add("Rent", "Rent.pdf").await;
+    let (asked, go) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let is_first = Arc::new(AtomicBool::new(true));
+    let question = {
+        let (asked, go) = (Arc::clone(&asked), Arc::clone(&go));
+        OldFiles::new(move |_| {
+            let (asked, go) = (Arc::clone(&asked), Arc::clone(&go));
+            let is_first = is_first.swap(false, Ordering::Relaxed);
+            async move {
+                if is_first {
+                    asked.notify_one();
+                    go.notified().await;
+                }
+                Ok(Vec::new())
+            }
+        })
+    };
+    world.moves = moves(&world.test, &world.files, "{{ title }}", Some(question));
+    world.start();
+    let second = async {
+        asked.notified().await;
+        let input = DocumentInput {
+            archive_serial_number: Some(Some(7)),
+            ..Default::default()
+        };
+        world.change(id, input).await.unwrap()
+    };
+    let release = async {
+        let is_changed = "depaper_documents WHERE archive_serial_number = 7";
+        until("the second change", async || {
+            count(&world, is_changed).await == 1
+        })
+        .await;
+        go.notify_one();
+    };
+    let (first, second, ()) = tokio::join!(world.rename(id, "New"), second, release);
+    assert_eq!(world.right(id).await, both("New"));
+    let now = world.modified_at(id).await;
+    assert_eq!([first.modified_at, second.modified_at], [now, now]);
 }
 
 #[tokio::test]

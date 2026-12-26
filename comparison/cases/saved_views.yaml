@@ -1,12 +1,20 @@
 # Saved views (#101).
 
+# The administrator sees two views, and "order" has their order.
 - case: list
-  as: [admin, editor, viewer, stranger]
+  as: [editor, viewer, stranger]
+  steps: [GET /api/saved_views/]
+- case: list of the administrator
+  only: [count, next, previous]
   steps: [GET /api/saved_views/]
 - case: full permissions
+  as: editor
+  version: 10
+  steps: [GET /api/saved_views/?full_perms=true]
+- case: full permissions of one view
   as: [admin, editor]
   version: 10
-  steps: [GET /api/saved_views/?full_perms=true, "GET /api/saved_views/{saved_view.editor}/?full_perms=true"]
+  steps: ["GET /api/saved_views/{saved_view.editor}/?full_perms=true"]
 - case: one view
   as: [admin, viewer, stranger]
   each: ["GET /api/saved_views/{saved_view.editor}/", "GET /api/saved_views/{saved_view.invoices}/"]
@@ -25,6 +33,236 @@
     - GET /api/saved_views/{saved_view.new}/
     - DELETE /api/saved_views/{saved_view.new}/
     - GET /api/saved_views/{saved_view.new}/
+- case: settings that are missing
+  steps:
+    - {request: POST /api/saved_views/, json: {name: a, filter_rules: []}, name: saved_view.plain}
+    - GET /api/saved_views/{saved_view.plain}/
+    - DELETE /api/saved_views/{saved_view.plain}/
+- case: options
+  version: 10
+  steps: [{request: OPTIONS /api/saved_views/, only: ["actions.POST.name.type", "actions.POST.name.required", "actions.POST.name.max_length", "actions.POST.filter_rules.required"]}]
+- case: same name twice
+  version: 10
+  steps:
+    - {request: POST /api/saved_views/, json: {name: Twice, filter_rules: []}, name: saved_view.first}
+    - {request: POST /api/saved_views/, json: {name: Twice, filter_rules: []}}
+    - {request: POST /api/saved_views/, json: {name: twice, filter_rules: []}, name: saved_view.lower}
+    - {request: "PATCH /api/saved_views/{saved_view.lower}/", json: {name: Twice}}
+    - {request: POST /api/saved_views/, json: {name: Twice, owner: null, filter_rules: []}, name: saved_view.second}
+    - {request: POST /api/saved_views/, json: {name: Twice, owner: "{user.editor}", filter_rules: []}, name: saved_view.third}
+    - {request: "PATCH /api/saved_views/{saved_view.third}/", json: {owner: "{user.admin}"}}
+    - {request: "GET /api/saved_views/{saved_view.third}/", only: [name, owner]}
+    - DELETE /api/saved_views/{saved_view.first}/
+    - DELETE /api/saved_views/{saved_view.lower}/
+    - DELETE /api/saved_views/{saved_view.second}/
+    - DELETE /api/saved_views/{saved_view.third}/
+- case: filter rules are written as a whole
+  steps:
+    - request: POST /api/saved_views/
+      json: {name: Rules, filter_rules: [{rule_type: 6, value: "30"}, {rule_type: 6, value: "22"}, {rule_type: 3, value: null}, {rule_type: 20, value: "added:today"}]}
+      name: saved_view.rules
+    - {request: "PATCH /api/saved_views/{saved_view.rules}/", json: {name: Other}}
+    - {request: "PUT /api/saved_views/{saved_view.rules}/", json: {name: Without rules}}
+    - GET /api/saved_views/{saved_view.rules}/
+    - {request: "PATCH /api/saved_views/{saved_view.rules}/", json: {filter_rules: [{rule_type: 7, value: "false"}]}}
+    - GET /api/saved_views/{saved_view.rules}/
+    - {request: "PATCH /api/saved_views/{saved_view.rules}/", json: {filter_rules: [{rule_type: 2, value: "1"}, {rule_type: 51, value: "1"}]}}
+    - {request: "PATCH /api/saved_views/{saved_view.rules}/", json: {filter_rules: null}}
+    - GET /api/saved_views/{saved_view.rules}/
+    - {request: "PATCH /api/saved_views/{saved_view.rules}/", json: {filter_rules: []}}
+    - GET /api/saved_views/{saved_view.rules}/
+    - DELETE /api/saved_views/{saved_view.rules}/
+- case: all filter rules
+  version: 10
+  steps:
+    - request: POST /api/saved_views/
+      json: {name: All rules, filter_rules: [{rule_type: 0, value: "100"}, {rule_type: 1, value: "101"}, {rule_type: 2, value: "102"}, {rule_type: 3, value: "103"}, {rule_type: 4, value: "104"}, {rule_type: 5, value: "true"}, {rule_type: 6, value: "106"}, {rule_type: 7, value: "true"}, {rule_type: 8, value: "108"}, {rule_type: 9, value: "109"}, {rule_type: 10, value: "110"}, {rule_type: 11, value: "111"}, {rule_type: 12, value: "112"}, {rule_type: 13, value: "113"}, {rule_type: 14, value: "114"}, {rule_type: 15, value: "115"}, {rule_type: 16, value: "116"}, {rule_type: 17, value: "117"}, {rule_type: 18, value: "true"}, {rule_type: 19, value: "119"}, {rule_type: 20, value: "120"}, {rule_type: 21, value: "121"}, {rule_type: 22, value: "122"}, {rule_type: 23, value: "123"}, {rule_type: 24, value: "124"}, {rule_type: 25, value: "125"}, {rule_type: 26, value: "126"}, {rule_type: 27, value: "127"}, {rule_type: 28, value: "128"}, {rule_type: 29, value: "129"}, {rule_type: 30, value: "130"}, {rule_type: 31, value: "131"}, {rule_type: 32, value: "132"}, {rule_type: 33, value: "133"}, {rule_type: 34, value: "true"}, {rule_type: 35, value: "135"}, {rule_type: 36, value: "136"}, {rule_type: 37, value: "137"}, {rule_type: 38, value: "138"}, {rule_type: 39, value: "139"}, {rule_type: 40, value: "140"}, {rule_type: 41, value: "true"}, {rule_type: 42, value: "142"}, {rule_type: 43, value: "143"}, {rule_type: 44, value: "144"}, {rule_type: 45, value: "145"}, {rule_type: 46, value: "146"}, {rule_type: 47, value: "147"}, {rule_type: 48, value: "148"}, {rule_type: 49, value: "149"}, {rule_type: 50, value: "true"}]}
+      name: saved_view.all
+    - GET /api/saved_views/{saved_view.all}/
+    - DELETE /api/saved_views/{saved_view.all}/
+- case: values of filter rules
+  version: 10
+  steps:
+    - {request: POST /api/saved_views/, json: {name: Values, filter_rules: []}, name: saved_view.values}
+    - {request: "PATCH /api/saved_views/{saved_view.values}/", json: {filter_rules: [{rule_type: 1, value: ""}]}, only: [filter_rules]}
+    - {request: "PATCH /api/saved_views/{saved_view.values}/", json: {filter_rules: [{rule_type: 1, value: " a  b "}]}, only: [filter_rules]}
+    - {request: "PATCH /api/saved_views/{saved_view.values}/", json: {filter_rules: [{rule_type: 1, value: 3}]}, only: [filter_rules]}
+    - {request: "PATCH /api/saved_views/{saved_view.values}/", json: {filter_rules: [{rule_type: 1, value: 1.5}]}, only: [filter_rules]}
+    - {request: "PATCH /api/saved_views/{saved_view.values}/", json: {filter_rules: [{rule_type: 1, value: true}]}, only: [filter_rules]}
+    - {request: "PATCH /api/saved_views/{saved_view.values}/", json: {filter_rules: [{rule_type: 1}]}, only: [filter_rules]}
+    - {request: "PATCH /api/saved_views/{saved_view.values}/", json: {filter_rules: [{rule_type: "3", value: "1"}]}, only: [filter_rules]}
+    - {request: "PATCH /api/saved_views/{saved_view.values}/", json: {filter_rules: [{rule_type: 1, value: x, id: 5, more: 1}]}, only: [filter_rules]}
+    - {request: "PATCH /api/saved_views/{saved_view.values}/", json: {filter_rules: [{rule_type: 1, value: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]}, only: [filter_rules]}
+    - {request: "GET /api/saved_views/{saved_view.values}/", only: [filter_rules]}
+    - DELETE /api/saved_views/{saved_view.values}/
+- case: filter rules that are refused
+  version: 10
+  each:
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: null}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: x}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: {}}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [1]}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [[]]}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [{rule_type: 51, value: x}]}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [{rule_type: -1, value: x}]}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [{rule_type: 1, value: x}, {rule_type: x, value: x}]}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [{rule_type: null, value: x}]}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [{rule_type: 1.5, value: x}]}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [{rule_type: 1, value: [x]}]}}
+    - {request: POST /api/saved_views/, json: {name: x, filter_rules: [{rule_type: 1, value: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]}}
+- case: columns
+  version: 10
+  steps:
+    - {request: POST /api/saved_views/, json: {name: Columns, filter_rules: [], display_fields: []}, name: saved_view.columns}
+    - GET /api/saved_views/{saved_view.columns}/
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [title, created, added, tag, correspondent, documenttype, storagepath, note, owner, shared, asn, pagecount]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: ["custom_field_{custom_field.due}", title]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [title, title]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [title, nope]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [custom_field_4711]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [custom_field_x]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [custom_field_]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [Title]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: title}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: ""}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [1]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [null]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: {}}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: []}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [title]}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: null}}
+    - GET /api/saved_views/{saved_view.columns}/
+    - DELETE /api/saved_views/{saved_view.columns}/
+- case: name, icon, order, page size and display mode
+  version: 10
+  steps:
+    - {request: POST /api/saved_views/, json: {name: Settings, filter_rules: [], sort_field: title, page_size: 5, display_mode: table, icon: bank}, name: saved_view.settings}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {name: ""}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {name: null}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {name: " a  b "}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {name: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {name: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {name: 5}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {icon: upc-scan}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {icon: null}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {icon: ""}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {icon: Bank}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_field: nonsense}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_field: -title}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_field: " title "}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_field: ""}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_field: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_field: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_field: 5}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_field: null}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_reverse: "true"}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_reverse: null}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {sort_reverse: maybe}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {page_size: 1}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {page_size: "7"}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {page_size: 0}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {page_size: -1}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {page_size: ""}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {page_size: 2147483647}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {page_size: null}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {display_mode: largeCards}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {display_mode: ""}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {display_mode: smallcards}}
+    - {request: "PATCH /api/saved_views/{saved_view.settings}/", json: {display_mode: null}}
+    - GET /api/saved_views/{saved_view.settings}/
+    - DELETE /api/saved_views/{saved_view.settings}/
+- case: page size with more than 32 bits
+  version: 10
+  steps:
+    - {request: POST /api/saved_views/, json: {name: Large, filter_rules: []}, name: saved_view.large}
+    - {request: "PATCH /api/saved_views/{saved_view.large}/", json: {page_size: 2147483648}, only: [page_size]}
+    - DELETE /api/saved_views/{saved_view.large}/
+- case: dashboard and sidebar in version 9
+  version: 9
+  steps:
+    - {request: POST /api/ui_settings/, json: {settings: {own_key: 1}}}
+    - {request: POST /api/saved_views/, json: {name: Shown, filter_rules: [], show_on_dashboard: true, show_in_sidebar: true}, name: saved_view.shown}
+    - {request: GET /api/ui_settings/, only: [settings.own_key, settings.saved_views]}
+    - {request: "GET /api/saved_views/{saved_view.shown}/", headers: {Accept: application/json; version=10}}
+    - {request: "PATCH /api/saved_views/{saved_view.shown}/", headers: {Accept: application/json; version=10}, json: {show_on_dashboard: false, show_in_sidebar: maybe}}
+    - {request: "PATCH /api/saved_views/{saved_view.shown}/", json: {show_on_dashboard: false}}
+    - {request: GET /api/ui_settings/, only: [settings.own_key, settings.saved_views]}
+    - {request: "PATCH /api/saved_views/{saved_view.shown}/", json: {show_on_dashboard: false}}
+    - {request: "PATCH /api/saved_views/{saved_view.shown}/", json: {name: Renamed}}
+    - {request: "PUT /api/saved_views/{saved_view.shown}/", json: {name: Replaced, filter_rules: []}}
+    - {request: GET /api/ui_settings/, only: [settings.own_key, settings.saved_views]}
+    - {request: "PATCH /api/saved_views/{saved_view.shown}/", json: {show_on_dashboard: maybe}}
+    - {request: "PATCH /api/saved_views/{saved_view.shown}/", json: {show_on_dashboard: null}}
+    - {request: POST /api/saved_views/, json: {name: Second, filter_rules: [], show_in_sidebar: true}, name: saved_view.second}
+    - {request: GET /api/ui_settings/, only: [settings.own_key, settings.saved_views]}
+    - DELETE /api/saved_views/{saved_view.second}/
+    - DELETE /api/saved_views/{saved_view.shown}/
+    - {request: POST /api/ui_settings/, json: {settings: {}}}
+- case: deleted view that was on the dashboard
+  version: 9
+  steps:
+    - {request: POST /api/saved_views/, json: {name: Gone, filter_rules: [], show_on_dashboard: true, show_in_sidebar: true}, name: saved_view.gone}
+    - {request: POST /api/saved_views/, json: {name: Left, filter_rules: [], show_on_dashboard: true}, name: saved_view.left}
+    - DELETE /api/saved_views/{saved_view.gone}/
+    - {request: GET /api/ui_settings/, only: [settings.saved_views]}
+    - DELETE /api/saved_views/{saved_view.left}/
+    - {request: POST /api/ui_settings/, json: {settings: {}}}
+- case: lists that a client has written
+  version: 9
+  steps:
+    - {request: POST /api/saved_views/, json: {name: Listed, filter_rules: []}, name: saved_view.listed}
+    - {request: POST /api/ui_settings/, json: {settings: {saved_views: {warn_on_unsaved_change: false, dashboard_views_visible_ids: ["{saved_view.listed}"], sidebar_views_visible_ids: [], dashboard_views_sort_order: ["{saved_view.listed}"]}}}}
+    - GET /api/saved_views/{saved_view.listed}/
+    - {request: "PATCH /api/saved_views/{saved_view.listed}/", json: {show_in_sidebar: true}}
+    - {request: GET /api/ui_settings/, only: [settings.saved_views]}
+    - DELETE /api/saved_views/{saved_view.listed}/
+    - {request: POST /api/ui_settings/, json: {settings: {}}}
+- case: dashboard of another user
+  version: 9
+  steps:
+    - {request: POST /api/saved_views/, as: editor, json: {name: Of the editor, filter_rules: [], show_on_dashboard: true, set_permissions: {view: {users: ["{user.viewer}"]}}}, name: saved_view.other}
+    - GET /api/saved_views/{saved_view.other}/
+    - {request: "GET /api/saved_views/{saved_view.other}/", as: viewer}
+    - {request: "PATCH /api/saved_views/{saved_view.other}/", as: viewer, json: {show_on_dashboard: true}}
+    - {request: "PATCH /api/saved_views/{saved_view.other}/", json: {show_in_sidebar: true}}
+    - {request: "GET /api/saved_views/{saved_view.other}/", as: editor}
+    - DELETE /api/saved_views/{saved_view.other}/
+    - {request: POST /api/ui_settings/, json: {settings: {}}}
+    - {request: POST /api/ui_settings/, as: editor, json: {settings: {}}}
+- case: user without rights for custom fields and settings
+  version: 9
+  steps:
+    - request: POST /api/users/
+      json: {username: keeper, password: "{password.keeper}", user_permissions: [view_savedview, add_savedview, change_savedview]}
+      name: user.keeper
+    - {request: POST /api/token/, as: nobody, json: {username: keeper, password: "{password.keeper}"}, name: {token.keeper: token}}
+    - {request: POST /api/saved_views/, as: keeper, json: {name: Kept, filter_rules: [], show_on_dashboard: true}, name: saved_view.kept}
+    - {request: "GET /api/saved_views/{saved_view.kept}/", as: keeper}
+    - {request: "PATCH /api/saved_views/{saved_view.kept}/", as: keeper, json: {display_fields: ["custom_field_{custom_field.due}"]}, only: [display_fields]}
+    - {request: "PATCH /api/saved_views/{saved_view.kept}/", as: keeper, json: {display_fields: [custom_field_4711]}}
+    - DELETE /api/saved_views/{saved_view.kept}/
+    - DELETE /api/users/{user.keeper}/
+- case: owner and shared access
+  as: editor
+  version: 10
+  steps:
+    - {request: POST /api/saved_views/, json: {name: Mine, filter_rules: []}, name: saved_view.mine}
+    - {request: "GET /api/saved_views/{saved_view.mine}/", as: viewer}
+    - {request: "PATCH /api/saved_views/{saved_view.mine}/", json: {set_permissions: {view: {users: ["{user.viewer}"]}}}}
+    - {request: "GET /api/saved_views/{saved_view.mine}/", as: viewer}
+    - {request: "GET /api/saved_views/{saved_view.mine}/?full_perms=true"}
+    - {request: "PATCH /api/saved_views/{saved_view.mine}/", as: viewer, json: {name: Yours}}
+    - {request: "PATCH /api/saved_views/{saved_view.mine}/", json: {owner: null}}
+    - {request: "GET /api/saved_views/{saved_view.mine}/", as: viewer}
+    - DELETE /api/saved_views/{saved_view.mine}/
+- case: deleted custom field
+  version: 10
+  steps:
+    - {request: POST /api/custom_fields/, json: {name: Short life, data_type: string}, name: custom_field.short}
+    - {request: POST /api/saved_views/, json: {name: With a field, sort_field: "custom_field_{custom_field.short}", filter_rules: [{rule_type: 38, value: "4711"}], display_fields: [title, "custom_field_{custom_field.short}"]}, name: saved_view.field, only: [sort_reverse]}
+    - DELETE /api/custom_fields/{custom_field.short}/
+    - GET /api/saved_views/{saved_view.field}/
+    - DELETE /api/saved_views/{saved_view.field}/
 - case: values that are refused
   version: 10
   each:

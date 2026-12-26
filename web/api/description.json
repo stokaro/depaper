@@ -2728,6 +2728,43 @@
         ],
         "type": "object"
       },
+      "PaginatedSavedViewList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SavedView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
       "PaginatedStoragePathList": {
         "properties": {
           "all": {
@@ -3444,6 +3481,235 @@
         },
         "type": "object"
       },
+      "PatchedSavedViewRequest": {
+        "properties": {
+          "display_fields": {
+            "description": "Names of columns, for example `title` and `custom_field_3`",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "display_mode": {
+            "enum": [
+              "table",
+              "smallCards",
+              "largeCards"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_rules": {
+            "items": {
+              "properties": {
+                "rule_type": {
+                  "description": "* `0`: title_search\n* `1`: content__icontains\n* `2`: archive_serial_number\n* `3`: correspondent__id\n* `4`: document_type__id\n* `5`: is_in_inbox\n* `6`: tags__id__all\n* `7`: is_tagged\n* `8`: created__date__lt\n* `9`: created__date__gt\n* `10`: created__year\n* `11`: created__month\n* `12`: created__day\n* `13`: added__date__lt\n* `14`: added__date__gt\n* `15`: modified__date__lt\n* `16`: modified__date__gt\n* `17`: tags__id__none\n* `18`: archive_serial_number__isnull\n* `19`: text\n* `20`: query\n* `21`: more_like_id\n* `22`: tags__id__in\n* `23`: archive_serial_number__gt\n* `24`: archive_serial_number__lt\n* `25`: storage_path__id\n* `26`: correspondent__id__in\n* `27`: correspondent__id__none\n* `28`: document_type__id__in\n* `29`: document_type__id__none\n* `30`: storage_path__id__in\n* `31`: storage_path__id__none\n* `32`: owner__id\n* `33`: owner__id__in\n* `34`: owner__isnull\n* `35`: owner__id__none\n* `36`: custom_fields__icontains\n* `37`: shared_by__id\n* `38`: custom_fields__id__all\n* `39`: custom_fields__id__in\n* `40`: custom_fields__id__none\n* `41`: has_custom_fields\n* `42`: custom_field_query\n* `43`: created__date__lte\n* `44`: created__date__gte\n* `45`: added__date__lte\n* `46`: added__date__gte\n* `47`: mime_type\n* `48`: title_search\n* `49`: text\n* `50`: has_duplicates",
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    17,
+                    18,
+                    19,
+                    20,
+                    21,
+                    22,
+                    23,
+                    24,
+                    25,
+                    26,
+                    27,
+                    28,
+                    29,
+                    30,
+                    31,
+                    32,
+                    33,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
+                    43,
+                    44,
+                    45,
+                    46,
+                    47,
+                    48,
+                    49,
+                    50
+                  ],
+                  "type": "integer"
+                },
+                "value": {
+                  "maxLength": 255,
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "rule_type"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "icon": {
+            "enum": [
+              "archive",
+              "bank",
+              "basket",
+              "bell",
+              "bookmark",
+              "boxes",
+              "briefcase",
+              "building",
+              "calculator",
+              "calendar",
+              "camera",
+              "card-checklist",
+              "cash",
+              "chat-left-text",
+              "check-circle",
+              "clipboard",
+              "clock-history",
+              "credit-card",
+              "download",
+              "envelope",
+              "exclamation-triangle",
+              "file-earmark",
+              "file-earmark-check",
+              "file-earmark-lock",
+              "file-earmark-medical",
+              "file-earmark-person",
+              "file-earmark-spreadsheet",
+              "file-text",
+              "files",
+              "folder",
+              "funnel",
+              "gear",
+              "globe2",
+              "hash",
+              "heart",
+              "house",
+              "inbox",
+              "journals",
+              "list-task",
+              "newspaper",
+              "paperclip",
+              "people",
+              "person",
+              "printer",
+              "receipt",
+              "safe",
+              "search",
+              "send",
+              "shop",
+              "stack",
+              "stars",
+              "tag",
+              "tags",
+              "telephone",
+              "truck",
+              "upc-scan",
+              "wallet2"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "page_size": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "set_permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "show_in_sidebar": {
+            "description": "Only in version 9, and only for the user who asks",
+            "type": "boolean"
+          },
+          "show_on_dashboard": {
+            "description": "Only in version 9, and only for the user who asks",
+            "type": "boolean"
+          },
+          "sort_field": {
+            "description": "A value of `ordering` in the document list, without a minus",
+            "maxLength": 128,
+            "nullable": true,
+            "type": "string"
+          },
+          "sort_reverse": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "PatchedStoragePathRequest": {
         "properties": {
           "is_insensitive": {
@@ -3825,6 +4091,414 @@
         },
         "required": [
           "success"
+        ],
+        "type": "object"
+      },
+      "SavedView": {
+        "properties": {
+          "display_fields": {
+            "description": "The columns, for example `title` and `custom_field_3`",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "display_mode": {
+            "enum": [
+              "table",
+              "smallCards",
+              "largeCards"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_rules": {
+            "items": {
+              "$ref": "#/components/schemas/SavedViewFilterRule"
+            },
+            "type": "array"
+          },
+          "icon": {
+            "description": "The name of a picture",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "page_size": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "permissions": {
+            "description": "Only with `full_perms`",
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "users",
+                  "groups"
+                ],
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "users",
+                  "groups"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "view",
+              "change"
+            ],
+            "type": "object"
+          },
+          "show_in_sidebar": {
+            "description": "The same for the sidebar. Only in version 9.",
+            "type": "boolean"
+          },
+          "show_on_dashboard": {
+            "description": "Whether the user has the view on the dashboard. Only in version 9. In\nversion 10, `/api/ui_settings/` has a list of these views.",
+            "type": "boolean"
+          },
+          "sort_field": {
+            "description": "A value of `ordering` in the document list, without a minus. Without it,\nthe client uses its own order.",
+            "nullable": true,
+            "type": "string"
+          },
+          "sort_reverse": {
+            "type": "boolean"
+          },
+          "user_access": {
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
+            "properties": {
+              "change": {
+                "type": "boolean"
+              },
+              "delete": {
+                "type": "boolean"
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "view",
+              "change",
+              "delete",
+              "share"
+            ],
+            "type": "object"
+          },
+          "user_can_change": {
+            "description": "Missing with `full_perms`",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "icon",
+          "sort_field",
+          "sort_reverse",
+          "filter_rules",
+          "page_size",
+          "display_mode",
+          "display_fields",
+          "owner"
+        ],
+        "type": "object"
+      },
+      "SavedViewFilterRule": {
+        "properties": {
+          "rule_type": {
+            "description": "The number of a parameter of the document list, from 0 to 50",
+            "format": "int32",
+            "type": "integer"
+          },
+          "value": {
+            "description": "The value of the parameter. Yes and no are `true` and `false`.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "SavedViewRequest": {
+        "properties": {
+          "display_fields": {
+            "description": "Names of columns, for example `title` and `custom_field_3`",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "display_mode": {
+            "enum": [
+              "table",
+              "smallCards",
+              "largeCards"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_rules": {
+            "items": {
+              "properties": {
+                "rule_type": {
+                  "description": "* `0`: title_search\n* `1`: content__icontains\n* `2`: archive_serial_number\n* `3`: correspondent__id\n* `4`: document_type__id\n* `5`: is_in_inbox\n* `6`: tags__id__all\n* `7`: is_tagged\n* `8`: created__date__lt\n* `9`: created__date__gt\n* `10`: created__year\n* `11`: created__month\n* `12`: created__day\n* `13`: added__date__lt\n* `14`: added__date__gt\n* `15`: modified__date__lt\n* `16`: modified__date__gt\n* `17`: tags__id__none\n* `18`: archive_serial_number__isnull\n* `19`: text\n* `20`: query\n* `21`: more_like_id\n* `22`: tags__id__in\n* `23`: archive_serial_number__gt\n* `24`: archive_serial_number__lt\n* `25`: storage_path__id\n* `26`: correspondent__id__in\n* `27`: correspondent__id__none\n* `28`: document_type__id__in\n* `29`: document_type__id__none\n* `30`: storage_path__id__in\n* `31`: storage_path__id__none\n* `32`: owner__id\n* `33`: owner__id__in\n* `34`: owner__isnull\n* `35`: owner__id__none\n* `36`: custom_fields__icontains\n* `37`: shared_by__id\n* `38`: custom_fields__id__all\n* `39`: custom_fields__id__in\n* `40`: custom_fields__id__none\n* `41`: has_custom_fields\n* `42`: custom_field_query\n* `43`: created__date__lte\n* `44`: created__date__gte\n* `45`: added__date__lte\n* `46`: added__date__gte\n* `47`: mime_type\n* `48`: title_search\n* `49`: text\n* `50`: has_duplicates",
+                  "enum": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15,
+                    16,
+                    17,
+                    18,
+                    19,
+                    20,
+                    21,
+                    22,
+                    23,
+                    24,
+                    25,
+                    26,
+                    27,
+                    28,
+                    29,
+                    30,
+                    31,
+                    32,
+                    33,
+                    34,
+                    35,
+                    36,
+                    37,
+                    38,
+                    39,
+                    40,
+                    41,
+                    42,
+                    43,
+                    44,
+                    45,
+                    46,
+                    47,
+                    48,
+                    49,
+                    50
+                  ],
+                  "type": "integer"
+                },
+                "value": {
+                  "maxLength": 255,
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "rule_type"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "icon": {
+            "enum": [
+              "archive",
+              "bank",
+              "basket",
+              "bell",
+              "bookmark",
+              "boxes",
+              "briefcase",
+              "building",
+              "calculator",
+              "calendar",
+              "camera",
+              "card-checklist",
+              "cash",
+              "chat-left-text",
+              "check-circle",
+              "clipboard",
+              "clock-history",
+              "credit-card",
+              "download",
+              "envelope",
+              "exclamation-triangle",
+              "file-earmark",
+              "file-earmark-check",
+              "file-earmark-lock",
+              "file-earmark-medical",
+              "file-earmark-person",
+              "file-earmark-spreadsheet",
+              "file-text",
+              "files",
+              "folder",
+              "funnel",
+              "gear",
+              "globe2",
+              "hash",
+              "heart",
+              "house",
+              "inbox",
+              "journals",
+              "list-task",
+              "newspaper",
+              "paperclip",
+              "people",
+              "person",
+              "printer",
+              "receipt",
+              "safe",
+              "search",
+              "send",
+              "shop",
+              "stack",
+              "stars",
+              "tag",
+              "tags",
+              "telephone",
+              "truck",
+              "upc-scan",
+              "wallet2"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "page_size": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "set_permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "show_in_sidebar": {
+            "description": "Only in version 9, and only for the user who asks",
+            "type": "boolean"
+          },
+          "show_on_dashboard": {
+            "description": "Only in version 9, and only for the user who asks",
+            "type": "boolean"
+          },
+          "sort_field": {
+            "description": "A value of `ordering` in the document list, without a minus",
+            "maxLength": 128,
+            "nullable": true,
+            "type": "string"
+          },
+          "sort_reverse": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "filter_rules"
         ],
         "type": "object"
       },
@@ -10716,6 +11390,504 @@
         ],
         "tags": [
           "profile"
+        ]
+      }
+    },
+    "/api/saved_views/": {
+      "get": {
+        "operationId": "saved_views_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One or more of name, with commas. A minus in front reverses the order.",
+            "in": "query",
+            "name": "ordering",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedSavedViewList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "saved_views"
+        ]
+      },
+      "post": {
+        "operationId": "saved_views_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SavedView"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "saved_views"
+        ]
+      }
+    },
+    "/api/saved_views/{id}/": {
+      "delete": {
+        "operationId": "saved_views_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "saved_views"
+        ]
+      },
+      "get": {
+        "operationId": "saved_views_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "saved_views"
+        ]
+      },
+      "patch": {
+        "operationId": "saved_views_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedSavedViewRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedSavedViewRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedSavedViewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SavedView"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "saved_views"
+        ]
+      },
+      "put": {
+        "operationId": "saved_views_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SavedView"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "saved_views"
         ]
       }
     },

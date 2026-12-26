@@ -74,7 +74,8 @@ impl<I: Input> Body<I> {
             values.add_file(name);
         }
         let zone = &call.request.state.settings.time_zone;
-        let mut fields = Fields::new(&values, self.is_partial, zone);
+        let version = Some(call.request.version);
+        let mut fields = Fields::new(&values, self.is_partial, zone, version);
         let input = I::read(&mut fields);
         let input = fields.finish(input)?;
         match form.file {

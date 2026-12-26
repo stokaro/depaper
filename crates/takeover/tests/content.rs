@@ -4,6 +4,25 @@
 mod common;
 
 use common::{Installation, Log, sorted};
+use depaper_database::System;
+
+/// PostgreSQL refuses such numbers in the old database, and SQLite takes them.
+#[tokio::test]
+async fn a_page_size_that_is_too_large_becomes_the_largest_one() {
+    let old = Installation::old(System::Sqlite).await;
+    old.run_old(
+        "UPDATE documents_savedview SET page_size = 2147483648 WHERE id = 1;
+         UPDATE documents_savedview SET page_size = 2147483647 WHERE id = 2",
+    )
+    .await;
+    let log = Log::start();
+    old.start().await.unwrap();
+    let sizes = old.rows("id, page_size", "depaper_saved_views ORDER BY id");
+    assert_eq!(sizes.await, ["1|2147483647", "2|2147483647"]);
+    let lines = log.lines("changed by the takeover").join("\n");
+    let what = "(1): saved views with a very large page size";
+    assert!(lines.contains(what), "{lines}");
+}
 
 on_both_systems! {
     async fn documents_keep_their_numbers_and_data(old: Installation) {

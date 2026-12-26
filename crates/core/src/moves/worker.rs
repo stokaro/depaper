@@ -55,11 +55,9 @@ enum Work {
 /// Documents of one change.
 struct Request {
     documents: Vec<i64>,
-    /// Those with new names, perhaps because of another request.
-    moved: Vec<i64>,
     taken: Taken,
-    /// Gets the moved ones at the end.
-    done: Option<oneshot::Sender<Vec<i64>>>,
+    /// Hears of the end, if somebody waits for it.
+    done: Option<oneshot::Sender<()>>,
 }
 
 /// When the server looks for all marks.
@@ -154,19 +152,15 @@ impl std::fmt::Debug for Signal {
 impl Archive {
     /// Call it after the commit of a change that has marked these documents. It
     /// waits until their files have the right names, but not for long, and not
-    /// at all for many documents. The result has the documents whose files have
-    /// moved in this time. If somebody else has looked at the names since the
-    /// change, for example because of a second change, they count too.
-    pub(crate) async fn follow_names(&self, documents: Vec<i64>) -> Vec<i64> {
+    /// at all for many documents.
+    pub(crate) async fn follow_names(&self, documents: Vec<i64>) {
         if documents.len() > MOST_AWAITED {
             self.follow_names_later();
-            return Vec::new();
+        } else if let Some(end) = self.ask_for_names(documents) {
+            // After the longest wait, or if the server stops, the move goes on
+            // without the request.
+            let _ = timeout(LONGEST_WAIT, end).await;
         }
-        let Some(moved) = self.ask_for_names(documents) else {
-            return Vec::new();
-        };
-        let moved = timeout(LONGEST_WAIT, moved).await;
-        moved.ok().and_then(Result::ok).unwrap_or_default()
     }
 
     /// The same for a new document or version, without a wait. A large change does
@@ -175,19 +169,18 @@ impl Archive {
         drop(self.ask_for_names(vec![document]));
     }
 
-    /// The result gets the moved documents. Without one, no worker is there, and
-    /// the marks stay.
-    fn ask_for_names(&self, documents: Vec<i64>) -> Option<oneshot::Receiver<Vec<i64>>> {
+    /// The result hears of the end. Without one, no worker is there, and the marks
+    /// stay.
+    fn ask_for_names(&self, documents: Vec<i64>) -> Option<oneshot::Receiver<()>> {
         let worker = self.moves().0.worker.get()?;
-        let (done, moved) = oneshot::channel();
+        let (done, end) = oneshot::channel();
         let request = Request {
             documents,
-            moved: Vec::new(),
             taken: Taken::new(),
             done: Some(done),
         };
         // Otherwise the server stops.
-        worker.send(Work::These(request)).is_ok().then_some(moved)
+        worker.send(Work::These(request)).is_ok().then_some(end)
     }
 
     /// The same for a change of any documents, without a wait.
@@ -300,10 +293,8 @@ impl Moves {
                 }
             }
             let ended = open.extract_if(.., |request| request.documents.is_empty());
-            for Request { moved, done, .. } in ended {
-                if let Some(done) = done {
-                    let _ = done.send(moved);
-                }
+            for done in ended.filter_map(|request| request.done) {
+                let _ = done.send(());
             }
         }
     }
@@ -411,8 +402,6 @@ impl Inner {
         let taken = &mut request.taken;
         let progress = self.work_on(&mut turn, &documents, Wish::Marked, taken);
         let progress = progress.await?;
-        request.moved.extend(progress.moved);
-        request.moved.extend(progress.known);
         request.documents.splice(..0, progress.left);
         request.documents.extend(progress.again);
         Ok(())
@@ -423,7 +412,6 @@ impl Inner {
         let documents = self.backlog().await?;
         Ok((!documents.is_empty()).then(|| Request {
             documents,
-            moved: Vec::new(),
             taken: Taken::new(),
             done: None,
         }))
