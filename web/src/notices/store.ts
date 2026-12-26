@@ -8,6 +8,32 @@ export interface Notice {
   details?: string | undefined;
   /** A way to the object that the notice is about, below the base path. */
   link?: { to: string; text: string };
+  /** Takes back what the notice is about. It works once, and the notice goes away with it. */
+  undo?: { text: string; run: () => void };
+  /** Takes the place of `text`, and changes while the notice is there. */
+  live?: LiveText;
+}
+
+/** A text that says how far something is. */
+export class LiveText {
+  #text: string;
+  readonly #listeners = new Set<() => void>();
+
+  constructor(text: string) {
+    this.#text = text;
+  }
+
+  readonly current = (): string => this.#text;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  set(text: string): void {
+    this.#text = text;
+    for (const listener of this.#listeners) listener();
+  }
 }
 
 export interface KeptNotice extends Notice {
@@ -18,6 +44,8 @@ export interface KeptNotice extends Notice {
 
 /** Milliseconds that a popup stays. An error needs more time to read. */
 const lifetime = { good: 5000, info: 5000, alarm: 10_000 };
+/** Nobody can read a notice and press its button in less. */
+const lifetimeWithUndo = 10_000;
 
 export const popups = new ToastQueue<Notice>({ maxVisibleToasts: 3 });
 
@@ -42,7 +70,8 @@ export function subscribeToNotices(listener: () => void): () => void {
 /**
  * Tells the user something that belongs to no place on the page. A popup goes
  * away by itself. So an alarm also stays in the list, and so does a result that
- * the user can come back to. The returned function takes the popup away before its time.
+ * the user can come back to. The returned function takes the popup away before its time. With `stays`, it takes
+ * the notice out of the list too, because the work that it is about is over.
  */
 export function notify(
   notice: Notice,
@@ -57,14 +86,36 @@ export function notify(
     stays?: boolean;
   } = {},
 ): () => void {
+  let key: string | undefined;
+  let id: number | undefined;
+  const closePopup = () => key !== undefined && popups.close(key);
+  const leaveList = () => id !== undefined && removeNotice(id);
+  const { undo } = notice;
+  const shown: Notice = undo
+    ? {
+        ...notice,
+        undo: {
+          ...undo,
+          run: () => {
+            closePopup();
+            leaveList();
+            undo.run();
+          },
+        },
+      }
+    : notice;
   if (isKept) {
     lastId += 1;
-    keep([{ ...notice, id: lastId, time: Date.now(), isSeen: isListOpen }, ...kept]);
+    id = lastId;
+    keep([{ ...shown, id, time: Date.now(), isSeen: isListOpen }, ...kept]);
   }
   // The open list shows the notice already.
-  if (!hasPopup || (isKept && isListOpen)) return () => {};
-  const key = popups.add(notice, stays ? {} : { timeout: lifetime[notice.kind] });
-  return () => popups.close(key);
+  if (hasPopup && !(isKept && isListOpen))
+    key = popups.add(shown, stays ? {} : { timeout: undo ? lifetimeWithUndo : lifetime[notice.kind] });
+  return () => {
+    closePopup();
+    if (stays) leaveList();
+  };
 }
 
 export function showNotices(isOpen: boolean): void {

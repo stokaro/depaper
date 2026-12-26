@@ -31,16 +31,18 @@ import {
   noPlan,
   type Plan,
 } from './change.ts';
-import { listOf, mostTurned, type Titles } from './pages.ts';
+import { mostTurned, type Titles } from './pages.ts';
 import { clickField, clickTag } from './plan.ts';
 import { selectionQuery } from './request.ts';
-import { useSending } from './use-sending.ts';
+import { newsFor, useSending } from './use-sending.ts';
 import { ValuesDialog } from './values-dialog.tsx';
 
 const loadLabelDialog = async () => (await import('../../attributes/label-dialog.tsx')).LabelDialog;
 const loadFieldDialog = async () => (await import('../create-field-dialog.tsx')).CreateFieldDialog;
 const loadTurnDialog = async () => (await import('./turn-dialog.tsx')).TurnDialog;
 const loadJoinDialog = async () => (await import('./join-dialog.tsx')).JoinDialog;
+const loadReadQuestion = async () => (await import('./read-question.tsx')).ReadQuestion;
+const loadDeleteQuestion = async () => (await import('./delete-question.tsx')).DeleteQuestion;
 
 /** The kinds that a user can add here, besides custom fields. */
 const creatable = {
@@ -72,8 +74,16 @@ interface Wish {
   counts: Counts;
 }
 
-/** The actions of the last menu. The others follow with #94 and #95. */
-type PageAction = 'access' | 'turn' | 'join';
+const actionTexts = {
+  access: 'access',
+  turn: 'turn',
+  join: 'join',
+  read: 'read-again',
+  delete: 'delete-selected',
+} as const;
+
+/** The actions of the last menu. The others follow with #433. */
+type PageAction = keyof typeof actionTexts;
 
 /** What stands above the page. Without a question, a dialog for a wish appears only if something goes wrong. */
 type Open = { type: 'wish'; wish: Wish; isShown: boolean } | { type: PageAction };
@@ -144,10 +154,16 @@ export function BulkBar({
     if (chosen.isAll) return text('join-whole-list');
     return chosen.ids.size < 2 ? text('join-too-few') : undefined;
   };
+  const whyNoDeletion = () => {
+    if (!may(myself, 'delete_document')) return text('delete-may-not');
+    return hasForeign ? text('delete-not-owner') : undefined;
+  };
   const refusals: Record<PageAction, string | undefined> = {
     access: refusal ?? (hasForeign ? text('bulk-not-owner') : undefined),
     turn: refusal ?? (hasForeign ? text('turn-not-owner') : tooMany),
     join: refusal ?? whyNoJoin(),
+    read: refusal,
+    delete: refusal ?? whyNoDeletion(),
   };
   const pageActions = Object.keys(refusals) as PageAction[];
 
@@ -177,7 +193,11 @@ export function BulkBar({
     setOpen(undefined);
     sending.end();
   };
-  const sending = useSending(close);
+  const sending = useSending(() => {
+    // "The whole list" would also mean the documents that come after the deletion.
+    if (open?.type === 'delete' && chosen.isAll) selection.clear();
+    close();
+  });
   const { target } = sending;
   const now = isReady ? { chosen, filters, count } : undefined;
   // The list has loaded in between, and the selection was not compared yet.
@@ -293,7 +313,7 @@ export function BulkBar({
   const refusedActions = pageActions.filter((id) => refusals[id] !== undefined);
   const pageEntries = pageActions.map((id) => (
     <Action key={id} id={id}>
-      {text(id)}
+      {text(actionTexts[id])}
     </Action>
   ));
   const canCreate = (kind: BulkMenuName) => {
@@ -310,15 +330,9 @@ export function BulkBar({
     onOpenMenu(creating?.kind);
     setCreating(undefined);
   };
-  const { news, gone } = sending;
-  const other = news && {
-    count: news.turn,
-    text: [
-      text(news.text, { count: target?.count ?? 0 }),
-      ...(gone ? [text('bulk-gone', { names: listOf(gone, titles, text) })] : []),
-    ].join(' '),
-    isAlarm: news.isAlarm,
-  };
+  const { news } = sending;
+  const other = newsFor(sending, titles, text);
+  const [onlyOne] = target?.count === 1 && !target.chosen.isAll ? target.chosen.ids : [];
   const linesWith = (most?: number) =>
     wish && effect
       ? linesOf(effect, wish.items, {
@@ -518,6 +532,33 @@ export function BulkBar({
           error={sending.error}
           change={other}
           onSend={(join) => sending.send(join, { ...target, count: join.order.length })}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
+      )}
+      {open?.type === 'read' && (
+        <LaterDialog
+          load={loadReadQuestion}
+          count={target?.count ?? count}
+          isOpen
+          isBusy={isBusy}
+          error={sending.error}
+          change={other}
+          onConfirm={() => target && sending.send({ kind: 'read' }, target)}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
+      )}
+      {open?.type === 'delete' && (
+        <LaterDialog
+          load={loadDeleteQuestion}
+          count={target?.count ?? count}
+          title={onlyOne === undefined ? undefined : titles.get(onlyOne)}
+          isOpen
+          isBusy={isBusy}
+          error={sending.error}
+          change={other}
+          onConfirm={() => target && sending.send({ kind: 'delete' }, target)}
           onClose={close}
           onFocusLost={focusOpener}
         />

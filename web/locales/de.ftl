@@ -520,6 +520,8 @@ bulk-unknown =
 bulk-more = Aktionen
 turn = Seiten drehen …
 join = Zusammenfügen …
+read-again = Neu einlesen …
+delete-selected = Löschen …
 names-and-more = { $names } und { $count } weitere
 turn-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann seine Seiten drehen.
 turn-too-many = Depaper kann höchstens { $count } Dokumente auf einmal drehen. Bitte wählen Sie weniger aus.
@@ -835,6 +837,87 @@ delete-entries = Die Eingaben auf dieser Seite, die nicht gespeichert sind, gehe
 delete-confirm = In den Papierkorb
 document-deleted = Im Papierkorb: { $title }
 open-trash = Papierkorb öffnen
+
+## Deleting selected documents, and reading them again
+
+delete-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann es löschen.
+delete-may-not = Sie haben nicht das Recht, Dokumente zu löschen.
+delete-question =
+    { $count ->
+        [one] { $count } Dokument löschen?
+       *[other] { $count } Dokumente löschen?
+    }
+delete-goes-to-trash =
+    { $count ->
+        [one] Es kommt mit allen seinen Versionen in den Papierkorb.
+       *[other] Sie kommen mit allen ihren Versionen in den Papierkorb.
+    }
+delete-days =
+    { $days ->
+        [one] Der Papierkorb behält ein Dokument { $days } Tag. So lange können Sie es zurückholen. Danach löscht es der Server endgültig.
+       *[other] Der Papierkorb behält ein Dokument { $days } Tage. So lange können Sie es zurückholen. Danach löscht es der Server endgültig.
+    }
+delete-no-days = Ein Dokument bleibt im Papierkorb, bis jemand es endgültig löscht. So lange können Sie es zurückholen.
+delete-waiting =
+    { $count ->
+        [one] Der Server verschiebt { $count } Dokument in den Papierkorb.
+       *[other] Der Server verschiebt { $count } Dokumente in den Papierkorb. Sie können weiterarbeiten.
+    }
+delete-done =
+    { $count ->
+        [one] { $count } Dokument ist im Papierkorb.
+       *[other] { $count } Dokumente sind im Papierkorb.
+    }
+undo = Rückgängig
+delete-failed =
+    { $count ->
+        [one] { $count } Dokument konnte nicht gelöscht werden. Es wurde nichts gelöscht.
+       *[other] { $count } Dokumente konnten nicht gelöscht werden. Es wurde nichts gelöscht.
+    }
+delete-unanswered = Der Server hat nicht geantwortet. Der Papierkorb zeigt, ob die Dokumente dort sind.
+delete-unknown = Der Server verschiebt die Dokumente in den Papierkorb. Danach sind sie nicht mehr in der Liste.
+read-question =
+    { $count ->
+        [one] { $count } Dokument neu einlesen?
+       *[other] { $count } Dokumente neu einlesen?
+    }
+read-help = Der Server liest das gespeicherte Original mit den jetzigen Einstellungen, zum Beispiel mit einer anderen Sprache. Der neue Text und das neue Vorschaubild ersetzen die alten, und auch die Archivversion wird ersetzt, wenn die Einstellungen eine vorsehen. Das Original und alle Felder bleiben.
+read-corrected = Auch ein Text, den jemand von Hand korrigiert hat, wird ersetzt.
+read-history = Der alte Text bleibt im Verlauf des Dokuments.
+read-no-stop = Sobald es begonnen hat, kann niemand es anhalten. Neue Dateien kommen zuerst dran, bei vielen Dokumenten kann es also Stunden dauern.
+read-confirm = Neu einlesen
+read-waiting = Der Server bereitet das neue Einlesen vor.
+read-progress =
+    { $count ->
+        [one] Der Server liest { $count } Dokument neu ein. Sie können weiterarbeiten.
+       *[other] Der Server liest Dokumente neu ein: { $done } von { $count } sind fertig. Sie können weiterarbeiten oder diese Seite schließen.
+    }
+read-done =
+    { $count ->
+        [one] { $count } Dokument wurde neu eingelesen.
+       *[other] { $count } Dokumente wurden neu eingelesen.
+    }
+read-partly =
+    { $count ->
+        [one] { $count } von { $all } Dokumenten konnte nicht neu eingelesen werden. Es bleibt, wie es war.
+       *[other] { $count } von { $all } Dokumenten konnten nicht neu eingelesen werden. Sie bleiben, wie sie waren.
+    }
+read-more-failed =
+    { $count ->
+        [one] { $count } weiteres Dokument konnte nicht eingelesen werden.
+       *[other] { $count } weitere Dokumente konnten nicht eingelesen werden.
+    }
+read-failed =
+    { $count ->
+        [one] Das neue Einlesen von { $count } Dokument hat nicht begonnen. Es wurde nichts geändert.
+       *[other] Das neue Einlesen von { $count } Dokumenten hat nicht begonnen. Es wurde nichts geändert.
+    }
+read-unanswered = Der Server hat nicht geantwortet, vielleicht liest er die Dokumente also neu ein. Sehen Sie sich nach einer Weile den Text von einem davon an.
+read-unknown =
+    { $count ->
+        [one] Der Server liest { $count } Dokument neu ein. Danach hat es seinen neuen Text. Depaper kann hier nicht sagen, wann das ist und ob es fehlschlägt.
+       *[other] Der Server liest { $count } Dokumente neu ein. Danach hat jedes seinen neuen Text. Depaper kann hier nicht sagen, wann das letzte fertig ist und ob eines fehlschlägt.
+    }
 
 ## Lists and dialogs of tags, correspondents, document types and storage paths
 

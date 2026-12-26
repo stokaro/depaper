@@ -24,7 +24,7 @@ import { useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
 import { PreviewControl } from '../viewer/preview-control.tsx';
-import { daysLeft } from './days.ts';
+import { daysInTrash, daysLeft } from './days.ts';
 import styles from './trash-page.module.css';
 import { type Order, useTrashWork } from './use-work.ts';
 import { atOnce } from './work.ts';
@@ -42,12 +42,6 @@ const orderFor = (action: Order['action'], chosen: readonly Chosen[], entry?: Tr
   entry,
 });
 
-/** What the server says about the time after which documents leave the trash. */
-function useDelay(): number | undefined {
-  const { trash_delay: days, trash_cleanup_enabled: isOn } = useMyself().settings;
-  return isOn === true && typeof days === 'number' ? days : undefined;
-}
-
 export function TrashPage() {
   const { text } = useLanguage();
   const [address, setAddress] = useSearchParams();
@@ -57,7 +51,7 @@ export function TrashPage() {
   const entries = data?.entries ?? none;
   const count = data?.count ?? 0;
   const pages = Math.ceil(count / trashPageSize);
-  const delay = useDelay();
+  const delay = daysInTrash(useMyself().settings);
   const selection = useRowSelection(entries.map(({ id }) => id));
   const { work, start } = useTrashWork();
   const failureText = useFailureText();

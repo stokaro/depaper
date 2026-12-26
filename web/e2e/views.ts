@@ -1243,6 +1243,12 @@ export const dialogs: Record<string, DialogView> = {
     // The lists with the fields are behind the dialog, where nobody can reach an entry.
     accepted: ['^aria_child_tabbable:'],
   },
+  'read-question': fromActions(2, 'Read again', (page) =>
+    expect(page.getByText('Nobody can stop this after it has begun')).toBeVisible(),
+  ),
+  'delete-question': fromActions(2, 'Delete', (page) =>
+    expect(page.getByText('They go to the trash with all their versions')).toBeVisible(),
+  ),
   'remove-hidden-title': {
     opener: async (page) => {
       await page.goto('parts');

@@ -129,8 +129,14 @@ async function startJoin({
   return task_id;
 }
 
-/** The work has a task, or nothing has begun because the user has seen another selection or other tags. */
-export type Started = { taskId: string } | Again;
+/** What the user can do with the selected documents. */
+export type Work = Change | PageChange | { kind: 'delete' } | { kind: 'read' };
+
+/**
+ * The work has a task, or nothing has begun because the user has seen another selection or other tags. With
+ * `documents`, the request has named each document.
+ */
+export type Started = { taskId: string; documents?: readonly number[] } | Again;
 
 /** The server refuses the whole list when somebody has deleted or hidden a document. So this looks what is left. */
 async function withoutGone({ chosen }: Target): Promise<Again | undefined> {
@@ -141,29 +147,68 @@ async function withoutGone({ chosen }: Target): Promise<Again | undefined> {
   return { count: ids.length, chosen: { isAll: false, ids: new Set(ids) }, gone };
 }
 
+/** The answer to a request that the server has refused, if the reason is that the selection is another one now. */
+async function newSelection(target: Target, error: unknown): Promise<Again> {
+  if (!(error instanceof RequestError)) throw error;
+  if (error.status === 409) return { count: await numberOf(target) };
+  if (!['refused', 'missing'].includes(error.kind)) throw error;
+  const left = target.chosen.isAll
+    ? await numberOf(target).then((count) => (count === target.count ? undefined : { count }))
+    : await withoutGone(target);
+  if (!left) throw error;
+  return left;
+}
+
 /**
- * The server does not compare the number of documents for this operation. So the request names each one, and no
- * other document can come in between.
+ * The request names each document. So no other one can come in between, and the page knows later which ones they
+ * were.
  */
-async function turn(target: Target, degrees: QuarterTurns): Promise<Started> {
+async function named(target: Target, start: (documents: number[]) => Promise<string>): Promise<Started> {
   const { chosen, filters, count } = target;
   const documents = chosen.isAll
     ? (await matchingIds(filters)).filter((id) => !chosen.ids.has(id))
     : [...chosen.ids];
   if (documents.length !== count) return { count: documents.length };
   try {
-    return { taskId: await startTurn(documents, degrees) };
+    return { taskId: await start(documents), documents };
   } catch (error) {
-    const isRefused = error instanceof RequestError && ['refused', 'missing'].includes(error.kind);
-    const left = isRefused && (await withoutGone(target).catch(() => undefined));
-    if (left) return left;
-    throw error;
+    return newSelection(target, error).catch(() => {
+      throw error;
+    });
+  }
+}
+
+async function startDeletion(documents: number[]): Promise<string> {
+  const { task_id } = body(
+    await api.POST('/api/documents/delete/', { body: { documents, from_webui: true } }),
+  );
+  return task_id;
+}
+
+async function read(target: Target): Promise<Started> {
+  try {
+    const { task_id } = body(
+      await api.POST('/api/documents/reprocess/', {
+        body: {
+          ...documentsOf(target),
+          ...(target.chosen.isAll && { expected_count: target.count }),
+          from_webui: true,
+        },
+      }),
+    );
+    return { taskId: task_id };
+  } catch (error) {
+    return newSelection(target, error).catch(() => {
+      throw error;
+    });
   }
 }
 
 /** Starts the work on the server, but only for as many documents as the user has seen. */
-export async function startWork(target: Target, work: Change | PageChange): Promise<Started> {
-  if (work.kind === 'turn') return turn(target, work.degrees);
+export async function startWork(target: Target, work: Work): Promise<Started> {
+  if (work.kind === 'turn') return named(target, (documents) => startTurn(documents, work.degrees));
+  if (work.kind === 'delete') return named(target, startDeletion);
+  if (work.kind === 'read') return read(target);
   if (work.kind === 'join') return { taskId: await startJoin(work) };
   try {
     return { taskId: await startChange(target, work) };

@@ -1,154 +1,18 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { api, body } from '../../api/client.ts';
-import { canPass, isAway } from '../../api/failure.ts';
-import { answerLimit, whenBack } from '../../api/server-state.ts';
+import { isAway } from '../../api/failure.ts';
 import { detailsOf } from '../../attributes/kinds.ts';
 import { notify } from '../../notices/store.ts';
-import { may } from '../../pages/table.ts';
 import { useFailureText } from '../../parts/message.tsx';
-import { type App, useApp } from '../../start/app.tsx';
-import { currentMyself } from '../../start/myself.ts';
+import type { QuestionNews } from '../../parts/removal-question.tsx';
+import { useApp } from '../../start/app.tsx';
+import type { Translate } from '../../text/catalog.ts';
 import { newestTags, TagsUnknown } from '../newest-tags.ts';
-import { type Change, hasOtherTags } from './change.ts';
-import { type End, Operations } from './operations.ts';
-import {
-  failuresIn,
-  linesOfNotes,
-  listOf,
-  type Notes,
-  namedIn,
-  notesFrom,
-  type PageChange,
-} from './pages.ts';
-import { type Again, lookAgain, type Started, startWork, type Target, titlesOf } from './request.ts';
-
-/** The answer about a task, if it is at its end. */
-async function askForEnd(task_id: string): Promise<End | undefined> {
-  const answer = body(
-    await api.GET('/api/tasks/', { params: { query: { task_id } }, signal: answerLimit() }),
-  );
-  const [task] = 'results' in answer ? answer.results : [];
-  if (!task || !['success', 'failure', 'revoked'].includes(task.status)) return undefined;
-  const error = task.result_data?.error_message;
-  return {
-    isDone: task.status === 'success',
-    error: typeof error === 'string' ? error : '',
-    notes: notesFrom(task.result_data),
-  };
-}
-
-/** How often the page asks what a task says about single documents. */
-const mostQuestions = 4;
-
-/** What the task says about single documents. Without an answer, nobody knows whether one was left out. */
-async function askForNotes(taskId: string): Promise<Notes | undefined> {
-  for (let count = 0; count < mostQuestions; count += 1) {
-    try {
-      const end = await askForEnd(taskId);
-      if (end) return end.notes;
-    } catch (error) {
-      if (!canPass(error)) return undefined;
-    }
-    await whenBack();
-  }
-  return undefined;
-}
-
-type Work = Change | PageChange;
-
-/** What the notices about a change need. */
-interface Sent {
-  kind: 'change' | PageChange['kind'];
-  count: number;
-}
-
-const sentOf = (work: Work, count: number): Sent => ({
-  kind: work.kind === 'turn' || work.kind === 'join' ? work.kind : 'change',
-  count,
-});
-
-const waitingTexts = { change: 'bulk-waiting', turn: 'turn-waiting', join: 'join-waiting' } as const;
-const failedTexts = { change: 'bulk-failed', turn: 'turn-failed', join: 'join-failed' } as const;
-const lostTexts = { change: 'bulk-unanswered', turn: 'turn-unanswered', join: 'join-unanswered' } as const;
-const unsureTexts = { turn: 'turn-ended', join: 'join-ended' } as const;
-const unknownTexts = { change: 'bulk-unknown', turn: 'turn-unknown', join: 'join-unknown' } as const;
-
-/** Milliseconds. Nobody tells about the end, so the list loads once more after a time. */
-const guess = 5000;
-
-function createOperations(app: App): Operations<Sent> {
-  const { live, language, queries } = app;
-  const loadLists = () => {
-    queries.invalidateQueries({ queryKey: ['documents'] });
-    queries.invalidateQueries({ queryKey: ['document'] });
-  };
-  const asks = () => may(currentMyself(app), 'view_paperlesstask');
-  /** The new files are ready. The list of the uploads shows how the archive takes them in. */
-  const tellPages = async (
-    kind: PageChange['kind'],
-    count: number,
-    end: End,
-    taskId: string,
-  ): Promise<void> => {
-    const notes = end.notes ?? (asks() ? await askForNotes(taskId) : undefined);
-    const failures = failuresIn(end.error);
-    const leftOut = [...(failures?.failed ?? []), ...(notes?.leftOut ?? [])];
-    const all = { leftOut, withoutBookmarks: notes?.withoutBookmarks ?? [] };
-    const titles = await titlesOf(namedIn(all)).catch(() => new Map<number, string>());
-    const { text } = language.current();
-    const lines = [...(failures ? [] : [end.error]), ...linesOfNotes(all, titles, text)];
-    if (failures && !notes) lines.push(text('pages-unsure'));
-    const details = lines.filter(Boolean).join('\n') || undefined;
-    if (failures?.isPart) {
-      const names = listOf(
-        leftOut.map(({ id }) => id),
-        titles,
-        text,
-        failures.more,
-      );
-      return void notify({ kind: 'alarm', text: text('turn-partly', { names }), details });
-    }
-    if (!end.isDone) return void notify({ kind: 'alarm', text: text(failedTexts[kind], { count }), details });
-    // A number would be a promise here, and who trusts it deletes a document whose pages are nowhere else.
-    if (!notes) return void notify({ kind: 'info', text: text(unsureTexts[kind]) }, { isKept: true });
-    const done = count - leftOut.length;
-    if (!done) return void notify({ kind: 'alarm', text: text('pages-nothing'), details });
-    const words = text(kind === 'turn' ? 'turn-done' : 'join-done', { count: done });
-    notify({ kind: done < count ? 'info' : 'good', text: words, details }, { isKept: true });
-  };
-  const operations = new Operations<Sent>(() => ({
-    isLive: () => live.isOpen,
-    ask: asks() ? askForEnd : undefined,
-    tellWaiting: ({ kind, count }) =>
-      notify(
-        { kind: 'info', text: language.current().text(waitingTexts[kind], { count }) },
-        { isKept: false, stays: true },
-      ),
-    tellEnd: ({ kind, count }, end, taskId) => {
-      const { text } = language.current();
-      if (!end) {
-        setTimeout(loadLists, guess);
-        notify({ kind: 'info', text: text(unknownTexts[kind], { count }) });
-        return;
-      }
-      // With the live connection, the lists load anyway.
-      if (!live.isOpen) loadLists();
-      if (kind !== 'change') return tellPages(kind, count, end, taskId);
-      notify(
-        end.isDone
-          ? { kind: 'good', text: text('bulk-done', { count }) }
-          : { kind: 'alarm', text: text('bulk-failed', { count }), details: end.error || undefined },
-        { isKept: true },
-      );
-    },
-  }));
-  live.listen({
-    onMessage: (message) => operations.hear(message),
-    onChange: () => operations.change(),
-  });
-  return operations;
-}
+import { hasOtherTags } from './change.ts';
+import { createOperations, failedTexts, lostTexts, type Sent, sentOf } from './ends.ts';
+import type { Operations } from './operations.ts';
+import { listOf, type Titles } from './pages.ts';
+import { type Again, lookAgain, type Started, startWork, type Target, type Work } from './request.ts';
 
 /** They go on while the user looks at another page. */
 let operations: Operations<Sent> | undefined;
@@ -231,7 +95,10 @@ export function useSending(onStarted: () => void) {
     },
     onSuccess: (started, job) => {
       if ('taskId' in started) {
-        running.start(started.taskId, sentOf(job.work, job.target.count));
+        running.start(started.taskId, {
+          ...sentOf(job.work, job.target.count),
+          documents: started.documents,
+        });
         if (isHere(job)) onStarted();
         return;
       }
@@ -294,4 +161,16 @@ export function useSending(onStarted: () => void) {
       sending.mutate({ dialog: dialog.current, target: to, work, tags, isRepeated });
     },
   };
+}
+
+/** The news in words, for the question in the dialog. */
+export function newsFor(
+  { news, gone, target }: Pick<ReturnType<typeof useSending>, 'news' | 'gone' | 'target'>,
+  titles: Titles,
+  text: Translate,
+): QuestionNews | undefined {
+  if (!news) return undefined;
+  const words = [text(news.text, { count: target?.count ?? 0 })];
+  if (gone) words.push(text('bulk-gone', { names: listOf(gone, titles, text) }));
+  return { count: news.turn, text: words.join(' '), isAlarm: news.isAlarm };
 }

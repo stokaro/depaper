@@ -630,6 +630,8 @@ bulk-unknown =
 bulk-more = Actions
 turn = Turn the pages …
 join = Join …
+read-again = Read again …
+delete-selected = Delete …
 # $names has the titles of the first documents.
 names-and-more = { $names } and { $count } more
 turn-not-owner = One of the selected documents belongs to somebody else. Only the owner can turn its pages.
@@ -1003,6 +1005,94 @@ delete-entries = The entries on this page that are not saved get lost.
 delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
 open-trash = Open the trash
+
+## Deleting selected documents, and reading them again
+
+delete-not-owner = One of the selected documents belongs to somebody else. Only the owner can delete it.
+delete-may-not = You do not have the right to delete documents.
+delete-question =
+    { $count ->
+        [one] Delete { $count } document?
+       *[other] Delete { $count } documents?
+    }
+delete-goes-to-trash =
+    { $count ->
+        [one] It goes to the trash with all its versions.
+       *[other] They go to the trash with all their versions.
+    }
+delete-days =
+    { $days ->
+        [one] The trash keeps a document for { $days } day, and you can bring it back until then. After that, the server deletes it for good.
+       *[other] The trash keeps a document for { $days } days, and you can bring it back until then. After that, the server deletes it for good.
+    }
+# In its place, when an administrator has switched off the regular clean-up.
+delete-no-days = A document stays in the trash until somebody deletes it for good, and you can bring it back until then.
+delete-waiting =
+    { $count ->
+        [one] The server is moving { $count } document to the trash.
+       *[other] The server is moving { $count } documents to the trash. You can go on working.
+    }
+delete-done =
+    { $count ->
+        [one] { $count } document is in the trash.
+       *[other] { $count } documents are in the trash.
+    }
+# The button in this notice. It brings the documents back.
+undo = Undo
+delete-failed =
+    { $count ->
+        [one] Deleting { $count } document has failed. Nothing was deleted.
+       *[other] Deleting { $count } documents has failed. Nothing was deleted.
+    }
+delete-unanswered = The server did not answer. Look at the trash to see whether the documents are there.
+delete-unknown = The server is moving the documents to the trash. They leave the list when it is done.
+read-question =
+    { $count ->
+        [one] Read { $count } document again?
+       *[other] Read { $count } documents again?
+    }
+read-help = The server reads the stored original with the present settings, for example with another language. A new text and a new thumbnail take the place of the old ones, and a new archive version if the settings make one. The original and all fields stay.
+read-corrected = A text that somebody has corrected by hand is replaced too.
+# After it, when the archive keeps a history.
+read-history = The history of the document keeps the old text.
+read-no-stop = Nobody can stop this after it has begun. New files go first, so it can take hours for many documents.
+read-confirm = Read again
+read-waiting = The server is preparing to read the documents again.
+# $done of the $count documents are at their end. The notice stays until the last one.
+read-progress =
+    { $count ->
+        [one] The server is reading { $count } document again. You can go on working.
+       *[other] The server is reading documents again: { $done } of { $count } are done. You can go on working, or close this page.
+    }
+read-done =
+    { $count ->
+        [one] { $count } document was read again.
+       *[other] { $count } documents were read again.
+    }
+# $count documents of $all have failed.
+read-partly =
+    { $count ->
+        [one] { $count } of { $all } documents could not be read again. It stays as it was.
+       *[other] { $count } of { $all } documents could not be read again. They stay as they were.
+    }
+# Below the documents that have their names there
+read-more-failed =
+    { $count ->
+        [one] { $count } more document could not be read.
+       *[other] { $count } more documents could not be read.
+    }
+read-failed =
+    { $count ->
+        [one] Reading { $count } document again has not begun. Nothing was changed.
+       *[other] Reading { $count } documents again has not begun. Nothing was changed.
+    }
+read-unanswered = The server did not answer, so it may read the documents again. Look at the text of one of them after a while.
+# Without the right to see tasks, or when somebody else has started readings at the same moment.
+read-unknown =
+    { $count ->
+        [one] The server is reading { $count } document again. It has its new text when that is done. Depaper cannot say here when that is, and whether it fails.
+       *[other] The server is reading { $count } documents again. Each one has its new text when it is done. Depaper cannot say here when the last one is done, and whether one fails.
+    }
 
 ## Lists and dialogs of tags, correspondents, document types and storage paths
 
