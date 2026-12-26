@@ -4,16 +4,21 @@
 pub mod kills;
 
 use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::time::Duration;
 
 use depaper_core::{
-    Actor, FilePlace, Location, Moves, OldFiles, Renewals, Trash, Unread, WhatAgain,
+    Actor, FilePlace, ImportValues, Location, Moves, OldFiles, Renewals, StoragePath,
+    StoragePathInput, Trash, Unread, WhatAgain,
 };
 use depaper_database::sea_query::{Alias, Query};
 use depaper_processing::{ArchiveFiles, Mode, Output, Stop};
 use depaper_storage::{Folder, MediaStore};
 use depaper_test_documents::office::{self, pack};
 
-use crate::importer::{Importer, Working};
+use crate::common::named;
+use crate::importer::{Importer, Working, upload};
+use crate::page_edits::pdf;
 use crate::{has_archive_file, import_document, importer, sample, stored};
 
 pub async fn read(working: &Working, documents: Vec<i64>, what: WhatAgain) -> usize {
@@ -236,6 +241,72 @@ async fn an_office_file_gets_its_pages_again() {
     assert_eq!(done.await, 1);
     assert!(picture().unwrap() == before, "it has another picture");
     assert_eq!(archive_file(&importer, document.id).await, None);
+    working.stop().await;
+}
+
+/// The storage path of a document decides where its new archive file is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_storage_path_names_the_new_archive_file() {
+    let mut importer = importer().await;
+    importer.settings.processing.archive_files = ArchiveFiles::Never;
+    let working = importer.start().await;
+    let shelf = StoragePathInput {
+        label: named("Shelf"),
+        path: Some("shelf/{{ title }}".into()),
+    };
+    let shelf = importer.test.create::<StoragePath>(shelf).await;
+    let values = ImportValues {
+        title: Some("Rent".into()),
+        storage_path_id: Some(shelf.object.label.id),
+        ..Default::default()
+    };
+    let (system, content) = (Actor::system(), pdf(&["Rent"], false));
+    let task = upload(&working.imports, &system, "a.pdf", &content, values);
+    let record = importer.end_of(&task.await.unwrap()).await;
+    let id = record.result["document_id"].as_i64().unwrap();
+    working.stop().await;
+    let before = importer.document(&system, id).await;
+    assert_eq!(
+        importer.files("media/documents/originals"),
+        ["shelf/Rent.pdf"]
+    );
+
+    importer.settings.processing.archive_files = ArchiveFiles::Always;
+    let working = importer.start().await;
+    // As in the server, the mover works beside the readings.
+    let moves = Moves::new(working.imports.clone());
+    let mover = tokio::spawn(async move { moves.run().await });
+    let mut files = Vec::new();
+    for _ in 0..3 {
+        assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1);
+        let name = "shelf/Rent.pdf".to_owned();
+        for _ in 0..200 {
+            if archive_file(&importer, id).await == Some(name.clone()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(archive_file(&importer, id).await, Some(name.clone()));
+        assert_eq!(importer.files("media/documents/archive"), [name]);
+        files.push(
+            importer
+                .path("media/documents/archive/shelf/Rent.pdf")
+                .metadata()
+                .unwrap()
+                .ino(),
+        );
+        assert_eq!(
+            importer.document(&system, id).await.modified_at,
+            before.modified_at
+        );
+    }
+    files.dedup();
+    assert_eq!(files.len(), 3, "a new reading makes a new file");
+    assert_eq!(
+        importer.files("media/documents/originals"),
+        ["shelf/Rent.pdf"]
+    );
+    mover.abort();
     working.stop().await;
 }
 

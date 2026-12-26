@@ -9,7 +9,7 @@
     - {request: "PATCH /api/documents/{document.one}/", json: {content: "Corrected by hand"}, only: [content]}
     - {request: POST /api/documents/reprocess/, json: {documents: ["{document.one}"]}, name: {task.again: task_id}}
     - {request: "GET /api/tasks/?task_id={task.again}", until: {"results[0].status": [success, failure]}}
-    - {request: "GET /api/tasks/?task_type=reprocess_document&page_size=1", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].task_type", "results[].trigger_source", "results[].owner", "results[].input_data"]}
+    - {request: "GET /api/tasks/?task_type=reprocess_document&page_size=1", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].task_type", "results[].trigger_source", "results[].owner", "results[].input_data", "results[].related_document_ids"]}
     - {request: "GET /api/documents/{document.one}/", only: [title, content, page_count, archived_file_name, tags, correspondent]}
     - {request: "GET /api/documents/{document.one}/history/", only: ["[0].action", "[0].changes", "[0].actor"]}
     - "GET /api/documents/{document.one}/download/"
@@ -19,10 +19,12 @@
 - case: the record of a reading in version 9
   version: 9
   steps:
-    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Again one"]}, title: Again one}, name: {task.one: $}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.pdf, pages: ["Again one", "The second page"]}, title: Again one}, name: {task.one: $}}
     - {request: "GET /api/tasks/?task_id={task.one}", until: {"[0].status": [SUCCESS, FAILURE]}, only: ["[].status"], name: {document.one: "[0].related_document"}}
     - {request: POST /api/documents/reprocess/, json: {documents: ["{document.one}"], from_webui: true}, name: {task.again: task_id}}
     - {request: "GET /api/tasks/?task_id={task.again}", until: {"[0].status": [SUCCESS, FAILURE]}}
+    - {request: "GET /api/tasks/?task_name=reprocess_document", until: {"[0].status": [SUCCESS, FAILURE]}, only: ["[0].status", "[0].related_document"]}
+    - {request: "GET /api/documents/{document.one}/", only: [page_count, archived_file_name]}
     - {request: "DELETE /api/documents/{document.one}/"}
     - {request: POST /api/trash/, json: {documents: ["{document.one}"], action: empty}}
 
@@ -79,15 +81,19 @@
     - {request: POST /api/documents/reprocess/, json: {documents: ["{document.manual}"], remote_ocr: maybe}}
     - {request: POST /api/documents/reprocess/, json: {documents: ["{document.manual}"], remote_ocr: null}}
     - {request: POST /api/documents/reprocess/, json: {documents: ["{document.manual}"], from_webui: x}}
-    - {request: POST /api/documents/reprocess/, form: {documents: "{document.manual}"}}
     - GET /api/documents/reprocess/
     - {request: POST /api/documents/delete/, json: {}}
     - {request: POST /api/documents/delete/, json: {documents: [4711]}}
     - {request: POST /api/documents/delete/, json: {documents: ["{document.manual}", "{document.manual}"]}}
     - {request: POST /api/documents/delete/, json: {documents: [x]}}
     - {request: POST /api/documents/delete/, json: {documents: ["{document.manual}"], from_webui: x}}
-    - {request: POST /api/documents/delete/, form: {documents: "{document.manual}"}}
     - GET /api/documents/delete/
+
+- case: only JSON
+  version: 10
+  each:
+    - {request: POST /api/documents/reprocess/, form: {documents: "{document.manual}"}}
+    - {request: POST /api/documents/delete/, form: {documents: "{document.manual}"}}
 
 # Nobody has the number, so nothing changes.
 - case: commands

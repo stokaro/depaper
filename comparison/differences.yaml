@@ -554,6 +554,29 @@
   depaper: 8
   issue: 33
   reason: A filter tells nothing about a tag that the reader cannot see. Here it would tell that this tag is an inbox tag.
+- case: "documents-again/rights"
+  field: body
+  reference: "<page>"
+  depaper: {"detail": "<text>"}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "documents-again/rights"
+  field: headers.content-type
+  reference: "text/html; charset=utf-8"
+  depaper: "application/json"
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "documents-again/the text of the file replaces the one of a person"
+  field: body["results[].related_document_ids"][0][0]
+  depaper: "{document.one}"
+  issue: 94
+  reason: The task of a reading names its document. In the reference, nobody can see which document a failed task is about.
+- case: "documents-again/the record of a reading in version 9"
+  field: body["[0].related_document"][0]
+  reference: null
+  depaper: "{document.one}"
+  issue: 94
+  reason: The task of a reading names its document. In the reference, nobody can see which document a failed task is about.
 - case: "documents-bulk/a tag of somebody else"
   field: status
   reference: 200
