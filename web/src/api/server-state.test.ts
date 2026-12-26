@@ -14,15 +14,18 @@ async function begin() {
 
 /** What `healthz` answers. A promise is an answer that is still on its way. */
 let health: boolean | Promise<boolean>;
+/** The status of a server that is not there. */
+let gone: number;
 let questions: number;
 
 beforeEach(() => {
   vi.useFakeTimers();
   health = true;
+  gone = 502;
   questions = 0;
   vi.stubGlobal('fetch', async () => {
     questions += 1;
-    return { ok: await health };
+    return new Response(null, { status: (await health) ? 200 : gone });
   });
 });
 
@@ -98,6 +101,24 @@ describe('a server that is away', () => {
     await seconds(60);
     expect(events.filter((event) => event === 'all again')).toHaveLength(6);
   });
+});
+
+it.each([
+  [502, 'away'],
+  [503, 'away'],
+  [504, 'away'],
+  // A proxy can refuse this address, and the rest of the server works.
+  [403, 'ready'],
+  [404, 'ready'],
+  [500, 'ready'],
+])('an answer with the status %d means that the server is %s', async (status, state) => {
+  const { report, serverState, events } = await begin();
+  health = false;
+  gone = status;
+  report('broken');
+  await seconds(1.1);
+  expect(serverState()).toBe(state);
+  expect(events).toEqual([state === 'ready' ? 'failed again' : 'away']);
 });
 
 describe('one address that fails while the others work', () => {
@@ -392,7 +413,7 @@ it('everything comes back, whatever fails together, and nothing is asked too oft
     let isBroken = true;
     vi.stubGlobal('fetch', async () => {
       await new Promise((done) => setTimeout(done, random() * 900));
-      return { ok: !isAway };
+      return new Response(null, { status: isAway ? 503 : 200 });
     });
     const parts = Array.from({ length: 1 + Math.floor(random() * 5) }, () =>
       part(server, random, () => isBroken || isAway),

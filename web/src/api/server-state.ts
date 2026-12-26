@@ -1,5 +1,5 @@
 import { pageAddress } from '../address.ts';
-import { type FailureKind, isTemporary } from './failure.ts';
+import { type FailureKind, isOfGateway, isTemporary } from './failure.ts';
 
 /**
  * Whether the interface can work with the server at this moment. Each answer
@@ -180,12 +180,15 @@ export function signedIn(): void {
   if (state === 'signed-out') change('ready');
 }
 
-/** Whether the server answers the smallest question. A newer question makes the result undefined. */
+/**
+ * Whether the server answers the smallest question. A newer question makes the result undefined. A proxy can refuse
+ * this address and still let the others through, so only the answers of a gateway mean that nobody is there.
+ */
 async function isThere(limit: AbortSignal): Promise<boolean | undefined> {
   question += 1;
   const own = question;
   const answer = await fetch(pageAddress('healthz'), { signal: limit }).then(
-    ({ ok }) => ok,
+    ({ status }) => !isOfGateway(status),
     () => false,
   );
   return own === question ? answer : undefined;

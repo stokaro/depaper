@@ -482,6 +482,10 @@ bulk-other-tags = Es wurde noch nichts geändert. Inzwischen wurde ein Schlagwor
 bulk-other-tags-repeated = Inzwischen wurde ein Schlagwort verschoben, angelegt oder gelöscht, deshalb ändern sich jetzt andere Schlagwörter. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
 bulk-tags-unknown = Es wurde noch nichts geändert, weil die Schlagwörter nicht geladen wurden. Ohne sie kann Depaper nicht sagen, welche sich ändern. Bestätigen Sie noch einmal, um es erneut zu versuchen.
 bulk-other-number-repeated = Die Auswahl hat jetzt eine andere Anzahl von Dokumenten: { $count }. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
+bulk-closed-number = Zur Auswahl gehört inzwischen eine andere Zahl von Dokumenten: { $count }.
+bulk-closed-tags = Inzwischen wurde ein Schlagwort verschoben, angelegt oder gelöscht, deshalb würden sich jetzt andere Schlagwörter ändern.
+bulk-closed-unknown = Die Schlagwörter wurden nicht geladen, deshalb kann Depaper nicht sagen, welche sich ändern würden.
+bulk-gone = Gelöscht oder für Sie nicht mehr sichtbar: { $names }.
 bulk-no-right = Sie dürfen nicht alle ausgewählten Dokumente ändern.
 bulk-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann den Zugriff ändern.
 bulk-uncounted = Anwenden geht erst, wenn Depaper weiß, was die ausgewählten Dokumente haben. Ihre Auswahl bleibt.
@@ -563,6 +567,11 @@ join-archive = Bei Dateien, die keine PDF-Dateien sind, die Archivversion verwen
 join-archive-help = Sonst werden solche Dateien ausgelassen.
 join-remove = Die alten Dokumente in den Papierkorb legen
 join-remove-help = Das geschieht, sobald das neue Dokument im Archiv ist. Was ausgelassen wird, bleibt.
+join-scans =
+    { $count ->
+        [one] Das neue Dokument bekommt nur die Archivversion von { $count } Datei. Ihr Original kommt in den Papierkorb.
+       *[other] Das neue Dokument bekommt nur die Archivversionen von { $count } Dateien. Ihre Originale kommen in den Papierkorb.
+    }
 join-may-not-delete = Sie dürfen keine Dokumente löschen. Deshalb bleiben die alten.
 join-not-owner = Eines der Dokumente gehört jemand anderem. Deshalb bleiben die alten.
 turn-waiting =
@@ -763,7 +772,7 @@ save-with-inbox =
         [one] Ihre Einstellungen entfernen Schlagwörter des Posteingangs bei jedem Speichern. Dieses Schlagwort liegt unter { $parents } und wird auch entfernt: { $tags }
        *[other] Ihre Einstellungen entfernen Schlagwörter des Posteingangs bei jedem Speichern. Diese Schlagwörter liegen unter { $parents } und werden auch entfernt: { $tags }
     }
-save-more-tags = Nichts wurde gespeichert. Inzwischen liegt noch ein Schlagwort unter einem Schlagwort des Posteingangs, und dieses Speichern würde es auch entfernen. Sehen Sie sich die Namen darunter an, und speichern Sie noch einmal.
+save-more-tags = Nichts wurde gespeichert. Dieses Speichern würde auch ein Schlagwort unter einem Schlagwort des Posteingangs entfernen, das diese Seite vorher nicht genannt hat. Sehen Sie sich die Namen darunter an, und speichern Sie noch einmal.
 # After a save. The connection broke before the answer came.
 save-unanswered = Der Server hat nicht geantwortet. Noch ist nicht klar, ob er Ihre Änderungen hat. Ihre Eingaben sind noch hier.
 # Above the form. $fields are the names of custom fields.
