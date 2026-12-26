@@ -283,14 +283,18 @@ async fn attempt(
     let chosen = patiently(archive, task, operation, || {
         current_files(imports, assignment)
     });
-    let chosen = chosen.await;
-    let made = match chosen {
-        Ok(chosen) => make(imports, assignment, &chosen, stop)
-            .await
-            .map_err(MakeError::into_failure),
-        Err(end) => Err(explained(imports, assignment, end).await),
+    let made = match chosen.await {
+        Ok(chosen) => match make(imports, assignment, &chosen, stop).await {
+            Ok(results) => Ok((chosen, results)),
+            Err(MakeError::Failed(Error::NotFound)) => Err(Error::NotFound.into()),
+            Err(error) => return Err(error.into_failure()),
+        },
+        Err(end) => Err(end),
     };
-    let results = made?;
+    let (chosen, results) = match made {
+        Ok(made) => made,
+        Err(end) => return Err(explained(imports, assignment, end).await),
+    };
     for (document, problem) in &results.problems {
         let reason = problem.in_words();
         tracing::warn!(document, operation, "a document was left out: {reason}");
@@ -298,7 +302,7 @@ async fn attempt(
     let end = end_of(assignment, &results);
     let results = Mutex::new(results);
     let handed_over = patiently(archive, task, operation, || {
-        hand_over(imports, task, assignment, &results, &end)
+        hand_over(imports, task, assignment, (&chosen, &results), &end)
     });
     let handed_over = handed_over.await;
     let results = results.into_inner().unwrap_or_else(PoisonError::into_inner);
@@ -601,7 +605,7 @@ async fn hand_over(
     imports: &Imports,
     task: &Running,
     assignment: &Assignment,
-    results: &Mutex<Results>,
+    (chosen, results): (&[Chosen], &Mutex<Results>),
     end: &Result<Outcome, Failure>,
 ) -> Result<(), End> {
     let mut transaction = imports.archive().database().begin().await?;
@@ -615,6 +619,7 @@ async fn hand_over(
     let actor = actor.ok_or(End::NoAccount)?;
     let rights = assignment.rights;
     source::require(&mut transaction, &actor, rights, &assignment.documents()).await?;
+    source::require_files(&mut transaction, chosen).await?;
 
     let (new, settlement) = {
         let results = results();

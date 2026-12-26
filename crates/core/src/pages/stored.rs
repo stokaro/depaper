@@ -3,14 +3,15 @@
 //!
 //! A file can get another name at any moment, and its old name can go to the
 //! file of another document. So a result counts only if no file has moved until
-//! the end. Otherwise the work runs again with the new paths.
+//! the end. Otherwise the work runs again with the new paths. If a version is
+//! gone, there is no result.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use depaper_processing::{Error as ProcessingError, FileError};
-use depaper_storage::Folder;
+use depaper_storage::{Folder, Identity};
 use tokio::time::sleep;
 
 use super::work::{MakeError, PDF, Problem};
@@ -20,6 +21,10 @@ use crate::{Actor, Error, FileCheck, Imports, NotOpened, StoredVersion, reasons}
 /// How long to wait before another look at files that were on their way.
 const PAUSE: Duration = Duration::from_millis(50);
 
+/// How often a file can become another one without a move that Depaper knows,
+/// before the operation fails. Some disks give a file a new number at any time.
+const MOST_CHANGES: u32 = 5;
+
 /// One of the files that an operation reads.
 #[derive(Clone, Copy)]
 pub(super) struct Wanted {
@@ -27,6 +32,15 @@ pub(super) struct Wanted {
     pub file: i64,
     /// Whether the archive file is good too, if the original is no PDF.
     pub archive_too: bool,
+}
+
+/// What qpdf opens for it.
+struct Source {
+    version: StoredVersion,
+    folder: Folder,
+    /// Below the folder.
+    name: String,
+    identity: Identity,
 }
 
 /// These do not depend on where the file is.
@@ -47,26 +61,43 @@ impl Imports {
         W: Fn(Vec<Result<PathBuf, Problem>>) -> Result<T, ProcessingError> + Send + Sync + 'static,
     {
         let work = Arc::new(work);
-        let mut has_failed = false;
+        let (mut has_failed, mut changes) = (false, 0);
         loop {
-            let (mut versions, mut paths) = (Vec::new(), Vec::new());
+            let media = self.media().clone();
+            let (mut sources, mut paths) = (Vec::new(), Vec::new());
             for wanted in wanted {
                 let found = self.pdf_of(*wanted).await?;
-                paths.push(found.map(|(version, path)| {
-                    versions.push(version);
+                paths.push(found.map(|source| {
+                    let path = media.folder(source.folder).join(&source.name);
+                    sources.push(source);
                     path
                 }));
             }
             let this = Arc::clone(&work);
             let result = blocking(move || this(paths)).await;
             let mut has_moved = false;
-            for version in &versions {
+            for source in &sources {
                 has_moved = has_moved
-                    || match self.archive().has_moved(version).await {
-                        // The caller finds that out too, and knows what to say.
-                        Err(Error::NotFound) => false,
+                    || match self.archive().has_moved(&source.version).await {
+                        // The name can have the file of somebody else now. The next
+                        // look says that the version is gone.
+                        Err(Error::NotFound) => true,
                         moved => moved?,
                     };
+            }
+            // This does not depend on what the database says.
+            let are_same = blocking(move || {
+                sources.iter().all(|source| {
+                    let now = media.identity(source.folder, &source.name);
+                    now.as_ref() == Some(&source.identity)
+                })
+            });
+            if !are_same.await && !has_moved {
+                changes += 1;
+                if changes > MOST_CHANGES {
+                    return Err(Error::ChangedMeanwhile.into());
+                }
+                has_moved = true;
             }
             // A move that did not work can have taken the name away for a moment.
             let counts = match &result {
@@ -113,10 +144,7 @@ impl Imports {
 
     /// The place of a stored PDF. It is the archive file only if the original is
     /// no PDF and the caller takes one.
-    async fn pdf_of(
-        &self,
-        wanted: Wanted,
-    ) -> Result<Result<(StoredVersion, PathBuf), Problem>, Error> {
+    async fn pdf_of(&self, wanted: Wanted) -> Result<Result<Source, Problem>, Error> {
         let Wanted { document, file, .. } = wanted;
         let system = Actor::system();
         let stored = self.archive().stored_version(&system, document, Some(file));
@@ -133,8 +161,12 @@ impl Imports {
         let error = match opened.await {
             Ok(opened) if opened.check == FileCheck::Other => None,
             Ok(opened) => {
-                let path = media.folder(opened.folder).join(&opened.path);
-                return Ok(Ok((stored, path)));
+                return Ok(Ok(Source {
+                    version: stored,
+                    folder: opened.folder,
+                    name: opened.path,
+                    identity: Identity::of(&opened.metadata),
+                }));
             }
             Err(NotOpened::Lost) => None,
             Err(NotOpened::Storage(error)) => Some(error),

@@ -247,6 +247,8 @@ impl Imports {
         });
         let unlocked = unlocked.await.map_err(|error| match error {
             MakeError::Stopped => Error::Processing(ProcessingError::Canceled),
+            // Somebody has just deleted it.
+            MakeError::Failed(Error::NotFound) => source::not_unique(),
             MakeError::Failed(error) => error,
         });
         match unlocked? {
