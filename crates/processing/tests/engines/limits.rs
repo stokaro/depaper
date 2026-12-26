@@ -269,8 +269,9 @@ fn what_a_killed_server_leaves_is_removed() {
     server.wait().unwrap();
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(processes(&place), 0);
-    assert_eq!(std::fs::read_dir(&place).unwrap().count(), 1);
-    assert_eq!(depaper_processing::remove_leftovers(&place).unwrap(), 1);
+    // One is for the work, and one has the link to the original.
+    assert_eq!(std::fs::read_dir(&place).unwrap().count(), 2);
+    assert_eq!(depaper_processing::remove_leftovers(&place).unwrap(), 2);
     assert_nothing_remains(&place);
 }
 
@@ -441,33 +442,26 @@ fn an_empty_page_is_read_on_a_full_disk() {
     assert_eq!((facts.pages, facts.damage), (vec![String::new()], vec![]));
 }
 
-/// The programs get no secrets of the server, and they see no other folder as
-/// their own.
+/// The programs get no secrets of the server, and not the list of what they may read.
 #[test]
 fn a_program_starts_with_an_empty_environment() {
     let place = folder("environment");
     let program = place.join("tesseract");
-    let output = place.join("seen");
-    let script = format!(
-        "#!/bin/sh\n/usr/bin/env > {0}\npwd >> {0}\nexit 1\n",
-        output.display()
-    );
+    // It cannot write to another place than its folder, so its message has the names.
+    let script = "#!/bin/sh\nenv | cut -d= -f1 | sort | tr '\\n' ' ' >&2\nexit 1\n";
     std::fs::write(&program, script).unwrap();
     let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
     std::fs::set_permissions(&program, mode).unwrap();
     let processing = processing(|programs, _| programs.tesseract = program);
-    assert!(processing.languages(&Stop::default()).is_err());
-    let seen = std::fs::read_to_string(output).unwrap();
-    let names = seen
-        .lines()
-        .filter_map(|line| line.split_once('='))
-        .map(|(name, _)| name);
-    let mut names: Vec<_> = names
-        .filter(|name| !["PWD", "SHLVL", "_", "OLDPWD"].contains(name))
-        .collect();
-    names.sort_unstable();
-    names.retain(|name| *name != "TESSDATA_PREFIX");
-    assert_eq!(names, ["LC_ALL", "MALLOC_ARENA_MAX", "TMPDIR"], "{seen}");
+    let error = processing.languages(&Stop::default()).unwrap_err();
+    let Error::Installation(InstallationError::Answer { reason, .. }) = error else {
+        panic!("{error}");
+    };
+    // The shell adds some of its own.
+    let of_shell = ["PWD", "SHLVL", "_", "OLDPWD", "TESSDATA_PREFIX"];
+    let names = reason.split_whitespace();
+    let names: Vec<_> = names.filter(|name| !of_shell.contains(name)).collect();
+    assert_eq!(names, ["LC_ALL", "MALLOC_ARENA_MAX", "TMPDIR"], "{reason}");
 }
 
 /// Too much work and too little memory end a program with different signals. The

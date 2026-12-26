@@ -345,6 +345,10 @@ fn languages_can_be_in_two_folders() {
         let file = added.join(format!("{name}.traineddata"));
         std::fs::copy(usual.join("deu.traineddata"), file).unwrap();
     }
+    // An administrator can keep the data at another place.
+    let elsewhere = folder("languages-elsewhere").join("data");
+    std::fs::rename(added.join("xyz.traineddata"), &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, added.join("xyz.traineddata")).unwrap();
     let mut processing = processing(|_, _| {});
     let languages = Languages::parse("eng+xyz+script/Xyz").unwrap();
     let missing = |processing: &Processing| {

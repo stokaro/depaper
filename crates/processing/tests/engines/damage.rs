@@ -1,7 +1,8 @@
 //! Damaged files are read as far as possible, and the report says what is
 //! missing.
 
-use std::io::Write;
+use std::fs::File;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -10,7 +11,7 @@ use flate2::Compression;
 
 use crate::access::stand_in;
 use crate::archive::pdf_of;
-use crate::common::{PROCESSING, folder, processing, see, settings};
+use crate::common::{PROCESSING, folder, processing, run, see, settings};
 
 const WORDS: [&str; 3] = ["Boathouse", "Sandwiches", "Storeroom"];
 
@@ -202,11 +203,16 @@ fn a_question_to_qpdf_never_ends_an_import() {
         ("confused", "echo 'what is this'\nexit 7"),
         ("missing", "exec /nowhere"),
     ] {
-        let called = folder.join(format!("{name}-called"));
-        let script = format!("echo x >> '{}'\n{script}", called.display());
+        // The script can write nowhere, so each call takes one byte out of this pipe.
+        let pipe = folder.join(format!("{name}-calls"));
+        run("mkfifo", &[pipe.to_str().unwrap()]);
+        let mut calls = File::options().read(true).write(true).open(&pipe).unwrap();
+        calls.write_all(b"xxxxxxxx").unwrap();
+        let script = format!("head -c 1 '{}' >/dev/null\n{script}", pipe.display());
         let qpdf = stand_in(&folder, name, &Programs::find().qpdf, &script);
         let processing = processing(|programs, limits| {
             programs.qpdf = qpdf;
+            programs.others = vec![pipe];
             limits.short_time = Duration::from_secs(12);
         });
         let start = Instant::now();
@@ -215,7 +221,10 @@ fn a_question_to_qpdf_never_ends_an_import() {
         assert_eq!(facts.pages, [""], "{name}");
         assert_eq!(facts.damage, [""; 0], "{name}");
         // One question is about the number of pages, one about the empty page.
-        assert_eq!(std::fs::read_to_string(called).unwrap(), "x\nx\n", "{name}");
+        calls.write_all(b"\n").unwrap();
+        let mut left = String::new();
+        BufReader::new(calls).read_line(&mut left).unwrap();
+        assert_eq!(left, "xxxxxx\n", "{name}");
         assert!(start.elapsed() < Duration::from_secs(12), "{name}");
     }
 }

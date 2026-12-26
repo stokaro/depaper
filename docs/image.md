@@ -278,6 +278,20 @@ Without the two, the server kept up to 128 MB after an import. The first one [co
 
 The server itself needs memory for the sign-in: 64 MiB for each check of a password, and at most 256 MiB for all checks at the same time. See [passwords](decisions/passwords.md#rules-that-come-with-it).
 
+### What a document can reach
+
+A document comes from a stranger, and a file can be made to use a fault in a library. So the processes that read documents give up their rights at their start. They read only their own document, the programs, the fonts and the languages of the text recognition. They write only into a folder for this document, and open no connection.
+
+This needs no option for the container. It works without root, with the usual security profile of Docker, and with a read-only root folder. The kernel of the host needs [Landlock](https://docs.kernel.org/userspace-api/landlock.html), which is part of Linux since version 5.13. Some systems have it turned off. Then documents are imported as before, and the log says at the start what is missing:
+
+```text
+documents are imported, but with less protection: a fault in a library that reads them could read other files of this user, because Landlock is missing or turned off in the kernel, or the container does not allow it
+```
+
+`docker compose exec webserver depaper check` says the same. `cat /sys/kernel/security/lsm` on the host shows whether `landlock` is on.
+
+Fonts and languages can be at another place, with a link to them in the usual folder. Depaper looks for these links at its start, so restart it after you add one.
+
 ## Commands
 
 The commands of paperless-ngx have their known names, in the short form and in the form `python3 manage.py`, and any user can call them:

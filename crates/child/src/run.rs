@@ -14,6 +14,7 @@ use rustix::process::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::rights::variables;
 use crate::{CHILD_PROCESS, Error, LIMITED, OUT_OF_MEMORY, Result, Stop, limited};
 
 /// The most output that is read. The list of words of a page has less than one
@@ -47,8 +48,12 @@ pub struct Call<'a> {
     /// What the program reads from its standard input, for example a password.
     /// Everybody on the computer can see arguments, and nobody sees this.
     pub input: Vec<u8>,
-    /// The working directory. Output goes there too.
+    /// The working directory. Output goes there too, and the program can write nowhere
+    /// else.
     pub folder: &'a Path,
+    /// What the program may read beside the system, its folder and itself. A link counts
+    /// as the place where it leads.
+    pub read: Vec<PathBuf>,
     pub bounds: Bounds,
     pub end: Instant,
     /// How many threads can use a processor at the same time.
@@ -84,6 +89,8 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
     if left.is_zero() {
         return Err(too_long(None));
     }
+    let mut read = call.read;
+    read.extend([call.own.into(), call.program.into()]);
     let output = Output::create(folder)?;
     let messages = OutputFile::new(folder, "messages");
     let mut command = Command::new(call.own);
@@ -101,6 +108,7 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
         // Each thread would otherwise reserve an area of its own.
         .env("MALLOC_ARENA_MAX", "2")
         .envs(call.environment)
+        .envs(variables(&read))
         .current_dir(folder)
         .stdin(match call.input.is_empty() {
             true => Stdio::null(),

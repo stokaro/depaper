@@ -88,6 +88,16 @@ A crate is added when it has content. The dependencies go one way: `depaper-http
 - with a limit for memory and for processor time, set by the operating system
 - without a core dump when it ends badly, because its memory contains the document. The limit for the dump is 1 and not 0: Linux ignores 0 when it gives dumps to a program such as `systemd-coredump`.
 - under a limit for simultaneous child processes: one for whole documents, and a small one for short work
+- without rights on the network and on other files. A fault in a library then stays inside this one document.
+
+**The rights of a child process.** It reads the file of a stranger, so it gives up its rights before it becomes the wanted program, and the programs that it starts have none either. Two parts of Linux do it without root. They work in a container with the usual profile of Docker.
+
+- [Landlock](https://docs.kernel.org/userspace-api/landlock.html) is for files. The process reads the programs and the data of the system, fonts, languages, and its document. It writes only into its own folder, and starts nothing from there. A link from there to another place is refused, because the server reads the results. Landlock also refuses TCP connections and signals to other processes, if the kernel is new enough.
+- seccomp refuses each new socket, and calls that change a file by its path. Landlock does not know these calls, or only on a newer kernel. It is a short list of refused calls, because a list of allowed ones would break with the next version of a library. A refused call gets the error `EPERM`, and the program goes on if it can.
+
+The crates are `landlock` (MIT or Apache-2.0) and `seccompiler` (Apache-2.0 or BSD-3-Clause). Both have a safe interface. The kernel has Landlock since version 5.13, and a system can turn it off. Then documents are still imported, and the log says at the start what is missing. The names of files are not in the arguments of the process, because everybody on the computer can read these.
+
+The original is only read. qpdf gets it as a link in a folder of its own. The working folder has no link to it, because every program of the task may write there.
 
 The module is the crate `depaper-child`. A program that is about to start cannot set its own limits without `unsafe` code, so Depaper starts itself first, sets the limits and then becomes the wanted program. The start of Ptah follows only the rules for arguments, environment and directory. On macOS there is no limit for memory, and the child processes do not end when the server is killed.
 

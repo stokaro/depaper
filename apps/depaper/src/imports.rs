@@ -19,6 +19,34 @@ pub struct Engines {
     settings: ImportSettings,
 }
 
+/// What the system does not take away from the process that reads the file of a stranger.
+/// Imports work without it.
+fn unprotected(processing: &Processing) -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let left = match processing.rights_left() {
+        Ok(rights) => match (rights.files, rights.network) {
+            (false, false) => return None,
+            (false, true) => "open connections, because the kernel does not know seccomp filters",
+            (true, false) => {
+                "read other files of this user, because Landlock is missing or turned off in the \
+                 kernel, or the container does not allow it"
+            }
+            (true, true) => {
+                "open connections and read other files of this user, because the kernel or the \
+                 container does not allow Landlock and seccomp filters"
+            }
+        },
+        // Each import would fail with this reason.
+        Err(error) => return Some(format!("documents cannot be read safely: {error}")),
+    };
+    Some(format!(
+        "documents are imported, but with less protection: a fault in a library that reads them \
+         could {left}"
+    ))
+}
+
 /// Checks what the import of documents needs. The result is nothing if no
 /// document could be read with these settings.
 pub fn check(
@@ -54,6 +82,7 @@ pub fn check(
         let problem = || format!("cannot use the languages in {added:?}");
         findings.keep(result.with_context(problem));
     }
+    findings.warnings.extend(unprotected(&processing));
     if has_recognition {
         let languages = arguments.apply(&reading).languages;
         match processing.missing_languages(&languages, &Stop::default()) {

@@ -23,7 +23,7 @@ use depaper_database::sea_query::{Alias, Query};
 use depaper_processing::Stop;
 use depaper_storage::{Folder, Identity, MediaStore};
 use depaper_tasks::{Kind as TaskKind, NewTask};
-use importer::{Importer, Record, Working, programs};
+use importer::{Importer, Record, Working};
 use serde_json::{Map, json};
 
 const EDITOR: [&str; 2] = ["view_document", "change_document"];
@@ -149,13 +149,11 @@ impl Pause {
         let (waits, is_there) = (importer.path("wait"), importer.path("waits"));
         let script = format!(
             "case \"$*\" in *file-names*) ;; *)\n\
-             if [ -e '{0}' ]; then : > '{1}'; while [ -e '{0}' ]; do sleep 0.05; done; fi;; esac\n\
-             exec '{2}' \"$@\"",
+             if [ -e '{0}' ]; then echo > '{1}'; while [ -e '{0}' ]; do sleep 0.05; done; fi;; esac",
             waits.display(),
             is_there.display(),
-            programs().own.display()
         );
-        importer.programs.own = importer.program("slow", &script);
+        importer.before_programs(&script);
         Self { waits, is_there }
     }
 

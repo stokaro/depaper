@@ -19,6 +19,7 @@ use rustix::process::Resource;
 use rustix::time::{ClockId, clock_gettime};
 
 use crate::limited::{limit, set_limits};
+use crate::rights::give_up;
 use crate::run::{MOST_MESSAGES, Running, ended_by_system};
 use crate::{Bounds, CHILD_PROCESS, Error, Result, plain};
 
@@ -224,8 +225,10 @@ pub fn work(
         eprintln!("the limits of the child process are missing");
         return ExitCode::from(2);
     };
-    let result =
-        set_limits(Bounds { memory, file: 0 }, parent).and_then(|()| answer_all(seconds, answer));
+    // It has the text of a user, and needs no file for its answers.
+    let result = set_limits(Bounds { memory, file: 0 }, parent)
+        .and_then(|()| give_up(None, &[]))
+        .and_then(|()| answer_all(seconds, answer));
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

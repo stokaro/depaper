@@ -254,8 +254,8 @@ on_every_system! {
         let mut importer = Importer::new(database).await;
         let started = importer.path("started");
         let slow = format!("echo >> '{}'; sleep 60", started.display());
-        let good = importer.programs.file.clone();
-        importer.programs.file = importer.program("slow", &slow);
+        let good = importer.programs.clone();
+        importer.before_programs(&slow);
         let path = importer.file("a.txt", b"text");
         let files = importer.imports().folder_files();
         assert!(matches!(offer_path(&files, &path, true).await, Offered::Taken(_)));
@@ -268,7 +268,7 @@ on_every_system! {
             assert_eq!(offer_path(&files, &path, true).await, Offered::Later);
             working.stop().await;
         }
-        importer.programs.file = good;
+        importer.programs = good;
         let working = importer.start().await;
         let interrupted = Offered::Known(Known::Interrupted);
         assert_eq!(offer_path(&files, &path, true).await, interrupted);
@@ -325,8 +325,8 @@ on_every_system! {
         let mut importer = Importer::new(database).await;
         let started = importer.path("started");
         let slow = format!("echo > '{}'; sleep 60", started.display());
-        let good = importer.programs.file.clone();
-        importer.programs.file = importer.program("slow", &slow);
+        let good = importer.programs.clone();
+        importer.before_programs(&slow);
         let path = importer.file("a.txt", b"text");
         let files = importer.imports().folder_files();
         assert!(matches!(offer_path(&files, &path, true).await, Offered::Taken(_)));
@@ -335,7 +335,7 @@ on_every_system! {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         working.stop().await;
-        importer.programs.file = good;
+        importer.programs = good;
 
         // This attempt ends after its begin and before it reads the file.
         let consume = OwnFolder { path: importer.path("consume"), is_closed: false };

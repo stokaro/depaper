@@ -2,6 +2,7 @@
 //!
 //! Each program runs with an empty environment, with limits of the operating
 //! system, and in a process group that ends with the call. No shell takes part.
+//! It gives up its rights on the network and on other files, see [`rights_left`].
 //!
 //! There are two kinds. [`run`] starts any program for one task, in a private
 //! folder and without input. A [`Worker`] is Depaper itself. It answers
@@ -15,6 +16,7 @@
 mod error;
 mod gate;
 mod limited;
+mod rights;
 mod run;
 mod stop;
 mod worker;
@@ -22,6 +24,7 @@ mod worker;
 pub use error::{Error, Result};
 pub use gate::{Canceled, Gate, Places};
 pub use limited::become_program;
+pub use rights::{Rights, rights_left, try_rights};
 pub use run::{Bounds, Call, Ended, plain, run};
 pub use stop::Stop;
 pub use worker::{Limits, Worker, work};
@@ -32,6 +35,8 @@ pub use worker::{Limits, Worker, work};
 pub const CHILD_PROCESS: &str = "child-process";
 /// The task to become another program, see [`become_program`].
 pub const LIMITED: &str = "limited";
+/// The task to say which rights a child process gives up, see [`rights_left`].
+pub const RIGHTS: &str = "rights";
 /// The last message of a process that ended itself, because a library got no
 /// memory.
 pub const OUT_OF_MEMORY: &str = "a library got no memory";
