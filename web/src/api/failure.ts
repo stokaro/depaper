@@ -60,5 +60,12 @@ export class RequestError extends Error {
   }
 }
 
+/** Whether a question can succeed later. All others have a reason that stays, for example a missing right. */
+export const isTemporary = (kind: FailureKind | undefined): boolean =>
+  !!kind && ['away', 'busy', 'full', 'broken'].includes(kind);
+
+/** Whether the interface asks again by itself after this. It never repeats a change. */
+export const canPass = (error: unknown): boolean => error instanceof RequestError && isTemporary(error.kind);
+
 /** Whether nobody knows what the server has done. */
 export const isAway = (error: unknown): boolean => error instanceof RequestError && error.kind === 'away';

@@ -1,6 +1,7 @@
 import { MutationCache, type Query, QueryCache, QueryClient } from '@tanstack/react-query';
 import { pageAddress, readCookie } from '../address.ts';
 import { api, body, type Myself, RequestError } from '../api/client.ts';
+import { isTemporary } from '../api/failure.ts';
 import { myselfQuery } from '../api/queries.ts';
 import { isCalm, isShortFailure, report, subscribeToBack } from '../api/server-state.ts';
 import { PreferenceStore } from '../preferences/store.ts';
@@ -16,14 +17,12 @@ const nobody: Myself = {
   permissions: [],
 };
 
-/** How often a question is repeated. */
-function attemptsFor({ kind, wait }: RequestError): number {
-  if (kind === 'broken') return 2;
-  // Later, `watchServer()` repeats it with longer pauses, and the page says that it has failed.
-  if (kind === 'away' && !isShortFailure()) return 0;
-  if (kind === 'away' && !wait) return 2;
-  // Nobody waits longer without a word, and more questions make a busy server slower.
-  return (kind === 'away' || kind === 'busy') && wait && wait <= 10 ? 1 : 0;
+/** How often a query repeats a question before the page says that it has failed. Then `watchServer()` asks again. */
+function attemptsFor({ kind, wait = 0 }: RequestError): number {
+  if (!isTemporary(kind) || !isShortFailure()) return 0;
+  // Nobody waits longer without a word.
+  if (wait > 10) return 0;
+  return wait ? 1 : 2;
 }
 
 export function createQueries(): QueryClient {

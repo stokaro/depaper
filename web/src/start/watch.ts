@@ -1,12 +1,12 @@
 import { takeServerNotice } from '../address.ts';
 import { RequestError } from '../api/client.ts';
-import { isAway } from '../api/failure.ts';
+import { canPass } from '../api/failure.ts';
 import { myselfQuery } from '../api/queries.ts';
 import { hasLostChange, serverState, setFailing, signedIn, subscribeToBack } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
 import { forgetUnsaved } from '../parts/unsaved.tsx';
 import type { App } from './app.tsx';
-import { hasNoAnswer, watchQueries } from './failing.ts';
+import { askFailedQueries, watchQueries } from './failing.ts';
 import { type TabMessage, tabs } from './load.ts';
 
 /**
@@ -45,7 +45,7 @@ export async function checkSession({ queries, myself, language }: App): Promise<
 export function watchServer(app: App): void {
   const { queries, preferences, language, failure } = app;
   watchQueries(queries);
-  const waitForStart = (error: unknown) => setFailing(app, isAway(error) ? 'page' : undefined);
+  const waitForStart = (error: unknown) => setFailing(app, canPass(error) ? 'page' : undefined);
   if (failure) waitForStart(failure);
   subscribeToBack((isAll) => {
     // Without the first answer there is nothing to continue with. The page begins again when it is there.
@@ -54,7 +54,7 @@ export function watchServer(app: App): void {
       return void question.then(() => location.reload(), waitForStart);
     }
     if (isAll) queries.invalidateQueries();
-    else queries.refetchQueries({ type: 'active', predicate: hasNoAnswer });
+    else askFailedQueries(queries);
   });
   // A refused change means that the rights of the user are not the ones that this page knows. With the new
   // ones, the buttons that the server refuses go away.

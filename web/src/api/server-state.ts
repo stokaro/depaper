@@ -1,5 +1,5 @@
 import { pageAddress } from '../address.ts';
-import type { FailureKind } from './failure.ts';
+import { type FailureKind, isTemporary } from './failure.ts';
 
 /**
  * Whether the interface can work with the server at this moment. Each answer
@@ -16,18 +16,19 @@ export type ServerState = 'ready' | 'away' | 'signed-out';
 export const answerLimit = (): AbortSignal => AbortSignal.timeout(20_000);
 
 /** Seconds until something that has failed is asked for again. */
-const pauses = [1, 2, 4, 8, 15, 25];
+const pauses = [1, 2, 4, 8, 15];
+const longestPause = 25;
+/** Seconds. A time in `Retry-After` counts up to here, because all others wait too. */
+const longestNamed = 60;
 /** Seconds. The question whether the server is back is cheap, and the user waits for nothing else. */
 const longestAway = 5;
 /** Milliseconds. A server that does not answer such a small question is away, also if it only hangs. */
 const longestAnswer = 5000;
 /** Milliseconds. After so much time without a failure, the pauses begin with the first one again. */
 const calm = 60_000;
-/** Seconds. A time in `Retry-After` counts up to here, because one address must not hold all the others for longer. */
-const longestWait = 300;
 /**
- * Milliseconds. A failure so shortly before the end of a pause begins the next one. A query repeats itself after the
- * same time, so this is common. Whoever has just failed does not know it yet, and would miss the end of the pause.
+ * Milliseconds. Whoever has failed so shortly before the end of a pause does not know it yet, or would be asked
+ * again at once. Another round follows for it. A query repeats itself after the same time, so this is common.
  */
 const margin = 500;
 
@@ -37,12 +38,10 @@ let hasRefusedChange = false;
 let attempt = 0;
 let lastFailure = Number.NEGATIVE_INFINITY;
 let timer: ReturnType<typeof setTimeout> | undefined;
-/** The end of the running pause. */
-let end = 0;
+/** The longest time in seconds that a failure has named since the last pause began. */
+let named = 0;
 /** A change got no answer. If the server has made it, everything on the page can be old. */
 let hasOpenChange = false;
-/** An answer has named this time. Before it, only the user can ask again. */
-let earliest = 0;
 /** The newest question whether the server is there. The answers to older ones do not count. */
 let question = 0;
 let isChecking = false;
@@ -100,6 +99,9 @@ export function subscribeToBack(listener: (isAll: boolean) => void): () => void 
 /** Whether nothing has failed just now. Otherwise `subscribeToBack` tells when to go on. */
 export const isCalm = (): boolean => state === 'ready' && !isChecking && timer === undefined;
 
+/** Whether a failure at this time belongs to the next round. */
+export const isJustNow = (time: number): boolean => Date.now() - time < margin;
+
 /** The first two pauses are so short that a question can wait for them before it says that it has failed. */
 export const isShortFailure = (): boolean => attempt <= 2;
 
@@ -131,6 +133,7 @@ function change(next: ServerState): void {
   stopTimer();
   changeFailing(() => failing.clear());
   hasOpenChange = false;
+  named = 0;
   tellState();
   if (next === 'ready') tellBack(true);
 }
@@ -146,24 +149,14 @@ export function report(kind?: FailureKind, isChange = false, wait = 0): void {
     return;
   }
   // Without a session, an answer to another request does not make the page usable again.
-  if (state === 'signed-out' || kind !== 'away') return;
+  if (state === 'signed-out' || !isTemporary(kind)) return;
+  // The server has not made this change, and nobody repeats it.
+  if (isChange && kind !== 'away') return;
   hasOpenChange ||= isChange;
-  earliest = Math.max(earliest, Date.now() + 1000 * Math.min(wait, longestWait));
-  const pause = nextPause();
-  if (pause !== undefined) void check(pause);
-  // The pause has begun with a failure that did not name so long a time.
-  else if (state === 'ready' && timer !== undefined && end < earliest) startPause(0);
-}
-
-/** All failures that come together have one pause. */
-function nextPause(): number | undefined {
-  const now = Date.now();
-  if (now - lastFailure > calm) attempt = 0;
-  lastFailure = now;
-  if (state === 'ready' && timer !== undefined && end - now < margin) stopTimer();
-  if (!isCalm()) return undefined;
-  attempt += 1;
-  return pauses[Math.min(attempt, pauses.length) - 1];
+  named = Math.max(named, wait);
+  if (Date.now() - lastFailure > calm) attempt = 0;
+  lastFailure = Date.now();
+  if (isCalm()) void beginPause();
 }
 
 /** The user has signed in again. */
@@ -182,30 +175,34 @@ async function isThere(limit: AbortSignal): Promise<boolean | undefined> {
   return own === question ? answer : undefined;
 }
 
-/** One address can fail while the others work, for example behind a proxy that limits the requests. */
-async function check(pause: number): Promise<void> {
+/**
+ * One address can fail while the others work, for example behind a proxy that limits the requests. All failures
+ * have one pause. It gets its length here, and nothing that fails meanwhile moves its end. Otherwise a question with
+ * a timer of its own could keep all others waiting for ever.
+ */
+async function beginPause(): Promise<void> {
+  attempt += 1;
+  const own = pauses[attempt - 1] ?? longestPause;
   isChecking = true;
   const answer = await isThere(AbortSignal.timeout(longestAnswer));
   if (answer === undefined) return;
   isChecking = false;
-  if (answer) return startPause(pause);
-  change('away');
-  waitForServer(0, pause);
-}
-
-/** The next question comes after so many seconds, but not before the time that an answer has named. */
-function startPause(pause: number): void {
-  clearTimeout(timer);
-  end = Math.max(Date.now() + 1000 * pause, earliest);
-  timer = setTimeout(askFailed, end - Date.now());
+  if (!answer) {
+    change('away');
+    return waitForServer(0, own);
+  }
+  timer = setTimeout(askFailed, 1000 * Math.max(own, Math.min(named, longestNamed)));
+  named = 0;
 }
 
 /** Whoever has failed asks again now. */
 function askFailed(): void {
   const isAll = hasOpenChange;
+  const isMissed = isJustNow(lastFailure);
   hasOpenChange = false;
   stopTimer();
   tellBack(isAll);
+  if (isMissed && isCalm()) void beginPause();
 }
 
 function waitForServer(attempts: number, pause: number): void {
@@ -220,6 +217,7 @@ function waitForServer(attempts: number, pause: number): void {
 
 /** Asks at once, for a user who does not want to wait. */
 export function askNow(): void {
+  named = 0;
   if (state === 'away') waitForServer(0, 0);
   else if (timer !== undefined) askFailed();
 }

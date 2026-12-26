@@ -1,4 +1,4 @@
-import { isAway, RequestError } from '../api/failure.ts';
+import { canPass } from '../api/failure.ts';
 import { myselfQuery } from '../api/queries.ts';
 import { serverState, setFailing, subscribeToBack } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
@@ -82,8 +82,6 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
   let hasGap = true;
   /** How often the question has failed since the last answer. */
   let failures = 0;
-  /** Seconds that the server has named. */
-  let wait = 0;
   const hasQuestion = () => hasGap || uploads.hasQuestion();
   const askSoon = (pause: number) => {
     clearTimeout(timer);
@@ -102,14 +100,13 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
       );
       isAsking = false;
       failures = error ? failures + 1 : 0;
-      wait = (error instanceof RequestError && error.wait) || 0;
       if (error) hasGap = true;
       hadReason = hasReason();
-      setFailing(uploads, isAway(error) && failures >= lasting ? 'imports' : undefined);
+      setFailing(uploads, canPass(error) && failures >= lasting ? 'imports' : undefined);
       // `subscribeToBack()` says when to ask again.
-      if (isAway(error)) return clearTimeout(timer);
+      if (canPass(error)) return clearTimeout(timer);
     }
-    const slower = failures && Math.max(1000 * wait, Math.min(1000 * 2 ** failures, longestPause));
+    const slower = failures && Math.min(1000 * 2 ** failures, longestPause);
     if (!live.isOpen) askSoon(Math.max(uploads.hasOpenTasks() ? pauses.open : pauses.idle, slower));
     else if (hasQuestion()) askSoon(Math.max(pauses.open, slower));
     hadReason = hasReason();

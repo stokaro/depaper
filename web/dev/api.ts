@@ -51,13 +51,17 @@ function change(archive: Archive, document: Document, body: object, url: URL): R
 
 type CustomField = Archive['customFields'][number];
 
+/** The last ID in each archive. A deleted field does not leave its ID to the next one: a page can have an entry for it. */
+const lastFields = new WeakMap<Archive, number>();
+
 function createField(
   archive: Archive,
   field: Pick<CustomField, 'name' | 'data_type' | 'extra_data'>,
 ): Response {
   if (archive.customFields.some(({ name }) => name === field.name))
     return json({ name: ['There is a custom field with this name already.'] }, 400);
-  const id = Math.max(...archive.customFields.map((one) => one.id)) + 1;
+  const id = Math.max(lastFields.get(archive) ?? 0, ...archive.customFields.map((one) => one.id)) + 1;
+  lastFields.set(archive, id);
   const options = field.extra_data?.select_options?.map(({ label }, index) => ({
     id: `${id}-${index}`,
     label,

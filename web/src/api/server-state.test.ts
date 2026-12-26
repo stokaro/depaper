@@ -107,17 +107,13 @@ describe('one address that fails while the others work', () => {
     // A query repeats itself after the same time. It has failed, and does not know it yet.
     await vi.advanceTimersByTimeAsync(996);
     report('away');
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(events).toEqual([]);
-    expect(isCalm()).toBe(false);
-    await vi.advanceTimersByTimeAsync(1100);
+    await vi.advanceTimersByTimeAsync(10);
+    // The end does not move, because others wait for it. Another round follows.
     expect(events).toEqual(['failed again']);
-    // In the middle of a pause, a failure changes nothing.
-    report('away');
-    await seconds(2);
-    report('away');
-    await seconds(2);
+    expect(isCalm()).toBe(false);
+    await vi.advanceTimersByTimeAsync(2000);
     expect(events).toEqual(['failed again', 'failed again']);
+    expect(isCalm()).toBe(true);
   });
 
   it('is asked again after a growing pause, whatever the others answer', async () => {
@@ -191,35 +187,60 @@ describe('one address that fails while the others work', () => {
     expect(events).toEqual(['all again', 'failed again']);
   });
 
-  it('is not asked again before the time that an answer has named', async () => {
+  it('is not asked again before the time that a failure has named', async () => {
     const { report, askNow, events } = await begin();
-    report('away', false, 10);
+    report('busy', false, 10);
     await seconds(9);
     expect(events).toEqual([]);
     await seconds(1.1);
     expect(events).toEqual(['failed again']);
-    // The pause has begun, and then another answer names a longer time.
-    report('away');
+    // The user does not have to wait, and the old time is over then.
+    report('away', false, 50);
     await seconds(1);
-    report('away', true, 30);
-    await seconds(29);
-    expect(events).toHaveLength(1);
-    await seconds(1.1);
-    expect(events).toHaveLength(2);
-    // The user does not have to wait.
-    report('away', false, 100);
-    await seconds(1);
+    report('away', false, 40);
     askNow();
+    expect(events).toHaveLength(2);
+    await seconds(5);
     expect(events).toHaveLength(3);
   });
 
   it('does not wait for a named time without an end', async () => {
     const { report, events } = await begin();
     report('away', false, 86_400);
-    await seconds(299);
+    await seconds(59);
     expect(events).toEqual([]);
     await seconds(2);
     expect(events).toEqual(['failed again']);
+  });
+
+  it('comes back although another one fails again and again by its own timer, and names a time', async () => {
+    const { report, subscribeToBack } = await begin();
+    const poll = setInterval(() => report('away', false, 30), 20_000);
+    report('away', false, 30);
+    const start = Date.now();
+    const times: number[] = [];
+    subscribeToBack(() => {
+      times.push(Math.round((Date.now() - start) / 1000));
+      report('away', false, 30);
+    });
+    await seconds(125);
+    clearInterval(poll);
+    expect(times).toEqual([30, 60, 90, 120]);
+  });
+
+  it('counts for a question whatever the status is, and not for a reason that stays', async () => {
+    const { report, isCalm } = await begin();
+    for (const kind of ['refused', 'forbidden', 'missing', undefined] as const) report(kind);
+    // The server has not made these changes. Only the user can send them again.
+    report('busy', true, 5);
+    report('broken', true);
+    expect(isCalm()).toBe(true);
+    for (const kind of ['away', 'busy', 'broken', 'full'] as const) {
+      report(kind);
+      expect(isCalm()).toBe(false);
+      await seconds(20);
+      expect(isCalm()).toBe(true);
+    }
   });
 
   it('does not make a server that is away wait for the named time', async () => {
@@ -255,3 +276,82 @@ it('without a session, nothing is asked', async () => {
   signedIn();
   expect(events).toEqual(['signed-out', 'ready', 'all again']);
 });
+
+/** Numbers that look random and are the same in each run. */
+function numbers(seed: number): () => number {
+  let last = seed;
+  return () => {
+    last = (last * 1_103_515_245 + 12_345) % 2 ** 31;
+    return last / 2 ** 31;
+  };
+}
+
+/** A part of the page. It asks at the beginning, when the clock says so, and some also by a timer of their own. */
+function part(server: Awaited<ReturnType<typeof begin>>, random: () => number, isBroken: () => boolean) {
+  const slowest = random() < 0.3 ? 8000 : 400;
+  const isQuery = random() < 0.6;
+  const own = random() < 0.4 ? 5000 + random() * 30_000 : 0;
+  const named = random() < 0.4 ? Math.ceil(random() * 90) : 0;
+  const kind = random() < 0.5 ? 'away' : 'busy';
+  const wait = (time: number) => new Promise((done) => setTimeout(done, time));
+  const one = { isFine: false, isAsking: false, hasFailed: false, asked: 0, own };
+  const ask = async () => {
+    if (one.isAsking) return;
+    Object.assign(one, { isAsking: true, hasFailed: false });
+    for (let tries = 0; ; tries += 1) {
+      one.asked += 1;
+      await wait(5 + random() * slowest);
+      if (!isBroken()) break;
+      server.report(kind, false, named);
+      // Whoever asks hears of the failure a moment later.
+      await wait(random() * 20);
+      if (!isQuery || named > 10 || !server.isShortFailure() || tries === 2)
+        return void Object.assign(one, { isAsking: false, hasFailed: true, isFine: false });
+      await wait(1000 * (named || 2 ** tries));
+    }
+    server.report();
+    Object.assign(one, { isAsking: false, isFine: true });
+  };
+  server.subscribeToBack((isAll) => {
+    if (isAll || one.hasFailed) void ask();
+  });
+  if (own) setInterval(() => void ask(), own);
+  void ask();
+  return one;
+}
+
+it('everything comes back, whatever fails together, and nothing is asked too often', async () => {
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const random = numbers(seed);
+    const server = await begin();
+    let isAway = false;
+    let isBroken = true;
+    vi.stubGlobal('fetch', async () => {
+      await new Promise((done) => setTimeout(done, random() * 900));
+      return { ok: !isAway };
+    });
+    const parts = Array.from({ length: 1 + Math.floor(random() * 5) }, () =>
+      part(server, random, () => isBroken || isAway),
+    );
+    await seconds(60 + random() * 60);
+    const before = parts.map(({ asked }) => asked);
+    await seconds(60);
+    for (const [index, { asked, own }] of parts.entries()) {
+      // A timer of its own can begin three attempts each time.
+      const most = 6 + 3 * (own && Math.ceil(60_000 / own));
+      expect(asked - (before[index] ?? 0), `seed ${seed}`).toBeLessThanOrEqual(most);
+    }
+    if (random() < 0.3) {
+      isAway = true;
+      await seconds(20 + random() * 20);
+      isAway = false;
+    }
+    isBroken = false;
+    await seconds(75);
+    expect(
+      parts.every(({ isFine }) => isFine),
+      `seed ${seed}`,
+    ).toBe(true);
+    vi.clearAllTimers();
+  }
+}, 60_000);

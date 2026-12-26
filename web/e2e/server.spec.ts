@@ -347,35 +347,56 @@ test('a busy server takes neither a save nor a file, and both can be sent again'
   await expect(page.getByText('The server does not answer.')).toHaveCount(0);
 });
 
-for (const [name, refusals] of [
-  ['a busy server is asked once more', 1],
-  ['a server that stays busy says so, and the user can try again', 2],
+for (const [name, wait] of [
+  ['a busy server is asked once more', '1'],
+  ['a server that is busy for longer says so, and the user can try again', '30'],
 ] as const) {
   test(name, async ({ page }) => {
+    const isLong = wait === '30';
     let requests = 0;
     await page.route('**/api/documents/?*', (route) => {
       // The small question whether the list has changed comes after the list.
       if (route.request().url().includes('fields=')) return route.continue();
       requests += 1;
-      if (requests > refusals) return route.continue();
+      if (requests > 1) return route.continue();
       const json = { detail: 'Too many slow searches run at the moment.' };
-      return route.fulfill({ status: 503, headers: { 'Retry-After': '1' }, json });
+      return route.fulfill({ status: 503, headers: { 'Retry-After': wait }, json });
     });
     await page.goto('documents');
     const notice = page.getByRole('alert');
-    if (refusals > 1) {
+    if (isLong) {
       await expect(notice).toContainText('The server cannot do this now. Try again in a moment.');
       await expect(notice).toContainText('Too many slow searches run at the moment.');
-      expect(requests).toBe(2);
+      await expect(page.getByText('A part of this page does not load.')).toBeVisible();
       await notice.getByRole('button', { name: 'Try again' }).click();
     }
     await expect(documentCount(page)).toHaveText(allDocuments);
-    expect(requests).toBe(refusals + 1);
+    expect(requests).toBe(2);
     // It has answered, so it is not away.
     await expect(page.getByText('The server does not answer.')).toHaveCount(0);
+    await expect(page.getByText('A part of this page does not load.')).toHaveCount(0);
     await expect(notice).toHaveCount(0);
   });
 }
+
+test('names that a busy server refuses for some time come without the user', async ({ page }) => {
+  let first = 0;
+  let requests = 0;
+  await page.route('**/api/tags/*', (route) => {
+    first ||= Date.now();
+    requests += 1;
+    if (Date.now() - first > 15_000) return route.continue();
+    const json = { detail: 'The database is locked.' };
+    return route.fulfill({ status: 503, headers: { 'Retry-After': '3' }, json });
+  });
+  await page.goto('documents?tags__id__all=4');
+  const card = page.locator('[data-document]').first();
+  await expect(card).toBeVisible();
+  await expect(page.getByText('A part of this page does not load.')).toBeVisible();
+  await expect(card.getByText('House', { exact: true })).toBeVisible({ timeout: 35_000 });
+  await expect(page.getByText('A part of this page does not load.')).toHaveCount(0);
+  expect(requests).toBeLessThanOrEqual(8);
+});
 
 test('after a refusal, the controls follow the new rights', async ({ page, request }) => {
   const id = ownDocument(43);

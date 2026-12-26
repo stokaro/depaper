@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import { RequestError } from '../api/failure.ts';
+import { canPass, RequestError } from '../api/failure.ts';
 import { subscribeToBack } from '../api/server-state.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { LockIcon } from '../parts/icons.tsx';
@@ -58,7 +58,7 @@ let nextAttempt = 0;
 export function FileFailure({ file, error, isPartly, onRetry }: FileFailureProps) {
   const { text } = useLanguage();
   const kind = error instanceof RequestError ? error.kind : undefined;
-  const isWaiting = kind === 'away' || kind === 'signed-out';
+  const isWaiting = canPass(error) || kind === 'signed-out';
   const again = useEffectEvent(onRetry);
   useEffect(() => {
     if (!isWaiting) return;

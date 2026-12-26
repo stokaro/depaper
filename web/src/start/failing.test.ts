@@ -2,7 +2,7 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RequestError } from '../api/failure.ts';
 import { failingPart } from '../api/server-state.ts';
-import { watchQueries } from './failing.ts';
+import { askFailedQueries, watchQueries } from './failing.ts';
 
 vi.mock('../address.ts', () => ({ pageAddress: (path: string) => `/${path}` }));
 
@@ -75,6 +75,15 @@ it('the query of the old filter does not count, and the one of the new filter do
   expect(failingPart()).toBeUndefined();
 });
 
+it.each([502, 503, 504, 500, 429, undefined])('a question that fails with %s counts', async (status) => {
+  answers.list = () => {
+    throw new RequestError(status, undefined, new Headers({ 'Retry-After': '30' }));
+  };
+  open('list');
+  await settled();
+  expect(failingPart()).toBe('page');
+});
+
 it('a page that still needs the same query keeps it', async () => {
   answers.tags = fail(502);
   const [first] = [open('tags'), open('tags')];
@@ -87,11 +96,33 @@ it('a page that still needs the same query keeps it', async () => {
 
 it('an answer with a reason, a request without a page and a change do not count', async () => {
   answers.missing = fail(404);
+  answers.busy = fail(503);
   answers.list = fail(502);
   open('missing');
+  open('busy').leave();
   await expect(queries.fetchQuery(optionsOf('list'))).rejects.toThrow();
   const change = queries.getMutationCache().build(queries, { mutationFn: async () => fail(502)() });
   await expect(change.execute(undefined)).rejects.toThrow();
   await settled();
   expect(failingPart()).toBeUndefined();
+});
+
+it('a query that has failed just now waits for the next round, and one without a failure is not asked', async () => {
+  const asked: string[] = [];
+  answers.tags = () => {
+    asked.push('tags');
+    throw new RequestError(502);
+  };
+  answers.types = () => {
+    asked.push('types');
+    return 'fine';
+  };
+  open('tags');
+  open('types');
+  await settled();
+  await askFailedQueries(queries);
+  expect(asked).toEqual(['tags', 'types']);
+  await new Promise((done) => setTimeout(done, 550));
+  await askFailedQueries(queries);
+  expect(asked).toEqual(['tags', 'types', 'tags']);
 });
