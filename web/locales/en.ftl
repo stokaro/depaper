@@ -659,12 +659,12 @@ join-question =
 join-confirm = Join
 join-help = The archive gets a new document with the pages of these documents, in this order.
 join-order = Order of the pages
-# $title is the title of a document.
-join-drag = Move { $title }
-join-up = Move { $title } up
-join-down = Move { $title } down
-# For screen readers, after a document has moved.
-join-moved = { $title } is number { $position } of { $count } now.
+# In a list that the user puts into an order. $title is the title of a document or the name of a view.
+order-drag = Move { $title }
+order-up = Move { $title } up
+order-down = Move { $title } down
+# For screen readers, after an entry has moved.
+order-moved = { $title } is number { $position } of { $count } now.
 join-left-out = Not a PDF file. It is left out.
 join-with-archive = Takes part with its archive version.
 join-too-few-files = Fewer than two of these documents can take part.
@@ -1818,3 +1818,61 @@ picture-telephone = Telephone
 picture-truck = Truck
 picture-upc-scan = Bar code
 picture-wallet2 = Wallet
+
+## The page with all saved views
+
+views-none = No saved views yet.
+views-none-help = Open the documents, set the filters that you need, and save the list with "Views". The view then appears here.
+views-help = Here you change the name of a view, its look, and where it appears. You change its filters in the list of the view itself. Everything on this page waits until you save it.
+views-order = Order in the sidebar
+views-order-help = Drag a view to another place, or use the two buttons beside it. The order waits for "Save" too.
+# Below the cards, when there are several pages
+views-number =
+    { $count ->
+        [one] { $count } view
+       *[other] { $count } views
+    }
+# Beside the buttons at the end of the page
+views-changed-count =
+    { $count ->
+        [one] { $count } view is changed.
+       *[other] { $count } views are changed.
+    }
+views-places-changed = The places of the views are changed.
+views-not-saved = Not saved: { $names }. The reason stands at the view.
+views-show-failed = Show the view
+views-places-not-saved = Depaper could not save where the views appear.
+# Somebody else has deleted the view while this user was changing it.
+view-lost = The view "{ $name }" does not exist any more, or you may not see it now. Your changes to it are gone.
+view-fixed = You may not change this view. You can still choose where it appears for you.
+# After the name of a field and the value that somebody else has saved
+view-conflict = Somebody else has saved this in the meantime.
+view-page-size = Documents on the dashboard
+view-page-size-help = Without a number, it is 10. At the moment, the dashboard only has a link to the view.
+form-usual = Usual form
+columns-help = A click or Enter takes a field to the other group, and you can drag it too. The order in a group has no effect.
+columns-shown = Shown
+columns-hidden = Hidden
+columns-usual = Nothing is chosen, so the list shows its usual fields.
+# For screen readers, after a field has gone to the other group
+column-shown = { $name } is shown now.
+column-hidden = { $name } is hidden now.
+# In place of the name of a custom field
+column-unknown = A field that you may not see
+view-save-first = Save or discard your changes of this view first.
+view-access-help = This shares only the view. Everybody still sees only their own documents and the ones that are shared with them.
+view-no-access = Saved. You cannot see the view "{ $title }" any more.
+# $name is the name of a view.
+view-delete = Delete the view { $name }
+view-delete-title = Delete this view?
+view-delete-reason = The view "{ $name }" disappears from the sidebar and the dashboard. Its documents stay.
+view-delete-of-all = The view belongs to nobody, so all users lose it.
+# $names has users and groups.
+view-delete-shared = They lose it too: { $names }.
+view-delete-others =
+    { $count ->
+        [one] { $count } other user or group loses it too.
+       *[other] { $count } other users and groups lose it too.
+    }
+view-delete-unknown = Depaper could not find out who else has this view. They lose it too.
+view-deleted = Deleted: the view "{ $name }"

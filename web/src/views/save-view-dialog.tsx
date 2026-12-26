@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
-import { ListBox, ListBoxItem } from 'react-aria-components';
 import { api, body, RequestError } from '../api/client.ts';
 import { isAway } from '../api/failure.ts';
 import { viewsQuery } from '../api/queries.ts';
@@ -23,13 +22,12 @@ import { readPreference } from '../preferences/table.ts';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { ImpossibleFilters } from './impossible-filters.tsx';
-import { pictureTexts } from './picture-names.ts';
-import { type PictureName, pictureNames } from './pictures.ts';
+import { PictureField } from './picture-field.tsx';
+import type { PictureName } from './pictures.ts';
 import { withoutRule } from './rules.ts';
 import { type Shelf, withShown } from './shown-views.ts';
 import { bodyOf, partsOf, partsOfList, type View } from './state.ts';
 import type { ListPlace } from './use-place.ts';
-import { ViewPicture } from './view-picture.tsx';
 import styles from './views.module.css';
 
 interface DialogProps {
@@ -214,44 +212,5 @@ function OpenDialog({ place, view, names, columns, onClose }: DialogProps) {
         )}
       </form>
     </Dialog>
-  );
-}
-
-/** The arrow keys go through the pictures. Each one has a name for somebody who cannot see it. */
-function PictureField({ value, onChange }: { value: PictureName; onChange: (name: PictureName) => void }) {
-  const { text } = useLanguage();
-  return (
-    <details className={styles.folded}>
-      <summary>
-        <span>
-          {text('picture-is', { name: text(pictureTexts[value]) })}
-          <ViewPicture name={value} />
-        </span>
-      </summary>
-      <ListBox
-        aria-label={text('picture')}
-        layout="grid"
-        className={styles.pictures ?? ''}
-        selectionMode="single"
-        disallowEmptySelection
-        selectedKeys={[value]}
-        onSelectionChange={(keys) => {
-          const [next] = keys === 'all' ? [] : keys;
-          if (next) onChange(next as PictureName);
-        }}
-      >
-        {pictureNames.map((name) => (
-          <ListBoxItem
-            key={name}
-            id={name}
-            textValue={text(pictureTexts[name])}
-            aria-label={text(pictureTexts[name])}
-            className={styles.picture ?? ''}
-          >
-            <ViewPicture name={name} />
-          </ListBoxItem>
-        ))}
-      </ListBox>
-    </details>
   );
 }

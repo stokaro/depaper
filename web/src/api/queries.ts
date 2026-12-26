@@ -244,7 +244,13 @@ export const loadCustomFields = async (signal?: AbortSignal) =>
 export const viewsQuery = queryOptions({
   queryKey: ['saved-views'],
   queryFn: async () =>
-    byId(body(await api.GET('/api/saved_views/', { params: { query: { page_size: everything } } }))),
+    byId(
+      body(
+        await api.GET('/api/saved_views/', {
+          params: { query: { page_size: everything, ...withAccess } },
+        }),
+      ),
+    ),
   ...names,
 });
 

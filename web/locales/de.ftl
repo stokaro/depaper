@@ -547,10 +547,10 @@ join-question =
 join-confirm = Zusammenfügen
 join-help = Das Archiv bekommt ein neues Dokument mit den Seiten dieser Dokumente, in dieser Reihenfolge.
 join-order = Reihenfolge der Seiten
-join-drag = { $title } verschieben
-join-up = { $title } nach oben
-join-down = { $title } nach unten
-join-moved = { $title } ist jetzt Nummer { $position } von { $count }.
+order-drag = { $title } verschieben
+order-up = { $title } nach oben
+order-down = { $title } nach unten
+order-moved = { $title } ist jetzt Nummer { $position } von { $count }.
 join-left-out = Keine PDF-Datei. Sie wird ausgelassen.
 join-with-archive = Ist mit der Archivversion dabei.
 join-too-few-files = Weniger als zwei dieser Dokumente können dabei sein.
@@ -1593,3 +1593,53 @@ picture-telephone = Telefon
 picture-truck = Lastwagen
 picture-upc-scan = Strichcode
 picture-wallet2 = Geldbörse
+
+## The page with all saved views
+
+views-none = Es gibt noch keine gespeicherten Ansichten.
+views-none-help = Öffnen Sie die Dokumente, setzen Sie die Filter, die Sie brauchen, und speichern Sie die Liste mit „Ansichten“. Die Ansicht erscheint dann hier.
+views-help = Hier ändern Sie den Namen einer Ansicht, ihr Aussehen und wo sie erscheint. Ihre Filter ändern Sie in der Liste der Ansicht selbst. Alles auf dieser Seite wartet, bis Sie speichern.
+views-order = Reihenfolge in der Seitenleiste
+views-order-help = Ziehen Sie eine Ansicht an eine andere Stelle, oder nehmen Sie die beiden Schaltflächen daneben. Auch die Reihenfolge wartet auf „Speichern“.
+views-number =
+    { $count ->
+        [one] { $count } Ansicht
+       *[other] { $count } Ansichten
+    }
+views-changed-count =
+    { $count ->
+        [one] { $count } Ansicht ist geändert.
+       *[other] { $count } Ansichten sind geändert.
+    }
+views-places-changed = Die Plätze der Ansichten sind geändert.
+views-not-saved = Nicht gespeichert: { $names }. Der Grund steht bei der Ansicht.
+views-show-failed = Ansicht zeigen
+views-places-not-saved = Depaper konnte nicht speichern, wo die Ansichten erscheinen.
+view-lost = Die Ansicht „{ $name }“ gibt es nicht mehr, oder Sie dürfen sie jetzt nicht sehen. Ihre Änderungen daran sind weg.
+view-fixed = Sie dürfen diese Ansicht nicht ändern. Sie können aber wählen, wo sie bei Ihnen erscheint.
+view-conflict = Das hat jemand anderes inzwischen gespeichert.
+view-page-size = Dokumente in der Übersicht
+view-page-size-help = Ohne eine Zahl sind es 10. Im Moment hat die Übersicht nur einen Link zu der Ansicht.
+form-usual = Übliche Form
+columns-help = Ein Klick oder die Eingabetaste bringt ein Feld in die andere Gruppe, und Sie können es auch ziehen. Die Reihenfolge in einer Gruppe hat keine Wirkung.
+columns-shown = Sichtbar
+columns-hidden = Ausgeblendet
+columns-usual = Nichts ist ausgewählt, also zeigt die Liste ihre üblichen Felder.
+column-shown = { $name } ist jetzt sichtbar.
+column-hidden = { $name } ist jetzt ausgeblendet.
+column-unknown = Ein Feld, das Sie nicht sehen dürfen
+view-save-first = Speichern oder verwerfen Sie zuerst Ihre Änderungen an dieser Ansicht.
+view-access-help = Das teilt nur die Ansicht. Alle sehen weiterhin nur ihre eigenen Dokumente und die, die mit ihnen geteilt sind.
+view-no-access = Gespeichert. Sie können die Ansicht „{ $title }“ nicht mehr sehen.
+view-delete = Ansicht { $name } löschen
+view-delete-title = Diese Ansicht löschen?
+view-delete-reason = Die Ansicht „{ $name }“ verschwindet aus der Seitenleiste und der Übersicht. Ihre Dokumente bleiben.
+view-delete-of-all = Die Ansicht gehört niemandem, also verlieren alle sie.
+view-delete-shared = Auch diese verlieren sie: { $names }.
+view-delete-others =
+    { $count ->
+        [one] Auch { $count } anderer Benutzer oder eine andere Gruppe verliert sie.
+       *[other] Auch { $count } andere Benutzer und Gruppen verlieren sie.
+    }
+view-delete-unknown = Depaper konnte nicht herausfinden, wer diese Ansicht noch hat. Auch diese Personen verlieren sie.
+view-deleted = Gelöscht: die Ansicht „{ $name }“

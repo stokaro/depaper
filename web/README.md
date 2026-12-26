@@ -130,6 +130,14 @@ The menu "Actions" has the access, and the two operations that make new PDF file
 - **`useShownViews()` gives the views of the sidebar and the dashboard.** The lists of a user can have IDs of views that are gone. They are left out, and the next save removes them.
 - `pictures.ts` has a picture for each name of the contract. A test compares the names with the description of the API.
 
+`manage-page.tsx` is the page with all views. The user changes many of them and saves once:
+
+- **`manage.ts` has the rules without React**: a `Draft` of `src/documents/draft.ts` for each changed view, and the places in the sidebar and on the dashboard. A field that gets its stored value back is no change.
+- **`useViewsForm()` keeps everything for the whole page**, so a change stays when another page of the list opens. It saves one view after the other, and keeps the reason for each one that fails.
+- **A card draws only when something of its own has changed.** A page has up to 25 cards with about 30 fields each. So `ViewCard` gets its draft and three functions that stay the same, and not the whole form.
+- **`ColumnsField` has a selection that is always empty.** Only the action of an entry moves it to the other group. With an action and without a selection, React Aria 1.23 begins to drag the field after a click that comes from the keyboard or hits its middle.
+- **`OrderList`** from `src/parts/order-list.tsx` is the list for every order that a user makes: by dragging, and with two buttons for each entry. The dialog for joining documents has it too.
+
 ### A new page
 
 `src/pages/table.ts` has all addresses, with the rights that they need and the task of a planned page. The navigation, the guards and the redirects of older addresses come from this table.

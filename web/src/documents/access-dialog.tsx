@@ -17,7 +17,6 @@ import {
   edit,
   hasArrived,
   isChanged,
-  keepOwn,
   newDraft,
   refresh,
   refreshAfter,
@@ -25,6 +24,7 @@ import {
   stillUnanswered,
   Unanswered,
 } from './draft.ts';
+import { OtherOwner } from './other-owner.tsx';
 import type { DocumentFormState } from './use-document-form.ts';
 
 /** So often a save begins again because somebody else was faster. */
@@ -150,12 +150,6 @@ export function AccessDialog({
   const { error } = save;
   const [hasTried, setTried] = useState(false);
   const isOpenEntry = Object.keys(typed).length > 0;
-  const foreign = draft && conflicts(draft).includes('owner') ? draft.stored.owner : undefined;
-  const ownerName = () => {
-    if (foreign == null) return text('filter-no-owner');
-    if (foreign === people.myself.id) return people.myself.name;
-    return people.users?.get(foreign)?.name ?? text('private');
-  };
   const reasons = error instanceof RequestError ? error.reasons : {};
   /** After this change, perhaps nobody can save the entries of the page. So the user decides first. */
   const isRisk =
@@ -230,23 +224,7 @@ export function AccessDialog({
         </div>
       )}
       {lost && <Message kind="alarm">{text('save-unanswered')}</Message>}
-      {draft && foreign !== undefined && (
-        <Message
-          kind="alarm"
-          actions={
-            <>
-              <ActionButton onPress={() => setDraft(edit(draft, 'owner', foreign))}>
-                {text('conflict-take')}
-              </ActionButton>
-              <ActionButton onPress={() => setDraft(keepOwn(draft, 'owner', foreign))}>
-                {text('conflict-keep')}
-              </ActionButton>
-            </>
-          }
-        >
-          {text('access-other-owner', { owner: ownerName() })}
-        </Message>
-      )}
+      {draft && <OtherOwner draft={draft} onDraft={setDraft} people={people} />}
     </SharingDialog>
   );
 }

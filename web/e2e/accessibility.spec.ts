@@ -46,11 +46,11 @@ for (const { colorScheme, width } of sizes) {
       });
     }
 
-    for (const [name, { opener, open }] of Object.entries(dialogs)) {
+    for (const [name, { opener, open, accepted }] of Object.entries(dialogs)) {
       test(`the dialog "${name}" has no problem`, async ({ page }) => {
         await open(page, await opener(page));
         await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toBeVisible();
-        expect(await problems(page)).toEqual([]);
+        expect(await problems(page, accepted)).toEqual([]);
       });
     }
   });
