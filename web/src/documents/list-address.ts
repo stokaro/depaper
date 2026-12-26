@@ -1,6 +1,7 @@
 /** The order, the page and the filters of the document list, as they stand in the address (#53, #54). */
 
 import { documentParameters } from '../api/parameters.ts';
+import { restOf } from './filters/query.ts';
 
 /** The values of `sort`. The names are the ones of the API. */
 export const orderFields = [
@@ -31,7 +32,11 @@ export type Filters = Readonly<Record<string, string>>;
 /** A search in the words of the documents gives each result a relevance. */
 const searches = ['text', 'title_search', 'query', 'more_like_id'];
 
-export const hasRelevance = (filters: Filters): boolean => searches.some((name) => name in filters);
+/** Whether the query has only periods, such as `created:"this month"`. All documents fit them equally well. */
+const hasOnlyPeriods = ({ query }: Filters): boolean => query !== undefined && !restOf(query).trim();
+
+export const hasRelevance = (filters: Filters): boolean =>
+  searches.some((name) => name in filters && !(name === 'query' && hasOnlyPeriods(filters)));
 
 /** The order that the address names. Without one, the server decides: the newest or the best match first. */
 export function orderFrom(address: URLSearchParams): Order | undefined {
@@ -43,6 +48,16 @@ export function orderFrom(address: URLSearchParams): Order | undefined {
 /** The order in the form of the API. */
 export const orderText = ({ field, descending }: Order): string => `${descending ? '-' : ''}${field}`;
 
+/**
+ * What a request for the list says about the order. The server sorts by relevance as soon as there is a query. So
+ * for one that has only periods, the request itself asks for the newest first.
+ */
+export function orderingOf(filters: Filters, order: Order | undefined): string | undefined {
+  if (order) return orderText(order);
+  const isPlain = hasOnlyPeriods(filters) && !hasRelevance(filters);
+  return isPlain ? orderText(orderOfServer(filters)) : undefined;
+}
+
 /** What the list shows without an order in the address. */
 export const orderOfServer = (filters: Filters): Order => ({
   field: hasRelevance(filters) ? 'score' : 'created',
@@ -53,8 +68,10 @@ export const orderOfServer = (filters: Filters): Order => ({
  * The filters that say exactly which documents the list has. A search in the order of the relevance leaves the
  * weak documents out, and every other order shows them. So for these, one order stands for all.
  */
-export const membersOf = (filters: Filters, order: Order | undefined): Filters =>
-  hasRelevance(filters) && order && order.field !== 'score' ? { ...filters, ordering: '-created' } : filters;
+export const membersOf = (filters: Filters, order: Order | undefined): Filters => {
+  const isWhole = hasRelevance(filters) ? order && order.field !== 'score' : hasOnlyPeriods(filters);
+  return isWhole ? { ...filters, ordering: '-created' } : filters;
+};
 
 /** Writes the order into the address and leaves the filters alone. */
 export function withOrder(address: URLSearchParams, order: Order | undefined): URLSearchParams {

@@ -503,6 +503,7 @@ fn remove_additions(path: &str, content: &mut Value) {
         let own = settings.remove("depaper_version").unwrap();
         assert_eq!(own, env!("CARGO_PKG_VERSION"));
         assert_eq!(settings.remove("trash_cleanup_enabled").unwrap(), true);
+        assert_eq!(settings.remove("time_zone").unwrap(), "UTC");
     }
     let documents = match content.get("results").is_some() {
         true => content["results"].as_array_mut().unwrap().iter_mut(),

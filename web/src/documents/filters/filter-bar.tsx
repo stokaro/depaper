@@ -24,8 +24,13 @@ import {
   writeOneOf,
   writeTags,
 } from './choices.ts';
+import { DateMenu } from './date-menu.tsx';
+import { isActive, readDate } from './dates.ts';
 import styles from './filter-bar.module.css';
 import { OtherFilters } from './other-filters.tsx';
+import { dateNames, restOf, withRest } from './query.ts';
+import { readSharing } from './sharing.ts';
+import { SharingMenu } from './sharing-menu.tsx';
 import { TextFilter } from './text-filter.tsx';
 
 /** Takes filters out of the address and puts others in. */
@@ -206,6 +211,22 @@ export function FilterBar(props: BarProps) {
     const { names: used } = readOneOf(filters, field);
     return { id: field, used, menu: <OneOfMenu {...props} field={field} /> };
   };
+  /** The text field has the query without the periods. They belong to the menu of the dates. */
+  const { query: _, ...withoutQuery } = filters;
+  const rest = restOf(filters.query);
+  const textFilters: Filters = rest.trim() ? { ...withoutQuery, query: rest } : withoutQuery;
+  const changeText: ChangeFilters = (removed, { query, ...set }, isTyping) => {
+    const isShown = removed.includes('query');
+    // An old view can have a query beside another search. The field does not show its words then, so they stay.
+    if (!isShown && query === undefined) return onChange(removed, set, isTyping);
+    const words = isShown ? query : [rest.trim(), query].filter(Boolean).join(',');
+    const next = withRest(filters.query, words ?? '');
+    onChange(removed, { ...set, ...(next && { query: next }) }, isTyping);
+  };
+  const dates = dateNames.flatMap((date) => {
+    const { choice, names } = readDate(filters, date);
+    return isActive(choice) ? [...names, date] : [];
+  });
   const shown = [
     ...(may(myself, 'view_tag')
       ? [{ id: 'tag', used: readTags(filters).names, menu: <TagMenu {...props} /> }]
@@ -213,17 +234,23 @@ export function FilterBar(props: BarProps) {
     ...(may(myself, 'view_correspondent') ? [menuOf('correspondent')] : []),
     ...(may(myself, 'view_documenttype') ? [menuOf('document_type')] : []),
     ...(may(myself, 'view_storagepath') ? [menuOf('storage_path')] : []),
+    { id: 'dates', used: dates, menu: <DateMenu filters={filters} onChange={onChange} path={path} /> },
+    {
+      id: 'sharing',
+      used: readSharing(filters).names,
+      menu: <SharingMenu filters={filters} names={names} onChange={onChange} />,
+    },
   ];
-  const used = [...(readText(filters)?.names ?? []), ...shown.flatMap((menu) => menu.used)];
-  const others = Object.fromEntries(Object.entries(filters).filter(([name]) => !used.includes(name)));
+  const used = [...(readText(textFilters)?.names ?? []), ...shown.flatMap((menu) => menu.used)];
+  const others = Object.fromEntries(Object.entries(textFilters).filter(([name]) => !used.includes(name)));
   return (
     <section className={styles.bar} aria-label={text('filters')}>
-      <TextFilter filters={filters} onChange={onChange} hasFocus={hasFocus} path={path} />
+      <TextFilter filters={textFilters} onChange={changeText} hasFocus={hasFocus} path={path} />
       <Menus
         menus={shown.map(({ used: own, ...menu }) => ({ ...menu, isUsed: own.length > 0 }))}
         open={openMenu}
       />
-      <OtherFilters filters={others} names={names} onRemove={(name) => onChange([name], {})} />
+      <OtherFilters filters={others} names={names} onRemove={(name) => changeText([name], {})} />
       {onRemoveAll && <ActionButton onPress={onRemoveAll}>{removeAllText}</ActionButton>}
     </section>
   );

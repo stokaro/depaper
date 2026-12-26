@@ -73,7 +73,7 @@ export interface News {
 }
 
 /** Sends a change of the selected documents, and asks once more when their number or the tags have changed. */
-export function useSending(onStarted: () => void) {
+export function useSending(onStarted: () => void, onAnswer = () => {}) {
   const app = useApp();
   const queries = useQueryClient();
   const failureText = useFailureText();
@@ -121,6 +121,7 @@ export function useSending(onStarted: () => void) {
       return startWork(target, work, onSend);
     },
     onSuccess: (started, job) => {
+      onAnswer();
       if ('taskId' in started) {
         running.start(started.taskId, {
           ...sentOf(job.work, job.target.count),

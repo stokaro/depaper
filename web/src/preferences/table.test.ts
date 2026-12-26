@@ -85,6 +85,7 @@ describe('the object to store', () => {
       remote_ocr: { mode: 'x' },
       trash_delay: 30,
       trash_cleanup_enabled: true,
+      time_zone: 'Asia/Kolkata',
       update_checking: { enabled: true, backend_setting: 'default' },
       saved_views: {},
     };

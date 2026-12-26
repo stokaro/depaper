@@ -213,6 +213,7 @@ const serverValues = [
   'app_logo',
   'trash_delay',
   'trash_cleanup_enabled',
+  'time_zone',
   'auditlog_enabled',
   'email_enabled',
   'ai_enabled',

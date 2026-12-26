@@ -12,7 +12,12 @@ const hour = 60 * 60 * 1000;
 export const firstWithTrash = 1_000_000;
 
 /** What the server adds to the preferences of each user. Nobody stores it. */
-export const serverSettings = { trash_delay: 30, trash_cleanup_enabled: true, auditlog_enabled: true };
+export const serverSettings = {
+  trash_delay: 30,
+  trash_cleanup_enabled: true,
+  auditlog_enabled: true,
+  time_zone: 'UTC',
+};
 
 /** The document `index` was deleted an hour and `index` days ago. */
 const deleted = (id: number, index: number, owner: number | null): Document =>

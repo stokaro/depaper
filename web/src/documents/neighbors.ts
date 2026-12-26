@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { documentsQuery, listPartQuery } from '../api/queries.ts';
 import { usePreference } from '../start/app.tsx';
 import { useFreshList } from './fresh-list.ts';
-import { filtersFrom, orderFrom, orderText, pageFrom, searchText, withPage } from './list-address.ts';
+import { filtersFrom, orderFrom, orderingOf, pageFrom, searchText, withPage } from './list-address.ts';
 import { beside, follow, isNearEdge, type Origin, pageAround, withOpen } from './walk.ts';
 
 /** A document next to this one, and the query of the list page that has it. */
@@ -36,7 +36,8 @@ export function useNeighbors(id: number, list: string | undefined, origin?: Orig
   const address = useMemo(() => new URLSearchParams(list), [list]);
   const question = useMemo(() => {
     const order = orderFrom(address);
-    return { filters: filtersFrom(address), ordering: order && orderText(order) };
+    const filters = filtersFrom(address);
+    return { filters, ordering: orderingOf(filters, order) };
   }, [address]);
   const isOn = list !== undefined;
 

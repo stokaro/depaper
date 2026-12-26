@@ -243,6 +243,11 @@
   depaper: true
   issue: 175
   reason: The page of the trash says how long a document stays there. Without the regular clean-up it stays until somebody removes it, and only the server knows whether there is one.
+- case: ui_settings/*
+  field: body.settings.time_zone
+  depaper: Asia/Kolkata
+  issue: 149
+  reason: The interface shows the days of a period such as "this month". A search counts them in the time zone of the server, and only the server knows it.
 - case: ui_settings/write
   field: status
   reference: 200

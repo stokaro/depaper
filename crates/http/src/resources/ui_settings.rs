@@ -117,6 +117,8 @@ async fn add_own_values(call: &Call, settings: &mut Map<String, Value>) -> Resul
         "trash_delay": own.trash_delay,
         // Without the regular job, nothing leaves the trash after these days.
         "trash_cleanup_enabled": own.empties_trash,
+        // A search counts its days there, and the clock of a client can be in another zone.
+        "time_zone": own.time_zone.iana_name(),
         "auditlog_enabled": own.keeps_history,
         "email_enabled": own.mail.is_configured(),
         // Depaper has none of these functions yet: #200 and #209.

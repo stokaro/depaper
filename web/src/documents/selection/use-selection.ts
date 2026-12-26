@@ -36,6 +36,13 @@ export interface DocumentSelection {
   clear: () => void;
 }
 
+/** Whether something is chosen. The list needs this before it has its documents. */
+export const useHasChoice = (): boolean =>
+  useSyncExternalStore(store.subscribe, () => {
+    const { isAll, ids } = store.current().chosen;
+    return isAll || ids.size > 0;
+  });
+
 /** The documents that the user has chosen in the list. They stay while the user is somewhere else. */
 export function useSelection(filters: Filters, shown: Shown | undefined): DocumentSelection {
   const { chosen, state, error } = useSyncExternalStore(store.subscribe, store.current);

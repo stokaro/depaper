@@ -48,6 +48,9 @@ to-dashboard = { $archive }, to the dashboard
 loading = Loading
 # After some seconds, beside the text above or alone
 loading-long = The server needs longer than usual for this.
+# At midnight, for a list with a period such as "today". $date is the day before.
+new-day = A new day has begun on the server. The list still shows the documents of { $date }, because you have selected some of them.
+new-day-load = Load the list again
 back-to-documents = Back to the documents
 back-to-dashboard = Go to the dashboard
 close = Close
@@ -463,6 +466,52 @@ filter-tags-any = One of these tags
 filter-one-of-mode = Documents have
 filter-one-of = One of these
 filter-none-of = None of these
+# The menu for the date of a document and the date of its import. Each has a period, or a first and a last day.
+filter-dates = Dates
+period = Period
+period-any = Any time
+# Also a button that writes the present day into a field.
+period-today = Today
+period-yesterday = Yesterday
+# These four end with today, and begin so long ago. "Previous month" is the one of the calendar.
+period-last-week = Past 7 days
+period-last-month = Past month
+period-last-quarter = Past 3 months
+period-last-year = Past year
+period-this-month = This month
+period-this-year = This year
+period-previous-week = Previous week
+period-previous-month = Previous month
+period-previous-quarter = Previous quarter
+period-previous-year = Previous year
+# The days of a period, and what the button of the menu says. All of these are dates.
+day-range = { $from } to { $to }
+days-from = from { $from }
+days-until = until { $to }
+# $time is a date with a time.
+days-since = Since { $time }
+day-from = From
+day-to = To
+# $field is "From" or "To".
+day-today = { $field }: today
+days-turned = This day is before the first one, so no document fits.
+# Only a saved view of another program can have both.
+period-and-days = The period and the days below count together. A document has to fit both.
+# $zone is the name of a time zone, such as Europe/Berlin.
+days-of-server = The server counts the days in the time zone { $zone }. It is { $date } there now.
+# The menu for the owner. "Me" is the user who reads it.
+sharing-documents = Documents
+sharing-all = All documents
+sharing-mine = Mine
+sharing-with-me = Shared with me
+sharing-by-me = Shared by me
+# $names has one or more users.
+sharing-of = Owner: { $names }
+sharing-not-of = Owner: not { $names }
+sharing-by = Shared by { $names }
+sharing-hide-unowned = Hide documents without an owner
+sharing-owners = Chosen owners
+sharing-no-owners = Nobody is chosen.
 # $field is a date, for example "Added". $date is a day or a year.
 filter-year = { $field } in { $date }
 filter-after = { $field } after { $date }
@@ -608,6 +657,7 @@ bulk-closed-changing = The list changes while Depaper reads it.
 # After one of the two sentences above. $names has titles of documents. The page cannot tell which of the two it is.
 bulk-gone = Deleted or hidden from you: { $names }.
 bulk-no-right = You may not change all of the selected documents.
+bulk-old-day = A new day has begun on the server, so the whole list is another one now. Load the list again first.
 bulk-not-owner = One of the selected documents belongs to somebody else. Only the owner can change its access.
 # In a menu that cannot say what a change would do. The reason stands above it.
 bulk-uncounted = Nothing can be applied before Depaper knows what the selected documents have. Your choice stays.

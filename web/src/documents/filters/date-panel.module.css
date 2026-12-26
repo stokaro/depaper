@@ -1,0 +1,37 @@
+.parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-4);
+  width: min(37rem, 100vw - 3.5rem);
+}
+
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.part legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+  font-weight: var(--weight-strong);
+}
+
+.day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+/* The buttons stand beside the field, below the height of its label. */
+.quick {
+  display: flex;
+  gap: var(--space-1);
+  align-items: start;
+  padding-block-start: calc(var(--text-small) * 1.5 + var(--space-1));
+}

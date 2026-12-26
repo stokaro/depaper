@@ -67,6 +67,10 @@ export interface BulkBarProps {
   onOpenMenu: (menu: BulkMenuName | undefined) => void;
   /** The bar has to stay, also if nothing is selected any more. */
   onHold: (isHeld: boolean) => void;
+  /** The list is still the one of the day before, because something is selected. */
+  isOld: boolean;
+  /** The server has answered to an operation, so the list may load again. */
+  onAnswer: () => void;
 }
 
 /** What the user wants to apply, with the state of the documents at this moment. */
@@ -128,6 +132,8 @@ export function BulkBar({
   openMenu,
   onOpenMenu,
   onHold,
+  isOld,
+  onAnswer,
 }: BulkBarProps) {
   const { text, formats } = useLanguage();
   const myself = useMyself();
@@ -147,7 +153,12 @@ export function BulkBar({
   const buttonOf = (kind: BulkMenuName) => buttons.current[kind] ?? buttons.current.all ?? null;
 
   const known = documents.filter(({ id }) => isChosen(chosen, id));
-  const refusal = known.some(({ user_can_change }) => !user_can_change) ? text('bulk-no-right') : undefined;
+  const whyNothing = () => {
+    // The server would take the documents of the new day, and the user sees the ones of the day before.
+    if (isOld && chosen.isAll) return text('bulk-old-day');
+    return known.some(({ user_can_change }) => !user_can_change) ? text('bulk-no-right') : undefined;
+  };
+  const refusal = whyNothing();
   const isForeign = ({ owner }: Document) => owner !== null && owner !== myself.user.id;
   const hasForeign = !myself.user.is_superuser && known.some(isForeign);
   const tooMany = count > mostTurned ? text('turn-too-many', { count: mostTurned }) : undefined;
@@ -196,7 +207,7 @@ export function BulkBar({
     setOpen(undefined);
     sending.end();
   };
-  const sending = useSending(close);
+  const sending = useSending(close, onAnswer);
   const { target } = sending;
   const now = isReady ? { chosen, filters, count, shown: documents.map(({ id }) => id) } : undefined;
   // The list has loaded in between, and the selection was not compared yet.

@@ -54,6 +54,29 @@ test('a filter is chosen with a tap', async ({ page }) => {
   await staysInWidth(page);
 });
 
+test('a period and an owner are chosen with taps', async ({ page }) => {
+  await page.goto('documents');
+  const filters = page.getByRole('region', { name: 'Filters' });
+  await filters.getByRole('button', { name: 'More filters' }).tap();
+  await filters.getByRole('button', { name: /^Dates/ }).tap();
+  const dates = page.getByRole('dialog', { name: /Dates/ });
+  await expect(dates.getByRole('group', { name: 'Added' })).toBeVisible();
+  await staysInWidth(page);
+  await dates
+    .getByRole('group', { name: 'Date' })
+    .getByRole('button', { name: /Period$/ })
+    .tap();
+  await page.getByRole('option', { name: 'Previous year' }).tap();
+  await expect(page).toHaveURL(/\?query=created/);
+  await page.keyboard.press('Escape');
+  await expect(dates).toHaveCount(0);
+  await expect(filters.getByRole('button', { name: /^Dates/ })).toContainText('Previous year');
+  await filters.getByRole('button', { name: /^Owner/ }).tap();
+  await page.getByRole('radio', { name: 'Shared with me' }).tap();
+  await expect(page).toHaveURL(/owner__id__none=1$/);
+  await staysInWidth(page);
+});
+
 test('selected documents are changed with taps', async ({ page }) => {
   await ownArchive(page);
   await page.goto('documents?id__in=101,102,103');
