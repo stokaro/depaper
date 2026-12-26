@@ -1383,6 +1383,104 @@
   reference: {type: documents_deleted, data: {documents: ["{document.listed}"]}}
   issue: 83
   reason: Only users who could see a document hear that it is gone. The reference tells everybody.
+- case: saved_views/columns
+  field: body.display_fields
+  reference: []
+  depaper: null
+  issue: 101
+  reason: A view without columns has null, also right after its creation. The reference has an empty list then, and null after a change.
+- case: saved_views/deleted view that was on the dashboard
+  field: 'body["settings.saved_views"].dashboard_views_visible_ids[0]'
+  reference: "{saved_view.gone}"
+  depaper: "{saved_view.left}"
+  issue: 101
+  reason: A deleted view leaves the dashboard and the sidebar of all users. The reference keeps its ID in their settings.
+- case: saved_views/deleted view that was on the dashboard
+  field: 'body["settings.saved_views"].dashboard_views_visible_ids[1]'
+  reference: "{saved_view.left}"
+  issue: 101
+  reason: A deleted view leaves the dashboard and the sidebar of all users. The reference keeps its ID in their settings.
+- case: saved_views/deleted view that was on the dashboard
+  field: 'body["settings.saved_views"].sidebar_views_visible_ids[0]'
+  reference: "{saved_view.gone}"
+  issue: 101
+  reason: A deleted view leaves the dashboard and the sidebar of all users. The reference keeps its ID in their settings.
+- case: saved_views/name, icon, order, page size and display mode
+  field: body.display_mode
+  reference: ""
+  depaper: null
+  issue: 101
+  reason: A view without a display mode has null. The reference also stores an empty text.
+- case: saved_views/page size with more than 32 bits
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 101
+  reason: A page of a saved view has 2147483647 documents at most. The list itself never sends so many.
+- case: saved_views/page size with more than 32 bits
+  field: body.page_size
+  reference: 2147483648
+  depaper: [<text>]
+  issue: 101
+  reason: A page of a saved view has 2147483647 documents at most. The list itself never sends so many.
+- case: saved_views/user without rights for custom fields and settings
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 101
+  reason: Somebody who cannot see a custom field cannot add its column, and gets the same answer as for a field that does not exist. The answer of the reference says that the field exists.
+- case: saved_views/user without rights for custom fields and settings
+  field: body.display_fields
+  reference: ["custom_field_3"]
+  issue: 101
+  reason: Somebody who cannot see a custom field cannot add its column, and gets the same answer as for a field that does not exist. The answer of the reference says that the field exists.
+- case: saved_views/user without rights for custom fields and settings
+  field: body.non_field_errors
+  depaper: [<text>]
+  issue: 101
+  reason: Somebody who cannot see a custom field cannot add its column, and gets the same answer as for a field that does not exist. The answer of the reference says that the field exists.
+- case: "saved_views/order: GET /api/saved_views/"
+  field: "body.*[0]"
+  reference: "Open invoices"
+  depaper: "all contracts"
+  issue: 15
+  reason: Names follow each other without regard to case, also when a client asks for this order.
+- case: "saved_views/order: GET /api/saved_views/"
+  field: "body.*[1]"
+  reference: "all contracts"
+  depaper: "Open invoices"
+  issue: 15
+  reason: Names follow each other without regard to case, also when a client asks for this order.
+- case: "saved_views/order: GET /api/saved_views/?ordering=name"
+  field: "body.*[0]"
+  reference: "Open invoices"
+  depaper: "all contracts"
+  issue: 15
+  reason: Names follow each other without regard to case, also when a client asks for this order.
+- case: "saved_views/order: GET /api/saved_views/?ordering=name"
+  field: "body.*[1]"
+  reference: "all contracts"
+  depaper: "Open invoices"
+  issue: 15
+  reason: Names follow each other without regard to case, also when a client asks for this order.
+- case: "saved_views/order: GET /api/saved_views/?ordering=-name"
+  field: "body.*[0]"
+  reference: "all contracts"
+  depaper: "Open invoices"
+  issue: 15
+  reason: Names follow each other without regard to case, also when a client asks for this order.
+- case: "saved_views/order: GET /api/saved_views/?ordering=-name"
+  field: "body.*[1]"
+  reference: "Open invoices"
+  depaper: "all contracts"
+  issue: 15
+  reason: Names follow each other without regard to case, also when a client asks for this order.
+- case: "common/pages of each list: GET /api/saved_views/?page_size=1&page=2"
+  field: "body.*[0]"
+  reference: "{saved_view.editor}"
+  depaper: "{saved_view.invoices}"
+  issue: 15
+  reason: Names follow each other without regard to case, also when a client asks for this order.
 - case: system/*
   field: headers.allow
   reference: GET, POST, HEAD, OPTIONS

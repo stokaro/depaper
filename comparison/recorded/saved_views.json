@@ -1,4 +1,845 @@
 {
+  "saved_views/all filter rules": {
+    "checksum": "b0fc6831152db1a4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 0,
+                  "value": "100"
+                },
+                {
+                  "rule_type": 1,
+                  "value": "101"
+                },
+                {
+                  "rule_type": 2,
+                  "value": "102"
+                },
+                {
+                  "rule_type": 3,
+                  "value": "103"
+                },
+                {
+                  "rule_type": 4,
+                  "value": "104"
+                },
+                {
+                  "rule_type": 5,
+                  "value": "true"
+                },
+                {
+                  "rule_type": 6,
+                  "value": "106"
+                },
+                {
+                  "rule_type": 7,
+                  "value": "true"
+                },
+                {
+                  "rule_type": 8,
+                  "value": "108"
+                },
+                {
+                  "rule_type": 9,
+                  "value": "109"
+                },
+                {
+                  "rule_type": 10,
+                  "value": "110"
+                },
+                {
+                  "rule_type": 11,
+                  "value": "111"
+                },
+                {
+                  "rule_type": 12,
+                  "value": "112"
+                },
+                {
+                  "rule_type": 13,
+                  "value": "113"
+                },
+                {
+                  "rule_type": 14,
+                  "value": "114"
+                },
+                {
+                  "rule_type": 15,
+                  "value": "115"
+                },
+                {
+                  "rule_type": 16,
+                  "value": "116"
+                },
+                {
+                  "rule_type": 17,
+                  "value": "117"
+                },
+                {
+                  "rule_type": 18,
+                  "value": "true"
+                },
+                {
+                  "rule_type": 19,
+                  "value": "119"
+                },
+                {
+                  "rule_type": 20,
+                  "value": "120"
+                },
+                {
+                  "rule_type": 21,
+                  "value": "121"
+                },
+                {
+                  "rule_type": 22,
+                  "value": "122"
+                },
+                {
+                  "rule_type": 23,
+                  "value": "123"
+                },
+                {
+                  "rule_type": 24,
+                  "value": "124"
+                },
+                {
+                  "rule_type": 25,
+                  "value": "125"
+                },
+                {
+                  "rule_type": 26,
+                  "value": "126"
+                },
+                {
+                  "rule_type": 27,
+                  "value": "127"
+                },
+                {
+                  "rule_type": 28,
+                  "value": "128"
+                },
+                {
+                  "rule_type": 29,
+                  "value": "129"
+                },
+                {
+                  "rule_type": 30,
+                  "value": "130"
+                },
+                {
+                  "rule_type": 31,
+                  "value": "131"
+                },
+                {
+                  "rule_type": 32,
+                  "value": "132"
+                },
+                {
+                  "rule_type": 33,
+                  "value": "133"
+                },
+                {
+                  "rule_type": 34,
+                  "value": "true"
+                },
+                {
+                  "rule_type": 35,
+                  "value": "135"
+                },
+                {
+                  "rule_type": 36,
+                  "value": "136"
+                },
+                {
+                  "rule_type": 37,
+                  "value": "137"
+                },
+                {
+                  "rule_type": 38,
+                  "value": "138"
+                },
+                {
+                  "rule_type": 39,
+                  "value": "139"
+                },
+                {
+                  "rule_type": 40,
+                  "value": "140"
+                },
+                {
+                  "rule_type": 41,
+                  "value": "true"
+                },
+                {
+                  "rule_type": 42,
+                  "value": "142"
+                },
+                {
+                  "rule_type": 43,
+                  "value": "143"
+                },
+                {
+                  "rule_type": 44,
+                  "value": "144"
+                },
+                {
+                  "rule_type": 45,
+                  "value": "145"
+                },
+                {
+                  "rule_type": 46,
+                  "value": "146"
+                },
+                {
+                  "rule_type": 47,
+                  "value": "147"
+                },
+                {
+                  "rule_type": 48,
+                  "value": "148"
+                },
+                {
+                  "rule_type": 49,
+                  "value": "149"
+                },
+                {
+                  "rule_type": 50,
+                  "value": "true"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.all}",
+              "name": "All rules",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 0,
+                  "value": "100"
+                },
+                {
+                  "rule_type": 1,
+                  "value": "101"
+                },
+                {
+                  "rule_type": 2,
+                  "value": "102"
+                },
+                {
+                  "rule_type": 3,
+                  "value": "103"
+                },
+                {
+                  "rule_type": 4,
+                  "value": "104"
+                },
+                {
+                  "rule_type": 5,
+                  "value": "true"
+                },
+                {
+                  "rule_type": 6,
+                  "value": "106"
+                },
+                {
+                  "rule_type": 7,
+                  "value": "true"
+                },
+                {
+                  "rule_type": 8,
+                  "value": "108"
+                },
+                {
+                  "rule_type": 9,
+                  "value": "109"
+                },
+                {
+                  "rule_type": 10,
+                  "value": "110"
+                },
+                {
+                  "rule_type": 11,
+                  "value": "111"
+                },
+                {
+                  "rule_type": 12,
+                  "value": "112"
+                },
+                {
+                  "rule_type": 13,
+                  "value": "113"
+                },
+                {
+                  "rule_type": 14,
+                  "value": "114"
+                },
+                {
+                  "rule_type": 15,
+                  "value": "115"
+                },
+                {
+                  "rule_type": 16,
+                  "value": "116"
+                },
+                {
+                  "rule_type": 17,
+                  "value": "117"
+                },
+                {
+                  "rule_type": 18,
+                  "value": "true"
+                },
+                {
+                  "rule_type": 19,
+                  "value": "119"
+                },
+                {
+                  "rule_type": 20,
+                  "value": "120"
+                },
+                {
+                  "rule_type": 21,
+                  "value": "121"
+                },
+                {
+                  "rule_type": 22,
+                  "value": "122"
+                },
+                {
+                  "rule_type": 23,
+                  "value": "123"
+                },
+                {
+                  "rule_type": 24,
+                  "value": "124"
+                },
+                {
+                  "rule_type": 25,
+                  "value": "125"
+                },
+                {
+                  "rule_type": 26,
+                  "value": "126"
+                },
+                {
+                  "rule_type": 27,
+                  "value": "127"
+                },
+                {
+                  "rule_type": 28,
+                  "value": "128"
+                },
+                {
+                  "rule_type": 29,
+                  "value": "129"
+                },
+                {
+                  "rule_type": 30,
+                  "value": "130"
+                },
+                {
+                  "rule_type": 31,
+                  "value": "131"
+                },
+                {
+                  "rule_type": 32,
+                  "value": "132"
+                },
+                {
+                  "rule_type": 33,
+                  "value": "133"
+                },
+                {
+                  "rule_type": 34,
+                  "value": "true"
+                },
+                {
+                  "rule_type": 35,
+                  "value": "135"
+                },
+                {
+                  "rule_type": 36,
+                  "value": "136"
+                },
+                {
+                  "rule_type": 37,
+                  "value": "137"
+                },
+                {
+                  "rule_type": 38,
+                  "value": "138"
+                },
+                {
+                  "rule_type": 39,
+                  "value": "139"
+                },
+                {
+                  "rule_type": 40,
+                  "value": "140"
+                },
+                {
+                  "rule_type": 41,
+                  "value": "true"
+                },
+                {
+                  "rule_type": 42,
+                  "value": "142"
+                },
+                {
+                  "rule_type": 43,
+                  "value": "143"
+                },
+                {
+                  "rule_type": 44,
+                  "value": "144"
+                },
+                {
+                  "rule_type": 45,
+                  "value": "145"
+                },
+                {
+                  "rule_type": 46,
+                  "value": "146"
+                },
+                {
+                  "rule_type": 47,
+                  "value": "147"
+                },
+                {
+                  "rule_type": 48,
+                  "value": "148"
+                },
+                {
+                  "rule_type": 49,
+                  "value": "149"
+                },
+                {
+                  "rule_type": 50,
+                  "value": "true"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.all}",
+              "name": "All rules",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/columns": {
+    "checksum": "fc63a90dea649a8d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [],
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.columns}",
+              "name": "Columns",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [],
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.columns}",
+              "name": "Columns",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "created",
+                "added",
+                "tag",
+                "correspondent",
+                "documenttype",
+                "storagepath",
+                "note",
+                "owner",
+                "shared",
+                "asn",
+                "pagecount"
+              ],
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.columns}",
+              "name": "Columns",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "custom_field_3",
+                "title"
+              ],
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.columns}",
+              "name": "Columns",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title",
+                "title"
+              ],
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.columns}",
+              "name": "Columns",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": {
+                "0": [
+                  "<text>"
+                ]
+              }
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.columns}",
+              "name": "Columns",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title"
+              ],
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.columns}",
+              "name": "Columns",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.columns}",
+              "name": "Columns",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.columns}",
+              "name": "Columns",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "saved_views/create, change and delete": {
     "checksum": "ec91b752666b67a6",
     "results": [
@@ -364,12 +1205,12 @@
       }
     ]
   },
-  "saved_views/full permissions": {
-    "checksum": "ecb3843841978dfc",
+  "saved_views/dashboard and sidebar in version 9": {
+    "checksum": "3fd8bd1c4a7c96d6",
     "results": [
       {
         "for": [
-          "admin v10"
+          "admin v9"
         ],
         "answers": [
           {
@@ -381,70 +1222,51 @@
               "x-version": "3.6.3"
             },
             "body": {
-              "count": 2,
-              "next": null,
-              "previous": null,
-              "results": [
-                {
-                  "display_fields": [
-                    "title",
-                    "created",
-                    "correspondent"
-                  ],
-                  "display_mode": "table",
-                  "filter_rules": [
-                    {
-                      "rule_type": 0,
-                      "value": "electricity"
-                    },
-                    {
-                      "rule_type": 6,
-                      "value": "1"
-                    }
-                  ],
-                  "icon": "receipt",
-                  "id": "{saved_view.invoices}",
-                  "name": "Open invoices",
-                  "owner": "{user.admin}",
-                  "page_size": 10,
-                  "permissions": {
-                    "change": {
-                      "groups": [],
-                      "users": []
-                    },
-                    "view": {
-                      "groups": [],
-                      "users": []
-                    }
-                  },
-                  "sort_field": "created",
-                  "sort_reverse": true
-                },
-                {
-                  "display_fields": null,
-                  "display_mode": null,
-                  "filter_rules": [],
-                  "icon": "funnel",
-                  "id": "{saved_view.editor}",
-                  "name": "all contracts",
-                  "owner": "{user.editor}",
-                  "page_size": null,
-                  "permissions": {
-                    "change": {
-                      "groups": [],
-                      "users": []
-                    },
-                    "view": {
-                      "groups": [],
-                      "users": [
-                        "{user.viewer}"
-                      ]
-                    }
-                  },
-                  "sort_field": "title",
-                  "sort_reverse": false
-                }
-              ]
+              "success": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.shown}",
+              "name": "Shown",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": true,
+              "show_on_dashboard": true,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.own_key": 1,
+              "settings.saved_views": {
+                "dashboard_views_visible_ids": [
+                  "{saved_view.shown}"
+                ],
+                "sidebar_views_visible_ids": [
+                  "{saved_view.shown}"
+                ]
+              }
             }
           },
           {
@@ -460,28 +1282,1622 @@
               "display_mode": null,
               "filter_rules": [],
               "icon": "funnel",
-              "id": "{saved_view.editor}",
-              "name": "all contracts",
+              "id": "{saved_view.shown}",
+              "name": "Shown",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.shown}",
+              "name": "Shown",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.shown}",
+              "name": "Shown",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": true,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.own_key": 1,
+              "settings.saved_views": {
+                "dashboard_views_visible_ids": [],
+                "sidebar_views_visible_ids": [
+                  "{saved_view.shown}"
+                ]
+              }
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.shown}",
+              "name": "Shown",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": true,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.shown}",
+              "name": "Renamed",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": true,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.shown}",
+              "name": "Replaced",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": true,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.own_key": 1,
+              "settings.saved_views": {
+                "dashboard_views_visible_ids": [],
+                "sidebar_views_visible_ids": [
+                  "{saved_view.shown}"
+                ]
+              }
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "show_on_dashboard": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "show_on_dashboard": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.second}",
+              "name": "Second",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": true,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.own_key": 1,
+              "settings.saved_views": {
+                "dashboard_views_visible_ids": [],
+                "sidebar_views_visible_ids": [
+                  "{saved_view.shown}",
+                  "{saved_view.second}"
+                ]
+              }
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "success": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/dashboard of another user": {
+    "checksum": "7f85712ee4ee37cb",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.other}",
+              "name": "Of the editor",
               "owner": "{user.editor}",
               "page_size": null,
-              "permissions": {
-                "change": {
-                  "groups": [],
-                  "users": []
+              "show_in_sidebar": false,
+              "show_on_dashboard": true,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.other}",
+              "name": "Of the editor",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.other}",
+              "name": "Of the editor",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": false
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.other}",
+              "name": "Of the editor",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "show_in_sidebar": true,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.other}",
+              "name": "Of the editor",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": true,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "success": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "success": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/deleted custom field": {
+    "checksum": "f9b7ecf4a188405c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "data_type": "string",
+              "extra_data": null,
+              "id": "{custom_field.short}",
+              "name": "Short life"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "sort_reverse": false
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "title"
+              ],
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 38,
+                  "value": "4711"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.field}",
+              "name": "With a field",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": "created",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/deleted view that was on the dashboard": {
+    "checksum": "7a96534851ad1825",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.gone}",
+              "name": "Gone",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": true,
+              "show_on_dashboard": true,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.left}",
+              "name": "Left",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": true,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.saved_views": {
+                "dashboard_views_visible_ids": [
+                  "{saved_view.gone}",
+                  "{saved_view.left}"
+                ],
+                "sidebar_views_visible_ids": [
+                  "{saved_view.gone}"
+                ]
+              }
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "success": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules are written as a whole": {
+    "checksum": "39621a7ced51fe3a",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 6,
+                  "value": "30"
                 },
-                "view": {
-                  "groups": [],
-                  "users": [
-                    "{user.viewer}"
+                {
+                  "rule_type": 6,
+                  "value": "22"
+                },
+                {
+                  "rule_type": 3,
+                  "value": null
+                },
+                {
+                  "rule_type": 20,
+                  "value": "added:today"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Rules",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 6,
+                  "value": "30"
+                },
+                {
+                  "rule_type": 6,
+                  "value": "22"
+                },
+                {
+                  "rule_type": 3,
+                  "value": null
+                },
+                {
+                  "rule_type": 20,
+                  "value": "added:today"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 6,
+                  "value": "30"
+                },
+                {
+                  "rule_type": 6,
+                  "value": "22"
+                },
+                {
+                  "rule_type": 3,
+                  "value": null
+                },
+                {
+                  "rule_type": 20,
+                  "value": "added:today"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 7,
+                  "value": "false"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 7,
+                  "value": "false"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "1": {
+                  "rule_type": [
+                    "<text>"
                   ]
                 }
-              },
-              "sort_field": "title",
-              "sort_reverse": false
+              }
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 7,
+                  "value": "false"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
             }
           }
         ]
       },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 6,
+                  "value": "30"
+                },
+                {
+                  "rule_type": 6,
+                  "value": "22"
+                },
+                {
+                  "rule_type": 3,
+                  "value": null
+                },
+                {
+                  "rule_type": 20,
+                  "value": "added:today"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Rules",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 6,
+                  "value": "30"
+                },
+                {
+                  "rule_type": 6,
+                  "value": "22"
+                },
+                {
+                  "rule_type": 3,
+                  "value": null
+                },
+                {
+                  "rule_type": 20,
+                  "value": "added:today"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 6,
+                  "value": "30"
+                },
+                {
+                  "rule_type": 6,
+                  "value": "22"
+                },
+                {
+                  "rule_type": 3,
+                  "value": null
+                },
+                {
+                  "rule_type": 20,
+                  "value": "added:today"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 7,
+                  "value": "false"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 7,
+                  "value": "false"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "1": {
+                  "rule_type": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [
+                {
+                  "rule_type": 7,
+                  "value": "false"
+                }
+              ],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.rules}",
+              "name": "Other",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":\"x\",\"name\":\"x\"}": {
+    "checksum": "b97b93cc30f26692",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "non_field_errors": [
+                  "<text>"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":[1],\"name\":\"x\"}": {
+    "checksum": "a711f7401aa0166c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "0": {
+                  "non_field_errors": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":[[]],\"name\":\"x\"}": {
+    "checksum": "4a68e64b8e939b77",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "0": {
+                  "non_field_errors": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":[{\"rule_type\":-1,\"value\":\"x\"}],\"name\":\"x\"}": {
+    "checksum": "d5c6828fa4336458",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "0": {
+                  "rule_type": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":[{\"rule_type\":1,\"value\":\"x\"},{\"rule_type\":\"x\",\"value\":\"x\"}],\"name\":\"x\"}": {
+    "checksum": "3c215ce606173349",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "1": {
+                  "rule_type": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":[{\"rule_type\":1,\"value\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…": {
+    "checksum": "0edaf1f0d87626cd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "0": {
+                  "value": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":[{\"rule_type\":1,\"value\":[\"x\"]}],\"name\":\"x\"}": {
+    "checksum": "fb6bb3560704bfca",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "0": {
+                  "value": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":[{\"rule_type\":1.5,\"value\":\"x\"}],\"name\":\"x\"}": {
+    "checksum": "8b7d3272094cba0c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "0": {
+                  "rule_type": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":[{\"rule_type\":51,\"value\":\"x\"}],\"name\":\"x\"}": {
+    "checksum": "8b6ac5e4ad31c905",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "0": {
+                  "rule_type": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":[{\"rule_type\":null,\"value\":\"x\"}],\"name\":\"x\"}": {
+    "checksum": "f3ce314b0a4052b7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "0": {
+                  "rule_type": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":null,\"name\":\"x\"}": {
+    "checksum": "b40c2c944952e01e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/filter rules that are refused: POST /api/saved_views/ {\"filter_rules\":{},\"name\":\"x\"}": {
+    "checksum": "16ed6e5192c57528",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "non_field_errors": [
+                  "<text>"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/full permissions": {
+    "checksum": "95795d9cae07827b",
+    "results": [
       {
         "for": [
           "editor v10"
@@ -526,7 +2942,20 @@
                 }
               ]
             }
-          },
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/full permissions of one view": {
+    "checksum": "c77784c3396499ba",
+    "results": [
+      {
+        "for": [
+          "admin v10",
+          "editor v10"
+        ],
+        "answers": [
           {
             "status": 200,
             "headers": {
@@ -567,76 +2996,6 @@
   "saved_views/list": {
     "checksum": "ae8c5758928642b5",
     "results": [
-      {
-        "for": [
-          "admin v9"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, POST, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "all": [
-                "{saved_view.invoices}",
-                "{saved_view.editor}"
-              ],
-              "count": 2,
-              "next": null,
-              "previous": null,
-              "results": [
-                {
-                  "display_fields": [
-                    "title",
-                    "created",
-                    "correspondent"
-                  ],
-                  "display_mode": "table",
-                  "filter_rules": [
-                    {
-                      "rule_type": 0,
-                      "value": "electricity"
-                    },
-                    {
-                      "rule_type": 6,
-                      "value": "1"
-                    }
-                  ],
-                  "icon": "receipt",
-                  "id": "{saved_view.invoices}",
-                  "name": "Open invoices",
-                  "owner": "{user.admin}",
-                  "page_size": 10,
-                  "show_in_sidebar": false,
-                  "show_on_dashboard": false,
-                  "sort_field": "created",
-                  "sort_reverse": true,
-                  "user_can_change": true
-                },
-                {
-                  "display_fields": null,
-                  "display_mode": null,
-                  "filter_rules": [],
-                  "icon": "funnel",
-                  "id": "{saved_view.editor}",
-                  "name": "all contracts",
-                  "owner": "{user.editor}",
-                  "page_size": null,
-                  "show_in_sidebar": false,
-                  "show_on_dashboard": false,
-                  "sort_field": "title",
-                  "sort_reverse": false,
-                  "user_can_change": true
-                }
-              ]
-            }
-          }
-        ]
-      },
       {
         "for": [
           "editor v9"
@@ -741,68 +3100,6 @@
       },
       {
         "for": [
-          "admin v10"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, POST, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "count": 2,
-              "next": null,
-              "previous": null,
-              "results": [
-                {
-                  "display_fields": [
-                    "title",
-                    "created",
-                    "correspondent"
-                  ],
-                  "display_mode": "table",
-                  "filter_rules": [
-                    {
-                      "rule_type": 0,
-                      "value": "electricity"
-                    },
-                    {
-                      "rule_type": 6,
-                      "value": "1"
-                    }
-                  ],
-                  "icon": "receipt",
-                  "id": "{saved_view.invoices}",
-                  "name": "Open invoices",
-                  "owner": "{user.admin}",
-                  "page_size": 10,
-                  "sort_field": "created",
-                  "sort_reverse": true,
-                  "user_can_change": true
-                },
-                {
-                  "display_fields": null,
-                  "display_mode": null,
-                  "filter_rules": [],
-                  "icon": "funnel",
-                  "id": "{saved_view.editor}",
-                  "name": "all contracts",
-                  "owner": "{user.editor}",
-                  "page_size": null,
-                  "sort_field": "title",
-                  "sort_reverse": false,
-                  "user_can_change": true
-                }
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "for": [
           "editor v10"
         ],
         "answers": [
@@ -869,6 +3166,836 @@
                   "user_can_change": false
                 }
               ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/list of the administrator": {
+    "checksum": "a1502a9752e4f540",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": null
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/lists that a client has written": {
+    "checksum": "ff52e62214a82ba2",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.listed}",
+              "name": "Listed",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "success": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.listed}",
+              "name": "Listed",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": true,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.listed}",
+              "name": "Listed",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": true,
+              "show_on_dashboard": true,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "settings.saved_views": {
+                "dashboard_views_sort_order": [
+                  "{saved_view.listed}"
+                ],
+                "dashboard_views_visible_ids": [
+                  "{saved_view.listed}"
+                ],
+                "sidebar_views_visible_ids": [
+                  "{saved_view.listed}"
+                ],
+                "warn_on_unsaved_change": false
+              }
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "success": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/name, icon, order, page size and display mode": {
+    "checksum": "799513de4ab78b84",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "bank",
+              "id": "{saved_view.settings}",
+              "name": "Settings",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "bank",
+              "id": "{saved_view.settings}",
+              "name": "a  b",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "bank",
+              "id": "{saved_view.settings}",
+              "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "bank",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "icon": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "icon": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "icon": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "nonsense",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "-title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "title",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "sort_field": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": "5",
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 5,
+              "sort_field": null,
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "sort_reverse": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "sort_reverse": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 1,
+              "sort_field": null,
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 7,
+              "sort_field": null,
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "page_size": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "page_size": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "page_size": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": 2147483647,
+              "sort_field": null,
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "table",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "largeCards",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": "",
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_mode": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "upc-scan",
+              "id": "{saved_view.settings}",
+              "name": "5",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
             }
           }
         ]
@@ -1151,6 +4278,33 @@
       }
     ]
   },
+  "saved_views/options": {
+    "checksum": "222e051b9fde90e9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions.POST.filter_rules.required": true,
+              "actions.POST.name.max_length": 128,
+              "actions.POST.name.required": true,
+              "actions.POST.name.type": "string"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "saved_views/order: GET /api/saved_views/": {
     "checksum": "1eeb5676ece22bfd",
     "results": [
@@ -1232,6 +4386,247 @@
       }
     ]
   },
+  "saved_views/owner and shared access": {
+    "checksum": "988bc3e4931627bb",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.mine}",
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.mine}",
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.mine}",
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": false
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.mine}",
+              "name": "Mine",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "permissions": {
+                "change": {
+                  "groups": [],
+                  "users": []
+                },
+                "view": {
+                  "groups": [],
+                  "users": [
+                    "{user.viewer}"
+                  ]
+                }
+              },
+              "sort_field": null,
+              "sort_reverse": false
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.mine}",
+              "name": "Mine",
+              "owner": null,
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.mine}",
+              "name": "Mine",
+              "owner": null,
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/page size with more than 32 bits": {
+    "checksum": "70934c8f023cb01b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.large}",
+              "name": "Large",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "page_size": 2147483648
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "saved_views/rights to change": {
     "checksum": "f16700c625fb6be5",
     "results": [
@@ -1263,6 +4658,670 @@
             },
             "body": {
               "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/same name twice": {
+    "checksum": "9e4c207cc5a00611",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.first}",
+              "name": "Twice",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": "<text>"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.lower}",
+              "name": "twice",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": "<text>"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.second}",
+              "name": "Twice",
+              "owner": null,
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.third}",
+              "name": "Twice",
+              "owner": "{user.editor}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": "Twice",
+              "owner": "{user.editor}"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/settings that are missing": {
+    "checksum": "a76217cc3bf4df0c",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.plain}",
+              "name": "a",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.plain}",
+              "name": "a",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": false,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      },
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.plain}",
+              "name": "a",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.plain}",
+              "name": "a",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/user without rights for custom fields and settings": {
+    "checksum": "02575ac22fe00fbc",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.keeper}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [
+                "add_savedview",
+                "change_savedview",
+                "view_savedview"
+              ],
+              "username": "keeper"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.kept}",
+              "name": "Kept",
+              "owner": "{user.keeper}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": true,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.kept}",
+              "name": "Kept",
+              "owner": "{user.keeper}",
+              "page_size": null,
+              "show_in_sidebar": false,
+              "show_on_dashboard": true,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
+                "custom_field_3"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "saved_views/values of filter rules": {
+    "checksum": "fe190e9f9a312fde",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": null,
+              "display_mode": null,
+              "filter_rules": [],
+              "icon": "funnel",
+              "id": "{saved_view.values}",
+              "name": "Values",
+              "owner": "{user.admin}",
+              "page_size": null,
+              "sort_field": null,
+              "sort_reverse": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                {
+                  "rule_type": 1,
+                  "value": ""
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                {
+                  "rule_type": 1,
+                  "value": "a  b"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                {
+                  "rule_type": 1,
+                  "value": "3"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                {
+                  "rule_type": 1,
+                  "value": "1.5"
+                }
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": {
+                "0": {
+                  "value": [
+                    "<text>"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                {
+                  "rule_type": 1,
+                  "value": null
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                {
+                  "rule_type": 3,
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                {
+                  "rule_type": 1,
+                  "value": "x"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                {
+                  "rule_type": 1,
+                  "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_rules": [
+                {
+                  "rule_type": 1,
+                  "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                }
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
             }
           }
         ]
