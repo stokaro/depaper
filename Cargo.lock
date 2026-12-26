@@ -2326,6 +2326,7 @@ dependencies = [
  "depaper-database",
  "depaper-file-names",
  "depaper-http",
+ "depaper-matching",
  "depaper-processing",
  "depaper-storage",
  "depaper-takeover",
@@ -2425,12 +2426,12 @@ dependencies = [
  "base64 0.22.1",
  "depaper-database",
  "depaper-file-names",
+ "depaper-matching",
  "depaper-processing",
  "depaper-search",
  "depaper-storage",
  "depaper-tasks",
  "depaper-texts",
- "fancy-regex 0.18.0",
  "futures-util",
  "jiff",
  "ring",
@@ -2550,6 +2551,22 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "depaper-matching"
+version = "0.0.0"
+dependencies = [
+ "aho-corasick",
+ "depaper-child",
+ "fancy-regex 0.18.0",
+ "regex-automata",
+ "regex-syntax",
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "unicode-properties",
 ]
 
 [[package]]

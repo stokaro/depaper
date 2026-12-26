@@ -142,7 +142,7 @@ These things are different:
 - Some files that v3.6.3 takes stay in the folder without a message: those that end in `.srt`, `.bat`, `.c`, `.h`, `.ksh` and `.pl`.
 - A pattern with a mistake in `PAPERLESS_CONSUMER_IGNORE_PATTERNS` stops the start. v3.6.3 starts, and imports nothing from the folder.
 
-The patterns work as in the matching rules of tags and correspondents, with lookahead, lookbehind and backreferences. Most patterns from paperless-ngx mean the same. Python, the language of paperless-ngx, reads these in another way:
+The patterns can have lookahead, lookbehind and backreferences. Most patterns from paperless-ngx mean the same. Python, the language of paperless-ngx, reads these in another way:
 
 | Pattern | In Python | In Depaper |
 | --- | --- | --- |
@@ -153,6 +153,16 @@ The patterns work as in the matching rules of tags and correspondents, with look
 | `(?a)`, `\07`, `\N{BULLET}` | ASCII only, a character by its number, a character by its name | `(?a)` and `\07` are mistakes, and `\N` is each character but a line break. Write `[0-9]`, `\x07` or the character itself |
 
 A pattern that needs very many steps for a name decides nothing in Depaper. The file stays, and the log names both. Python goes on until it has an answer, and with some patterns this takes hours.
+
+## Rules of tags, correspondents, types and paths
+
+A takeover brings all rules along, and they find the same documents, with a few differences:
+
+- A term that begins or ends with a sign, such as `Inc.` or `C++`, fits before a space too. In v3.6.3 it needs a letter there. So a rule can find more documents than before.
+- A rule with only a space in quotes fits nothing. In v3.6.3 it fits each document.
+- A few rare parts of regular expressions are missing. The log names such a rule at each import, and the rule fits nothing until somebody changes it.
+
+[matching.md](matching.md) explains the rules. "Automatic" does not work yet.
 
 ## The history of documents
 

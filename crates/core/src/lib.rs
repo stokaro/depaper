@@ -23,6 +23,7 @@ mod label;
 mod live;
 mod mail_account;
 mod mail_rule;
+mod matching;
 mod media;
 mod moves;
 mod object;

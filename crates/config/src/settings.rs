@@ -230,6 +230,8 @@ pub struct Import {
     pub takes_office_files: bool,
     /// For a mail that no rule has another layout for.
     pub mail_layout: MailLayout,
+    /// The processor time for one regular expression and one document.
+    pub expression_time: Duration,
 }
 
 /// Which files of the consumption folder become documents, and when.
@@ -662,6 +664,26 @@ impl Import {
             mail_layout: values
                 .get("PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT")
                 .unwrap_or(MailLayout::HeaderFirst),
+            expression_time: expression_time(values),
+        }
+    }
+}
+
+fn expression_time(values: &mut Values) -> Duration {
+    const NAME: &str = "PAPERLESS_MATCH_REGEX_TIMEOUT_SECONDS";
+    const DEFAULT: Duration = Duration::from_millis(100);
+    const LONGEST: Duration = Duration::from_hours(1);
+    let Some(seconds) = values.get::<f64>(NAME) else {
+        return DEFAULT;
+    };
+    match Duration::try_from_secs_f64(seconds) {
+        Ok(time) if !time.is_zero() => time.min(LONGEST),
+        Err(_) if seconds > 0.0 => LONGEST,
+        _ => {
+            values.warnings.push(format!(
+                "{NAME}={seconds} leaves no time for any expression, so Depaper uses 0.1"
+            ));
+            DEFAULT
         }
     }
 }

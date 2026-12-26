@@ -166,16 +166,19 @@ enum OldDatabase {
 }
 
 fn main() -> ExitCode {
-    // Depaper starts itself to process documents and to run the templates for
-    // file names. These processes have no settings, and nobody else needs the
-    // command.
+    // Depaper starts itself to process documents, to run the templates for file
+    // names, and to search for regular expressions. These processes have no
+    // settings, and nobody else needs the command.
     let mut arguments = std::env::args_os().skip(1).peekable();
     if arguments.next_if(|first| first == CHILD_PROCESS).is_some() {
-        let is_template = |task: &OsString| task == depaper_file_names::TASK;
-        return match arguments.next_if(is_template) {
-            Some(_) => depaper_file_names::child_process(arguments),
-            None => depaper_processing::child_process(arguments),
-        };
+        let mut is_for = |name: &str| arguments.next_if(|task| task == name).is_some();
+        if is_for(depaper_file_names::TASK) {
+            return depaper_file_names::child_process(arguments);
+        }
+        if is_for(depaper_matching::TASK) {
+            return depaper_matching::child_process(arguments);
+        }
+        return depaper_processing::child_process(arguments);
     }
     if arguments.next_if(|first| first == share::NAME).is_some() {
         return share::child_process(arguments);

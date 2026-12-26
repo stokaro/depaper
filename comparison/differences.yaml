@@ -2267,3 +2267,48 @@
   depaper: ["<text>"]
   issue: 93
   reason: A document outside of the selection cannot give its values to the joined one. The reference accepts the request, and its task fails later. Depaper refuses it at once.
+
+- case: matching/one of several
+  field: body.correspondent
+  reference: "{correspondent.rule_c}"
+  depaper: "{correspondent.rule_b}"
+  issue: 103
+  reason: If several rules fit, the first name of the alphabet wins, as in the lists. In the reference, the database decides whether large letters come first.
+- case: matching/terms with signs
+  field: "body.tags[1]"
+  reference: "{tag.rule06}"
+  depaper: "{tag.rule01}"
+  issue: 103
+  reason: A term that begins or ends with a sign, such as `C++` or `Inc.`, also fits before a space. In the reference, it needs a letter there, so such a rule finds nearly nothing. A rule with only a space in quotes finds nothing. In the reference, it fits each document.
+- case: matching/terms with signs
+  field: "body.tags[2]"
+  depaper: "{tag.rule02}"
+  issue: 103
+  reason: A term that begins or ends with a sign, such as `C++` or `Inc.`, also fits before a space. In the reference, it needs a letter there, so such a rule finds nearly nothing.
+- case: matching/terms with signs
+  field: "body.tags[3]"
+  depaper: "{tag.rule03}"
+  issue: 103
+  reason: A term that begins or ends with a sign, such as `C++` or `Inc.`, also fits before a space. In the reference, it needs a letter there, so such a rule finds nearly nothing.
+- case: matching/terms with signs
+  field: "body.tags[4]"
+  depaper: "{tag.rule04}"
+  issue: 103
+  reason: A term that begins or ends with a sign, such as `C++` or `Inc.`, also fits before a space. In the reference, it needs a letter there, so such a rule finds nearly nothing.
+- case: matching/terms with signs
+  field: "body.tags[5]"
+  depaper: "{tag.rule05}"
+  issue: 103
+  reason: A term that begins or ends with a sign, such as `C++` or `Inc.`, also fits before a space. In the reference, it needs a letter there, so such a rule finds nearly nothing.
+- case: matching/expressions with a mistake
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 103
+  reason: A rule for words cannot become a regular expression if its text is none. The reference accepts it, and the rule never fits anything.
+- case: matching/expressions with a mistake
+  field: body.match
+  reference: "("
+  depaper: ["<text>"]
+  issue: 103
+  reason: A rule for words cannot become a regular expression if its text is none. The reference accepts it, and the rule never fits anything.
