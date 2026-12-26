@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Once;
 use std::time::{Duration, Instant};
 
-use depaper_office::{Missing, Recognized};
+use depaper_office::{MailLayout, Missing, Recognized};
+use jiff::tz::TimeZone;
 
 use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
 use crate::error::{Error, FileError, InstallationError, Result};
 use crate::folder::{ArchiveFile, PrivateFolder, is_full};
 use crate::job::{self, Answer, Contents, Converted, LogoKind, Property, Request, Task};
-use crate::media_type::{self, Identified, PDF, PLAIN_TEXT, Processor, RICH_TEXT, Source};
+use crate::media_type::{self, Identified, MAIL, PDF, PLAIN_TEXT, Processor, RICH_TEXT, Source};
 use crate::plain_text;
 use crate::programs::Programs;
 use crate::report::Report;
@@ -61,7 +62,7 @@ pub struct Limits {
     pub short_at_once: usize,
     /// For one document. The time in the queue does not count.
     pub time: Duration,
-    /// The same for an office file, if it is shorter.
+    /// The same for an office file and a mail, if it is shorter.
     pub office_time: Duration,
     /// For one short call.
     pub short_time: Duration,
@@ -120,9 +121,9 @@ pub struct Processed {
     pub archive: Option<ArchiveFile>,
     /// For the log. It contains no text of the document.
     pub report: Report,
-    /// Only for an office file: what the document does not have.
+    /// Only for an office file and a mail: what the document does not have.
     pub missing: Vec<Missing>,
-    /// Only for an office file: when it was created, as the file has it.
+    /// The same two: when it was created or sent, as the file has it.
     pub created: Option<String>,
 }
 
@@ -152,7 +153,15 @@ pub struct PagePicture {
     pub webp: Vec<u8>,
 }
 
-/// What Depaper read from an office file.
+/// How a mail becomes pages.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailPages {
+    pub layout: MailLayout,
+    /// For the time on the pages.
+    pub zone: TimeZone,
+}
+
+/// What Depaper read from an office file or a mail.
 #[derive(Debug)]
 pub struct OfficeFile {
     /// In reading order, with the parts that the PDF does not show.
@@ -242,6 +251,9 @@ impl Processing {
             && plain_text::is_text(file)?
         {
             return Ok(PLAIN_TEXT.into());
+        }
+        if media_type::can_be_a_mail(&media_type, name) && plain_text::is_mail(file)? {
+            return Ok(MAIL.into());
         }
         if office && media_type == PLAIN_TEXT && plain_text::is_rich(file)? {
             return Ok(RICH_TEXT.into());
@@ -355,22 +367,47 @@ impl Processing {
         settings: &Settings,
         stop: &Stop,
     ) -> Result<Processed> {
+        self.process_drawn(file, office_task(media_type)?, settings, stop)
+    }
+
+    /// The same for a mail.
+    pub fn process_mail(
+        &self,
+        file: &Path,
+        pages: &MailPages,
+        settings: &Settings,
+        stop: &Stop,
+    ) -> Result<Processed> {
+        let task = Task::Mail {
+            layout: pages.layout,
+            zone: pages.zone.clone(),
+        };
+        self.process_drawn(file, task, settings, stop)
+    }
+
+    fn process_drawn(
+        &self,
+        file: &Path,
+        task: Task,
+        settings: &Settings,
+        stop: &Stop,
+    ) -> Result<Processed> {
         let clock = Clock::new(self.limits.time.min(self.limits.office_time));
-        let office = self.office_until(file, media_type, &clock, stop)?;
+        let drawn = self.drawn_until(file, task, &clock, stop)?;
         let settings = Settings {
             mode: Mode::Off,
             archive_files: ArchiveFiles::Always,
             ..settings.clone()
         };
-        let processed = self.pdf(&office.pdf, &settings, &clock, stop);
+        let processed = self.pdf(&drawn.pdf, &settings, &clock, stop);
         let processed = processed.map_err(|error| self.too_much_or(error))?;
         if processed.archive.is_none() {
             return Err(FileError::Defect.into());
         }
         checked(Processed {
-            text: office.text,
-            missing: office.missing,
-            created: office.created,
+            text: drawn.text,
+            missing: drawn.missing,
+            created: drawn.created,
             ..processed
         })
     }
@@ -574,7 +611,7 @@ impl Processing {
     /// type.
     pub fn office(&self, file: &Path, media_type: &str, stop: &Stop) -> Result<OfficeFile> {
         let clock = Clock::new(self.limits.time.min(self.limits.office_time));
-        self.office_until(file, media_type, &clock, stop)
+        self.drawn_until(file, office_task(media_type)?, &clock, stop)
     }
 
     /// The file is the reason if its conversion needs too much, and not the
@@ -601,23 +638,18 @@ impl Processing {
         too_much.into()
     }
 
-    fn office_until(
+    fn drawn_until(
         &self,
         file: &Path,
-        media_type: &str,
+        task: Task,
         clock: &Clock,
         stop: &Stop,
     ) -> Result<OfficeFile> {
-        let Some(kind) = depaper_office::Kind::of(media_type) else {
-            let media_type = media_type.into();
-            return Err(FileError::Unsupported { media_type }.into());
-        };
         let _place = enter(&self.gate, 1, stop)?;
         let folder = self.folder()?;
-        let task = Task::Office { kind };
         let answer = clock.run(|end| self.work(file, folder.path(), task, 1, end, stop));
         let answer = answer.map_err(|error| self.too_much_or(error))?;
-        let Answer::Office(Contents {
+        let Answer::Drawn(Contents {
             text,
             created,
             missing,
@@ -628,7 +660,7 @@ impl Processing {
         Ok(OfficeFile {
             text,
             created,
-            pdf: ArchiveFile::new(folder, job::OFFICE),
+            pdf: ArchiveFile::new(folder, job::DRAWN),
             missing,
         })
     }
@@ -670,10 +702,12 @@ impl Processing {
     /// system says about it.
     ///
     /// A user can ask for the same slow file again and again. So these calls
-    /// have places of their own, and no import waits for them.
+    /// have places of their own, and no import waits for them. `zone` is for the
+    /// time of a mail that names no zone.
     pub fn properties(
         &self,
         files: &[(PathBuf, String)],
+        zone: &TimeZone,
         stop: &Stop,
     ) -> Result<Vec<Result<Vec<Property>>>> {
         let _place = enter(&self.properties_gate, 1, stop)?;
@@ -682,6 +716,7 @@ impl Processing {
             let task = match media_type::processor(media_type, true) {
                 Some(Processor::Depaper(Source::Pdf)) => Task::Properties,
                 Some(Processor::Office) => Task::OfficeProperties,
+                Some(Processor::Mail) => Task::MailProperties { zone: zone.clone() },
                 _ => return Ok(Vec::new()),
             };
             let read = |file: &Path, task| {
@@ -923,8 +958,18 @@ impl Processing {
     }
 }
 
+fn office_task(media_type: &str) -> Result<Task> {
+    let kind = depaper_office::Kind::of(media_type);
+    kind.map(|kind| Task::Office { kind }).ok_or_else(|| {
+        let media_type = media_type.into();
+        FileError::Unsupported { media_type }.into()
+    })
+}
+
 /// The rules for every document, whatever it was before.
 fn checked(mut processed: Processed) -> Result<Processed> {
+    // PostgreSQL stores no text with this sign, and nobody can see it.
+    processed.text.retain(|letter| letter != '\0');
     if processed.text.len() as u64 > MOST_TEXT {
         return Err(FileError::TextTooLong { limit: MOST_TEXT }.into());
     }

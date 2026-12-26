@@ -539,7 +539,7 @@ impossible-file-type = Depaper cannot import files of the type { $media_type }.
 # A file of Word, Excel or PowerPoint.
 office-needs-password = The file cannot be imported: the office file needs a password. Save it without one, and send it again.
 
-# What a document does not have from its office file. The record of the import
+# What a document does not have from its office file or its mail. The record of the import
 # shows these texts. $names is a list from the file, and it ends with three dots
 # if it is shorter than $count.
 missing-letters =
@@ -551,6 +551,12 @@ missing-pictures =
     { $count ->
         [one] A picture is not on the pages: { $names }
        *[other] { $count } pictures are not on the pages: { $names }
+    }
+# About a mail. Depaper never loads a picture from an address in it.
+pictures-on-servers =
+    { $count ->
+        [one] A picture of this mail is on a server on the internet. Depaper does not load it, so the pages do not show it.
+       *[other] { $count } pictures of this mail are on servers on the internet. Depaper does not load them, so the pages do not show them.
     }
 missing-slides =
     { $count ->
@@ -642,6 +648,17 @@ missing-parts =
     { $count ->
         [one] A part of the file is damaged, and what stands after the damage can be missing. Compare the pages with the original.
        *[other] { $count } parts of the file are damaged, and what stands after the damage can be missing. Compare the pages with the original.
+    }
+missing-mail-parts =
+    { $count ->
+        [one] A part of the mail was not read, because it is too deep inside other parts or because there are too many parts.
+       *[other] { $count } parts of the mail were not read, because they are too deep inside other parts or because there are too many parts.
+    }
+# A character set says which letter each number in the mail is, for example UTF-8.
+unknown-charsets =
+    { $count ->
+        [one] Letters of this mail can be wrong, because Depaper cannot read its character set: { $names }
+       *[other] Letters of this mail can be wrong, because Depaper cannot read its character sets: { $names }
     }
 missing-not-known = Depaper could not check whether the document has all words of the file.
 missing-other = Depaper could not read all of the file, so something can be missing or look different. Compare the pages with the original.

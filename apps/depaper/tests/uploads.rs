@@ -5,6 +5,7 @@ mod common;
 
 use common::{Answer, NewDocument, NewFile, Part, Server, TestDatabase, User, file, grants, text};
 use depaper_database::sea_query::{Alias, Order, Query};
+use depaper_test_documents::mail;
 use depaper_test_documents::office::{self, compound_file, pack};
 use serde_json::{Value, json};
 
@@ -234,6 +235,15 @@ on_every_system! {
         let answer = upload(&bert, &[file("letter.docx", &letter)]).await;
         answer.wrong(&["document"]);
         assert!(answer.text.contains("wordprocessingml.document.\""), "{}", answer.text);
+    }
+
+    async fn a_mail_is_accepted_whatever_the_setting_for_office_files_says(database: TestDatabase) {
+        let mut server = Server::new(database).await;
+        server.refuse_office_files();
+        let ada = server.user("ada", &["add_document"]).await;
+        upload(&ada, &[file("order.eml", &mail::order())]).await.ok();
+        let (_, _, input) = tasks(&server).await.pop().unwrap();
+        assert_eq!(input["mime_type"], "message/rfc822");
     }
 
     async fn the_queue_of_one_user_has_an_end(database: TestDatabase) {

@@ -10,19 +10,20 @@ use std::time::Duration;
 
 use depaper_core::{
     Actor, Document, DocumentDetails, DocumentInput, FileNames, FilePlace, ImportValues, Location,
-    Moves, OldFiles, Renewals, SharingInput, StoragePath, StoragePathInput, Trash, Unread,
-    WhatAgain,
+    Moves, OldFiles, Renewals, SharingInput, StoragePath, StoragePathInput, Tag, TagInput, Trash,
+    Unread, WhatAgain,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Query};
-use depaper_processing::{ArchiveFiles, Mode, Output, Stop};
+use depaper_processing::{ArchiveFiles, MailLayout, Mode, Output, Stop};
 use depaper_storage::{Folder, MediaStore};
+use depaper_test_documents::mail;
 use depaper_test_documents::office::{self, pack};
 
 use crate::common::{TestDatabase, named};
 use crate::files::OldDatabase;
 use crate::importer::{Importer, Working, upload};
-use crate::page_edits::pdf;
+use crate::page_edits::{pdf, run};
 use crate::program::program;
 use crate::{has_archive_file, import_document, importer, programs, sample, stored, with_engines};
 
@@ -326,6 +327,68 @@ async fn an_office_file_gets_its_pages_again() {
     assert_eq!(done.await, 1);
     assert!(picture().unwrap() == before, "it has another picture");
     assert_eq!(archive_file(&importer, document.id).await, None);
+    working.stop().await;
+}
+
+/// The words on the first page of the archive file. A new one has another name.
+async fn first_page(importer: &Importer, id: i64) -> String {
+    let name = archive_file(importer, id).await.unwrap();
+    let archive = importer.path("media/documents/archive").join(name);
+    let page = ["-l", "1", archive.to_str().unwrap(), "-"];
+    run("pdftotext", &page)
+}
+
+/// The setting for the pages of mails can have changed since the import.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mail_gets_the_pages_of_the_present_layout() {
+    let mut importer = importer().await;
+    let working = importer.start().await;
+    let system = Actor::system();
+    let tag = TagInput {
+        label: named("Letters"),
+        ..Default::default()
+    };
+    let tag = importer.test.create::<Tag>(tag).await.object.label.id;
+    let values = ImportValues {
+        title: Some("The order".into()),
+        tags: vec![tag],
+        ..Default::default()
+    };
+    let order = mail::order();
+    let task = upload(&working.imports, &system, "order.eml", &order, values);
+    let record = importer.end_of(&task.await.unwrap()).await;
+    let id = record.result["document_id"].as_i64().unwrap();
+    // Some programs leave this sign in a text.
+    let nul = b"From: ada@example.test\r\nMIME-Version: 1.0\r\n\
+        Content-Transfer-Encoding: base64\r\n\r\nVwBvAHIAZABzAA==\r\n";
+    let other = import_document(&importer, &working, "nul.eml", nul).await;
+    let before = importer.document(&system, id).await;
+    let page = first_page(&importer, id).await;
+    assert!(page.contains(mail::ONLY_PLAIN), "{page}");
+    let picture = stored(&importer, "depaper-thumbnails", id, "webp").unwrap();
+    working.stop().await;
+
+    importer.settings.mail_layout = MailLayout::HtmlFirst;
+    let working = importer.start().await;
+    let done = read(&working, vec![id, other.id], WhatAgain::Everything);
+    assert_eq!(done.await, 2);
+    let page = first_page(&importer, id).await;
+    assert!(
+        page.contains(mail::ONLY_HTML) && !page.contains(mail::ONLY_PLAIN),
+        "{page}"
+    );
+    assert!(stored(&importer, "depaper-thumbnails", id, "webp").unwrap() != picture);
+    let after = importer.document(&system, id).await;
+    assert_eq!(after.title, "The order");
+    assert_eq!(after.tags, before.tags);
+    assert_eq!(after.created, before.created);
+    assert_eq!(after.modified_at, before.modified_at);
+    assert_eq!(after.content, before.content);
+    assert_eq!(after.page_count, before.page_count);
+    let original = stored(&importer, "originals", id, "eml").unwrap();
+    assert!(original == order, "it has another original");
+    let other = importer.document(&system, other.id).await;
+    assert!(other.content.ends_with("Words"), "{:?}", other.content);
     working.stop().await;
 }
 

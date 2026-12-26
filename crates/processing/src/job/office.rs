@@ -38,15 +38,7 @@ pub fn convert(
     output: &Path,
     kind: Kind,
 ) -> Result<Contents> {
-    let converted = read(input, kind).map_err(|error| match error {
-        depaper_office::Error::Io(error) => cannot_read(&error),
-        depaper_office::Error::Password => FileError::OfficeNeedsPassword.into(),
-        depaper_office::Error::TooOld => FileError::OfficeTooOld.into(),
-        depaper_office::Error::Unreadable(damage) => {
-            let reason = damage.to_string();
-            Error::from(FileError::OfficeNotReadable { reason })
-        }
-    })?;
+    let converted = read(input, kind).map_err(refused)?;
     let Converted {
         text,
         shown,
@@ -57,17 +49,9 @@ pub fn convert(
     if text.len() as u64 > MOST_TEXT {
         return Err(FileError::TextTooLong { limit: MOST_TEXT }.into());
     }
-    match pdfs.as_slice() {
-        [pdf] => std::fs::write(output, pdf)?,
-        parts => viewer.join(parts, output)?,
-    }
+    write(viewer, &pdfs, output)?;
     drop(pdfs);
-    let facts = document::facts(viewer, context, output).map_err(|error| match error {
-        // The PDF is from this process, and not from a user.
-        Error::File(_) => FileError::Defect.into(),
-        error => error,
-    })?;
-    let pages = facts.text();
+    let pages = drawn(viewer, context, output)?;
     let text = compare(text, &shown, source.as_deref(), &pages, &mut missing)?;
     let mut properties = depaper_office::properties(input).into_iter();
     let created = properties.find(|property| property.key == "dcterms:created");
@@ -75,6 +59,36 @@ pub fn convert(
         text,
         created: created.map(|property| property.value),
         missing: limited(missing),
+    })
+}
+
+pub fn refused(error: depaper_office::Error) -> Error {
+    match error {
+        depaper_office::Error::Io(error) => cannot_read(&error),
+        depaper_office::Error::Password => FileError::OfficeNeedsPassword.into(),
+        depaper_office::Error::TooOld => FileError::OfficeTooOld.into(),
+        depaper_office::Error::NoSender => FileError::MailWithoutSender.into(),
+        depaper_office::Error::Unreadable(damage) => {
+            let reason = damage.to_string();
+            FileError::OfficeNotReadable { reason }.into()
+        }
+    }
+}
+
+/// Writes the pages of the converter into one file.
+pub fn write(viewer: &Viewer, pdfs: &[Vec<u8>], output: &Path) -> Result<()> {
+    match pdfs {
+        [pdf] => Ok(std::fs::write(output, pdf)?),
+        parts => viewer.join(parts, output),
+    }
+}
+
+/// The text on the pages of a new PDF.
+pub fn drawn(viewer: &Viewer, context: &Context<'_>, file: &Path) -> Result<String> {
+    document::text_on_paper(viewer, context, file).map_err(|error| match error {
+        // The PDF is from this process, and not from a user.
+        Error::File(_) => FileError::Defect.into(),
+        error => error,
     })
 }
 
@@ -93,7 +107,7 @@ pub fn properties(input: &Path) -> Vec<FileProperty> {
 
 /// The list goes into the record of the import, and the names in it come from
 /// the file.
-fn limited(mut missing: Vec<Missing>) -> Vec<Missing> {
+pub fn limited(mut missing: Vec<Missing>) -> Vec<Missing> {
     let mut left = LONGEST_LIST;
     let mut cut = |text: &mut String| {
         *text = plain(text);
@@ -109,7 +123,8 @@ fn limited(mut missing: Vec<Missing>) -> Vec<Missing> {
             | Missing::Pictures(names)
             | Missing::Words(names)
             | Missing::WordsOnlyInText(names)
-            | Missing::WordsOnlyOnPages(names) => {
+            | Missing::WordsOnlyOnPages(names)
+            | Missing::Charsets(names) => {
                 names.names.truncate(MOST_NAMES);
                 names.names.iter_mut().for_each(&mut cut);
                 names.names.retain(|name| !name.is_empty());

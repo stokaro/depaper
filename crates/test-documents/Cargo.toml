@@ -12,6 +12,7 @@ repository.workspace = true
 # The project of the same owner for archives. Office files are ZIP files.
 arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16" }
 ab_glyph = { version = "0.2.33", default-features = false, features = ["libm"] }
+base64 = "0.22.1"
 fax = "0.3.0"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "webp"] }
 pdf-writer = "0.16.0"

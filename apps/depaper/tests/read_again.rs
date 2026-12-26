@@ -266,7 +266,9 @@ on_every_system! {
     }
 
     async fn a_document_that_nobody_can_read_stays_as_it_is(database: TestDatabase) {
-        let importer = Importer::new(database).await;
+        let mut importer = Importer::new(database).await;
+        // The administrator has turned these files off after their import.
+        importer.settings.takes_office_files = false;
         let test = &importer.test;
         let (user, _) = test.user("anna", &EDITOR).await;
         let working = importer.start().await;
@@ -278,11 +280,11 @@ on_every_system! {
         let [fine, gone, other, unknown, removed] = ids[..] else { unreachable!() };
         fs::remove_file(original(&importer, gone)).unwrap();
         fs::write(original(&importer, other), "something that nobody knows").unwrap();
-        let sql = "UPDATE depaper_document_files SET mime_type = 'message/rfc822' WHERE id =";
+        let sql = "UPDATE depaper_document_files SET mime_type = 'application/msword' WHERE id =";
         test.sql(&format!("{sql} {unknown}")).await;
         // The type decides the usual ending.
-        let mail = original(&importer, unknown);
-        fs::rename(&mail, mail.with_extension("eml")).unwrap();
+        let letter = original(&importer, unknown);
+        fs::rename(&letter, letter.with_extension("doc")).unwrap();
         // The task of the request comes first, and then somebody deletes a document.
         working.stop().await;
         let actor = test.actor(user).await;
@@ -306,7 +308,7 @@ on_every_system! {
             (gone, Some("The original is not at its place in the media folder")),
             // Without an old installation, a person can change a file by hand.
             (other, None),
-            (unknown, Some("message/rfc822")),
+            (unknown, Some("application/msword")),
         ]) {
             let Some(words) = words else {
                 assert_eq!(record.status, "success", "{record:?}");

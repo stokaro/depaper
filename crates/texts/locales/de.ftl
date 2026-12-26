@@ -423,6 +423,11 @@ missing-pictures =
         [one] Ein Bild fehlt auf den Seiten: { $names }
        *[other] { $count } Bilder fehlen auf den Seiten: { $names }
     }
+pictures-on-servers =
+    { $count ->
+        [one] Ein Bild dieser E-Mail liegt auf einem Server im Internet. Depaper lädt es nicht, deshalb zeigen die Seiten es nicht.
+       *[other] { $count } Bilder dieser E-Mail liegen auf Servern im Internet. Depaper lädt sie nicht, deshalb zeigen die Seiten sie nicht.
+    }
 missing-slides =
     { $count ->
         [one] Die Datei nennt eine Folie, die sie nicht enthält.
@@ -504,6 +509,16 @@ missing-parts =
     { $count ->
         [one] Ein Teil der Datei ist beschädigt, und was hinter der beschädigten Stelle steht, kann fehlen. Vergleichen Sie die Seiten mit dem Original.
        *[other] { $count } Teile der Datei sind beschädigt, und was hinter den beschädigten Stellen steht, kann fehlen. Vergleichen Sie die Seiten mit dem Original.
+    }
+missing-mail-parts =
+    { $count ->
+        [one] Ein Teil der E-Mail wurde nicht gelesen, weil er zu tief in anderen Teilen liegt oder weil es zu viele Teile gibt.
+       *[other] { $count } Teile der E-Mail wurden nicht gelesen, weil sie zu tief in anderen Teilen liegen oder weil es zu viele Teile gibt.
+    }
+unknown-charsets =
+    { $count ->
+        [one] Buchstaben dieser E-Mail können falsch sein, weil Depaper den Zeichensatz nicht lesen kann: { $names }
+       *[other] Buchstaben dieser E-Mail können falsch sein, weil Depaper die Zeichensätze nicht lesen kann: { $names }
     }
 missing-not-known = Depaper konnte nicht prüfen, ob das Dokument alle Wörter der Datei hat.
 missing-other = Depaper konnte nicht die ganze Datei lesen, deshalb kann etwas fehlen oder anders aussehen. Vergleichen Sie die Seiten mit dem Original.

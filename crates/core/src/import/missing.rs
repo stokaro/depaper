@@ -62,6 +62,11 @@ fn text(missing: Missing) -> Text {
         Missing::Objects { count } => Text::MissingObjects { count },
         Missing::Equations { count } => Text::SimpleFormulas { count },
         Missing::Fields { count } => Text::EmptyFields { count },
+        Missing::PicturesOnServers { count } => Text::PicturesOnServers { count },
+        Missing::ClosedParts { count } => Text::MissingMailParts { count },
+        Missing::Charsets(names) => {
+            named(names, |count, names| Text::UnknownCharsets { count, names })
+        }
         Missing::DamagedParts { count } => Text::MissingParts { count },
         Missing::NotCompared => Text::MissingNotKnown,
         Missing::Other => Text::MissingOther,

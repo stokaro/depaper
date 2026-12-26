@@ -70,7 +70,7 @@ impl Renewals {
             reading.old_text = self.text_now(caller, &reading.version).await?;
             self.read_text(caller, &copy, processor, &mut reading)
                 .await?;
-        } else if processor == Processor::Office {
+        } else if matches!(processor, Processor::Office | Processor::Mail) {
             // Nobody can read its archive file, and nothing else has a picture.
             let processed = self.process(caller, &copy, processor, &reading.version);
             pages = processed.await?.archive;
@@ -253,13 +253,10 @@ impl Renewals {
         }
         let media_type = version.mime_type.clone();
         let takes_office_files = self.imports.settings().takes_office_files;
-        match processor(&media_type, takes_office_files) {
-            Some(found @ (Processor::Depaper(_) | Processor::Office)) => Ok(found),
-            Some(Processor::Mail) | None => {
-                let error = FileError::Unsupported { media_type };
-                Err(Trouble::of_document(format!("{error}.")))
-            }
-        }
+        processor(&media_type, takes_office_files).ok_or_else(|| {
+            let error = FileError::Unsupported { media_type };
+            Trouble::of_document(format!("{error}."))
+        })
     }
 
     async fn read_text(
@@ -297,10 +294,8 @@ impl Renewals {
         let (imports, stop) = (self.imports.clone(), caller.stop().clone());
         let (path, media_type) = (copy.file.path().to_owned(), version.mime_type.clone());
         let settings = effect.settings;
-        let processed = blocking(move || {
-            let processing = imports.processing();
-            read_file(processing, &path, &media_type, processor, &settings, &stop)
-        });
+        let processed =
+            blocking(move || read_file(&imports, &path, &media_type, processor, &settings, &stop));
         let processed =
             processed
                 .await

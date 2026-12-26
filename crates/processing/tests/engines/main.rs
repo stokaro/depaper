@@ -11,6 +11,7 @@ mod files;
 mod fonts;
 mod hostile;
 mod limits;
+mod mail;
 mod office;
 mod page_edits;
 mod pages;

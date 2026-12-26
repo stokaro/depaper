@@ -15,7 +15,7 @@ use super::viewer::{NotOpened, OpenFile, Undrawn, Viewer};
 use crate::error::{Error, FileError, Result};
 use crate::pdf::{Object, PdfFile};
 use crate::processing::cannot_read;
-use crate::rules::{Facts, Protection};
+use crate::rules::{Facts, Protection, join};
 
 pub struct Document<'a> {
     /// The file as it came in, or the repaired one if PDFium cannot read it. If
@@ -458,6 +458,16 @@ fn unexplained(reason: &str) -> String {
 pub fn facts(viewer: &Viewer, context: &Context<'_>, input: &Path) -> Result<Facts> {
     read(context, Needs::AllPages, |way| {
         read_facts(viewer, context, input, way)
+    })
+}
+
+/// The text that a person can see on the pages.
+pub fn text_on_paper(viewer: &Viewer, context: &Context<'_>, input: &Path) -> Result<String> {
+    read(context, Needs::AllPages, |way| {
+        let document = Document::open(viewer, context, input, way)?;
+        let texts = document.texts();
+        let pages = (0..texts.page_count()).map(|page| texts.text_on_paper(page));
+        Ok(join(&pages.collect::<Result<Vec<_>>>()?))
     })
 }
 

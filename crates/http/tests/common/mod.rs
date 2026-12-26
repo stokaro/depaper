@@ -74,6 +74,7 @@ fn imports(archive: Archive, folder: &Path, change: impl FnOnce(&mut ImportSetti
         largest_upload: None,
         thumbnails: ThumbnailSettings::default(),
         takes_office_files: true,
+        mail_layout: depaper_processing::MailLayout::default(),
         names: FileNames::default(),
         apart: Arc::default(),
         old_files: None,

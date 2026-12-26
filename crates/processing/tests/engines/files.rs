@@ -126,6 +126,40 @@ fn a_name_makes_no_text_of_another_file() {
     }
 }
 
+/// `file` knows a mail only by some names in its first line. The name of the file helps, and a
+/// text with another name stays a text.
+#[test]
+fn a_mail_can_begin_with_any_line_of_its_header() {
+    let folder = folder("first-line");
+    let end = "From: a@example.org\nSubject: Hello\n\nFrom Monday on, all is new.\n";
+    let mailbox = "From a@example.org Mon Dec 23 10:00:00 2013\n";
+    for (start, is_mail) in [
+        ("MIME-Version: 1.0\n", true),
+        ("Message-ID: <4711@example.org>\n", true),
+        ("DKIM-Signature: v=1; a=rsa-sha256;\n\tb=abc\n", true),
+        ("X-Mozilla-Status: 0001\n", true),
+        ("To: b@example.org\n", true),
+        (mailbox, true),
+        ("Dear all,\n", false),
+        ("Note: x\n\n", false),
+    ] {
+        let file = folder.join("upload");
+        let type_of = |content: &str, name: &str| {
+            std::fs::write(&file, content).unwrap();
+            let found = PROCESSING.media_type(&file, name, false, &Stop::default());
+            found.unwrap()
+        };
+        let content = format!("{start}{end}");
+        let found = type_of(&content, "a mail.EML");
+        assert_eq!(found == "message/rfc822", is_mail, "{start}: {found}");
+        let many = format!("{mailbox}{end}\n{mailbox}{end}");
+        assert_ne!(type_of(&many, "folder.eml"), "message/rfc822");
+        if start.starts_with("X-") {
+            assert_eq!(type_of(&content, "notes.txt"), "text/plain");
+        }
+    }
+}
+
 #[test]
 fn random_bytes_are_not_a_document() {
     let file = folder("random").join("upload");

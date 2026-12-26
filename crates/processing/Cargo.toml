@@ -29,6 +29,7 @@ fontdb = { version = "0.24.0", default-features = false, features = ["fs"] }
 # it which form of colors a file has.
 heic-rs = { version = "=0.1.4", default-features = false, features = ["std"], optional = true }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+jiff = { version = "1.0.3", default-features = false, features = ["serde", "std", "tzdb-bundle-always"] }
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "xz"] }
 pdfium-render = { version = "0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 read-fonts = { version = "0.47.0", features = ["agl", "type1"] }

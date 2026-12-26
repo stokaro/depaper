@@ -3,6 +3,7 @@
 mod cells;
 mod inserted;
 mod macros;
+mod mail;
 mod old_sheets;
 mod old_slides;
 mod open_sheets;
@@ -19,6 +20,7 @@ mod word;
 
 use std::path::Path;
 
+pub use self::mail::{convert as convert_mail, properties as mail_properties};
 pub use self::properties::read as properties;
 pub use self::recognize::recognize;
 use crate::{Converted, Damage, Error, Kind, Missing, Result};

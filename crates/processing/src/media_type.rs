@@ -29,6 +29,7 @@ pub struct Identified {
 pub(crate) const PDF: &str = "application/pdf";
 pub(crate) const PLAIN_TEXT: &str = "text/plain";
 pub(crate) const RICH_TEXT: &str = "text/rtf";
+pub(crate) const MAIL: &str = "message/rfc822";
 const UNKNOWN: &str = "application/octet-stream";
 
 /// The answers of `file` for good office files that it does not know better. It
@@ -76,7 +77,7 @@ const TYPES: &[(&str, &[&str], Processor)] = {
         (PLAIN_TEXT, &["txt", "text"], Depaper(Source::Text)),
         ("text/csv", &["csv"], Depaper(Source::Text)),
         ("application/csv", &["csv"], Depaper(Source::Text)),
-        ("message/rfc822", &["eml"], Mail),
+        (MAIL, &["eml"], Mail),
         ("application/msword", &["doc"], Office),
         (
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -133,7 +134,7 @@ pub fn has_properties(media_type: &str) -> bool {
     let processor = processor(media_type, true);
     matches!(
         processor,
-        Some(Processor::Office | Processor::Depaper(Source::Pdf))
+        Some(Processor::Office | Processor::Mail | Processor::Depaper(Source::Pdf))
     )
 }
 
@@ -155,6 +156,14 @@ pub(crate) fn can_be_a_guess(media_type: &str) -> bool {
         None => media_type.ends_with("+xml") || TEXT_FORMATS.contains(&media_type),
     };
     !is_format && processor(media_type, true).is_none()
+}
+
+/// `file` knows a mail by the name of its first line, and it knows only some names. The
+/// file with the messages of a whole folder can have this name too.
+pub(crate) fn can_be_a_mail(media_type: &str, name: &str) -> bool {
+    let end = name.rsplit_once('.').map(|(_, end)| end);
+    let is_eml = end.is_some_and(|end| end.eq_ignore_ascii_case("eml"));
+    is_eml && (media_type.starts_with("text/") || media_type == "application/mbox")
 }
 
 /// Whether the name of a file fits to a text: its ending says so, or it has

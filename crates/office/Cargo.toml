@@ -1,6 +1,6 @@
 [package]
 name = "depaper-office"
-description = "Reads office files and draws them as PDF files"
+description = "Reads office files and mails, and draws them as PDF files"
 publish = false
 version.workspace = true
 edition.workspace = true
@@ -10,7 +10,9 @@ repository.workspace = true
 
 [dependencies]
 arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16" }
+base64 = "0.22.1"
 craft-cfb = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+craft-html = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
 craft-metafile = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
 craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
 craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
@@ -30,6 +32,7 @@ gridcraft-pdf = { path = "../sheet-pdf" }
 gridcraft-xlsx = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
+mail-parser = { version = "1.0.6", features = ["full_encoding"] }
 quick-xml = "0.42.0"
 serde = { version = "1.0.228", features = ["derive"] }
 thiserror = "2.0.21"

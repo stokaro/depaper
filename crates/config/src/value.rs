@@ -590,6 +590,16 @@ choice! {
 }
 
 choice! {
+    /// Which pages a mail gets, and in which order.
+    pub enum MailLayout {
+        HeaderFirst = "1",
+        HtmlFirst = "2",
+        OnlyHtml = "3",
+        OnlyHeader = "4",
+    }
+}
+
+choice! {
     /// The format of an archive file.
     pub enum OutputType {
         PdfA = "pdfa",

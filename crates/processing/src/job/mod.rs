@@ -27,6 +27,7 @@ mod logo;
 mod loops;
 mod losses;
 mod lost_letters;
+mod mail;
 mod metadata;
 mod named_fonts;
 mod office;
@@ -56,6 +57,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
 use self::context::{Context, Wishes};
@@ -81,7 +83,8 @@ const ANSWER: &str = "answer.json";
 pub const ARCHIVE: &str = "archive.pdf";
 pub const PICTURE: &str = "picture.webp";
 pub const LOGO: &str = "logo";
-pub const OFFICE: &str = "office.pdf";
+/// The pages of an office file or a mail.
+pub const DRAWN: &str = "drawn.pdf";
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Request {
@@ -120,10 +123,22 @@ pub enum Task {
     Properties,
     /// Only for an office file.
     OfficeProperties,
+    MailProperties {
+        /// For a time without a zone.
+        #[serde(with = "jiff::fmt::serde::tz::required")]
+        zone: TimeZone,
+    },
     /// Looks at the parts of a file that is perhaps an office file.
     Recognize,
     /// Reads an office file and draws it as a PDF.
     Office { kind: depaper_office::Kind },
+    /// The same for a mail.
+    Mail {
+        layout: depaper_office::MailLayout,
+        /// The one of the server, for the time on the pages.
+        #[serde(with = "jiff::fmt::serde::tz::required")]
+        zone: TimeZone,
+    },
     /// Checks a logo and writes it again.
     Logo {
         /// The most pixels.
@@ -140,8 +155,8 @@ pub enum Answer {
     Properties(Vec<Property>),
     /// Nothing for another file.
     Recognized(Option<depaper_office::Recognized>),
-    /// The PDF is in the folder.
-    Office(Contents),
+    /// The PDF of an office file or a mail is in the folder.
+    Drawn(Contents),
     /// The logo is in the folder.
     Logo(LogoKind),
 }
@@ -154,8 +169,10 @@ impl Task {
             // PDFium has no part in these.
             Self::Properties
             | Self::OfficeProperties
+            | Self::MailProperties { .. }
             | Self::Recognize
             | Self::Office { .. }
+            | Self::Mail { .. }
             | Self::Logo { .. } => false,
         }
     }
@@ -341,11 +358,17 @@ fn work() -> Result<Answer> {
         }
         Task::Properties => properties::read(&context, input).map(Answer::Properties),
         Task::OfficeProperties => Ok(Answer::Properties(office::properties(input))),
+        Task::MailProperties { zone } => Ok(Answer::Properties(mail::properties(input, &zone))),
         Task::Recognize => Ok(Answer::Recognized(depaper_office::recognize(input))),
         Task::Office { kind } => {
-            let output = context.file(OFFICE);
+            let output = context.file(DRAWN);
             let contents = office::convert(&viewer()?, &context, input, &output, kind)?;
-            Ok(Answer::Office(contents))
+            Ok(Answer::Drawn(contents))
+        }
+        Task::Mail { layout, zone } => {
+            let output = context.file(DRAWN);
+            let contents = mail::convert(&viewer()?, &context, input, &output, layout, &zone)?;
+            Ok(Answer::Drawn(contents))
         }
         Task::Logo { pixels } => {
             let (kind, content) = logo::read(input, pixels, &request.programs.fonts)?;

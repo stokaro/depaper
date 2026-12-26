@@ -510,6 +510,7 @@ fn look_in(
 mod tests {
     use std::cell::{Cell, RefCell};
     use std::fs;
+    #[cfg(target_os = "linux")]
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::sync::Arc;
 
@@ -567,6 +568,7 @@ mod tests {
         std::thread::spawn(work).join().unwrap();
     }
 
+    #[cfg(target_os = "linux")]
     fn give(folder: &Path, mode: u32) {
         fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
     }

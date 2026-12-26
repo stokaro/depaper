@@ -13,6 +13,7 @@ use depaper_test_documents::office::{
 };
 use depaper_test_documents::old_sheet::{self, Shape, record};
 use depaper_test_documents::{contract, open, rich_text};
+use jiff::tz::TimeZone;
 
 #[cfg(target_os = "linux")]
 use crate::access::stand_in;
@@ -104,7 +105,9 @@ pub fn pictures(file: &Path) -> usize {
 
 pub fn assert_properties(file: PathBuf, media_type: &str, title: &str) {
     let files = [(file, media_type.to_owned())];
-    let mut read = PROCESSING.properties(&files, &Stop::default()).unwrap();
+    let mut read = PROCESSING
+        .properties(&files, &TimeZone::UTC, &Stop::default())
+        .unwrap();
     let list = read.remove(0).unwrap();
     let has_namespace = |found: &Property| !(found.namespace.is_empty() && found.prefix.is_empty());
     assert!(!list.iter().any(has_namespace), "{list:?}");
@@ -1725,6 +1728,7 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
     let mut files = lures(&secret);
     files.extend(crate::pages::lures(&secret));
     files.extend(crate::tables::lures(&secret));
+    files.extend(crate::mail::lures(&secret));
     files.push(("letter", DOCX, pack(&office::docx().parts)));
     files.push(("talk", PPTX, pack(&office::pptx().parts)));
     files.push(("rich-text", RTF, rich_text::letter().content.into()));
@@ -1752,7 +1756,13 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
     for (name, media_type, content) in files {
         let file = folder.join(name);
         std::fs::write(&file, content).unwrap();
-        let result = processing.office(&file, media_type, &Stop::default());
+        let result = if media_type == crate::mail::MAIL {
+            crate::mail::draw_with(&processing, &file).map(drop)
+        } else {
+            processing
+                .office(&file, media_type, &Stop::default())
+                .map(drop)
+        };
         if let Err(error) = &result {
             assert!(is_expected(error), "{name}: {error}");
         }
@@ -1893,7 +1903,10 @@ fn a_file_from_before_2007_has_its_properties_too() {
         std::fs::write(&file, compound_file("\u{5}SummaryInformation", &stream)).unwrap();
         (file, media_type.to_owned())
     });
-    for read in PROCESSING.properties(&files, &Stop::default()).unwrap() {
+    for read in PROCESSING
+        .properties(&files, &TimeZone::UTC, &Stop::default())
+        .unwrap()
+    {
         let read = read.unwrap();
         let read: Vec<_> = read.iter().map(|it| (&*it.key, &*it.value)).collect();
         assert_eq!(read, [("dc:title", "Oar")]);
@@ -1941,6 +1954,42 @@ fn a_long_list_of_missing_parts_says_how_many_there_are() {
         _ => None,
     });
     assert_eq!((pictures.count, pictures.names.len()), (300, 50));
+}
+
+/// The library that draws the pages does not divide a cell of several rows. PDFium reads what
+/// stands below the paper, and nobody can see it there.
+#[test]
+fn words_below_the_paper_are_not_on_the_pages() {
+    let entries: String = (0..90)
+        .map(|number| format!("<w:p><w:r><w:t>Entry{number}</w:t></w:r></w:p>"))
+        .collect();
+    let row = |first: &str, merge: &str| {
+        format!(
+            "<w:tr><w:tc><w:tcPr><w:vMerge{merge}/></w:tcPr>{first}</w:tc>\
+             <w:tc><w:p><w:r><w:t>Beside</w:t></w:r></w:p></w:tc></w:tr>"
+        )
+    };
+    let table = format!(
+        "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"3000\"/><w:gridCol w:w=\"3000\"/>\
+         </w:tblGrid>{}{}</w:tbl><w:p/>",
+        row(&entries, " w:val=\"restart\""),
+        row("<w:p/>", "")
+    );
+    let folder = folder("below-the-paper");
+    let office = letter_with(&folder, "merged.docx", &table);
+    assert!(office.text.contains("Entry89"));
+    let lost = names(&office.missing, |missing| match missing {
+        Missing::WordsOnlyInText(names) => Some(names),
+        _ => None,
+    });
+    let seen = see(&office.pdf);
+    let seen: Vec<_> = seen
+        .pages
+        .iter()
+        .flat_map(|page| texts(&page.words))
+        .collect();
+    let drawn = (0..90).filter(|number| seen.contains(&&*format!("Entry{number}")));
+    assert_eq!(drawn.count() as u64 + lost.count, 90, "{lost:?}");
 }
 
 /// The body of a letter with one more part at its end.

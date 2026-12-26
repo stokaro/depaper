@@ -1,4 +1,4 @@
-//! Reads an office file and draws it as a PDF.
+//! Reads an office file or a mail and draws it as a PDF.
 //!
 //! A file goes in. Its text, its properties, a PDF and a list of what is missing
 //! in them come out. This crate knows no database, no settings and no server.
@@ -11,6 +11,7 @@ mod libraries;
 use std::fmt;
 use std::path::Path;
 
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
 pub use self::damage::Damage;
@@ -158,6 +159,16 @@ pub enum Missing {
     DamagedParts {
         count: u64,
     },
+    /// Pictures that a mail program would load from a server.
+    PicturesOnServers {
+        count: u64,
+    },
+    /// Parts of a mail that are too deep inside each other, or too many.
+    ClosedParts {
+        count: u64,
+    },
+    /// Character sets of a mail that Depaper cannot read, or not all of it.
+    Charsets(Names),
     /// Nobody could look whether words are lost.
     NotCompared,
     /// Something that only a sentence of a library describes. The sentence can
@@ -184,6 +195,7 @@ impl Missing {
                 | Self::HiddenSlidesOnlyInText
                 | Self::HiddenSheetsOnlyInText
                 | Self::Macros
+                | Self::PicturesOnServers { .. }
         )
     }
 }
@@ -298,6 +310,22 @@ impl fmt::Display for Missing {
             Self::DamagedParts { count } => {
                 write!(out, "damaged in the file: {}", counted(*count, "part"))
             }
+            Self::PicturesOnServers { count } => {
+                let count = counted(*count, "picture");
+                write!(out, "not loaded from the internet: {count}")
+            }
+            Self::ClosedParts { count } => {
+                let count = counted(*count, "part");
+                write!(out, "too deep inside the mail, and not read: {count}")
+            }
+            // The names come from the mail.
+            Self::Charsets(Names { count, .. }) => {
+                let count = counted(*count, "character set");
+                write!(
+                    out,
+                    "not known, so letters of the mail can be wrong: {count}"
+                )
+            }
             Self::NotCompared => out.write_str(
                 "nobody knows whether words are missing, because the file cannot be read for the \
                  comparison",
@@ -324,6 +352,41 @@ pub struct Property {
     pub value: String,
 }
 
+/// Which pages a mail gets, and in which order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MailLayout {
+    /// The header with the plain text, then the HTML of the mail.
+    #[default]
+    HeaderFirst,
+    HtmlFirst,
+    OnlyHtml,
+    /// A mail without HTML has these pages in each layout.
+    OnlyHeader,
+}
+
+/// What came out of a mail.
+#[derive(Debug)]
+pub struct Mail {
+    pub text: String,
+    /// The part of the text that a person must find on the pages.
+    pub shown: String,
+    /// The time in the header: a point in time, or a local time if the header
+    /// names no zone.
+    pub created: Option<String>,
+    /// PDF files whose pages follow each other.
+    pub pages: Vec<Vec<u8>>,
+    pub missing: Vec<Missing>,
+}
+
+/// A line of the header, and also what Depaper says about the mail itself. These
+/// have an empty prefix.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeaderLine {
+    pub prefix: String,
+    pub key: String,
+    pub value: String,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
@@ -333,6 +396,8 @@ pub enum Error {
     /// The formats of these programs are different ones.
     #[error("the file is from a version of Office before 97")]
     TooOld,
+    #[error("the mail has no sender")]
+    NoSender,
     #[error("{0}")]
     Unreadable(Damage),
 }
@@ -347,6 +412,22 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// password.
 pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
     libraries::convert(file, kind)
+}
+
+/// Reads a mail and draws it. Times are shown in `zone`.
+///
+/// # Errors
+///
+/// The file is no mail, or the mail has no sender.
+pub fn convert_mail(file: &Path, layout: MailLayout, zone: &TimeZone) -> Result<Mail> {
+    libraries::convert_mail(file, layout, zone)
+}
+
+/// The lines in the header of a mail, its attachments and its time. `zone` is for
+/// a time without one. A file that nobody can read has an empty list.
+#[must_use]
+pub fn mail_properties(file: &Path, zone: &TimeZone) -> Vec<HeaderLine> {
+    libraries::mail_properties(file, zone)
 }
 
 /// What a file says about itself: the title, the times, the numbers of pages and

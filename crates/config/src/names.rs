@@ -341,7 +341,7 @@ pub(crate) static SETTINGS: &[Setting] = &[
     used("PAPERLESS_EMAIL_USE_SSL"),
     used("PAPERLESS_EMAIL_CERTIFICATE_LOCATION"),
     planned("PAPERLESS_EMAIL_ALLOW_INTERNAL_HOSTS", 120).checked::<bool>(),
-    planned("PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT", 117).one_of(&["1", "2", "3", "4"]),
+    used("PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT"),
     planned("PAPERLESS_ENABLE_GPG_DECRYPTOR", 224).checked::<bool>(),
     planned("PAPERLESS_EMAIL_GNUPG_HOME", 224),
     planned("PAPERLESS_OAUTH_CALLBACK_BASE_URL", 205),
