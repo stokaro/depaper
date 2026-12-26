@@ -242,6 +242,7 @@ permission-needed = This needs the permission { $permission }.
 object-not-allowed = Your rights for this object do not allow this.
 # Two people save the same document at the same moment. This is the answer to the second one.
 changed-meanwhile = Somebody else saved this document in the meantime. Nothing was changed. Read the document again and repeat the change.
+choice-missing = The field has a choice that is neither in the list nor in `removed_options`. Its documents would lose the value, so nothing was changed. Read the field again and repeat the change.
 document-hidden = You cannot see this document.
 history-off = This archive keeps no history of changes.
 tags-of-others = Below this tag are tags of other users that you cannot delete. Nothing was deleted.

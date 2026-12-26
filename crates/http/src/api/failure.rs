@@ -85,6 +85,7 @@ impl From<depaper_core::Error> for Failure {
             Error::NotFound => Self::not_found(),
             Error::NoHistory => Self::bad_request(Text::HistoryOff),
             Error::ChangedMeanwhile => Self::Refused(StatusCode::CONFLICT, Text::ChangedMeanwhile),
+            Error::ChoiceMissing => Self::Refused(StatusCode::CONFLICT, Text::ChoiceMissing),
             Error::MoreThanExpected => Self::Refused(StatusCode::CONFLICT, Text::MoreThanExpected),
             Error::OtherCount { expected, found } => {
                 Self::Refused(StatusCode::CONFLICT, Text::OtherCount { expected, found })

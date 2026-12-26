@@ -1252,6 +1252,13 @@
           "name": {
             "maxLength": 128,
             "type": "string"
+          },
+          "removed_options": {
+            "description": "Only Depaper has it. The IDs of the choices that go away on purpose. If the field has another choice that is not in `select_options`, the answer is 409 and nothing changes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -4044,6 +4051,13 @@
           "name": {
             "maxLength": 128,
             "type": "string"
+          },
+          "removed_options": {
+            "description": "Only Depaper has it. The IDs of the choices that go away on purpose. If the field has another choice that is not in `select_options`, the answer is 409 and nothing changes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"

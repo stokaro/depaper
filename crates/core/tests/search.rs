@@ -399,6 +399,7 @@ on_every_system! {
             name: Some(name.into()),
             data_type: Some(data_type),
             extra_data: Some(extra_data),
+            ..Default::default()
         };
         let choices = |labels: &[(&str, &str)]| {
             let options = labels.iter().map(|(id, label)| json!({ "id": id, "label": label }));
