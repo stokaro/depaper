@@ -49,6 +49,9 @@ const ready: Record<string, RouteObject> = {
   'attributes/correspondents': labels('correspondents'),
   'attributes/documenttypes': labels('document_types'),
   'attributes/storagepaths': labels('storage_paths'),
+  savedviews: {
+    lazy: async () => ({ Component: (await import('../views/manage-page.tsx')).ManagePage }),
+  },
   settings: {
     lazy: async () => ({ Component: (await import('../settings/settings-page.tsx')).SettingsPage }),
   },

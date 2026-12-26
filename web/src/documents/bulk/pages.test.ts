@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageId } from '../../text/catalog.ts';
-import { failuresIn, linesOfNotes, listOf, moved, movedBeside, namedIn, notesFrom, turnOf } from './pages.ts';
+import { failuresIn, linesOfNotes, listOf, namedIn, notesFrom, turnOf } from './pages.ts';
 
 /** Shows the message and its values, so that a test does not depend on the words. */
 const text = (id: MessageId, values: object = {}) => [id, ...Object.values(values)].join(' ');
@@ -15,23 +15,6 @@ describe('a turn', () => {
     [540, 180],
   ])('of %i degrees is one of %i for the server', (degrees, turn) => {
     expect(turnOf(degrees)).toBe(turn);
-  });
-});
-
-describe('the order of the pages', () => {
-  it('changes by one place', () => {
-    expect(moved([1, 2, 3], 2, 1)).toEqual([1, 3, 2]);
-    expect(moved([1, 2, 3], 0, 1)).toEqual([2, 1, 3]);
-  });
-
-  it.each([
-    [1, 3, 'after', [2, 3, 1]],
-    [1, 3, 'before', [2, 1, 3]],
-    [3, 1, 'before', [3, 1, 2]],
-    [3, 1, 'after', [1, 3, 2]],
-    [2, 2, 'after', [1, 2, 3]],
-  ] as const)('changes when %i is dropped at %i, %s it', (id, other, side, order) => {
-    expect(movedBeside([1, 2, 3], id, other, side)).toEqual(order);
   });
 });
 

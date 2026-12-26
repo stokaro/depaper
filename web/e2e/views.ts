@@ -1023,6 +1023,23 @@ const savedViews: View[] = [
     },
   },
   {
+    name: 'all saved views with changes, one of somebody else and an order',
+    prepare: async (page) => {
+      await openView(page);
+      const { id } = await (await page.request.post('api/saved_views/', { data: { name: 'Bills' } })).json();
+      const saved_views = { sidebar_views_visible_ids: [1, id], dashboard_views_visible_ids: [] };
+      await page.request.post('api/ui_settings/', { data: { settings: { saved_views } } });
+      await page.goto('savedviews');
+      const bills = page.getByRole('region', { name: 'Bills', exact: true });
+      await bills.getByRole('textbox', { name: 'Name' }).fill('My bills');
+      await page.request.patch(`api/saved_views/${id}/`, { data: { name: 'Our bills' } });
+      await bills.getByRole('option', { name: 'Pages' }).press('Enter');
+      await bills.getByText(/^Picture: /).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText(/^Not saved: /)).toBeVisible();
+    },
+  },
+  {
     name: 'the dashboard with a saved view',
     prepare: async (page) => {
       await openView(page);
@@ -1073,6 +1090,8 @@ export interface DialogView {
   /** Goes to the page and finds the control that opens the dialog. The focus has to come back to it. */
   opener: (page: Page) => Promise<Locator>;
   open: (page: Page, opener: Locator) => Promise<void>;
+  /** As in `View`. */
+  accepted?: string[];
   /** The control with the focus after the dialog, if it is not the opener. */
   back?: (page: Page) => Locator;
 }
@@ -1211,6 +1230,19 @@ export const dialogs: Record<string, DialogView> = {
   'join-question': fromActions(2, 'Join', (page) =>
     expect(page.getByRole('grid', { name: 'Order of the pages' }).getByRole('row')).toHaveCount(2),
   ),
+  'view-delete-title': {
+    opener: async (page) => {
+      await ownArchive(page);
+      await page.goto('savedviews');
+      return page.getByRole('button', { name: /^Delete the view/ });
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      await expect(page.getByText('so all users lose it')).toBeVisible();
+    },
+    // The lists with the fields are behind the dialog, where nobody can reach an entry.
+    accepted: ['^aria_child_tabbable:'],
+  },
   'remove-hidden-title': {
     opener: async (page) => {
       await page.goto('parts');

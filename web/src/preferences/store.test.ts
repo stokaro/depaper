@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type PreferenceServer, PreferenceStore } from './store.ts';
 import { type Json, readPreference } from './table.ts';
 
@@ -125,6 +125,59 @@ describe('a changed preference', () => {
     await store.refresh();
     expect(readPreference(store.current(), 'slim_sidebar')).toBe(true);
     expect(readPreference(store.current(), 'object_list_sizes').tags).toBe(25);
+  });
+
+  describe('of a list', () => {
+    const sidebar = 'saved_views.sidebar_views_visible_ids';
+    const listIn = (json: Json) => readPreference(json, sidebar);
+    const two = (ids: number[]) => {
+      const server = serverWith({ saved_views: { sidebar_views_visible_ids: ids } });
+      const open = () => new PreferenceStore(structuredClone(server.stored), true, server);
+      return { server, one: open(), other: open() };
+    };
+
+    it('keeps what another device has put in, and does not bring back what it has taken out', async () => {
+      const { server, one, other } = two([1, 2]);
+      await other.change({ [sidebar]: [2, 3] });
+      // This tab knows nothing about it.
+      await one.change({ [sidebar]: [1, 2, 4] });
+      expect(listIn(server.stored)).toEqual([2, 4, 3]);
+      expect(listIn(one.current())).toEqual([2, 4, 3]);
+      await other.change({ [sidebar]: [3] });
+      expect(listIn(server.stored)).toEqual([3, 4]);
+    });
+
+    it('takes out what an earlier change is still putting in', async () => {
+      const { server, one } = two([1]);
+      await Promise.all([one.change({ [sidebar]: [1, 2] }), one.change({ [sidebar]: [1] })]);
+      expect(listIn(server.stored)).toEqual([1]);
+    });
+
+    it('is still complete when the server has refused the one before', async () => {
+      const { server, one } = two([1]);
+      server.refuses = true;
+      await expect(one.change({ [sidebar]: [1, 2] })).rejects.toThrow('refused');
+      server.refuses = false;
+      await one.change({ [sidebar]: [1, 2, 3] });
+      expect(listIn(server.stored)).toEqual([1, 2, 3]);
+    });
+  });
+
+  it('of a page with its own entries is not visible after a refusal, and the next save does not send it', async () => {
+    const sidebar = 'saved_views.sidebar_views_visible_ids';
+    const server = serverWith({});
+    const store = new PreferenceStore({}, true, server);
+    server.refuses = true;
+    await expect(store.change({ [sidebar]: [1] }, { isEntry: true })).rejects.toThrow('refused');
+    expect(readPreference(store.current(), sidebar)).toEqual([]);
+    server.refuses = false;
+    await store.change({ [sidebar]: [2] }, { isEntry: true });
+    expect(readPreference(server.stored, sidebar)).toEqual([2]);
+    // Without an answer, the page shows what the server has as soon as it is back.
+    server.silence = 'stored';
+    await expect(store.change({ [sidebar]: [2, 3] }, { isEntry: true })).rejects.toBe(away);
+    expect(readPreference(store.current(), sidebar)).toEqual([2]);
+    await vi.waitFor(() => expect(readPreference(store.current(), sidebar)).toEqual([2, 3]));
   });
 
   it('is only visible when nothing may be written', async () => {
@@ -332,6 +385,41 @@ describe('an entry of the settings page', () => {
     close();
     expect(store.tried()).toEqual({});
     expect(look(store).slim).toBe(true);
+  });
+
+  it('in a list changes only what the user has chosen, also when another device was faster', async () => {
+    const hidden = 'sidebar.hidden_items';
+    const listIn = (json: Json) => readPreference(json, hidden);
+    const server = serverWith({});
+    const store = new PreferenceStore({}, true, server);
+    const end = store.openEntries();
+    store.tryOut({ [hidden]: ['mail'] });
+    server.stored = { sidebar: { hidden_items: ['trash'] } };
+    // Another tab of this browser says so, and the page shows both.
+    await store.refresh();
+    expect(store.tried()).toEqual({ [hidden]: ['mail', 'trash'] });
+    server.stored = { sidebar: { hidden_items: ['trash', 'workflows'] } };
+    server.silence = 'stored';
+    await store.saveTried();
+    expect(listIn(server.stored).toSorted()).toEqual(['mail', 'trash', 'workflows']);
+    expect(store.tried()).toEqual({});
+    end();
+    expect(listIn(store.current()).toSorted()).toEqual(['mail', 'trash', 'workflows']);
+  });
+
+  it('in a list that the user takes back during the save is not lost', async () => {
+    const hidden = 'sidebar.hidden_items';
+    const server = serverWith({});
+    const store = new PreferenceStore({}, true, server);
+    store.openEntries();
+    store.tryOut({ [hidden]: ['mail'] });
+    const saved = store.saveTried();
+    store.takeBack(hidden, []);
+    await saved;
+    expect(readPreference(server.stored, hidden)).toEqual(['mail']);
+    expect(store.tried()).toEqual({ [hidden]: [] });
+    await store.saveTried();
+    expect(readPreference(server.stored, hidden)).toEqual([]);
   });
 
   it('is no entry anymore when another tab has saved the same', async () => {

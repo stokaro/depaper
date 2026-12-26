@@ -1,0 +1,209 @@
+.page {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.area {
+  /* Hidden inputs scroll with their fields. */
+  position: relative;
+  overflow: auto;
+  min-height: 0;
+}
+
+.intro {
+  max-width: 48rem;
+  color: var(--ink-soft);
+}
+
+/*
+ * Things below each other have margins and stand in no grid. Safari measures a grid several times for each grid
+ * around it, and there can be 25 cards.
+ */
+.card,
+.order {
+  max-width: 62rem;
+  margin-block-start: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  container-type: inline-size;
+}
+
+.card:focus-visible {
+  outline: var(--focus);
+}
+
+.order > h2 {
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.order > * + *,
+.card > * + * {
+  margin-block-start: var(--space-3);
+}
+
+.heading {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.heading h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.heading > svg {
+  flex-shrink: 0;
+}
+
+.changed {
+  flex-shrink: 0;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--manila-wash);
+  font-size: var(--text-small);
+}
+
+.tools {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.fieldsOfCard > * + * {
+  margin-block-start: var(--space-3);
+}
+
+@container (width >= 36rem) {
+  .fieldsOfCard {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-4);
+    align-items: start;
+  }
+
+  .fieldsOfCard > * + * {
+    margin: 0;
+  }
+}
+
+.hint {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.columns {
+  min-inline-size: 0;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+
+.columns legend {
+  padding: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.columns > * + * {
+  margin-block-start: var(--space-2);
+}
+
+.group {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-height: 2.5rem;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  outline: none;
+}
+
+.fields[data-focus-visible] {
+  outline: var(--focus);
+}
+
+.fields[data-drop-target] {
+  outline: 2px solid var(--press);
+}
+
+.column {
+  min-height: 1.5rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+  outline: none;
+}
+
+.column[data-href],
+.column[data-allows-dragging] {
+  cursor: grab;
+}
+
+.column[data-hovered] {
+  background: var(--steel-deep);
+}
+
+.column[data-focus-visible] {
+  outline: var(--focus);
+}
+
+.column[data-dragging] {
+  opacity: 0.5;
+}
+
+/* The buttons stay in reach while the cards scroll. */
+.end {
+  padding: var(--space-2) var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.end > * + .actions {
+  margin-block-start: var(--space-2);
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* A window with little height has no room for a part that scrolls alone. So the whole page scrolls. */
+@media (height < 36rem) {
+  .page {
+    grid-template-rows: auto auto;
+    align-content: start;
+  }
+
+  .area {
+    /* It takes the height of its content, or the buttons would stand on it. */
+    min-height: auto;
+    overflow: visible;
+  }
+}

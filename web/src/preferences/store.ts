@@ -1,4 +1,6 @@
 import {
+  type Base,
+  forNewest,
   hasValue,
   type Json,
   onTheSide,
@@ -37,7 +39,8 @@ const filtered = (
  *
  * The server knows only the whole object. So each change reads the newest one
  * first and sends it back with nothing but this change in it. A change of
- * another tab stays, and so does everything that Depaper does not know.
+ * another tab stays, and so does everything that Depaper does not know. This
+ * also holds for the single entries of a list, see `forNewest`.
  *
  * The settings page has its entries here too, until the user saves them. Some
  * of them are visible at once, and all are gone when the user takes them back.
@@ -51,6 +54,8 @@ export class PreferenceStore {
   /** How many changes this tab has not sent yet. */
   private unsent = 0;
   private entries: PreferenceChanges = {};
+  /** What the user saw when they made an entry. */
+  private bases = new Map<Preference, Base>();
   private hasOpenEntries = false;
   /** The entries that a save has sent. Until its end, nobody knows which value the server has. */
   private sending: PreferenceChanges = {};
@@ -101,8 +106,12 @@ export class PreferenceStore {
    * Shows the change at once and saves it. The promise fails when the server
    * did not take it. A change that this user may not save lasts until the next
    * reload, and that is no failure.
+   *
+   * `isEntry` is for a page that keeps its own entries, with buttons to save and to discard them. A change that the
+   * server has refused is then no longer visible, because the page still has it.
    */
-  async change(changes: PreferenceChanges): Promise<void> {
+  async change(changes: PreferenceChanges, { isEntry = false } = {}): Promise<void> {
+    const base = { stored: this.stored, seen: this.shown };
     // An older value of the same preference may have failed. It must not cover this one.
     this.supersede([...this.unsaved.keys()], changes);
     const own = Symbol();
@@ -113,11 +122,13 @@ export class PreferenceStore {
     this.show();
     if (!this.canSave) return;
     try {
-      this.stored = await this.send(changes);
+      this.stored = await this.send(changes, () => base);
     } catch (error) {
       const left = this.unsaved.get(own);
-      if (left) this.refused = [...this.refused, left];
+      if (left && !isEntry) this.refused = [...this.refused, left];
       this.unsaved.delete(own);
+      // The server can have it all the same. Then the page must show it.
+      if (isEntry && this.server.isUnanswered(error)) void this.lookAgain();
       if (this.hasOpenEntries) this.takeRefused();
       this.show();
       throw error;
@@ -142,6 +153,10 @@ export class PreferenceStore {
 
   /** Adds entries of the settings page. They stay until `saveTried` or `takeBack`. */
   tryOut(changes: PreferenceChanges): void {
+    for (const name of Object.keys(changes) as Preference[]) {
+      if (!Object.hasOwn(this.entries, name))
+        this.bases.set(name, { stored: this.stored, seen: this.withoutEntries });
+    }
     this.entries = { ...this.entries, ...changes };
     this.show();
   }
@@ -167,16 +182,20 @@ export class PreferenceStore {
     const sent = this.entries;
     // An older change that is on its way or was refused must not cover them. One that comes from now on is newer.
     const older = [...this.unsaved.keys()];
-    let isSent = false;
+    let merged: PreferenceChanges | undefined;
     this.sending = sent;
+    const bases = new Map(this.bases);
+    // An entry that changes during the save has these values before it.
+    for (const [name, { stored, seen }] of bases)
+      this.bases.set(name, { stored, seen: withChanges(seen, sent) });
     try {
-      this.stored = await this.send(sent, () => {
-        isSent = true;
+      this.stored = await this.send(sent, this.baseIn(bases), (changes) => {
+        merged = changes;
       });
     } catch (error) {
-      if (!isSent || !this.server.isUnanswered(error)) throw error;
+      if (!merged || !this.server.isUnanswered(error)) throw error;
       this.stored = await this.newest();
-      if (!entriesOf(sent).every(([name, value]) => hasValue(this.stored, name, value))) throw error;
+      if (!entriesOf(merged).every(([name, value]) => hasValue(this.stored, name, value))) throw error;
     } finally {
       this.sending = {};
       this.show();
@@ -186,8 +205,16 @@ export class PreferenceStore {
     this.settle();
   }
 
-  /** Puts the changes into the newest object of the server. */
-  private send(changes: PreferenceChanges, onSent?: () => void): Promise<Json> {
+  private baseIn(bases: ReadonlyMap<Preference, Base>): (name: Preference) => Base {
+    return (name) => bases.get(name) ?? { stored: this.stored, seen: this.withoutEntries };
+  }
+
+  /** Puts the changes into the newest object of the server. `onSent` gets them as they are in this object. */
+  private send(
+    changes: PreferenceChanges,
+    baseOf: (name: Preference) => Base,
+    onSent?: (changes: PreferenceChanges) => void,
+  ): Promise<Json> {
     this.unsent += 1;
     // One after the other, or the second would read what the first has not written yet.
     const save = this.last.then(() =>
@@ -195,8 +222,9 @@ export class PreferenceStore {
         const stored = await this.server.read().finally(() => {
           this.unsent -= 1;
         });
-        const next = withChanges(stored, changes);
-        onSent?.();
+        const merged = forNewest(changes, baseOf, stored);
+        const next = withChanges(stored, merged);
+        onSent?.(merged);
         await this.server.write(next);
         return next;
       }),
@@ -217,6 +245,11 @@ export class PreferenceStore {
     }
   }
 
+  private async lookAgain(): Promise<void> {
+    await this.server.whenBack();
+    await this.refresh().catch(() => {});
+  }
+
   /** Whether a closed tab would lose a change. A change that is on its way arrives in any case. */
   readonly hasUnsent = (): boolean => this.unsent > 0;
 
@@ -229,6 +262,8 @@ export class PreferenceStore {
 
   /** What the server has is no entry and no failed change anymore. */
   private settle(): void {
+    this.entries = forNewest(this.entries, this.baseIn(this.bases), this.stored);
+    for (const name of this.bases.keys()) this.bases.set(name, { stored: this.stored, seen: this.stored });
     const isOpen = (name: Preference, value: never) => !hasValue(this.stored, name, value);
     this.entries = filtered(this.entries, isOpen);
     this.reduceRefused((changes) => filtered(changes, isOpen));
