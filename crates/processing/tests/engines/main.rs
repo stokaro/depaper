@@ -17,6 +17,7 @@ mod pages;
 mod pictures;
 mod properties;
 mod scans;
+mod slides;
 mod tables;
 mod text;
 mod word;

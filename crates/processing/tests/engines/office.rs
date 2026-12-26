@@ -23,7 +23,7 @@ use crate::tables::ODS;
 
 const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+pub const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const DOC: &str = "application/msword";
 const XLS: &str = "application/vnd.ms-excel";
 const PPT: &str = "application/vnd.ms-powerpoint";
@@ -39,7 +39,7 @@ pub fn convert(
     convert_file(folder, name, media_type, &pack(&document.parts))
 }
 
-fn convert_file(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> OfficeFile {
+pub fn convert_file(folder: &Path, name: &str, media_type: &str, content: &[u8]) -> OfficeFile {
     let file = folder.join(name);
     std::fs::write(&file, content).unwrap();
     // The type comes from the content, as in an import.
@@ -82,7 +82,7 @@ pub fn unseen(file: &Path) -> Vec<String> {
 }
 
 /// A table with a line for each font.
-fn fonts(file: &Path) -> String {
+pub fn fonts(file: &Path) -> String {
     String::from_utf8(run("pdffonts", &[file.to_str().unwrap()])).unwrap()
 }
 
@@ -319,7 +319,7 @@ pub fn changed(document: &OfficeDocument, name: &str, old: &str, new: &str) -> V
     pack(&parts)
 }
 
-fn change(parts: &mut Parts, name: &str, old: &str, new: &str) {
+pub fn change(parts: &mut Parts, name: &str, old: &str, new: &str) {
     let (_, content) = parts.iter_mut().find(|(part, _)| part == name).expect(name);
     let text = std::str::from_utf8(content).unwrap();
     assert!(text.contains(old), "{name} has no {old}");
@@ -327,7 +327,7 @@ fn change(parts: &mut Parts, name: &str, old: &str, new: &str) {
 }
 
 /// Adds a part, a link to it, and its type.
-fn add(parts: &mut Parts, name: &str, content: Vec<u8>, link: [&str; 4]) {
+pub fn add(parts: &mut Parts, name: &str, content: Vec<u8>, link: [&str; 4]) {
     let [owner, id, kind, media_type] = link;
     let (folder, file) = owner.rsplit_once('/').unwrap();
     let types = format!("<Override PartName=\"/{name}\" ContentType=\"{media_type}\"/></Types>");
@@ -2025,6 +2025,7 @@ fn changed_office_files_end_only_their_own_call() {
         ("docx", DOCX, office::docx().parts),
         ("xlsx", XLSX, office::xlsx().parts),
         ("pptx", PPTX, office::pptx().parts),
+        ("pptx", PPTX, crate::slides::full_talk()),
         (
             "rtf",
             RTF,
