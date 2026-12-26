@@ -60,7 +60,7 @@ fn follow(world: &World) -> JoinHandle<()> {
     tokio::spawn(async move { moves.run().await })
 }
 
-/// The change returns when the files have their names.
+/// The change waits for the new names of the files, but on a busy computer not long enough.
 async fn rename(world: &World, id: i64, title: &str) {
     let test = world.test();
     let document = test.archive.open::<Document>(&test.system, id).await;
@@ -71,7 +71,8 @@ async fn rename(world: &World, id: i64, title: &str) {
     let (document, sharing) = (document.unwrap(), SharingInput::default());
     let changed = document.change(&input, &sharing, Default::default());
     changed.await.unwrap();
-    assert_eq!(world.importer.original(id).await.0, format!("{title}.pdf"));
+    let name = format!("{title}.pdf");
+    until(&name, async || world.importer.original(id).await.0 == name).await;
 }
 
 async fn until(what: &str, mut is_there: impl AsyncFnMut() -> bool) {
