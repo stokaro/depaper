@@ -128,6 +128,10 @@ impl Imports {
         let imports = self.clone();
         let end = EndOfRequest(Stop::new());
         let stop = end.0.clone();
-        blocking(move || imports.processing().properties(&files, &stop)).await
+        blocking(move || {
+            let zone = &imports.settings().time_zone;
+            imports.processing().properties(&files, zone, &stop)
+        })
+        .await
     }
 }

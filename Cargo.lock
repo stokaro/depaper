@@ -2588,7 +2588,9 @@ name = "depaper-office"
 version = "0.0.0"
 dependencies = [
  "arcforge-sdk",
+ "base64 0.22.1",
  "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-html 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "craft-rtf",
  "craft-xlsx 0.1.0 (git+https://github.com/storytold/craft-libs?rev=d525cf04982a102cd219b437c96f4823b831d436)",
@@ -2609,6 +2611,7 @@ dependencies = [
  "gridcraft-xlsx",
  "image",
  "jiff",
+ "mail-parser",
  "quick-xml 0.42.0",
  "serde",
  "thiserror 2.0.21",
@@ -2650,6 +2653,7 @@ dependencies = [
  "fontdb",
  "heic-rs",
  "image",
+ "jiff",
  "lzma-rust2",
  "pdfium-render",
  "read-fonts 0.47.0",
@@ -2755,6 +2759,7 @@ version = "0.0.0"
 dependencies = [
  "ab_glyph",
  "arcforge-sdk",
+ "base64 0.22.1",
  "fax 0.3.0",
  "image",
  "pdf-writer 0.16.0",
@@ -4748,6 +4753,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6379255df2007202a5aa9999f2fccbff6d74607e04a5692d708eda01c366a1c7"
 dependencies = [
  "encodify",
+ "encoding_rs",
  "hashify",
  "memchr",
  "simdutf8",

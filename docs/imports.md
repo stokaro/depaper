@@ -60,11 +60,28 @@ Depaper reads these office files itself. It needs no Tika, no Gotenberg and no L
 - No macro runs, and nothing is loaded that the file names, neither from the network nor from the server. A file with macros has a line about them in `missing`, but not a `doc` or a `ppt`, because Depaper does not look for macros in these two formats.
 - The conversion of one file may take 5 minutes, or `PAPERLESS_WORKER_TIMEOUT` if that is shorter.
 
-**What is missing.** Depaper compares the words in the parts of the file, in the text and on the pages. A file that loses a part of its content is still imported, because the original is there and a part of the text is better than none. The result of the task then has `missing`, a list of sentences in the language of the reader. The upload list of the web interface shows them too. The list has at most 50 words, pictures or letters of one kind, and the number of all. Nobody sees it who may not see the document. The log says the same without any word of the document.
+**What is missing.** Depaper compares the words in the parts of the file, in the text and on the pages. A word that stands beside or below the paper is not on the page. A file that loses a part of its content is still imported, because the original is there and a part of the text is better than none. The result of the task then has `missing`, a list of sentences in the language of the reader. The upload list of the web interface shows them too. The list has at most 50 words, pictures or letters of one kind, and the number of all. Nobody sees it who may not see the document. The log says the same without any word of the document.
 
 A file fails if Depaper cannot read it, if its conversion needs more than 5 minutes or 1 GB of memory, and if most of its text is neither in the text nor on the pages. No setting changes these limits.
 
 The conversion of a long file is the smaller part of its import. On one processor, a table with 2,000 pages needs 13 to 19 seconds for the pages, and 82 to 88 seconds for the archive file. More than half of the second time is the comparison of each page with the pages before, which every PDF gets. Other imports wait for this time, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)).
+
+### Mails
+
+A mail is a file that begins with the header of a mail, for example with `From:` or `Received:`. With the ending `.eml`, the header can begin with any line, and it must have a `From:`. A file with the mails of a whole folder is refused. The document gets the words of the mail as its text, and a PDF with its pages.
+
+- **The text** has the subject, the sender, the recipients, and the names and sizes of the attachments, then the words of the HTML and the plain text. The labels, for example `Subject:`, are always English, because workflows and searches can depend on them.
+- **The pages** are A4. The first part shows the header and the plain text, with links for the addresses in it. The second part shows the HTML of the mail with the pictures that came with it. A column beside several rows that is longer than a page moves these rows down, so that nothing of it is lost. `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` [changes the parts and their order](settings.md#imports). A mail without HTML shows its text with each value.
+- **The attachments** stay in the original. Depaper names them and does not open them. A part without a name has only its size, for example a picture in the text. Signatures, invitations without a name and other parts for programs are not in the list.
+- **The date** is the day in the header, in the time zone of the server. A header without a time zone counts in the one of the server. If the header has no date that Depaper can read, it is the day of the import.
+- **Depaper loads nothing from the internet.** A picture on a server is not on the pages, and the result of the task says how many there are. Many of these pictures only tell the sender that somebody reads the mail.
+- **Depaper writes the HTML new** before it draws the pages. Only text, tables, lists, links, embedded pictures and simple styles get into the new one. There is no script, no form and no frame in it. Links lead only to `http`, `https` and `mailto` addresses.
+- Words that a mail program hides are on the pages, for example the short text that some newsletters have for the list of mails.
+- A mail inside a mail is an attachment. The words of its message are in the text and on the pages too, but not its subject, its sender and its date.
+- If the mail names a character set that Depaper does not know, some letters can be wrong. `missing` then has the name.
+- A mail without a sender fails. The limits are the ones for [office files](#office-files). `missing` says what the pages do not have.
+
+The [details of the file](documents.md#technical-details) have each line of the header as it is in the mail. A line without a name, which some programs leave in the header, is under `x-line-without-name`, or a part of the subject if it stands behind it.
 
 ### Texts
 
@@ -79,7 +96,7 @@ A value from the source wins over a value that the import finds itself.
 | Value | Without one |
 | --- | --- |
 | Title | the name of the file without its extension. A title has at most 127 characters, and a longer one is cut. |
-| Date | the day of creation in an [office file](#office-files). For other files the time of the last change of the file, in the time zone of the server. For an upload it is the time of the upload. The date in the text comes with [#109](https://github.com/stokaro/depaper/issues/109). |
+| Date | the day of creation in an [office file](#office-files), and the day in the header of a [mail](#mails). For other files the time of the last change of the file, in the time zone of the server. For an upload it is the time of the upload. The date in the text comes with [#109](https://github.com/stokaro/depaper/issues/109). |
 | Owner | nobody, and then everybody with the permission to view documents sees it. An upload belongs to the user who sent it. |
 | Tags | all inbox tags that the owner can see. They come in any case, together with the tags of the source and with the tags above them. |
 | Correspondent, type, storage path, number, custom fields | empty |
@@ -369,7 +386,7 @@ One user cannot fill the disk or the queue for all others, and a large file does
 | All values of an upload beside the file, with the names of the fields | 1 MiB | 413 |
 | Silence of the sender | 60 seconds | 408 |
 | Time of one import | 30 minutes. `PAPERLESS_WORKER_TIMEOUT` sets another number of seconds, and 0 is no limit | the task fails |
-| Time of the conversion of an office file | 5 minutes, or the time of one import if that is shorter | the task fails |
+| Time of the conversion of an office file or a mail | 5 minutes, or the time of one import if that is shorter | the task fails |
 | Imports at the same time | 1, until `PAPERLESS_TASK_WORKERS` works ([#182](https://github.com/stokaro/depaper/issues/182)) | |
 
 A change of a document, a tag or another object also gets the answer 507 when the disk of the database or of the documents is full. Nothing is changed then, and the log names the reason.
@@ -447,4 +464,4 @@ The rest is in [`Jobs`](../crates/tasks/src/jobs.rs): the time zone, missed runs
 | `consumption.rs` | files in the folder of a real server, also while somebody kills it, and the command |
 | `folder_files.rs` | what Depaper remembers about a file of the folder: a failure, a new content, several watchers |
 | `live_imports.rs` | who hears of each step, and that there is one last message |
-| `engines.rs` | PDF files, pictures, office files, broken engines and a full disk. `cargo xtask check --engines` runs it |
+| `engines.rs` | PDF files, pictures, office files, mails, broken engines and a full disk. `cargo xtask check --engines` runs it |

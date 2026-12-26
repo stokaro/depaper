@@ -346,6 +346,7 @@ pub fn prepare_folders(settings: &Settings, container: &Container, was_root: boo
 }
 
 /// Whether this is the consumption folder and does not answer. The server says so.
+#[cfg(target_os = "linux")]
 fn is_away(folder: &ContainerFolder) -> bool {
     folder.setting == Some(consumption::FOLDER) && share::away(&folder.path).is_some()
 }

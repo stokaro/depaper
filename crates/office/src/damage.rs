@@ -15,6 +15,8 @@ pub enum Damage {
     OtherFormat,
     Encryption,
     NoPages,
+    /// The file has no header of a mail.
+    NoMail,
     /// The library says something that is not in the list.
     Unknown,
 }
@@ -75,6 +77,7 @@ impl fmt::Display for Damage {
             Self::OtherFormat => "its content is of another type",
             Self::Encryption => "it is encrypted in a way that the converter does not know",
             Self::NoPages => "it has no pages",
+            Self::NoMail => "it does not begin with the header of a mail",
             Self::Unknown => "the converter does not understand its content",
         })
     }

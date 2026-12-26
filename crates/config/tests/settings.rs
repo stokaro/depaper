@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use depaper_config::{
     Accounts, ArchiveFileGeneration, Cleaning, ColorConversion, Confirmation, Environment,
-    Files as SettingsFiles, HttpsHeader, Language, Loaded, MailSettings, OcrMode, OutputType,
-    Password, Rate, Settings, load,
+    Files as SettingsFiles, HttpsHeader, Language, Loaded, MailLayout, MailSettings, OcrMode,
+    OutputType, Password, Rate, Settings, load,
 };
 use depaper_database::{DatabaseSettings, ServerSettings};
 use depaper_mail::Encryption;
@@ -431,6 +431,31 @@ fn office_files_need_no_other_service() {
     assert!(settings(&[]).import.takes_office_files);
     let off = settings(&[("PAPERLESS_TIKA_ENABLED", "false")]);
     assert!(!off.import.takes_office_files);
+}
+
+#[test]
+fn the_pages_of_a_mail_have_one_of_four_layouts() {
+    const NAME: &str = "PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT";
+    let layout = |variables: &[_]| settings(variables).import.mail_layout;
+    assert_eq!(layout(&[]), MailLayout::HeaderFirst);
+    for (number, wanted) in [
+        ("1", MailLayout::HeaderFirst),
+        ("2", MailLayout::HtmlFirst),
+        ("3", MailLayout::OnlyHtml),
+        ("4", MailLayout::OnlyHeader),
+    ] {
+        assert_eq!(layout(&[(NAME, number)]), wanted);
+    }
+    for number in ["0", "5", "", "one"] {
+        let problems = load_text(&[(NAME, number)])
+            .settings
+            .unwrap_err()
+            .to_string();
+        assert!(
+            problems.contains(NAME) && problems.contains("1, 2, 3 or 4"),
+            "{problems}"
+        );
+    }
 }
 
 /// The program brings its web interface. The folder belongs to the old

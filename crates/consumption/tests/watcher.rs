@@ -7,6 +7,7 @@ use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::symlink;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -533,7 +534,8 @@ async fn strange_things_do_not_stop_the_watcher() {
     symlink("nothing", root.path().join("nothing.pdf")).unwrap();
     let _socket = UnixListener::bind(root.path().join("socket.pdf")).unwrap();
     let pipe = root.path().join("pipe.pdf");
-    rustix::fs::mkfifoat(rustix::fs::CWD, &pipe, rustix::fs::Mode::RWXU).unwrap();
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
     let unclear = format!("{}.pdf", "a".repeat(60));
     fs::write(root.path().join(unclear), "text").unwrap();
     fs::write(root.path().join("z.pdf"), "text").unwrap();

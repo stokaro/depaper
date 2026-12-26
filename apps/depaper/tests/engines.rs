@@ -31,6 +31,7 @@ use depaper_core::{
 use depaper_database::System;
 use depaper_processing::{ArchiveFiles, Languages, Pages, Programs};
 use depaper_storage::Folder;
+use depaper_test_documents::mail;
 use depaper_test_documents::office::{self, OfficeDocument, pack};
 use depaper_test_documents::{create, old_sheet, open, rich_text};
 use image::GrayImage;
@@ -1061,6 +1062,122 @@ async fn an_office_file_gets_its_text_its_pages_and_its_day() {
     assert_eq!(importer.files("scratch"), [""; 0]);
     working.stop().await;
     keeper.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mail_gets_its_words_its_pages_and_its_day() {
+    LazyLock::force(&LOG);
+    let (mut importer, keeper) = searching_importer().await;
+    importer.settings.processing.archive_files = ArchiveFiles::Never;
+    let working = importer.start().await;
+    let content = mail::order();
+    let record = import(&importer, &working, "an order.eml", &content).await;
+    assert_eq!(record.status, "success", "{record:?}");
+    assert_eq!(
+        record.result["missing"],
+        json!([{ "kind": "pictures_on_servers", "count": 1 }])
+    );
+    let id = record.result["document_id"].as_i64().unwrap();
+    let document = importer.document(&Actor::system(), id).await;
+    assert_eq!(document.created.to_string(), "2026-02-03");
+    assert_eq!(document.page_count, Some(2));
+    assert!(has_archive_file(&document));
+    let start = "Subject: Your order 4711\n\nFrom: Bürobedarf Beispiel <shop@example.test>\n\n";
+    assert!(document.content.starts_with(start), "{}", document.content);
+    for word in [mail::ONLY_PLAIN, mail::ONLY_HTML] {
+        let part = (word.to_string(), Within::TitleAndContent);
+        let search = SearchText {
+            words: Some(part),
+            query: None,
+        };
+        assert!(found(&importer, &search).await.contains(&id), "{word}");
+    }
+    let original = stored(&importer, "originals", id, "eml");
+    assert_eq!(original.as_ref(), Some(&content));
+    let archive = stored(&importer, "archive", id, "pdf").unwrap();
+    assert!(String::from_utf8_lossy(&archive).contains("<pdfaid:part>2</pdfaid:part>"));
+    let thumbnail = thumbnail(&importer, id);
+    assert!(thumbnail.pixels().any(|pixel| pixel.0[0] < 128));
+    let log = log_of("an order.eml");
+    assert!(log.contains("imported a document"), "{log}");
+    for word in [mail::ONLY_PLAIN, "4711", "shop.example.test"] {
+        assert!(!log.contains(word), "{log}");
+    }
+
+    let system = Actor::system();
+    let imports = importer.imports();
+    let facts = imports.file_facts(&system, id, None).await.unwrap().stored;
+    let Location::At(folder, path) = facts.original() else {
+        panic!("the original is lost");
+    };
+    let file = (folder, path.as_str(), facts.mime_type.as_str());
+    let read = imports
+        .properties(&system, &[file])
+        .await
+        .unwrap()
+        .remove(0);
+    let read = read.unwrap();
+    let subject = read.iter().find(|line| line.key == "subject").unwrap();
+    assert_eq!(
+        (&*subject.prefix, &*subject.value),
+        ("header", "Your order 4711")
+    );
+    assert!(importer.is_tidy().await);
+    working.stop().await;
+    keeper.abort();
+}
+
+/// The file of a mail often has the time of a copy, which says nothing about the
+/// mail.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mail_without_a_date_gets_the_day_of_its_import() {
+    let mut importer = importer().await;
+    importer.settings.mail_layout = depaper_processing::MailLayout::HtmlFirst;
+    let working = importer.start().await;
+    let content = b"From: ada@example.test\r\nTo: bob@example.test\r\nSubject: Hello\r\n\
+        Received: from a by b\r\n\r\nWords\r\n";
+    let path = importer.file("without a date.eml", content);
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let before = jiff::Timestamp::now();
+    let record = importer.end_of(&working.consume(&path).await).await;
+    let after = jiff::Timestamp::now();
+    let id = record.result["document_id"].as_i64().unwrap();
+    let created = importer
+        .document(&Actor::system(), id)
+        .await
+        .created
+        .to_string();
+    let day = |time: jiff::Timestamp| time.to_string()[..10].to_owned();
+    assert!([day(before), day(after)].contains(&created), "{created}");
+    working.stop().await;
+}
+
+/// The setting reaches the pages, and a mail that cannot be imported stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_layout_of_the_settings_decides_about_the_pages_of_a_mail() {
+    let mut importer = importer().await;
+    importer.settings.mail_layout = depaper_processing::MailLayout::OnlyHtml;
+    let working = importer.start().await;
+    let record = import(&importer, &working, "order.eml", &mail::order()).await;
+    let id = record.result["document_id"].as_i64().unwrap();
+    let document = importer.document(&Actor::system(), id).await;
+    assert_eq!(document.page_count, Some(1));
+    assert!(document.content.contains(mail::ONLY_PLAIN));
+
+    let content =
+        b"To: bob@example.test\r\nSubject: Hello\r\nReceived: from a by b\r\n\r\nWords\r\n";
+    let path = importer.file("no sender.eml", content);
+    let record = importer.end_of(&working.consume(&path).await).await;
+    let reason = failure(&record);
+    assert!(reason.contains("the mail has no sender"), "{reason}");
+    assert_eq!(fs::read(path).unwrap(), content);
+    working.stop().await;
 }
 
 /// Nobody waits for the answer to a file from a folder, so the task has the

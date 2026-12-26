@@ -29,8 +29,8 @@ pub use settings::{
 };
 pub use url::Url;
 pub use value::{
-    ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, OcrMode, OutputType,
-    Rate, SecretKey,
+    ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, MailLayout, OcrMode,
+    OutputType, Rate, SecretKey,
 };
 
 use sources::{Unread, Values};

@@ -24,6 +24,8 @@ This writes all documents into the folder, and `facts.json` with the expected fa
 
 `contract` makes a contract with numbered paragraphs, and with usual text between them. It has the same words as a Word file and as Rich Text in the way of Word, LibreOffice and WordPad. A program that counts the entries of a list wrongly shows other numbers in one of them.
 
+`mail` makes a mail of a shop, line by line: plain text, HTML with tables in a table, a picture, and an attached PDF.
+
 The names tell the group: `text-`, `scan-`, `page`, `photo-` and `picture-` are usual documents. `odd-` has PDFs that are allowed but rare, where a converter easily changes a page without saying so. `named-` has PDFs that name their fonts and do not contain them. `producer-` has files of real programs.
 
 ## Files that are not made by code

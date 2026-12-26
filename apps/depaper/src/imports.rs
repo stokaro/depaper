@@ -82,6 +82,7 @@ pub fn check(
             largest_upload: settings.import.largest_upload,
             thumbnails,
             takes_office_files: settings.import.takes_office_files,
+            mail_layout: processing::mail_layout(settings.import.mail_layout),
             names,
             apart: own_folders::apart(settings),
             old_files: None,

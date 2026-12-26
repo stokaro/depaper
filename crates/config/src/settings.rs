@@ -18,7 +18,7 @@ use crate::value::{
 use crate::value::{Port, Value};
 use crate::{
     ArchiveFileGeneration, BasePath, Cleaning, ColorConversion, HttpsHeader, INSTALLATION,
-    MOST_DPI, OcrMode, OutputType, Problems, Rate, Schedule, SecretKey,
+    MOST_DPI, MailLayout, OcrMode, OutputType, Problems, Rate, Schedule, SecretKey,
 };
 
 /// The settings from the environment and the files. Many of them have no
@@ -228,6 +228,8 @@ pub struct Import {
     pub largest_upload: Option<u64>,
     /// Whether files of Word, PowerPoint and other office programs are imported.
     pub takes_office_files: bool,
+    /// For a mail that no rule has another layout for.
+    pub mail_layout: MailLayout,
 }
 
 /// Which files of the consumption folder become documents, and when.
@@ -657,6 +659,9 @@ impl Import {
                 .filter(|size| *size > 0)
                 .map(|size| u64::from(size) * MEBIBYTE),
             takes_office_files: values.get("PAPERLESS_TIKA_ENABLED").unwrap_or(true),
+            mail_layout: values
+                .get("PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT")
+                .unwrap_or(MailLayout::HeaderFirst),
         }
     }
 }

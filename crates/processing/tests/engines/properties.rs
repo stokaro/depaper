@@ -7,6 +7,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use depaper_processing::{Error, FileError, InstallationError, Processing, Property, Stop};
+use jiff::tz::TimeZone;
 
 use crate::access::{guarded, stand_in};
 use crate::archive::pdf_of;
@@ -21,7 +22,7 @@ fn read(file: &Path) -> Result<Vec<Property>, Error> {
 }
 
 fn read_with(processing: &Processing, file: &Path, stop: &Stop) -> Result<Vec<Property>, Error> {
-    let mut read = processing.properties(&[(file.into(), PDF.into())], stop)?;
+    let mut read = processing.properties(&[(file.into(), PDF.into())], &TimeZone::UTC, stop)?;
     read.remove(0)
 }
 
@@ -203,7 +204,9 @@ fn all_files_of_a_document_share_the_time() {
         std::fs::copy(&sample("text-properties.pdf").file, &file).unwrap();
         (file, PDF.to_owned())
     });
-    let both = PROCESSING.properties(&files, &Stop::default()).unwrap();
+    let both = PROCESSING
+        .properties(&files, &TimeZone::UTC, &Stop::default())
+        .unwrap();
     assert_eq!(both.len(), 2);
     for read in both {
         assert_eq!(read.unwrap().len(), 14);
@@ -215,7 +218,9 @@ fn all_files_of_a_document_share_the_time() {
         limits.short_time = Duration::from_secs(2);
     });
     let start = Instant::now();
-    let both = limited.properties(&files, &Stop::default()).unwrap();
+    let both = limited
+        .properties(&files, &TimeZone::UTC, &Stop::default())
+        .unwrap();
     let time = start.elapsed();
     assert!(both.len() == 2 && both.iter().all(Result::is_err));
     assert!(time < Duration::from_millis(3900), "{time:?}");

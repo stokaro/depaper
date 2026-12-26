@@ -357,14 +357,10 @@ on_every_system! {
         let working = importer.start().await;
 
         let bytes = [0x81, 0x9e, 0x03, 0xf5, 0x00, 0xc4].repeat(50);
-        // Mails need #117.
-        let mail = b"Return-Path: <ada@example.com>\r\nReceived: from a by b\r\nFrom: ada@example.com\r\n\
-            To: bob@example.com\r\nSubject: pump\r\nMIME-Version: 1.0\r\n\r\nHello\r\n";
         for (name, content) in [
             ("a.txt", &b""[..]),
             ("x.bin", &bytes),
             ("x.PDF", &bytes),
-            ("mail.eml", mail),
         ] {
             let refused = working.upload(&actor, name, content, ImportValues::default()).await;
             let Err(Error::Invalid(problems)) = refused else { panic!("{name}: {refused:?}") };

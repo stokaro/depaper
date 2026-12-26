@@ -327,6 +327,7 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 | `PAPERLESS_CONSUMER_DELETE_DUPLICATES` | `true` refuses a file that the archive has already, and deletes it. By default it becomes a second document. The only copy in the archive can be [in the trash](imports.md#the-same-file-again). |
 | `PAPERLESS_WORKER_TIMEOUT` | Seconds until an import ends with a failure, 1800 by default. 0 is no limit. |
 | `PAPERLESS_TIKA_ENABLED` | `false` refuses [office files](imports.md#office-files). By default they are imported. |
+| `PAPERLESS_EMAIL_PARSE_DEFAULT_LAYOUT` | Which pages a [mail](imports.md#mails) gets, `1` by default. `1`: the header with the plain text, then the HTML. `2`: the HTML first. `3`: only the HTML. `4`: only the header with the plain text. Another value stops the start. |
 | `PAPERLESS_MAX_IMAGE_PIXELS` | The largest picture of a page for a thumbnail, 100 million pixels by default. 0 is no limit. |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |

@@ -96,15 +96,15 @@ Keep them as long as you may go back to paperless-ngx, because it does not start
 
 ## Tika and Gotenberg
 
-Depaper reads [office files](imports.md#office-files) itself. The two services and their settings can stay in the compose file, and Depaper sends nothing to them. If no other program uses them, you can remove:
+Depaper reads [office files](imports.md#office-files) and [mails](imports.md#mails) itself. The two services and their settings can stay in the compose file, and Depaper sends nothing to them. If no other program uses them, you can remove:
 
 - the services, often with the names `tika` and `gotenberg`
 - their lines in `depends_on` of the web server
 - the settings `PAPERLESS_TIKA_ENDPOINT` and `PAPERLESS_TIKA_GOTENBERG_ENDPOINT`
 
-`PAPERLESS_TIKA_ENABLED` still has a meaning: `false` refuses office files. If the setting is not there, paperless-ngx refuses them and Depaper imports them. The log of the takeover says so.
+`PAPERLESS_TIKA_ENABLED` still has a meaning: `false` refuses office files. If the setting is not there, paperless-ngx refuses them and Depaper imports them. The log of the takeover says so. Mails are imported with each value.
 
-Depaper imports all types of office files that paperless-ngx imports with the two services, see the table in [imports.md](imports.md#office-files). Mail files, which need the services there too, come with [#117](https://github.com/stokaro/depaper/issues/117). The documents that you have keep their text and their archive files.
+Depaper imports all types of office files that paperless-ngx imports with the two services, see the table in [imports.md](imports.md#office-files). It also imports [mail files](imports.md#mails), which need the services there too. The documents that you have keep their text and their archive files.
 
 ## The consumption folder
 

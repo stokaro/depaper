@@ -133,7 +133,7 @@ fn has_comments(content: &[u8]) -> bool {
 }
 
 /// WordCraft lists 256 letters and 256 pictures, and counts all of them.
-fn missing(
+pub fn missing(
     document: &Document,
     layout: &wordcraft_layout::DocLayout,
     options: &PdfOptions,

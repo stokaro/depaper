@@ -97,7 +97,7 @@ pub fn pdf(words: &[&str], has_bookmarks: bool) -> Vec<u8> {
     file
 }
 
-fn run(program: &str, arguments: &[&str]) -> String {
+pub fn run(program: &str, arguments: &[&str]) -> String {
     let output = Command::new(program).args(arguments).output().unwrap();
     let messages = String::from_utf8_lossy(&output.stderr);
     // The arguments can contain a password.

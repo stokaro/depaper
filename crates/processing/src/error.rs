@@ -48,19 +48,19 @@ pub enum FileError {
     )]
     OfficeTooOld,
     #[error(
-        "the conversion of this office file did not end within {seconds} seconds, which is the \
-         limit for office files"
+        "the conversion of this file did not end within {seconds} seconds, which is the limit \
+         for office files and mails"
     )]
     OfficeTooSlow { seconds: u64 },
     #[error(
-        "this office file needs more than {megabytes} MB of memory, which is the limit for the \
+        "this file needs more than {megabytes} MB of memory, which is the limit for the \
          conversion of one file"
     )]
     OfficeTooLarge { megabytes: u64 },
     /// Nobody can say from outside which of the two it was. So another attempt can
     /// have another result here.
     #[error(
-        "the system stopped the conversion of this office file; either the file needs too much \
+        "the system stopped the conversion of this file; either the file needs too much \
          memory, or the computer had too little of it at this moment, and then another attempt \
          can succeed"
     )]
@@ -71,8 +71,10 @@ pub enum FileError {
     )]
     OfficeTextLost { words: u64 },
     /// The file is damaged, or it is of a version that Depaper does not know.
-    #[error("Depaper cannot read this office file: {reason}")]
+    #[error("Depaper cannot read this file: {reason}")]
     OfficeNotReadable { reason: String },
+    #[error("the mail has no sender, and a message always has one")]
+    MailWithoutSender,
     #[error(
         "PDF/A does not allow the size of page {page}, which is {width} x {height} points; \
          set PAPERLESS_OCR_OUTPUT_TYPE=pdf or PAPERLESS_ARCHIVE_FILE_GENERATION=never \
