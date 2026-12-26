@@ -1406,6 +1406,122 @@
   reference: {type: documents_deleted, data: {documents: ["{document.listed}"]}}
   issue: 83
   reason: Only users who could see a document hear that it is gone. The reference tells everybody.
+- case: mail/account with a port that cannot be
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 119
+  reason: A port is a number from 1 to 65535. The reference accepts others, and then each connection fails.
+- case: mail/account with a port that cannot be
+  field: body.imap_port
+  reference: 0
+  depaper: [<text>]
+  issue: 119
+  reason: A port is a number from 1 to 65535. The reference accepts others, and then each connection fails.
+- case: mail/account with a port that cannot be
+  field: body.imap_port
+  reference: 70000
+  depaper: [<text>]
+  issue: 119
+  reason: A port is a number from 1 to 65535. The reference accepts others, and then each connection fails.
+- case: mail/rule
+  field: body.action_parameter
+  reference: ""
+  depaper: Done
+  issue: 121
+  reason: A PUT without this field keeps it, like all other fields. In the reference it is empty then, and the action of the rule has no folder.
+- case: mail/change of the server
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 132
+  reason: A stored password counts only for the server, the port and the security that it was entered for. The reference accepts such a change without the password.
+- case: mail/change of the server
+  field: body.password
+  depaper: [<text>]
+  issue: 132
+  reason: A stored password counts only for the server, the port and the security that it was entered for. The reference accepts such a change without the password.
+- case: mail/change of the server
+  field: body.imap_server
+  reference: other.invalid
+  issue: 132
+  reason: A stored password counts only for the server, the port and the security that it was entered for. The reference accepts such a change without the password.
+- case: mail/change of the server
+  field: body.imap_port
+  reference: 143
+  issue: 132
+  reason: A stored password counts only for the server, the port and the security that it was entered for. The reference accepts such a change without the password.
+- case: mail/change of the server
+  field: body.imap_security
+  reference: 1
+  issue: 132
+  reason: A stored password counts only for the server, the port and the security that it was entered for. The reference accepts such a change without the password.
+- case: mail/owner and shared access of an account
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 121
+  reason: Somebody who cannot see a tag, a correspondent or a document type cannot select it, and gets the same answer as for one that does not exist.
+- case: mail/owner and shared access of an account
+  field: status
+  reference: 400
+  depaper: 200
+  issue: 121
+  reason: A rule keeps its account, also when its owner cannot select this account anymore. So a client can send back everything that it has read.
+- case: mail/owner and shared access of an account
+  field: "body.assign_tags[0]"
+  reference: "{tag.paid}"
+  depaper: <text>
+  issue: 121
+  reason: Somebody who cannot see a tag, a correspondent or a document type cannot select it, and gets the same answer as for one that does not exist.
+- case: mail/owner and shared access of an account
+  field: body.assign_correspondent
+  reference: "{correspondent.finch}"
+  depaper: [<text>]
+  issue: 121
+  reason: Somebody who cannot see a tag, a correspondent or a document type cannot select it, and gets the same answer as for one that does not exist.
+- case: mail/owner and shared access of an account
+  field: body.assign_document_type
+  reference: "{document_type.contract}"
+  depaper: [<text>]
+  issue: 121
+  reason: Somebody who cannot see a tag, a correspondent or a document type cannot select it, and gets the same answer as for one that does not exist.
+- case: mail/owner and shared access of an account
+  field: body.account
+  reference: [<text>]
+  depaper: "{mail_account.kept}"
+  issue: 121
+  reason: A rule keeps its account, also when its owner cannot select this account anymore. So a client can send back everything that it has read.
+- case: mail/rule with values that cannot work
+  field: status
+  reference: 200
+  depaper: 400
+  issue: 121
+  reason: The contract does not have these values, or they cannot work. Each of them has its own reason below.
+- case: mail/rule with values that cannot work
+  field: body.maximum_age
+  reference: 32768
+  depaper: [<text>]
+  issue: 121
+  reason: The contract has at most 32767 days. The reference checks it only with some databases.
+- case: mail/rule with values that cannot work
+  field: body.order
+  reference: 40000
+  depaper: [<text>]
+  issue: 121
+  reason: The contract has at most 32767. The reference with PostgreSQL answers with an error 500.
+- case: mail/rule with values that cannot work
+  field: body.action_parameter
+  reference: "apple:pink"
+  depaper: [<text>]
+  issue: 121
+  reason: Apple Mail does not have this color. In the reference, the rule fails at each run.
+- case: mail/rule with values that cannot work
+  field: body.action_parameter
+  reference: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  depaper: [<text>]
+  issue: 121
+  reason: The name of a folder or a keyword has at most 256 characters, like every other text of a rule.
 - case: saved_views/columns
   field: body.display_fields
   reference: []
