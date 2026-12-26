@@ -586,6 +586,9 @@ bulk-other-tags = Nothing has changed yet. In the meantime, somebody has moved, 
 bulk-other-tags-repeated = Somebody has moved, added or deleted a tag, so other tags change now. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
 bulk-tags-unknown = Nothing has changed yet, because the tags did not load. Without them, Depaper cannot say which ones change. Confirm once more to try again.
 bulk-list-unknown = Nothing has changed yet, because the server did not say in time which documents are in the list.
+bulk-list-changing = Nothing has changed yet, because the list changes while Depaper reads it. Try again in a moment.
+# When the question opens. The names of the documents can follow.
+bulk-list-changed = The list has changed since you saw it. The question is about the documents that are in it now.
 # The selection has another number of documents, after an attempt without an answer.
 bulk-other-number-repeated = The selection now has another number of documents: { $count }. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
 # The names of the documents follow.
@@ -601,6 +604,7 @@ bulk-closed-documents = In the meantime, other documents are in the list.
 bulk-closed-tags = In the meantime, somebody has moved, added or deleted a tag, so other tags would change now.
 bulk-closed-unknown = The tags did not load, so Depaper cannot say which ones would change.
 bulk-closed-list = The server did not say in time which documents are in the list.
+bulk-closed-changing = The list changes while Depaper reads it.
 # After one of the two sentences above. $names has titles of documents. The page cannot tell which of the two it is.
 bulk-gone = Deleted or hidden from you: { $names }.
 bulk-no-right = You may not change all of the selected documents.
@@ -1794,6 +1798,9 @@ failure-signed-out = Your session has ended. Sign in again.
 failure-forbidden = You do not have the right to do this.
 failure-missing = This does not exist, or you may not see it.
 failure-refused = The server does not accept this.
+# The status 413. It can also come from a proxy.
+failure-too-large = This is more than the server, or a proxy in front of it, takes in one request. Nothing was changed. An administrator can set a higher limit.
+failure-list-changing = The list changes while Depaper reads it. Try again in a moment.
 # The server has too much to do, or does not reach its database. In most places, its own words stand below.
 failure-busy = The server cannot do this now. Try again in a moment.
 failure-full = The disk of the server is full.

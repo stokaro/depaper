@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { ListChanging } from '../../api/all-pages.ts';
 import type { Counts, CustomField, Document } from '../../api/client.ts';
 import { idsAtOnce } from '../../api/queries.ts';
 import { notify } from '../../notices/store.ts';
@@ -197,18 +198,17 @@ export function BulkBar({
   };
   const sending = useSending(close);
   const { target } = sending;
-  const now = isReady ? { chosen, filters, count } : undefined;
+  const now = isReady ? { chosen, filters, count, shown: documents.map(({ id }) => id) } : undefined;
   // The list has loaded in between, and the selection was not compared yet.
   if (open && !target && now) sending.setTarget(now);
   /** The question is about the documents that are in the list now, and not about their number. */
   const isListing =
     !!target?.chosen.isAll && !target.ids && (open?.type === 'wish' ? open.isShown : open !== undefined);
   const listed = useQuery({
-    ...wholeListQuery(target ?? { chosen: { isAll: false, ids: new Set() }, filters: {} }),
+    ...wholeListQuery(target ?? { chosen: { isAll: false, ids: new Set() }, filters: {}, count: 0 }),
     enabled: isListing,
   });
-  if (isListing && target && listed.data)
-    sending.setTarget({ ...target, ids: listed.data, count: listed.data.length });
+  if (isListing && listed.data) sending.list(listed.data);
   const isSlow = useIsLong(isListing, 1000);
   /** The titles when the dialog was opened. A document that is deleted meanwhile has no other one. */
   const [titles, setTitles] = useState<Titles>(new Map());
@@ -354,7 +354,7 @@ export function BulkBar({
     if (listed.isError && !listed.isFetching)
       return {
         count: -listed.errorUpdateCount,
-        text: text('bulk-list-unknown'),
+        text: text(listed.error instanceof ListChanging ? 'bulk-list-changing' : 'bulk-list-unknown'),
         isAlarm: true,
         onRetry: () => void listed.refetch(),
       };

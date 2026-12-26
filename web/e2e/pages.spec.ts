@@ -624,7 +624,8 @@ test.describe('a server that does not say which documents are in the list', () =
     await page.keyboard.press('a');
     await expect(documentCount(page)).toHaveText(/60.*selected$/);
     let isSilent = true;
-    await page.route(/\/api\/documents\/\?.*fields=id$/, async (route) => {
+    // The numbers of all documents, and the short question whether the list is still the same.
+    await page.route(/\/api\/documents\/\?.*fields=id(?:%2C|,)?(?:modified)?$/, async (route) => {
       if (!isSilent) await route.continue();
     });
     await actions(page).click();

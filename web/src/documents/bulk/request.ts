@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { api, body, type Counts, type Document, RequestError, type Tag } from '../../api/client.ts';
 import { isAway } from '../../api/failure.ts';
-import { idsAtOnce, matchingIds } from '../../api/queries.ts';
+import { idsAtOnce, listState, matchingIds } from '../../api/queries.ts';
 import { answerLimit } from '../../api/server-state.ts';
 import { mostNamed } from '../../uploads/exceptions.ts';
 import type { Filters } from '../list-address.ts';
@@ -18,6 +18,10 @@ export interface Target {
   count: number;
   /** For a choice of the whole list: the documents that the question is about. Missing while nobody knows them. */
   ids?: readonly number[] | undefined;
+  /** For the same: what tells later whether the list is another one. */
+  state?: string | undefined;
+  /** The documents on the page when the question opens. */
+  shown?: readonly number[] | undefined;
 }
 
 type Choice = Pick<Target, 'chosen' | 'filters'>;
@@ -78,11 +82,42 @@ async function documentsNow({ chosen: { isAll, ids }, filters }: Choice): Promis
   }
 }
 
+/**
+ * The number of documents and the newest change. If both are the same later, the list is too, and this is little
+ * work for the server. A swap without a change of a document would be missed. But a request names the documents of
+ * the question, so also then it changes nothing else.
+ */
+async function stateNow({ filters }: Choice): Promise<string> {
+  try {
+    return JSON.stringify(await listState(filters));
+  } catch (error) {
+    throw isAway(error) ? new ListUnknown() : error;
+  }
+}
+
+/** The state comes first. So a change between the two answers makes it an old one. */
+async function listNow(target: Choice): Promise<{ state: string; ids: number[] }> {
+  const state = await stateNow(target);
+  return { state, ids: await documentsNow(target) };
+}
+
+interface Listed {
+  state: string;
+  ids: readonly number[];
+  /** The list has changed since the user saw it. */
+  other: Again | undefined;
+}
+
 /** The documents of the whole list when a question opens. */
-export const wholeListQuery = (target: Choice) =>
+export const wholeListQuery = (target: Target) =>
   queryOptions({
-    queryKey: ['whole-list', documentsOf(target)],
-    queryFn: () => documentsNow(target),
+    queryKey: ['whole-list', documentsOf(target), target.count, target.shown],
+    queryFn: async ({ client }): Promise<Listed> => {
+      const now = await listNow(target);
+      const other = await sinceSeen(target, now.ids);
+      if (other) void client.invalidateQueries({ queryKey: ['documents'] });
+      return { ...now, other };
+    },
     // Each question begins with the present list.
     gcTime: 0,
     staleTime: 0,
@@ -100,10 +135,31 @@ export interface Again {
   gone?: readonly number[] | undefined;
   /** For the whole list: its documents, the ones that are new in it, and the ones that have left it. */
   ids?: readonly number[];
+  state?: string;
   came?: readonly number[] | undefined;
   left?: readonly number[] | undefined;
   /** For the first ones of `came` and `left`. */
   titles?: Titles;
+}
+
+/** The titles for the first ones of both lists. */
+const namesOf = (came: readonly number[], left: readonly number[]): Promise<Titles> =>
+  titlesOf([...came.slice(0, mostNamed), ...left.slice(0, mostNamed)]).catch(() => new Map<number, string>());
+
+/**
+ * How the whole list differs from the one on the screen. A list on one page is known completely. Of a longer one,
+ * the user has seen the number and the documents of this page.
+ */
+async function sinceSeen(
+  { chosen, count, shown = [] }: Target,
+  now: readonly number[],
+): Promise<Again | undefined> {
+  const seen = new Set(shown.filter((id) => !chosen.ids.has(id)));
+  const present = new Set(now);
+  const left = [...seen].filter((id) => !present.has(id));
+  const came = seen.size === count ? now.filter((id) => !seen.has(id)) : [];
+  if (now.length === count && !came.length && !left.length) return undefined;
+  return { count: now.length, ids: now, came, left, titles: await namesOf(came, left) };
 }
 
 /** How the whole list differs from the one that the question was about. Undefined if it is the same. */
@@ -115,16 +171,18 @@ async function otherList(target: Target, now: readonly number[]): Promise<Again 
   const came = now.filter((id) => !before.has(id));
   const left = asked.filter((id) => !after.has(id));
   if (!came.length && !left.length) return undefined;
-  const named = [...came.slice(0, mostNamed), ...left.slice(0, mostNamed)];
-  const titles = await titlesOf(named).catch(() => new Map<number, string>());
-  return { count: now.length, ids: now, came, left, titles };
+  return { count: now.length, ids: now, came, left, titles: await namesOf(came, left) };
 }
 
 /** The present state of the selection, for a question that is another one now. */
 export async function lookAgain(target: Target): Promise<Again> {
-  const [now, counts] = await Promise.all([documentsNow(target), countsOf(target, answerLimit())]);
-  const other = target.chosen.isAll ? await otherList(target, now) : undefined;
-  return { count: now.length, ...(target.chosen.isAll && { ids: now }), ...other, counts };
+  const { isAll } = target.chosen;
+  const [now, counts] = await Promise.all([
+    isAll ? listNow(target) : { ids: await documentsNow(target) },
+    countsOf(target, answerLimit()),
+  ]);
+  const other = isAll ? await otherList(target, now.ids) : undefined;
+  return { count: now.ids.length, ...(isAll && now), ...other, counts };
 }
 
 async function startJoin({
@@ -192,9 +250,15 @@ export async function startWork(
   const hasCounts = !['turn', 'delete', 'read', 'access'].includes(work.kind);
   const askAgain = async (again: Again): Promise<Again> =>
     hasCounts ? { ...again, counts: await countsOf(target, answerLimit()) } : again;
-  const documents = await documentsNow(target);
-  const other = isAll ? await otherList(target, documents) : undefined;
-  if (other) return askAgain(other);
+  const isSame = isAll && target.ids && (await stateNow(target)) === target.state;
+  const now = isSame
+    ? { ids: [...(target.ids ?? [])] }
+    : isAll
+      ? await listNow(target)
+      : { ids: await documentsNow(target) };
+  const documents = now.ids;
+  const other = isAll && !isSame ? await otherList(target, documents) : undefined;
+  if (other) return askAgain({ ...now, ...other });
   onSend?.(documents);
   try {
     return { taskId: await start(documents, work), documents };

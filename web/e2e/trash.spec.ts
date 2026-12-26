@@ -365,6 +365,27 @@ test.describe('"Empty the trash"', () => {
 test.describe('"Restore all"', () => {
   const restoring = (page: Page) => page.getByRole('alertdialog', { name: 'Restore everything?' });
 
+  test('leaves out what the user may not restore', async ({ page }) => {
+    const first = await ownTrash(page, 3);
+    await page.route('**/api/trash/?*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      const fixed = answer.results.find(({ id }: { id: number }) => id === first + 1);
+      // It is there only if the page has asked for the rights.
+      if (fixed.user_access) fixed.user_access.delete = false;
+      await route.fulfill({ json: answer });
+    });
+    const sent = await changesOf(page, pass);
+    await page.goto('trash');
+    await page.getByRole('button', { name: 'Restore all' }).click();
+    await expect(restoring(page)).toContainText(/^Restore everything\?\W*2\W* documents come back/);
+    await restoring(page).getByRole('button', { name: 'Restore' }).click();
+    await expect(notice(page, /^\W*2\W* documents restored/)).toBeVisible();
+    expect(sent.map(({ action, documents }) => [action, documents?.toSorted()])).toEqual([
+      ['restore', [first, first + 2]],
+    ]);
+    await expect(rows(page)).toHaveCount(1);
+  });
+
   test('brings all pages back, says how far it is, and the browser asks before the tab closes', async ({
     page,
   }) => {

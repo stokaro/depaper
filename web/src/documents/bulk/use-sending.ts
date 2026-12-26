@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { ListChanging } from '../../api/all-pages.ts';
 import { isAway } from '../../api/failure.ts';
 import { detailsOf } from '../../attributes/kinds.ts';
 import { notify } from '../../notices/store.ts';
@@ -45,6 +46,8 @@ interface Job {
 const whyNotSent = (error: unknown) => {
   if (error instanceof TagsUnknown)
     return { here: 'bulk-tags-unknown', closed: 'bulk-closed-unknown' } as const;
+  if (error instanceof ListChanging)
+    return { here: 'bulk-list-changing', closed: 'bulk-closed-changing' } as const;
   if (error instanceof ListUnknown) return { here: 'bulk-list-unknown', closed: 'bulk-closed-list' } as const;
   return undefined;
 };
@@ -60,6 +63,8 @@ export interface News {
     | 'bulk-other-tags-repeated'
     | 'bulk-tags-unknown'
     | 'bulk-list-unknown'
+    | 'bulk-list-changing'
+    | 'bulk-list-changed'
     | (typeof lostTexts)[Sent['kind']];
   /** The server did not answer. */
   isAlarm: boolean;
@@ -125,7 +130,7 @@ export function useSending(onStarted: () => void) {
         if (isHere(job)) onStarted();
         return;
       }
-      const { count, tags, ids } = started;
+      const { count, tags, ids, state } = started;
       const hasOthers = !!(started.came?.length || started.left?.length);
       queries.invalidateQueries({ queryKey: ['documents'] });
       if (!isHere(job)) {
@@ -136,7 +141,7 @@ export function useSending(onStarted: () => void) {
           hasOthers ? text('bulk-closed-documents') : text('bulk-closed-number', { count }),
         );
       }
-      setTarget({ ...job.target, count, ids, ...(started.chosen && { chosen: started.chosen }) });
+      setTarget({ ...job.target, count, ids, state, ...(started.chosen && { chosen: started.chosen }) });
       setAgain((before) => ({ ...before, gone: undefined, came: undefined, left: undefined, ...started }));
       if (tags) return tell(job.isRepeated ? 'bulk-other-tags-repeated' : 'bulk-other-tags');
       if (hasOthers) return tell(job.isRepeated ? 'bulk-other-documents-repeated' : 'bulk-other-documents');
@@ -172,6 +177,13 @@ export function useSending(onStarted: () => void) {
     /** The news have a lost answer, and tags that did not load. */
     error: isAway(sending.error) || whyNotSent(sending.error) ? null : sending.error,
     isBusy: sending.isPending,
+    /** The page knows the documents of the whole list. If the user has seen others, the question says so. */
+    list: ({ ids, state, other }: { ids: readonly number[]; state: string; other: Again | undefined }) => {
+      setTarget((before) => before && { ...before, ids, state, count: ids.length });
+      if (!other) return;
+      setAgain((before) => ({ ...before, ...other }));
+      tell('bulk-list-changed');
+    },
     /** A new dialog begins. */
     begin: (first: Target | undefined) => {
       dialog.current += 1;

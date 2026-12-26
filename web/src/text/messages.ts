@@ -375,6 +375,8 @@ export interface Messages {
   'bulk-other-tags-repeated': undefined;
   'bulk-tags-unknown': undefined;
   'bulk-list-unknown': undefined;
+  'bulk-list-changing': undefined;
+  'bulk-list-changed': undefined;
   'bulk-other-number-repeated': { count: string | number };
   'bulk-other-documents': undefined;
   'bulk-other-documents-repeated': undefined;
@@ -386,6 +388,7 @@ export interface Messages {
   'bulk-closed-tags': undefined;
   'bulk-closed-unknown': undefined;
   'bulk-closed-list': undefined;
+  'bulk-closed-changing': undefined;
   'bulk-gone': { names: string | number };
   'bulk-no-right': undefined;
   'bulk-not-owner': undefined;
@@ -988,6 +991,8 @@ export interface Messages {
   'failure-forbidden': undefined;
   'failure-missing': undefined;
   'failure-refused': undefined;
+  'failure-too-large': undefined;
+  'failure-list-changing': undefined;
   'failure-busy': undefined;
   'failure-full': undefined;
   'failure-broken': undefined;

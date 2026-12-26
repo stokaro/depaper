@@ -1,4 +1,5 @@
 import { keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query';
+import { allPages } from '../api/all-pages.ts';
 import { api, body, RequestError } from '../api/client.ts';
 import {
   correspondentsQuery,
@@ -68,9 +69,6 @@ const single = {
   storage_paths: '/api/storage_paths/{id}/',
 } as const;
 
-/** Largest page that the API allows. */
-const everything = 100_000;
-
 export interface LabelQuestion {
   /** A part of the name. */
   name: string;
@@ -85,6 +83,7 @@ export interface LabelList {
   /** How many entries there are, with everything below them. */
   total: number;
   labels: Label[];
+  next?: string | null | undefined;
 }
 
 async function readLabels(
@@ -103,9 +102,9 @@ async function readLabels(
     ...(kind === 'correspondents' && { last_correspondence: true }),
   };
   const answer = body(await api.GET(lists[kind], { params: { query }, ...(signal && { signal }) }));
-  const { count, results } = answer;
+  const { count, next, results } = answer;
   const total = 'display_count' in answer ? answer.display_count : undefined;
-  return { count, total: total ?? count, labels: results };
+  return { count, total: total ?? count, labels: results, next };
 }
 
 /** Every list of labels begins with this key. */
@@ -123,8 +122,16 @@ export const allLabelsQuery = (kind: LabelKind, name: string) =>
   queryOptions({
     queryKey: [labelLists, kind, 'all', name],
     // Without the signal to stop. Another filter would otherwise end this request with an error for the user.
-    queryFn: async () =>
-      (await readLabels(kind, { name, order: undefined, page: 1, pageSize: everything })).labels,
+    queryFn: () =>
+      allPages(async ({ page, page_size: pageSize }) => {
+        const { labels, ...rest } = await readLabels(kind, {
+          name,
+          order: undefined,
+          page: Number(page),
+          pageSize,
+        });
+        return { ...rest, results: labels };
+      }),
     // A page that has just asked for them does not ask again at once.
     staleTime: 1000,
   });
