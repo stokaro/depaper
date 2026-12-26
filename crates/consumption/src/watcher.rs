@@ -6,12 +6,13 @@ use std::io;
 use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use depaper_database::{counted, escaped};
-use depaper_storage::Identity;
+use depaper_storage::{Apart, Identity, NotApart, mount_of};
 use tokio::task::spawn_blocking;
-use tokio::time::{Instant, sleep_until};
+use tokio::time::{Instant, sleep, sleep_until};
 
 use crate::choice::{Choice, Verdict};
 use crate::look::{Look, Now, Seen, Strange, look_at};
@@ -39,21 +40,41 @@ const REFUSAL: Duration = Duration::from_secs(1);
 /// wait after a restart, and a refusal can have a reason that never passes.
 const TURN: Duration = Duration::from_secs(5);
 
+/// How often the watcher offers a file again that has changed during its import, and looks
+/// the same afterward. Each time makes a task that fails.
+const MOST_CHANGES: u32 = 5;
+
 /// How long a file keeps a name of Depaper before the watcher takes it for the
 /// rest of a stopped server. A running one needs some milliseconds.
 const ABANDONED: Duration = Duration::from_secs(30);
 
-/// How many times longer than a look the pause after it is.
+/// How many times longer than a look the pause after it is, up to `COMPARISON`. The time in
+/// the folders of the archive counts once, because the next look usually does not go there.
 const SHARE_OF_LOOKS: u32 = 10;
+
+/// How often it asks whether the folder is still in the same mount.
+const MOUNT_CHECK: Duration = Duration::from_secs(5);
+
+/// How many threads the watcher leaves behind that hang in a mount that is gone. After
+/// them, only a new start helps.
+const MOST_OLD: usize = 8;
 
 /// How long a single run waits for files that somebody still writes, beside
 /// some times the delay.
 const LONGEST_WAIT: Duration = Duration::from_mins(1);
 
+/// How long after its start the watcher can still end the server. Later, people work with
+/// it, and a wrong folder stops only the watcher.
+const START: Duration = Duration::from_mins(1);
+
 /// How many names of files the log has at once.
 const MOST_NAMES: usize = 10;
 
-#[derive(Clone, Debug)]
+/// The questions about a folder that did not answer before. The outer error means that it
+/// is still away, and the inner one is a reason to take no file from it.
+pub type Check = Arc<dyn Fn() -> io::Result<Result<(), String>> + Send + Sync>;
+
+#[derive(Clone)]
 pub struct Settings {
     pub folder: PathBuf,
     pub choice: Choice,
@@ -62,9 +83,12 @@ pub struct Settings {
     pub interval: Option<Duration>,
     /// How long nobody may change a file before its import.
     pub delay: Duration,
-    /// The folders of the archive itself. If one of them is in the folder, nothing
-    /// from there is a new document.
-    pub own_folders: Vec<PathBuf>,
+    /// It knows the folders of the archive itself. If one of them is in the folder,
+    /// nothing from there is a new document.
+    pub apart: Arc<Apart>,
+    /// The folder is away. The watcher asks these questions before it takes the first file,
+    /// and it never ends.
+    pub check: Option<Check>,
 }
 
 /// A file that is complete.
@@ -130,12 +154,37 @@ pub trait Archive: Send + Sync {
     fn forget(&self, names: &[PathBuf]) -> impl Future<Output = Result<(), String>> + Send;
 }
 
-/// The folder cannot be read.
+/// Why the watcher takes nothing from the folder.
 #[derive(Debug, thiserror::Error)]
-#[error("cannot read the consumption folder {}", folder.display())]
-pub struct Away {
-    folder: PathBuf,
-    source: io::Error,
+pub enum Away {
+    #[error("cannot read the consumption folder {}", folder.display())]
+    Unreadable { folder: PathBuf, source: io::Error },
+    #[error(
+        "the consumption folder leads to the documents of Depaper itself: {} is the folder {}; \
+         Depaper would delete the files there after their import, so give the consumption folder \
+         a place of its own",
+        folder.display(),
+        own.display()
+    )]
+    Ours { folder: PathBuf, own: PathBuf },
+    #[error("{0}")]
+    Wrong(String),
+}
+
+impl Away {
+    fn new(folder: &Path, source: io::Error) -> Self {
+        match source.downcast::<NotApart>() {
+            Ok(NotApart::Same { folder, own }) => Self::Ours { folder, own },
+            Ok(unknown) => Self::Unreadable {
+                folder: folder.into(),
+                source: io::Error::other(unknown),
+            },
+            Err(source) => Self::Unreadable {
+                folder: folder.into(),
+                source,
+            },
+        }
+    }
 }
 
 pub struct Watcher<A> {
@@ -158,8 +207,19 @@ pub struct Watcher<A> {
     next_forgetting: Instant,
     /// Until then, the archive has no time.
     pause: Instant,
+    has_tried: bool,
     has_looked: bool,
-    is_away: bool,
+    /// The first look has found a folder of the archive, and nobody works with the server
+    /// yet.
+    is_over: bool,
+    /// The folder has answered all questions of the settings.
+    is_checked: bool,
+    /// Why the watcher takes nothing, as the log has it. It is empty for a folder that
+    /// nobody can read.
+    away: Option<String>,
+    /// It grows when the watcher begins to work, and when it begins to wait for news. An
+    /// odd number means that it works.
+    step: Arc<AtomicU64>,
     /// The log says that all files wait for the archive.
     is_waiting: bool,
 }
@@ -170,6 +230,8 @@ struct File {
     was_offered: bool,
     /// How long it waits for its turn the next time.
     turn: Duration,
+    /// How often the archive has forgotten it, always with this size and this time.
+    changes: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,6 +247,7 @@ enum State {
 impl<A: Archive> Watcher<A> {
     pub fn new(settings: Settings, archive: A) -> Self {
         let now = Instant::now();
+        let is_away = settings.check.is_some();
         Self {
             settings: Arc::new(settings),
             archive,
@@ -199,15 +262,19 @@ impl<A: Archive> Watcher<A> {
             next_comparison: now,
             next_forgetting: now,
             pause: now,
+            has_tried: false,
             has_looked: false,
-            is_away: false,
+            is_over: false,
+            is_checked: !is_away,
+            away: is_away.then(String::new),
+            step: Arc::default(),
             is_waiting: false,
         }
     }
 
-    /// Watches the folder. This has no end, and the caller can stop it at any
-    /// moment.
-    pub async fn run(mut self) {
+    /// Watches the folder. The caller can stop it at any moment. It ends only if the
+    /// first look finds a folder of the archive itself.
+    pub async fn run(mut self) -> Away {
         let folder = escaped(self.settings.folder.display());
         match self.settings.interval {
             Some(interval) => {
@@ -221,24 +288,49 @@ impl<A: Archive> Watcher<A> {
                     .ok();
             }
         }
+        let mut old = 0;
         loop {
-            if self.next_look <= Instant::now() {
-                let _ = self.look().await;
+            let (root, step) = (self.settings.folder.clone(), Arc::clone(&self.step));
+            step.store(1, Ordering::Relaxed);
+            tokio::select! {
+                away = self.go_on() => return away,
+                hangs = other_mount(|| mount_of(&root), &step, old < MOST_OLD) => {
+                    old += usize::from(hangs);
+                }
+            }
+            self.settings.apart.forget(&root);
+            let now = Instant::now();
+            (self.next_look, self.earliest_look) = (now, now);
+        }
+    }
+
+    /// Does the work of the watcher until the first look finds a folder of the archive.
+    async fn go_on(&mut self) -> Away {
+        loop {
+            if self.next_look <= Instant::now()
+                && let Err(away) = self.look().await
+                && self.is_over
+            {
+                return away;
             }
             self.forget().await;
             self.offer_all().await;
             let next = self
                 .next_offer()
                 .map_or(self.next_look, |next| next.min(self.next_look));
-            tokio::select! {
-                () = sleep_until(next) => {}
-                notices = next_notices(self.notices.as_mut()) => match notices {
-                    Ok(notices) => self.follow(notices).await,
-                    Err(error) => {
-                        self.explain_silence(&error);
-                        self.notices = None;
-                    }
+            self.step.fetch_add(1, Ordering::Relaxed);
+            let notices = tokio::select! {
+                () = sleep_until(next) => None,
+                notices = next_notices(self.notices.as_mut()) => Some(notices),
+            };
+            self.step.fetch_add(1, Ordering::Relaxed);
+            match notices {
+                Some(Ok(notices)) => self.follow(notices).await,
+                Some(Err(error)) => {
+                    self.explain_silence(&error);
+                    self.notices = None;
                 }
+                None => {}
             }
         }
     }
@@ -291,24 +383,38 @@ impl<A: Archive> Watcher<A> {
         let settings = Arc::clone(&self.settings);
         let known = std::mem::take(&mut self.unclear);
         let mut plan = self.notices.as_ref().map(Notices::plan);
+        let is_first = !std::mem::replace(&mut self.has_tried, true);
+        let (is_checked, has_looked) = (self.is_checked, self.has_looked);
         let work = move || {
             let root = &settings.folder;
+            if let (false, Some(check)) = (is_checked, &settings.check) {
+                let answer = match check() {
+                    Ok(answer) => answer.map_err(Away::Wrong),
+                    Err(source) => Err(Away::new(root, source)),
+                };
+                if let Err(away) = answer {
+                    return (Err(away), known, None, true);
+                }
+            }
             let look = Look::new(
                 root,
                 &settings.choice,
-                &settings.own_folders,
+                &settings.apart,
                 &known,
+                !has_looked,
                 |folder| {
                     if let Some(plan) = &mut plan {
                         plan.watch(root, folder);
                     }
                 },
             );
+            let look = look.map_err(|source| Away::new(root, source));
             (look, known, plan, is_silent(root))
         };
         let (look, known, plan, is_silent) = blocking(work).await;
         self.unclear = known;
         let end = Instant::now();
+        let is_start = is_first && self.settings.check.is_none() && end - start < START;
         let mut is_told = false;
         if let (Some(notices), Some(plan)) = (&mut self.notices, plan) {
             match notices.follow(plan) {
@@ -324,24 +430,60 @@ impl<A: Archive> Watcher<A> {
             None if is_told && look.is_ok() => COMPARISON,
             None => WITHOUT_NOTICES,
         };
-        // A look at very many files takes its time.
-        self.earliest_look = end + (end - start) * SHARE_OF_LOOKS;
+        // A look at very many files takes its time. One at a share that hangs does too,
+        // and then nobody wants to wait ten times as long.
+        let pause = match &look {
+            Ok(look) => {
+                let here = (end - start).saturating_sub(look.elsewhere);
+                COMPARISON.min(here * SHARE_OF_LOOKS + look.elsewhere)
+            }
+            Err(_) => Duration::ZERO,
+        };
+        self.earliest_look = end + pause;
         self.next_look = self.earliest_look.max(end + interval);
         let mut look = match look {
             Ok(look) => look,
-            Err(source) => {
-                let folder = self.settings.folder.clone();
-                if !std::mem::replace(&mut self.is_away, true) {
-                    tracing::error!(
+            Err(away) => {
+                // Perhaps something else is there the next time.
+                self.settings.apart.forget(&self.settings.folder);
+                let words = match &away {
+                    Away::Unreadable { .. } => String::new(),
+                    Away::Ours { .. } | Away::Wrong(_) => away.to_string(),
+                };
+                let is_known = self.away.as_ref() == Some(&words);
+                self.away = Some(words);
+                match &away {
+                    // The caller says it.
+                    Away::Ours { .. } if is_start => self.is_over = true,
+                    _ if is_known => {}
+                    Away::Ours { folder, own } => tracing::error!(
+                        "{} is the folder {} of Depaper itself now, so no file from the \
+                         consumption folder is imported until something else is there",
+                        escaped(folder.display()),
+                        escaped(own.display())
+                    ),
+                    Away::Wrong(reason) => tracing::error!(
+                        "no file from the consumption folder is imported: {}",
+                        escaped(reason)
+                    ),
+                    Away::Unreadable { folder, source } => tracing::error!(
                         "cannot read the consumption folder {}, so no file from it is imported \
                          until it is back: {source}",
                         escaped(folder.display())
-                    );
+                    ),
                 }
-                return Err(Away { folder, source });
+                return Err(away);
             }
         };
-        if std::mem::take(&mut self.is_away) {
+        self.is_checked = true;
+        if is_start && let Some((name, own)) = look.ours() {
+            self.is_over = true;
+            return Err(Away::Ours {
+                folder: self.settings.folder.join(name),
+                own: own.into(),
+            });
+        }
+        if self.away.take().is_some() {
             tracing::info!("the consumption folder is back");
         }
         self.take_over(&look, start);
@@ -449,6 +591,7 @@ impl<A: Archive> Watcher<A> {
                     state: State::Quiet(now),
                     was_offered: false,
                     turn: TURN,
+                    changes: 0,
                 };
                 self.files.insert(name.into(), file);
             }
@@ -456,6 +599,9 @@ impl<A: Archive> Watcher<A> {
                 let is_same = file.seen.identity == seen.identity;
                 file.seen = seen;
                 let is_quiet = matches!(file.state, State::Quiet(_));
+                if !is_same {
+                    file.changes = 0;
+                }
                 if !is_same || is_written && is_quiet {
                     file.state = State::Quiet(now);
                 }
@@ -480,12 +626,22 @@ impl<A: Archive> Watcher<A> {
             }
         }
         let taken: HashSet<_> = taken.iter().map(|(name, _)| name).collect();
+        let mut unsteady = Vec::new();
         for (name, file) in &mut self.files {
             // Its import has found another file there, or it has just ended, and
             // then the next look at the file says so.
-            if file.state == State::Offered && !taken.contains(name) {
-                file.state = State::Quiet(now);
+            if file.state != State::Offered || taken.contains(name) {
+                continue;
             }
+            if file.changes == MOST_CHANGES {
+                unsteady.push(name.clone());
+                continue;
+            }
+            file.changes += 1;
+            file.state = State::Quiet(now);
+        }
+        for name in unsteady {
+            self.tell(&name, &Strange::Unsteady);
         }
     }
 
@@ -715,10 +871,21 @@ impl<A: Archive> Watcher<A> {
                 "{path} belongs to an archive, so Depaper imports nothing from there and from the \
                  folders below; give the consumption folder a place of its own"
             ),
+            Strange::Ours(own) => tracing::error!(
+                "{path} is the folder {} of Depaper itself, so Depaper imports nothing from there \
+                 and from the folders below; take this mount or link out of the consumption folder",
+                escaped(own.display())
+            ),
             Strange::Unclear(pattern) => tracing::warn!(
                 "{path} is not imported, because the pattern {pattern:?} in \
                  PAPERLESS_CONSUMER_IGNORE_PATTERNS needs too many steps for its name; write the \
                  pattern in a simpler way, or give the file another name"
+            ),
+            Strange::Unsteady => tracing::warn!(
+                "{path} has changed during each of its last {} imports, and had its old size and \
+                 time afterward, so it is not tried again before the next start; let the other \
+                 program write the file somewhere else, and move it here when it is complete",
+                MOST_CHANGES + 1
             ),
             Strange::Unreadable(reason) => tracing::warn!("cannot read {path}: {reason}"),
             Strange::HalfDeleted(reason) => tracing::error!(
@@ -747,6 +914,28 @@ async fn next_notices(notices: Option<&mut Notices>) -> io::Result<Vec<Notice>> 
     match notices {
         Some(notices) => notices.next().await,
         None => std::future::pending().await,
+    }
+}
+
+/// Is ready when something else is mounted at the folder. The result says whether the
+/// watcher hangs in the old mount, which can be for ever. If it may not hang, nothing is
+/// ready before the watcher goes on.
+async fn other_mount(number: impl Fn() -> Option<u64>, step: &AtomicU64, may_hang: bool) -> bool {
+    let mount = number();
+    let mut then = None;
+    loop {
+        sleep(MOUNT_CHECK).await;
+        if number() == mount {
+            then = None;
+            continue;
+        }
+        let now = step.load(Ordering::Relaxed);
+        if now.is_multiple_of(2) {
+            return false;
+        }
+        if then.replace(now) == Some(now) && may_hang {
+            return true;
+        }
     }
 }
 
@@ -786,6 +975,55 @@ mod tests {
         }
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn another_mount_ends_a_watcher_that_hangs() {
+        let step = AtomicU64::new(1);
+        let mount = AtomicU64::new(5);
+        let number = || Some(mount.load(Ordering::Relaxed));
+        let limit = MOUNT_CHECK * 100;
+        let wait = async |may_hang| {
+            let change = async {
+                sleep(MOUNT_CHECK / 2).await;
+                mount.fetch_add(1, Ordering::Relaxed);
+                std::future::pending::<()>().await;
+            };
+            let (start, other) = (Instant::now(), other_mount(number, &step, may_hang));
+            let hangs = tokio::select! {
+                hangs = tokio::time::timeout(limit, other) => hangs.ok(),
+                () = change => None,
+            };
+            (hangs, start.elapsed().as_secs())
+        };
+        assert_eq!(wait(true).await, (Some(true), 10));
+        assert_eq!(wait(false).await.0, None);
+        // It waits for news, and has left nothing in the old mount.
+        step.store(2, Ordering::Relaxed);
+        assert_eq!(wait(false).await, (Some(false), 5));
+        // The same mount says nothing about a watcher that is slow.
+        step.store(1, Ordering::Relaxed);
+        assert!(
+            tokio::time::timeout(limit, other_mount(number, &step, true))
+                .await
+                .is_err()
+        );
+        // It is slow, and goes on.
+        let end = async {
+            for _ in 0..20 {
+                sleep(MOUNT_CHECK / 2).await;
+                step.fetch_add(2, Ordering::Relaxed);
+            }
+            step.store(2, Ordering::Relaxed);
+            std::future::pending::<()>().await;
+        };
+        let start = Instant::now();
+        let hangs = tokio::select! {
+            (hangs, _) = wait(true) => hangs,
+            () = end => None,
+        };
+        assert_eq!(hangs, Some(false));
+        assert!(start.elapsed() >= MOUNT_CHECK * 10);
+    }
+
     /// The folder of the server is there instead of the share, and says nothing
     /// about the files on the share.
     #[tokio::test]
@@ -795,7 +1033,8 @@ mod tests {
             choice: Choice::new(["pdf"], &[], &[], false).unwrap(),
             interval: None,
             delay: Duration::ZERO,
-            own_folders: Vec::new(),
+            apart: Arc::default(),
+            check: None,
         };
         let mut watcher = Watcher::new(settings, Nobody);
         let (name, share, now) = (Path::new("a.pdf"), 7, Instant::now());

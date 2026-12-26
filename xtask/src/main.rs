@@ -286,7 +286,7 @@ fn run_cargo(root: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> R
 mod tests {
     use serde_json::json;
 
-    use super::{Half, programs_of};
+    use super::*;
 
     #[test]
     fn each_test_program_is_in_one_half() {
@@ -302,5 +302,50 @@ mod tests {
         let programs = |half| Vec::from_iter(programs_of(&metadata, half));
         assert_eq!(programs(Half::First), ["Zebra", "heic", "pages"]);
         assert_eq!(programs(Half::Second), ["queue"]);
+    }
+
+    /// Only CI on Linux uses the script. macOS has no `timeout`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_download_that_hangs_has_a_second_try() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = std::env::temp_dir().join(format!("depaper-fetch-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = |name: &str, script: &str| {
+            let path = folder.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let tries = folder.join("tries");
+        let path = std::env::var("PATH").unwrap();
+        let run = |hangs: usize| {
+            let count = format!(
+                "echo \"$*\" >> {0}; [ $(wc -l < {0}) -gt {hangs} ]",
+                tries.display()
+            );
+            program("cargo", &format!("{count} || exec sleep 60"));
+            let _ = std::fs::remove_file(&tries);
+            let end = Command::new(root().join("tools/fetch-dependencies.sh"))
+                .arg("1")
+                .env("PATH", format!("{}:{path}", folder.display()))
+                .output()
+                .unwrap();
+            let output = String::from_utf8(end.stdout).unwrap();
+            let tries = std::fs::read_to_string(&tries).unwrap();
+            (end.status.success(), tries.lines().count(), output)
+        };
+        program("rustc", "echo this-host");
+        assert_eq!(run(0), (true, 1, String::new()));
+        let (is_done, tries, output) = run(1);
+        assert_eq!((is_done, tries), (true, 2));
+        assert!(output.starts_with("::warning::Try 1 "), "{output}");
+        let (is_done, tries, output) = run(9);
+        assert_eq!((is_done, tries), (false, 3));
+        assert!(
+            output.contains("::error::Cargo cannot download"),
+            "{output}"
+        );
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

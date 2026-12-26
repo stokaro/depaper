@@ -2,18 +2,20 @@
 //! does the same by hand.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, bail};
 use clap::Args;
 use depaper_config::Settings;
-use depaper_consumption::{Answer, Choice, Found, Leftover, Settings as Rules, Watcher};
+use depaper_consumption::{Answer, Check, Choice, Found, Leftover, Settings as Rules, Watcher};
 use depaper_core::{
-    Actor, Archive, Error, FolderFile, FolderFiles, ImportValues, Known, Leftover as End, Offered,
-    counted, escaped, reasons,
+    Actor, Archive, Error, FolderFile, FolderFiles, ImportValues, Imports, Known, Leftover as End,
+    Offered, counted, escaped, reasons,
 };
+use depaper_storage::{Apart, try_to_write};
 
 use crate::commands::{Maintenance, Work};
-use crate::{checks, own_folders};
+use crate::{checks, own_folders, share};
 
 pub const FOLDER: &str = "PAPERLESS_CONSUMPTION_DIR";
 
@@ -32,7 +34,7 @@ pub fn choice(settings: &Settings) -> anyhow::Result<Choice> {
 }
 
 /// The watcher of the server. The result is nothing if nobody uses the folder.
-pub fn watcher(settings: &Settings, files: FolderFiles) -> anyhow::Result<Option<Watcher<Inbox>>> {
+pub fn watcher(settings: &Settings, imports: &Imports) -> anyhow::Result<Option<Watcher<Inbox>>> {
     if !settings.consumption.is_on {
         tracing::info!(
             "PAPERLESS_CONSUMER_DISABLE is on, so no file from the consumption folder is imported"
@@ -46,32 +48,53 @@ pub fn watcher(settings: &Settings, files: FolderFiles) -> anyhow::Result<Option
         .needed
         .iter()
         .any(|(name, _)| *name == FOLDER);
-    if !is_named && let Err(reason) = checks::is_writable(folder) {
-        tracing::info!(
-            "Depaper looks for new documents in no folder, because it cannot write to {}: {reason}; \
-             {FOLDER} names another one",
-            escaped(folder.display())
-        );
-        return Ok(None);
+    share::collect();
+    let mut is_away = share::away(folder).is_some();
+    if !is_named && !share::is_settled(folder) {
+        match try_to_write(folder) {
+            Ok(()) => {}
+            Err(reason) if share::is_away(&reason) => is_away = true,
+            Err(reason) => {
+                tracing::info!(
+                    "Depaper looks for new documents in no folder, because it cannot write to {}: \
+                     {reason}; {FOLDER} names another one",
+                    escaped(folder.display())
+                );
+                return Ok(None);
+            }
+        }
     }
     let choice = choice(settings)?;
-    Ok(Some(new(settings, folder.clone(), choice, files)))
+    let (files, apart) = (imports.folder_files(), imports.apart());
+    let check = is_away.then(|| {
+        let (settings, choice) = (settings.clone(), choice.clone());
+        Arc::new(move || checks::consumption_folder(&settings, &choice)) as Check
+    });
+    let (rules, inbox) = new(settings, folder.clone(), choice, files, apart);
+    Ok(Some(Watcher::new(Rules { check, ..rules }, inbox)))
 }
 
-fn new(settings: &Settings, folder: PathBuf, choice: Choice, files: FolderFiles) -> Watcher<Inbox> {
+fn new(
+    settings: &Settings,
+    folder: PathBuf,
+    choice: Choice,
+    files: FolderFiles,
+    apart: Arc<Apart>,
+) -> (Rules, Inbox) {
     let rules = Rules {
         folder: folder.clone(),
         choice,
         interval: settings.consumption.interval,
         delay: settings.consumption.delay,
-        own_folders: own_folders::paths(settings),
+        apart,
+        check: None,
     };
     let inbox = Inbox {
         files,
         folder,
         makes_tags_of_folders: settings.consumption.makes_tags_of_folders,
     };
-    Watcher::new(rules, inbox)
+    (rules, inbox)
 }
 
 /// Gives the files of one folder to the queue.
@@ -201,6 +224,9 @@ impl Maintenance for Consumer {
     async fn run(self, mut work: Work<'_>) -> anyhow::Result<()> {
         let folder = self.directory.as_ref();
         let folder = folder.unwrap_or(&work.settings.directories.consumption);
+        if let Some(reason) = share::away(folder) {
+            bail!("the consumption folder {folder:?} does not answer: {reason}");
+        }
         // The server knows its folder by the same path, without links.
         let folder = folder
             .canonicalize()
@@ -211,7 +237,9 @@ impl Maintenance for Consumer {
         let choice = choice(work.settings)?;
         own_folders::check(work.settings, &choice, "document_consumer", &folder)?;
         let files = FolderFiles::new(Archive::clone(work.archive));
-        let watcher = new(work.settings, folder, choice, files);
+        let apart = own_folders::apart(work.settings);
+        let (rules, inbox) = new(work.settings, folder, choice, files, apart);
+        let watcher = Watcher::new(rules, inbox);
         if self.oneshot {
             let once = async { Ok(watcher.run_once().await?) };
             let left = "the files that were not given to the server stay in the folder";
@@ -220,9 +248,8 @@ impl Maintenance for Consumer {
             return Ok(());
         }
         tokio::select! {
-            () = watcher.run() => {}
-            () = &mut work.stop => {}
+            away = watcher.run() => Err(away.into()),
+            () = &mut work.stop => Ok(()),
         }
-        Ok(())
     }
 }

@@ -3,15 +3,18 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::symlink;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use depaper_consumption::{Answer, Archive, Choice, Found, Leftover, Settings, Watcher};
-use depaper_storage::{Identity, SourceFolder};
+use depaper_consumption::{
+    Answer, Archive, Away, Check, Choice, Found, Leftover, Settings, Watcher,
+};
+use depaper_storage::{Apart, Identity, OwnFolder, SourceFolder};
 use tempfile::TempDir;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
@@ -161,12 +164,13 @@ fn settings(folder: &Path, interval: Option<u64>) -> Settings {
         choice: Choice::new(["pdf"], &patterns, &["private".into()], true).unwrap(),
         interval: interval.map(Duration::from_secs),
         delay: DELAY,
-        own_folders: Vec::new(),
+        apart: Arc::default(),
+        check: None,
     }
 }
 
 /// Runs until the test drops it.
-struct Running(JoinHandle<()>);
+struct Running(JoinHandle<Away>);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -199,6 +203,104 @@ async fn a_waiting_file_is_offered_once_after_the_delay() {
     assert!(offers.iter().all(|offer| offer.is_first && offer.size == 4));
     assert!(offers.iter().all(|offer| offer.at >= start + DELAY));
     assert!(inbox.forgotten().is_empty());
+}
+
+/// The share was away when the server started, and comes back with a mistake.
+#[tokio::test(start_paused = true)]
+async fn the_questions_of_the_start_come_before_the_first_file() {
+    let (root, inbox) = (folder(), Inbox::default());
+    fs::write(root.path().join("a.pdf"), "text").unwrap();
+    let answers = Arc::new(Mutex::new(vec![
+        Err(ErrorKind::TimedOut),
+        Ok(Err("the folder is read-only".to_owned())),
+        Err(ErrorKind::TimedOut),
+        Ok(Ok(())),
+    ]));
+    let check: Check = {
+        let answers = Arc::clone(&answers);
+        Arc::new(move || answers.lock().unwrap().remove(0).map_err(io::Error::from))
+    };
+    let mut settings = settings(root.path(), Some(60));
+    settings.check = Some(check);
+    let _running = watch(settings, &inbox);
+    for left in (0..=3).rev() {
+        assert!(inbox.offers().is_empty(), "{left}");
+        sleep(Duration::from_secs(50)).await;
+        assert_eq!(answers.lock().unwrap().len(), left);
+        sleep(Duration::from_secs(10)).await;
+    }
+    // Nobody asks again.
+    sleep(Duration::from_mins(10)).await;
+    assert_eq!(inbox.names(), ["a.pdf"]);
+}
+
+/// Otherwise, a share that has hung for an hour gets its next look after ten hours.
+#[tokio::test]
+async fn a_look_that_hangs_makes_no_long_pause() {
+    let (root, inbox) = (folder(), Inbox::default());
+    fs::write(root.path().join("a.pdf"), "text").unwrap();
+    let is_first = AtomicBool::new(true);
+    let check: Check = Arc::new(move || {
+        if !is_first.swap(false, Ordering::Relaxed) {
+            return Ok(Ok(()));
+        }
+        std::thread::sleep(Duration::from_secs(1));
+        Err(ErrorKind::TimedOut.into())
+    });
+    let mut settings = settings(root.path(), Some(1));
+    settings.check = Some(check);
+    let start = Instant::now();
+    let _running = watch(settings, &inbox);
+    while inbox.offers().is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(8));
+        sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// A mount can lead there. The server says it at its start, and later only the log does.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_taken_from_a_folder_of_depaper() {
+    for own in ["", "in", "in/deep"] {
+        let (root, inbox) = (folder(), Inbox::default());
+        let path = root.path().join(own);
+        let mut settings = settings(root.path(), Some(1));
+        let folders = vec![OwnFolder {
+            path: path.clone(),
+            is_closed: true,
+        }];
+        settings.apart = Arc::new(Apart::new(folders));
+        if !own.is_empty() {
+            let _running = watch(settings.clone(), &inbox);
+            fs::write(root.path().join("a.pdf"), "text").unwrap();
+            sleep(Duration::from_secs(10)).await;
+            fs::create_dir_all(&path).unwrap();
+            fs::write(path.join("a.pdf"), "text").unwrap();
+            sleep(Duration::from_mins(1)).await;
+            assert_eq!(inbox.names(), ["a.pdf"]);
+        }
+        let inbox = Inbox::default();
+        // A folder that was away at the start is no reason to end a server that works.
+        let mut late = settings.clone();
+        late.check = Some(Arc::new(|| Ok(Ok(()))));
+        let mut running = watch(late, &inbox);
+        let end = timeout(Duration::from_mins(5), &mut running.0).await;
+        assert!(end.is_err(), "{own}: {end:?}");
+        drop(running);
+        assert!(
+            !inbox
+                .names()
+                .iter()
+                .any(|name| Path::new(name).starts_with(own))
+        );
+
+        let inbox = Inbox::default();
+        let mut running = watch(settings, &inbox);
+        match timeout(Duration::from_mins(1), &mut running.0).await {
+            Ok(Ok(Away::Ours { folder, own })) => assert_eq!((&folder, &own), (&path, &path)),
+            other => panic!("{own}: {other:?}"),
+        }
+        assert!(inbox.offers().is_empty());
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -334,6 +436,25 @@ async fn a_file_that_the_archive_does_not_know_is_offered_again() {
     inbox.0.lock().unwrap().taken.clear();
     sleep(Duration::from_mins(6)).await;
     assert_eq!(inbox.offers().len(), 2);
+}
+
+/// Each offer is a task that fails, so there is an end.
+#[tokio::test(start_paused = true)]
+async fn a_file_that_changes_in_each_import_is_not_offered_for_ever() {
+    let (root, inbox) = (folder(), Inbox::default());
+    let path = root.path().join("a.pdf");
+    fs::write(&path, "text").unwrap();
+    let _running = watch(settings(root.path(), Some(3)), &inbox);
+    let offers = async || {
+        for _ in 0..120 {
+            inbox.0.lock().unwrap().taken.clear();
+            sleep(Duration::from_mins(1)).await;
+        }
+        inbox.offers().len()
+    };
+    assert_eq!(offers().await, 6);
+    fs::write(&path, "longer text").unwrap();
+    assert_eq!(offers().await, 6 + 6);
 }
 
 #[tokio::test(start_paused = true)]

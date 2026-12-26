@@ -8,8 +8,9 @@
 //!
 //! So the folders of the documents have a file that stays there, [`ARCHIVE_MARKER`].
 //! It protects the files that no document has yet, and the thumbnails. A folder that
-//! a template for file names makes has none. [`MediaStore::is_beside`] finds the
-//! originals and archive files there.
+//! a template for file names makes has none. [`Apart`](crate::Apart) finds these. It
+//! cannot see each folder that several mounts join, and there [`MediaStore::is_beside`]
+//! still finds the originals and archive files that nobody has changed.
 
 use std::ffi::OsStr;
 use std::fs::OpenOptions;
@@ -63,6 +64,9 @@ impl MediaStore {
     /// Whether this folder of a user has the stored file `name`. For the answer, an
     /// empty file is in both of them for a moment. If the server stops then, it is
     /// removed like every unfinished file.
+    ///
+    /// It writes on the side of the archive, and [`Apart`](crate::Apart) on the side of
+    /// the user. A mount that joins several folders can show only this one on both sides.
     pub fn is_beside(
         &self,
         folder: Folder,

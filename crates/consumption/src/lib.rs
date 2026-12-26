@@ -19,4 +19,4 @@ mod notices;
 mod watcher;
 
 pub use choice::{Choice, WrongPattern};
-pub use watcher::{Answer, Archive, Away, Found, Leftover, Settings, Watcher};
+pub use watcher::{Answer, Archive, Away, Check, Found, Leftover, Settings, Watcher};

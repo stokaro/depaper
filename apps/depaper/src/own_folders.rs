@@ -2,28 +2,28 @@
 //! because Depaper deletes what it has imported.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::bail;
 use depaper_config::Settings;
 use depaper_consumption::Choice;
 use depaper_core::IMPORT_AREA;
-use depaper_storage::{ARCHIVE_MARKER, Folder, MEDIA_LOCK};
+use depaper_storage::{ARCHIVE_MARKER, Apart, Folder, MEDIA_LOCK, OwnFolder};
 
 /// A folder of Depaper.
-struct OwnFolder {
+struct Own {
     setting: &'static str,
-    path: PathBuf,
-    /// Whether everything below it belongs to Depaper too. In the others, a user can
-    /// have a folder of their own.
-    is_closed: bool,
+    folder: OwnFolder,
 }
 
-fn all(settings: &Settings) -> Vec<OwnFolder> {
+fn all(settings: &Settings) -> Vec<Own> {
     let folders = &settings.directories;
-    let own = |setting, path: &Path, is_closed| OwnFolder {
+    let own = |setting, path: &Path, is_closed| Own {
         setting,
-        path: path.into(),
-        is_closed,
+        folder: OwnFolder {
+            path: path.into(),
+            is_closed,
+        },
     };
     let (data, media) = ("PAPERLESS_DATA_DIR", "PAPERLESS_MEDIA_ROOT");
     let mut all = vec![
@@ -43,9 +43,10 @@ fn all(settings: &Settings) -> Vec<OwnFolder> {
     all
 }
 
-/// For the watcher, which compares the folders themselves. No path shows a mount.
-pub fn paths(settings: &Settings) -> Vec<PathBuf> {
-    all(settings).into_iter().map(|own| own.path).collect()
+/// For everybody who takes files from a folder of a user. No path shows a mount.
+pub fn apart(settings: &Settings) -> Arc<Apart> {
+    let own = all(settings).into_iter().map(|own| own.folder);
+    Arc::new(Apart::new(own.collect()))
 }
 
 /// Fails if the watcher could reach a file of the archive. `source` says who has
@@ -57,7 +58,11 @@ pub fn check(
     folder: &Path,
 ) -> anyhow::Result<()> {
     let real = resolved(folder);
-    for own in all(settings) {
+    for Own {
+        setting,
+        folder: own,
+    } in all(settings)
+    {
         let own_real = resolved(&own.path);
         let is_inside = real == own_real || own.is_closed && real.starts_with(&own_real);
         let is_above = own_real
@@ -66,7 +71,7 @@ pub fn check(
         if !is_inside && !is_above {
             continue;
         }
-        let (setting, path) = (own.setting, &own.path);
+        let path = &own.path;
         let or = match is_inside {
             true => "",
             false => ", or turn PAPERLESS_CONSUMER_RECURSIVE off",

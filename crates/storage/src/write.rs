@@ -17,7 +17,7 @@ use crate::checksum::{CopyError, copy};
 use crate::marker::mark;
 use crate::place::{OPEN_FILE, OPEN_FOLDER, Place};
 use crate::rename::{rename_new, sync_folder};
-use crate::{Error, Folder, MediaLock, Refusal, StoredFile};
+use crate::{Error, Folder, MediaLock, Refusal, StoredFile, is_look_name};
 
 const TEMPORARY: &str = ".depaper-tmp-";
 
@@ -28,6 +28,9 @@ pub(crate) fn temporary_name() -> String {
 /// Whether a file name, without its folder, belongs to an unfinished file of
 /// Depaper. Such a file is not a document.
 pub fn is_temporary_name(name: &str) -> bool {
+    if is_look_name(name.as_ref()) {
+        return true;
+    }
     name.strip_prefix(TEMPORARY).is_some_and(|random| {
         random.len() == 32
             && random

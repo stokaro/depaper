@@ -175,7 +175,31 @@ The folder is only for new documents. Depaper deletes what it has imported, so i
 - is above one of these folders and `PAPERLESS_CONSUMER_RECURSIVE` is on. A name in `PAPERLESS_CONSUMER_IGNORE_DIRS` can keep Depaper out of them,
 - is the media folder of another installation, or its `documents`. Depaper knows such a folder by its file `media.lock` or `.depaper-archive`.
 
-A mount can hide all of this. So Depaper also looks for its own folders and for these two files each time that it looks at the folder, and leaves the folder out with everything below. The log says it once. The server writes `.depaper-archive` into `documents`, the folders there and `logo` at each start. The folders that a [template for file names](file-names.md) makes have none. If a mount leads directly to one of them, Depaper neither imports nor deletes the files that a document has.
+A mount can hide all of this, also one that leads over the network back to the same disk. A link on the computer that shares the folder can do it too, and then it looks like a usual folder. So Depaper tests each folder before it takes the first file from there. It puts an empty file with a name like `.depaper-look-1f3a5c7e…` into the folder, looks for this name in all its own folders, and deletes the file again. If one of them has it too, the two are the same folder:
+
+- At the start, the server ends and names both folders. `document_consumer` does the same.
+- Later, for example because somebody mounts something else there, the log says it and Depaper takes nothing from this folder and from those below it. The server also goes on if the consumption folder was away at the start.
+
+Each folder below the consumption folder gets its own test, and the empty file for a moment. A program that watches the same folders can see it. An import and a deletion ask first whether the folder of their file has passed the test. Depaper tests a folder again when something was mounted or unmounted, when another folder is at its place, and when the consumption folder was away.
+
+Only the consumption folder waits for the test, and never the web interface. With 1,000 folders in the consumption folder and 1,000 below the media folder, all of them were done in less than two seconds. With 50,000 folders below the media folder, each test needed about half a second on a local disk, and 11 seconds on an SMB share of the same computer. A real network is slower. All new folders of one level share one test. If something is mounted or unmounted every second, as a host with many containers can do it, each import begins with a test.
+
+If a server stops in the middle, or the connection to a share breaks, an empty file can stay. The next start deletes it.
+
+The test needs the right to write, and room for one more file. If Depaper cannot create a file in a folder below the consumption folder that it has not tested yet, there is no test. Depaper imports the files there, and they stay. Without the right to write, they stay for good, see [when Depaper deletes a file](#when-depaper-deletes-a-file). If the disk is full, Depaper deletes them when there is room again. It tries the test again each time, so a right that somebody gives later has an effect at once. If Depaper can create the empty file and not delete it, it deletes nothing else there, and one empty file stays for each start of the server.
+
+The test cannot see everything:
+
+- A part of the media folder that is away at this moment, or whose mount shows new files late, for example one of rclone with a cache.
+- A mount that joins several folders, for example with mergerfs.
+- A folder that somebody replaces by a link on the computer that shares it, while Depaper runs, if the mount hides this: sshfs with `follow_symlinks`, and SMB with `noserverino`.
+- A link on the computer that shares the folder, if it changes again and again between a usual folder and one of the archive while Depaper imports.
+
+So do not join the consumption folder with a folder of Depaper, and do not lead a link from there to one. Before an import and a deletion, Depaper also looks whether a document has this content, and whether its stored file is in the same folder. So in the last three cases, only an original that somebody has changed by hand is in danger.
+
+Depaper also leaves out each folder with the file `media.lock` or `.depaper-archive`, with everything below. The server writes `.depaper-archive` into `documents`, the folders there and `logo` at each start. The folders that a [template for file names](file-names.md) makes have none.
+
+**Never mount a folder that a template has made in another archive.** Depaper cannot know it, because it has no file of Depaper and no document of this archive. It would import the originals and delete them there, and the other archive would lose its files.
 
 ### Set up a scanner
 
@@ -191,13 +215,35 @@ Linux tells Depaper about each change in the folder. Such a notification is only
 
 Some changes give no notification, because they happen on another computer. If the folder is on NFS, SMB or another network file system, or on a shared folder of Docker Desktop, Depaper sees this and looks at everything every 45 seconds. `PAPERLESS_CONSUMER_POLLING_INTERVAL` sets another time, and turns the notifications off. Depaper compares a file only with what it was at the last look, so the clock of the share does not matter.
 
-An SMB share needs more care. Linux keeps the content of a folder there for 30 to 60 seconds, and each look in this time makes it longer. This matters for files that did not come through SMB, for example those that a program on the NAS itself, FTP or NFS has written. With 45 seconds, Depaper finds such a file at the second look at the latest, so after 90 seconds. With 30 seconds or less, it can miss the file for ever. If you want a shorter interval, mount the share with the option `nohandlecache`.
+An SMB share needs more care. Linux keeps the content of a folder there for 30 to 60 seconds, and each look in this time makes it longer. This matters for files that did not come through SMB, for example those that a program on the NAS itself, FTP or NFS has written. With 45 seconds, Depaper finds such a file at the second look at the latest, so after 90 seconds. With 30 seconds or less, it can miss the file for ever. If you want a shorter interval, mount the share with the option `nohandlecache`. Do not use the option `noserverino`: Linux invents the numbers of the files then. If the connection breaks while Depaper reads a file, and somebody replaces the file in this moment by one with the same size and the same time, the document can get parts of both.
 
 Linux limits how many folders one user can watch. If there are more, the log names the limit, and Depaper looks every 45 seconds instead. `sysctl fs.inotify.max_user_watches` shows and changes the limit on the host.
 
 If the folder disappears while the server runs, for example because a share is gone, the log says it once, and Depaper goes on when the folder is back.
 
-A share can also hang, so that nobody gets an answer. Then the watcher waits, and the files that are imported stay until the share answers. Uploads and all other work go on, with one exception. An import that reads from the share at this moment waits until its time limit, `PAPERLESS_WORKER_TIMEOUT`, which is 30 minutes by default. The other files from this folder that are in the queue do the same, one after the other, and the uploads behind them wait too. These files count as failed then, and Depaper tries them again at its next start. [#365](https://github.com/stokaro/depaper/issues/365) is about this.
+A share can also hang, so that a program that reads there gets neither a byte nor an error. This stops nothing else:
+
+- **An import that reads from the share** waits for 60 seconds. If no block of 128 KB comes in this time, its task goes back into the queue and waits. A share that is only slow goes on, up to the time limit of the import.
+- **The other files from this folder** wait in the queue as well. This is no failure, so the list of tasks shows them as `pending`. Uploads and files from other folders go on. Until Depaper counts the share as away, an upload can wait for it, at most for a minute. If the errors of the share need more than 60 seconds to come, this can happen again at each new try.
+- **When the share answers again,** the imports begin again by themselves, in their old order.
+- **The watcher** waits for the share, and the files that are imported stay until then.
+
+The log says once that the folder does not answer, with the file that Depaper read there last, and it says when the folder answers again.
+
+You can stop and start Depaper while the share hangs, as often as you want. An attempt counts only if it has read its file, so the file does not fail because of this. If you mount the share again at the same place, for example after `umount -l`, Depaper goes on with the new mount by itself. After the eighth time with threads that still hang in the old mounts, it needs a new start for this.
+
+If only one file hangs and the share is fine, all other files from the folder wait for it. Take it out of the folder then, and start Depaper again. If a file only needs more than 60 seconds for a block each time, its import fails after the third time, and the others go on.
+
+A share can also give an error that says that its server is away, for example "Host is down". SMB does this about three minutes after the server is gone, and after 10 seconds for each later call, unless the share is mounted with `hard`. When the server is back, a call that has waited can get "Resource temporarily unavailable". Then the files wait in the same way, and Depaper tries the folder again after a minute, each time with another file. So one file that always gives such an error waits behind the others, and does not fail. NFS with the option `soft` gives "Input/output error". A damaged disk gives this error too, so the import fails, and Depaper tries the file again at its next start.
+
+The share can be away when Depaper starts. The start waits 3 seconds for an answer, in the container three times. Then it goes on without the folder, and the log says so. The web interface, the API and uploads work. When the folder is back, Depaper first asks what it asks at each start: can it write there, and does the folder lead to its own files? Only then it takes the first file. If one of the answers is bad, the log has the reason, and Depaper asks again at its next look. A folder that does not exist, or that Depaper may not write to, stops the start as always.
+
+A process of its own asks the folder at the start. After a good answer, the server does not touch the folder until it works. Two kinds of a start can still hang, if the share stops to answer in just this moment:
+
+- A start of the container as root, because root gives the files in the folder to the user of the server.
+- A start with a setting in a [secret file](settings.md#secret-files) that only root can read. The other process cannot read it, so the server asks the folder again itself.
+
+This is only for the consumption folder. Without an answer from the media folder or the data folder, Depaper does not start.
 
 ### When Depaper deletes a file
 
@@ -214,6 +260,12 @@ If a server stops in the middle, a file with a name of Depaper is left. The data
 
 One case is left: a program that has the file open since before the rename, and writes between the last look and the deletion, loses what it writes. These are some thousandths of a second.
 
+A program can also write other content of the same size into the file and give the file its old time back. During the import, Depaper sees it, because the system keeps a second time that no program can set. This import fails, and at most five minutes later the file gets another one. After six such failures it waits for a new size, a new time or the next start. In these cases Depaper sees nothing, and the document can have parts of both contents, or the new content is lost:
+
+- between the import and the deletion
+- on an SMB share of Samba, which gives the time of the content also as the second time
+- when a program on the computer of Depaper has mapped the file into its memory
+
 A new file under the old name at each of these moments is part of the tests. On an SMB share, a scanner that replaced its files all the time lost none in five runs with 160 files each. NFS has no result, because the mounts of the test broke. If you use a scanner over NFS, let it give each file another name.
 
 ### When a file stays in the folder
@@ -221,11 +273,12 @@ A new file under the old name at each of these moments is part of the tests. On 
 | What the log says | What to do |
 | --- | --- |
 | The import failed, with a reason. | Correct the cause, and restart the server: each start tries such a file once more. A new content or a file that you take out and put back is tried at once. A new time of the file alone is no reason. |
-| The server ended three times during the import. | Perhaps the file is the reason. A start does not try it again. Take it out of the folder and put it back while the server runs. |
+| The server ended three times during the import, each time after it had read the file. | Perhaps the file is the reason. A start does not try it again. Take it out of the folder and put it back while the server runs. |
 | The file is in the archive, and Depaper could not delete it. | Delete it yourself, and give the server the right to write to the folder. Depaper does not import the file again. |
 | The file is a link, or no regular file. | Put the file itself there. For a folder on another disk, use a mount. |
 | The file was imported, and the archive has no copy of it now. | Somebody has deleted the document for good before the file was gone. Depaper does not import the file again by itself. Delete the file, or take it out of the folder and put it back while the server runs. |
 | The file or the folder belongs to an archive. | Depaper leaves it alone. Give the consumption folder [a place of its own](#where-the-folder-can-be). |
+| The file has changed during each of its last six imports. | Something writes to it again and again and gives it its old time back. Let this program write the file somewhere else, and move it here when it is complete. |
 | The archive does not take the file, with a reason. | Depaper tries it again, after some time only every five minutes. All other files go on. The reason comes from the database, so look at its log too. |
 | A pattern needs too many steps for the name. | Write the pattern in a simpler way, or rename the file. Depaper does not guess whether you want this file. |
 
@@ -358,7 +411,7 @@ let task_id = imports.add(&Actor::system(), import).await?;
 ```
 
 - **`Imports::receive`** gives a place in the data folder. Nothing remains if the source stops before `add`.
-- **A file that belongs to a user** stays where it is. [`FolderFiles::offer`](../crates/core/src/import/folder.rs) writes the task and a [note about the file](database-tables.md#main-choices) in one transaction, so nobody takes it twice. It opens the file before that and compares it with what the watcher saw, because a share can show the size and the time of some seconds ago. The import reads the file once into a private copy, so a program that writes at this moment cannot change the document. The transaction that stores the document gives the row the state `imported`, and then [a worker of its own](../crates/core/src/import/removals.rs) for each folder deletes the file. So a share that hangs at this step stops no import. The row leads to the file at each moment: before the file gets another name, the row gets it. `SourceFolder::remove` in [`crates/storage`](../crates/storage/src/removal.rs) is the only function that deletes a file there. `depaper-consumption` finds the files. It never opens, changes or deletes one.
+- **A file that belongs to a user** stays where it is. [`FolderFiles::offer`](../crates/core/src/import/folder.rs) writes the task and a [note about the file](database-tables.md#main-choices) in one transaction, so nobody takes it twice. It opens the file before that and compares it with what the watcher saw, because a share can show the size and the time of some seconds ago. The import reads the file once into a private copy, so a program that writes at this moment cannot change the document. The transaction that stores the document gives the row the state `imported`, and then [a worker of its own](../crates/core/src/import/removals.rs) for each folder deletes the file. So a share that hangs at this step stops no import. Everything that an import itself does in the folder goes through `Shares::visit` in [`shares.rs`](../crates/core/src/import/shares.rs), which leaves a thread behind that hangs. The row leads to the file at each moment: before the file gets another name, the row gets it. `SourceFolder::remove` in [`crates/storage`](../crates/storage/src/removal.rs) is the only function that deletes a file there. `depaper-consumption` finds the files. It never opens, changes or deletes one.
 - **The actor** is who acts. `add` needs the permission to add documents, and the actor must see each object in the values. The mail fetcher is `Actor::system()`.
 - **`owner_id` in the values** is who gets the document and the task. It is not the actor: a mail rule can give its documents to a user.
 - **An error of `add`** means that there is no task, and the file is where it was. Only the upload checks the type of the file at this moment, so that the sender gets an answer. For other sources, the task fails later and has the reason.
@@ -368,6 +421,8 @@ A step that changes values during the import, such as matching ([#103](https://g
 ## Another kind of background work
 
 `depaper-tasks` runs every kind of task. An import starts again after an interruption. All other kinds only get the status `failure`, and the next scheduled time or a user starts them again. When the queue itself ends a task, for example at the time limit, it calls [`Work::failed`](../crates/tasks/src/queue.rs) in the same transaction. There a kind can write what belongs to its end.
+
+A task that nobody can do now ends its work with [`Unfinished::Waits`](../crates/tasks/src/outcome.rs), and not with a failure. It goes back into the queue with the same number of its attempt. `Work::waiting` has to name it until it can start again. Otherwise the queue starts it again at once.
 
 `Works` in [`work.rs`](../crates/core/src/work.rs) has everything that the queue does for users: the imports, the [changes of many documents](documents.md#many-documents-at-once), and the [changes of pages](documents.md#changes-of-the-pages). Add another kind there. `Archive::task_bell` wakes the queue after the commit that adds a task.
 

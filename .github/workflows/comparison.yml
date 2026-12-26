@@ -47,6 +47,8 @@ jobs:
             target/debug
           key: tests-${{ hashFiles('.cargo/config.toml', 'Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml') }}
           restore-keys: tests-
+      - &dependencies
+        run: tools/fetch-dependencies.sh
       - run: cargo xtask compare check-reference ${{ matrix.arguments }}
 
   depaper:
@@ -63,6 +65,7 @@ jobs:
       - *checkout
       - *rust
       - *cache
+      - *dependencies
       # The cases import scans and PDF files.
       - run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
       - run: cargo xtask compare ${{ matrix.arguments }}

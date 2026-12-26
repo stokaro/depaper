@@ -1,8 +1,9 @@
 //! The work of one import, from the file to the document.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fs::File;
-use std::io::{self, ErrorKind, Read};
+use std::io::{self, ErrorKind, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
@@ -17,21 +18,24 @@ use depaper_processing::{
     neutral_thumbnail,
 };
 use depaper_storage::{
-    Folder, Identity, MediaLock, MediaStore, PreparedFile, SourceFolder, default_name, extension,
-    thumbnail_name,
+    Apart, Folder, Identity, MediaLock, MediaStore, NotApart, PreparedFile, SourceFolder,
+    default_name, extension, forget_pages, thumbnail_name,
 };
-use depaper_tasks::{ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Work};
+use depaper_tasks::{
+    ATTEMPTS, Cause, Failure, Kind, Outcome, Running, Task, Unfinished, Waiting, Work,
+};
 use depaper_texts::Text;
 use serde_json::json;
 use tokio::time::{sleep, timeout};
 
-use super::area::{FOLDER, Incoming, checksum};
+use super::area::{Area, FOLDER, Incoming, checksum};
 use super::copies::Copies;
 use super::dates;
 use super::duplicate::{self, Match};
 use super::folder::{self, Known};
 use super::notes::{self, Left, Note, OwnFile, StoredFiles};
-use super::place::Place;
+use super::place::{FolderFile, Place, in_folder};
+use super::shares::{At, NoAnswer, Visit};
 use super::target::{ImportTarget, sender};
 use super::values::title;
 use super::{Imports, Inner, blocking, progress};
@@ -61,15 +65,6 @@ const LONGEST_DISCARD: Duration = Duration::from_secs(2);
 /// How long an import that has to stop waits for the folder of a user.
 const LAST_WORDS: Duration = Duration::from_secs(1);
 
-/// Why nobody can say whose file it is.
-#[derive(Debug, thiserror::Error)]
-enum SourceTrouble {
-    #[error(transparent)]
-    Source(#[from] io::Error),
-    #[error(transparent)]
-    Archive(#[from] depaper_storage::Error),
-}
-
 /// How many numbers an import skips because the media folder has files with
 /// them. The database can be older than the media folder.
 const MOST_SKIPPED: usize = 100_000;
@@ -84,6 +79,9 @@ enum End {
     /// The server stops, the time is over, or another server has the work now.
     /// The queue finds the words for the record.
     Stopped,
+    /// The folder of the file does not answer, see [`shares`](super::shares). The task
+    /// waits in the queue until it does.
+    FolderIsAway,
 }
 
 /// What happens to the file after a failure. The sender has perhaps deleted
@@ -128,7 +126,7 @@ impl Work for Imports {
         &[Kind::ConsumeFile]
     }
 
-    async fn run(&self, task: Running) -> Result<Outcome, Failure> {
+    async fn run(&self, task: Running) -> Result<Outcome, Unfinished> {
         let stop = Stop::new();
         let mut attempt = pin!(self.attempt(&task, &stop));
         tokio::select! {
@@ -136,6 +134,12 @@ impl Work for Imports {
             () = task.stopped() => stop.stop(),
         }
         attempt.await
+    }
+
+    fn waiting(&self) -> Waiting {
+        let (folders, last) = self.0.shares.waiting();
+        let inputs = folders.iter().map(|folder| in_folder(folder)).collect();
+        Waiting { inputs, last }
     }
 
     fn explain(&self, task: &Task, cause: Cause) -> Failure {
@@ -176,6 +180,16 @@ impl Work for Imports {
         progress::end(connection, task, ImportStep::Failed, None).await
     }
 
+    async fn counts(
+        &self,
+        connection: &mut Connection,
+        task: &Task,
+    ) -> Result<bool, depaper_database::Error> {
+        // To read a file cannot stop a server. People stop it when their share hangs.
+        let place = task.private_input.as_deref().and_then(Place::read);
+        Ok(!folder::is_unread(connection, place.as_ref()).await?)
+    }
+
     fn clean_up(&self) {
         // The queue has perhaps written the end of a task.
         self.0.archive.ring();
@@ -206,7 +220,7 @@ impl Imports {
         })
     }
 
-    async fn attempt(&self, task: &Running, stop: &Stop) -> Result<Outcome, Failure> {
+    async fn attempt(&self, task: &Running, stop: &Stop) -> Result<Outcome, Unfinished> {
         // An earlier attempt with the same file can have left something.
         self.tidy_up(stop).await;
         let mut traces = Traces::default();
@@ -237,16 +251,19 @@ impl Imports {
             }
             Err(End::Failed(failure, ..)) => {
                 self.tidy_up(stop).await;
-                Err(failure)
+                Err(failure.into())
             }
             Err(End::IsNew) => unreachable!("the import began again"),
-            Err(End::Stopped) => {
+            Err(end @ (End::Stopped | End::FolderIsAway)) => {
                 // The note about the files can be gone already, when another
                 // server took this one for dead.
                 if !traces.is_commit_unclear {
                     self.discard(task, traces.files).await;
                 }
-                Err(Failure::new("Stopped", "The import was stopped."))
+                Err(match end {
+                    End::FolderIsAway => Unfinished::Waits,
+                    _ => Failure::new("Stopped", "The import was stopped.").into(),
+                })
             }
         }
     }
@@ -535,43 +552,30 @@ impl Imports {
         };
         let path = place.path(&self.0.area);
         let (area, stop) = (self.0.area.clone(), stop.clone());
-        let opened = self.in_folder(task, move || -> io::Result<Opened> {
-            let (mut file, path) = match &place {
-                Place::Area(name) => (area.open_file(name)?, area.path(name)),
-                Place::Folder(file) => {
-                    let (folder, name) = SourceFolder::of_file(&file.folder, &file.name)?;
-                    (folder.open_file(name)?, file.path())
-                }
-            };
-            let metadata = file.metadata()?;
-            let identity = Identity::of(&metadata);
-            let modified = metadata.modified()?;
-            let mut opened = Opened {
-                place,
-                identity,
-                path,
-                _copy: None,
-                checksum: String::new(),
-                modified,
-            };
-            if let Place::Folder(source) = &opened.place {
-                if opened.identity != source.identity {
-                    return Err(ErrorKind::StaleNetworkFileHandle.into());
-                }
-                let mut copy = area.create()?;
-                copy.fill(&mut file, || stop.is_stopped())?;
-                if source.current()?.as_ref() != Some(&source.identity) {
-                    return Err(ErrorKind::StaleNetworkFileHandle.into());
-                }
-                opened.checksum = copy.checksum();
-                opened.path = copy.path().into();
-                opened._copy = Some(copy);
-            } else {
-                opened.checksum = checksum(&mut file, || stop.is_stopped())?;
+        if task.attempt > 1 {
+            self.persist(task, name, || async {
+                let mut connection = self.0.archive.database().writer().await?;
+                folder::forget_content(&mut connection, &place).await?;
+                Ok(())
+            })
+            .await?;
+        }
+        let opened = match place {
+            Place::Folder(file) => {
+                let source = file.clone();
+                let apart = Arc::clone(&self.0.settings.apart);
+                let copy = move |visit: &Visit| {
+                    let stop = || stop.is_stopped() || visit.is_left();
+                    open_copy(source, &area, &apart, visit, stop)
+                };
+                self.in_folder(task, &file, copy).await?
             }
-            Ok(opened)
-        });
-        match opened.await? {
+            Place::Area(name) => tokio::select! {
+                opened = blocking(move || open_own(name, &area, || stop.is_stopped())) => opened,
+                () = too_late(task) => return Err(End::Stopped),
+            },
+        };
+        match opened {
             Ok(opened) => Ok(opened),
             Err(error) if error.kind() == ErrorKind::Interrupted => Err(End::Stopped),
             Err(error) => {
@@ -597,7 +601,10 @@ impl Imports {
                         let reason = "there is no space left for a copy of it";
                         (reason.into(), Fate::Stays, ImportStep::Failed)
                     }
-                    _ => (error.to_string(), Fate::Stays, ImportStep::Failed),
+                    _ => match error.downcast::<NotApart>() {
+                        Ok(reason) => return Err(not_apart(name, &path, &reason)),
+                        Err(error) => (error.to_string(), Fate::Stays, ImportStep::Failed),
+                    },
                 };
                 let message = format!("Depaper cannot read the file: {reason}.");
                 let failure = failure("ConsumerError", name, message);
@@ -656,6 +663,11 @@ impl Imports {
 
     /// The settings can lead the consumption folder to the files of the archive. Then
     /// this file is the one that a document has, and no copy of it.
+    ///
+    /// [`Apart`] finds almost all of this before. It cannot see a mount that joins both
+    /// folders (mergerfs), and a folder that becomes a link on the other computer if the
+    /// mount hides that (sshfs with `follow_symlinks`, SMB with `noserverino`). There, only
+    /// this check and the same one before the deletion save the originals.
     async fn refuse_own_file(
         &self,
         task: &Running,
@@ -669,15 +681,16 @@ impl Imports {
         if found.is_empty() {
             return Ok(());
         }
-        let path = escaped(source.path().display());
+        let path = source.path();
         let mut found = found.to_vec();
         let is_ours = loop {
-            let (source, copies) = (source.clone(), Copies::new(&self.0.media, &found));
-            let look = move || match SourceFolder::of_file(&source.folder, &source.name) {
-                Ok((folder, _)) => Ok(copies.only_present().are_in(&folder)?),
-                Err(error) => Err(error.into()),
+            let (at, copies) = (source.clone(), Copies::new(&self.0.media, &found));
+            let look = move |_: &Visit| {
+                let (folder, _) = SourceFolder::of_file(&at.folder, &at.name)?;
+                Ok(copies.only_present().are_in(&folder))
             };
-            let is_ours: Result<bool, SourceTrouble> = self.in_folder(task, look).await?;
+            let is_ours = self.in_folder(task, source, look).await?;
+            let is_ours = is_ours.and_then(|found| found.map_err(io::Error::other));
             if is_ours.is_err() {
                 // Perhaps a stored file has got a new name, and its old folder is gone.
                 let now = self.matches(task, name, file).await?;
@@ -688,40 +701,31 @@ impl Imports {
             }
             break is_ours;
         };
-        let message = match is_ours {
-            Ok(false) => return Ok(()),
-            Ok(true) => {
-                tracing::error!(
-                    "{path} is a file of the archive itself, so Depaper does not import it; the \
-                     consumption folder leads into the media folder, so give it another place"
-                );
-                "This is a file of the archive itself, and Depaper leaves it alone. The \
-                 consumption folder leads into the media folder."
-            }
-            Err(error) => {
-                tracing::error!("cannot tell whether {path} is a file of the archive: {error}");
-                "Depaper cannot tell whether this is a file of the archive itself. The log of the \
-                 server has the reason."
-            }
-        };
-        Err(broken(name, message))
+        match is_ours {
+            Ok(false) => Ok(()),
+            Ok(true) => Err(is_own_file(name, &path)),
+            Err(error) => Err(is_perhaps_own_file(name, &path, &error)),
+        }
     }
 
     /// Does something in the folder of a user. A share can hang for hours, and then the
-    /// import ends without an answer when it has to stop.
+    /// import ends without an answer.
     async fn in_folder<T: Send + 'static>(
         &self,
         task: &Running,
-        work: impl FnOnce() -> T + Send + 'static,
-    ) -> Result<T, End> {
-        let too_late = async {
-            task.stopped().await;
-            sleep(LAST_WORDS).await;
+        file: &FolderFile,
+        work: impl FnOnce(&Visit) -> io::Result<T> + Send + 'static,
+    ) -> Result<io::Result<T>, End> {
+        let at = At {
+            folder: &file.folder,
+            name: &file.name,
+            task: task.id,
         };
-        tokio::select! {
-            result = blocking(work) => Ok(result),
-            () = too_late => Err(End::Stopped),
-        }
+        let visit = self.0.shares.visit(at, too_late(task), work);
+        visit.await.map_err(|reason| match reason {
+            NoAnswer::Silent => End::FolderIsAway,
+            NoAnswer::Stopped => End::Stopped,
+        })
     }
 
     /// The first match whose file is in order, and the versions before it.
@@ -1846,6 +1850,111 @@ fn outcome(document: i64, missing: &[Missing]) -> Outcome {
     outcome.with("missing", missing)
 }
 
+/// Is ready when an import that has to stop cannot wait any longer.
+async fn too_late(task: &Running) {
+    task.stopped().await;
+    sleep(LAST_WORDS).await;
+}
+
+/// Opens a file that belongs to Depaper.
+fn open_own(name: String, area: &Area, stop: impl Fn() -> bool) -> io::Result<Opened> {
+    let mut file = area.open_file(&name)?;
+    let metadata = file.metadata()?;
+    Ok(Opened {
+        identity: Identity::of(&metadata),
+        path: area.path(&name),
+        place: Place::Area(name),
+        _copy: None,
+        modified: metadata.modified()?,
+        checksum: checksum(&mut file, stop)?,
+    })
+}
+
+/// Copies a file of a user, if it is still the one that the watcher saw, and if its folder
+/// does not belong to Depaper itself. This error is a [`NotApart`].
+fn open_copy(
+    source: FolderFile,
+    area: &Area,
+    apart: &Apart,
+    visit: &Visit,
+    stop: impl Fn() -> bool,
+) -> io::Result<Opened> {
+    let at_own = |is_elsewhere| visit.goes(is_elsewhere);
+    let (folder, name) = apart.open_of_file(&source.folder, &source.name, &at_own)?;
+    copy_from(&folder, name, source.clone(), area, visit, stop)
+}
+
+/// Copies the file with this name from its open folder.
+fn copy_from(
+    folder: &SourceFolder,
+    name: &OsStr,
+    source: FolderFile,
+    area: &Area,
+    visit: &Visit,
+    stop: impl Fn() -> bool,
+) -> io::Result<Opened> {
+    let mut file = folder.open_file(name)?;
+    let metadata = file.metadata()?;
+    let modified = metadata.modified()?;
+    if Identity::of(&metadata) != source.identity {
+        return Err(ErrorKind::StaleNetworkFileHandle.into());
+    }
+    let changed = folder.change_time(name)?;
+    let mut copy = area.create()?;
+    copy.fill(&mut visit.reader(&mut file), &stop)?;
+    // After a break of the connection, SMB reads on in the file that has the name then.
+    let mut is_same = copy.size() == metadata.len();
+    is_same &= source.current()?.as_ref() == Some(&source.identity);
+    // A program can write into the file, and give it the old time back. A backup or a virus
+    // scanner changes this time too, so the content has to decide. Samba gives the other time
+    // here as well, so nobody sees it there.
+    if is_same && folder.change_time(name)? != changed {
+        forget_pages(&file)?;
+        file.rewind()?;
+        is_same = checksum(&mut visit.reader(&mut file), &stop)? == copy.checksum();
+    }
+    if !is_same {
+        return Err(ErrorKind::StaleNetworkFileHandle.into());
+    }
+    Ok(Opened {
+        identity: source.identity.clone(),
+        place: Place::Folder(source),
+        path: copy.path().into(),
+        checksum: copy.checksum(),
+        _copy: Some(copy),
+        modified,
+    })
+}
+
+fn not_apart(name: &str, path: &Path, reason: &NotApart) -> End {
+    match reason {
+        NotApart::Same { .. } => is_own_file(name, path),
+        NotApart::Unknown { .. } => is_perhaps_own_file(name, path, reason),
+    }
+}
+
+/// The folders of the server are only for its log.
+fn is_own_file(name: &str, path: &Path) -> End {
+    tracing::error!(
+        "{} is a file of the archive itself, so Depaper does not import it; the consumption \
+         folder leads into the media folder, so give it another place",
+        escaped(path.display())
+    );
+    let message = "This is a file of the archive itself, and Depaper leaves it alone. The \
+                   consumption folder leads into the media folder.";
+    broken(name, message)
+}
+
+fn is_perhaps_own_file(name: &str, path: &Path, reason: &impl std::fmt::Display) -> End {
+    tracing::error!(
+        "cannot tell whether {} is a file of the archive: {reason}",
+        escaped(path.display())
+    );
+    let message = "Depaper cannot tell whether this is a file of the archive itself. The log of \
+                   the server has the reason.";
+    broken(name, message)
+}
+
 pub(super) fn file_name(task: &Task) -> String {
     let name = task.input_value("filename");
     let name = name.as_ref().and_then(|name| name.as_str());
@@ -1946,4 +2055,87 @@ fn broken(name: &str, message: &str) -> End {
         format!("{message} The file is not the reason. An administrator has to repair this first.");
     let failure = failure("InstallationError", name, message);
     End::Failed(failure, Fate::Stays, ImportStep::Failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::fs;
+    use std::io::Write;
+
+    use super::*;
+
+    const SIZE: usize = 300_000;
+
+    fn folder_file(path: &Path) -> FolderFile {
+        FolderFile {
+            folder: path.parent().unwrap().into(),
+            name: path.file_name().unwrap().into(),
+            identity: Identity::of(&path.metadata().unwrap()),
+        }
+    }
+
+    /// Copies a file that somebody touches after the first block.
+    fn copy(touch: impl Fn(&Path)) -> io::Result<Vec<u8>> {
+        let place = tempfile::tempdir().unwrap();
+        let path = place.path().join("a.pdf");
+        fs::write(&path, vec![b'a'; SIZE]).unwrap();
+        let source = folder_file(&path);
+        let area = Area::open(&place.path().join("data")).unwrap();
+        let blocks = Cell::new(0);
+        let stop = || {
+            blocks.set(blocks.get() + 1);
+            if blocks.get() == 2 {
+                touch(&path);
+            }
+            false
+        };
+        let opened = open_copy(source, &area, &Apart::default(), &Visit::default(), stop)?;
+        assert!(blocks.get() > 2);
+        Ok(fs::read(opened.path).unwrap())
+    }
+
+    /// No other content of the file has the size and the time of the one before.
+    #[test]
+    fn a_copy_is_never_a_mix() {
+        let write = |path: &Path, size: usize| {
+            let time = path.metadata().unwrap().modified().unwrap();
+            let file = File::options().write(true).open(path).unwrap();
+            (&file).write_all(&vec![b'b'; size]).unwrap();
+            file.set_modified(time).unwrap();
+        };
+        for size in [SIZE, SIZE + 1] {
+            let error = copy(|path| write(path, size)).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::StaleNetworkFileHandle, "{size}");
+        }
+        let replace = |path: &Path| {
+            let other = path.with_extension("new");
+            fs::write(&other, vec![b'b'; SIZE]).unwrap();
+            fs::rename(other, path).unwrap();
+        };
+        let error = copy(replace).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::StaleNetworkFileHandle);
+    }
+
+    /// Linux names no size for the files of `/proc`. A share can name a wrong one too.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_copy_has_the_size_that_the_folder_names() {
+        let place = tempfile::tempdir().unwrap();
+        let source = folder_file(Path::new("/proc/version"));
+        let area = Area::open(place.path()).unwrap();
+        let (folder, name) = SourceFolder::of_file(&source.folder, &source.name).unwrap();
+        let visit = Visit::default();
+        let copy = copy_from(&folder, name, source.clone(), &area, &visit, || false);
+        let error = copy.err().unwrap();
+        assert_eq!(error.kind(), ErrorKind::StaleNetworkFileHandle);
+        assert_eq!(source.current().unwrap(), Some(source.identity));
+    }
+
+    /// As a backup or a virus scanner does it.
+    #[test]
+    fn a_new_link_does_not_stop_a_copy() {
+        let link = |path: &Path| fs::hard_link(path, path.with_extension("backup")).unwrap();
+        assert_eq!(copy(link).unwrap(), vec![b'a'; SIZE]);
+    }
 }

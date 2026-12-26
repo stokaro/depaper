@@ -10,11 +10,11 @@ use tokio::task::{JoinError, JoinSet};
 use tokio::time::{Instant, sleep, sleep_until};
 use uuid::Uuid;
 
-use crate::claim::{self, Started};
+use crate::claim::{self, Rest, Started};
 use crate::error::chain;
 use crate::jobs::Timetable;
 use crate::keeper::{Held, Keeper};
-use crate::{Cause, Error, Failure, Jobs, Kind, Outcome, Status, Task};
+use crate::{Cause, Error, Failure, Jobs, Kind, Outcome, Status, Task, Unfinished};
 
 /// How often a process looks for tasks that another one has added.
 const LOOK: Duration = Duration::from_secs(2);
@@ -25,6 +25,15 @@ const CARE: Duration = Duration::from_secs(5);
 /// How long the queue waits after a failure of the database.
 const PAUSE: Duration = Duration::from_secs(2);
 
+/// The tasks that the queue does not take in their usual order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Waiting {
+    /// Nobody can do these now: their private input begins with one of these texts.
+    pub inputs: Vec<String>,
+    /// The numbers of tasks that come after all others.
+    pub last: Vec<i64>,
+}
+
 /// Does the work of the tasks.
 pub trait Work: Send + Sync + 'static {
     /// The kinds of tasks that this work can do. Others stay in the queue.
@@ -32,7 +41,11 @@ pub trait Work: Send + Sync + 'static {
 
     /// Does the work of one task. It ends early when [`Running::stopped`] is
     /// ready. Its files and child processes are its own business, also then.
-    fn run(&self, task: Running) -> impl Future<Output = Result<Outcome, Failure>> + Send;
+    fn run(&self, task: Running) -> impl Future<Output = Result<Outcome, Unfinished>> + Send;
+
+    /// Which tasks stay in the queue, while the others go on. The queue asks before
+    /// each start.
+    fn waiting(&self) -> Waiting;
 
     /// The words for the record when the queue ends a task.
     fn explain(&self, task: &Task, cause: Cause) -> Failure {
@@ -55,6 +68,15 @@ pub trait Work: Send + Sync + 'static {
         was_interrupted: bool,
     ) -> impl Future<Output = Result<(), depaper_database::Error>> + Send;
 
+    /// Whether an attempt counts that ended with the server or with the connection to
+    /// the database. A task that has not begun with its content cannot be the reason. It
+    /// waits in the queue again, with the same number of the attempt.
+    fn counts(
+        &self,
+        connection: &mut Connection,
+        task: &Task,
+    ) -> impl Future<Output = Result<bool, depaper_database::Error>> + Send;
+
     /// Starts to remove what ended tasks left behind, and does not wait for it.
     /// The queue calls it when it starts, and after each end that it wrote.
     fn clean_up(&self) {}
@@ -72,11 +94,15 @@ impl<W: Work> Work for Everything<W> {
         &self.kinds
     }
 
-    async fn run(&self, task: Running) -> Result<Outcome, Failure> {
+    async fn run(&self, task: Running) -> Result<Outcome, Unfinished> {
         match self.jobs.run(&task) {
-            Some(job) => job.await,
+            Some(job) => Ok(job.await?),
             None => self.work.run(task).await,
         }
+    }
+
+    fn waiting(&self) -> Waiting {
+        self.work.waiting()
     }
 
     fn explain(&self, task: &Task, cause: Cause) -> Failure {
@@ -100,6 +126,17 @@ impl<W: Work> Work for Everything<W> {
                     .await
             }
             false => Ok(()),
+        }
+    }
+
+    async fn counts(
+        &self,
+        connection: &mut Connection,
+        task: &Task,
+    ) -> Result<bool, depaper_database::Error> {
+        match self.work.kinds().contains(&task.kind) {
+            true => self.work.counts(connection, task).await,
+            false => Ok(true),
         }
     }
 
@@ -250,7 +287,7 @@ pub struct Queue<W> {
     /// The numbers of the tasks in `running`.
     ids: HashSet<i64>,
     /// Tasks that this process stopped, and whose record is still open.
-    interrupted: HashMap<i64, Cause>,
+    open: HashMap<i64, Open>,
     /// Processes without a lock, and since when.
     gone: HashMap<Uuid, Instant>,
     next_care: Instant,
@@ -261,7 +298,16 @@ pub struct Queue<W> {
 struct Ended {
     id: i64,
     /// Nothing when the record has its end.
-    interrupted: Option<Cause>,
+    open: Option<Open>,
+}
+
+/// What the record of a task still needs. The queue writes it itself, because the
+/// task could start again before its place is free.
+#[derive(Clone, Copy)]
+enum Open {
+    Interrupted(Cause),
+    /// See [`Unfinished::Waits`].
+    Waits,
 }
 
 impl<W: Work> Queue<W> {
@@ -284,7 +330,7 @@ impl<W: Work> Queue<W> {
             bell,
             running: JoinSet::new(),
             ids: HashSet::new(),
-            interrupted: HashMap::new(),
+            open: HashMap::new(),
             gone: HashMap::new(),
             next_care: Instant::now(),
             end: watch::channel(false).0,
@@ -355,24 +401,24 @@ impl<W: Work> Queue<W> {
     /// `supervise` catches everything, so there is always a number.
     fn forget(&mut self, ended: Result<Ended, JoinError>) {
         match ended {
-            Ok(Ended { id, interrupted }) => {
+            Ok(Ended { id, open }) => {
                 self.ids.remove(&id);
-                self.interrupted
-                    .extend(interrupted.map(|cause| (id, cause)));
+                self.open.extend(open.map(|open| (id, open)));
             }
             Err(error) => tracing::error!("a task ended without a word: {error}"),
         }
     }
 
     async fn start_tasks(&mut self) -> Result<(), depaper_database::Error> {
-        if self.next_care <= Instant::now() || !self.interrupted.is_empty() {
+        if self.next_care <= Instant::now() || !self.open.is_empty() {
             self.care().await?;
             self.next_care = Instant::now() + CARE;
         }
         self.timetable.look(&self.database).await?;
         while self.running.len() < self.limits.at_once && !self.is_lock_lost() {
             let kinds = self.work.kinds();
-            let next = claim::next(&self.database, self.keeper.process, kinds).await?;
+            let waiting = self.work.waiting();
+            let next = claim::next(&self.database, self.keeper.process, kinds, &waiting).await?;
             let Some(task) = next else { break };
             self.start(task);
         }
@@ -405,7 +451,7 @@ impl<W: Work> Queue<W> {
                 self.close(started, Cause::ServerEnded).await?;
             }
         }
-        self.interrupted.clear();
+        self.open.clear();
         Ok(())
     }
 
@@ -425,8 +471,10 @@ impl<W: Work> Queue<W> {
         if self.ids.contains(&started.id) {
             return Ok(());
         }
-        if let Some(cause) = self.interrupted.get(&started.id) {
-            return self.close(started, *cause).await;
+        match self.open.get(&started.id) {
+            Some(Open::Interrupted(cause)) => return self.close(started, *cause).await,
+            Some(Open::Waits) => return claim::put_back(&self.database, started).await,
+            None => {}
         }
         // The answer to the claim of a task can be lost with the connection.
         // Then the record says that this process works on it, and nobody does.
@@ -441,13 +489,18 @@ impl<W: Work> Queue<W> {
 
     async fn close(&self, started: &Started, cause: Cause) -> Result<(), depaper_database::Error> {
         let closed = claim::close(&self.database, started, cause, &*self.work).await?;
-        if let Some((task, starts_again)) = closed {
-            self.work.clean_up();
+        let Some((task, rest)) = closed else {
+            return Ok(());
+        };
+        self.work.clean_up();
+        if rest == Rest::SameTask {
+            tracing::info!(task = task.task_id, "a task waits in the queue again");
+        } else {
             tracing::warn!(
                 task = task.task_id,
                 kind = task.kind.name(),
                 attempt = task.attempt,
-                starts_again,
+                starts_again = rest == Rest::NewTask,
                 "a task was interrupted: {}",
                 escaped(cause.message(&task))
             );
@@ -524,31 +577,34 @@ impl<W: Work> Supervisor<W> {
                     self.work.clean_up();
                     // The work can have written its end just before.
                     let end = match own_end {
-                        Ok(own_end) if !is_written => own_end,
+                        Ok(Ok(outcome)) if !is_written => Ok(outcome),
+                        Ok(Err(Unfinished::Failed(failure))) if !is_written => Err(failure),
                         _ => end,
                     };
                     log_end(&self.running, start, &end);
-                    return Ended {
-                        id,
-                        interrupted: None,
-                    };
+                    return Ended { id, open: None };
                 }
                 // The place of the task is free when the work has really ended.
                 let end = run.await;
-                if !matches!(end, Ok(Ok(_))) {
-                    return Ended {
-                        id,
-                        interrupted: Some(cause),
-                    };
+                if !matches!(end, Ok(Ok(_) | Err(Unfinished::Waits))) {
+                    let open = Some(Open::Interrupted(cause));
+                    return Ended { id, open };
                 }
                 end
             }
         };
+        let end = match end {
+            Ok(Ok(outcome)) => Ok(Ok(outcome)),
+            Ok(Err(Unfinished::Failed(failure))) => Ok(Err(failure)),
+            Ok(Err(Unfinished::Waits)) => {
+                tracing::info!(task = task.task_id, "a task waits in the queue again");
+                let open = Some(Open::Waits);
+                return Ended { id, open };
+            }
+            Err(defect) => Err(defect),
+        };
         self.finish(start, end).await;
-        Ended {
-            id,
-            interrupted: None,
-        }
+        Ended { id, open: None }
     }
 
     async fn finish(&self, start: Instant, end: Result<Result<Outcome, Failure>, JoinError>) {

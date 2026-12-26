@@ -2,6 +2,7 @@
 //! its task in the queue.
 #![allow(dead_code, reason = "not every test file needs everything")]
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use depaper_core::{
@@ -117,6 +118,7 @@ fn imports(test: &Test, folder: &std::path::Path) -> Imports {
         thumbnails: ThumbnailSettings::default(),
         takes_office_files: true,
         names: FileNames::default(),
+        apart: Arc::default(),
         old_files: None,
     };
     Imports::new(

@@ -61,7 +61,8 @@ impl Copies {
         !self.is_empty() && places.all(|place| is_there(place).is_ok())
     }
 
-    /// Whether one of them is in this folder of a user, under any of its names.
+    /// Whether one of them is in this folder of a user, under any of its names. This is
+    /// still needed beside `Apart`, see `Imports::refuse_own_file`.
     pub fn are_in(&self, folder: &SourceFolder) -> Result<bool, StorageError> {
         let mut seen = HashSet::new();
         for (kind, name) in self.places.iter().chain(&self.other_names) {

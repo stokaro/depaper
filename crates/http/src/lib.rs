@@ -398,6 +398,7 @@ mod tests {
             thumbnails: ThumbnailSettings::default(),
             takes_office_files: true,
             names: depaper_core::FileNames::default(),
+            apart: Arc::default(),
             old_files: None,
         };
         let processing = Processing::new(Programs::find(), depaper_processing::Limits::default());
