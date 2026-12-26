@@ -345,6 +345,19 @@ impl World {
             .collect()
     }
 
+    /// Waits until a server has a note about files that it moves.
+    async fn wait_for_a_move(&self) {
+        let start = Instant::now();
+        while self
+            .notes("depaper_unfinished_moves", "document_id")
+            .await
+            .is_empty()
+        {
+            assert!(start.elapsed() < LONGEST, "no server moves a file");
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }
+
     fn has(&self, folder: Folder, path: &str, checksum: &str) -> bool {
         let content = fs::read(self.files.path(folder, path));
         content.is_ok_and(|content| {
@@ -480,12 +493,13 @@ fn collect(note: &Value, texts: &mut BTreeSet<String>) {
 /// Kills servers again and again, and then lets one come to its end. Returns
 /// the folders without a file.
 async fn kill_servers(world: &World, database: &Value, kills: u32, work: &str) -> BTreeSet<String> {
-    let (mut with_notes, mut misses, mut count) = (0, 0, 0);
+    let (mut with_notes, mut count) = (0, 0);
     let start = Instant::now();
-    // On a slow computer, the first servers can die before they move anything.
-    while count < kills || (with_notes == 0 && count < 10 * kills) {
+    while count < kills || with_notes < kills / 4 {
         count += 1;
         assert!(start.elapsed() < LONGEST * (1 + count / 50), "too slow");
+        // Files are on their way only for a small part of the time.
+        let is_during_move = count % 2 == 0 || count > kills;
         world.fill().await;
         world.check().await;
         let template = TEMPLATES[random(TEMPLATES.len())];
@@ -493,15 +507,17 @@ async fn kill_servers(world: &World, database: &Value, kills: u32, work: &str) -
         let servers = 1 + usize::from(random(3) == 0);
         let servers = (0..servers).map(|_| world.start(database, template, work));
         for mut server in servers.collect::<Vec<_>>() {
-            // The start takes a part of this time.
-            let time = 400 + u64::try_from(random(1200 + 200 * misses)).unwrap();
-            tokio::time::sleep(Duration::from_millis(time)).await;
+            let time = if is_during_move {
+                world.wait_for_a_move().await;
+                random(20_000)
+            } else {
+                // The start takes a part of this time.
+                400_000 + random(1_600_000)
+            };
+            tokio::time::sleep(Duration::from_micros(time.try_into().unwrap())).await;
             server.kill();
         }
-        match world.check().await > 0 {
-            true => (with_notes, misses) = (with_notes + 1, 0),
-            false => misses += 1,
-        }
+        with_notes += u32::from(world.check().await > 0);
     }
     let mut server = world.start(database, TEMPLATES[0], ENDS);
     let end = Instant::now();
@@ -537,7 +553,6 @@ async fn kill_servers(world: &World, database: &Value, kills: u32, work: &str) -
         "{with_notes} of {count} kills left files on their way; {} versions; empty: {folders:?}",
         versions.len()
     );
-    assert!(with_notes > 0, "no kill has hit a move");
     folders
 }
 
