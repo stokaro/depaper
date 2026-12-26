@@ -474,7 +474,7 @@
     ]
   },
   "saved_views/columns": {
-    "checksum": "fc63a90dea649a8d",
+    "checksum": "5bb1b4688a4407d6",
     "results": [
       {
         "for": [
@@ -676,6 +676,20 @@
             },
             "body": {
               "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "display_fields": [
                 "<text>"
               ]
             }

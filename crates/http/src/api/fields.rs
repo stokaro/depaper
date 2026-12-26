@@ -415,6 +415,14 @@ impl Field<'_, '_> {
         self.list(Kind::Text { longest: None }, text)
     }
 
+    /// The same, or `null`. Unlike `or_null`, an empty text is wrong.
+    pub fn texts_or_null(self) -> Option<Option<Vec<String>>> {
+        match self.is_empty_json_text() {
+            true => self.texts().map(Some),
+            false => self.or_null(Self::texts),
+        }
+    }
+
     /// A point in time, in microseconds since 1970. Without an offset, the
     /// time zone of the server counts.
     pub fn time(self) -> Option<i64> {

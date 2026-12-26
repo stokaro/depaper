@@ -127,6 +127,7 @@ async fn a_wrong_value_has_its_place() {
         (json!({ "sort_field": "x".repeat(129) }), &["sort_field"]),
         (json!({ "sort_reverse": null }), &["sort_reverse"]),
         (json!({ "display_fields": "title" }), &["display_fields"]),
+        (json!({ "display_fields": "" }), &["display_fields"]),
         (json!({ "display_fields": [null] }), &["display_fields"]),
         (
             json!({ "display_fields": ["title", "nope"] }),

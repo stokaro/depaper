@@ -99,7 +99,7 @@ impl EditableResource for SavedView {
             display_fields: fields
                 .field("display_fields")
                 .about("Names of columns, for example `title` and `custom_field_3`")
-                .or_null(|field| field.texts())
+                .texts_or_null()
                 .map(Option::unwrap_or_default),
             rules: fields
                 .field("filter_rules")

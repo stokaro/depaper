@@ -399,9 +399,11 @@ on_every_system! {
     async fn no_view_keeps_the_column_of_a_deleted_field(test: TestDatabase) {
         let test = Test::new(test).await;
         let system = &test.system;
-        // One view has the field already, and the other one gets it.
+        // One view has the field already, the second one gets it, and the third one
+        // gives it up. The fourth one is new.
         let has = create(&test, system, view("Has"), None).await.unwrap();
         let gets = create(&test, system, view("Gets"), None).await.unwrap();
+        let drops = create(&test, system, view("Drops"), None).await.unwrap();
         let mut longest = Duration::ZERO;
         for round in 0..200 {
             let field = field(&test, &format!("Field {round}")).await;
@@ -412,6 +414,8 @@ on_every_system! {
             };
             save(&test, system, has, before, SharingInput::default()).await.unwrap();
             save(&test, system, gets, columns(&["added"]), SharingInput::default()).await.unwrap();
+            let before = columns(&["title", &name]);
+            save(&test, system, drops, before, SharingInput::default()).await.unwrap();
 
             let new_name = format!("Has {round}");
             let rename = SavedViewInput { name: Some(new_name.clone()), ..Default::default() };
@@ -420,17 +424,36 @@ on_every_system! {
                 sort_field: Some(Some(name.clone())),
                 ..columns(&[&name, "asn"])
             };
+            let new = SavedViewInput {
+                display_fields: Some(vec!["note".into(), name.clone()]),
+                sort_field: Some(Some(name.clone())),
+                ..view(&format!("New {round}"))
+            };
             let start = Instant::now();
             let sharing = SharingInput::default;
-            let (deleted, renamed, changed, added) = tokio::join!(
+            let (deleted, renamed, changed, added, dropped, created) = tokio::join!(
                 test.archive.delete::<CustomField>(system, field),
                 save(&test, system, has, rename, sharing()),
                 save(&test, system, has, more, sharing()),
                 save(&test, system, gets, add, sharing()),
+                save(&test, system, drops, columns(&["asn", "owner"]), sharing()),
+                create(&test, system, new, None),
             );
             longest = longest.max(start.elapsed());
             deleted.unwrap();
             renamed.unwrap();
+            dropped.unwrap();
+            let after = read(&test, system, drops).await;
+            assert_eq!(after.display_fields().unwrap(), ["asn", "owner"], "round {round}");
+            match created {
+                Ok(new) => {
+                    let after = read(&test, system, new).await;
+                    assert_eq!(after.display_fields().unwrap(), ["note"], "round {round}");
+                    assert_eq!(after.sort_field.as_deref(), Some("created"), "round {round}");
+                }
+                Err(Error::Invalid(_)) => {}
+                Err(error) => panic!("round {round}: {error:?}"),
+            }
             let is_refused = |result: Result<SavedView, Error>| match result {
                 Ok(_) => false,
                 Err(Error::Invalid(_)) => true,

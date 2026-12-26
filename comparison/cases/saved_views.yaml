@@ -124,6 +124,7 @@
     - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [custom_field_]}}
     - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [Title]}}
     - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: title}}
+    - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: ""}}
     - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [1]}}
     - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: [null]}}
     - {request: "PATCH /api/saved_views/{saved_view.columns}/", json: {display_fields: {}}}

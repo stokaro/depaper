@@ -15,6 +15,7 @@ The API has the views. The pages for them are planned: the dashboard ([#154](htt
 - **`sort_field` is not checked**, as in v3.6.3. The list ignores an order that it does not know.
 - **An owner has each name once.** An old installation can have several views with one name. They stay as they are, and none of them can get this name again. A view that gets another name or another owner must be the only one with this name there.
 - A view can name a tag, a user or a custom field that the reader may not see. The answer has only the number.
+- Some rare forms of a request get 400 here, and v3.6.3 accepts them: spaces around the name of a column, a page size such as `"5.0"`, and filter rules in the fields of an HTML form.
 
 ## Columns with custom fields
 
@@ -33,6 +34,6 @@ Each user decides which views are on the own dashboard and in the own sidebar. T
 - In version 9 of the API, a view has the fields `show_on_dashboard` and `show_in_sidebar` instead. They come from the lists of the user who asks, and change only them. Version 10 ignores the two fields.
 - Such a request changes only the entry of its own view, behind a lock of the row of the user. Two of them at the same moment do not lose an entry, and unknown entries stay.
 - Somebody who can see a view but not change it gets 403 for these fields too, as in v3.6.3. In version 10, the same person can change the lists.
-- **The deletion of a view takes its ID out of the lists of all users.** v3.6.3 leaves it there. A client can bring such an ID back, and an old installation can have some. They have no effect, and the server does not say whether such a view exists.
+- **The deletion of a view takes its ID out of the lists of all users.** v3.6.3 leaves it there. A client can bring such an ID back, and an old installation can have some. They have no effect. The preferences keep any number that a client writes, and no answer says whether a view with this number exists. But a number disappears when somebody deletes its view. So a user can learn that a hidden view existed, and when it went away, but not its name.
 
 `POST /api/ui_settings/` always replaces all preferences of the user, as in v3.6.3. A client that sends an old copy can remove an entry that another one has just added. The web interface reads the preferences again before it saves, but only the tabs of one browser wait for each other.
