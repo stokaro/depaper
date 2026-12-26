@@ -8,6 +8,7 @@ use std::process::{Command, ExitCode};
 use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 
 use crate::Bounds;
+use crate::rights::{give_up, own_variables};
 
 /// The exit code of a shell for a program that it cannot start.
 pub const NOT_STARTED: u8 = 126;
@@ -44,8 +45,17 @@ pub fn become_program(mut arguments: impl Iterator<Item = OsString>) -> ExitCode
         // The first limit sends a signal of its own, and the second one kills.
         limit(Resource::Cpu, seconds, Some(seconds.saturating_add(5)))
     });
-    let error = match limits {
-        Ok(()) => Command::new(program).args(arguments).exec(),
+    let own = own_variables();
+    let read: Vec<_> = own.iter().map(|(_, path)| path.clone()).collect();
+    let ready = limits.and_then(|()| give_up(Some(&std::env::current_dir()?), &read));
+    let error = match ready {
+        Ok(()) => {
+            let mut command = Command::new(program);
+            for (name, _) in &own {
+                command.env_remove(name);
+            }
+            command.args(arguments).exec()
+        }
         Err(error) => error,
     };
     eprintln!("{error}");

@@ -94,6 +94,10 @@ pub struct Request {
     pub seconds: f64,
     /// Only read.
     pub input: PathBuf,
+    /// The same file, see [`Context::as_pdf`].
+    pub named: Option<PathBuf>,
+    /// See [`Call::read`](crate::child::Call).
+    pub read: Vec<PathBuf>,
     /// The first process for this task ended before it had an answer.
     pub is_second_try: bool,
     pub task: Task,
@@ -174,6 +178,14 @@ impl Task {
             | Self::Office { .. }
             | Self::Mail { .. }
             | Self::Logo { .. } => false,
+        }
+    }
+
+    /// A font that an administrator has chosen. It can be anywhere.
+    pub fn font(&self) -> Option<&Path> {
+        match self {
+            Self::Picture { font, .. } => font.as_deref(),
+            _ => None,
         }
     }
 
@@ -305,6 +317,8 @@ fn work() -> Result<Answer> {
     let context = Context {
         programs: &request.programs,
         folder: &folder,
+        named: request.named.as_deref(),
+        read: &request.read,
         bounds: request.bounds,
         end: Instant::now() + Duration::from_secs_f64(request.seconds),
         is_second_try: request.is_second_try,

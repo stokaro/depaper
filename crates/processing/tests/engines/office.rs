@@ -1734,10 +1734,11 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
     files.push(("rich-text", RTF, rich_text::letter().content.into()));
     files.extend(rich_text_traps(&secret).into_iter().rev().take(6));
     let calls = folder.join("calls");
-    // The first call sets the limits and starts the second one. That one looks
-    // for its parent, so `strace` must not be the parent.
+    // The first call sets the limits, gives up its rights and becomes the second one.
+    // After that, nobody can begin to watch it. It looks for its parent, so `strace`
+    // must not be the parent.
     let script = format!(
-        "[ \"$2\" = document ] || exec \"$REAL\" \"$@\"\n\
+        "[ \"$2 $9\" = 'limited document' ] || exec \"$REAL\" \"$@\"\n\
          exec strace -DD -f -q -e trace=%network,%file -o '{}' \"$REAL\" \"$@\"",
         calls.display()
     );
@@ -1746,6 +1747,7 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
     let mut programs = vec![real.to_owned(), own.display().to_string()];
     let processing = processing(|all, _| {
         all.own = own;
+        all.others = vec![real.into()];
         // `strace` shows the place of a program, and not its short name.
         let place = String::from_utf8(run("which", &["qpdf"])).unwrap();
         all.qpdf = place.trim().into();

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use depaper_processing::{Error, InstallationError, Preview, Processing, Programs, Source, Stop};
 
-use crate::common::{always, folder, processing, sample, settings};
+use crate::common::{PROCESSING, always, folder, processing, sample, settings};
 
 /// A script in the place of a program. `REAL` is the real one.
 pub fn stand_in(folder: &Path, name: &str, real: &Path, script: &str) -> PathBuf {
@@ -15,6 +15,93 @@ pub fn stand_in(folder: &Path, name: &str, real: &Path, script: &str) -> PathBuf
     std::fs::write(&path, script).unwrap();
     std::fs::set_permissions(&path, PermissionsExt::from_mode(0o755)).unwrap();
     path
+}
+
+/// All programs of a task may write into its folder. A fault in one of them destroys
+/// what is there, and not the file of the user.
+#[test]
+fn a_program_that_writes_into_its_folder_does_not_reach_the_original() {
+    let folder = folder("destroying");
+    let work = folder.join("work");
+    let script = r#""$REAL" "$@"; code=$?
+for file in *; do
+case $file in answer.json|request.json|*.out|*.messages) ;; *) printf broken > "$file" ;; esac
+done
+exit $code"#;
+    let destroying = processing(|programs, limits| {
+        programs.qpdf = stand_in(&folder, "qpdf", &Programs::find().qpdf, script);
+        limits.folder = work;
+    });
+    // In the first case, the file gets a link, because it is on the same disk.
+    let original = folder.join("upload");
+    std::fs::write(&original, sample("text.pdf").facts.content.clone()).unwrap();
+    let elsewhere = tempfile::Builder::new().tempfile_in("/dev/shm");
+    let elsewhere = elsewhere.map(|file| file.path().to_owned());
+    for file in std::iter::once(original).chain(elsewhere) {
+        let content = sample("text.pdf").facts.content.clone();
+        std::fs::write(&file, &content).unwrap();
+        // The result does not matter here.
+        let _ = destroying.facts(&file, &Stop::default());
+        let _ = destroying.process(&file, Source::Pdf, &settings(always), &Stop::default());
+        assert!(
+            std::fs::read(&file).unwrap() == content,
+            "{file:?} is another file"
+        );
+    }
+}
+
+/// A fault in a library can do what its process can do. This program tries it before its
+/// work, and fails if something works.
+#[test]
+fn a_program_of_a_document_reaches_nothing_else() {
+    if PROCESSING.rights_left().unwrap().files {
+        eprintln!("this system does not protect files, so there is nothing to test");
+        return;
+    }
+    let folder = folder("rights");
+    let path = |name: &str| folder.join(name);
+    std::fs::write(path("foreign"), "Secretword").unwrap();
+    std::fs::write(path("upload"), &sample("text.pdf").facts.content).unwrap();
+    let script = format!(
+        r#"try() {{ if "$@" >/dev/null 2>&1; then echo "reached: $*" >&2; exit 5; fi; }}
+try cat '{0}/foreign'
+try cat '{0}/upload' '{0}/foreign'
+try cat /etc/passwd
+try cat "/proc/$PPID/root{0}/foreign"
+try ls '{0}'
+try cp /dev/null '{0}/new'
+try cp /dev/null '{0}/upload'
+try rm '{0}/foreign'
+try ln -s '{0}/foreign' link
+try ln '{0}/foreign' link
+try chmod 777 .
+try cp /bin/sh ./program
+try ./program -c true
+exec "$REAL" "$@""#,
+        folder.display()
+    );
+    // It may write a program into its folder, but not start it.
+    let script = script.replace("try cp /bin/sh", "cp /bin/sh");
+    let trying = processing(|programs, _| {
+        programs.qpdf = stand_in(&folder, "qpdf", &Programs::find().qpdf, &script);
+    });
+    let upload = path("upload");
+    let archive = |processing: &Processing| {
+        let settings = settings(always);
+        let processed = processing.process(&upload, Source::Pdf, &settings, &Stop::default());
+        processed.map(|processed| processed.archive.is_some())
+    };
+    assert!(archive(&trying).unwrap());
+    assert_eq!(std::fs::read(path("foreign")).unwrap(), b"Secretword");
+    assert!(!path("new").exists());
+
+    // Without a place for the file, the same program finds it.
+    let open = processing(|programs, _| {
+        programs.qpdf = stand_in(&folder, "open", &Programs::find().qpdf, &script);
+        programs.others = vec![path("foreign")];
+    });
+    let error = archive(&open).unwrap_err().to_string();
+    assert!(error.contains("foreign") || error.contains('5'), "{error}");
 }
 
 /// With a stand-in for the security profile of Ubuntu: qpdf opens only names that
@@ -102,9 +189,12 @@ fn a_file_that_cannot_be_opened_is_not_a_damaged_one() {
     }
     // The file is still there for the call, but not for its child process.
     let script = format!("/bin/rm -f '{}'\nexec \"$REAL\" \"$@\"", file.display());
-    let own = Path::new(env!("CARGO_BIN_EXE_depaper-processing"));
-    let own = stand_in(&folder, "own", own, &script);
-    let late = processing(|programs, _| programs.own = own);
+    let real = Path::new(env!("CARGO_BIN_EXE_depaper-processing"));
+    let own = stand_in(&folder, "own", real, &script);
+    let late = processing(|programs, _| {
+        programs.own = own;
+        programs.others = vec![real.into()];
+    });
     for (source, name) in &SOURCES[..2] {
         assert_all_refuse(&late, *source, &|| with_mode(name, 0o644));
     }

@@ -581,12 +581,26 @@ test_starts_without_root() {
     upload own "$documents/scan-gray.pdf"
     equal "the import" success "$(imported own)"
     contains "$(inside own manage_superuser 2>&1)" "admin"
+    # The processes that read documents reach no other file and no other computer.
+    equal "what a document reaches" "refused refused" \
+        "$(inside own depaper child-process rights $home/data/depaper.sqlite3)"
+    equal "the warnings about it" 0 "$(log own | grep -c "with less protection")"
 
     volume foreign
     shell foreign 'touch /files/not-empty; chown --recursive 0:0 /files; chmod 755 /files'
     start foreign --user 1234:2345 --volume "$run-foreign:$home/data"
     equal "the exit code" 1 "$(docker wait "$run-foreign")"
     contains "$(log foreign)" "Depaper cannot write to the folder \"$home/data\""
+}
+
+# The kernel of this container says that it does not know Landlock and seccomp filters.
+test_reads_documents_without_the_protection_of_the_kernel() {
+    start unprotected --security-opt seccomp=without-rights.json
+    healthy unprotected
+    equal "the warnings about it" 1 "$(log unprotected | grep -c "with less protection")"
+    contains "$(log unprotected)" "could open connections and read other files of this user"
+    upload unprotected "$documents/scan-gray.pdf"
+    equal "the import" success "$(imported unprotected)"
 }
 
 test_starts_with_a_read_only_system() {

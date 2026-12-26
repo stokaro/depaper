@@ -27,6 +27,9 @@ pub struct Programs {
     ///
     /// [1]: https://github.com/stokaro/depaper/blob/main/docs/decisions/document-engines.md
     pub fonts: Vec<PathBuf>,
+    /// Other files and folders that the programs need, for example the program behind a
+    /// script. A child process can read and start nothing that has no place here.
+    pub others: Vec<PathBuf>,
 }
 
 impl Programs {
@@ -60,8 +63,29 @@ impl Programs {
             },
             language_data: path("TESSDATA_PREFIX").map(absolute),
             fonts: font_folders(),
+            others: Vec::new(),
             own,
         }
+    }
+
+    /// What each child process may read, beside the system and its own document. An
+    /// administrator can put fonts and languages at another place and leave a link, and
+    /// the system asks for the right at that place.
+    pub(crate) fn places(&self) -> Vec<PathBuf> {
+        let programs = [
+            &self.own,
+            &self.file,
+            &self.qpdf,
+            &self.tesseract,
+            &self.pdfium,
+        ];
+        let data = self.language_data.iter().chain(&self.fonts);
+        let mut places: Vec<_> = programs.into_iter().chain(data.clone()).cloned().collect();
+        places.extend(self.others.iter().cloned());
+        for folder in data {
+            find_links(folder, DEEPEST, &mut places);
+        }
+        places
     }
 
     /// The programs and libraries that are not there, and what does not work
@@ -81,6 +105,28 @@ impl Programs {
         ];
         let missing = all.into_iter().filter(|(program, _)| !program.is_file());
         missing.map(|(program, loss)| (&**program, loss)).collect()
+    }
+}
+
+/// How many folders inside each other are searched for links.
+const DEEPEST: usize = 8;
+/// Nobody has more fonts and languages at other places.
+const MOST_LINKS: usize = 5_000;
+
+/// Adds the places where the links in a folder lead.
+fn find_links(folder: &Path, depth: usize, places: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+        if is_link && places.len() < MOST_LINKS {
+            places.extend(path.canonicalize());
+        }
+        if depth > 0 && path.is_dir() {
+            find_links(&path, depth - 1, places);
+        }
     }
 }
 
@@ -115,6 +161,29 @@ fn search(own: &Path, name: &str, search_path: Option<&OsStr>) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_places_behind_links_can_be_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = |name: &str| folder.path().join(name);
+        for name in ["fonts/latin", "own/more"] {
+            std::fs::create_dir_all(path(name)).unwrap();
+        }
+        for name in ["own/a.ttf", "own/more/b.ttf", "c.ttf"] {
+            std::fs::write(path(name), "").unwrap();
+        }
+        let link = |from: &str, to: &str| std::os::unix::fs::symlink(path(from), path(to)).unwrap();
+        link("own/a.ttf", "fonts/latin/a.ttf");
+        link("own/more", "fonts/more");
+        link("c.ttf", "own/more/c.ttf");
+        link("nowhere", "fonts/broken");
+        let mut places = Vec::new();
+        find_links(&path("fonts"), DEEPEST, &mut places);
+        places.sort();
+        let wanted =
+            ["c.ttf", "own/a.ttf", "own/more"].map(|name| path(name).canonicalize().unwrap());
+        assert_eq!(places, wanted);
+    }
 
     #[test]
     fn a_program_is_found_without_a_search_path() {

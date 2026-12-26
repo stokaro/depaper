@@ -159,6 +159,16 @@ impl Importer {
         path
     }
 
+    /// Runs a shell script before each program that reads a document. It can write
+    /// everywhere. A script in the place of such a program can write only into the
+    /// folder of its work.
+    pub fn before_programs(&mut self, script: &str) {
+        let own = self.programs.own.clone();
+        let script = format!("{script}\nexec '{}' \"$@\"", own.display());
+        self.programs.own = self.program("before", &script);
+        self.programs.others.push(own);
+    }
+
     /// A shell script that takes the place of a program.
     pub fn program(&self, name: &str, script: &str) -> PathBuf {
         let path = self.path(name);

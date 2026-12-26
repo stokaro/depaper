@@ -220,23 +220,34 @@ fn a_password_goes_away_only_with_the_right_one() {
     );
 }
 
-/// Everybody on the computer can read the arguments of all processes.
+/// Everybody on the computer can read the arguments of all processes, and a child process
+/// can do it too.
+#[cfg(target_os = "linux")]
 #[test]
 fn the_password_is_in_no_argument() {
     let folder = folder("pages-arguments");
-    let seen = folder.join("seen");
-    let script = format!(
-        "echo \"$@\" >> '{0}'\nenv >> '{0}'\nexec \"$REAL\" \"$@\"",
-        seen.display()
-    );
-    let qpdf = stand_in(&folder, "qpdf", &Programs::find().qpdf, &script);
-    let watched: Processing = processing(|programs, _| programs.qpdf = qpdf);
     let password = any_password();
     let protected = protect(&three_pages(&folder), &password, &password, "256");
-    let plain = watched.without_password(&protected, &password, &Stop::new());
-    assert!(plain.unwrap().is_some());
-    let seen = std::fs::read_to_string(seen).unwrap();
-    assert!(seen.contains("--decrypt") && !seen.contains(&password));
+    let open = |wanted: &str| {
+        let list = folder.join("wanted");
+        std::fs::write(&list, wanted).unwrap();
+        let script = format!(
+            r#"arguments=$(cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' ' ')
+case "$arguments$(env)" in *"$(cat '{}')"*) echo found >&2; exit 5 ;; esac
+exec "$REAL" "$@""#,
+            list.display()
+        );
+        let qpdf = stand_in(&folder, "qpdf", &Programs::find().qpdf, &script);
+        let watched = processing(|programs, _| {
+            programs.qpdf = qpdf;
+            programs.others = vec![list];
+        });
+        watched.without_password(&protected, &password, &Stop::new())
+    };
+    assert!(open(&password).unwrap().is_some());
+    // The script finds what is there.
+    let error = open("--password-file=-").unwrap_err();
+    assert!(error.to_string().contains('5'), "{error}");
 }
 
 #[test]

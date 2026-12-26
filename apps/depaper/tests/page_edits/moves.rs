@@ -36,13 +36,11 @@ fn make_slow(importer: &mut Importer, arguments: &str) -> [PathBuf; 2] {
         "case \"$*\" in {arguments})
             echo call >> '{}'
             while [ -e '{}' ]; do sleep 0.05; done
-        esac
-        exec '{}' \"$@\"",
+        esac",
         called.display(),
         hold.display(),
-        importer.programs.qpdf.display(),
     );
-    importer.programs.qpdf = importer.program("slow-qpdf", &script);
+    importer.before_programs(&script);
     [called, hold]
 }
 

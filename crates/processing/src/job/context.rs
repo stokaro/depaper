@@ -16,6 +16,10 @@ pub struct Context<'a> {
     pub programs: &'a Programs,
     /// Private to this process. Somebody else removes it.
     pub folder: &'a Path,
+    /// The file of the user under a name that ends in `.pdf`, only to read.
+    pub named: Option<&'a Path>,
+    /// What this process may read, for the programs that it starts.
+    pub read: &'a [PathBuf],
     pub bounds: Bounds,
     pub end: Instant,
     /// PDFium failed at this file before, so drawings without an end are
@@ -41,6 +45,7 @@ impl Context<'_> {
             environment,
             input: Vec::new(),
             folder: self.folder,
+            read: self.read.to_vec(),
             bounds: self.bounds,
             end: end.min(self.end),
             threads: 1,
@@ -53,39 +58,33 @@ impl Context<'_> {
         self.folder.join(name)
     }
 
-    /// Another name for a PDF, in the own folder. The system can have a profile
-    /// for a program that allows only some names. The one of Ubuntu for qpdf
-    /// allows files of the same user with names that end in `.pdf`, and an
-    /// upload has no such name.
+    /// Another name for a PDF. The system can have a profile for a program that
+    /// allows only some names. The one of Ubuntu for qpdf allows files of the same
+    /// user with names that end in `.pdf`, and an upload has no such name.
+    ///
+    /// The other name is a link from the server, in a folder that this process does
+    /// not use. A link here would lead each program that writes into the own folder
+    /// to the file of the user. If a link is not possible, this makes a copy.
     pub fn as_pdf(&self, input: &Path) -> Result<PathBuf> {
         if input.starts_with(self.folder) {
             return Ok(input.into());
         }
-        let named = self.file("original.pdf");
-        if named.exists() {
-            return Ok(named);
+        if let Some(named) = self.named {
+            return Ok(named.into());
         }
-        // A link to a link would lead to the wrong place.
-        let input = input.canonicalize().map_err(|error| cannot_read(&error))?;
-        let is_linked =
-            has_same_owner(&input, self.folder) && std::fs::hard_link(&input, &named).is_ok();
-        if !is_linked {
-            let mut input = File::open(input).map_err(|error| cannot_read(&error))?;
-            let copied = std::io::copy(&mut input, &mut File::create(&named)?);
-            if let Err(error) = copied {
-                // The next step would take a part for the whole file.
-                let _ = std::fs::remove_file(&named);
-                return Err(error.into());
-            }
+        let copy = self.file("original.pdf");
+        if copy.exists() {
+            return Ok(copy);
         }
-        Ok(named)
+        let mut input = File::open(input).map_err(|error| cannot_read(&error))?;
+        let copied = std::io::copy(&mut input, &mut File::create(&copy)?);
+        if let Err(error) = copied {
+            // The next step would take a part for the whole file.
+            let _ = std::fs::remove_file(&copy);
+            return Err(error.into());
+        }
+        Ok(copy)
     }
-}
-
-fn has_same_owner(one: &Path, other: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    let owner = |path: &Path| path.metadata().map(|metadata| metadata.uid()).ok();
-    owner(one).is_some_and(|user| owner(other) == Some(user))
 }
 
 /// The settings of a conversion with what follows from them.

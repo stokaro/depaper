@@ -7,6 +7,7 @@
 //! has the same limits here, and Depaper reads only two short lists that it
 //! writes.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -62,6 +63,8 @@ struct Parts {
 struct Calls<'a> {
     processing: &'a Processing,
     folder: PrivateFolder,
+    /// The stored files that qpdf may read.
+    files: RefCell<Vec<PathBuf>>,
     end: Instant,
     stop: &'a Stop,
 }
@@ -73,6 +76,7 @@ impl Calls<'_> {
     fn input(&self, file: &Path, index: usize) -> Result<PathBuf> {
         std::fs::File::open(file).map_err(|error| cannot_read(&error))?;
         let file = std::path::absolute(file)?;
+        self.files.borrow_mut().push(file.clone());
         let question = vec!["--is-encrypted".into(), file.clone().into()];
         if check_access(&self.run(question, Vec::new())?.messages).is_ok() {
             return Ok(file);
@@ -83,8 +87,9 @@ impl Calls<'_> {
     fn run(&self, arguments: Vec<OsString>, input: Vec<u8>) -> Result<Ended> {
         let program = &self.processing.programs.qpdf;
         let folder = self.folder.path();
+        let read = self.files.borrow();
         self.processing.run(
-            QPDF, program, arguments, input, folder, self.end, 1, self.stop,
+            QPDF, program, arguments, input, &read, folder, self.end, 1, self.stop,
         )
     }
 
@@ -309,6 +314,7 @@ impl Processing {
         Ok(Calls {
             processing: self,
             folder: self.folder()?,
+            files: RefCell::default(),
             end,
             stop,
         })

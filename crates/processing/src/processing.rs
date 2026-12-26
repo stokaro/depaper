@@ -3,13 +3,13 @@
 use std::cell::Cell;
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::Once;
+use std::sync::{Once, OnceLock};
 use std::time::{Duration, Instant};
 
 use depaper_office::{MailLayout, Missing, Recognized};
 use jiff::tz::TimeZone;
 
-use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Stop, plain};
+use crate::child::{self, Bounds, Call, DOCUMENT, Ended, Gate, Places, Rights, Stop, plain};
 use crate::error::{Error, FileError, InstallationError, Result};
 use crate::folder::{ArchiveFile, PrivateFolder, is_full};
 use crate::job::{self, Answer, Contents, Converted, LogoKind, Property, Request, Task};
@@ -106,6 +106,8 @@ pub struct Processing {
     properties_gate: Gate,
     /// The folder of `add_languages`.
     _languages: Option<PrivateFolder>,
+    /// See [`Programs::places`]. The search needs a moment, so it is done once.
+    places: OnceLock<Vec<PathBuf>>,
 }
 
 /// The result for a document.
@@ -205,6 +207,7 @@ impl Processing {
             type_gate: Gate::new(limits.short_at_once),
             properties_gate: Gate::new(limits.short_at_once),
             _languages: None,
+            places: OnceLock::new(),
             limits,
         }
     }
@@ -749,6 +752,7 @@ impl Processing {
             program,
             vec!["--list-langs".into()],
             Vec::new(),
+            &[],
             folder.path(),
             self.short_end(),
             1,
@@ -776,6 +780,7 @@ impl Processing {
         link_files(usual, folder.path())?;
         link_files(added, folder.path())?;
         self.programs.language_data = Some(folder.path().into());
+        self.places = OnceLock::new();
         self._languages = Some(folder);
         Ok(())
     }
@@ -822,9 +827,20 @@ impl Processing {
             return Err(FileError::Empty.into());
         }
         let arguments = ["--brief", "--mime", "--dereference"].map(Into::into);
-        let arguments = arguments.into_iter().chain([file.into()]).collect();
+        let arguments = arguments.into_iter().chain([file.clone().into()]).collect();
         let program = &self.programs.file;
-        let ended = self.run("file", program, arguments, Vec::new(), folder, end, 1, stop)?;
+        let input = Vec::new();
+        let ended = self.run(
+            "file",
+            program,
+            arguments,
+            input,
+            &[file],
+            folder,
+            end,
+            1,
+            stop,
+        )?;
         let ended = not_silent(ended, folder)?;
         let answer = String::from_utf8_lossy(&ended.output);
         let answer = answer.trim();
@@ -863,6 +879,7 @@ impl Processing {
         let input = std::path::absolute(file)?;
         std::fs::File::open(&input).map_err(|error| cannot_read(&error))?;
         let is_pdf = task.is_for_a_pdf();
+        let link = if is_pdf { self.link(&input)? } else { None };
         let mut request = Request {
             programs: self.programs.clone(),
             bounds: Bounds {
@@ -871,9 +888,15 @@ impl Processing {
             },
             seconds: seconds_until(end),
             input,
+            named: link.as_ref().map(|(_, link)| link.clone()),
+            read: Vec::new(),
             is_second_try: false,
             task,
         };
+        let mut read = vec![request.input.clone()];
+        read.extend(request.named.clone());
+        read.extend(request.task.font().map(Into::into));
+        request.read = [self.places(), &read].concat();
         let attempt = |request: &Request| {
             request.write(folder)?;
             let arguments = [child::CHILD_PROCESS, DOCUMENT].map(Into::into).to_vec();
@@ -883,6 +906,7 @@ impl Processing {
                 own,
                 arguments,
                 Vec::new(),
+                &read,
                 folder,
                 end,
                 threads,
@@ -913,6 +937,18 @@ impl Processing {
         }
     }
 
+    /// The file under a name that ends in `.pdf`, in a folder with nothing else.
+    /// Nothing if the file is on another disk or belongs to another user.
+    fn link(&self, file: &Path) -> Result<Option<(PrivateFolder, PathBuf)>> {
+        let folder = self.folder()?;
+        // A link to a link would lead to the wrong place.
+        let file = file.canonicalize().map_err(|error| cannot_read(&error))?;
+        let link = folder.path().join("original.pdf");
+        let is_linked =
+            has_same_owner(&file, folder.path()) && std::fs::hard_link(&file, &link).is_ok();
+        Ok(is_linked.then_some((folder, link)))
+    }
+
     #[expect(clippy::too_many_arguments, reason = "each caller has other values")]
     pub(crate) fn run(
         &self,
@@ -920,6 +956,7 @@ impl Processing {
         program: &Path,
         arguments: Vec<std::ffi::OsString>,
         input: Vec<u8>,
+        read: &[PathBuf],
         folder: &Path,
         end: Instant,
         threads: u64,
@@ -942,12 +979,33 @@ impl Processing {
             environment,
             input,
             folder,
+            read: self.places().iter().chain(read).cloned().collect(),
             bounds: self.bounds(),
             end,
             threads,
             leads_group: true,
         };
         Ok(child::run(call, stop)?)
+    }
+
+    fn places(&self) -> &[PathBuf] {
+        self.places.get_or_init(|| self.programs.places())
+    }
+
+    /// What a child process can still do on this system, beside its work.
+    ///
+    /// # Errors
+    ///
+    /// The child process does not start, or cannot do it for another reason.
+    pub fn rights_left(&self) -> Result<Rights> {
+        let (folder, other) = (self.folder()?, self.folder()?);
+        let foreign = other.path().join("foreign");
+        std::fs::write(&foreign, "")?;
+        Ok(child::rights_left(
+            &self.programs.own,
+            folder.path(),
+            &foreign,
+        )?)
     }
 
     fn bounds(&self) -> Bounds {
@@ -994,6 +1052,12 @@ fn link_files(from: &Path, to: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+fn has_same_owner(one: &Path, other: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let owner = |path: &Path| path.metadata().map(|metadata| metadata.uid()).ok();
+    owner(one).is_some_and(|user| owner(other) == Some(user))
 }
 
 fn enter<'a>(gate: &'a Gate, count: usize, stop: &Stop) -> Result<Places<'a>> {
