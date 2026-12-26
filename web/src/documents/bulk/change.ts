@@ -6,16 +6,7 @@ import { type Sharing, writeSharing } from '../../parts/sharing.ts';
 import type { SharingWay } from '../../parts/sharing-dialog.tsx';
 import type { MessageId, Translate } from '../../text/catalog.ts';
 import type { Names } from '../names.ts';
-import {
-  type NewValue,
-  noSteps,
-  type Share,
-  type Step,
-  type Steps,
-  shareOf,
-  stepOfTag,
-  withStep,
-} from './plan.ts';
+import { type NewValue, noSteps, type Step, type Steps, shareOf, stepOfTag, withStep } from './plan.ts';
 
 /** The menus with entries of which a document has only one. */
 export type OneOfKind = 'correspondent' | 'document_type' | 'storage_path';
@@ -77,18 +68,6 @@ export function bodyOf(change: Change): Pick<Body, 'method' | 'parameters'> {
   }
 }
 
-type Items = ReadonlyMap<number, { id: number; name: string }> | null | undefined;
-
-/** Every tag that this plan changes, also because of another one. */
-export function changedTags(
-  steps: Steps,
-  step: Step,
-  tags: NonNullable<Names['tag']>,
-  shareIn: (id: number) => Share,
-): number[] {
-  return [...tags.keys()].filter((id) => stepOfTag(steps, id, shareIn(id), tags) === step);
-}
-
 /** How many of the selected documents have an entry. */
 export function sharesOf(kind: BulkMenuName, counts: Counts | undefined, selected: number) {
   const known = new Map(
@@ -97,29 +76,66 @@ export function sharesOf(kind: BulkMenuName, counts: Counts | undefined, selecte
   return { counts: known, shareIn: (id: number) => shareOf(known.get(id), selected) };
 }
 
-/** Says what will happen, one sentence for each kind of change. */
-export function linesOf(
+type Items = ReadonlyMap<number, { id: number; name: string }>;
+
+/** What a plan does with the selected documents as they are now. There is always something. */
+export type Effect =
+  /** `added` and `removed` have the related tags too, and `steps` only what the user has clicked. */
+  | { kind: 'tag'; steps: Steps; added: number[]; removed: number[] }
+  | { kind: OneOfKind; value: number | null }
+  | { kind: 'field'; added: number[]; removed: number[] };
+
+/**
+ * Nothing means that the plan changes none of the documents, for example because somebody else was faster. The
+ * request and the sentences of the question both come from the result, so nobody confirms something that the
+ * question does not say.
+ */
+export function effectOf(
   kind: BulkMenuName,
   { steps, value }: Plan,
   items: Items,
-  shareIn: (id: number) => Share,
+  counts: Counts,
+  selected: number,
+): Effect | undefined {
+  const { shareIn } = sharesOf(kind, counts, selected);
+  if (kind === 'tag') {
+    const tags = items as NonNullable<Names['tag']>;
+    // A tag that the user has just created is perhaps not in the list yet.
+    const ids = [...new Set([...tags.keys(), ...steps.keys()])];
+    const changed = (some: Steps, step: Step) =>
+      ids.filter((id) => stepOfTag(some, id, shareIn(id), tags) === step);
+    const has = (some: Steps) => changed(some, 'add').length + changed(some, 'remove').length > 0;
+    const left = new Map([...steps].filter((one) => has(new Map([one]))));
+    if (!left.size) return undefined;
+    return { kind, steps: left, added: changed(left, 'add'), removed: changed(left, 'remove') };
+  }
+  if (kind === 'field') {
+    const added = withStep(steps, 'add');
+    const removed = withStep(steps, 'remove').filter((id) => shareIn(id) !== 'none');
+    return added.length || removed.length ? { kind, added, removed } : undefined;
+  }
+  // Documents can have a value that this user does not see. So taking values away always counts as a change.
+  if (value === undefined || (value !== null && shareIn(value) === 'all')) return undefined;
+  return { kind, value };
+}
+
+/** Says what will happen, one sentence for each kind of change. */
+export function linesOf(
+  effect: Effect,
+  items: Items,
   { text, formats }: { text: Translate; formats: string[] },
 ): string[] {
   const { compare } = new Intl.Collator(formats, { numeric: true });
-  const nameOf = (id: number) => items?.get(id)?.name ?? text('gone-or-private', { id: String(id) });
+  const nameOf = (id: number) => items.get(id)?.name ?? text('gone-or-private', { id: String(id) });
   const list = (ids: readonly number[]) => ids.map(nameOf).toSorted(compare).join(', ');
   const line = (id: 'bulk-tags-added' | 'bulk-tags-removed' | 'bulk-fields-removed', ids: number[]) =>
     ids.length ? [text(id, { names: list(ids), count: ids.length })] : [];
-  if (kind === 'tag') {
-    const tags = (items ?? new Map()) as NonNullable<Names['tag']>;
-    return [
-      ...line('bulk-tags-added', changedTags(steps, 'add', tags, shareIn)),
-      ...line('bulk-tags-removed', changedTags(steps, 'remove', tags, shareIn)),
-    ];
-  }
-  if (kind === 'field') return line('bulk-fields-removed', withStep(steps, 'remove'));
-  if (value === undefined) return [];
-  const field = text(kinds[kind].name);
+  if (effect.kind === 'tag')
+    return [...line('bulk-tags-added', effect.added), ...line('bulk-tags-removed', effect.removed)];
+  // The dialog for the values names the added fields.
+  if (effect.kind === 'field') return line('bulk-fields-removed', effect.removed);
+  const { value } = effect;
+  const field = text(kinds[effect.kind].name);
   return [
     value === null
       ? text('bulk-value-none', { field })

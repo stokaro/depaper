@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
-import { api, body } from '../../api/client.ts';
+import { api, body, type Counts } from '../../api/client.ts';
 import { matchingIds } from '../../api/queries.ts';
+import { answerLimit } from '../../api/server-state.ts';
 import type { Filters } from '../list-address.ts';
 import type { Chosen } from '../selection/selection.ts';
 import { bodyOf, type Change } from './change.ts';
@@ -18,11 +19,13 @@ const documentsOf = ({ chosen: { isAll, ids }, filters }: Omit<Target, 'count'>)
   isAll ? { all: true, filters, excluded_documents: [...ids] } : { documents: [...ids] };
 
 /** How many of these documents have each tag, each correspondent, and so on. */
+const countsOf = async (target: Omit<Target, 'count'>, signal: AbortSignal): Promise<Counts> =>
+  body(await api.POST('/api/documents/selection_data/', { body: documentsOf(target), signal }));
+
 export const selectionQuery = (target: Omit<Target, 'count'>) =>
   queryOptions({
     queryKey: ['documents', 'selection', documentsOf(target)],
-    queryFn: async ({ signal }) =>
-      body(await api.POST('/api/documents/selection_data/', { body: documentsOf(target), signal })),
+    queryFn: ({ signal }) => countsOf(target, signal),
   });
 
 /** Starts the work on the server, and returns the number of its task. */
@@ -41,7 +44,7 @@ export async function startChange(target: Target, change: Change): Promise<strin
 }
 
 /** The number of documents now. */
-export async function countAgain({ chosen: { isAll, ids }, filters }: Target): Promise<number> {
+async function numberOf({ chosen: { isAll, ids }, filters }: Target): Promise<number> {
   if (!isAll) return ids.size;
   const query = { ...filters, page_size: 1, fields: 'id' };
   const [{ count }, excluded] = await Promise.all([
@@ -49,4 +52,15 @@ export async function countAgain({ chosen: { isAll, ids }, filters }: Target): P
     ids.size ? matchingIds(filters, [...ids]) : [],
   ]);
   return count - excluded.length;
+}
+
+/** The selection as it is now: the number of documents, and what they have. */
+export interface Again {
+  count: number;
+  counts: Counts;
+}
+
+export async function lookAgain(target: Target): Promise<Again> {
+  const [count, counts] = await Promise.all([numberOf(target), countsOf(target, answerLimit())]);
+  return { count, counts };
 }

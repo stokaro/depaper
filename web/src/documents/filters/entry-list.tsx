@@ -33,6 +33,8 @@ export interface EntryListProps {
   label: string;
   /** Undefined while the names load. */
   items: EntryItems;
+  /** Something did not load, and `children` says what. */
+  hasFailed?: boolean;
   /** Documents for each entry. Undefined while they load. */
   counts: ReadonlyMap<number, number> | undefined;
   stateOf: (id: number) => EntryState;
@@ -58,6 +60,7 @@ const emptyKey = 'empty';
 export function EntryList({
   label,
   items,
+  hasFailed = false,
   counts,
   stateOf,
   noteOf,
@@ -142,7 +145,7 @@ export function EntryList({
               if (changed) onToggle(idOf(changed.key));
             }}
             renderEmptyState={() => (
-              <p className={styles.nothing}>{items ? text('no-match') : text('loading')}</p>
+              <p className={styles.nothing}>{items ? text('no-match') : !hasFailed && text('loading')}</p>
             )}
           >
             {(row) => (

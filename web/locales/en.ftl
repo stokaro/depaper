@@ -552,6 +552,14 @@ bulk-values-incomplete = Nothing was sent. One of the values is not complete.
 bulk-other-number = Nothing has changed yet. In the meantime, the selection has got another number of documents: { $count }. Check it, and confirm once more.
 bulk-no-right = You may not change all of the selected documents.
 bulk-not-owner = One of the selected documents belongs to somebody else. Only the owner can change its access.
+# In a menu that cannot say what a change would do. The reason stands above it.
+bulk-uncounted = Nothing can be applied before Depaper knows what the selected documents have. Your choice stays.
+# In a menu, after the user has applied the choice.
+bulk-counting = Depaper is still looking at what the selected documents have. It goes on after that.
+# Somebody else has made the same change in the meantime.
+bulk-nothing = There is nothing to change. The selected documents already are as you want them.
+# The user has closed a menu that did not get what it needs.
+bulk-not-applied = Nothing was changed. Depaper could not find out what the selected documents have.
 # Popups about the work of the server.
 bulk-waiting =
     { $count ->
@@ -1254,6 +1262,20 @@ access-unseen =
         [users] You may not see the list of users. The present users keep their access.
         [groups] You may not see the list of groups. The present groups keep their access.
        *[both] You may not see the lists of users and groups. The present ones keep their access.
+    }
+# The same without the second sentence, because the present users and groups do not stay.
+access-unseen-lists =
+    { $lists ->
+        [users] You may not see the list of users.
+        [groups] You may not see the list of groups.
+       *[both] You may not see the lists of users and groups.
+    }
+# A warning to the same user, when the new entries take the place of the present ones.
+access-unseen-lost =
+    { $lists ->
+        [users] All users who have shared access to these objects now lose it. You may not see who they are.
+        [groups] All groups that have shared access to these objects now lose it. You may not see which ones they are.
+       *[both] All users and groups that have shared access to these objects now lose it. You may not see who they are.
     }
 # A switch for several objects. The two hints say what it does in each state.
 access-merge = Keep the present access and add to it

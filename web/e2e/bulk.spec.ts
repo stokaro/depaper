@@ -351,6 +351,28 @@ test('the access is added to the present one, or takes its place', async ({ page
   expect([one.owner, other.owner]).toEqual([1, 1]);
 });
 
+test('who may not see the users and groups learns that all of them lose the access', async ({ page }) => {
+  await patch(page, 101, {
+    owner: 1,
+    set_permissions: { view: { users: [3], groups: [] }, change: { users: [], groups: [] } },
+  });
+  await asUser(page, { permissions: ['view_document', 'change_document', 'view_tag'] });
+  const sent = await open(page, [101, 102]);
+  await action(page, 'Owner and access').click();
+  const access = page.getByRole('dialog', { name: /^Owner and access of/ });
+  const lost = access.getByRole('alert').filter({ hasText: /^All users and groups .* now lose it/ });
+  await expect(access).toContainText('The present ones keep their access.');
+  await expect(lost).toHaveCount(0);
+  await access.getByRole('checkbox', { name: /^Keep the present access/ }).press('Space');
+  await expect(lost).toBeVisible();
+  await expect(access).toContainText('You may not see the lists of users and groups.');
+  await expect(access).not.toContainText('keep their access');
+  await access.getByRole('button', { name: 'Save' }).click();
+  await expect(done(page, 2)).toBeVisible();
+  expect(sent[0]?.parameters).toMatchObject({ merge: false });
+  expect((await stored(page, 101)).permissions?.view?.users).toEqual([]);
+});
+
 test('the actions stand in the place of the filters', async ({ page }) => {
   await page.goto(listOf(sixty));
   await expect(page.locator('[data-document]')).toHaveCount(50);
@@ -445,6 +467,154 @@ test.describe('a list that changes meanwhile', () => {
     await expect(done(page, 4)).toBeVisible();
     expect(sent.map(({ expected_count }) => expected_count)).toEqual([3, 4]);
     for (const id of [...plain, 104]) expect((await stored(page, id)).tags).toContain(car);
+  });
+});
+
+test.describe('the present state of the documents', () => {
+  test.use({ expectedMessages: [/503|409/] });
+  const states = '**/api/documents/selection_data/';
+  const uncounted = 'Nothing can be applied before Depaper knows';
+
+  /** Lets the questions about the selection fail or wait until the test calls the result. */
+  async function hold(page: Page, how: 'slow' | 'failed'): Promise<() => void> {
+    let release = () => {};
+    let isHeld = true;
+    const isFree = new Promise<void>((done) => {
+      release = () => {
+        isHeld = false;
+        done();
+      };
+    });
+    await page.route(states, async (route) => {
+      if (isHeld && how === 'failed') return route.fulfill({ status: 503, json: { detail: 'Later.' } });
+      await isFree;
+      return route.continue();
+    });
+    return release;
+  }
+
+  /** Somebody else changes the tags, and all pages hear of it. */
+  async function byOther(page: Page, documents: number[], add_tags: number[], remove_tags: number[] = []) {
+    const data = { documents, method: 'modify_tags', parameters: { add_tags, remove_tags } };
+    expect((await page.request.post('api/documents/bulk_edit/', { data })).ok()).toBe(true);
+  }
+
+  /** Three documents have the tag of the filter and `Car`, and the menu has the removal of `Car`. */
+  async function planRemoval(page: Page) {
+    const [car, school] = [await idOf(page, 'tags', 'Car'), await idOf(page, 'tags', 'School')];
+    for (const id of plain) await patch(page, id, { tags: [car, school] });
+    const sent = bulkChanges(page);
+    await page.goto(`documents?tags__id__all=${school}&title_search=delivery`);
+    await expect(page.locator('[data-document]')).toHaveCount(3);
+    await choose(page, 'p');
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await expect(entry(page, 'Car')).toContainText('remove');
+    return { car, school, sent };
+  }
+
+  test('did not load: nothing is applied, and the choice stays', async ({ page }) => {
+    const { car, school, sent } = await planRemoval(page);
+    const free = await hold(page, 'failed');
+    // Somebody else takes a document out of the filter, so the selection is another one.
+    await byOther(page, [103], [], [school]);
+    await expect(menu(page)).toContainText(uncounted);
+    await expect(menu(page)).not.toContainText('Loading');
+    await expect(documentCount(page)).toHaveText(/2.*selected$/);
+    await expect(apply(page)).toBeDisabled();
+    await apply(page).click({ force: true });
+    await expect(page.getByRole('alertdialog', { name: /^Change/ })).toHaveCount(0);
+    free();
+    await menu(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(entry(page, 'Car')).toContainText('remove');
+    await apply(page).click();
+    await expect(question(page, 2)).toContainText('This tag is removed: \u2068Car\u2069');
+    expect(sent).toEqual([]);
+    await confirm(question(page, 2));
+    await expect(done(page, 2)).toBeVisible();
+    expect((await stored(page, 103)).tags).toEqual([car]);
+    expect((await stored(page, 101)).tags).not.toContain(car);
+  });
+
+  test('is slow: the question waits for it', async ({ page }) => {
+    const { school, sent } = await planRemoval(page);
+    const free = await hold(page, 'slow');
+    await byOther(page, [103], [], [school]);
+    await expect(documentCount(page)).toHaveText(/2.*selected$/);
+    await expect(menu(page)).toContainText('Loading');
+    await expect(apply(page)).toBeDisabled();
+    free();
+    await expect(entry(page, 'Car')).toContainText('remove');
+    await apply(page).click();
+    await expect(question(page, 2)).toContainText('This tag is removed: \u2068Car\u2069');
+    expect(sent).toEqual([]);
+  });
+
+  test('is on its way again: a click on "Apply" waits, and names the tags of this moment', async ({
+    page,
+  }) => {
+    const [flat, kitchen] = [await idOf(page, 'tags', 'Flat'), await idOf(page, 'tags', 'Kitchen')];
+    for (const id of plain) await patch(page, id, { tags: [flat] });
+    await open(page, plain);
+    await action(page, 'Tags').click();
+    await entry(page, 'Flat').click();
+    const free = await hold(page, 'slow');
+    const asked = page.waitForRequest(states);
+    // It is below the tag that goes away, so it goes too.
+    await byOther(page, [102], [kitchen]);
+    await asked;
+    await apply(page).click();
+    await expect(menu(page)).toContainText('Depaper is still looking');
+    await expect(page.getByRole('alertdialog', { name: /^Change/ })).toHaveCount(0);
+    free();
+    await expect(question(page, 3)).toContainText('Flat, Kitchen');
+  });
+
+  test('can make the change needless: then there is no question', async ({ page }) => {
+    const car = await idOf(page, 'tags', 'Car');
+    const sent = await open(page, plain);
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await byOther(page, plain, [car]);
+    await expect(entry(page, 'Car')).not.toContainText('add');
+    await apply(page).click();
+    await expect(notice(page, /^There is nothing to change/)).toBeVisible();
+    await expect(menu(page)).toHaveCount(0);
+    await expect(page.getByRole('alertdialog', { name: /^Change/ })).toHaveCount(0);
+    expect(sent).toEqual([]);
+  });
+
+  test('is in the question also after another number of documents', async ({ page }) => {
+    const names = ['Flat', 'Kitchen', 'School'];
+    const [flat, kitchen, school] = await Promise.all(names.map((name) => idOf(page, 'tags', name)));
+    for (const id of plain) await patch(page, id, { tags: [flat, school] });
+    await page.goto(`documents?tags__id__all=${school}&title_search=delivery`);
+    await expect(page.locator('[data-document]')).toHaveCount(3);
+    await choose(page, 'a');
+    await action(page, 'Tags').click();
+    await entry(page, 'Flat').click();
+    await apply(page).click();
+    await expect(question(page, 3)).toContainText('This tag is removed');
+    await patch(page, 104, { tags: [flat, kitchen, school] });
+    await confirm(question(page, 3));
+    await expect(question(page, 4)).toContainText('Flat, Kitchen');
+  });
+
+  test('did not load for a menu that applies when it closes', async ({ page }) => {
+    await asUser(page, { settings: { bulk_edit: { confirmation_dialogs: false, apply_on_close: true } } });
+    const { car, school, sent } = await planRemoval(page);
+    const free = await hold(page, 'failed');
+    await byOther(page, [103], [], [school]);
+    await expect(menu(page)).toContainText(uncounted);
+    await page.keyboard.press('Escape');
+    // It stays once, with the choice and the reason.
+    await expect(menu(page)).toContainText(uncounted);
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+    await expect(notice(page, /^Nothing was changed\./)).toBeVisible();
+    free();
+    expect(sent).toEqual([]);
+    expect((await stored(page, 101)).tags).toContain(car);
   });
 });
 

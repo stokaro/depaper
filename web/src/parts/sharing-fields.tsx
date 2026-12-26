@@ -4,7 +4,7 @@ import { ChoiceField, type Typed } from './choice-fields.tsx';
 import fieldStyles from './fields.module.css';
 import { ManyField } from './many-field.tsx';
 import { Failure, Message } from './message.tsx';
-import type { People } from './people.ts';
+import { type People, unseenLists } from './people.ts';
 import { isGivenAway, type Sharing, type SharingTyped } from './sharing.ts';
 import styles from './sharing-fields.module.css';
 
@@ -42,6 +42,7 @@ export function SharingFields({
   people,
   reasons = {},
   isReadOnly = false,
+  isReplaced = false,
 }: {
   value: Sharing;
   /** The present owner of one object. The user gets a warning before giving away an own object or a free one. */
@@ -54,6 +55,8 @@ export function SharingFields({
   /** The words of the server, by the names of the fields. */
   reasons?: Readonly<Partial<Record<keyof Sharing, string>>>;
   isReadOnly?: boolean;
+  /** The entries take the place of all present ones. The dialog then says who loses the access. */
+  isReplaced?: boolean;
 }) {
   const { text } = useLanguage();
   const { users, groups, myself, failed } = people;
@@ -92,11 +95,13 @@ export function SharingFields({
       {way === 'change' && <p className={styles.hint}>{text('access-change-hint')}</p>}
     </fieldset>
   );
-  const unseen = users === null ? (groups === null ? 'both' : 'users') : groups === null && 'groups';
+  const lists = unseenLists(people);
   return (
     <div className={styles.fields}>
       {failed && <Failure error={failed.error} onRetry={failed.again} />}
-      {unseen && <Message kind="info">{text('access-unseen', { lists: unseen })}</Message>}
+      {lists && (
+        <Message kind="info">{text(isReplaced ? 'access-unseen-lists' : 'access-unseen', { lists })}</Message>
+      )}
       <ChoiceField<number, Person>
         {...byBothNames}
         label={text('column-owner')}

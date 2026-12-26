@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import type { CustomField, Document } from '../../api/client.ts';
+import type { Counts, CustomField, Document } from '../../api/client.ts';
 import { notify } from '../../notices/store.ts';
 import { may, type Right } from '../../pages/table.ts';
 import { ActionButton, IconButton, RefusableButton } from '../../parts/button.tsx';
@@ -21,14 +21,15 @@ import { BulkMenu, useItems } from './bulk-menu.tsx';
 import {
   type BulkMenuName,
   type Change,
+  type Effect,
+  effectOf,
   isEmptyPlan,
   kinds,
   linesOf,
   noPlan,
   type Plan,
-  sharesOf,
 } from './change.ts';
-import { clickField, clickTag, withStep } from './plan.ts';
+import { clickField, clickTag } from './plan.ts';
 import { selectionQuery } from './request.ts';
 import { useSending } from './use-sending.ts';
 import { ValuesDialog } from './values-dialog.tsx';
@@ -57,14 +58,21 @@ export interface BulkBarProps {
   onHold: (isHeld: boolean) => void;
 }
 
-/** The sentences about the change. The language can change while the dialog is open. */
-type Lines = (language: Parameters<typeof linesOf>[4]) => string[];
+/** What the user wants to apply, with the state of the documents at this moment. */
+interface Wish {
+  kind: BulkMenuName;
+  plan: Plan;
+  items: NonNullable<ReturnType<typeof useItems>>;
+  counts: Counts;
+}
 
-/** What stands above the page. The question has the sentences, and the dialog for values asks for more. */
-type Open =
-  | { type: 'question'; change: Change; lines: Lines; isShown: boolean }
-  | { type: 'values'; fields: CustomField[]; removed: number[]; lines: Lines }
-  | { type: 'access' };
+/** What stands above the page. Without a question, a dialog for a wish appears only if something goes wrong. */
+type Open = { type: 'wish'; wish: Wish; isShown: boolean } | { type: 'access' };
+
+/** The change for an effect that needs no more entries. */
+const changeOf = (effect: Effect): Change =>
+  effect.kind === 'field' ? { ...effect, added: new Map() } : effect;
+const needsValues = (effect: Effect) => effect.kind === 'field' && effect.added.length > 0;
 
 /** Whether all buttons fit into one line. The bar must never get a second one, because the rows would move. */
 function useFits(bar: RefObject<HTMLElement | null>): boolean {
@@ -131,7 +139,13 @@ export function BulkBar({
     // Each opening begins with the present state.
     gcTime: 0,
   });
-  const { shareIn } = sharesOf(kind ?? 'tag', state.data, count);
+  const hasFailed = state.isError && !state.isFetching;
+  /** The state is the one of exactly these documents, and nobody has changed one since. */
+  const isCounted = isReady && state.isSuccess && !state.isFetching && items !== undefined;
+  /** The user has applied the plan, and the state is still on its way. */
+  const [isWaiting, setWaiting] = useState(false);
+  /** The menu had to stay open once, although the user has closed it. */
+  const [hasStayed, setStayed] = useState(false);
 
   const [open, setOpen] = useState<Open>();
   const opener = useRef<HTMLElement>(null);
@@ -147,31 +161,69 @@ export function BulkBar({
   const begin = (next: Open) => {
     setOpen(next);
     sending.begin(now);
-    // Without a question, the dialog appears only if something goes wrong.
-    if (next.type === 'question' && !next.isShown && now) sending.send(next.change, now);
   };
+  const effectIn = ({ kind, plan, items, counts }: Wish, selected: number) =>
+    effectOf(kind, plan, items, counts, selected);
+  const wish =
+    open?.type === 'wish' ? { ...open.wish, counts: sending.counts ?? open.wish.counts } : undefined;
+  const effect = wish && effectIn(wish, target?.count ?? count);
 
+  const changePlan = (next: Plan) => {
+    setPlan(next);
+    setWaiting(false);
+    setStayed(false);
+  };
   const closeMenu = () => {
     onOpenMenu(undefined);
-    setPlan(noPlan);
+    changePlan(noPlan);
   };
-  const apply = (kind: BulkMenuName) => {
+  const tellNothing = () => notify({ kind: 'info', text: text('bulk-nothing') });
+  /** The question and the request need the state of the documents, so they wait for it. */
+  const apply = () => {
+    if (!isCounted) setWaiting(true);
+    else applyNow();
+  };
+  const applyNow = () => {
+    if (!kind || !items || !state.data || !now) return;
     opener.current = buttonOf(kind);
-    const lines: Lines = (language) => linesOf(kind, plan, items, shareIn, language);
+    const wish: Wish = { kind, plan, items, counts: state.data };
+    const effect = effectIn(wish, count);
     closeMenu();
-    if (isEmptyPlan(plan)) return;
-    const { steps, value } = plan;
-    const isShown = asksFirst || !now;
-    if (kind === 'tag') return begin({ type: 'question', change: { kind, steps }, lines, isShown });
-    if (kind !== 'field')
-      return begin({ type: 'question', change: { kind, value: value ?? null }, lines, isShown });
-    const removed = withStep(steps, 'remove');
-    const added = withStep(steps, 'add');
-    if (!added.length)
-      return begin({ type: 'question', change: { kind, added: new Map(), removed }, lines, isShown });
-    const fields = added.flatMap((id) => (items?.get(id) as CustomField | undefined) ?? []);
-    begin({ type: 'values', fields, removed, lines });
+    if (!effect) return tellNothing();
+    const isShown = asksFirst || needsValues(effect);
+    begin({ type: 'wish', wish, isShown });
+    if (!isShown) sending.send(changeOf(effect), now);
   };
+  const applyLater = useEffectEvent(applyNow);
+  useEffect(() => {
+    if (isWaiting && isCounted) applyLater();
+  }, [isWaiting, isCounted]);
+  useEffect(() => {
+    if (hasFailed) setWaiting(false);
+  }, [hasFailed]);
+  const applyAndClose = () => {
+    if (isEmptyPlan(plan)) return closeMenu();
+    if (isCounted) return applyNow();
+    if (hasStayed) {
+      // Nobody may be caught in a menu.
+      closeMenu();
+      notify({ kind: 'alarm', text: text('bulk-not-applied') });
+      return;
+    }
+    setStayed(true);
+    setWaiting(true);
+    if (hasFailed) void state.refetch();
+  };
+
+  /** Somebody else has made the change in the meantime, so the question would be empty. */
+  const isIdle = wish !== undefined && !effect;
+  const endIdle = useEffectEvent(() => {
+    close();
+    tellNothing();
+  });
+  useEffect(() => {
+    if (isIdle) endIdle();
+  }, [isIdle]);
 
   const isHeld = open !== undefined || kind !== undefined;
   const hold = useEffectEvent(onHold);
@@ -196,9 +248,10 @@ export function BulkBar({
     return kind in creatable && may(myself, creatable[kind as keyof typeof creatable].right);
   };
   const created = (id: number) => {
-    if (kind === 'tag') setPlan({ ...plan, steps: clickTag(plan.steps, id, 'none', names.tag ?? new Map()) });
-    else if (kind === 'field') setPlan({ ...plan, steps: clickField(plan.steps, id, 'none') });
-    else setPlan({ ...plan, value: id });
+    if (kind === 'tag')
+      changePlan({ ...plan, steps: clickTag(plan.steps, id, 'none', names.tag ?? new Map()) });
+    else if (kind === 'field') changePlan({ ...plan, steps: clickField(plan.steps, id, 'none') });
+    else changePlan({ ...plan, value: id });
   };
   const endCreating = () => {
     onOpenMenu(creating?.kind);
@@ -208,7 +261,7 @@ export function BulkBar({
     ? { count: sending.turns, text: text('bulk-other-number', { count: target?.count ?? 0 }) }
     : undefined;
   const lines =
-    open && 'lines' in open && open.lines({ text, formats }).map((line) => <p key={line}>{line}</p>);
+    wish && effect && linesOf(effect, wish.items, { text, formats }).map((line) => <p key={line}>{line}</p>);
   /** Nothing can be sent before the number is known, and a change of nothing makes no sense. */
   const isBusy = sending.isBusy || !target?.count;
   const focusOpener = () => (opener.current?.isConnected ? opener.current.focus() : focusContent());
@@ -277,14 +330,15 @@ export function BulkBar({
           kind={kind}
           trigger={{ current: buttonOf(kind) }}
           isOpen={openMenu !== undefined && refusal === undefined}
-          onClose={() => (appliesOnClose ? apply(kind) : closeMenu())}
+          onClose={appliesOnClose ? applyAndClose : closeMenu}
           items={items}
           counts={state.data}
           selected={count}
-          failure={state.error ? { error: state.error, again: () => void state.refetch() } : undefined}
+          failure={hasFailed ? { error: state.error, again: () => void state.refetch() } : undefined}
+          isWaiting={isWaiting}
           plan={plan}
-          onPlan={setPlan}
-          onApply={() => apply(kind)}
+          onPlan={changePlan}
+          onApply={apply}
           onCreate={
             canCreate(kind)
               ? (name) => {
@@ -315,7 +369,7 @@ export function BulkBar({
           />
         ))}
 
-      {open?.type === 'question' && (
+      {open?.type === 'wish' && effect && !needsValues(effect) && (
         <RemovalQuestion
           title={text('bulk-question', { count: target?.count ?? count })}
           confirm={text('bulk-confirm')}
@@ -323,21 +377,21 @@ export function BulkBar({
           isBusy={isBusy}
           error={sending.error}
           change={other}
-          onConfirm={() => target && sending.send(open.change, target)}
+          onConfirm={() => target && sending.send(changeOf(effect), target)}
           onClose={close}
           onFocusLost={focusOpener}
         >
           {lines}
         </RemovalQuestion>
       )}
-      {open?.type === 'values' && (
+      {wish && effect?.kind === 'field' && needsValues(effect) && (
         <ValuesDialog
           count={target?.count ?? count}
-          fields={open.fields}
+          fields={effect.added.flatMap((id) => (wish.items.get(id) as CustomField | undefined) ?? [])}
           isBusy={isBusy}
           error={sending.error}
           change={other}
-          onSend={(added) => target && sending.send({ kind: 'field', added, removed: open.removed }, target)}
+          onSend={(added) => target && sending.send({ ...effect, added }, target)}
           onClose={close}
           onFocusLost={focusOpener}
         >

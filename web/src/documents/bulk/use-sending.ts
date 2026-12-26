@@ -10,7 +10,7 @@ import { type App, useApp } from '../../start/app.tsx';
 import { currentMyself } from '../../start/myself.ts';
 import type { Change } from './change.ts';
 import { type End, Operations } from './operations.ts';
-import { countAgain, startChange, type Target } from './request.ts';
+import { type Again, lookAgain, startChange, type Target } from './request.ts';
 
 /** The answer about a task, if it is at its end. */
 async function askForEnd(task_id: string): Promise<End | undefined> {
@@ -91,6 +91,8 @@ export function useSending(onStarted: () => void) {
     [],
   );
   const [target, setTarget] = useState<Target>();
+  /** What the documents had when the number was another one. */
+  const [again, setAgain] = useState<Again>();
   /** How often the number was another one. */
   const [turns, setTurns] = useState(0);
   const isHere = (job: Job) => isOpen.current && dialog.current === job.dialog;
@@ -106,18 +108,20 @@ export function useSending(onStarted: () => void) {
         return { taskId: await startChange(target, change) };
       } catch (error) {
         if (!(error instanceof RequestError && error.status === 409)) throw error;
-        return { count: await countAgain(target) };
+        return { again: await lookAgain(target) };
       }
     },
-    onSuccess: ({ taskId, count = 0 }, job) => {
-      if (taskId !== undefined) {
+    onSuccess: ({ taskId, again: found }, job) => {
+      if (!found) {
         running.start(taskId, job.target.count);
         if (isHere(job)) onStarted();
         return;
       }
+      const { count } = found;
       queries.invalidateQueries({ queryKey: ['documents'] });
       if (!isHere(job)) return tellFailure(job, app.language.current().text('bulk-other-number', { count }));
       setTarget({ ...job.target, count });
+      setAgain(found);
       setTurns((before) => before + 1);
     },
     onError: (error, job) => {
@@ -128,6 +132,7 @@ export function useSending(onStarted: () => void) {
   return {
     target,
     setTarget,
+    counts: again?.counts,
     turns,
     error: sending.error,
     isBusy: sending.isPending,
@@ -137,6 +142,7 @@ export function useSending(onStarted: () => void) {
       isOpen.current = true;
       sending.reset();
       setTarget(first);
+      setAgain(undefined);
       setTurns(0);
     },
     end: () => {

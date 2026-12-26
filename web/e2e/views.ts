@@ -826,6 +826,30 @@ const bulkViews: View[] = [
     },
   },
   {
+    name: 'a menu for selected documents whose state did not load',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await page.route('**/api/documents/selection_data/', (route) =>
+        route.fulfill({ status: 503, json: { detail: 'The database does not answer.' } }),
+      );
+      await actionsOfSelection(page);
+      await openAction(page, 'Tags');
+      await expect(page.getByText('Your choice stays.')).toBeVisible();
+    },
+  },
+  {
+    name: 'the access of many documents that others lose, without the lists of users and groups',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await asUser(page, { permissions: ['view_document', 'change_document'] });
+      await page.goto(plainDocuments);
+      await page.locator('[data-document="101"]').click({ position: { x: 3, y: 12 } });
+      await openAction(page, 'Owner and access');
+      await page.getByRole('checkbox', { name: /^Keep the present access/ }).press('Space');
+      await expect(page.getByText(/now lose it/)).toBeVisible();
+    },
+  },
+  {
     name: 'the actions for documents of somebody else',
     prepare: async (page) => {
       await ownArchive(page);

@@ -360,6 +360,10 @@ export interface Messages {
   'bulk-other-number': { count: string | number };
   'bulk-no-right': undefined;
   'bulk-not-owner': undefined;
+  'bulk-uncounted': undefined;
+  'bulk-counting': undefined;
+  'bulk-nothing': undefined;
+  'bulk-not-applied': undefined;
   'bulk-waiting': { count: number };
   'bulk-done': { count: number };
   'bulk-failed': { count: number };
@@ -714,6 +718,8 @@ export interface Messages {
   'unknown-users': { count: number };
   'unknown-groups': { count: number };
   'access-unseen': { lists: 'users' | 'groups' | 'both' };
+  'access-unseen-lists': { lists: 'users' | 'groups' | 'both' };
+  'access-unseen-lost': { lists: 'users' | 'groups' | 'both' };
   'access-merge': undefined;
   'access-merge-hint': undefined;
   'access-replace-hint': undefined;

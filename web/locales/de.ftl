@@ -461,6 +461,10 @@ bulk-values-incomplete = Es wurde nichts gesendet. Einer der Werte ist nicht vol
 bulk-other-number = Es wurde noch nichts geändert. Zur Auswahl gehört inzwischen eine andere Zahl von Dokumenten: { $count }. Bitte prüfen Sie das, und bestätigen Sie noch einmal.
 bulk-no-right = Sie dürfen nicht alle ausgewählten Dokumente ändern.
 bulk-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann den Zugriff ändern.
+bulk-uncounted = Anwenden geht erst, wenn Depaper weiß, was die ausgewählten Dokumente haben. Ihre Auswahl bleibt.
+bulk-counting = Depaper sieht noch nach, was die ausgewählten Dokumente haben. Danach geht es weiter.
+bulk-nothing = Es gibt nichts zu ändern. Die ausgewählten Dokumente sind schon so, wie Sie es möchten.
+bulk-not-applied = Es wurde nichts geändert. Depaper konnte nicht herausfinden, was die ausgewählten Dokumente haben.
 bulk-waiting =
     { $count ->
         [one] Der Server muss { $count } Dokument noch ändern. Sie können weiterarbeiten.
@@ -1097,6 +1101,18 @@ access-unseen =
         [users] Sie dürfen die Liste der Benutzer nicht sehen. Die bisherigen Benutzer behalten ihren Zugriff.
         [groups] Sie dürfen die Liste der Gruppen nicht sehen. Die bisherigen Gruppen behalten ihren Zugriff.
        *[both] Sie dürfen die Listen der Benutzer und Gruppen nicht sehen. Die bisherigen behalten ihren Zugriff.
+    }
+access-unseen-lists =
+    { $lists ->
+        [users] Sie dürfen die Liste der Benutzer nicht sehen.
+        [groups] Sie dürfen die Liste der Gruppen nicht sehen.
+       *[both] Sie dürfen die Listen der Benutzer und Gruppen nicht sehen.
+    }
+access-unseen-lost =
+    { $lists ->
+        [users] Alle Benutzer, für die diese Objekte bisher freigegeben sind, verlieren den Zugriff. Sie dürfen nicht sehen, wer das ist.
+        [groups] Alle Gruppen, für die diese Objekte bisher freigegeben sind, verlieren den Zugriff. Sie dürfen nicht sehen, welche das sind.
+       *[both] Alle Benutzer und Gruppen, für die diese Objekte bisher freigegeben sind, verlieren den Zugriff. Sie dürfen nicht sehen, wer das ist.
     }
 # A switch for several objects. The two hints say what it does in each state.
 access-merge = Bisherigen Zugriff behalten und ergänzen

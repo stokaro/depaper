@@ -4,7 +4,7 @@ import type { Counts } from '../../api/client.ts';
 import { customFieldsQuery } from '../../api/queries.ts';
 import { ActionButton } from '../../parts/button.tsx';
 import { simple } from '../../parts/match.ts';
-import { Failure } from '../../parts/message.tsx';
+import { Failure, Message } from '../../parts/message.tsx';
 import { useLanguage } from '../../text/language.tsx';
 import { type EntryItems, EntryList, type EntryNote, EntryPopover } from '../filters/entry-list.tsx';
 import type { Names } from '../names.ts';
@@ -54,6 +54,8 @@ export interface BulkMenuProps {
   counts: Counts | undefined;
   selected: number;
   failure: { error: unknown; again: () => void } | undefined;
+  /** The user wants to apply the plan, and the state of the documents is still on its way. */
+  isWaiting: boolean;
   plan: Plan;
   onPlan: (plan: Plan) => void;
   onApply: () => void;
@@ -80,7 +82,18 @@ export function BulkMenu(props: BulkMenuProps) {
   );
 }
 
-function Entries({ kind, items, counts, selected, failure, plan, onPlan, onApply, onCreate }: BulkMenuProps) {
+function Entries({
+  kind,
+  items,
+  counts,
+  selected,
+  failure,
+  isWaiting,
+  plan,
+  onPlan,
+  onApply,
+  onCreate,
+}: BulkMenuProps) {
   const { text } = useLanguage();
   const shares = sharesOf(kind, counts, selected);
   const { shareIn } = shares;
@@ -109,6 +122,7 @@ function Entries({ kind, items, counts, selected, failure, plan, onPlan, onApply
     <EntryList
       label={text(kinds[kind].name)}
       items={counts && items}
+      hasFailed={failure !== undefined}
       counts={shares.counts}
       stateOf={(id) => {
         const next = step(id);
@@ -124,7 +138,12 @@ function Entries({ kind, items, counts, selected, failure, plan, onPlan, onApply
       onToggle={toggle}
       end={(typed) => (
         <>
-          <ActionButton main isDisabled={isEmptyPlan(plan)} onPress={onApply}>
+          {/* Without the present state, nobody can say what the plan does. */}
+          <ActionButton
+            main
+            isDisabled={isEmptyPlan(plan) || !counts || !items || failure !== undefined}
+            onPress={onApply}
+          >
             {text('bulk-apply')}
           </ActionButton>
           <ActionButton isDisabled={isEmptyPlan(plan)} onPress={() => onPlan(noPlan)}>
@@ -138,7 +157,12 @@ function Entries({ kind, items, counts, selected, failure, plan, onPlan, onApply
         </>
       )}
     >
-      {failure && <Failure error={failure.error} onRetry={failure.again} />}
+      {failure && (
+        <Failure error={failure.error} onRetry={failure.again}>
+          <p>{text('bulk-uncounted')}</p>
+        </Failure>
+      )}
+      {isWaiting && <Message kind="info">{text('bulk-counting')}</Message>}
     </EntryList>
   );
 }
