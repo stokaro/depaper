@@ -3,6 +3,7 @@ import {
   filtersFrom,
   membersOf,
   orderFrom,
+  orderingOf,
   orderOfServer,
   pageFrom,
   searchText,
@@ -55,6 +56,21 @@ describe('the order in the address', () => {
     expect(membersOf(search, order('added', true))).toEqual(membersOf(search, order('title')));
     const filter = { tags__id__all: '3' };
     expect(membersOf(filter, order('title'))).toBe(filter);
+  });
+
+  it('is the newest first when the query has only periods, because all of them fit equally well', () => {
+    const [period, words] = [{ query: 'created:"this month"' }, { query: 'rent,created:"this month"' }];
+    expect([orderingOf(period, undefined), orderingOf(words, undefined)]).toEqual(['-created', undefined]);
+    expect(orderingOf({ tags__id__all: '3' }, undefined)).toBeUndefined();
+    // A chosen order always wins.
+    const title = { field: 'title', descending: false } as const;
+    expect([orderingOf(period, title), orderingOf(words, title)]).toEqual(['title', 'title']);
+    expect([orderOfServer(period).field, orderOfServer(words).field]).toEqual(['created', 'score']);
+    expect(orderFrom(address('sort=score&query=created:"today"'))).toBeUndefined();
+    // In both orders, the list has the same documents.
+    expect(membersOf(period, undefined)).toEqual({ ...period, ordering: '-created' });
+    expect(membersOf(period, title)).toEqual(membersOf(period, undefined));
+    expect(membersOf(words, undefined)).toBe(words);
   });
 
   it('changes without touching the filters, and goes to the first page', () => {

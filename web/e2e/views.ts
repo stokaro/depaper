@@ -15,6 +15,7 @@ import {
   requestsOf,
   scrollTo,
   showAs,
+  withoutLiveConnection,
 } from './test.ts';
 
 /**
@@ -86,14 +87,19 @@ export const differentAddresses = addresses.filter(
     !planned.slice(1).some(({ path }) => path === address) && !/^view\/|^settings\/general$/.test(address),
 );
 
+/** Up to 30 documents. Each has another title, because two links with one name have to lead to the same place. */
+async function differentTitles(page: Page): Promise<number[]> {
+  const answer = await page.request.get('api/documents/?page_size=400&fields=id,title');
+  const { results }: { results: { id: number; title: string }[] } = await answer.json();
+  return [...new Map(results.map(({ id, title }) => [title, id])).values()].slice(0, 30);
+}
+
 /**
  * A list with a second page, in which each document has another title. The controls of a document have its title
  * in their names, and the invented archive has many documents with the same one.
  */
 export async function openList(page: Page, settings: object = {}): Promise<void> {
-  const answer = await page.request.get('api/documents/?page_size=400&fields=id,title');
-  const { results }: { results: { id: number; title: string }[] } = await answer.json();
-  const ids = [...new Map(results.map(({ id, title }) => [title, id])).values()].slice(0, 30);
+  const ids = await differentTitles(page);
   const shown = { documentListSize: 25, ...settings };
   await asUser(page, { settings: shown });
   await page.goto(`documents?id__in=${ids.join()}`);
@@ -345,6 +351,14 @@ const documentViews: View[] = [
         .click();
       await expect(page.getByRole('dialog', { name: 'Dates' })).toBeVisible();
     },
+    again: async (page) => {
+      const button = await page.locator('[data-document] button[aria-expanded="true"]').elementHandle();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await button?.scrollIntoViewIfNeeded();
+      await button?.click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    },
   },
   {
     name: 'the open filter by tags',
@@ -358,6 +372,43 @@ const documentViews: View[] = [
       if (await more.isVisible()) await more.click();
       await tags.click();
       await expect(page.getByRole('option').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'the open menu for the dates, with a period and days, and another day on the server',
+    prepare: async (page) => {
+      // The browser of these tests is in Auckland, where a day begins first.
+      await page.clock.install({ time: new Date('2026-03-10T17:00:00Z') });
+      const both =
+        'query=created:"previous quarter"&created__date__gte=2026-02-01&created__date__lte=2026-01-01';
+      await page.goto(`documents?${encodeURI(both)}`);
+      await page.getByRole('button', { name: /^Dates/ }).click();
+      await expect(page.getByText('The period and the days below count together.')).toBeVisible();
+      await expect(page.getByText(/The server counts the days in the time zone/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the open menu for the owner',
+    prepare: async (page) => {
+      await page.goto(`documents?owner__id__in=2,3&id__in=${await differentTitles(page)}`);
+      await page.getByRole('button', { name: /^Owner/ }).click();
+      await expect(page.getByRole('radio', { name: /^Owner: / })).toBeChecked();
+    },
+  },
+  {
+    name: 'a list of the day before with selected documents',
+    prepare: async (page) => {
+      await ownArchive(page);
+      // Two minutes in one moment look like a lost connection, and the page would load the list again.
+      await withoutLiveConnection(page);
+      await page.clock.install({ time: new Date('2026-03-10T23:59:00Z') });
+      const ids = await differentTitles(page);
+      await page.goto(`documents?query=${encodeURIComponent('created:"this year"')}&id__in=${ids}`);
+      await expect(page.locator('[data-document]').first()).toBeVisible();
+      await page.evaluate(() => (globalThis.document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('a');
+      await page.clock.runFor('02:00');
+      await expect(page.getByText(/The list still shows the documents of/)).toBeVisible();
     },
   },
   {
@@ -1093,6 +1144,7 @@ export const views: View[] = [...documentViews, ...bulkViews, ...savedViews, ...
 export const popovers: Record<string, string> = {
   'documents/add-field-menu.tsx': 'a document with the list of other custom fields',
   'documents/filters/entry-popover.tsx': 'the open filter by tags',
+  'documents/filters/menu-frame.tsx': 'the open menu for the owner',
   'documents/list/parts.tsx': 'the dates of a card',
   'frame/bell.tsx': 'the list of notifications',
   'frame/frame.tsx': 'the navigation with icons only, and the one of a phone',

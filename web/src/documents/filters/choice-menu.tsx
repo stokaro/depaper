@@ -1,11 +1,9 @@
-import { Button, DialogTrigger } from 'react-aria-components';
-import { IconButton } from '../../parts/button.tsx';
-import { CrossIcon, DownIcon } from '../../parts/icons.tsx';
 import { LaterPart } from '../../parts/later-part.tsx';
 import { useLanguage } from '../../text/language.tsx';
 import styles from './choice-menu.module.css';
 import type { EntryListProps } from './entry-list.tsx';
 import { EntryPopover } from './entry-popover.tsx';
+import { MenuFrame } from './menu-frame.tsx';
 
 /** The search in the entries is a large part of the list, and nobody needs it before a menu is open. */
 const loadEntries = async () => (await import('./entry-list.tsx')).EntryList;
@@ -33,25 +31,11 @@ export function ChoiceMenu({
   const name = chosen.length === 1 && first !== undefined ? items?.get(first)?.name : undefined;
   const says = summary ?? name ?? (chosen.length ? String(chosen.length) : undefined);
   return (
-    <div className={styles.menu} data-active={isActive || undefined}>
-      <DialogTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
-        <Button className={styles.button ?? ''}>
-          <span>{label}</span>
-          {isActive && says && (
-            <span className={styles.says} dir="auto">
-              {says}
-            </span>
-          )}
-          <DownIcon />
-        </Button>
-        <EntryPopover label={text('filter-of', { name: label })}>
-          <LaterPart load={loadEntries} {...props} onPicked={() => onOpenChange(false)} />
-        </EntryPopover>
-      </DialogTrigger>
-      {isActive && (
-        <IconButton label={text('remove-filter', { name: label })} icon={<CrossIcon />} onPress={onClear} />
-      )}
-    </div>
+    <MenuFrame {...{ label, says, isActive, isOpen, onOpenChange, onClear }}>
+      <EntryPopover label={text('filter-of', { name: label })}>
+        <LaterPart load={loadEntries} {...props} onPicked={() => onOpenChange(false)} />
+      </EntryPopover>
+    </MenuFrame>
   );
 }
 

@@ -26,6 +26,7 @@ import { Pager } from '../parts/pager.tsx';
 import { tagsBelow } from '../parts/tag-tree.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { useFormats } from '../text/use-formats.ts';
 import { GoneEntries } from '../views/gone-entries.tsx';
 import type { View } from '../views/state.ts';
 import { type ListPlace, usePlainPlace } from '../views/use-place.ts';
@@ -58,8 +59,8 @@ import {
   type Order,
   type OrderField,
   orderFrom,
+  orderingOf,
   orderOfServer,
-  orderText,
   pageFrom,
   searchText,
   unusedFilters,
@@ -72,7 +73,8 @@ import styles from './list-page.module.css';
 import { type Names, useNames } from './names.ts';
 import { forgetOpened, lastOpened, noteScroll, restoreScroll } from './place.ts';
 import { isChosen } from './selection/selection.ts';
-import { useSelection } from './selection/use-selection.ts';
+import { useHasChoice, useSelection } from './selection/use-selection.ts';
+import { useOldDay } from './server-day.ts';
 import { useCustomFields } from './use-custom-fields.ts';
 
 /** A list with more documents than this has the pages at its end too. */
@@ -112,6 +114,7 @@ export function PlainListPage() {
 
 export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: ListView }) {
   const { text } = useLanguage();
+  const { day } = useFormats();
   const { address, setAddress, list: search, path } = place;
   const { state } = useLocation();
   const myself = useMyself();
@@ -123,9 +126,20 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
   const filters = useMemo(() => filtersFrom(address), [address]);
   const order = orderFrom(address);
   const page = pageFrom(address);
-  const ordering = order && orderText(order);
-  const list = useQuery(documentsQuery({ filters, ordering, page, pageSize }));
-  const { data, error } = list;
+  const ordering = orderingOf(filters, order);
+  /** A dialog for the selection stays open, also when the last document leaves it. */
+  const [isHeld, setHeld] = useState(false);
+  const isKept = useHasChoice() || isHeld;
+  const question = documentsQuery({ filters, ordering, page, pageSize });
+  const old = useOldDay(filters, question.queryKey);
+  // What the user has selected stays in sight, also when "today" is another day now.
+  const [released, setReleased] = useState<string>();
+  const isStill = old !== undefined && isKept && released !== old;
+  const list = useQuery({ ...question, enabled: !isStill });
+  const { data, error, refetch } = list;
+  useEffect(() => {
+    if (old !== undefined && !isStill) void refetch();
+  }, [old, isStill, refetch]);
   const documents = data?.results;
   const { names, failed: failedNames } = useNames(documents, list.dataUpdatedAt);
   const { fields, failed: failedFields } = useCustomFields(custom.length > 0, documents, list.dataUpdatedAt);
@@ -135,7 +149,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
     [fields, custom],
   );
   const titles = useLinkedTitles(documents, columns);
-  useFreshList(filters, list.isPlaceholderData ? undefined : data);
+  useFreshList(filters, list.isPlaceholderData || isStill ? undefined : data);
 
   // The plain list is the one without a saved view.
   const plain = searchText(withPage(address, 1));
@@ -258,8 +272,6 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
   };
 
   const [openMenu, setOpenMenu] = useState<BulkMenuName>();
-  /** A dialog for the selection stays open, also when the last document leaves it. */
-  const [isHeld, setHeld] = useState(false);
   const canChange = may(myself, 'change_document');
   const isBulk = canChange && (chosenCount > 0 || isHeld);
   // What had the focus above the list is not there any more, for example the filter before the key for "all".
@@ -354,11 +366,21 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
               openMenu={openMenu}
               onOpenMenu={setOpenMenu}
               onHold={setHeld}
+              isOld={isStill}
+              onAnswer={() => setReleased(old)}
             />
           )}
         </div>
         {shown?.notes(names)}
         <GoneEntries place={place} filters={filters} names={names} />
+        {isStill && (
+          <Message
+            kind="info"
+            actions={<ActionButton onPress={() => void refetch()}>{text('new-day-load')}</ActionButton>}
+          >
+            {text('new-day', { date: day(old) })}
+          </Message>
+        )}
         {isLong && <Message kind="info">{text('loading-long')}</Message>}
         {unknown.length > 0 && (
           <Message kind="info">{text('unknown-filters', { names: unknown.join(', ') })}</Message>

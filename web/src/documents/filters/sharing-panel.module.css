@@ -1,0 +1,38 @@
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  width: min(20rem, 100vw - 3.5rem);
+}
+
+.kinds {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kinds legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+  font-weight: var(--weight-strong);
+}
+
+.kinds label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 2rem;
+}
+
+.kinds input {
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--press);
+}
+
+.kinds span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
