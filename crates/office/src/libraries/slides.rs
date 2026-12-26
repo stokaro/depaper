@@ -8,27 +8,29 @@ use deckcraft_model::{Comment, Presentation, Shape, ShapeKind, TextBody};
 use super::unreadable;
 use crate::{Converted, Damage, Error, Kind, Missing, Result};
 
-pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
+pub fn convert(content: Vec<u8>, kind: Kind) -> Result<Converted> {
     let (mut presentation, lost, has_warnings) = if kind == Kind::Ppt {
-        let imported = deckcraft_ppt::import_checked(content);
+        let imported = deckcraft_ppt::import_checked(&content);
         let (presentation, lost) = imported.map_err(|error| match error {
             deckcraft_ppt::PptError::Encrypted => Error::Password,
             deckcraft_ppt::PptError::TooOld => Error::TooOld,
-            _ if is_old(content) => Error::TooOld,
+            _ if is_old(&content) => Error::TooOld,
             error => unreadable(error),
         })?;
         (presentation, lost, false)
     } else {
-        if deckcraft_pptx::is_encrypted(content) {
+        if deckcraft_pptx::is_encrypted(&content) {
             return Err(Error::Password);
         }
         let (presentation, lost, warnings) =
-            deckcraft_pptx::import_report(content).map_err(unreadable)?;
+            deckcraft_pptx::import_report(&content).map_err(unreadable)?;
         (presentation, lost, !warnings.is_empty())
     };
+    // The photos are in the presentation too, and the PDF file needs the memory.
+    drop(content);
     let empty_dates = keep_dates(&mut presentation);
-    let pdf = pdf(&presentation)?;
     let mut missing = missing(&presentation, &lost, has_warnings);
+    let pdf = pdf(&presentation, &mut missing)?;
     if empty_dates > 0 {
         missing.push(Missing::Fields { count: empty_dates });
     }
@@ -41,11 +43,15 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     })
 }
 
-pub fn pdf(presentation: &Presentation) -> Result<Vec<u8>> {
-    depaper_slide_pdf::export(presentation).map_err(|error| match error {
+pub fn pdf(presentation: &Presentation, missing: &mut Vec<Missing>) -> Result<Vec<u8>> {
+    let exported = depaper_slide_pdf::export(presentation).map_err(|error| match error {
         depaper_slide_pdf::Error::NoPages => Error::Unreadable(Damage::NoPages),
         error => unreadable(error),
-    })
+    })?;
+    if exported.has_covered_parts && !missing.contains(&Missing::CoveredParts) {
+        missing.push(Missing::CoveredParts);
+    }
+    Ok(exported.pdf)
 }
 
 /// DeckCraft writes the day of the conversion into a date field. The author saw

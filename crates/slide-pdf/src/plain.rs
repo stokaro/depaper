@@ -14,9 +14,15 @@ use deckcraft_model::{Fill, Geom, Presentation, Rgba, Shape, ShapeKind};
 use deckcraft_render::PlacedText;
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 
-use crate::photo::{Photo, Photos, Wanted};
+use crate::area::SmallPhoto;
+use crate::cover::has_holes;
+use crate::photo::{Form as PhotoForm, Photo, Photos, Wanted, one_point};
 use crate::queue::Queue;
 use crate::shapes::{Element, Sheet};
+use crate::strokes;
+
+/// The points of a reflected photo for each point of the page.
+const REFLECTION: f64 = 100.0 / 72.0;
 
 /// The page and the forms on it in points.
 pub enum Step {
@@ -33,6 +39,8 @@ pub enum Step {
         join: LineJoin,
         /// The line is visible only outside of this form.
         outside: Option<BezPath>,
+        /// The PDF file has its outline, because a viewer would show another line.
+        is_form: bool,
     },
     Photo {
         photo: Photo,
@@ -65,33 +73,51 @@ struct Form {
 }
 
 impl Plain<'_> {
-    /// Nothing for a shape that DeckCraft has to draw.
+    /// Nothing for a shape that DeckCraft has to draw. The second part is a photo with
+    /// a shadow, a glow or a reflection, which DeckCraft has to draw behind it.
     pub fn steps(
         &mut self,
         context: &Ctx<'_>,
         element: &Element<'_>,
         texts: &[PlacedText],
-    ) -> Option<Vec<Step>> {
+    ) -> Option<(Vec<Step>, Option<SmallPhoto>)> {
         let shape = element.shape;
         let picture = match &shape.kind {
             ShapeKind::Shape | ShapeKind::Connector { .. } => None,
             ShapeKind::Picture { fill } => Some(fill),
             _ => return None,
         };
+        let (fill, color) = resolve::fill(context, shape);
+        let text = texts.get(element.texts.clone()).and_then(<[_]>::first);
+        // The words of a shape can stand beside it, so DeckCraft must not draw them.
+        let has_photo = picture.is_some() || (is_picture(fill.as_ref()) && text.is_none());
         let (effects, _) = resolve::effects(context, shape);
-        if effects.is_some_and(|effects| !is_flat(&effects)) {
+        let effects = effects.filter(|effects| !is_flat(effects));
+        if effects
+            .as_ref()
+            .is_some_and(|it| !has_photo || !is_behind(it))
+        {
             return None;
         }
+        let mut behind = None;
         let form = form(context, element)?;
         let mut steps = Vec::new();
         let is_own = element.sheet == Sheet::Slide;
-        let (fill, color) = resolve::fill(context, shape);
         match (picture, fill) {
             (Some(picture), fill) => {
                 let (photo, hides_all) = self.photo(picture, &form, is_own)?;
                 // The fill is behind the picture, and DeckCraft has more rules for it.
                 if !hides_all && fill.is_some_and(|fill| !fill.is_none()) {
                     return None;
+                }
+                if let Some(effects) = &effects {
+                    // DeckCraft fills the hole of a photo, and it would be visible here.
+                    let paths = &form.geometry.paths;
+                    if paths.iter().any(|it| it.even_odd && has_holes(&it.path)) {
+                        return None;
+                    }
+                    let photo = photo.as_ref().filter(|_| hides_all);
+                    behind = Some(self.behind(picture, effects, photo?)?);
                 }
                 steps.extend(photo);
             }
@@ -101,12 +127,25 @@ impl Plain<'_> {
                 steps.extend(areas(&form, color));
             }
             (None, Some(Fill::Picture(picture))) => {
-                steps.extend(self.photo(&picture, &form, is_own)?.0);
+                let (photo, hides_all) = self.photo(&picture, &form, is_own)?;
+                if let Some(effects) = &effects {
+                    let photo = photo.as_ref().filter(|_| hides_all);
+                    behind = Some(self.behind(&picture, effects, photo?)?);
+                }
+                steps.extend(photo);
             }
             (None, Some(_)) => return None,
         }
-        steps.extend(line(context, shape, &form, picture.is_some())?);
-        if let Some(text) = texts.get(element.texts.clone()).and_then(<[_]>::first) {
+        let lines = line(context, shape, &form, picture.is_some())?;
+        let is_pale = |step: &Step| matches!(step, Step::Line { color, .. } if color.a < 255);
+        // DeckCraft draws the line behind the photo too. The border of a picture is around
+        // the photo, so all of it is visible there. That of a shape is half on the photo.
+        if behind.is_none() || !lines.iter().any(is_pale) {
+            steps.extend(lines);
+        } else if picture.is_none() {
+            return None;
+        }
+        if let Some(text) = text {
             let is_bent = text.layout.rotation == 0.0
                 && deckcraft_render::text_warp(context, shape, form.geometry.text_rect).is_some();
             if is_bent || !crate::text::is_plain(text) {
@@ -114,7 +153,28 @@ impl Plain<'_> {
             }
             steps.push(Step::Text(element.texts.start));
         }
-        Some(steps)
+        Some((steps, behind))
+    }
+
+    /// A shadow and a glow need only the form of the photo, and a reflection is unclear.
+    fn behind(
+        &mut self,
+        picture: &PictureFill,
+        effects: &Effects,
+        photo: &Step,
+    ) -> Option<SmallPhoto> {
+        let Step::Photo { photo, place, .. } = photo else {
+            return None;
+        };
+        let media = picture.media;
+        let file = if effects.reflection.is_none() {
+            one_point(photo.color)?
+        } else {
+            let points = |side: f64| (side * REFLECTION).ceil().max(1.0) as u32;
+            let size = (points(place.width()), points(place.height()));
+            self.photos.small(self.presentation, media, size)?
+        };
+        Some(SmallPhoto { media, file })
     }
 
     /// The whole page behind all shapes. Nothing for one that DeckCraft has to draw.
@@ -160,8 +220,12 @@ impl Plain<'_> {
         };
         let is_changed =
             picture.adjust != Default::default() || (picture.upright && !is_upright(form.by));
-        let has_other_form = !is_box(&form.geometry, form.width, form.height);
-        if is_changed || has_other_form || edge.iter().any(|it| !it.is_finite()) {
+        let outline = match &form.geometry.paths[..] {
+            _ if is_box(&form.geometry, form.width, form.height) => None,
+            [part] if part.fill == FillMode::Norm => Some(part),
+            _ => return None,
+        };
+        if is_changed || edge.iter().any(|it| !it.is_finite()) {
             return None;
         }
         let opacity = picture.alpha.unwrap_or(1.0).clamp(0.0, 1.0);
@@ -177,9 +241,16 @@ impl Plain<'_> {
             (1.0 - edge[3]) * height,
         );
         let place = deckcraft_render::crop_dest(inside, picture.crop);
-        let whole = Rect::new(0.0, 0.0, width, height);
+        let whole = match outline {
+            None => Rect::new(0.0, 0.0, width, height),
+            Some(part) => part.path.bounding_box(),
+        };
         let visible = place.intersect(whole);
-        let is_everywhere = visible == whole;
+        // The curves of an ellipse are not exact.
+        let is_everywhere = place.inflate(0.05, 0.05).contains_rect(whole);
+        if outline.is_some() && !is_everywhere {
+            return None;
+        }
         let visible = self.on_the_page(visible, form.by)?;
         let has_no_area = |it: Rect| it.width() <= 0.0 || it.height() <= 0.0;
         if !place.is_finite() || has_no_area(place) || has_no_area(visible) {
@@ -192,9 +263,15 @@ impl Plain<'_> {
             share(visible.x1, place.x0, place.width()),
             share(visible.y1, place.y0, place.height()),
         );
+        let of_the_picture = Affine::scale_non_uniform(1.0 / place.width(), 1.0 / place.height())
+            * Affine::translate(-place.origin().to_vec2());
         let wanted = Wanted {
             media: picture.media,
             part,
+            form: outline.map(|part| PhotoForm {
+                path: of_the_picture * part.path.clone(),
+                even_odd: part.even_odd,
+            }),
             size: place.size(),
             most_points: visible.area() * self.scale * self.scale,
         };
@@ -229,9 +306,23 @@ fn is_flat(effects: &Effects) -> bool {
     effects.is_empty() && effects.raw3d.is_none()
 }
 
+/// Whether DeckCraft draws all of them behind the shape, and nothing in front of it.
+fn is_behind(effects: &Effects) -> bool {
+    is_flat(&Effects {
+        outer_shadow: None,
+        glow: None,
+        reflection: None,
+        ..effects.clone()
+    })
+}
+
 fn is_upright(by: Affine) -> bool {
     let [_, b, c, _, _, _] = by.as_coeffs();
     b.abs() < 1e-9 && c.abs() < 1e-9
+}
+
+fn is_picture(fill: Option<&Fill>) -> bool {
+    matches!(fill, Some(Fill::Picture(_)))
 }
 
 /// A group can have a scale of its own. The form then has the size that it has on
@@ -322,6 +413,7 @@ fn line(context: &Ctx<'_>, shape: &Shape, form: &Form, is_picture: bool) -> Opti
     } else {
         LineJoin::Round
     });
+    let cap = line.cap.unwrap_or_default();
     // DeckCraft makes no line thinner than half a point of its picture.
     let width = line.width.unwrap_or(0.75).max(0.18);
     let outline = form.by * form.geometry.outline();
@@ -330,9 +422,10 @@ fn line(context: &Ctx<'_>, shape: &Shape, form: &Form, is_picture: bool) -> Opti
         path: form.by * part.path.clone(),
         color,
         width: if is_picture { 2.0 * width } else { width },
-        cap: line.cap.unwrap_or_default(),
+        cap,
         join,
         outside: is_picture.then(|| outline.clone()),
+        is_form: strokes::has_dot(&part.path, cap),
     });
     Some(lines.collect())
 }

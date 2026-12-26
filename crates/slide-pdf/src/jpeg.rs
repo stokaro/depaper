@@ -46,7 +46,55 @@ pub fn picture_only(file: &[u8]) -> Option<Vec<u8>> {
         [_, _, _] => matches!(transform, None | Some(1)),
         _ => false,
     };
+    out.shrink_to_fit();
     has_usual_colors.then_some(out)
+}
+
+/// The sum of the table that the standard gives as an example for the brightness.
+const USUAL_TABLE: u32 = 3_688;
+
+/// The quality as most programs count it, from 1 to 100: how much smaller or larger the
+/// numbers in the table for the brightness are than those of the standard.
+pub fn quality(file: &[u8]) -> Option<u8> {
+    let mut rest = file.strip_prefix(&[0xff, 0xd8])?;
+    let sum = loop {
+        let (marker, after) = marker(rest)?;
+        let length = usize::from(u16::from_be_bytes(*after.first_chunk()?));
+        let (part, after) = after.split_at_checked(length)?;
+        rest = after;
+        match marker {
+            0xdb => {
+                if let Some(sum) = brightness(part.get(2..)?) {
+                    break sum;
+                }
+            }
+            // The tables are in front of the picture.
+            0xda | 0xd9 => return None,
+            _ => {}
+        }
+    };
+    let share = 100.0 * f64::from(sum) / f64::from(USUAL_TABLE);
+    let quality = if share <= 100.0 {
+        100.0 - share / 2.0
+    } else {
+        5_000.0 / share
+    };
+    Some(quality.ceil().clamp(1.0, 100.0) as u8)
+}
+
+/// The sum of the first table.
+fn brightness(mut tables: &[u8]) -> Option<u32> {
+    loop {
+        let (kind, rest) = tables.split_first()?;
+        let bytes = if kind >> 4 == 0 { 1 } else { 2 };
+        let (table, rest) = rest.split_at_checked(64 * bytes)?;
+        if kind & 0x0f == 0 {
+            let numbers = table.chunks_exact(bytes);
+            let number = |it: &[u8]| it.iter().fold(0, |sum, byte| 256 * sum + u32::from(*byte));
+            return Some(numbers.map(number).sum());
+        }
+        tables = rest;
+    }
 }
 
 fn marker(rest: &[u8]) -> Option<(u8, &[u8])> {
@@ -123,6 +171,23 @@ mod tests {
     }
 
     #[test]
+    fn the_quality_is_that_of_the_program() {
+        let points = RgbImage::from_fn(40, 30, |x, y| image::Rgb([x as u8 * 6, y as u8 * 8, 90]));
+        for wanted in [20, 50, 75, 85, 90, 95, 100] {
+            let mut file = Vec::new();
+            let encoder = JpegEncoder::new_with_quality(&mut file, wanted);
+            points.write_with_encoder(encoder).unwrap();
+            let seen = quality(&file).unwrap();
+            assert!(seen.abs_diff(wanted) <= 1, "{seen} and not {wanted}");
+        }
+        assert_eq!(quality(b"\xff\xd8\xff\xd9"), None);
+        // The table can have two bytes for each number, and stand behind another one.
+        let long: Vec<u8> = [0, 32].repeat(64);
+        let tables = part(0xdb, &[&[1][..], &[9; 64], &[0x10], &long].concat());
+        assert_eq!(quality(&with(&tables)), Some(73));
+    }
+
+    #[test]
     fn a_photo_with_one_color_is_one_too() {
         let mut file = Vec::new();
         let encoder = JpegEncoder::new_with_quality(&mut file, 90);
@@ -150,6 +215,7 @@ mod tests {
                 let mut photo = photo.clone();
                 photo[at] = value;
                 picture_only(&photo);
+                quality(&photo);
             }
         }
     }

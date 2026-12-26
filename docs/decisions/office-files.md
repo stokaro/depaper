@@ -544,17 +544,19 @@ The third way is [`crates/sheet-pdf`](../../crates/sheet-pdf). GridCraft still d
 | --- | --- |
 | text in one color, with its lines and marks | text |
 | shapes in one color, whole lines, plain backgrounds | forms |
-| photos in the format JPEG | the same photo, once for all slides |
+| photos in the format JPEG | the same photo, once for all slides. A path cuts it if it has round corners or another form |
+| the shadow, the glow and the reflection of a photo | a picture behind the photo, with only what stands out. A border that is half transparent is in it too |
 | other pictures with no more points than the page shows | the same points, once |
-| gradients, patterns, shadows and other effects, dashed lines, arrows, tables, charts, formulas, drawings in the formats WMF and EMF, large PNG pictures, and photos with less than one point for two points of the page | a picture that DeckCraft draws, with hidden text |
+| gradients, patterns, shadows of other shapes, soft edges and other effects, dashed lines, arrows, tables, charts, formulas, drawings in the formats WMF and EMF, large PNG pictures, and photos with less than one point for two points of the page | a picture that DeckCraft draws, with hidden text |
 
-The first four rows are a list of what is known to look the same. Everything else stays a picture, so a new kind of shape in DeckCraft needs no change here. Such a picture has 200 points for each inch, or 300 if it can have words in it, so a table or a chart gets unclear only when somebody zooms in far. It has the shapes that follow each other from the back to the front without a plain one between them, and it ends where nothing more is drawn. If they are photos in other colors, without words and without a transparent part, it is a JPEG with a quality of 90. A photo with a shadow or with round corners is stored without loss, because `krilla` has no way to give a JPEG a transparent part. If a slide needs more than 8 pictures, or if colors mix with what is behind them, the whole slide is one.
+The first five rows are a list of what is known to look the same. Everything else stays a picture, so a new kind of shape in DeckCraft needs no change here. Such a picture has 200 points for each inch, or 300 if it can have words in it, so a table or a chart gets unclear only when somebody zooms in far. It has the shapes that follow each other from the back to the front without a plain one between them, and it ends where nothing more is drawn. If they are photos in other colors, without words and without a transparent part, it is a JPEG with a quality of 90. A photo that has a soft edge or an opacity and other colors is stored without loss, because `krilla` has no way to give a JPEG a transparent part. If a slide needs more than 8 pictures, or if colors mix with what is behind them, the whole slide is one.
 
 Parts of the crate go back to DeckCraft, with the MIT License in [`licenses/deckcraft-MIT.txt`](../../licenses/deckcraft-MIT.txt): `links.rs` and `text.rs` to its crate `deckcraft-pdf`, and the rules for borders, groups and cut photos in `plain.rs` to `deckcraft-render`. `text.rs` and `draw.rs` also use the proposal of zest.hogun, pull request 2595 of DeckCraft, which writes text and forms in place of pictures.
 
-- Not more than 64 MB of pictures wait until they are compressed.
-- What somebody cut away from a photo is not in the PDF. The rest of a photo in the format JPEG is compressed again, with at most 300 points for each inch. The place where a photo was taken, and other notes of the camera, are not there either.
-- What is behind something opaque is not there either, because every program can take the photos out of a PDF file, and a share link can give only the archive file away. `cover.rs` goes through each slide from the front to the back and keeps which points of the page are covered completely. A shape of any form counts, and so do the opaque points of a picture. The covered points of a photo get the color of those beside them, and the photo is compressed again. A photo that nobody sees is left out. Photos of the master and the layout keep what is behind a shape of a slide, so that they are only once in the file. The words behind a shape stay in the text, as in every other format.
+- Not more than 64 MB of pictures wait until they are compressed. Of the photos that another slide could have too, the converter keeps at most 16 MB. One that comes back later gets the same bytes again, and `krilla` stores the same bytes once.
+- What somebody cut away from a photo is not in the PDF, and neither is what is outside of its form, for example its corners or the hole of a ring. A free form that crosses itself, for example a star that is drawn in one line, has such a hole too. DeckCraft fills it if the photo is a picture of the slide. The standard, ECMA-376, shows both the ring and the frame with an open middle, so here the PDF is not the same as DeckCraft's picture. PowerPoint was not tried. A ring with a shadow is still drawn by DeckCraft, with a filled hole. The rest of a photo in the format JPEG is compressed again, with at most 300 points for each inch. If it keeps its points, it gets the quality of the file and not a better one, which would only make it larger. The place where a photo was taken, and other notes of the camera, are not there either.
+- What is behind something opaque is not there either, because every program can take the photos out of a PDF file, and a share link can give only the archive file away. `cover.rs` goes through each slide from the front to the back and keeps which points of the page are covered completely. A shape of any form counts, and so do the opaque points of a picture. A long line counts in pieces that overlap, so that the work does not grow with its square (`strokes.rs`). The work has a limit in steps and not in seconds, so each computer gets the same file, and the report has a line when it is reached (`edges.rs`). A line with corners that DeckCraft fills in another way than a viewer has its outline in the file, if a photo is behind it. The covered points of a photo get the color of those beside them, and the photo is compressed again. A photo that nobody sees is left out. Photos of the master and the layout keep what is behind a shape of a slide, so that they are only once in the file. The words behind a shape stay in the text, as in every other format.
+- DeckCraft gets a picture of one point in the color of the photo when it draws a shadow or a glow, and a small copy for a reflection, so that it does not keep all photos in the memory.
 - A font whose maker does not allow to put it into other files is drawn as forms, with hidden text in a free font.
 - A test compares the pages with those that DeckCraft draws, point by point, and looks at the largest group of points that differ. The mean of a page would hide a small part that is missing.
 
@@ -564,16 +566,16 @@ Measured with invented files on a busy computer with 3 processors, so the times 
 | --- | --- | --- |
 | 200 slides with one photo behind all | 5,422 MB of memory, 217 s, PDF of 630 MB | 47 MB, 0.4 s, 0.4 MB |
 | 200 slides that each have the same photo of 1920 x 1080 points, with other boxes in front of it | refused | 455 MB, PDF of 86 MB |
-| 60 slides that each have the same photo of 12 million points, with other boxes in front of it | refused | 720 MB, 123 MB |
+| 120 slides that each have the same photo of 12 million points, with other boxes in front of it | refused | 847 MB, 243 MB |
 | 200 slides, each with another photo | 5,766 MB, 379 s, 637 MB | 432 MB, 2.7 s, 52 MB |
 | 50 slides, each with another photo in shades of gray | 1,600 MB, 76 s, 78 MB | 685 MB, 11 s, 19 MB |
-| 50 slides, each with another photo with round corners and a shadow | 1,355 MB, 42 s, 79 MB | 1,152 MB, 15 s, 75 MB |
+| 200 slides, each with another photo of 2,000 x 1,500 points with round corners and a shadow, 131 MB of photos together | refused | 760 MB, 167 MB |
+| The same as `.odp` | refused | below 1 GB, 150 MB |
+| 25 slides with a photo and a pen that goes over a part of it 160 times | 9.9 s, and the part was still in the file | 3.1 s |
+| One slide with 40 forms of 290 lines that cross each other | 100 s | 7 s |
 | 200 slides, each with 8 cards with a gradient and a shadow, and plain shapes between them | 17 s of processor time, PDF of 27 MB | 46 s, 47 MB |
 
-Two kinds are still refused, because they need more than 1 GB:
-
-- The photos with round corners. DeckCraft draws them and keeps up to 512 MB of them, and their pictures are stored without loss.
-- 120 slides with the photo of 12 million points and other boxes in front of it. What a box covers must not be in the file, so the photo is stored once for each slide. With the same box on 200 slides it is stored once, and the PDF has 2 MB. A photo of the master or the layout is always stored once.
+What a box covers must not be in the file, so a photo with other boxes in front of it is stored once for each slide. 200 slides with the photo of 12 million points are still refused. With the same box on 200 slides it is stored once, and the PDF has 2 MB. A photo of the master or the layout is always stored once.
 
 210 presentations of Apache POI became a PDF, with 1,469 pages. 545 pages have no picture that DeckCraft draws, and 40 are such a picture as a whole. The largest of these files needs 477 MB. 1,450 pages have no difference to the pictures of DeckCraft that the comparison sees. On the other 19, an edge of a letter, a photo or a colored area is less than one point of 100 for each inch beside its place. All 210 PDF files became valid PDF/A-2 files.
 

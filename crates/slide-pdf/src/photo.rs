@@ -2,26 +2,43 @@
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::hash::RandomState;
+use std::hash::{BuildHasher, RandomState};
 use std::io::Cursor;
+use std::sync::Arc;
 
 use deckcraft_model::{MediaId, Presentation};
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{ImageFormat, ImageReader, RgbImage, RgbaImage};
+use image::{ImageFormat, ImageReader, Rgb, RgbImage, RgbaImage};
 use krilla::image::Image;
-use kurbo::{Affine, Rect, Size};
+use kurbo::{Affine, BezPath, Rect, Shape as _, Size};
 
-use crate::cover::{Hidden, blank};
+use crate::cover::{Hidden, Outside, blank};
+use crate::edges::Work;
 use crate::jpeg;
 use crate::queue::Queue;
 
 /// For the rest of a photo that somebody cut.
-const QUALITY: u8 = 90;
+pub const QUALITY: u8 = 90;
+
+/// The memory for the photos that another slide could have too.
+const MOST_BYTES: usize = 16 << 20;
+
+/// The steps for the forms of all photos, and the most for one.
+const ALL_STEPS: u64 = 2_000_000_000;
+const MOST_STEPS: u64 = 200_000_000;
 
 /// The least points of a photo for each point of the page. Some viewers show each
 /// point of an enlarged picture as a square, and DeckCraft makes it smooth.
 const LEAST_POINTS: f64 = 0.5;
+
+/// The outline of a photo that is no box. The whole picture has the sides 1 and 1.
+#[derive(Clone)]
+pub struct Form {
+    pub path: BezPath,
+    /// The rule for its holes.
+    pub even_odd: bool,
+}
 
 /// A picture, or the part of it that is left.
 #[derive(Clone)]
@@ -31,7 +48,12 @@ pub struct Photo {
     pub part: Rect,
     /// Something can be behind the others.
     pub is_opaque: bool,
+    /// The mean of its points.
+    pub color: [u8; 3],
+    /// How much memory it needs.
+    bytes: usize,
     rest: Rest,
+    form: Option<Form>,
 }
 
 /// What is left of a picture.
@@ -42,9 +64,22 @@ struct Rest {
     cut: [u32; 4],
     /// So many points are enough for the page, if the rest is compressed again.
     enough: (u32, u32),
+    /// The hash of the form.
+    form: Option<u64>,
 }
 
 impl Photo {
+    /// The place of what is visible, where the whole picture has this place.
+    /// The second part is the rule for its holes.
+    pub fn outline(&self, place: Rect, visible: Rect) -> (BezPath, bool) {
+        let Some(form) = &self.form else {
+            return (visible.to_path(0.1), false);
+        };
+        let size = Affine::scale_non_uniform(place.width(), place.height());
+        let to_the_place = Affine::translate(place.origin().to_vec2()) * size;
+        (to_the_place * form.path.clone(), form.even_odd)
+    }
+
     /// How many points are in a row, and how many rows there are.
     pub fn points(&self) -> (usize, usize) {
         let [_, _, across, down] = self.rest.cut;
@@ -79,6 +114,7 @@ pub struct Wanted {
     pub media: MediaId,
     /// What is visible of the picture. Nothing else gets into the file.
     pub part: Rect,
+    pub form: Option<Form>,
     /// Of the whole picture on the page.
     pub size: Size,
     /// What a picture of the visible part would have.
@@ -86,16 +122,40 @@ pub struct Wanted {
 }
 
 /// A photo that is on each slide is only once in the file.
-#[derive(Default)]
 pub struct Photos {
     known: HashMap<Key, Option<Photo>>,
+    /// How much memory the known ones need.
+    bytes: usize,
+    small: HashMap<(MediaId, (u32, u32)), Option<SmallFile>>,
     hasher: RandomState,
+    /// For the search of what is outside of a form.
+    work: Work,
+}
+
+impl Default for Photos {
+    fn default() -> Self {
+        Self {
+            known: HashMap::new(),
+            bytes: 0,
+            small: HashMap::new(),
+            hasher: RandomState::new(),
+            work: Work::new(ALL_STEPS),
+        }
+    }
 }
 
 /// With what is hidden.
 type Key = (Rest, Option<u64>);
 
+/// As DeckCraft keeps the files of a presentation.
+type SmallFile = Arc<Vec<u8>>;
+
 impl Photos {
+    /// Whether nothing outside of a form is there.
+    pub fn is_complete(&self) -> bool {
+        self.work.is_enough()
+    }
+
     /// Nothing for a picture that DeckCraft has to draw.
     pub fn get(
         &mut self,
@@ -115,20 +175,18 @@ impl Photos {
         if !is_photo(file) && enough != (across, down) {
             return None;
         }
+        let form = wanted.form.as_ref();
         let whole = Rest {
             media: wanted.media,
             cut,
             enough: (across, down),
+            form: form.map(|form| self.hasher.hash_one((form.path.to_svg(), form.even_odd))),
         };
         let rest = Rest { enough, ..whole };
         // The whole photo is the same in every size.
-        let is_whole = cut == [0, 0, width, height];
-        let photo = self.find(
-            presentation,
-            if is_whole { whole } else { rest },
-            None,
-            queue,
-        )?;
+        let is_whole = cut == [0, 0, width, height] && form.is_none();
+        let own = if is_whole { whole } else { rest };
+        let photo = self.find(presentation, own, form, None, queue)?;
         Some(Photo { rest, ..photo })
     }
 
@@ -143,13 +201,33 @@ impl Photos {
         if !hidden.is_there() {
             return Some(photo.clone());
         }
-        self.find(presentation, photo.rest, Some(hidden), queue)
+        let form = photo.form.as_ref();
+        self.find(presentation, photo.rest, form, Some(hidden), queue)
+    }
+
+    /// The whole picture with fewer points, for DeckCraft. It keeps up to 512 MB of the
+    /// pictures that it has drawn.
+    pub fn small(
+        &mut self,
+        presentation: &Presentation,
+        media: MediaId,
+        (across, down): (u32, u32),
+    ) -> Option<SmallFile> {
+        let known = self.small.entry((media, (across, down)));
+        let small = known.or_insert_with(|| {
+            let drawn = deckcraft_render::decode_image(&presentation.media(media)?.data)?;
+            let size = (across.min(drawn.width()), down.min(drawn.height()));
+            let small = smaller(without_alpha(drawn)?, size);
+            Some(Arc::new(compressed(&small, QUALITY)?))
+        });
+        small.clone()
     }
 
     fn find(
         &mut self,
         presentation: &Presentation,
         rest: Rest,
+        form: Option<&Form>,
         hidden: Option<&Hidden>,
         queue: &mut Queue,
     ) -> Option<Photo> {
@@ -158,8 +236,15 @@ impl Photos {
             Entry::Occupied(known) => known.get().clone(),
             Entry::Vacant(free) => {
                 let file = &presentation.media(rest.media)?.data;
-                let photo = photo(file, rest, hidden, queue);
-                free.insert(photo).clone()
+                let photo = photo(file, rest, form, hidden, queue, &mut self.work);
+                free.insert(photo.clone());
+                self.bytes += photo.as_ref().map_or(0, |photo| photo.bytes);
+                if self.bytes > MOST_BYTES {
+                    // One that comes back gets the same bytes, and `krilla` knows them.
+                    self.known.clear();
+                    self.bytes = 0;
+                }
+                photo
             }
         }
     }
@@ -169,10 +254,37 @@ pub fn is_photo(file: &[u8]) -> bool {
     image::guess_format(file).is_ok_and(|format| format == ImageFormat::Jpeg)
 }
 
-fn photo(file: &[u8], own: Rest, hidden: Option<&Hidden>, queue: &mut Queue) -> Option<Photo> {
+/// A picture of one point.
+pub fn one_point(color: [u8; 3]) -> Option<SmallFile> {
+    let mut file = Cursor::new(Vec::new());
+    let point = RgbImage::from_pixel(1, 1, Rgb(color));
+    point.write_to(&mut file, ImageFormat::Png).ok()?;
+    Some(Arc::new(file.into_inner()))
+}
+
+/// The mean of all points.
+fn color(picture: &RgbaImage) -> [u8; 3] {
+    let count = picture.pixels().len().max(1) as u64;
+    let mut sums = [0; 3];
+    for point in picture.pixels() {
+        for (sum, part) in sums.iter_mut().zip(point.0) {
+            *sum += u64::from(part);
+        }
+    }
+    sums.map(|sum| (sum / count) as u8)
+}
+
+fn photo(
+    file: &[u8],
+    own: Rest,
+    form: Option<&Form>,
+    hidden: Option<&Hidden>,
+    queue: &mut Queue,
+    work: &mut Work,
+) -> Option<Photo> {
     let (width, height) = size(file)?;
     let [left, top, across, down] = own.cut;
-    let is_whole = own.cut == [0, 0, width, height] && hidden.is_none();
+    let is_whole = own.cut == [0, 0, width, height] && form.is_none() && hidden.is_none();
     let clean = if is_photo(file) {
         Some(jpeg::picture_only(file)?)
     } else {
@@ -183,30 +295,54 @@ fn photo(file: &[u8], own: Rest, hidden: Option<&Hidden>, queue: &mut Queue) -> 
     if drawn.dimensions() != (width, height) {
         return None;
     }
+    let color = color(&drawn);
+    let mut outside = form.map(|form| {
+        let start = Affine::translate((-f64::from(left), -f64::from(top)));
+        let size = Affine::scale_non_uniform(width.into(), height.into());
+        let path = start * size * form.path.clone();
+        Outside::of(&path, form.even_odd, work.share(MOST_STEPS))
+    });
     let rest = || {
         let mut rest = if (across, down) == (width, height) {
             drawn
         } else {
             image::imageops::crop_imm(&drawn, left, top, across, down).to_image()
         };
-        if let Some(hidden) = hidden {
-            blank(rest.as_chunks_mut::<4>().0, across as usize, hidden.rows());
+        let mut behind = hidden.map(Hidden::rows);
+        if behind.is_some() || outside.is_some() {
+            let points = rest.as_chunks_mut::<4>().0;
+            let mut covered = vec![false; across as usize];
+            blank(points, across as usize, |y, row| {
+                if let Some(behind) = &mut behind {
+                    behind(y, &mut covered);
+                }
+                row.copy_from_slice(&covered);
+                if let Some(outside) = &mut outside {
+                    outside.add_to(y, row);
+                }
+            });
         }
         rest
     };
-    let (image, is_opaque) = match clean {
+    let (image, bytes, is_opaque) = match clean {
         Some(file) if is_whole => {
-            queue.add(file.len());
-            (Image::from_jpeg(file.into(), false).ok()?, true)
+            let bytes = file.len();
+            (Image::from_jpeg(file.into(), false).ok()?, bytes, true)
         }
         Some(_) => {
             let mut rest = without_alpha(rest())?;
+            // The same blocks lose nearly nothing with the quality of the file, and a
+            // better one would only make the photo larger.
+            let has_same_blocks = left % 8 == 0 && top % 8 == 0;
+            let mut quality = QUALITY;
             if own.enough != (across, down) {
                 rest = smaller(rest, own.enough);
+            } else if has_same_blocks {
+                quality = jpeg::quality(file).unwrap_or(QUALITY).min(QUALITY);
             }
-            let file = compressed(&rest)?;
-            queue.add(file.len());
-            (Image::from_jpeg(file.into(), false).ok()?, true)
+            let file = compressed(&rest, quality)?;
+            let bytes = file.len();
+            (Image::from_jpeg(file.into(), false).ok()?, bytes, true)
         }
         None => {
             let mut rest = rest();
@@ -214,11 +350,13 @@ fn photo(file: &[u8], own: Rest, hidden: Option<&Hidden>, queue: &mut Queue) -> 
             clear(&mut rest);
             let points = rest.into_raw();
             let bytes = points.len();
-            let image = Image::from_rgba8(points, across, down);
-            queue.add(bytes);
-            (image, is_opaque)
+            (Image::from_rgba8(points, across, down), bytes, is_opaque)
         }
     };
+    queue.add(bytes);
+    if let Some(outside) = outside {
+        work.give_back(outside.work);
+    }
     let (width, height) = (f64::from(width), f64::from(height));
     let (x, y) = (f64::from(left) / width, f64::from(top) / height);
     let size = (f64::from(across) / width, f64::from(down) / height);
@@ -226,7 +364,10 @@ fn photo(file: &[u8], own: Rest, hidden: Option<&Hidden>, queue: &mut Queue) -> 
         image,
         part: Rect::from_origin_size((x, y), size),
         is_opaque,
+        color,
+        bytes,
         rest: own,
+        form: form.cloned(),
     })
 }
 
@@ -304,16 +445,24 @@ fn clear(picture: &mut RgbaImage) {
     }
 }
 
-pub fn compressed(photo: &RgbImage) -> Option<Vec<u8>> {
+pub fn compressed(photo: &RgbImage, quality: u8) -> Option<Vec<u8>> {
     let mut file = Vec::new();
-    let encoder = JpegEncoder::new_with_quality(&mut file, QUALITY);
+    let encoder = JpegEncoder::new_with_quality(&mut file, quality);
     photo.write_with_encoder(encoder).ok()?;
+    file.shrink_to_fit();
     Some(file)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_color_of_a_photo_is_the_mean() {
+        let photo = RgbaImage::from_fn(200, 100, |x, _| image::Rgba([x as u8, 7, 0, 255]));
+        assert_eq!(color(&photo), [99, 7, 0]);
+        assert_eq!(color(&RgbaImage::new(0, 0)), [0; 3]);
+    }
 
     #[test]
     fn a_photo_needs_no_more_points_than_the_page_shows() {

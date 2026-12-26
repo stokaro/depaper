@@ -37,6 +37,7 @@ fn text(missing: Missing) -> Text {
         Missing::Comments => Text::MissingComments,
         Missing::DeepTextBoxes => Text::MissingTextBoxes,
         Missing::DeepTables => Text::OnlyTextTables,
+        Missing::CoveredParts => Text::CoveredParts,
         Missing::InsertedFiles { count } => Text::MissingInsertedFiles { count },
         Missing::Formulas { count } => Text::MissingResults { count },
         Missing::OldResults { count } => Text::OldResults { count },
