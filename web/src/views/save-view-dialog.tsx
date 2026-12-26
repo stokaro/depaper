@@ -118,7 +118,7 @@ function OpenDialog({ place, view, names, columns, onClose }: DialogProps) {
       }));
       // Without all views, nobody knows which IDs are dead.
       const alive = all ?? new Map(before.flatMap(({ visible }) => visible.map((id) => [id, undefined])));
-      await preferences.change(withShown(before, created.id, alive)).catch(() => {
+      await preferences.change(withShown(before, created.id, alive), { isEntry: true }).catch(() => {
         notify({ kind: 'alarm', text: text('view-not-shown', { name: name.trim() }) });
       });
     },

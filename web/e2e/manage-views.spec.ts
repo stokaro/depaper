@@ -183,6 +183,94 @@ test('"Discard changes" brings everything back', async ({ page }) => {
   await expect(save(page)).toBeDisabled();
 });
 
+test.describe('in a low window, such as a phone on its side', () => {
+  test.use({ viewport: { width: 844, height: 390 } });
+
+  test('"Save" is below the content, and nothing lies over it', async ({ page }) => {
+    const bills = await create(page, 'Bills');
+    await create(page, 'Taxes');
+    await page.goto('savedviews');
+    await box(card(page, 'Bills'), 'in the sidebar').press('Space');
+    await save(page).click();
+    await expect(saved(page)).toBeVisible();
+    expect(await places(page)).toMatchObject({ sidebar_views_visible_ids: [bills] });
+    await page.goto('settings/general');
+    await page.getByRole('checkbox', { name: 'Show only the icons' }).press('Space');
+    await save(page).click();
+    await expect(saved(page)).toBeVisible();
+  });
+});
+
+test.describe('a place that another device has changed', () => {
+  test('stays, on the page with all views', async ({ page }) => {
+    const [bills, taxes, rent] = [
+      await create(page, 'Bills'),
+      await create(page, 'Taxes'),
+      await create(page, 'Rent'),
+    ];
+    await show(page, { sidebar_views_visible_ids: [1], dashboard_views_visible_ids: [1, rent] });
+    await page.goto('savedviews');
+    await expect(card(page, 'Taxes')).toBeVisible();
+    // The page does not hear of this.
+    await show(page, { sidebar_views_visible_ids: [1, bills], dashboard_views_visible_ids: [1, taxes] });
+    await box(card(page, 'Rent'), 'in the sidebar').press('Space');
+    await box(card(page, 'Bills'), 'on the dashboard').press('Space');
+    await save(page).click();
+    await expect(saved(page)).toBeVisible();
+    const now = await places(page);
+    expect(now.sidebar_views_visible_ids.toSorted()).toEqual([1, bills, rent].toSorted());
+    expect(now.dashboard_views_visible_ids.toSorted()).toEqual([1, bills, taxes].toSorted());
+    await expect(box(card(page, 'Bills'), 'in the sidebar')).toBeChecked();
+    await expect(box(card(page, 'Rent'), 'on the dashboard')).not.toBeChecked();
+  });
+
+  test('stays, when the list becomes a new view', async ({ page }) => {
+    const bills = await create(page, 'Bills');
+    await page.goto('documents');
+    await expect(page.locator('[data-document]').first()).toBeVisible();
+    // The page reads the preferences right before it creates the view, and this comes a moment later.
+    await page.route('**/api/saved_views/', async (route) => {
+      if (route.request().method() === 'POST') await show(page, { sidebar_views_visible_ids: [bills] });
+      await route.continue();
+    });
+    await page.getByRole('button', { name: 'Views' }).click();
+    await page.getByRole('menuitem', { name: /^Save as a new view/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Save the list as a view' });
+    await nameIn(dialog).fill('Taxes');
+    await dialog.getByRole('checkbox', { name: 'Show it in the sidebar' }).press('Space');
+    await button(dialog, 'Save').click();
+    await expect(sidebar(page).getByRole('link', { name: 'Taxes' })).toBeVisible();
+    await expect(sidebar(page).getByRole('link', { name: 'Bills' })).toBeVisible();
+    const now = await places(page);
+    expect(now.sidebar_views_visible_ids.toSorted()).toEqual([bills, bills + 1]);
+  });
+});
+
+test.describe('places that the server refuses', () => {
+  test.use({ expectedMessages: [/status of 500/] });
+
+  test('are gone with "Discard changes", and the next save does not have them', async ({ page }) => {
+    const [bills, taxes] = [await create(page, 'Bills'), await create(page, 'Taxes')];
+    await page.goto('savedviews');
+    await page.route('**/api/ui_settings/', (route) =>
+      route.request().method() === 'POST' ? route.fulfill({ status: 500, json: {} }) : route.continue(),
+    );
+    await box(card(page, 'Bills'), 'in the sidebar').press('Space');
+    await save(page).click();
+    await expect(page.getByText('Depaper could not save where the views appear.')).toBeVisible();
+    await expect(box(card(page, 'Bills'), 'in the sidebar')).toBeChecked();
+    await expect(sidebar(page).getByRole('link', { name: 'Bills' })).toHaveCount(0);
+    await button(page, 'Discard changes').click();
+    await expect(box(card(page, 'Bills'), 'in the sidebar')).not.toBeChecked();
+    await page.unroute('**/api/ui_settings/');
+    await box(card(page, 'Taxes'), 'in the sidebar').press('Space');
+    await save(page).click();
+    await expect(saved(page)).toBeVisible();
+    expect(await places(page)).toMatchObject({ sidebar_views_visible_ids: [taxes] });
+    expect(bills).not.toBe(taxes);
+  });
+});
+
 test.describe('a view that cannot be saved', () => {
   test.use({ expectedMessages: [/status of 400|Failed to load|Load failed|NetworkError|access control/] });
 
@@ -294,6 +382,56 @@ test.describe('the access and the deletion', () => {
     await sidebar(page).getByRole('link', { name: 'Dashboard' }).click();
     const views = page.getByRole('main').getByRole('list', { name: 'Saved views' }).getByRole('listitem');
     await expect(views).toHaveText([first]);
+  });
+
+  test('of a view with changes says nothing about lost changes, and a double click deletes once', async ({
+    page,
+  }) => {
+    const [bills, taxes] = [await create(page, 'Bills'), await create(page, 'Taxes')];
+    await show(page, { sidebar_views_visible_ids: [1, bills, taxes] });
+    await page.goto('savedviews');
+    await nameIn(card(page, 'Taxes')).fill('Fees');
+    await button(page, 'Move \u2068Taxes\u2069 up').click();
+    await expect(save(page)).toBeEnabled();
+    const sent = changes(page);
+    await button(card(page, 'Taxes'), 'Delete the view \u2068Taxes\u2069').click();
+    await button(question(page), 'Delete').dblclick();
+    await expect(page.getByText(/^Deleted: the view \W*Taxes/)).toHaveCount(1);
+    await expect(card(page, 'Taxes')).toHaveCount(0);
+    expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual([`DELETE saved_views/${taxes}/`]);
+    await expect(page.getByText('does not exist any more')).toHaveCount(0);
+    await expect(page.getByText('The places of the views are changed.')).toHaveCount(0);
+    await expect(save(page)).toBeDisabled();
+  });
+
+  test('the question waits for the newest names each time', async ({ page }) => {
+    const id = await create(page, 'Bills');
+    const shareWith = (users: number[]) =>
+      page.request.patch(`api/saved_views/${id}/`, {
+        data: { set_permissions: { view: { users, groups: [] }, change: { users: [], groups: [] } } },
+      });
+    await shareWith([2]);
+    await page.goto('savedviews');
+    const ask = () => button(card(page, 'Bills'), 'Delete the view \u2068Bills\u2069').click();
+    await ask();
+    await expect(question(page)).toContainText(/They lose it too: \W*bert/);
+    await button(question(page), 'Cancel').click();
+    await expect(question(page)).toHaveCount(0);
+    await shareWith([3]);
+    let answer = () => {};
+    const isFree = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(`**/api/saved_views/${id}/?full_perms=true`, async (route) => {
+      await isFree;
+      await route.continue();
+    });
+    await ask();
+    await expect(button(question(page), 'Delete')).toBeDisabled();
+    await expect(question(page)).not.toContainText('bert');
+    answer();
+    await expect(question(page)).toContainText(/They lose it too: \W*Clara/);
+    await expect(button(question(page), 'Delete')).toBeEnabled();
   });
 
   test('of a view without an owner goes to all users', async ({ page }) => {

@@ -102,6 +102,18 @@ export function withOrder(
   return { ...places, order: areSame(before, order) ? undefined : order };
 }
 
+/** The same without what the server has already, for example from another tab. */
+export function openPlaces(places: Places, stored: StoredPlaces, views: readonly Pick<View, 'id'>[]): Places {
+  const open = (shelf: Shelf) =>
+    new Map([...places.shown[shelf]].filter(([id, isOn]) => stored[shelf].includes(id) !== isOn));
+  const next: Places = { shown: { sidebar: open('sidebar'), dashboard: open('dashboard') } };
+  if (!places.order) return next;
+  const [before, now] = [next, { ...next, order: places.order }].map((one) =>
+    sidebarOf(views, one, stored).map(({ id }) => id),
+  ) as [number[], number[]];
+  return areSame(before, now) ? next : { ...next, order: places.order };
+}
+
 /** The same without the views that are gone. */
 export function placesAmong({ shown, order }: Places, views: ReadonlyMap<number, unknown>): Places {
   const among = (switches: ReadonlyMap<number, boolean>) =>
@@ -116,26 +128,22 @@ export const hasNewPlaces = ({ shown, order }: Places): boolean =>
   shown.sidebar.size > 0 || shown.dashboard.size > 0 || order !== undefined;
 
 /**
- * The preferences that the user has changed here. `alive` has all views that exist for this user: the IDs of the
- * others leave the lists.
+ * The preferences that the user has changed here. A view that this page does not know stays in the lists, because
+ * another device can have made it. The server itself takes out a view that somebody deletes.
  */
-export function placeChanges(
-  places: Places,
-  stored: StoredPlaces,
-  alive: ReadonlyMap<number, unknown>,
-): PreferenceChanges {
+export function placeChanges(places: Places, stored: StoredPlaces): PreferenceChanges {
   const changes: PreferenceChanges = {};
   for (const shelf of ['sidebar', 'dashboard'] as const) {
     const { [shelf]: switches } = places.shown;
     if (!switches.size) continue;
-    const kept = stored[shelf].filter((id) => alive.has(id) && switches.get(id) !== false);
+    const kept = stored[shelf].filter((id) => switches.get(id) !== false);
     const added = [...switches].flatMap(([id, isOn]) => (isOn && !stored[shelf].includes(id) ? [id] : []));
     changes[`saved_views.${shelf}_views_visible_ids`] = [...kept, ...added];
   }
   if (places.order) {
     const { order } = places;
     // A view that is not in the sidebar at the moment keeps its place behind the others.
-    const others = stored.order.filter((id) => alive.has(id) && !order.includes(id));
+    const others = stored.order.filter((id) => !order.includes(id));
     changes['saved_views.sidebar_views_sort_order'] = [...order, ...others];
   }
   return changes;

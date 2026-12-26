@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { api, body, RequestError } from '../api/client.ts';
 import { isAway } from '../api/failure.ts';
 import { viewsQuery } from '../api/queries.ts';
@@ -14,8 +14,8 @@ import {
   Unanswered,
 } from '../documents/draft.ts';
 import { useUnsaved } from '../parts/unsaved.tsx';
-import { readPreference } from '../preferences/table.ts';
-import { useApp, usePreference } from '../start/app.tsx';
+import { type Json, readPreference } from '../preferences/table.ts';
+import { useApp } from '../start/app.tsx';
 import {
   type Drafts,
   fieldsOf,
@@ -23,6 +23,7 @@ import {
   isIncomplete,
   isTouched,
   noPlaces,
+  openPlaces,
   type Places,
   placeChanges,
   placesAmong,
@@ -54,19 +55,26 @@ interface Saved {
   places: unknown;
 }
 
+const placesIn = (preferences: Json): StoredPlaces => ({
+  sidebar: readPreference(preferences, 'saved_views.sidebar_views_visible_ids'),
+  dashboard: readPreference(preferences, 'saved_views.dashboard_views_visible_ids'),
+  order: readPreference(preferences, 'saved_views.sidebar_views_sort_order'),
+});
+
 const nothing: Saved = { failures: new Map(), places: undefined };
 
 /** Everything that the user has changed on the page with all views, and the way to the server. */
 export function useViewsForm(views: Views | undefined) {
   const { preferences } = useApp();
   const queries = useQueryClient();
-  const stored: StoredPlaces = {
-    sidebar: usePreference('saved_views.sidebar_views_visible_ids'),
-    dashboard: usePreference('saved_views.dashboard_views_visible_ids'),
-    order: usePreference('saved_views.sidebar_views_sort_order'),
-  };
+  const known = useSyncExternalStore(preferences.subscribe, preferences.current);
+  const stored = useMemo(() => placesIn(known), [known]);
   const [drafts, setDrafts] = useState<Drafts>(new Map());
-  const [places, setPlaces] = useState<Places>(noPlaces);
+  const [entered, setPlaces] = useState<Places>(noPlaces);
+  const places = useMemo(
+    () => openPlaces(entered, stored, [...(views?.values() ?? [])]),
+    [entered, stored, views],
+  );
   const [last, setLast] = useState<Saved & { isDone: boolean }>({ ...nothing, isDone: false });
   /** The names of the views that somebody else has deleted while they had changes here. */
   const [lost, setLost] = useState<readonly string[]>([]);
@@ -75,7 +83,7 @@ export function useViewsForm(views: Views | undefined) {
     setSeen(views);
     const next = refreshAll(drafts, views);
     setDrafts(next.drafts);
-    setPlaces(placesAmong(places, views));
+    setPlaces(placesAmong(entered, views));
     if (next.lost.length) setLost([...lost, ...next.lost]);
   }
 
@@ -128,9 +136,9 @@ export function useViewsForm(views: Views | undefined) {
         }
       }
       if (!hasNewPlaces(places)) return { failures, places: undefined };
-      const alive = queries.getQueryData(viewsQuery.queryKey) ?? new Map();
       try {
-        await preferences.change(placeChanges(places, stored, alive));
+        const stored = placesIn(preferences.current());
+        await preferences.change(placeChanges(places, stored), { isEntry: true });
         setPlaces(noPlaces);
         return { failures, places: undefined };
       } catch (error) {
@@ -173,6 +181,10 @@ export function useViewsForm(views: Views | undefined) {
     },
     [touch, preferences],
   );
+  /** The user deletes a view here. Its changes are no loss, and nobody has to read about them. */
+  const forget = useCallback((id: number) => {
+    setDrafts((present) => withDraft(present, id, undefined));
+  }, []);
   return {
     drafts,
     places,
@@ -187,6 +199,7 @@ export function useViewsForm(views: Views | undefined) {
     edit,
     insist,
     show,
+    forget,
     sort: (order: number[]) => {
       touch();
       setPlaces((present) => withOrder(present, stored, [...(views?.values() ?? [])], order));

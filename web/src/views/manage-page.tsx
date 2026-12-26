@@ -120,6 +120,7 @@ export function ManagePage() {
                 edit={form.edit}
                 insist={form.insist}
                 show={form.show}
+                forget={form.forget}
                 offered={offered}
                 custom={custom}
               />

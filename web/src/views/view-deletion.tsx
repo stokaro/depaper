@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { api, body, RequestError } from '../api/client.ts';
 import { viewsQuery } from '../api/queries.ts';
 import { notify } from '../notices/store.ts';
@@ -29,10 +30,13 @@ export function ViewDeletion({
   view: { id, name },
   isOpen,
   onClose,
+  onDeleted,
 }: {
   view: View;
   isOpen: boolean;
   onClose: () => void;
+  /** Comes before the view leaves the lists. */
+  onDeleted: (id: number) => void;
 }) {
   const { text } = useLanguage();
   const queries = useQueryClient();
@@ -40,6 +44,8 @@ export function ViewDeletion({
   const access = useQuery({ ...viewAccessQuery(id), enabled: isOpen });
   const sharing = access.data && readSharing(access.data);
   const people = usePeople(isOpen, [sharing]);
+  /** The button learns too late for a quick double click that the request is on its way. */
+  const isSent = useRef(false);
   const isKnown = people.users !== undefined && people.groups !== undefined;
   const deletion = useMutation({
     mutationFn: async () => {
@@ -48,6 +54,7 @@ export function ViewDeletion({
       if (answer.response.status !== 404) body(answer);
     },
     onSuccess: () => {
+      onDeleted(id);
       queries.setQueryData(viewsQuery.queryKey, (known) => {
         const left = known && new Map(known);
         left?.delete(id);
@@ -58,11 +65,15 @@ export function ViewDeletion({
       // The server has taken the view out of the lists of this user too.
       preferences.refresh().catch(() => {});
     },
+    onError: () => {
+      isSent.current = false;
+    },
     onSettled: () => queries.invalidateQueries({ queryKey: viewsQuery.queryKey }),
   });
   const sentence = sharing && isKnown ? sentenceOf(sharing, people, text) : undefined;
   // Without an answer about the access, the user can still delete, and reads why nobody is named.
-  const isWaiting = !access.isError && !people.failed && (!sharing || !isKnown);
+  // An answer from before can miss somebody who has got the view since.
+  const isWaiting = access.isFetching || (!access.isError && !people.failed && (!sharing || !isKnown));
   const isMissing = access.error instanceof RequestError && access.error.kind === 'missing';
   return (
     <RemovalQuestion
@@ -71,14 +82,18 @@ export function ViewDeletion({
       isOpen={isOpen}
       isBusy={deletion.isPending || isWaiting}
       error={deletion.error}
-      onConfirm={() => deletion.mutate()}
+      onConfirm={() => {
+        if (isSent.current) return;
+        isSent.current = true;
+        deletion.mutate();
+      }}
       onClose={() => {
         deletion.reset();
         onClose();
       }}
     >
       <p>{text('view-delete-reason', { name })}</p>
-      {sentence && <p>{sentence}</p>}
+      {sentence && !isWaiting && <p>{sentence}</p>}
       {(access.isError || people.failed) && !isMissing && (
         <Failure error={access.error ?? people.failed?.error}>
           <p>{text('view-delete-unknown')}</p>

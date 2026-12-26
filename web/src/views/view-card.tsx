@@ -48,6 +48,7 @@ export const ViewCard = memo(function ViewCard({
   edit,
   insist,
   show,
+  forget,
   offered,
   custom,
 }: {
@@ -60,7 +61,7 @@ export const ViewCard = memo(function ViewCard({
   isOnDashboard: boolean;
   offered: readonly FieldId[];
   custom: CustomFields;
-} & Pick<ViewsForm, 'edit' | 'insist' | 'show'>) {
+} & Pick<ViewsForm, 'edit' | 'insist' | 'show' | 'forget'>) {
   const { text } = useLanguage();
   const headingId = useId();
   const { preferences } = useApp();
@@ -194,7 +195,13 @@ export const ViewCard = memo(function ViewCard({
         !(failure instanceof Undecided) &&
         !(failure instanceof Unanswered) && <Failure error={failure} />}
       <LaterDialog load={loadAccess} view={view} isOpen={open === 'access'} onClose={close} />
-      <LaterDialog load={loadDeletion} view={view} isOpen={open === 'deletion'} onClose={close} />
+      <LaterDialog
+        load={loadDeletion}
+        view={view}
+        isOpen={open === 'deletion'}
+        onClose={close}
+        onDeleted={forget}
+      />
     </section>
   );
 });

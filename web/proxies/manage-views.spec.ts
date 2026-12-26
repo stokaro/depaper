@@ -94,3 +94,53 @@ test('a refused view does not stop the others, and a deleted one is gone for eve
   await expect(sidebar(otherPage).getByRole('link', { name: `Bills ${own}` })).toHaveCount(0);
   await otherPage.close();
 });
+
+test('the places from another device stay, and a deleted view does not come back', async ({
+  page,
+  request,
+  browser,
+}) => {
+  const archive = await Archive.open(page, request, base, more);
+  const own = randomBytes(4).toString('hex');
+  const ids: number[] = [];
+  for (const name of ['Bills', 'Rent', 'Taxes'])
+    ids.push(await archive.create('saved_views', { name: `${name} ${own}`, filter_rules: [] }));
+  const [bills = 0, rent = 0, taxes = 0] = ids;
+  const choose = async (where: Page, name: string, place: 'in the sidebar' | 'on the dashboard') => {
+    const box = card(where, `${name} ${own}`).getByRole('checkbox', { name: `Show it ${place}` });
+    await box.press('Space');
+  };
+  await page.goto(`${base}/savedviews`);
+  await choose(page, 'Bills', 'on the dashboard');
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+
+  // A second browser of the same user. The first one does not hear of it.
+  const second = await browser.newContext({ storageState: await page.context().storageState() });
+  const other = await second.newPage();
+  await other.goto(`${base}/savedviews`);
+  await choose(other, 'Rent', 'in the sidebar');
+  await button(other, 'Save').click();
+  await expect(saved(other)).toBeVisible();
+  await card(other, `Bills ${own}`)
+    .getByRole('button', { name: `Delete the view \u2068Bills ${own}\u2069` })
+    .click();
+  await other.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(card(other, `Bills ${own}`)).toHaveCount(0);
+
+  await choose(page, 'Taxes', 'in the sidebar');
+  await choose(page, 'Taxes', 'on the dashboard');
+  await button(page, 'Save').click();
+  await expect(saved(page)).toBeVisible();
+  await page.reload();
+  await expect(sidebar(page).getByRole('link', { name: own })).toHaveText([`Rent ${own}`, `Taxes ${own}`]);
+  const settings = await page.evaluate(
+    async (address) => (await fetch(address)).json(),
+    `${base}/api/ui_settings/`,
+  );
+  const { sidebar_views_visible_ids, dashboard_views_visible_ids } = settings.settings.saved_views;
+  expect(sidebar_views_visible_ids.toSorted()).toEqual([rent, taxes].toSorted());
+  expect(dashboard_views_visible_ids).toEqual([taxes]);
+  expect(bills).toBeGreaterThan(0);
+  await second.close();
+});

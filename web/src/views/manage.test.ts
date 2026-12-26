@@ -11,6 +11,7 @@ import {
   hasNewPlaces,
   isIncomplete,
   noPlaces,
+  openPlaces,
   openQuestions,
   placeChanges,
   placesAmong,
@@ -39,7 +40,6 @@ const view = (id: number, more: Partial<View> = {}): View => ({
   ...more,
 });
 const views = [view(1), view(2), view(3)];
-const all = new Map(views.map((one) => [one.id, one]));
 const none: Drafts = new Map();
 
 describe('the changes of the views', () => {
@@ -108,19 +108,37 @@ describe('the places of the views', () => {
     expect(hasNewPlaces(withOrder(sorted, stored, views, [3, 1]))).toBe(false);
   });
 
-  it('change only the lists that the user has touched, and dead views leave them', () => {
+  it('change only the lists that the user has touched, and keep a view that this page does not know', () => {
     const shown = withSwitch(noPlaces, stored.dashboard, 'dashboard', 1, true);
-    expect(placeChanges(shown, stored, all)).toEqual({ 'saved_views.dashboard_views_visible_ids': [2, 1] });
+    expect(placeChanges(shown, stored)).toEqual({
+      'saved_views.dashboard_views_visible_ids': [...stored.dashboard, 1],
+    });
     const hidden = withSwitch(noPlaces, stored.sidebar, 'sidebar', 3, false);
-    expect(placeChanges(hidden, stored, all)).toEqual({ 'saved_views.sidebar_views_visible_ids': [1] });
+    expect(placeChanges(hidden, stored)).toEqual({
+      'saved_views.sidebar_views_visible_ids': stored.sidebar.filter((id) => id !== 3),
+    });
     const sorted = withOrder(noPlaces, stored, views, [1, 3]);
-    expect(placeChanges(sorted, stored, all)).toEqual({ 'saved_views.sidebar_views_sort_order': [1, 3] });
+    expect(placeChanges(sorted, stored)['saved_views.sidebar_views_sort_order']?.slice(0, 2)).toEqual([1, 3]);
   });
 
   it('keep the place of a view that is not in the sidebar now', () => {
     const hidden = withSwitch(noPlaces, stored.sidebar, 'sidebar', 3, false);
     const both = withOrder(withSwitch(hidden, stored.sidebar, 'sidebar', 2, true), stored, views, [2, 1]);
-    expect(placeChanges(both, stored, all)['saved_views.sidebar_views_sort_order']).toEqual([2, 1, 3]);
+    expect(placeChanges(both, stored)['saved_views.sidebar_views_sort_order']?.slice(0, 3)).toEqual([
+      2, 1, 3,
+    ]);
+  });
+
+  it('are no change any more when the server has them, or when the moved view is gone', () => {
+    const shown = withSwitch(noPlaces, stored.dashboard, 'dashboard', 1, true);
+    const after = { ...stored, dashboard: [...stored.dashboard, 1] };
+    expect(hasNewPlaces(openPlaces(shown, stored, views))).toBe(true);
+    expect(hasNewPlaces(openPlaces(shown, after, views))).toBe(false);
+    const sorted = withOrder(noPlaces, stored, views, [1, 3]);
+    expect(openPlaces(sorted, stored, views)).toEqual(sorted);
+    const left = views.filter(({ id }) => id !== 3);
+    const known = new Map(left.map((one) => [one.id, one]));
+    expect(hasNewPlaces(openPlaces(placesAmong(sorted, known), stored, left))).toBe(false);
   });
 
   it('forget a view that is gone', () => {
