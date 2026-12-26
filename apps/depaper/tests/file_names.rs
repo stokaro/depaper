@@ -11,16 +11,17 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::pin::Pin;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{TestDatabase, named};
 use depaper_core::{
-    Actor, Correspondent, CustomField, CustomFieldInput, DataType, Date, DocumentType, FileNames,
-    FilePlace, ImportTarget, ImportValues, Month, Moves, OldFiles, StoragePath, StoragePathInput,
-    Tag, TagInput,
+    Actor, Correspondent, CustomField, CustomFieldInput, DataType, Date, Document, DocumentDetails,
+    DocumentInput, DocumentType, FileNames, FilePlace, ImportTarget, ImportValues, Month, Moves,
+    OldFiles, SharingInput, StoragePath, StoragePathInput, Tag, TagInput,
 };
 use depaper_database::System;
-use depaper_database::sea_query::{Alias, Query};
+use depaper_database::sea_query::{Alias, Expr, Query};
+use depaper_file_names::Runner;
 use depaper_storage::{Folder, MediaStore};
 use importer::{Importer, Working, upload};
 use serde_json::json;
@@ -554,5 +555,81 @@ async fn an_import_does_not_wait_for_tested_templates() {
     for tested in tested {
         assert_eq!(tested.await.unwrap().unwrap(), None);
     }
+    working.stop().await;
+}
+
+/// Needs about a second for a document with "zebra" in its title, on any
+/// computer, and almost nothing for the others.
+fn slow_template() -> String {
+    let mut runner = Runner::new(env!("CARGO_BIN_EXE_depaper").into());
+    let mut count = 1000;
+    loop {
+        let slow = format!("range({count}) | unique | list | length");
+        let start = Instant::now();
+        runner.try_out(&format!("{{{{ {slow} }}}}")).unwrap();
+        if start.elapsed() > Duration::from_millis(800) {
+            return format!(
+                "{{% if 'zebra' in title %}}{{{{ {slow} }}}}{{% endif %}}{{{{ title }}}}"
+            );
+        }
+        count += count / 4;
+    }
+}
+
+/// The documents with the slow template need much longer than anybody waits.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_template_holds_up_no_other_document() {
+    const SLOW: usize = 14;
+    let mut importer = Importer::new(TestDatabase::create(System::Sqlite).await).await;
+    importer.settings.names = rules("{{ title }}");
+    let working = importer.start().await;
+    let test = &importer.test;
+    let path = |path: String| StoragePathInput {
+        label: named("Shelf"),
+        path: Some(path),
+    };
+    let shelf = test.create::<StoragePath>(path("{{ title }}".into())).await;
+    let shelf = shelf.object.label.id;
+    for number in 0..SLOW {
+        let values = ImportValues {
+            storage_path_id: Some(shelf),
+            ..titled(&format!("zebra {number}"))
+        };
+        add(&importer, &working, "a.txt", values).await;
+    }
+    let rent = add(&importer, &working, "a.txt", titled("Rent")).await;
+    let moves = Moves::new(working.imports.clone());
+    let worker = tokio::spawn(async move { moves.run().await });
+    let marks = "depaper_unfinished_moves WHERE mark IS NOT NULL";
+    test.wait_for(0, marks).await;
+
+    test.change::<StoragePath>(shelf, path(slow_template()))
+        .await;
+    let is_open = async || {
+        let left = Query::select()
+            .expr(Expr::cust(format!("(SELECT COUNT(*) FROM {marks})")))
+            .take();
+        let mut connection = test.database.connection().await.unwrap();
+        let (left,): (i64,) = connection.fetch_one(&left).await.unwrap();
+        assert!(left > 2, "the slow documents are done too early: {left}");
+    };
+    for title in ["Bill", "Letter", "Contract"] {
+        let document = test.archive.open::<Document>(&test.system, rent).await;
+        let input = DocumentInput {
+            title: Some(title.into()),
+            ..Default::default()
+        };
+        let sharing = SharingInput::default();
+        let details = (DocumentDetails::default(), false);
+        let changed = document.unwrap().change(&input, &sharing, details).await;
+        changed.unwrap();
+        assert_eq!(name(&importer, rent).await, format!("{title}.txt"));
+        is_open().await;
+    }
+    let new = add(&importer, &working, "a.txt", titled("New")).await;
+    test.wait_for(0, &format!("{marks} AND document_id = {new}"))
+        .await;
+    is_open().await;
+    worker.abort();
     working.stop().await;
 }

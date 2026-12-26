@@ -1359,7 +1359,10 @@ impl Imports {
         is_unclear.store(true, Ordering::Relaxed);
         transaction.commit().await?;
         archive.ring();
-        archive.follow_names_later();
+        archive.follow_names_of(match new {
+            New::Document(new) => new.id,
+            New::Version(new) => new.document_id,
+        });
         Ok(())
     }
 
