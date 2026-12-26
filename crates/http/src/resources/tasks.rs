@@ -569,7 +569,7 @@ impl OldDuplicateJson {
 fn sentence(task: &TaskRecord) -> Option<String> {
     let message = task.message();
     match (task.status, task.document_id, task.duplicate_of_id) {
-        (TaskStatus::Success, Some(document), _) => {
+        (TaskStatus::Success, Some(document), _) if task.kind == TaskKind::ConsumeFile => {
             Some(format!("Success. New document id {document} created"))
         }
         (_, _, Some(duplicate)) => {

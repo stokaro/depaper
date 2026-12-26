@@ -30,6 +30,7 @@ mod persistence;
 mod preferences;
 mod queue;
 mod random;
+mod renewal;
 mod right;
 mod saved_view;
 mod search;
@@ -63,10 +64,10 @@ pub use depaper_processing::{Error as ProcessingError, Property, has_properties}
 pub use depaper_search::{Language, SMALLEST_MEMORY, Within};
 pub use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
 pub use document::{
-    Barcode, BulkEdit, BulkInput, CustomValue, Document, DocumentCounts, DocumentDetails,
-    DocumentInput, DocumentSelection, Duplicate, FieldValue, FileCheck, FileFacts, FileNames,
-    Location, NotOpened, Note, NoteAuthor, NoteFormat, NoteInput, Offsets, OpenedFile, Related,
-    StoredVersion, Text, TimeOf, Version,
+    Barcode, BulkAction, BulkEdit, BulkInput, CustomValue, Document, DocumentCounts,
+    DocumentDetails, DocumentInput, DocumentSelection, Duplicate, FieldValue, FileCheck, FileFacts,
+    FileNames, Location, NotOpened, Note, NoteAuthor, NoteFormat, NoteInput, Offsets, OpenedFile,
+    Related, StoredVersion, Text, TimeOf, Version,
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};
@@ -91,6 +92,7 @@ pub use pages::{
 };
 pub use password::problem as password_problem;
 pub use preferences::Appearance;
+pub use renewal::{ReadCounts, Renewals, Unread, WhatAgain};
 pub use right::{Action, Kind, Right};
 pub use saved_view::{FilterRule, SavedView, SavedViewInput};
 pub use search::{

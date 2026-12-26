@@ -1,0 +1,107 @@
+# Stored documents that are read again (#94, #118), and many that go to the trash
+# at once (#94).
+
+- case: the text of the file replaces the one of a person
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Again one"]}, title: Again one}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: "PATCH /api/documents/{document.one}/", json: {content: "Corrected by hand"}, only: [content]}
+    - {request: POST /api/documents/reprocess/, json: {documents: ["{document.one}"]}, name: {task.again: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.again}", until: {"results[0].status": [success, failure]}}
+    - {request: "GET /api/tasks/?task_type=reprocess_document&page_size=1", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].task_type", "results[].trigger_source", "results[].owner", "results[].input_data", "results[].related_document_ids"]}
+    - {request: "GET /api/documents/{document.one}/", only: [title, content, page_count, archived_file_name, tags, correspondent]}
+    - {request: "GET /api/documents/{document.one}/history/", only: ["[0].action", "[0].changes", "[0].actor"]}
+    - "GET /api/documents/{document.one}/download/"
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}"], action: empty}}
+
+- case: the record of a reading in version 9
+  version: 9
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.pdf, pages: ["Again one", "The second page"]}, title: Again one}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"[0].status": [SUCCESS, FAILURE]}, only: ["[].status"], name: {document.one: "[0].related_document"}}
+    - {request: POST /api/documents/reprocess/, json: {documents: ["{document.one}"], from_webui: true}, name: {task.again: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.again}", until: {"[0].status": [SUCCESS, FAILURE]}}
+    - {request: "GET /api/tasks/?task_name=reprocess_document", until: {"[0].status": [SUCCESS, FAILURE]}, only: ["[0].status", "[0].related_document"]}
+    - {request: "GET /api/documents/{document.one}/", only: [page_count, archived_file_name]}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}"], action: empty}}
+
+- case: many documents go to the trash
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Again one"]}, title: Again one}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: two.txt, pages: ["Again two"]}, title: Again two}, name: {task.two: $}}
+    - {request: "GET /api/tasks/?task_id={task.two}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    # An empty list is no error.
+    - {request: POST /api/documents/delete/, json: {documents: []}, name: {task.none: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.none}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].input_data", "results[].result_data"]}
+    - {request: "GET /api/documents/?title__istartswith=again&ordering=title", only: ["results[].title"]}
+    - {request: POST /api/documents/delete/, json: {all: true, filters: {title__istartswith: again}, excluded_documents: ["{document.two}"]}, name: {task.delete: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.delete}", until: {"results[0].status": [success, failure]}}
+    - {request: "GET /api/documents/?title__istartswith=again&ordering=title", only: ["results[].title"]}
+    - {request: POST /api/documents/delete/, json: {documents: ["{document.two}"], from_webui: true}, name: {task.delete: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.delete}", until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].trigger_source"]}
+    - {request: "GET /api/documents/?title__istartswith=again&ordering=title", only: ["results[].title"]}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}", "{document.two}"], action: empty}}
+
+- case: rights
+  version: 10
+  as: editor
+  steps:
+    # The editor may change the first one, and only see the second one.
+    - {request: POST /api/documents/post_document/, as: admin, multipart: {document: {file: one.txt, pages: ["Again one"]}, title: Again one}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", as: admin, until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, as: admin, multipart: {document: {file: two.txt, pages: ["Again two"]}, title: Again two}, name: {task.two: $}}
+    - {request: "GET /api/tasks/?task_id={task.two}", as: admin, until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    - {request: "PATCH /api/documents/{document.one}/", as: admin, json: {set_permissions: {view: {users: ["{user.editor}"], groups: []}, change: {users: ["{user.editor}"], groups: []}}}, only: [title]}
+    - {request: "PATCH /api/documents/{document.two}/", as: admin, json: {set_permissions: {view: {users: ["{user.editor}"], groups: []}, change: {users: [], groups: []}}}, only: [title]}
+    - {request: POST /api/documents/reprocess/, json: {documents: ["{document.one}", "{document.two}"]}}
+    - {request: POST /api/documents/reprocess/, json: {documents: ["{document.one}"]}, name: {task.again: task_id}}
+    - {request: "GET /api/tasks/?task_id={task.again}", as: admin, until: {"results[0].status": [success, failure]}, only: ["results[].status", "results[].owner"]}
+    # The right to change a document is not enough to delete it.
+    - {request: POST /api/documents/delete/, json: {documents: ["{document.one}"]}}
+    - {request: POST /api/documents/delete/, as: viewer, json: {documents: ["{document.manual}"]}}
+    - {request: POST /api/documents/reprocess/, as: viewer, json: {documents: ["{document.manual}"]}}
+    - {request: "GET /api/documents/?title__istartswith=again&ordering=title", as: admin, only: ["results[].title"]}
+    - {request: "DELETE /api/documents/{document.one}/", as: admin}
+    - {request: "DELETE /api/documents/{document.two}/", as: admin}
+    - {request: POST /api/trash/, as: admin, json: {documents: ["{document.one}", "{document.two}"], action: empty}}
+
+- case: refused requests
+  version: 10
+  each:
+    - {request: POST /api/documents/reprocess/, json: {}}
+    - {request: POST /api/documents/reprocess/, json: {documents: [4711]}}
+    - {request: POST /api/documents/reprocess/, json: {documents: ["{document.manual}", "{document.manual}"]}}
+    - {request: POST /api/documents/reprocess/, json: {documents: "{document.manual}"}}
+    - {request: POST /api/documents/reprocess/, json: {documents: null}}
+    - {request: POST /api/documents/reprocess/, json: {documents: ["{document.manual}"], remote_ocr: maybe}}
+    - {request: POST /api/documents/reprocess/, json: {documents: ["{document.manual}"], remote_ocr: null}}
+    - {request: POST /api/documents/reprocess/, json: {documents: ["{document.manual}"], from_webui: x}}
+    - GET /api/documents/reprocess/
+    - {request: POST /api/documents/delete/, json: {}}
+    - {request: POST /api/documents/delete/, json: {documents: [4711]}}
+    - {request: POST /api/documents/delete/, json: {documents: ["{document.manual}", "{document.manual}"]}}
+    - {request: POST /api/documents/delete/, json: {documents: [x]}}
+    - {request: POST /api/documents/delete/, json: {documents: ["{document.manual}"], from_webui: x}}
+    - GET /api/documents/delete/
+
+- case: only JSON
+  version: 10
+  each:
+    - {request: POST /api/documents/reprocess/, form: {documents: "{document.manual}"}}
+    - {request: POST /api/documents/delete/, form: {documents: "{document.manual}"}}
+
+# Nobody has the number, so nothing changes.
+- case: commands
+  version: 10
+  each:
+    - run: document_archiver --document 4711 --no-progress-bar
+    - run: document_archiver --processes 0
+    - run: document_archiver --document x
+    - run: document_thumbnails --document 4711 --processes 1 --no-progress-bar
+    - run: document_thumbnails --processes 0
+    - run: document_thumbnails --overwrite

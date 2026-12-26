@@ -41,7 +41,7 @@ Depaper looks at the names of the files of a document after
 - another template or another name of its storage path
 - the deletion of its storage path, or of a tag, a correspondent or a document type that it has
 
-The original and the archive file of all versions get their new names together. If one of them cannot, none does. The document gets a new modification time when its names have changed, and nothing happens if they have not.
+The original and the archive file of all versions get their new names together. If one of them cannot, none does. The document gets a new modification time when its names have changed, and nothing happens if they have not. If only its archive file loses the number behind the name, the time stays: this is the last step of a [new reading](documents.md#reading-a-document-again), and the document has not changed.
 
 These changes do not move files, as in v3.6.3. The next change of a document or [the command](#all-documents-at-once) does it:
 

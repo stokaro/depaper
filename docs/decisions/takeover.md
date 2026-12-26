@@ -106,7 +106,7 @@ After a way back, a user can return to Depaper. Then the two programs have two l
 
 | What | v3.6.3 on the data of Depaper | Depaper after the return |
 | --- | --- | --- |
-| Thumbnails | It names them after the number only, and replaces or deletes what is in `documents/thumbnails`. | Depaper stores its own in `documents/depaper-thumbnails`, where v3.6.3 writes nothing. A document from the takeover has its old thumbnail until v3.6.3 replaces it. Then it has none, until [#118](https://github.com/stokaro/depaper/issues/118) can make it again. |
+| Thumbnails | It names them after the number only, and replaces or deletes what is in `documents/thumbnails`. | Depaper stores its own in `documents/depaper-thumbnails`, where v3.6.3 writes nothing. A document from the takeover has its old thumbnail until v3.6.3 replaces it. Then it has none, until `document_thumbnails` makes it again. |
 | Originals and archive files with a number as the name | It takes a free name such as `0000015_01.pdf`, and replaces nothing. | An import takes only a number whose names are all free. Depaper never replaces a file. A new version has the number of its document and `_v2` at the end, as in v3.6.3. |
 | Originals and archive files with a name from a filename format | It renames its files when a title or another value changes, and gives a free name to the next document. So the path of a document from the takeover can be the one of a private document of somebody else. | Depaper sends only a file that it knows, see below. A new file gets no name that a document of the old database has, also if its file is not there. If nobody can read the old database, new files get the default name with a number of their own. |
 | Versions | They are files with a number of their own, like documents. | The same as for documents. |
@@ -136,7 +136,7 @@ Depaper loads a thumbnail into the memory and compares it before the answer begi
 
 The checksums of originals and of most archive files come from the old database. The takeover reads the thumbnails, and archive files without a checksum, and notes their checksums. At that moment the media directory and the old database belong together. An import notes all of it for its own files.
 
-This has a price: if v3.6.3 processes a document again, it makes a new archive file and a new thumbnail, and Depaper sends neither. The original is still there. [#118](https://github.com/stokaro/depaper/issues/118) will make both again in Depaper. A second takeover also takes them over.
+This has a price: if v3.6.3 processes a document again, it makes a new archive file and a new thumbnail, and Depaper sends neither. The original is still there, and [`document_archiver`](../commands.md) makes both again in Depaper. A second takeover also takes them over.
 
 **Files that somebody changes by hand.** v3.6.3 sends what is at the path. So does Depaper in an installation that has never seen an old database, because nobody else writes there. After a takeover, or beside an old installation, Depaper cannot tell a user who changes a file from v3.6.3 that replaces it, and refuses both. The message in the log names both reasons. The user can put the known file back, or upload the changed one as a new document.
 
@@ -209,7 +209,7 @@ The second way also ends the loss of files, because the documents are those of v
 - Some administrators remove the old data, put it back later from a backup, use v3.6.3, and remove it again before the next start of Depaper. This start sees it only if v3.6.3 added or deleted a document or a version meanwhile. Otherwise only the server finds a replaced file, when somebody asks for it.
 - A file that somebody changed by hand before the takeover is known by its number, size and time only, because the checksum in the old database is another one. Depaper sends it until somebody copies the media directory. Then it is lost.
 - Some network file systems give a file another number after a restart, or each time. Then Depaper reads a file again at the first request, or at each one.
-- An installation that a development version of Depaper made has no notes about its thumbnails and about archive files without a checksum. After a takeover, or beside an old installation, they count as lost until [#118](https://github.com/stokaro/depaper/issues/118) can make them again. A second takeover brings those of v3.6.3 back.
+- An installation that a development version of Depaper made has no notes about its thumbnails and about archive files without a checksum. After a takeover, or beside an old installation, they count as lost until `document_archiver` and `document_thumbnails` make them again. A second takeover brings those of v3.6.3 back.
 
 ### Removed documents
 

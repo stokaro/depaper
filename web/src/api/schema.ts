@@ -177,6 +177,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/delete/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_delete_delete_documents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/edit_pdf/": {
         parameters: {
             query?: never;
@@ -267,6 +283,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["documents_remove_password_remove_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/reprocess/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["documents_reprocess_reprocess_documents"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1196,6 +1228,20 @@ export interface components {
             } | null;
             name: string;
         };
+        DeleteDocumentsRequest: {
+            /** @description With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs. */
+            all?: boolean;
+            documents?: number[];
+            excluded_documents?: number[];
+            /** @description Only with `all`: the number of documents that the user has seen in the selection. If the selection has another number now, the answer is 409, and nothing changes. Only Depaper has it. */
+            expected_count?: number | null;
+            /** @description The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them. */
+            filters?: {
+                [key: string]: unknown;
+            };
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+        };
         DeletedDocumentVersion: {
             /**
              * Format: int64
@@ -2089,6 +2135,22 @@ export interface components {
             /** @description With `true`, the result is a new version of the document. Otherwise it is a new document. */
             update_document?: boolean;
         };
+        ReprocessDocumentsRequest: {
+            /** @description With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs. */
+            all?: boolean;
+            documents?: number[];
+            excluded_documents?: number[];
+            /** @description Only with `all`: the number of documents that the user has seen in the selection. If the selection has another number now, the answer is 409, and nothing changes. Only Depaper has it. */
+            expected_count?: number | null;
+            /** @description The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them. */
+            filters?: {
+                [key: string]: unknown;
+            };
+            /** @description Whether a user has started this in the web interface. The record of the task shows it. */
+            from_webui?: boolean;
+            /** @description Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so. */
+            remote_ocr?: boolean;
+        };
         RootDocument: {
             /** Format: int64 */
             root_id: number;
@@ -2100,6 +2162,8 @@ export interface components {
             degrees: number;
             documents?: number[];
             excluded_documents?: number[];
+            /** @description Only with `all`: the number of documents that the user has seen in the selection. If the selection has another number now, the answer is 409, and nothing changes. Only Depaper has it. */
+            expected_count?: number | null;
             /** @description The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them. */
             filters?: {
                 [key: string]: unknown;
@@ -4135,6 +4199,48 @@ export interface operations {
             };
         };
     };
+    documents_delete_delete_documents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeleteDocumentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     documents_edit_pdf_edit_pdf: {
         parameters: {
             query?: never;
@@ -4354,6 +4460,48 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["RemovePdfPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditStarted"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    documents_reprocess_reprocess_documents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReprocessDocumentsRequest"];
             };
         };
         responses: {

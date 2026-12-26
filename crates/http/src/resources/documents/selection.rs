@@ -91,10 +91,6 @@ impl Input for SelectionRequest {
 }
 
 impl SelectionRequest {
-    pub fn is_all(&self) -> bool {
-        self.is_all
-    }
-
     pub async fn selection(self, call: &Call) -> Result<DocumentSelection, Failure> {
         let wrong = |problem| Err(Failure::invalid("non_field_errors", problem));
         if self.is_all {
@@ -119,6 +115,7 @@ impl SelectionRequest {
             return Ok(DocumentSelection::Matching {
                 filters,
                 excluded: self.excluded,
+                expected_count: None,
             });
         }
         if !self.excluded.is_empty() {
@@ -128,6 +125,53 @@ impl SelectionRequest {
             Some(ids) => Ok(DocumentSelection::Ids(ids)),
             None => wrong(Text::DocumentsOrAll),
         }
+    }
+}
+
+/// The documents that an operation changes. With `all`, a client can say how many
+/// of them the user has seen.
+pub(super) struct TargetRequest {
+    selection: SelectionRequest,
+    expected_count: Option<i64>,
+}
+
+impl Input for TargetRequest {
+    fn name() -> String {
+        "DocumentTarget".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        let about = "Only with `all`: the number of documents that the user has seen in the \
+                     selection. If the selection has another number now, the answer is 409, and \
+                     nothing changes. Only Depaper has it.";
+        let expected = fields.field("expected_count").about(about);
+        let expected = expected.number_or_null(0..=i64::MAX);
+        Self {
+            selection: SelectionRequest::read(fields),
+            expected_count: expected.flatten(),
+        }
+    }
+}
+
+impl TargetRequest {
+    /// Refuses what no selection can have. This needs no look at the documents.
+    pub fn check(&self) -> Result<(), Failure> {
+        match self.expected_count.is_some() && !self.selection.is_all {
+            true => Err(Failure::invalid(
+                "non_field_errors",
+                Text::ExpectedWithoutAll,
+            )),
+            false => Ok(()),
+        }
+    }
+
+    pub async fn selection(self, call: &Call) -> Result<DocumentSelection, Failure> {
+        self.check()?;
+        let mut selection = self.selection.selection(call).await?;
+        if let DocumentSelection::Matching { expected_count, .. } = &mut selection {
+            *expected_count = self.expected_count;
+        }
+        Ok(selection)
     }
 }
 
@@ -245,8 +289,11 @@ pub(super) async fn list(call: Call) -> Result<DocumentPage, Failure> {
     let wants = wants.is_some_and(|value| value == "1" || value.eq_ignore_ascii_case("true"));
     let selection_data = match wants {
         true => {
-            let excluded = Vec::new();
-            let selection = DocumentSelection::Matching { filters, excluded };
+            let selection = DocumentSelection::Matching {
+                filters,
+                excluded: Vec::new(),
+                expected_count: None,
+            };
             Some(counts(&call, &selection).await?)
         }
         false => None,

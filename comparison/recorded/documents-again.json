@@ -1,0 +1,1326 @@
+{
+  "documents-again/commands: run document_archiver --document 4711 --no-progress-bar": {
+    "checksum": "7279bc4d8ca40d6f",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/commands: run document_archiver --document x": {
+    "checksum": "6b6d64f233d866eb",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/commands: run document_archiver --processes 0": {
+    "checksum": "4600ca7d5e00c715",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/commands: run document_thumbnails --document 4711 --processes 1 --no-progress-bar": {
+    "checksum": "976dc25a3cafd3b7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/commands: run document_thumbnails --overwrite": {
+    "checksum": "0fa0eb57522aa92a",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 2
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/commands: run document_thumbnails --processes 0": {
+    "checksum": "29310f5ebf0a79ec",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/many documents go to the trash": {
+    "checksum": "fe8ceb04d060eded",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "result": "OK",
+              "task_id": "<uuid>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].input_data": [
+                {
+                  "document_count": 0,
+                  "operation": "delete"
+                }
+              ],
+              "results[].result_data": [
+                {
+                  "document_count": 0,
+                  "operation": "delete"
+                }
+              ],
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].title": [
+                "Again one",
+                "Again two"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "result": "OK",
+              "task_id": "<uuid>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "document_count": 1,
+                    "operation": "delete"
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [],
+                  "result_data": {
+                    "document_count": 1,
+                    "operation": "delete"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "bulk_delete",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].title": [
+                "Again two"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "result": "OK",
+              "task_id": "<uuid>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ],
+              "results[].trigger_source": [
+                "web_ui"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].title": []
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.one}",
+                "{document.two}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/only JSON: POST /api/documents/delete/ {\"documents\":\"{document.manual}\"}": {
+    "checksum": "e4e7e42d6e340f0e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 415,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/only JSON: POST /api/documents/reprocess/ {\"documents\":\"{document.manual}\"}": {
+    "checksum": "e2f26d4dc4312b37",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 415,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: GET /api/documents/delete/": {
+    "checksum": "5842a24beef01644",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: GET /api/documents/reprocess/": {
+    "checksum": "30cf59b30833ff69",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/delete/ {\"documents\":[\"x\"]}": {
+    "checksum": "bd31d0abc63c8140",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": {
+                "0": [
+                  "<text>"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/delete/ {\"documents\":[\"{document.manual}\",\"{document.manual}\"]}": {
+    "checksum": "df9b958eecb1e237",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/delete/ {\"documents\":[\"{document.manual}\"],\"from_webui\":\"x\"}": {
+    "checksum": "21260aac9d6c30fa",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "from_webui": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/delete/ {\"documents\":[4711]}": {
+    "checksum": "877d4f7dc60e460b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/delete/ {}": {
+    "checksum": "d4ad6bfea80e404d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/reprocess/ {\"documents\":\"{document.manual}\"}": {
+    "checksum": "12762b4d0b05c375",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/reprocess/ {\"documents\":[\"{document.manual}\",\"{document.manual}\"]}": {
+    "checksum": "85aefcc2272496bf",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/reprocess/ {\"documents\":[\"{document.manual}\"],\"from_webui\":\"x\"}": {
+    "checksum": "fdefb6f84a658562",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "from_webui": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/reprocess/ {\"documents\":[\"{document.manual}\"],\"remote_ocr\":\"maybe\"}": {
+    "checksum": "d5f71d2c9670b482",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "remote_ocr": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/reprocess/ {\"documents\":[\"{document.manual}\"],\"remote_ocr\":null}": {
+    "checksum": "f459303f4cd18b10",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "remote_ocr": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/reprocess/ {\"documents\":[4711]}": {
+    "checksum": "855ed5f400f9630d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/reprocess/ {\"documents\":null}": {
+    "checksum": "e3ca7f03b2f4d689",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "documents": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/refused requests: POST /api/documents/reprocess/ {}": {
+    "checksum": "3519b19daeaeac41",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/rights": {
+    "checksum": "9923763ece723160",
+    "results": [
+      {
+        "for": [
+          "editor v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Again one"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "title": "Again two"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "result": "OK",
+              "task_id": "<uuid>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].owner": [
+                "{user.editor}"
+              ],
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].title": [
+                "Again one",
+                "Again two"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.one}",
+                "{document.two}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/the record of a reading in version 9": {
+    "checksum": "699fb1c21a041ef3",
+    "results": [
+      {
+        "for": [
+          "admin v9"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[].status": [
+                "SUCCESS"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "result": "OK",
+              "task_id": "<uuid>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": [
+              {
+                "acknowledged": false,
+                "date_created": "<local time of this case>",
+                "date_done": "<local time of this case>",
+                "duplicate_documents": [],
+                "id": "<whole number>",
+                "owner": "{user.admin}",
+                "related_document": null,
+                "result": null,
+                "status": "SUCCESS",
+                "task_file_name": null,
+                "task_id": "<uuid>",
+                "task_name": "bulk_update",
+                "type": "manual_task"
+              }
+            ]
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].related_document": [
+                null
+              ],
+              "[0].status": [
+                "SUCCESS"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archived_file_name": "<today> Again one.pdf",
+              "page_count": 2
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.one}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "documents-again/the text of the file replaces the one of a person": {
+    "checksum": "193d73b7e9fdb589",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<uuid>"
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].status": [
+                "success"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "content": "Corrected by hand"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "result": "OK",
+              "task_id": "<uuid>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 1,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "acknowledged": false,
+                  "date_created": "<local time of this case>",
+                  "date_done": "<local time of this case>",
+                  "date_started": "<local time of this case>",
+                  "duration_seconds": "<number>",
+                  "id": "<whole number>",
+                  "input_data": {
+                    "document_count": 1,
+                    "operation": "reprocess"
+                  },
+                  "owner": "{user.admin}",
+                  "related_document_ids": [],
+                  "result_data": {
+                    "document_count": 1,
+                    "operation": "reprocess"
+                  },
+                  "status": "success",
+                  "status_display": "<words>",
+                  "task_id": "<uuid>",
+                  "task_type": "bulk_update",
+                  "task_type_display": "<words>",
+                  "trigger_source": "api_upload",
+                  "trigger_source_display": "<words>",
+                  "wait_time_seconds": "<number>"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].input_data": [
+                {}
+              ],
+              "results[].owner": [
+                null
+              ],
+              "results[].related_document_ids": [
+                []
+              ],
+              "results[].status": [
+                "success"
+              ],
+              "results[].task_type": [
+                "reprocess_document"
+              ],
+              "results[].trigger_source": [
+                "manual"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "archived_file_name": null,
+              "content": "Again one",
+              "correspondent": null,
+              "page_count": null,
+              "tags": [
+                "{tag.inbox}"
+              ],
+              "title": "Again one"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "[0].action": [
+                "update"
+              ],
+              "[0].actor": [
+                null
+              ],
+              "[0].changes": [
+                {
+                  "content": [
+                    "Corrected by hand",
+                    "Again one"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-disposition": "attachment; filename=\"<today> Again one.txt\"; filename*=utf-8''<today>%20Again%20one.txt",
+              "content-type": "text/plain; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "Again one"
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "doc_ids": [
+                "{document.one}"
+              ],
+              "result": "OK"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

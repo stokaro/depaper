@@ -153,6 +153,11 @@ impl Engines {
         Ok(imports)
     }
 
+    /// For a command that reads many documents. Together they use so many processors.
+    pub fn work_on(&mut self, documents: usize) {
+        self.processing.set_at_once(documents);
+    }
+
     /// Opens the folders, for a command that can run beside the server.
     pub async fn open(
         self,

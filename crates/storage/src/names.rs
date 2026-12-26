@@ -11,6 +11,12 @@ pub fn thumbnail_name(id: i64) -> String {
     default_name(id, ".webp")
 }
 
+/// The name of a new thumbnail that waits until it takes the place of the old
+/// one, see [`MediaLock::replace_thumbnail`](crate::MediaLock::replace_thumbnail).
+pub fn new_thumbnail_name(id: i64) -> String {
+    format!("{id:07}.new.webp")
+}
+
 /// The name of a finished bundle of share links.
 pub fn bundle_name(slug: &str) -> String {
     format!("{slug}.zip")

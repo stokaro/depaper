@@ -15,6 +15,7 @@ use super::filter::Related;
 use super::holders::old_data;
 use super::parts::FILES;
 use crate::access::column;
+use crate::trash::coming_thumbnail;
 use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Right, moves};
 
 pub(crate) const IDENTITIES: &str = "depaper_file_identities";
@@ -89,9 +90,14 @@ impl StoredVersion {
         Some(self.location(Folder::ArchiveFiles, name))
     }
 
-    pub(super) fn original_name(&self) -> String {
+    pub(crate) fn original_name(&self) -> String {
         let default = || default_name(self.id, &extension(&self.mime_type, false));
         self.original_path.clone().unwrap_or_else(default)
+    }
+
+    /// The same for the archive file, if the document has one.
+    pub(crate) fn archive_name(&self) -> Option<String> {
+        self.archive_path.clone()
     }
 
     /// The place of the original below its folder, also of a lost one. It is
@@ -243,6 +249,15 @@ pub(crate) fn is_lost(lost_files: &str, folder: Folder) -> bool {
     lost_files.split(',').any(|part| part == part_in(folder))
 }
 
+/// The notes about lost files without the one in this folder.
+pub(crate) fn without_lost(lost_files: Option<&str>, folder: Folder) -> Option<String> {
+    let lost = lost_files.unwrap_or_default().split(',');
+    let left: Vec<_> = lost
+        .filter(|part| !part.is_empty() && *part != part_in(folder))
+        .collect();
+    (!left.is_empty()).then(|| left.join(","))
+}
+
 /// The date, the correspondent and the title, without the characters that a
 /// file system does not allow.
 pub(super) fn file_name(
@@ -358,7 +373,7 @@ impl Archive {
     }
 
     /// The same version as it is now, for whoever could see it a moment before.
-    pub(super) async fn stored_again(
+    pub(crate) async fn stored_again(
         &self,
         actor: &Actor,
         version: &StoredVersion,
@@ -366,6 +381,27 @@ impl Archive {
         let mut connection = self.database().connection().await?;
         let this = column(FILES, "id").eq(version.id);
         one_stored(&mut connection, actor, this).await
+    }
+
+    /// Whether this is the thumbnail that the version gets at this moment, see
+    /// `trash/renewed.rs`. The database knows it a moment after it is at its place.
+    pub async fn is_coming_thumbnail(
+        &self,
+        version: &StoredVersion,
+        file: &LoadedFile,
+    ) -> Result<bool, Error> {
+        let mut connection = self.database().connection().await?;
+        if let Some(coming) = coming_thumbnail(&mut connection, version.id).await? {
+            return Ok(coming.checksum == file.sha256);
+        }
+        // Or it was written since somebody asked for the version.
+        let known = Query::select()
+            .column(Alias::new("thumbnail_checksum"))
+            .from(Alias::new(IDENTITIES))
+            .and_where(Expr::col(Alias::new("file_id")).eq(version.id))
+            .take();
+        let known: Option<(Option<String>,)> = connection.fetch_optional(&known).await?;
+        Ok(known.is_some_and(|(known,)| known.as_ref() == Some(&file.sha256)))
     }
 
     /// Notes what a look at an open file has found. So nobody has to read all

@@ -160,7 +160,15 @@ async fn send_thumbnail(call: Call) -> Result<FileAnswer, Failure> {
     let (media, name) = (call.request.state.media.clone(), path.clone());
     let loaded = blocking(move || media.load(folder, &name)).await;
     let loaded = loaded.map_err(|error| missing(&version, &error))?;
-    let check = version.check_loaded(folder, &loaded);
+    let mut check = version.check_loaded(folder, &loaded);
+    if check == FileCheck::Other {
+        // A new thumbnail has just got the place of the old one.
+        let archive = &call.request.state.archive;
+        let is_coming = archive.is_coming_thumbnail(&version, &loaded);
+        if is_coming.await? {
+            check = FileCheck::Known;
+        }
+    }
     note(&call, &version, folder, &path, &check).await;
     if check == FileCheck::Other {
         let path = call.request.state.media.folder(folder).join(&path);
@@ -257,10 +265,8 @@ fn another(version: &StoredVersion, folder: Folder, path: &Path, size: u64) -> F
     };
     let other_way = match folder {
         Folder::Originals => "If the new content is right, upload it as a new document",
-        _ => {
-            "Depaper cannot make it again from the original yet, see \
-             https://github.com/stokaro/depaper/issues/118"
-        }
+        Folder::ArchiveFiles => "\"document_archiver\" makes it again from the original",
+        _ => "\"document_thumbnails\" makes it again",
     };
     tracing::error!(
         "cannot send the file {} of the document {}: {path} {reason}. Put the known file back, for \

@@ -28,10 +28,10 @@ pub(crate) async fn line_up(connection: &mut Connection) -> Result<(), Error> {
     Ok(())
 }
 
-/// Gives the next task to this process. The oldest one is first. While an
-/// import has its second attempt or a later one, no other import runs, because
-/// its file can be the one that ends the server.
-///
+/// Gives the next task to this process. The oldest one is first, apart from those that
+/// [come last](Kind::comes_last). While the work on a file has its second attempt or a
+/// later one, no other file is read, because this one can be the one that ends the
+/// server.
 pub(crate) async fn next(
     database: &Database,
     process: Uuid,
@@ -39,31 +39,31 @@ pub(crate) async fn next(
     waiting: &Waiting,
 ) -> Result<Option<Task>, Error> {
     // This happens every two seconds, so it takes no lock.
-    let pending = pending(kinds, waiting);
-    if first(&mut database.connection().await?, &pending)
-        .await?
-        .is_none()
-    {
+    let mut connection = database.connection().await?;
+    if oldest(&mut connection, kinds, waiting).await?.is_none() {
         return Ok(None);
     }
+    drop(connection);
     let mut transaction = database.begin().await?;
     line_up(&mut transaction).await?;
+    let files = Kind::ALL.iter().copied().filter(|kind| kind.reads_file());
     let running = Query::select()
         .column(Alias::new("attempt"))
         .from(Alias::new(TABLE))
         .and_where(column("status").eq(Status::Started.name()))
-        .and_where(column("kind").eq(Kind::ConsumeFile.name()))
+        .and_where(column("kind").is_in(files.map(Kind::name)))
         .take();
     let running: Vec<(i32,)> = transaction.fetch_all(&running).await?;
-    let mut next = first(&mut transaction, &pending).await?;
+    let mut next = oldest(&mut transaction, kinds, waiting).await?;
     let must_wait = |task: &Task| {
         let is_alone = task.attempt > 1 && !running.is_empty();
         let is_locked_out = running.iter().any(|(attempt,)| *attempt > 1);
-        task.kind == Kind::ConsumeFile && (is_alone || is_locked_out)
+        task.kind.reads_file() && (is_alone || is_locked_out)
     };
     if next.as_ref().is_some_and(must_wait) {
-        let others: Vec<_> = kinds.iter().copied().filter(not_an_import).collect();
-        next = first(&mut transaction, &self::pending(&others, waiting)).await?;
+        let others = kinds.iter().copied().filter(|kind| !kind.reads_file());
+        let others: Vec<_> = others.collect();
+        next = oldest(&mut transaction, &others, waiting).await?;
     }
     let Some(mut task) = next else {
         return Ok(None);
@@ -86,10 +86,6 @@ pub(crate) async fn next(
     transaction.commit().await?;
     task.started_at = Some(started_at);
     Ok(Some(task))
-}
-
-fn not_an_import(kind: &Kind) -> bool {
-    *kind != Kind::ConsumeFile
 }
 
 fn pending(kinds: &[Kind], waiting: &Waiting) -> SelectStatement {
@@ -120,11 +116,24 @@ fn pending(kinds: &[Kind], waiting: &Waiting) -> SelectStatement {
         .take()
 }
 
-async fn first(
+/// The task that starts next.
+async fn oldest(
     connection: &mut Connection,
-    pending: &SelectStatement,
+    kinds: &[Kind],
+    waiting: &Waiting,
 ) -> Result<Option<Task>, Error> {
-    connection.fetch_optional(pending).await
+    let (last, others): (Vec<_>, Vec<_>) =
+        kinds.iter().copied().partition(|kind| kind.comes_last());
+    for kinds in [others, last] {
+        if kinds.is_empty() {
+            continue;
+        }
+        let task = connection.fetch_optional(&pending(&kinds, waiting)).await?;
+        if task.is_some() {
+            return Ok(task);
+        }
+    }
+    Ok(None)
 }
 
 /// A record in the status `started`.
@@ -160,7 +169,7 @@ pub(crate) async fn read(
         .from(Alias::new(TABLE))
         .cond_where(is_running(id, claimed_by))
         .take();
-    first(connection, &task).await
+    connection.fetch_optional(&task).await
 }
 
 pub(crate) async fn has_status(
@@ -212,9 +221,9 @@ pub(crate) enum Rest {
     Nothing,
 }
 
-/// Closes the record of a task that was interrupted. An import gets a new record
-/// in the same transaction, until its last attempt. It does nothing when the record has
-/// an end.
+/// Closes the record of a task that was interrupted. The work on a file gets a new
+/// record in the same transaction, until its last attempt. It does nothing when the
+/// record has an end.
 pub(crate) async fn close(
     database: &Database,
     started: &Started,

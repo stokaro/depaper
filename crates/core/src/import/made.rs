@@ -4,7 +4,7 @@
 use std::io::ErrorKind;
 
 use depaper_database::Connection;
-use depaper_processing::ArchiveFile;
+use depaper_processing::{ArchiveFile, Stop};
 use depaper_tasks::{Kind as TaskKind, NewTask, Trigger, add};
 
 use super::area::Incoming;
@@ -105,6 +105,26 @@ impl Imports {
             Ok(Box::new(file))
         });
         taken.await.map_err(|error| self.0.area.failure(error))
+    }
+
+    /// A copy of an open file that nobody else changes. It disappears with the value.
+    /// The result is nothing if somebody stopped the work.
+    pub(crate) async fn private_copy(
+        &self,
+        mut file: std::fs::File,
+        stop: &Stop,
+    ) -> Result<Option<Incoming>, Error> {
+        let (area, stop) = (self.0.area.clone(), stop.clone());
+        let copied = blocking(move || {
+            let mut copy = area.create()?;
+            copy.fill(&mut file, || stop.is_stopped())?;
+            Ok::<_, std::io::Error>(copy)
+        });
+        match copied.await {
+            Ok(copy) => Ok(Some(copy)),
+            Err(error) if error.kind() == ErrorKind::Interrupted => Ok(None),
+            Err(error) => Err(self.0.area.failure(error)),
+        }
     }
 
     /// Gives a file its final name after the commit of its import.

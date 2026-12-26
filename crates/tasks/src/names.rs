@@ -31,7 +31,7 @@ macro_rules! names {
 names! {
     /// What a task does.
     pub enum Kind {
-        /// The import of one file. It starts again when the server ended.
+        /// The import of one file.
         ConsumeFile = "consume_file",
         TrainClassifier = "train_classifier",
         SanityCheck = "sanity_check",
@@ -72,5 +72,20 @@ names! {
         Failure = "failure",
         /// It was dropped or stopped before it was done.
         Revoked = "revoked",
+    }
+}
+
+impl Kind {
+    /// Whether the work reads a file of a user. The file can end the whole server, so
+    /// this work starts again some times, and alone. Any other work happens at most
+    /// once.
+    pub fn reads_file(self) -> bool {
+        matches!(self, Self::ConsumeFile | Self::ReprocessDocument)
+    }
+
+    /// Whether everything else goes first. The document is there already, and there
+    /// can be thousands of these tasks. An upload must not wait for them.
+    pub fn comes_last(self) -> bool {
+        self == Self::ReprocessDocument
     }
 }

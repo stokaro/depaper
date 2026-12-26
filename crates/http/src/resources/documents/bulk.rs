@@ -1,15 +1,16 @@
-//! One change of many documents. The answer comes before the work: a task does
+//! One operation for many documents. The answer comes before the work: a task does
 //! it, and the live connection tells the user about its end.
 
 use axum::Json;
 use depaper_core::{
-    Action, BulkEdit, BulkInput, GrantsInput, Kind, Right, SharingInput, SharingWay, Trigger,
+    Action, BulkAction, BulkEdit, BulkInput, GrantsInput, Kind, Right, SharingInput, SharingWay,
+    Trigger,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::selection::SelectionRequest;
+use super::selection::TargetRequest;
 use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission, grants};
 use crate::texts::Text;
 
@@ -168,9 +169,8 @@ impl Parameters {
 }
 
 struct BulkRequest {
-    selection: SelectionRequest,
-    expected_count: Option<i64>,
-    is_from_web: bool,
+    target: TargetRequest,
+    trigger: Trigger,
     method: Option<(&'static str, Method)>,
     parameters: Parameters,
 }
@@ -181,20 +181,11 @@ impl Input for BulkRequest {
     }
 
     fn read(fields: &mut Fields<'_>) -> Self {
-        let of_expected = "Only with `all`: the number of documents that the user has seen in the \
-                           selection. If the selection has another number now, the answer is 409, \
-                           and nothing changes. Only Depaper has it.";
-        let of_web = "Whether a user has started this in the web interface. The record of the task \
-                      shows it.";
         let methods = Method::ALL.map(|(name, method)| (name, (name, method)));
-        let expected = fields.field("expected_count").about(of_expected);
-        let expected = expected.number_or_null(0..=i64::MAX);
-        let is_from_web = fields.field("from_webui").about(of_web).boolean();
         let parameters = fields.field("parameters").object(Parameters::read);
         Self {
-            selection: SelectionRequest::read(fields),
-            expected_count: expected.flatten(),
-            is_from_web: is_from_web == Some(true),
+            target: TargetRequest::read(fields),
+            trigger: trigger(fields),
             method: fields.field("method").required().word(&methods),
             parameters: parameters.unwrap_or_default(),
         }
@@ -219,34 +210,122 @@ impl StartedJson {
     }
 }
 
-pub(super) fn endpoint() -> Endpoint<Call> {
-    // The operations need the right to change documents, and none to add one.
+pub(super) fn endpoints() -> [Endpoint<Call>; 3] {
+    // The operations need the right to change documents, and none to add one. The one
+    // that deletes needs more.
     let permission = Permission::Always(Right::To(Action::Change, Kind::Document));
-    Endpoint::new("documents/bulk_edit/", permission).post("bulk_edit", start)
+    let new = |path| Endpoint::new(path, permission);
+    [
+        new("documents/bulk_edit/").post("bulk_edit", start),
+        new("documents/delete/").post("delete_documents", delete),
+        new("documents/reprocess/").post("reprocess_documents", reprocess),
+    ]
+}
+
+/// Where the request comes from, for the record of the task.
+pub(super) fn trigger(fields: &mut Fields<'_>) -> Trigger {
+    let about = "Whether a user has started this in the web interface. The record of the task \
+                 shows it.";
+    let is_from_web = fields.field("from_webui").about(about).boolean();
+    match is_from_web {
+        Some(true) => Trigger::WebUi,
+        _ => Trigger::ApiUpload,
+    }
 }
 
 async fn start(call: Call, body: Body<BulkRequest>) -> Result<Json<StartedJson>, Failure> {
     let request = body.read(&call.request).await?;
     let wrong = |problem| Failure::invalid(GENERAL, problem);
-    if request.expected_count.is_some() && !request.selection.is_all() {
-        return Err(wrong(Text::ExpectedWithoutAll));
-    }
+    request.target.check()?;
     // The body has a method, see `BulkRequest::read`.
     let (method, operation) = request.method.unwrap_or(Method::ALL[0]);
     let input = request.parameters.input(method, operation).map_err(wrong)?;
     let edit = BulkEdit {
         method,
-        input,
-        expected_count: request.expected_count,
-        trigger: match request.is_from_web {
-            true => Trigger::WebUi,
-            false => Trigger::ApiUpload,
-        },
+        action: BulkAction::Change(Box::new(input)),
+        trigger: request.trigger,
     };
-    let selection = request.selection.selection(&call).await?;
+    run(&call, request.target, &edit).await
+}
+
+async fn run(
+    call: &Call,
+    target: TargetRequest,
+    edit: &BulkEdit,
+) -> Result<Json<StartedJson>, Failure> {
+    let selection = target.selection(call).await?;
     let archive = &call.request.state.archive;
-    let task_id = archive
-        .start_bulk_edit(&call.actor, &selection, &edit)
-        .await?;
-    Ok(Json(StartedJson::new(task_id)))
+    let task = archive.start_bulk_edit(&call.actor, &selection, edit);
+    Ok(Json(StartedJson::new(task.await?)))
+}
+
+struct DeleteRequest {
+    target: TargetRequest,
+    trigger: Trigger,
+}
+
+impl Input for DeleteRequest {
+    const IS_JSON_ONLY: bool = true;
+
+    fn name() -> String {
+        "DeleteDocuments".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        Self {
+            target: TargetRequest::read(fields),
+            trigger: trigger(fields),
+        }
+    }
+}
+
+async fn delete(call: Call, body: Body<DeleteRequest>) -> Result<Json<StartedJson>, Failure> {
+    let request = body.read(&call.request).await?;
+    let edit = BulkEdit {
+        method: "delete",
+        action: BulkAction::Delete,
+        trigger: request.trigger,
+    };
+    run(&call, request.target, &edit).await
+}
+
+struct ReprocessRequest {
+    target: TargetRequest,
+    wants_remote: bool,
+    trigger: Trigger,
+}
+
+impl Input for ReprocessRequest {
+    const IS_JSON_ONLY: bool = true;
+
+    fn name() -> String {
+        "ReprocessDocuments".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        let about = "Whether a service outside of this server reads the scans. Depaper has none \
+                     yet, so its own engine does the work, and the log says so.";
+        let wants_remote = fields.field("remote_ocr").about(about).boolean();
+        Self {
+            wants_remote: wants_remote == Some(true),
+            target: TargetRequest::read(fields),
+            trigger: trigger(fields),
+        }
+    }
+}
+
+async fn reprocess(call: Call, body: Body<ReprocessRequest>) -> Result<Json<StartedJson>, Failure> {
+    let request = body.read(&call.request).await?;
+    if request.wants_remote {
+        tracing::warn!(
+            "a client wants another service to read documents again, but Depaper has none yet, so \
+             it reads them itself"
+        );
+    }
+    let edit = BulkEdit {
+        method: "reprocess",
+        action: BulkAction::ReadAgain,
+        trigger: request.trigger,
+    };
+    run(&call, request.target, &edit).await
 }

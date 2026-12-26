@@ -1,6 +1,7 @@
-//! `POST /api/documents/bulk_edit/` as a client sees it, see #91. The rules of
-//! the change have their tests in `crates/core/tests`, and those of the task in
-//! `apps/depaper/tests/bulk_edits.rs`, on every system.
+//! `POST /api/documents/bulk_edit/`, `delete/` and `reprocess/` as a client sees
+//! them, see #91 and #94. The rules of the change have their tests in
+//! `crates/core/tests`, and those of the task in `apps/depaper/tests/bulk_edits.rs`
+//! and `read_again.rs`, on every system.
 
 mod common;
 
@@ -13,6 +14,8 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 const PATH: &str = "/api/documents/bulk_edit/";
+const DELETE: &str = "/api/documents/delete/";
+const READ_AGAIN: &str = "/api/documents/reprocess/";
 const EDITOR: [&str; 7] = [
     "view_document",
     "change_document",
@@ -57,7 +60,11 @@ fn with(mut request: Value, name: &str, value: Value) -> Value {
 
 /// Starts the operation, and returns the record of its task after the end.
 async fn run(user: &User<'_>, request: Value) -> Value {
-    let answer = user.send("POST", PATH, request).await;
+    run_at(user, PATH, request).await
+}
+
+async fn run_at(user: &User<'_>, path: &str, request: Value) -> Value {
+    let answer = user.send("POST", path, request).await;
     let answer = answer.ok();
     assert_eq!(answer["result"], "OK");
     let task = answer["task_id"].as_str().unwrap();
@@ -554,4 +561,196 @@ async fn one_request_cannot_write_any_amount() {
     assert_eq!(admin.get("/api/tasks/").await.results().len(), 0);
     // Two of them are not too much.
     admin.send("POST", PATH, request(&ids[..2])).await.ok();
+}
+
+/// The IDs of the documents that are not in the trash.
+async fn shown(user: &User<'_>) -> Vec<i64> {
+    user.get("/api/documents/?ordering=id").await.ids()
+}
+
+#[tokio::test]
+async fn many_documents_go_to_the_trash_at_once() {
+    let server = server().await;
+    let _working = work(&server).await;
+    let admin = server.superuser("admin").await;
+    let mut ids = Vec::new();
+    for title in ["Acme one", "Acme two", "Acme three", "Other"] {
+        ids.push(titled(&server, title).await);
+    }
+    // A client can send the IDs as texts.
+    let documents = json!({ "documents": [ids[0].to_string()], "from_webui": true });
+    let record = run_at(&admin, DELETE, documents).await;
+    let count = json!({ "document_count": 1, "operation": "delete" });
+    assert_eq!(record["status"], "success", "{record}");
+    assert_eq!(record["task_type"], "bulk_delete");
+    assert_eq!(record["trigger_source"], "web_ui");
+    assert_eq!(
+        (&record["input_data"], &record["result_data"]),
+        (&count, &count)
+    );
+    assert_eq!(record["owner"], admin.id);
+    assert_eq!(shown(&admin).await, ids[1..]);
+    assert_eq!(admin.get("/api/trash/").await.ids(), ids[..1]);
+    let again = json!({ "documents": ids[..1] });
+    admin
+        .send("POST", DELETE, again)
+        .await
+        .wrong(&["documents"]);
+
+    // The number protects from a list that has changed.
+    let acme = json!({ "all": true, "filters": { "title__istartswith": "Acme" } });
+    let counted = with(acme, "expected_count", json!(3));
+    admin
+        .send("POST", DELETE, counted.clone())
+        .await
+        .refused(409);
+    assert_eq!(shown(&admin).await, ids[1..]);
+    let counted = with(counted, "expected_count", json!(2));
+    let record = run_at(&admin, DELETE, counted).await;
+    assert_eq!(record["result_data"]["document_count"], 2);
+    assert_eq!(shown(&admin).await, ids[3..]);
+
+    // An empty list is no error.
+    let record = run_at(&admin, DELETE, json!({ "documents": [] })).await;
+    assert_eq!(record["result_data"]["document_count"], 0);
+    assert_eq!(shown(&admin).await, ids[3..]);
+}
+
+#[tokio::test]
+async fn each_document_gets_a_task_that_reads_it() {
+    let server = server().await;
+    let _working = work(&server).await;
+    let admin = server.superuser("admin").await;
+    // Without a file, nobody can read them.
+    let ids = [titled(&server, "one").await, titled(&server, "two").await];
+    let request = json!({ "documents": ids, "remote_ocr": true });
+    let record = run_at(&admin, READ_AGAIN, request).await;
+    let count = json!({ "document_count": 2, "operation": "reprocess" });
+    assert_eq!(record["status"], "success", "{record}");
+    assert_eq!(record["task_type"], "bulk_update");
+    assert_eq!(
+        (&record["input_data"], &record["result_data"]),
+        (&count, &count)
+    );
+
+    let kind = "/api/tasks/?task_type=reprocess_document";
+    let mut records = Vec::new();
+    for _ in 0..300 {
+        records = admin.get(kind).await.results().to_vec();
+        if records.iter().all(|record| record["status"] == "failure") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(records.len(), 2);
+    // The newest task is the first one, and the documents have their order.
+    for (record, id) in records.iter().rev().zip(ids) {
+        assert_eq!(record["status"], "failure", "{record}");
+        assert_eq!(record["trigger_source"], "manual");
+        assert_eq!(
+            (&record["owner"], &record["input_data"]),
+            (&Value::Null, &json!({}))
+        );
+        assert_eq!(record["related_document_ids"], json!([id]));
+        let message = record["result_data"]["error_message"].as_str().unwrap();
+        assert!(
+            message.starts_with("The document stays as it was. The media folder has no file"),
+            "{message}"
+        );
+        assert_eq!(document(&admin, id).await["content"], "Text of the letter");
+    }
+}
+
+#[tokio::test]
+async fn deleting_and_reading_need_the_rights_for_all_documents() {
+    let server = server().await;
+    let _working = work(&server).await;
+    let admin = server.superuser("admin").await;
+    let all = [&EDITOR[..], &["delete_document"]].concat();
+    let anna = server.user("anna", &all).await;
+    let editor = server.user("editor", &EDITOR).await;
+    let without_change = ["view_document", "delete_document", "view_paperlesstask"];
+    let deleter = server.user("deleter", &without_change).await;
+    let owned = async |owner: i64| {
+        let owned = NewDocument {
+            owner: Some(owner),
+            ..Default::default()
+        };
+        owned.insert(&server.test.database).await
+    };
+    let [free, own, shared, hidden] = [
+        titled(&server, "free").await,
+        owned(anna.id).await,
+        owned(admin.id).await,
+        owned(admin.id).await,
+    ];
+    let change = json!({ "set_permissions": grants(&[anna.id], &[anna.id]) });
+    let path = format!("/api/documents/{shared}/");
+    admin.send("PATCH", &path, change).await.ok();
+    let these = |ids: &[i64]| json!({ "documents": ids });
+
+    for path in [DELETE, READ_AGAIN] {
+        let unknown = anna.send("POST", path, these(&[free, 4711])).await;
+        unknown.wrong(&["documents"]);
+        let answer = anna.send("POST", path, these(&[free, hidden])).await;
+        assert_eq!(answer.json, unknown.json, "{path}");
+        deleter
+            .send("POST", path, these(&[free]))
+            .await
+            .refused(403);
+    }
+    editor
+        .send("POST", DELETE, these(&[free]))
+        .await
+        .refused(403);
+    // Whoever may change a document of somebody else cannot delete it.
+    anna.send("POST", DELETE, these(&[free, shared]))
+        .await
+        .refused(403);
+    assert_eq!(shown(&admin).await, [free, own, shared, hidden]);
+    let record = run_at(&anna, READ_AGAIN, these(&[free, own, shared])).await;
+    assert_eq!(record["status"], "success", "{record}");
+    let record = run_at(&anna, DELETE, these(&[free, own])).await;
+    assert_eq!(record["status"], "success", "{record}");
+    assert_eq!(shown(&admin).await, [shared, hidden]);
+}
+
+#[tokio::test]
+async fn a_wrong_request_deletes_and_reads_nothing() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let id = titled(&server, "one").await;
+    let general = "non_field_errors";
+    for path in [DELETE, READ_AGAIN] {
+        for (wrong, field) in [
+            (json!({}), general),
+            (json!({ "documents": [id, id] }), "documents"),
+            (json!({ "documents": [4711] }), "documents"),
+            (json!({ "documents": id }), "documents"),
+            (json!({ "documents": ["one"] }), "documents"),
+            (json!({ "documents": null }), "documents"),
+            (
+                json!({ "documents": [id], "from_webui": "x" }),
+                "from_webui",
+            ),
+            (json!({ "documents": [id], "expected_count": 1 }), general),
+            // A mistake in the name must not mean the whole archive.
+            (json!({ "all": true, "filter": {} }), "filters"),
+        ] {
+            let answer = admin.send("POST", path, wrong.clone()).await;
+            assert_eq!(answer.status.as_u16(), 400, "{path} {wrong}");
+            answer.wrong(&[field]);
+        }
+        assert_eq!(admin.get(path).await.status.as_u16(), 405);
+        assert_eq!(server.get(path).send().await.status.as_u16(), 401);
+    }
+    for wrong in [json!("maybe"), Value::Null] {
+        let request = json!({ "documents": [id], "remote_ocr": wrong });
+        admin
+            .send("POST", READ_AGAIN, request)
+            .await
+            .wrong(&["remote_ocr"]);
+    }
+    assert_eq!(admin.get("/api/tasks/").await.results().len(), 0);
+    assert_eq!(shown(&admin).await, [id]);
 }

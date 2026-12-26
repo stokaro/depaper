@@ -1,24 +1,31 @@
-//! What the queue does for users: the imports, the changes of many documents,
-//! and the changes of the pages of PDF files.
+//! What the queue does for users: the imports, the changes of many documents, the
+//! changes of the pages of PDF files, and new readings of documents.
 
 use depaper_database::Connection;
 use depaper_tasks::{Cause, Failure, Kind, Outcome, Running, Task, Unfinished, Waiting, Work};
 
-use crate::Imports;
 use crate::document::bulk_task;
 use crate::pages::{self, Assignment};
+use crate::{Imports, Renewals, renewal};
 
 /// The work of the queue, without the regular jobs.
 pub struct Works {
     imports: Imports,
+    renewals: Renewals,
     kinds: Vec<Kind>,
 }
 
 impl Works {
     pub(crate) fn new(imports: Imports) -> Self {
         let kinds = imports.kinds().iter().copied();
-        let kinds = kinds.chain([Kind::BulkUpdate]).collect();
-        Self { imports, kinds }
+        let others = [Kind::BulkUpdate, Kind::BulkDelete, Kind::ReprocessDocument];
+        let kinds = kinds.chain(others).collect();
+        let renewals = Renewals::new(imports.clone());
+        Self {
+            imports,
+            renewals,
+            kinds,
+        }
     }
 }
 
@@ -33,6 +40,8 @@ impl Work for Works {
                 Some(assignment) => Ok(pages::run(&self.imports, &task, &assignment).await?),
                 None => Ok(bulk_task::run(self.imports.archive(), &task).await?),
             },
+            Kind::BulkDelete => Ok(bulk_task::run(self.imports.archive(), &task).await?),
+            Kind::ReprocessDocument => renewal::run(&self.renewals, task).await,
             _ => self.imports.run(task).await,
         }
     }
@@ -47,6 +56,8 @@ impl Work for Works {
                 Some(assignment) => pages::explain(task, &assignment, cause),
                 None => bulk_task::explain(task, cause),
             },
+            Kind::BulkDelete => bulk_task::explain(task, cause),
+            Kind::ReprocessDocument => renewal::explain(task, cause),
             _ => self.imports.explain(task, cause),
         }
     }
@@ -63,6 +74,9 @@ impl Work for Works {
                 Some(assignment) => pages::failed(connection, task, &assignment, words).await,
                 None => bulk_task::failed(connection, task, words).await,
             },
+            Kind::BulkDelete => bulk_task::failed(connection, task, words).await,
+            // Nobody waits for the end of a single reading.
+            Kind::ReprocessDocument => Ok(()),
             _ => {
                 let imports = &self.imports;
                 imports
@@ -78,7 +92,8 @@ impl Work for Works {
         task: &Task,
     ) -> Result<bool, depaper_database::Error> {
         match task.kind {
-            Kind::BulkUpdate => Ok(true),
+            Kind::BulkUpdate | Kind::BulkDelete => Ok(true),
+            Kind::ReprocessDocument => Ok(renewal::counts(task)),
             _ => self.imports.counts(connection, task).await,
         }
     }

@@ -14,8 +14,8 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, Meaning, escaped};
 use depaper_file_names::Runner;
 use depaper_processing::{
-    Error as ProcessingError, FileError, Identified, Missing, Processed, Processor, Source, Stop,
-    neutral_thumbnail,
+    Error as ProcessingError, FileError, Identified, Missing, Processed, Processing, Processor,
+    Settings, Source, Stop, neutral_thumbnail,
 };
 use depaper_storage::{
     Apart, Folder, Identity, MediaLock, MediaStore, NotApart, PreparedFile, SourceFolder,
@@ -39,7 +39,7 @@ use super::shares::{At, NoAnswer, Visit};
 use super::target::{ImportTarget, sender};
 use super::values::title;
 use super::{Imports, Inner, blocking, progress};
-use crate::configuration::Effect;
+use crate::configuration::{Effect, Saved};
 use crate::document::creation::{ArchiveCopy, FileNotes, NewDocument, NewFile, create_document};
 use crate::document::holders::{Asker, OldNames, Question};
 use crate::document::naming::{Names, Naming, NoName};
@@ -291,30 +291,15 @@ impl Imports {
             .thumbnail(&name, &file, identified.processor, &processed, stop)
             .await?;
 
+        tell_log(&name, &processed);
         let Processed {
             text,
             page_count,
             archive,
-            report,
             missing,
             created,
+            ..
         } = processed;
-        for line in report.lines() {
-            let (file, text) = (escaped(&name), escaped(line.text));
-            if line.is_warning {
-                tracing::warn!(%file, "{text}");
-            } else {
-                tracing::info!(%file, "{text}");
-            }
-        }
-        for part in &missing {
-            let (file, text) = (escaped(&name), escaped(part));
-            if part.is_loss() {
-                tracing::warn!(%file, "{text}");
-            } else {
-                tracing::info!(%file, "{text}");
-            }
-        }
         let media_type = identified.media_type;
         let contents = Arc::new(Contents {
             file: Arc::clone(&file),
@@ -848,22 +833,25 @@ impl Imports {
         let (imports, opened, stop) = (self.clone(), Arc::clone(file), stop.clone());
         let identified = identified.clone();
         let read = blocking(move || {
-            let (processing, path) = (&imports.0.processing, &opened.path);
-            match identified.processor {
-                Processor::Depaper(source) => processing.process(path, source, &settings, &stop),
-                _ => processing.process_office(path, &identified.media_type, &settings, &stop),
-            }
+            let Identified {
+                media_type,
+                processor,
+            } = &identified;
+            let processing = &imports.0.processing;
+            read_file(
+                processing,
+                &opened.path,
+                media_type,
+                *processor,
+                &settings,
+                &stop,
+            )
         });
-        read.await.map_err(|error| match (&error, pixels_from) {
-            (ProcessingError::File(FileError::PictureTooLarge { .. }), Some(setting)) => {
-                let message = format!(
-                    "{error}. This limit is the one of {setting} in the application \
-                     configuration, which wins over the variables."
-                );
-                failed(name, ImportStep::Failed, message)
-            }
-            _ => end_of(name, &error),
-        })
+        read.await
+            .map_err(|error| match about_pixels(&error, pixels_from) {
+                Some(message) => failed(name, ImportStep::Failed, message),
+                None => end_of(name, &error),
+            })
     }
 
     /// An administrator can change the settings while the server runs, so each
@@ -871,15 +859,18 @@ impl Imports {
     async fn effect(&self, task: &Running, name: &str) -> Result<Effect, End> {
         let archive = &self.0.archive;
         let saved = self.persist(task, name, || archive.saved_configuration());
+        let effect = self.effect_of(&saved.await?);
+        effect.map_err(|error| end_of(name, &error))
+    }
+
+    /// The saved settings over the ones of the environment.
+    pub(crate) fn effect_of(&self, saved: &Saved) -> Result<Effect, ProcessingError> {
         let super::ImportSettings {
             processing,
             arguments,
             ..
         } = &self.0.settings;
-        let effect = saved
-            .await?
-            .over(processing, arguments)
-            .map_err(|error| end_of(name, &error.into()))?;
+        let effect = saved.over(processing, arguments)?;
         for warning in &effect.warnings {
             tracing::warn!("{}", escaped(warning));
         }
@@ -1696,6 +1687,58 @@ impl Prepared {
     }
 }
 
+/// The text and the archive file of a document.
+pub(crate) fn read_file(
+    processing: &Processing,
+    path: &Path,
+    media_type: &str,
+    processor: Processor,
+    settings: &Settings,
+    stop: &Stop,
+) -> Result<Processed, ProcessingError> {
+    match processor {
+        Processor::Depaper(source) => processing.process(path, source, settings, stop),
+        _ => processing.process_office(path, media_type, settings, stop),
+    }
+}
+
+/// Says where the limit for the pixels of a picture comes from, if it is not the
+/// one of the environment.
+pub(crate) fn about_pixels(
+    error: &ProcessingError,
+    pixels_from: Option<&'static str>,
+) -> Option<String> {
+    let ProcessingError::File(FileError::PictureTooLarge { .. }) = error else {
+        return None;
+    };
+    let setting = pixels_from?;
+    Some(format!(
+        "{error}. This limit is the one of {setting} in the application configuration, which wins \
+         over the variables."
+    ))
+}
+
+/// Writes what the engines say about a document into the log.
+pub(crate) fn tell_log(name: &str, processed: &Processed) {
+    let file = escaped(name);
+    for line in processed.report.lines() {
+        let text = escaped(line.text);
+        if line.is_warning {
+            tracing::warn!(%file, "{text}");
+        } else {
+            tracing::info!(%file, "{text}");
+        }
+    }
+    for part in &processed.missing {
+        let text = escaped(part);
+        if part.is_loss() {
+            tracing::warn!(%file, "{text}");
+        } else {
+            tracing::info!(%file, "{text}");
+        }
+    }
+}
+
 /// Whether nobody has these names. A file without a document can be valuable,
 /// for example after an old backup of the database was restored. An import does
 /// not write its name into a note, and so nobody deletes it.
@@ -1714,7 +1757,7 @@ fn are_free(
 }
 
 /// Whether another name can help. It does not help a full disk.
-fn is_about_the_name(error: &NoName) -> bool {
+pub(crate) fn is_about_the_name(error: &NoName) -> bool {
     use depaper_storage::Error as Storage;
 
     !matches!(
@@ -1843,7 +1886,7 @@ impl From<depaper_tasks::Error> for Refused {
 }
 
 /// `missing` is there only if the document does not have everything of its file.
-fn outcome(document: i64, missing: &[Missing]) -> Outcome {
+pub(crate) fn outcome(document: i64, missing: &[Missing]) -> Outcome {
     let outcome = Outcome::default().with("document_id", document);
     if missing.is_empty() {
         return outcome;

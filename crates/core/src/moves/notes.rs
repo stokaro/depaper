@@ -395,6 +395,43 @@ pub(crate) async fn give_up(
     Ok(names)
 }
 
+/// This version gets a new archive file. All names of the old one are the business
+/// of the caller, who has locked the document and holds the lock of the media
+/// folder. The original can still be on its way.
+pub(crate) async fn give_up_archive(
+    connection: &mut Connection,
+    document: i64,
+    version: i64,
+) -> Result<Vec<MoreName>, crate::Error> {
+    let mut rows = read(connection, &[document]).await?;
+    let Some(row) = rows.get_mut(&document) else {
+        return Ok(Vec::new());
+    };
+    let goes = |of: i64, part| of == version && part == Part::Archive;
+    let mut names = Vec::new();
+    if let Some(note) = &mut row.note {
+        let files = note
+            .files
+            .extract_if(.., |file| goes(file.version, file.part));
+        names.extend(files.flat_map(|file| [file.from, file.to]));
+    }
+    row.note.take_if(|note| note.files.is_empty());
+    let old = row
+        .old_names
+        .extract_if(.., |old| goes(old.version, old.part));
+    names.extend(old.map(|old| old.path));
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    write(connection, document, row).await?;
+    let names = names.into_iter().map(|path| MoreName {
+        version,
+        folder: Folder::ArchiveFiles,
+        path,
+    });
+    Ok(names.collect())
+}
+
 /// These documents become versions of another one, and their files belong to it
 /// now. So their notes do too, because a version has a file only once. The
 /// caller has locked the documents, and holds the lock of the media folder.

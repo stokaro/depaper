@@ -316,9 +316,9 @@ impl Start<'_> {
                 "Depaper has no note about thumbnails or archive files of {}. A development \
                  version stored them or took them over, or they were missing before. So Depaper \
                  cannot know whether the files at their places are the right ones, and does not \
-                 send them. It cannot make them again yet, see \
-                 https://github.com/stokaro/depaper/issues/118. \"{REPORT}\" names them. \
-                 {other_way}To stop this message, run \"{IGNORE}\"",
+                 send them. \"document_archiver\" makes archive files again, and \
+                 \"document_thumbnails\" thumbnails. \"{REPORT}\" names them. {other_way}To \
+                 stop this message, run \"{IGNORE}\"",
                 versions(unknown.len())
             );
         }

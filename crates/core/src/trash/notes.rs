@@ -1,13 +1,23 @@
-//! Notes in the database about the files of removed versions.
+//! Notes in the database about files that have to go.
 //!
 //! The database and the media folder are two systems, and the server can stop
 //! between them. So the transaction that removes a version writes down which
 //! files belong to it. Only then they go. Whoever finds a note does what it
 //! says. The paths can contain a title, so a note goes with the last file.
+//!
+//! A version that is read again gets new files, and the old ones go in the same
+//! way. Before the transaction that gives them to the version, the note has the
+//! new files, because nobody needs them without it. The same transaction puts the
+//! old ones in their place. So whenever the server stops, the note has the files
+//! that the version does not have.
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use std::collections::BTreeMap;
+
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, OnConflict, Order, Query};
 use depaper_database::{Connection, Error, FromRow, escaped};
-use depaper_storage::{Folder, Identity, default_name, extension, thumbnail_name};
+use depaper_storage::{
+    Folder, Identity, default_name, extension, new_thumbnail_name, thumbnail_name,
+};
 use serde::{Deserialize, Serialize};
 
 use super::FilePlace;
@@ -78,7 +88,23 @@ impl NotedFile {
     }
 }
 
-/// What is left to do for one removed version.
+/// A new thumbnail that has to take the place of the old one. The database has it
+/// only after that. A reader who finds it earlier looks here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct NewThumbnail {
+    pub identity: String,
+    pub checksum: String,
+}
+
+/// The version is still there. It was read again, and the files of the note are
+/// not the ones that it has.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Renewal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<NewThumbnail>,
+}
+
+/// What is left to do for one removed version, or for one that was read again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Note {
     /// The number of the version.
@@ -89,6 +115,8 @@ pub(super) struct Note {
     /// The old database names these files. The log has said so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waits: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renewal: Option<Renewal>,
     /// The files that were lost before. Nobody touches what is at their places.
     #[serde(skip)]
     pub lost: Vec<NotedFile>,
@@ -178,8 +206,48 @@ impl Note {
             version: row.id,
             files,
             waits: false,
+            renewal: None,
             lost,
         }
+    }
+
+    /// Adds what is left of an earlier renewal of this version, which is gone now.
+    fn take_over(&mut self, earlier: Self) {
+        if let Some(NewThumbnail { identity, checksum }) = earlier.new_thumbnail() {
+            let new = |path| NotedFile {
+                folder: Part::Thumbnails,
+                path,
+                identity: Some(identity.clone()),
+                checksum: Some(checksum.clone()),
+                begun: None,
+                new_name: None,
+                is_extra: true,
+            };
+            // It has its place, or the name beside it.
+            let mut files = self.files.iter_mut();
+            match files.find(|file| file.folder == Part::Thumbnails) {
+                Some(file) => file.begun = Some(identity.clone()),
+                // The old one was lost, or paperless-ngx has made it.
+                None => self.files.push(new(thumbnail_name(self.version))),
+            }
+            self.files.push(new(new_thumbnail_name(self.version)));
+        }
+        let known: Vec<_> = self.files.iter().map(NotedFile::place).collect();
+        let mut files = earlier.files;
+        files.retain(|file| !known.contains(&file.place()));
+        self.files.extend(files);
+    }
+
+    /// Whose files these are, for the log.
+    pub fn owner(&self) -> &'static str {
+        match &self.renewal {
+            Some(_) => "document that was read again",
+            None => "removed document",
+        }
+    }
+
+    pub fn new_thumbnail(&self) -> Option<NewThumbnail> {
+        self.renewal.as_ref()?.thumbnail.clone()
     }
 }
 
@@ -191,6 +259,24 @@ pub(super) async fn write(
     versions: &[i64],
     more_names: &[MoreName],
 ) -> Result<Vec<NotedFile>, Error> {
+    let rows = rows(connection, versions).await?;
+    let earlier = read(connection, Some(versions)).await?;
+    let mut earlier: BTreeMap<_, _> = earlier.into_iter().map(|n| (n.version, n)).collect();
+    let notes = rows.into_iter().map(|row| {
+        let mut note = Note::new(row, more_names);
+        if let Some(earlier) = earlier.remove(&note.version) {
+            note.take_over(earlier);
+        }
+        note
+    });
+    let notes: Vec<_> = notes.collect();
+    for note in notes.iter().filter(|note| !note.files.is_empty()) {
+        note.save(connection).await?;
+    }
+    Ok(notes.into_iter().flat_map(|note| note.lost).collect())
+}
+
+async fn rows(connection: &mut Connection, versions: &[i64]) -> Result<Vec<VersionRow>, Error> {
     let these = connection.system().id_in_set(column(FILES, "id"), versions);
     let rows = Query::select()
         .exprs(
@@ -217,49 +303,149 @@ pub(super) async fn write(
         )
         .and_where(these)
         .take();
-    let rows: Vec<VersionRow> = connection.fetch_all(&rows).await?;
-    let notes = rows.into_iter().map(|row| Note::new(row, more_names));
-    let notes: Vec<_> = notes.collect();
-    for note in notes.iter().filter(|note| !note.files.is_empty()) {
-        note.insert(connection).await?;
-    }
-    Ok(notes.into_iter().flat_map(|note| note.lost).collect())
+    connection.fetch_all(&rows).await
 }
 
 impl Note {
-    async fn insert(&self, connection: &mut Connection) -> Result<(), Error> {
-        let insert = Query::insert()
-            .into_table(Alias::new(TABLE))
-            .columns(["file_id", "note"].map(Alias::new))
-            .values_panic([self.version.into(), self.to_json().into()])
-            .take();
-        connection.execute(&insert).await?;
-        Ok(())
-    }
-
     fn to_json(&self) -> String {
         serde_json::to_string(self).expect("a note is JSON")
     }
 
-    /// Replaces the note. Without files, nothing is left to do.
+    /// Writes the note in place of the one that is there. Without files, nothing is
+    /// left to do.
     pub async fn save(&self, connection: &mut Connection) -> Result<(), Error> {
-        let is_this = || Expr::col(Alias::new("file_id")).eq(self.version);
-        if self.files.is_empty() {
+        if self.files.is_empty() && self.new_thumbnail().is_none() {
             let delete = Query::delete()
                 .from_table(Alias::new(TABLE))
-                .and_where(is_this())
+                .and_where(Expr::col(Alias::new("file_id")).eq(self.version))
                 .take();
             connection.execute(&delete).await?;
             return Ok(());
         }
-        let update = Query::update()
-            .table(Alias::new(TABLE))
-            .value(Alias::new("note"), self.to_json())
-            .and_where(is_this())
+        let again = OnConflict::column(Alias::new("file_id"))
+            .update_column(Alias::new("note"))
+            .to_owned();
+        let write = Query::insert()
+            .into_table(Alias::new(TABLE))
+            .columns(["file_id", "note"].map(Alias::new))
+            .values_panic([self.version.into(), self.to_json().into()])
+            .on_conflict(again)
             .take();
-        connection.execute(&update).await?;
+        connection.execute(&write).await?;
         Ok(())
     }
+}
+
+/// A file that a renewal is going to give a version, or its last name for it.
+#[derive(Clone, Debug)]
+pub(crate) struct NewFile {
+    pub folder: Folder,
+    /// Below the folder.
+    pub path: String,
+    pub identity: Identity,
+    pub checksum: String,
+}
+
+impl NewFile {
+    fn is_at(&self, noted: &NotedFile) -> bool {
+        self.folder == noted.folder.folder() && self.path == noted.path
+    }
+}
+
+/// Says that these files belong to nobody until [`give_new_files`]. The caller has
+/// locked the document, and holds the lock of the media folder.
+pub(crate) async fn begin_renewal(
+    connection: &mut Connection,
+    version: i64,
+    files: &[NewFile],
+) -> Result<(), Error> {
+    let mut note = renewal_of(connection, version).await?;
+    // Whoever has the lock now has ended the work of everybody before.
+    note.files
+        .retain(|noted| !files.iter().any(|file| file.is_at(noted)));
+    note.files.extend(files.iter().map(|file| NotedFile {
+        folder: match file.folder {
+            Folder::ArchiveFiles => Part::Archive,
+            _ => Part::Thumbnails,
+        },
+        path: file.path.clone(),
+        identity: Some(file.identity.as_str().into()),
+        checksum: Some(file.checksum.clone()),
+        // The server can stop before the file has this name. Then nothing is
+        // missing.
+        begun: Some(file.identity.as_str().into()),
+        new_name: None,
+        is_extra: false,
+    }));
+    note.save(connection).await
+}
+
+/// The transaction of the caller gives a version these files, so the old ones
+/// have to go in their place. Call it before the change of the version. A new
+/// thumbnail comes to its place after the transaction, see [`Renewal`].
+///
+/// `more_names` are those of the old archive file, if there is a new one.
+pub(crate) async fn give_new_files(
+    connection: &mut Connection,
+    version: i64,
+    new: &[NewFile],
+    more_names: &[MoreName],
+) -> Result<(), Error> {
+    let mut note = renewal_of(connection, version).await?;
+    note.files
+        .retain(|noted| !new.iter().any(|file| file.is_at(noted)));
+    let has_new = |folder| new.iter().any(|file| file.folder == folder);
+    for row in rows(connection, &[version]).await? {
+        let old = Note::new(row, more_names).files.into_iter();
+        // The place of an own thumbnail stays the same.
+        note.files.extend(old.filter(|file| match file.folder {
+            Part::Archive => has_new(Folder::ArchiveFiles),
+            Part::OldThumbnails => has_new(Folder::Thumbnails),
+            Part::Originals | Part::Thumbnails => false,
+        }));
+    }
+    let thumbnail = new.iter().find(|file| file.folder == Folder::Thumbnails);
+    note.renewal = Some(Renewal {
+        thumbnail: thumbnail.map(|file| NewThumbnail {
+            identity: file.identity.as_str().into(),
+            checksum: file.checksum.clone(),
+        }),
+    });
+    note.save(connection).await
+}
+
+/// The note about a version that is there. It can have files that wait for the end
+/// of the old data.
+async fn renewal_of(connection: &mut Connection, version: i64) -> Result<Note, Error> {
+    let found = read(connection, Some(&[version])).await?.pop();
+    let found = found.filter(|note| {
+        // Somebody has put an older database back. The files of a removal stay then, as
+        // they do when a server finds the note.
+        if note.renewal.is_none() {
+            tracing::warn!(
+                "the version {version} was removed and is there again, so its files stay"
+            );
+        }
+        note.renewal.is_some()
+    });
+    let mut note = found.unwrap_or(Note {
+        version,
+        files: Vec::new(),
+        waits: false,
+        renewal: None,
+        lost: Vec::new(),
+    });
+    note.renewal.get_or_insert_default();
+    Ok(note)
+}
+
+/// The thumbnail that this version gets, until the database has it.
+pub(crate) async fn coming_thumbnail(
+    connection: &mut Connection,
+    version: i64,
+) -> Result<Option<NewThumbnail>, Error> {
+    let note = read(connection, Some(&[version])).await?.pop();
+    Ok(note.and_then(|note| note.new_thumbnail()))
 }
 
 /// The notes of these versions, or all of them.

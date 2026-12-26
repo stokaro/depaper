@@ -200,6 +200,17 @@ impl Processing {
         }
     }
 
+    /// Works on so many documents at once, whatever the limits say. Call it before the
+    /// first document.
+    pub fn set_at_once(&mut self, count: usize) {
+        self.limits.at_once = count;
+        self.limits.short_at_once = count;
+        self.gate = Gate::new(count);
+        self.short_gate = Gate::new(count);
+        self.type_gate = Gate::new(count);
+        self.properties_gate = Gate::new(count);
+    }
+
     /// The program that starts itself as a child process.
     pub fn own_program(&self) -> &Path {
         &self.programs.own

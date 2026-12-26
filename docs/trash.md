@@ -22,6 +22,7 @@ Who does not need the trash can hide it from the navigation, in the settings und
 | Request | What it does |
 | --- | --- |
 | `DELETE /api/documents/{id}/` | moves the document with all its versions to the trash |
+| `POST /api/documents/delete/` with `{"documents": [15, 16]}` | does the same for many documents, all or none of them. A [task](documents.md#many-documents-at-once) does it after the answer. |
 | `GET /api/trash/` | lists the trash. `ordering=deleted_at` and `ordering=-deleted_at` sort by the time of the deletion. Only Depaper has these two. `notes` and `custom_fields` are empty here, as in v3.6.3. They come back with the document. |
 | `POST /api/trash/` with `{"action": "restore", "documents": [15]}` | brings the documents back |
 | `POST /api/trash/` with `{"action": "empty", "documents": [15]}` | removes them **for good**. Nobody can undo this. |
@@ -96,6 +97,8 @@ After a takeover, the tables of paperless-ngx v3.6.3 stay, so that a [way back](
 - **Another file is at this place**, because v3.6.3 has worked in between: it stays, as in [every installation](#only-the-known-file-goes).
 - **Nobody can read the old database:** all files stay, and the log says why.
 
+The same is true for a document that was [read again](documents.md#reading-a-document-again): the old archive file and the old thumbnail wait there.
+
 The files that wait go when the old tables are gone, with the next start of the server or the next run of the schedule. So whoever removes a document because nobody may ever read it again has to know: **the file is still there as long as the old data is.** `depaper old-database ignore` does not change that. The record about the takeover has the [reasons](decisions/takeover.md#removed-documents).
 
 ## Only the known file goes
@@ -105,7 +108,7 @@ A path alone does not say whose file is there. An administrator can have put ano
 - **The number, the size and the time** of the file are the ones that Depaper has noted when it stored the file, or when it looked at it after a takeover.
 - **Or the content has the known checksum.** A media folder that somebody has copied to another disk has other numbers, and the files are still the same. Depaper reads the whole file for this.
 
-This holds for the original, the archive file and the thumbnail. Depaper notes the checksum of each file that it stores, and after a takeover also of the files for which the old database has none. If there is none all the same, only the number, the size and the time count.
+This holds for the original, the archive file and the thumbnail. One case is different: a new thumbnail takes the place of whatever is there, because its name is fixed and Depaper can draw it again. Depaper notes the checksum of each file that it stores, and after a takeover also of the files for which the old database has none. If there is none all the same, only the number, the size and the time count.
 
 Any other file stays, the log has its path, and Depaper does not look at it again. The same is true for a file at the place of one that Depaper [has marked as lost](decisions/takeover.md#files-that-both-programs-name) before. So if you have changed a file in the media folder by hand, it is still there when its document is gone.
 

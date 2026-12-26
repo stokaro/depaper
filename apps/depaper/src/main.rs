@@ -13,6 +13,7 @@ mod languages;
 mod log;
 mod own_folders;
 mod processing;
+mod reader;
 mod renamer;
 mod search;
 mod share;

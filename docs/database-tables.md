@@ -34,7 +34,7 @@ The last column has the main issues that build on the table.
 | **Documents** | | |
 | `depaper_documents` | Documents, with everything that all versions have in common | #32, #33, #34, #86 |
 | `depaper_document_files` | The files of a document: the first one, and one for each added version | #36, #51, #87 |
-| `depaper_file_identities` | What tells whether a file is still the right one | #87, #118, #140 |
+| `depaper_file_identities` | What tells whether a file is still the right one | #87, #140 |
 | `depaper_document_texts` | The text of a file | #43, #48 |
 | `depaper_document_barcodes` | Barcodes on the pages of a file | #196 |
 | `depaper_document_tags` | Tags of documents | #32, #33 |
@@ -69,7 +69,7 @@ The last column has the main issues that build on the table.
 | `depaper_upload_keys` | The keys that clients send with their uploads, so that a file that is sent again is added once | #251 |
 | `depaper_unfinished_imports` | What is left to do with the files of an import, see [imports.md](imports.md#a-stop-at-any-moment) | #39 |
 | `depaper_folder_files` | The files of the consumption folder whose import waits, or that are still there after it, see [below](#main-choices) | #106 |
-| `depaper_unfinished_removals` | The files of documents that are gone for good, until the files are gone too, see [trash.md](trash.md#a-stop-at-any-moment) | #141 |
+| `depaper_unfinished_removals` | The files of documents that are gone for good, until the files are gone too, see [trash.md](trash.md#a-stop-at-any-moment). Also the files of a document that is being [read again](documents.md#reading-a-document-again) | #141, #118 |
 | `depaper_unfinished_moves` | The documents whose files perhaps need other names, and the files on their way to one, see [file-names.md](file-names.md#a-stop-at-any-moment) | #140 |
 | `depaper_job_runs` | The last run of each regular job, so that a run happens once | #112 |
 | `depaper_live_events` | News for open pages, for five to six minutes, see [live-connection.md](live-connection.md#how-it-works) | #83, #113 |

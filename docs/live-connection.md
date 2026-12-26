@@ -90,7 +90,7 @@ The server looks up the rights when it sends the message, and not when the conne
 {"type": "bulk_operation_status", "data": {"task_id": "0b1d6a1e-6f0c-4d6c-9f43-5a6d7c8e9f00", "status": "failure", "operation": "add_tag", "error": "Nothing was changed. You cannot see these documents anymore, or they are gone: 12, 15."}}
 ```
 
-`status` is `success` or `failure`, and `error` is empty after a success. The messages about the changed documents come first. Operations that make new files, for example `rotate`, end when the files wait for their import. The messages of these imports come later, as after an upload.
+`status` is `success` or `failure`, and `error` is empty after a success. The messages about the changed documents come first. Operations that make new files, for example `rotate`, end when the files wait for their import. The messages of these imports come later, as after an upload. `reprocess` ends when each document has its task. A `document_updated` comes when a document has its new text, and one more when it has its new thumbnail.
 
 ## How it works
 

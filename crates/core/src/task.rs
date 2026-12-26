@@ -49,7 +49,7 @@ pub struct TaskRecord {
     pub wait_seconds: Option<f64>,
     pub is_acknowledged: bool,
     pub owner_id: Option<i64>,
-    /// The new document, or the new version of one.
+    /// The new document, the new version of one, or the document that was read again.
     pub document_id: Option<i64>,
     /// The document that has the file already.
     pub duplicate_of_id: Option<i64>,

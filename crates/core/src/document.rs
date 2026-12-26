@@ -14,6 +14,7 @@ pub(crate) mod naming;
 mod note;
 mod opening;
 pub(crate) mod parts;
+pub(crate) mod renewed;
 mod selection;
 pub(crate) mod stored;
 mod tags;
@@ -23,7 +24,7 @@ use depaper_database::sea_query::{Expr, ExprTrait};
 use depaper_database::{Connection, FromRow};
 
 pub use bulk::BulkInput;
-pub use bulk_task::BulkEdit;
+pub use bulk_task::{BulkAction, BulkEdit};
 pub use change::DocumentInput;
 pub(crate) use change::{NumberProblem, move_into_trash, problem_of_number, these, touch};
 pub(crate) use facts::EndOfRequest;

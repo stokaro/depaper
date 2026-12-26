@@ -10,6 +10,7 @@ mod entries;
 mod files;
 mod notes;
 mod removal;
+mod renewed;
 
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -18,7 +19,7 @@ use std::time::Duration;
 
 use depaper_database::sea_query::{Alias, Expr, Query};
 use depaper_database::{Connection, counted};
-use depaper_storage::{Folder, MediaStore, TrashFolder};
+use depaper_storage::{Folder, MediaLock, MediaStore, TrashFolder};
 use tokio::sync::Mutex;
 use tokio::time::timeout;
 
@@ -27,10 +28,11 @@ use crate::document::version::choose_newest;
 use crate::document::{these, touch};
 use crate::live::Event;
 use crate::object::repeated;
-use crate::{Action, Actor, Archive, Error, Kind, Right, moves, now, search};
+use crate::{Action, Actor, Archive, Error, Kind, Right, moves, now, reasons, search};
 use entries::{Entry, hold};
 pub use entries::{TrashOrder, TrashSelection};
-pub(crate) use notes::noted_places;
+use files::Run;
+pub(crate) use notes::{NewFile, begin_renewal, coming_thumbnail, give_new_files, noted_places};
 use removal::Removed;
 
 /// How long a request waits for the files after the database is final. An import
@@ -84,6 +86,8 @@ struct Inner {
     /// Gets the originals that would be deleted otherwise.
     folder: Option<TrashFolder>,
     old_files: Option<OldFiles>,
+    /// Whether only the notes about documents that were read again are followed.
+    only_renewals: bool,
     /// Only one at a time works on the files.
     turn: Mutex<()>,
 }
@@ -112,8 +116,47 @@ impl Trash {
             media,
             folder: folder.map(TrashFolder::new),
             old_files,
+            only_renewals: false,
             turn: Mutex::new(()),
         }))
+    }
+
+    /// For the files of documents that are read again. It leaves the originals of
+    /// removed documents alone.
+    pub(crate) fn of_renewals(
+        archive: Archive,
+        media: MediaStore,
+        old_files: Option<OldFiles>,
+    ) -> Self {
+        Self(Arc::new(Inner {
+            archive,
+            media,
+            folder: None,
+            old_files,
+            only_renewals: true,
+            turn: Mutex::new(()),
+        }))
+    }
+
+    /// Does what is left after the version was read again. The caller has the lock of
+    /// the media folder. After an error, the note stays, and somebody else goes on.
+    pub(crate) async fn end_renewal(&self, lock: &Arc<MediaLock>, version: i64) {
+        let _turn = self.0.turn.lock().await;
+        let mut run = Run::default();
+        let done = self.0.follow_these(lock, &[version], &mut run).await;
+        if let Err(error) = done {
+            tracing::error!(
+                "the old files of the version {version} stay for now, and the server tries it \
+                 again at its next start and when it empties the trash: {}",
+                reasons(&error)
+            );
+        }
+    }
+
+    /// Ends what earlier runs have left. Only for a command that works without the
+    /// server, which does the same at its start.
+    pub(crate) async fn end_renewals(&self) {
+        self.remove_files(None).await;
     }
 
     /// Brings these entries back as they were, or none of them if there is a
