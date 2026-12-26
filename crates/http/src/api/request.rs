@@ -228,7 +228,7 @@ impl<I: Input> Body<I> {
 
 fn read<I: Input>(values: &Values, is_partial: bool, request: &ApiRequest) -> Result<I, Failure> {
     let zone = &request.state.settings.time_zone;
-    let mut fields = Fields::new(values, is_partial, zone);
+    let mut fields = Fields::new(values, is_partial, zone, Some(request.version));
     let input = I::read(&mut fields);
     fields.finish(input)
 }

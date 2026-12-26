@@ -319,6 +319,7 @@ fn is_known(path: &str) -> bool {
         "document_types",
         "documents",
         "groups",
+        "saved_views",
         "storage_paths",
         "tags",
         "tasks",
@@ -590,7 +591,7 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         let wrong = basic(name, &random_password());
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);
     }
-    assert!(compared >= 149, "{compared}");
+    assert!(compared >= 156, "{compared}");
 }
 
 /// The files of one document, as a client gets them. A refused one is its

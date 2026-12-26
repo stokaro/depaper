@@ -219,7 +219,7 @@ A change of a field can change documents:
 - Settings that did not change are always right, like values. An old installation can have a choice with an empty ID, and it keeps this ID.
 - A choice has an ID, and the documents have only the ID. A new label is no change of the documents, but the index has the labels.
 - If a choice goes away, its documents keep the field without a value. If the field goes away, they lose it. Both write `modified_at`, the history and a mark for the index.
-- A saved view loses the column of a deleted field, and orders by `created` if it used the field for its order. Its filters stay as they are.
+- A [saved view](saved-views.md#columns-with-custom-fields) loses the column of a deleted field, and orders by `created` if it used the field for its order. Its filters stay as they are.
 
 ### A related object is deleted
 
