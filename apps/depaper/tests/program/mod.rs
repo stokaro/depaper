@@ -13,6 +13,7 @@ use base64::engine::general_purpose::STANDARD;
 use depaper_database::DatabaseSettings;
 use serde_json::Value;
 use tempfile::TempDir;
+use tokio::net::TcpSocket;
 
 use crate::common::{ptah_program, random_password};
 
@@ -58,6 +59,29 @@ pub fn program(command: &str, settings: &DatabaseSettings) -> Command {
             .env("PAPERLESS_DBPASS", server.password.expose());
     }
     program
+}
+
+/// A port where a program of the test can listen, stop and listen again. The
+/// system gives a free port to any connection, also to one of another test.
+pub struct OwnPort {
+    pub number: u16,
+    /// Keeps the port, and does not listen. So connections are refused while the
+    /// program does not listen either.
+    _keeper: Option<TcpSocket>,
+}
+
+impl OwnPort {
+    pub fn new() -> Self {
+        let keeper = TcpSocket::new_v4().unwrap();
+        // The program has this option too. With it, both can have the port.
+        keeper.set_reuseaddr(true).unwrap();
+        keeper.bind(([127, 0, 0, 1], 0).into()).unwrap();
+        Self {
+            number: keeper.local_addr().unwrap().port(),
+            // With macOS, only one of them can have the port.
+            _keeper: cfg!(target_os = "linux").then_some(keeper),
+        }
+    }
 }
 
 /// A running program. It ends with the test.
