@@ -32,7 +32,7 @@ use commands::{Chosen, StopSignal, Work};
 use container::{Start, Step};
 use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
 use depaper_consumption::Away;
-use depaper_core::{Archive, Imports, Moves, OldFiles, Trash, reasons};
+use depaper_core::{Archive, Imports, Moves, OldFiles, Renewals, Trash, reasons};
 use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
 use depaper_processing::CHILD_PROCESS;
@@ -429,6 +429,7 @@ async fn run(
             let last_trash = trash.clone();
             let moves = Moves::new(imports.clone());
             let last_moves = moves.clone();
+            let renewals = Renewals::new(imports.clone());
             // The last server can have stopped in the middle of its work. The
             // names of moved files come first, so that no other work is in doubt
             // about them.
@@ -440,7 +441,9 @@ async fn run(
                         reasons(&error)
                     );
                 }
+                renewals.finish().await;
                 last_trash.finish().await;
+                renewals.run().await;
             });
             let moving = tokio::spawn(async move { moves.run().await });
             let mut watching = watcher.map(|watcher| tokio::spawn(watcher.run()));

@@ -25,6 +25,10 @@ const DOCUMENTS: usize = 4;
 /// How many deaths must leave a note, so files are on their way.
 const HITS: usize = 12;
 
+/// How many of them must come while the new archive file has no name of its own: the old
+/// one is gone, and the new one does not have its name yet.
+const WITHOUT_NAME: usize = 3;
+
 const LONGEST: Duration = Duration::from_mins(3);
 
 fn rules() -> depaper_core::ImportSettings {
@@ -105,7 +109,8 @@ fn collect(note: &Value, texts: &mut BTreeSet<String>) {
     }
 }
 
-async fn moves(importer: &Importer) -> Vec<(i64, Option<String>)> {
+/// The notes about files that get other names.
+pub async fn moves(importer: &Importer) -> Vec<(i64, Option<String>)> {
     let notes = Query::select()
         .columns(["document_id", "note"].map(Alias::new))
         .from(Alias::new("depaper_unfinished_moves"))
@@ -209,39 +214,53 @@ on_every_system! {
         }
         working.stop().await;
         let before = check(&importer, &ids).await;
-        let (mut round, mut hits) = (0, 0);
+        let (mut round, mut hits, mut without_name) = (0, 0, 0);
+        let places: Vec<_> = ids.keys().collect();
+        let places: Vec<_> = places
+            .into_iter()
+            .map(|id| importer.path(&format!("media/documents/archive/{id:07}.pdf")))
+            .collect();
         let begin = Instant::now();
-        while hits < HITS {
+        while hits < HITS || without_name < WITHOUT_NAME {
             assert!(begin.elapsed() < LONGEST, "only {hits} of {round} kills hit some work");
             let of_the_dead: BTreeSet<_> = notes(&importer).await.into_iter().collect();
             let mut server = start(&importer, &settings, &ids, false);
             let start = Instant::now();
-            // Files are on their way only for a small part of the time. In every second
+            // Files are on their way only for a small part of the time. In every third
             // round, a new name in the folder is the sign and not a note. So a file
-            // whose note comes too late has no note when the server dies.
+            // whose note comes too late has no note when the server dies. In another one,
+            // the sign is an old archive file that is gone.
             let names: BTreeSet<_> = importer.files("media/documents").into_iter().collect();
             let is_new = |name: &String| {
                 !names.contains(name) && !name.contains(".depaper-tmp-")
             };
             loop {
-                if round % 2 == 1 {
-                    if importer.files("media/documents").iter().any(is_new) {
-                        break;
-                    }
-                } else if notes(&importer).await.iter().any(|note| !of_the_dead.contains(note)) {
+                let is_time = match round % 3 {
+                    0 => notes(&importer).await.iter().any(|note| !of_the_dead.contains(note)),
+                    1 => importer.files("media/documents").iter().any(is_new),
+                    _ => places.iter().any(|place| !place.exists()),
+                };
+                if is_time {
                     break;
                 }
                 assert!(start.elapsed() < LONGEST, "the server reads nothing");
-                tokio::time::sleep(Duration::from_millis(1)).await;
+                // The runtime sleeps for a millisecond at least, and that is too long here.
+                std::thread::sleep(Duration::from_micros(50));
             }
-            let longest = if round % 2 == 1 { 3_000 } else { 25_000 };
+            let longest = if round % 3 == 0 { 25_000 } else { 3_000 };
             let moment = uuid::Uuid::new_v4().as_u128() % longest;
             tokio::time::sleep(Duration::from_micros(moment as u64)).await;
             server.kill();
             round += 1;
-            if !(notes(&importer).await.is_empty() && moves(&importer).await.is_empty()) {
+            let left = notes(&importer).await;
+            if !(left.is_empty() && moves(&importer).await.is_empty()) {
                 hits += 1;
             }
+            let waits = |note: &str| {
+                let note: Value = serde_json::from_str(note).unwrap();
+                note["files"] == json!([]) && note["renewal"]["archive"].is_object()
+            };
+            without_name += usize::from(left.iter().any(|(_, note)| waits(note)));
             check(&importer, &ids).await;
         }
 
@@ -253,6 +272,6 @@ on_every_system! {
         }
         assert_eq!(check(&importer, &ids).await, before);
         assert!(notes(&importer).await.is_empty() && moves(&importer).await.is_empty());
-        println!("{hits} of {round} kills left files on their way");
+        println!("{hits} of {round} kills left files on their way, {without_name} without a name");
     }
 }

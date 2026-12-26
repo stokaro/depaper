@@ -176,6 +176,21 @@ pub(crate) async fn mark(
     Ok(())
 }
 
+/// The same for one document. The result is the number of the mark, if the document had
+/// none before.
+pub(crate) async fn mark_first(
+    connection: &mut Connection,
+    document: i64,
+) -> Result<Option<i64>, crate::Error> {
+    let before = read(connection, &[document]).await?;
+    mark(connection, &[document]).await?;
+    if before.get(&document).is_some_and(|row| row.mark.is_some()) {
+        return Ok(None);
+    }
+    let now = read(connection, &[document]).await?;
+    Ok(now.get(&document).and_then(|row| row.mark))
+}
+
 /// The same for those of these documents whose names contain custom fields. The
 /// query has their IDs in its only column.
 pub(crate) async fn mark_for_fields(

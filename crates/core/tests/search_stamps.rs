@@ -244,6 +244,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Removals::run",
     "Renewals::finish",
     "Renewals::read_all",
+    "Renewals::run",
     "Renewals::unread",
     "Renewed::is_written",
     "Renewed::write",

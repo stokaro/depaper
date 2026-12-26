@@ -323,6 +323,7 @@ on_every_system! {
             assert!(!message.contains(importer.folder.path().to_str().unwrap()), "{message}");
         }
         assert_eq!(ended.len(), 5);
+        has_no_notes(&importer).await;
         assert_eq!(importer.files("media"), files);
         assert_eq!(text(&importer, other).await, "something that nobody knows");
         for (number, id) in [(0, fine), (1, gone), (3, unknown)] {
@@ -398,8 +399,9 @@ on_every_system! {
             let files = importer.files("media");
             pause.end();
             let record = ends(&importer, &tasks).await.remove(0);
-            assert_eq!(importer.files("media"), files, "{step}");
+            // The task ends a moment before its files have their places.
             has_no_notes(&importer).await;
+            assert_eq!(importer.files("media"), files, "{step}");
             let words = match step {
                 "name" => {
                     assert_eq!(record.status, "success", "{record:?}");

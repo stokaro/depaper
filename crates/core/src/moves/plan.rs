@@ -37,6 +37,19 @@ pub(super) struct Version {
 }
 
 impl Version {
+    /// A move of the archive file to another name, if Depaper knows the file.
+    pub fn move_of_archive(&self, to: &str) -> Option<NotedMove> {
+        Some(NotedMove {
+            version: self.id,
+            part: Part::Archive,
+            from: self.archive_path.clone()?,
+            to: to.into(),
+            identity: self.archive.clone()?,
+            checksum: self.archive_checksum.clone(),
+            was_there: false,
+        })
+    }
+
     fn extension(&self, part: Part) -> String {
         match part {
             Part::Original => extension(&self.mime_type, false),

@@ -26,8 +26,8 @@ pub use many::{ReadCounts, Unread};
 pub(crate) use task::{counts, explain, new_task, run};
 
 use crate::persistence::{GaveUp, Tries, Waits, concerns_all, persist};
-use crate::trash::Trash;
-use crate::{Error, Imports, reasons};
+use crate::trash::{Stuck, Trash};
+use crate::{Error, Imports, Moves, reasons};
 
 /// A finished reading is worth some patience.
 const TRIES: Tries = Tries {
@@ -37,6 +37,10 @@ const TRIES: Tries = Tries {
 
 /// How often a command looks whether it has to stop.
 const LOOK: Duration = Duration::from_millis(200);
+
+/// How often a server looks for the notes of killed programs. It is one question to
+/// the database if there are none.
+const LOOK_FOR_NOTES: Duration = Duration::from_secs(30);
 
 /// What a document gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +67,7 @@ enum ReadAgain {
 pub struct Renewals {
     imports: Imports,
     trash: Trash,
+    moves: Moves,
 }
 
 /// Who wants a document to be read.
@@ -165,8 +170,10 @@ impl Renewals {
     pub fn new(imports: Imports) -> Self {
         let (archive, media) = (imports.archive().clone(), imports.media().clone());
         let old_files = imports.settings().old_files.clone();
+        let moves = Moves::new(imports.clone());
         Self {
-            trash: Trash::of_renewals(archive, media, old_files),
+            trash: Trash::of_renewals(archive, media, old_files, moves.clone()),
+            moves,
             imports,
         }
     }
@@ -195,13 +202,7 @@ impl Renewals {
         stop: &Stop,
     ) -> Result<ReadAgain, Error> {
         match self.renew(Caller::Command(stop), document, what).await {
-            Ok(_) => {
-                // The new archive file gets the right name before the next document.
-                // Otherwise it can have a second number after the next command.
-                let archive = self.imports.archive();
-                archive.follow_names(vec![document]).await;
-                Ok(ReadAgain::Done)
-            }
+            Ok(_) => Ok(ReadAgain::Done),
             Err(Trouble::NotThere) => Ok(ReadAgain::NotThere),
             Err(Trouble::Stopped) => Ok(ReadAgain::Stopped),
             Err(Trouble::Refused(_, message)) => {
@@ -222,9 +223,36 @@ impl Renewals {
         }
     }
 
-    /// Ends what an earlier program has left. The server does the same at its start.
+    /// Ends what programs have left that were killed: a command that read documents
+    /// again, or one that gave files other names.
     pub async fn finish(&self) {
-        self.trash.end_renewals().await;
+        self.try_to_finish(&mut Stuck::default()).await;
+    }
+
+    async fn try_to_finish(&self, stuck: &mut Stuck) {
+        let moved = self.moves.repair().await;
+        let ended = self.trash.end_renewals(stuck).await;
+        let troubles = [moved.err(), ended.err()].into_iter().flatten();
+        let troubles: Vec<_> = troubles.map(|error| reasons(&error)).collect();
+        let trouble = (!troubles.is_empty()).then(|| troubles.join("; "));
+        if stuck.is_news(trouble.clone()) {
+            tracing::warn!(
+                "cannot end the work of a program that was killed, and the server tries it \
+                 again: {}",
+                trouble.unwrap_or_default()
+            );
+        }
+    }
+
+    /// Does this for a server, until somebody stops it. A command can be killed beside
+    /// it at any time, and nobody else would look for its notes until the next start.
+    pub async fn run(&self) {
+        let mut stuck = Stuck::default();
+        loop {
+            // The start of the server has just done it.
+            sleep(LOOK_FOR_NOTES).await;
+            self.try_to_finish(&mut stuck).await;
+        }
     }
 
     /// Repeats a step while the database does not answer.
