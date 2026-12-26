@@ -1,0 +1,24 @@
+[package]
+name = "depaper-matching"
+description = "Rules that find documents by their text"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+aho-corasick = "1.1.5"
+depaper-child = { path = "../child" }
+fancy-regex = "0.18"
+regex-automata = "0.4.19"
+regex-syntax = "0.8.12"
+rustix = { version = "1.1.6", features = ["time"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+thiserror = "2.0.21"
+unicode-properties = { version = "0.1.5", default-features = false, features = ["general-category"] }
+
+[lints]
+workspace = true

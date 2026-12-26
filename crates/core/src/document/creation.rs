@@ -307,19 +307,27 @@ async fn id_set(
     Ok(ids.into_iter().map(|(id,)| id).collect())
 }
 
+/// Whose view decides which labels a new document gets by itself: the one of its owner.
+/// A document without an owner can get all of them, and one of an account that is turned
+/// off gets none.
+pub(crate) async fn viewer_of_new(
+    connection: &mut Connection,
+    owner: Option<i64>,
+) -> Result<Option<Actor>, Error> {
+    match owner {
+        None => Ok(Some(Actor::system())),
+        Some(owner) => Actor::of_user(connection, owner).await,
+    }
+}
+
 /// The inbox tags that the owner of the document can see. A document without an
 /// owner gets all of them.
 pub(super) async fn inbox_tags_for(
     connection: &mut Connection,
     owner: Option<i64>,
 ) -> Result<Vec<i64>, Error> {
-    let actor = match owner {
-        None => Actor::system(),
-        Some(owner) => match Actor::of_user(connection, owner).await? {
-            Some(actor) => actor,
-            // The account is turned off.
-            None => return Ok(Vec::new()),
-        },
+    let Some(actor) = viewer_of_new(connection, owner).await? else {
+        return Ok(Vec::new());
     };
     // Without the permission to view tags, the owner still gets the tag on the
     // document, as with the reference. Only the rights for the tag count.

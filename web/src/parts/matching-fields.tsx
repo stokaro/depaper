@@ -56,8 +56,8 @@ export function MatchingFields({
           />
         </>
       )}
-      {/* The rules come with #103 and #104, and then this goes away. */}
-      {rule?.id !== 0 && <Message kind="info">{text('matching-planned')}</Message>}
+      {/* The automatic rule comes with #104, and then this goes away. */}
+      {rule?.id === 6 && <Message kind="info">{text('matching-planned')}</Message>}
     </>
   );
 }

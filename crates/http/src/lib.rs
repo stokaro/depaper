@@ -399,6 +399,7 @@ mod tests {
             takes_office_files: true,
             mail_layout: depaper_processing::MailLayout::default(),
             names: depaper_core::FileNames::default(),
+            expression_time: Duration::from_millis(100),
             apart: Arc::default(),
             old_files: None,
         };
