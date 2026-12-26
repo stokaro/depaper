@@ -23,3 +23,14 @@ it.each([
   expect(isAway(error)).toBe(kind === 'away');
   expect(error.wait).toBe(wait && Number(wait));
 });
+
+it.each([
+  ['a text', { name: 'Too long.' }, { name: 'Too long.' }],
+  ['a list', { name: ['Too long.', 'No name.'] }, { name: 'Too long. No name.' }],
+  // The server sorts the reasons for a list of objects by position.
+  ['a position', { filter_rules: { 1: { value: ['Too long.'] } } }, { filter_rules: 'Too long.' }],
+  ['the whole list', { filter_rules: { non_field_errors: ['No list.'] } }, { filter_rules: 'No list.' }],
+  ['nothing', { name: [], icon: null, owner: 3 }, {}],
+])('a reason can be %s', (_, answer, reasons) => {
+  expect(new RequestError(400, answer).reasons).toEqual(reasons);
+});

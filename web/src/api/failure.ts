@@ -29,8 +29,12 @@ function kindOf(status: number, wait?: number): FailureKind {
   return status >= 500 ? 'broken' : 'refused';
 }
 
-const textOf = (reason: unknown): string =>
-  Array.isArray(reason) ? reason.map(textOf).join(' ') : typeof reason === 'string' ? reason : '';
+/** The words of a reason. For a list of objects, the server sorts them by position, or puts them below a name. */
+const textOf = (reason: unknown): string => {
+  if (typeof reason === 'string') return reason;
+  if (!reason || typeof reason !== 'object') return '';
+  return Object.values(reason).map(textOf).filter(Boolean).join(' ');
+};
 
 /** A request without success. */
 export class RequestError extends Error {
