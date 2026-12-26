@@ -289,51 +289,6 @@ pub fn has_holes(form: &BezPath) -> bool {
     differs || !work.is_enough()
 }
 
-/// Gives each hidden point the color of one beside them, so that a JPEG file has no
-/// hard edge there. `find` changes the flags for a row into those for the next one.
-pub fn blank(points: &mut [[u8; 4]], width: usize, mut find: impl FnMut(usize, &mut [bool])) {
-    let mut hidden = vec![false; width];
-    let mut last = None;
-    for y in 0..points.len() / width.max(1) {
-        let row = y * width..(y + 1) * width;
-        find(y, &mut hidden);
-        let Some(first) = hidden.iter().position(|it| !it) else {
-            if let Some(color) = last {
-                points[row].fill(color);
-            }
-            continue;
-        };
-        if last.is_none() {
-            let color = points[row.start + first];
-            points[..row.start].fill(color);
-        }
-        last = Some(blank_row(&mut points[row], &hidden, first));
-    }
-    if last.is_none() {
-        points.fill([128, 128, 128, 255]);
-    }
-}
-
-/// Returns the last color of the row.
-fn blank_row(row: &mut [[u8; 4]], hidden: &[bool], first: usize) -> [u8; 4] {
-    let mut last = row[first];
-    let mut x = 0;
-    while let Some(start) = hidden[x..].iter().position(|it| *it) {
-        let start = x + start;
-        let end = hidden[start..].iter().position(|it| !it);
-        let end = end.map_or(row.len(), |end| start + end);
-        if start > 0 {
-            last = row[start - 1];
-        }
-        let after = row.get(end).copied().unwrap_or(last);
-        let middle = start.midpoint(end);
-        row[start..middle].fill(last);
-        row[middle..end].fill(after);
-        x = end;
-    }
-    row[row.len() - 1]
-}
-
 /// For each point of one picture, whether those of another one at the same place are
 /// all set.
 struct Look<'a> {
@@ -684,26 +639,5 @@ mod tests {
         covers.add_picture(1, &[], Affine::IDENTITY);
         covers.add_picture(1, &[true], Affine::scale(0.0));
         assert_eq!(hidden(&mut covers, Affine::IDENTITY), None);
-    }
-
-    #[test]
-    fn hidden_points_get_the_color_beside_them() {
-        let color = |it: u8| [it, it, it, 255];
-        let mut points = [1, 9, 9, 9, 9, 2, 9, 9, 3, 9, 9, 9].map(color);
-        let hidden = points.map(|it| it[0] == 9);
-        blank(&mut points, 6, |y, row| {
-            row.copy_from_slice(&hidden[6 * y..][..6])
-        });
-        assert_eq!(points, [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3].map(color));
-        // The first row has none.
-        let mut points = [9, 9, 9, 4].map(color);
-        let hidden = points.map(|it| it[0] == 9);
-        blank(&mut points, 2, |y, row| {
-            row.copy_from_slice(&hidden[2 * y..][..2])
-        });
-        assert_eq!(points, [4; 4].map(color));
-        let mut points = [9; 4].map(color);
-        blank(&mut points, 2, |_, row| row.fill(true));
-        assert!(!points.contains(&color(9)));
     }
 }

@@ -19,6 +19,7 @@ mod pictures;
 mod properties;
 mod scans;
 mod slides;
+mod table_photos;
 mod tables;
 mod text;
 mod word;

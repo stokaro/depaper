@@ -6,10 +6,6 @@
 
 use rayon::{ThreadPoolBuilder, Yield};
 
-/// Two of them draw as fast as eight, because a single picture is compressed on
-/// one thread, and each thread can hold another picture.
-pub const THREADS: usize = 4;
-
 /// How many bytes can wait before drawing goes on.
 const MOST_BYTES: usize = 64 << 20;
 
@@ -20,6 +16,10 @@ pub struct Queue {
 }
 
 impl Queue {
+    /// Two of them draw as fast as eight, because a single picture is compressed on
+    /// one thread, and each thread can hold another picture.
+    pub const THREADS: usize = 4;
+
     /// Everything that `krilla` does in `work` stays on the threads of this queue.
     pub fn run<T: Send>(work: impl FnOnce(Self) -> T + Send) -> T {
         Self::with_limit(MOST_BYTES, work)
@@ -42,11 +42,16 @@ impl Queue {
             self.waiting = 0;
         }
     }
+
+    /// The most bytes that can wait at this moment. Some of them can be done already.
+    pub fn waiting(&self) -> usize {
+        self.waiting
+    }
 }
 
 fn threads() -> usize {
     let there = std::thread::available_parallelism().map_or(1, usize::from);
-    there.min(THREADS)
+    there.min(Queue::THREADS)
 }
 
 /// Returns when nothing waits and nothing runs any more.

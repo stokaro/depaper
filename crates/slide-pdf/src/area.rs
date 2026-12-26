@@ -6,10 +6,11 @@ use std::sync::Arc;
 use deckcraft_model::{MediaId, Presentation, Shape, ShapeKind, Slide};
 use deckcraft_render::{Image, RenderOpts, SlidePart};
 use deckcraft_text::datetime::DateTime;
+use depaper_pdf_pictures::Queue;
 
 use crate::photo::is_photo;
 use crate::shapes::{Element, Sheet};
-use crate::{Scale, has_own_picture, queue};
+use crate::{Scale, has_own_picture};
 
 pub struct Area {
     sheet: Sheet,
@@ -125,7 +126,7 @@ impl Area {
             } else {
                 scale.usual
             },
-            threads: queue::THREADS as u16,
+            threads: Queue::THREADS as u16,
             now,
             transparent_background: matches!(self.shapes, Shapes::These(_)),
             ..RenderOpts::default()
