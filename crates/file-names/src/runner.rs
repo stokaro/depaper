@@ -121,8 +121,9 @@ impl Runner {
     }
 
     /// Looks for a mistake in a template: in its form, or with an invented
-    /// document that has a value everywhere. A custom field has a name that
-    /// nobody knows here, so a template with one is only checked for its form.
+    /// document that has a value everywhere. Nobody knows the custom fields here.
+    /// So a template with one has to have the right form, and must not lead out of
+    /// the folder.
     ///
     /// # Errors
     ///

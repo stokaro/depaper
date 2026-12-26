@@ -136,6 +136,9 @@ fn an_example_shows_a_mistake_in_a_template() {
         "{% if asn %}{{ asn }}{% endif %}/{{ document.tags[0].name }}",
         "{{ custom_fields | get_cf_value('Amount') }}/{{ title }}",
         "{{ document.content[:4] }}",
+        "{{ custom_fields['Amount'].value * 2 + 1 }}/{{ title }}",
+        "{% if custom_fields['No'] %}a{% endif %}",
+        "{{ custom_fields.Due.value.year }}..{{ title }}",
     ] {
         let tried = runner.try_out(template);
         assert!(tried.is_ok(), "{template}: {tried:?}");
@@ -146,6 +149,19 @@ fn an_example_shows_a_mistake_in_a_template() {
         ("{% if custom_fields %}", "expected"),
         ("../{{ title }}", "leaves the folder"),
         ("{{ '' }}", "empty"),
+        (
+            "../../{{ custom_fields|get_cf_value('X','d') }}",
+            "leaves the folder",
+        ),
+        (
+            "../{{ custom_fields['A field'].value }}",
+            "leaves the folder",
+        ),
+        ("../{{ custom_fields.Amount.value }}", "leaves the folder"),
+        (
+            "{% if not custom_fields %}../a{% endif %}",
+            "leaves the folder",
+        ),
     ] {
         let tried = runner.try_out(template);
         let message = tried.expect_err(template).to_string();
