@@ -37,7 +37,7 @@ On amd64, a download has 166 MB, and the image on Debian needs about 40 MB more.
 ## What is missing
 
 - Documents from a mailbox come with [#123](https://github.com/stokaro/depaper/issues/123).
-- Depaper refuses mail files ([#117](https://github.com/stokaro/depaper/issues/117)) and tables in the format [`ods`](imports.md#office-files), because its own converter for them is not complete yet.
+- Depaper refuses mail files ([#117](https://github.com/stokaro/depaper/issues/117)), because its own converter for them is not complete yet.
 - The image has no `apt-get` and no Python. If your scripts need them, build [the image on Debian](#the-image-on-debian).
 - Many commands and settings have no effect yet, see [commands](commands.md) and [settings](settings.md#messages-at-the-start). The log of the start names the settings that you use.
 - `gpg` is not in the image. It is under the GPL, and no function of Depaper needs it yet.

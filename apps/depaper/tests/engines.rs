@@ -989,6 +989,7 @@ async fn an_office_file_gets_its_text_its_pages_and_its_day() {
         ("a talk.pptx", "pptx", packed(office::pptx()), 2),
         ("a talk.odp", "odp", packed(open::odp()), 2),
         ("a drawing.odg", "odg", packed(open::odg()), 3),
+        ("an open table.ods", "ods", packed(open::ods()), 2),
     ] {
         let record = import(&importer, &working, name, &content).await;
         assert_eq!(record.status, "success", "{name}: {record:?}");
@@ -1061,7 +1062,7 @@ async fn an_office_file_that_cannot_be_imported_stays_in_its_folder() {
         (
             "table.ods",
             pack(&vec![("mimetype".into(), table.into())]),
-            "spreadsheet yet",
+            "one of its parts is missing",
         ),
         (
             "secret.docx",

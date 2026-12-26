@@ -21,6 +21,7 @@ deckcraft-pdf = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f
 deckcraft-ppt = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
 deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
 depaper-odf-pages = { path = "../odf-pages" }
+depaper-odf-sheets = { path = "../odf-sheets" }
 encoding_rs = "0.8.44"
 gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
 gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }

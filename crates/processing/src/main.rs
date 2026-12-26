@@ -93,7 +93,7 @@ fn process(
     let source = match identified.processor {
         Processor::Depaper(source) => source,
         // `Processing::process_office` has the same text, and its archive file.
-        Processor::Office | Processor::OfficeLater => {
+        Processor::Office => {
             let office = processing.office(file, &identified.media_type, &stop)?;
             std::fs::write(folder.join("text.txt"), &office.text)?;
             std::fs::copy(&office.pdf, folder.join("office.pdf"))?;

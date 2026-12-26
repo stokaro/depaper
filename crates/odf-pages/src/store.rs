@@ -23,6 +23,9 @@ const MOST_BENT: u64 = 60_000_000;
 /// The points that are read for this.
 const MOST_READ: u64 = 300_000_000;
 
+/// The bytes of all inserted objects. Many frames can name the same large one.
+const MOST_INSIDE: usize = 100_000_000;
+
 /// Gives the parts of a file. A hostile one names parts that do not exist.
 pub trait Files {
     fn read(&mut self, name: &str) -> Option<Vec<u8>>;
@@ -62,6 +65,7 @@ pub struct Store<'f> {
     hidden: HashSet<*const El>,
     bent_points: u64,
     read_points: u64,
+    inside: usize,
 }
 
 impl<'f> Store<'f> {
@@ -81,6 +85,7 @@ impl<'f> Store<'f> {
             hidden: HashSet::new(),
             bent_points: 0,
             read_points: 0,
+            inside: 0,
         }
     }
 
@@ -117,6 +122,17 @@ impl<'f> Store<'f> {
 
     pub fn part(&mut self, name: &str) -> Option<Vec<u8>> {
         self.files.read(name)
+    }
+
+    /// A part of an inserted object.
+    pub fn inside(&mut self, name: &str) -> Option<Vec<u8>> {
+        if self.inside >= MOST_INSIDE {
+            self.lost.is_cut = true;
+            return None;
+        }
+        let part = self.files.read(name)?;
+        self.inside += part.len();
+        Some(part)
     }
 
     /// The picture of an element with a link or with the bytes themselves.
@@ -293,7 +309,7 @@ pub fn local(link: &str) -> Option<&str> {
     (!is_outside).then_some(name)
 }
 
-fn base64(text: &str) -> Vec<u8> {
+pub fn base64(text: &str) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
     let (mut bits, mut count) = (0_u32, 0);
     for letter in text.bytes() {
@@ -343,5 +359,20 @@ mod tests {
         assert_eq!(base64("aGVs\n bG8="), b"hello");
         assert_eq!(base64("aGk"), b"hi");
         assert_eq!(base64(""), b"");
+    }
+
+    #[test]
+    fn the_same_large_object_is_not_read_without_an_end() {
+        struct Large;
+        impl Files for Large {
+            fn read(&mut self, _name: &str) -> Option<Vec<u8>> {
+                Some(vec![b' '; MOST_INSIDE / 4])
+            }
+        }
+        let mut large = Large;
+        let mut store = Store::new(&mut large);
+        let read = (0..1_000).filter(|_| store.inside("Object 1/content.xml").is_some());
+        assert_eq!(read.count(), 4);
+        assert!(store.lost.is_cut);
     }
 }

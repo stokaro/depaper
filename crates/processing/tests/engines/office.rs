@@ -19,6 +19,7 @@ use crate::access::stand_in;
 use crate::common::*;
 use crate::hostile::{Random, is_expected};
 use crate::pages::{ODG, ODP};
+use crate::tables::ODS;
 
 const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -96,7 +97,7 @@ pub fn missing_fonts(file: &Path) -> Vec<String> {
     fonts.map(str::to_owned).collect()
 }
 
-fn pictures(file: &Path) -> usize {
+pub fn pictures(file: &Path) -> usize {
     let list = String::from_utf8(run("pdfimages", &["-list", file.to_str().unwrap()])).unwrap();
     list.lines().skip(2).count()
 }
@@ -1723,6 +1724,7 @@ fn the_converter_asks_no_server_and_opens_no_other_file() {
     std::fs::write(&secret, "Secretword").unwrap();
     let mut files = lures(&secret);
     files.extend(crate::pages::lures(&secret));
+    files.extend(crate::tables::lures(&secret));
     files.push(("letter", DOCX, pack(&office::docx().parts)));
     files.push(("talk", PPTX, pack(&office::pptx().parts)));
     files.push(("rich-text", RTF, rich_text::letter().content.into()));
@@ -2028,6 +2030,7 @@ fn changed_office_files_end_only_their_own_call() {
             RTF,
             vec![(String::new(), rich_text::letter().content.into())],
         ),
+        ("ods", ODS, open::ods().parts),
         ("odp", ODP, open::odp().parts),
         ("odg", ODG, open::odg().parts),
     ];

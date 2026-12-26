@@ -8,6 +8,7 @@
 //! The reader opens nothing outside of the file, and runs nothing in it. What it
 //! cannot show is in [`Lost`].
 
+pub mod address;
 mod chart;
 mod document;
 mod ends;
@@ -27,5 +28,9 @@ mod text;
 mod values;
 mod xml;
 
+pub use self::chart::{Cell, Drawn, Sheets, chart, picture};
 pub use self::page::{Pages, pages};
-pub use self::store::{Files, Lost};
+pub use self::paint::is_dark;
+pub use self::path::{transform, turned};
+pub use self::store::{Files, Lost, base64, local};
+pub use self::values::saved;

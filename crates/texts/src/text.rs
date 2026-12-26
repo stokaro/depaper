@@ -317,7 +317,6 @@ texts! {
     "file-too-large" => FileTooLarge { bytes: u64 },
     "other-file-size" => OtherFileSize { bytes: u64, expected: u64 },
     "impossible-file-type" => ImpossibleFileType { media_type: String },
-    "file-type-not-yet" => FileTypeNotYet { media_type: String },
     "office-needs-password" => OfficeNeedsPassword,
     "missing-letters" => MissingLetters { count: u64, names: String },
     "missing-pictures" => MissingPictures { count: u64, names: String },

@@ -822,7 +822,6 @@ impl Imports {
             let media_type = found.media_type.clone();
             match found.processor {
                 Processor::Depaper(_) | Processor::Office => Ok(found),
-                Processor::OfficeLater => Err(FileError::NotYet { media_type }.into()),
                 Processor::Mail => Err(FileError::Unsupported { media_type }.into()),
             }
         });
@@ -1897,9 +1896,7 @@ fn end_of(name: &str, error: &ProcessingError) -> End {
     match error {
         ProcessingError::File(error) => {
             let step = match error {
-                FileError::Unsupported { .. } | FileError::NotYet { .. } => {
-                    ImportStep::UnsupportedType
-                }
+                FileError::Unsupported { .. } => ImportStep::UnsupportedType,
                 _ => ImportStep::Failed,
             };
             failed(name, step, format!("{error}."))

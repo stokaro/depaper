@@ -670,7 +670,7 @@ impl Processing {
         let read = |(file, media_type): &(PathBuf, String)| {
             let task = match media_type::processor(media_type, true) {
                 Some(Processor::Depaper(Source::Pdf)) => Task::Properties,
-                Some(Processor::Office | Processor::OfficeLater) => Task::OfficeProperties,
+                Some(Processor::Office) => Task::OfficeProperties,
                 _ => return Ok(Vec::new()),
             };
             let read = |file: &Path, task| {

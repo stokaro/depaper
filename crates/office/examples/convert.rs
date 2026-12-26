@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "rtf" => Kind::Rtf,
             "xlsx" => Kind::Xlsx,
             "xls" => Kind::Xls,
-            "ods" => Kind::Ods,
+            "ods" | "ots" => Kind::Ods,
             "pptx" | "ppsx" => Kind::Pptx,
             "ppt" => Kind::Ppt,
             "odp" | "otp" => Kind::Odp,

@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use deckcraft_model::chart::{Chart, ChartType, Series, axis_scale};
-use deckcraft_model::style::{ColorRef, Fill};
+use deckcraft_model::style::{ColorBase, ColorRef, Fill, Line};
 use deckcraft_model::{Rgba, numfmt};
 
 /// How the series of a chart stand on each other.
@@ -53,22 +53,23 @@ impl Row {
         matches!(self.kind, ChartType::Line | ChartType::Bubble)
     }
 
+    /// The file wants none. Its points can still have a symbol or a number.
+    fn has_no_line(&self) -> bool {
+        let line = self.series.line.as_ref();
+        line.is_some_and(|line| line.fill == Some(Fill::None))
+    }
+
     /// A column or an area on others, which can cover them.
     pub fn is_piled_block(&self) -> bool {
         self.pile != Pile::No && self.kind != ChartType::Line
     }
 
-    /// Whether one of its parts shows what is behind it.
-    pub fn is_clear(&self) -> bool {
-        let is_faint = |color: &ColorRef| color.alpha() < 0.5;
-        let is_clear = |fill: &Fill| match fill {
-            Fill::Solid { color } => is_faint(color),
-            Fill::Pattern(pattern) => is_faint(&pattern.bg),
-            Fill::Gradient(gradient) => gradient.stops.iter().any(|stop| is_faint(&stop.color)),
-            _ => true,
-        };
-        let points = self.series.point_fills.iter().map(|(_, fill)| fill);
-        points.chain(&self.series.fill).any(is_clear)
+    /// Whether one of the later series stands on this one.
+    pub fn has_others_on_it(&self, later: &[Self]) -> bool {
+        let is_second = self.series.secondary_axis;
+        let is_on_it =
+            |other: &Self| other.is_piled_block() && other.series.secondary_axis == is_second;
+        self.is_piled_block() && later.iter().any(is_on_it)
     }
 }
 
@@ -81,6 +82,12 @@ const MOST_COLORS: usize = 500;
 /// Places in all series that are there only for a number or for a part of a line. Each
 /// one begins at the first place of the chart.
 const MOST_PLACES: usize = 1_000_000;
+
+/// A color that nobody sees.
+const NOTHING: Rgba = Rgba {
+    a: 0,
+    ..Rgba::WHITE
+};
 
 pub fn longest(rows: &[Row]) -> usize {
     let lengths = rows.iter().map(|row| row.series.values.len());
@@ -345,6 +352,127 @@ pub fn numbers(
     Some(numbers)
 }
 
+/// The color behind the values, if the file has one.
+pub fn ground(chart: &Chart) -> Option<Rgba> {
+    for fill in [&chart.plot_fill, &chart.chart_fill] {
+        match fill {
+            Some(Fill::Solid { color }) if color.alpha() > 0.95 => return Some(seen(color)),
+            None | Some(Fill::None) => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// DeckCraft draws the opacity in a chart only if it is a part of the color itself.
+pub fn seen(color: &ColorRef) -> Rgba {
+    let base = match color.base {
+        ColorBase::Rgb { rgb } => rgb,
+        _ => Rgba::BLACK,
+    };
+    let opacity = (color.alpha() * f64::from(base.a)).round() as u8;
+    Rgba { a: opacity, ..base }
+}
+
+/// Gives each color its opacity. A part of a stack is drawn from zero, and the ones below
+/// cover it, so a pale or a hidden one gets the color that it has on the ground. Says
+/// whether the file does not name the ground of a hidden part. It is white then.
+pub fn opacity(rows: &mut [Row], ground: Option<Rgba>) -> bool {
+    let mut is_guessed = false;
+    for at in 0..rows.len() {
+        let has_others = rows[at].has_others_on_it(&rows[at + 1..]);
+        let row = &mut rows[at];
+        let is_piled = row.is_piled_block();
+        // These get a color of DeckCraft if they have none.
+        let needs_color = !row.kind.is_bar_like();
+        let paint = |color: &ColorRef| {
+            let color = seen(color);
+            ColorRef::rgb(if is_piled {
+                on_ground(color, ground.unwrap_or(Rgba::WHITE))
+            } else {
+                color
+            })
+        };
+        let points = row.series.point_fills.iter_mut().map(|(_, fill)| fill);
+        for fill in points.chain(&mut row.series.fill) {
+            match fill {
+                Fill::None if has_others => {
+                    is_guessed |= ground.is_none();
+                    *fill = Fill::solid(ColorRef::rgb(ground.unwrap_or(Rgba::WHITE)));
+                }
+                Fill::None if needs_color => *fill = Fill::solid(ColorRef::rgb(NOTHING)),
+                Fill::Solid { color } => *color = paint(color),
+                Fill::Pattern(pattern) => {
+                    pattern.fg = paint(&pattern.fg);
+                    pattern.bg = paint(&pattern.bg);
+                }
+                _ => {}
+            }
+        }
+    }
+    is_guessed
+}
+
+/// The same color without its opacity, as it looks before `ground`.
+fn on_ground(color: Rgba, ground: Rgba) -> Rgba {
+    let part = f64::from(color.a) / 255.0;
+    let mix = |own: u8, ground: u8| {
+        (f64::from(own) * part + f64::from(ground) * (1.0 - part)).round() as u8
+    };
+    Rgba::rgb(
+        mix(color.r, ground.r),
+        mix(color.g, ground.g),
+        mix(color.b, ground.b),
+    )
+}
+
+/// Points without a line between them, for which DeckCraft has no form over names. Each
+/// one becomes a line with one point. Says whether a line is left that is not in the file.
+pub fn without_lines(rows: Vec<Row>) -> (Vec<Row>, bool) {
+    let mut parts = Vec::new();
+    let mut is_left = false;
+    let mut more = MOST_PIECES.saturating_sub(rows.len());
+    let mut places_left = MOST_PLACES;
+    for mut row in rows {
+        let is_known = matches!(row.kind, ChartType::Line | ChartType::Radar);
+        if !row.has_no_line() || !is_known {
+            parts.push(row);
+            continue;
+        }
+        let points = row.series.values.iter().copied().enumerate();
+        let points: Vec<_> = points.filter(|(_, value)| value.is_some()).collect();
+        let places = points.len().saturating_mul(row.series.values.len());
+        // DeckCraft gives a trend line the color of the line.
+        let has_trends = !row.series.trendlines.is_empty();
+        if row.series.marker.is_some() && !has_trends {
+            // Nobody sees more than its numbers.
+            row.series.line = Some(Line::solid(ColorRef::rgb(NOTHING), 1.0));
+            parts.push(row);
+        } else if has_trends
+            || row.kind == ChartType::Radar
+            || points.len() > more
+            || places > places_left
+        {
+            is_left = true;
+            parts.push(row);
+        } else {
+            more -= points.len();
+            places_left -= places;
+            for (number, (at, value)) in points.into_iter().enumerate() {
+                let mut part = row.clone();
+                part.series.values = vec![None; at];
+                part.series.values.push(value);
+                if number > 0 {
+                    part.series.name.clear();
+                    part.is_extra = true;
+                }
+                parts.push(part);
+            }
+        }
+    }
+    (parts, is_left)
+}
+
 /// Lines with a gap become a line for each part. Nothing if there are too many.
 pub fn gaps(rows: Vec<Row>) -> Option<Vec<Row>> {
     let mut parts = Vec::new();
@@ -355,7 +483,7 @@ pub fn gaps(rows: Vec<Row>) -> Option<Vec<Row>> {
         let last = values.iter().rposition(Option::is_some).unwrap_or(0);
         let has_gap = values.get(first..last).is_some_and(|it| it.contains(&None));
         if !has_gap || !row.is_line() || row.empty != Empty::Gap {
-            if first == last && row.is_line() && !row.is_extra {
+            if first == last && row.is_line() && !row.is_extra && !row.has_no_line() {
                 row.series.marker = None;
             }
             parts.push(row);
@@ -375,7 +503,7 @@ pub fn gaps(rows: Vec<Row>) -> Option<Vec<Row>> {
             for (at, value) in part.series.values.iter_mut().enumerate() {
                 *value = value.filter(|_| ends.contains(&at));
             }
-            if ends.len() == 1 {
+            if ends.len() == 1 && !row.has_no_line() {
                 // A line with one point is nothing. The value would be lost.
                 part.series.marker = None;
             }

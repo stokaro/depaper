@@ -1,5 +1,5 @@
-//! A talk and a drawing in the format OpenDocument, as the parts that are in
-//! them. They have one word for each construct, like the files of
+//! A talk, a drawing and a table in the format OpenDocument, as the parts that
+//! are in them. They have one word for each construct, like the files of
 //! [`office`](crate::office).
 
 use crate::office::{LANGUAGES, OfficeDocument, Parts, part, picture};
@@ -25,6 +25,8 @@ fn names() -> String {
     let others = [
         ("fo", "xsl-fo-compatible:1.0"),
         ("svg", "svg-compatible:1.0"),
+        ("number", "datastyle:1.0"),
+        ("of", "of:1.2"),
     ];
     let others = others.map(|(prefix, name)| {
         format!(r#"xmlns:{prefix}="urn:oasis:names:tc:opendocument:xmlns:{name}""#)
@@ -195,6 +197,93 @@ pub fn odp() -> OfficeDocument {
         parts: file("presentation", "Synthetic talk", "", &masters, &own, &body),
         shown,
         hidden: vec!["Noteword", "Commentword", "Hiddenslide"],
+    }
+}
+
+/// A table with two sheets that are shown and one that is not, and a comment. It
+/// is the same one as [`office::xlsx`](crate::office::xlsx), with a picture and a
+/// box on the first sheet.
+#[must_use]
+pub fn ods() -> OfficeDocument {
+    let text = |more: &str, word: &str| {
+        format!(
+            r#"<table:table-cell office:value-type="string">{more}<text:p>{word}</text:p></table:table-cell>"#
+        )
+    };
+    let row = |cells: &[String]| {
+        format!(
+            r#"<table:table-row table:style-name="row">{}</table:table-row>"#,
+            cells.concat()
+        )
+    };
+    let comment = "<office:annotation><dc:creator>Max Muster</dc:creator><dc:date>2014-01-07T08:30:00</dc:date><text:p>Commentword</text:p></office:annotation>";
+    let date = r#"<table:table-cell table:style-name="day" office:value-type="date" office:date-value="2013-12-23"><text:p>2013-12-23</text:p></table:table-cell>"#;
+    // The result in the file is the one that its author saw.
+    let result = r#"<table:table-cell table:formula="of:=1+1" office:value-type="float" office:value="4711"><text:p>4711</text:p></table:table-cell>"#;
+    let languages = LANGUAGES.map(|word| row(&[text("", word)]));
+    let rows = [
+        row(&[text("", "Headingword"), text(comment, "Amountword")]),
+        row(&[text("", "Dateword"), date.to_owned()]),
+        row(&[text("", "Resultword"), result.to_owned()]),
+        languages.concat(),
+        // LibreOffice writes the rest of the sheet in this way.
+        r#"<table:table-row table:number-rows-repeated="1048000"><table:table-cell table:number-columns-repeated="16384"/></table:table-row>"#.to_owned(),
+    ];
+    let shapes = format!(
+        r#"<table:shapes><draw:frame draw:style-name="box" {}><draw:image xlink:href="Pictures/image1.png" xlink:type="simple"/></draw:frame><draw:custom-shape draw:style-name="box" {}><text:p>Boxword</text:p><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 0 0 Z N"/></draw:custom-shape></table:shapes>"#,
+        place([10.0, 1.0, 2.5, 2.5]),
+        place([10.0, 4.5, 5.0, 1.5]),
+    );
+    let sheet = |name: &str, style: &str, shapes: &str, rows: &str| {
+        format!(
+            r#"<table:table table:name="{name}" table:style-name="{style}">{shapes}<table:table-column table:style-name="column" table:number-columns-repeated="3"/>{rows}</table:table>"#
+        )
+    };
+    let sheets = [
+        sheet("First", "shown", &shapes, &rows.concat()),
+        sheet("Second", "shown", "", &row(&[text("", "Secondsheet")])),
+        sheet("Third", "hidden", "", &row(&[text("", "Hiddensheet")])),
+    ];
+    let own = r##"<number:date-style style:name="iso"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/></number:date-style><style:style style:name="shown" style:family="table" style:master-page-name="Paper"/><style:style style:name="hidden" style:family="table" style:master-page-name="Paper"><style:table-properties table:display="false"/></style:style><style:style style:name="column" style:family="table-column"><style:table-column-properties style:column-width="4cm"/></style:style><style:style style:name="row" style:family="table-row"><style:table-row-properties style:row-height="0.6cm"/></style:style><style:style style:name="day" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="iso"/><style:style style:name="box" style:family="graphic"><style:graphic-properties draw:stroke="solid" svg:stroke-color="#204080" draw:fill="none"/></style:style>"##;
+    let usual = r#"<style:style style:name="Default" style:family="table-cell"><style:text-properties style:font-name="Arial" fo:font-family="Arial" fo:font-size="11pt"/></style:style>"#;
+    let band = |name: &str, side: &str| {
+        format!(
+            r#"<style:{name}-style><style:header-footer-properties fo:min-height="0.8cm" fo:margin-{side}="0.3cm"/></style:{name}-style>"#
+        )
+    };
+    let masters = format!(
+        r#"<office:automatic-styles><style:page-layout style:name="a4"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin="2cm"/>{}{}</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Paper" style:page-layout-name="a4"><style:header><text:p>Headerword</text:p></style:header><style:footer><text:p>Footerword</text:p></style:footer></style:master-page></office:master-styles>"#,
+        band("header", "bottom"),
+        band("footer", "top"),
+    );
+    let mut shown = vec![
+        "Headingword",
+        "Amountword",
+        "Dateword",
+        "2013-12-23",
+        "Resultword",
+        "4711",
+        "Boxword",
+        "Secondsheet",
+        "Headerword",
+        "Footerword",
+    ];
+    shown.extend(LANGUAGES);
+    let body = format!(
+        "<office:spreadsheet>{}</office:spreadsheet>",
+        sheets.concat()
+    );
+    OfficeDocument {
+        parts: file(
+            "spreadsheet",
+            "Synthetic table",
+            usual,
+            &masters,
+            own,
+            &body,
+        ),
+        shown,
+        hidden: vec!["Hiddensheet", "Commentword", "Muster"],
     }
 }
 

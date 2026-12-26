@@ -2,6 +2,7 @@
 //! its cells.
 
 mod known;
+mod picture;
 #[cfg(test)]
 mod rules;
 mod values;
@@ -16,28 +17,46 @@ use deckcraft_model::numfmt;
 use deckcraft_model::style::{ColorRef, Fill};
 
 use self::known::Fit;
+pub use self::picture::picture;
 use self::values::{Empty, Numbers, Pile, Row, longest};
+use crate::address::{name, parts};
 use crate::paint::Paint;
 use crate::styles::{Layers, Styles};
-use crate::values::{color, length, number, percent};
+use crate::values::{color, faded, length, number, percent};
 
 const CHART: &str = "style:chart-properties";
 const GRAPHIC: &str = "style:graphic-properties";
 const TEXT: &str = "style:text-properties";
 /// Cells in the table of a chart, and points of all its series together.
 const MOST_CELLS: usize = 200_000;
+/// Cells that all series of a chart read together. Several can name the same ones.
+const MOST_READ: usize = 400_000;
+/// Nobody sees a color with less of it.
+const LEAST_OPACITY: f64 = 0.05;
 const MOST_SERIES: usize = 500;
 /// Columns and parts of circles in one chart. DeckCraft needs 7 KB for each of them, and
 /// nobody sees so many.
 const MOST_BLOCKS: usize = 20_000;
+/// The ground behind the values in LibreOffice, if the file does not name one.
+const WALL: Rgba = Rgba::rgb(0xd9, 0xd9, 0xd9);
 /// Numbers of one series that are only in the text.
 const MOST_NUMBERS: usize = 10_000;
 
-#[derive(Clone, Default)]
-struct Cell {
-    value: Option<f64>,
-    text: String,
+/// A name that stands in no cell is a text of a formula: `"Goal ""2025"""`.
+fn unquoted(text: &str) -> String {
+    let inner = text.strip_prefix('"').and_then(|it| it.strip_suffix('"'));
+    inner.map_or_else(|| text.to_owned(), |inner| inner.replace("\"\"", "\""))
 }
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cell {
+    pub value: Option<f64>,
+    pub text: String,
+}
+
+/// The rows of cells of an address on the sheets around a chart. The second part says
+/// if hidden ones count. Nothing if there is no such place.
+pub type Sheets<'a> = dyn Fn(&str, bool) -> Option<Vec<Vec<Cell>>> + 'a;
 
 /// The table with the values.
 struct Table {
@@ -53,6 +72,10 @@ struct Reader<'a> {
     styles: Styles<'a>,
     formats: DataStyles,
     table: Table,
+    sheets: Option<&'a Sheets<'a>>,
+    /// How many cells more the series may read.
+    cells_left: std::cell::Cell<usize>,
+    with_hidden: bool,
     has_tenths: bool,
     /// Set if the chart names values or a picture that are not in it.
     lacks_parts: std::cell::Cell<bool>,
@@ -80,8 +103,14 @@ pub struct Drawn {
 }
 
 /// Nothing for a part without a chart, and for one that is not in the list of what
-/// DeckCraft draws right. The picture in the file is better then.
-pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> {
+/// DeckCraft draws right. The picture in the file is better then. A chart on a slide has
+/// no `sheets` around it.
+pub fn chart(
+    root: &El,
+    common: Option<&El>,
+    has_tenths: bool,
+    sheets: Option<&Sheets<'_>>,
+) -> Option<Drawn> {
     let element = root
         .child("office:body")?
         .child("office:chart")?
@@ -95,10 +124,13 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
             }
         }
     }
-    let reader = Reader {
+    let mut reader = Reader {
         styles: Styles::new(common, Some(root)),
         formats,
         table: Table::read(element.child("table:table")),
+        sheets,
+        cells_left: MOST_READ.into(),
+        with_hidden: true,
         has_tenths,
         lacks_parts: false.into(),
         fit: Fit::Right.into(),
@@ -109,6 +141,7 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
     reader.mark(known::parts(element, |part| reader.look(part)));
     let class = element.attr("chart:class")?;
     let look = reader.look(area);
+    reader.with_hidden = look.get(CHART, "chart:include-hidden-cells") != Some("false");
     let (kind, _) = kind(class, class, &look)?;
     let own = reader.look(element);
     let mut chart = Chart {
@@ -124,10 +157,8 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
             .into()
         }),
         gridlines: false,
-        chart_fill: Some(reader.fill(&own).unwrap_or(Fill::None)),
-        plot_fill: area
-            .child("chart:wall")
-            .and_then(|wall| reader.fill(&reader.look(wall))),
+        chart_fill: reader.fill(&own, Some(Rgba::WHITE)),
+        plot_fill: Some(reader.wall(area, kind)),
         vary_colors: matches!(class, "chart:circle" | "chart:ring"),
         text_size: element
             .child("chart:legend")
@@ -135,15 +166,18 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
         title_size: element
             .child("chart:title")
             .and_then(|title| reader.size(title)),
-        text_color: Some(ColorRef::rgb(Rgba::BLACK)),
+        text_color: Some(ColorRef::rgb(reader.ink(element, kind))),
         style: 2,
         gap_width: 1.0,
         overlap: 0.0,
         ..Chart::default()
     };
     spaces(&look, &mut chart);
+    let mut series = area.children("chart:series");
+    let values = series.find_map(|series| series.attr("chart:values-cell-range-address"));
+    let are_across = values.is_some_and(is_row);
     for axis in area.children("chart:axis") {
-        reader.axis(axis, &mut chart);
+        reader.axis(axis, are_across, &mut chart);
     }
     let mut others = others(element, &chart);
     let size = {
@@ -161,6 +195,14 @@ pub fn chart(root: &El, common: Option<&El>, has_tenths: bool) -> Option<Drawn> 
     }
     let numbers = numbers(&rows);
     let is_circle = rows.iter().all(|row| row.kind == ChartType::Pie);
+    // The values would stand over the names of others.
+    let count = rows.iter().take(if is_circle { 1 } else { MOST_SERIES });
+    let count = count.map(|row| row.series.values.len()).max().unwrap_or(0);
+    let has_names = !matches!(kind, ChartType::Scatter | ChartType::Bubble);
+    let names = chart.categories.len();
+    if has_names && names > 0 && count > 0 && names != count {
+        return None;
+    }
     reader.arrange(rows, size, &mut chart)?;
     if reader.lacks_numbers.get() {
         reader.mark(Fit::Less);
@@ -317,8 +359,56 @@ impl<'a> Reader<'a> {
         size.map(|size| size.clamp(1.0, 400.0))
     }
 
-    /// Pictures in a chart are rare, and a plain color stands for them.
-    fn fill(&self, look: &Layers<'a>) -> Option<Fill> {
+    /// The style of a point can have only the opacity, for the color of its series.
+    fn point_fill(&self, series: &El, point: &El) -> Option<Fill> {
+        let own = self.look(point);
+        let names = ["draw:fill", "draw:fill-color", "draw:opacity"];
+        names.iter().find_map(|name| own.get(GRAPHIC, name))?;
+        let mut look = self.look(series);
+        look.extend(own.styles());
+        self.fill(&look, None)
+    }
+
+    /// The ground behind the values. LibreOffice does not write its usual gray, and it
+    /// draws none behind a circle or a net.
+    fn wall(&self, area: &El, kind: ChartType) -> Fill {
+        let is_round = matches!(
+            kind,
+            ChartType::Pie | ChartType::Doughnut | ChartType::Radar | ChartType::FilledRadar
+        );
+        if is_round {
+            return Fill::None;
+        }
+        let look = area.child("chart:wall").map(|wall| self.look(wall));
+        let fill = self.fill(&look.unwrap_or_default(), Some(WALL));
+        fill.unwrap_or(Fill::None)
+    }
+
+    /// The color of the words. DeckCraft has one for all of them, and the ones at the
+    /// axes are the most.
+    fn ink(&self, chart: &El, kind: ChartType) -> Rgba {
+        let area = chart.child("chart:plot-area");
+        let mut axes = area
+            .into_iter()
+            .flat_map(|area| area.children("chart:axis"));
+        let axis = axes.find(|axis| {
+            let look = self.look(axis);
+            look.get(CHART, "chart:display-label") != Some("false")
+        });
+        // A circle has axes in the file, but not on the page.
+        let is_circle = matches!(kind, ChartType::Pie | ChartType::Doughnut);
+        let words = axis
+            .filter(|_| !is_circle)
+            .or_else(|| chart.child("chart:legend"))
+            .or_else(|| chart.child("chart:title"));
+        let own = words.map(|words| self.look(words));
+        let own = own.and_then(|look| look.get(TEXT, "fo:color").and_then(color));
+        own.unwrap_or(Rgba::BLACK)
+    }
+
+    /// Pictures in a chart are rare, and a plain color stands for them. LibreOffice does
+    /// not write the `usual` color of a ground.
+    fn fill(&self, look: &Layers<'a>, usual: Option<Rgba>) -> Option<Fill> {
         let paint = Paint {
             styles: &self.styles,
             has_tenths: self.has_tenths,
@@ -339,7 +429,12 @@ impl<'a> Reader<'a> {
             Some(_) => true,
         };
         if !is_known {
-            return ink.map(|rgb| Fill::solid(ColorRef::rgb(rgb)));
+            // LibreOffice writes the opacity of a series without the word "solid".
+            let opacity = get("draw:opacity").and_then(percent).unwrap_or(1.0);
+            if opacity < LEAST_OPACITY {
+                return Some(Fill::None);
+            }
+            return ink.or(usual).map(|rgb| Fill::solid(faded(rgb, opacity)));
         }
         let mut picture = |_: &El| {
             self.lacks_parts.set(true);
@@ -347,21 +442,37 @@ impl<'a> Reader<'a> {
         };
         let fill = paint.fill(&get, &mut picture, (100.0, 100.0));
         match fill {
-            // DeckCraft draws the colors of a chart without their opacity.
-            Some(Fill::Solid { color }) if color.alpha() < 0.05 => Some(Fill::None),
+            Some(Fill::Solid { color }) if color.alpha() < LEAST_OPACITY => Some(Fill::None),
             fill => fill,
         }
     }
 
-    fn cells(&self, address: &str) -> Vec<Cell> {
-        let cells = self.table.cells(address);
+    fn cells(&self, address: &str) -> Vec<Vec<Cell>> {
+        let left = self.cells_left.get();
+        if left == 0 {
+            self.mark(Fit::Wrong);
+            return Vec::new();
+        }
+        let cells = match self.sheets {
+            Some(sheets) => {
+                let own = self.table.cells(address, false);
+                own.or_else(|| sheets(address, self.with_hidden))
+            }
+            // The addresses can still have the names of the sheets that the chart
+            // comes from. LibreOffice takes the same places of the table in it.
+            None => self.table.cells(address, true),
+        };
         if cells.is_none() {
             self.lacks_parts.set(true);
         }
-        cells.unwrap_or_default()
+        let cells = cells.unwrap_or_default();
+        let count: usize = cells.iter().map(Vec::len).sum();
+        self.cells_left.set(left.saturating_sub(count));
+        cells
     }
 
-    fn axis(&self, axis: &El, chart: &mut Chart) {
+    /// `are_across` says if the points of a series are in one row.
+    fn axis(&self, axis: &El, are_across: bool, chart: &mut Chart) {
         let look = self.look(axis);
         let get = |name: &str| look.get(CHART, name);
         let is_second = axis
@@ -392,7 +503,7 @@ impl<'a> Reader<'a> {
                 let range = range.and_then(|range| range.attr("table:cell-range-address"));
                 self.form.set(form);
                 if let Some(range) = range {
-                    let cells = self.cells(range);
+                    let cells = joined(self.cells(range), are_across);
                     let form = format.filter(|_| matches!(form, Some(Kind::Date | Kind::Time)));
                     chart.categories = self.categories(axis, cells, form.as_deref());
                 }
@@ -474,26 +585,40 @@ impl<'a> Reader<'a> {
     ) -> Option<Vec<Row>> {
         let mut shared: Vec<Vec<Option<f64>>> = Vec::new();
         let mut rows = Vec::new();
-        for element in area.children("chart:series").take(MOST_SERIES) {
+        let all = area.children("chart:series").take(MOST_SERIES);
+        for (place, element) in all.enumerate() {
             let mut layers = look.clone();
             layers.join(&self.look(element));
-            let numbers = |address: Option<&str>| -> Vec<Option<f64>> {
+            let cells = |address: Option<&str>| {
                 let cells = address.map(|address| self.cells(address));
-                let cells = cells.unwrap_or_default().into_iter();
-                cells.map(|cell| cell.value).collect()
+                cells.unwrap_or_default()
+            };
+            let numbers = |cells: Vec<Vec<Cell>>| -> Vec<Option<f64>> {
+                cells.into_iter().flatten().map(|it| it.value).collect()
             };
             let address = element.attr("chart:values-cell-range-address");
-            if address.is_none() {
-                // LibreOffice looks for the values in the next column of the table.
+            if address.is_none() && self.table.has_numbers_from(place + 1) {
+                // LibreOffice looks for the values in the next column of the table. It
+                // writes a series without an address if it is empty.
                 self.mark(Fit::Wrong);
             }
-            let values = numbers(address);
+            let values = cells(address);
+            if !values.is_empty() && values.iter().all(Vec::is_empty) {
+                // Its column is hidden, and LibreOffice leaves it out.
+                continue;
+            }
+            let values = numbers(values);
             let name = element.attr("chart:label-cell-address").map(|label| {
-                let cells = self.cells(label).into_iter().map(|cell| cell.text);
+                let cells = self
+                    .cells(label)
+                    .into_iter()
+                    .flatten()
+                    .map(|cell| cell.text);
                 cells.collect::<Vec<_>>().join(" ").trim().to_owned()
             });
+            let name = name.or_else(|| element.attr("loext:label-string").map(unquoted));
             let domains = element.children("chart:domain");
-            let domains = domains.map(|it| numbers(it.attr("table:cell-range-address")));
+            let domains = domains.map(|it| numbers(cells(it.attr("table:cell-range-address"))));
             let domains: Vec<_> = domains.take(2).collect();
             if !domains.is_empty() {
                 shared.clone_from(&domains);
@@ -517,7 +642,7 @@ impl<'a> Reader<'a> {
                 series: Series {
                     name: name.unwrap_or_default(),
                     values,
-                    fill: self.fill(&self.look(element)),
+                    fill: self.fill(&self.look(element), None),
                     line: self.line(&layers),
                     smooth: get("chart:interpolation").is_some_and(|it| it.contains("spline")),
                     marker: match get("chart:symbol-type") {
@@ -551,7 +676,7 @@ impl<'a> Reader<'a> {
             for point in element.children("chart:data-point") {
                 let count = point.attr("chart:repeated").and_then(|it| it.parse().ok());
                 let count: usize = count.unwrap_or(1);
-                if let Some(fill) = self.fill(&self.look(point)) {
+                if let Some(fill) = self.point_fill(element, point) {
                     let last = at.saturating_add(count).min(row.series.values.len());
                     let fills = (at..last).map(|at| (at, fill.clone()));
                     row.series.point_fills.extend(fills);
@@ -585,11 +710,16 @@ impl<'a> Reader<'a> {
                 }
                 // DeckCraft leaves out the closing value of a day without an opening one, and
                 // it turns the names of an axis without the prices.
+                let has_values = |row: &&Row| row.series.values.iter().any(Option::is_some);
+                // Without any closing value, it shows the low and the high ones.
+                let known = rows.iter().filter(has_values).count();
+                let is_known = known == rows.len() || rows.len() == 3 && !has_values(&&rows[2]);
                 let mut days = (0..longest(&rows)).map(|at| {
                     let value = |row: &Row| row.series.values.get(at).copied().flatten();
                     rows.iter().filter(|row| value(row).is_some()).count()
                 });
-                if chart.cat_reversed || days.any(|count| count != 0 && count != rows.len()) {
+                if chart.cat_reversed || !is_known || days.any(|count| count != 0 && count != known)
+                {
                     return None;
                 }
                 chart.up_down_bars = rows.len() > 3;
@@ -623,6 +753,9 @@ impl<'a> Reader<'a> {
             }
         }
         values::colors(&mut rows);
+        if values::opacity(&mut rows, values::ground(chart)) {
+            self.mark(Fit::Less);
+        }
         values::zeros(&mut rows);
         let words = values::words(chart, &rows);
         values::shares(chart, &mut rows);
@@ -643,8 +776,12 @@ impl<'a> Reader<'a> {
             trends.sum()
         };
         let before = trends(&rows);
-        let mut rows = values::gaps(rows)?;
+        let rows = values::gaps(rows)?;
         if trends(&rows) != before {
+            self.mark(Fit::Less);
+        }
+        let (mut rows, has_wrong_line) = values::without_lines(rows);
+        if has_wrong_line {
             self.mark(Fit::Less);
         }
         if chart.y_log_base.is_some() {
@@ -898,19 +1035,69 @@ impl<'a> Reader<'a> {
 
     fn line(&self, look: &Layers<'a>) -> Option<deckcraft_model::Line> {
         let get = |name: &str| look.get(GRAPHIC, name);
+        if get("draw:stroke") == Some("none") {
+            return Some(deckcraft_model::Line::none());
+        }
         let ink = get("svg:stroke-color").and_then(color)?;
         let width = get("svg:stroke-width")
             .and_then(length)
             .unwrap_or(0.0)
             .max(1.0);
-        if get("draw:stroke") == Some("none") {
-            return Some(deckcraft_model::Line::none());
-        }
+        let opacity = get("svg:stroke-opacity").and_then(|it| percent(it).or_else(|| number(it)));
+        let ink = values::seen(&faded(ink, opacity.unwrap_or(1.0)));
         Some(deckcraft_model::Line::solid(ColorRef::rgb(ink), width))
     }
 }
 
 /// Whether a form of numbers is one for percentages.
+/// Whether an address has several cells in one row, and no other row.
+fn is_row(address: &str) -> bool {
+    let mut ranges = parts(address, char::is_whitespace).map(range);
+    ranges.all(|range| {
+        range.is_some_and(|((top, left), (bottom, right))| top == bottom && left < right)
+    })
+}
+
+/// One name for each point. The names can have several levels, for example a year and
+/// its quarters, and an outer one is there only where it begins.
+fn joined(cells: Vec<Vec<Cell>>, are_across: bool) -> Vec<Cell> {
+    let across = cells.iter().map(Vec::len).max().unwrap_or(0);
+    if across < 2 || cells.len() < 2 {
+        return cells.into_iter().flatten().collect();
+    }
+    let (points, levels) = match are_across {
+        true => (across, cells.len()),
+        false => (cells.len(), across),
+    };
+    let text = |point: usize, level: usize| {
+        let (row, column) = match are_across {
+            true => (level, point),
+            false => (point, level),
+        };
+        let cell = cells[row].get(column);
+        cell.map_or("", |cell| cell.text.trim())
+    };
+    let mut last = vec![""; levels];
+    let names = (0..points).map(|point| {
+        for level in 0..levels {
+            let own = text(point, level);
+            if !own.is_empty() {
+                last[level] = own;
+                // What was under the one before has ended.
+                last[level + 1..].fill("");
+            } else if level + 1 == levels {
+                last[level] = "";
+            }
+        }
+        let parts: Vec<_> = last.iter().copied().filter(|it| !it.is_empty()).collect();
+        Cell {
+            value: None,
+            text: parts.join(" "),
+        }
+    });
+    names.collect()
+}
+
 fn is_share(form: &str) -> bool {
     form.contains('%')
 }
@@ -967,29 +1154,42 @@ impl Table {
         read
     }
 
+    /// Whether this column, or one after it, has a number.
+    fn has_numbers_from(&self, column: usize) -> bool {
+        let cells = self.rows.iter().filter_map(|row| row.get(column..));
+        cells.flatten().any(|cell| cell.value.is_some())
+    }
+
     /// The cells of some ranges, for example `local-table.$B$2:.$B$5`. Nothing if
     /// one of them is not in this table.
-    fn cells(&self, address: &str) -> Option<Vec<Cell>> {
-        let mut cells = Vec::new();
-        for address in address.split_whitespace() {
+    fn cells(&self, address: &str, with_other_names: bool) -> Option<Vec<Vec<Cell>>> {
+        let (mut cells, mut count) = (Vec::new(), 0);
+        for address in parts(address, char::is_whitespace) {
             let ((top, left), (bottom, right)) = range(address)?;
-            let first = address.split(':').next().unwrap_or_default();
-            let (table, _) = first.rsplit_once('.').unwrap_or_default();
-            let table = table.trim_matches(['$', '\'']);
-            let is_other =
-                !table.is_empty() && self.name.as_deref().is_some_and(|own| own != table);
+            let first = parts(address, |letter| letter == ':').next();
+            let (table, _) = first
+                .unwrap_or_default()
+                .rsplit_once('.')
+                .unwrap_or_default();
+            let table = name(table);
+            let is_other = !with_other_names
+                && !table.is_empty()
+                && self.name.as_deref().is_some_and(|own| own != table);
             let rows = self.rows.iter().take(bottom + 1).skip(top);
             if is_other || rows.clone().all(|row| row.len() <= left) {
                 return None;
             }
             for row in rows {
                 let last = right.min(left + MOST_CELLS);
+                let mut own = Vec::new();
                 for column in left..=last {
-                    if cells.len() >= MOST_CELLS || column > row.len() && column > left {
+                    if count >= MOST_CELLS || column > row.len() && column > left {
                         break;
                     }
-                    cells.push(row.get(column).cloned().unwrap_or_default());
+                    own.push(row.get(column).cloned().unwrap_or_default());
+                    count += 1;
                 }
+                cells.push(own);
             }
         }
         Some(cells)
@@ -997,8 +1197,9 @@ impl Table {
 }
 
 fn range(text: &str) -> Option<Range> {
-    let (start, end) = text.split_once(':').unwrap_or((text, text));
-    let ((top, left), (bottom, right)) = (cell(start)?, cell(end)?);
+    let mut ends = parts(text, |letter| letter == ':');
+    let start = ends.next()?;
+    let ((top, left), (bottom, right)) = (cell(start)?, cell(ends.next().unwrap_or(start))?);
     let across = (left.min(right), left.max(right));
     let down = (top.min(bottom), top.max(bottom));
     Some(((down.0, across.0), (down.1, across.1)))
@@ -1063,7 +1264,7 @@ mod tests {
               </chart:chart></office:chart></office:body></d>"##
         );
         let root = crate::xml::parse(text.as_bytes()).unwrap();
-        chart(&root, None, false)
+        chart(&root, None, false, None)
     }
 
     const BOTH: &str = r#"
@@ -1255,6 +1456,6 @@ mod tests {
         assert!(large.is_cut);
         let cells: usize = large.rows.iter().map(Vec::len).sum();
         assert!(cells <= 2 * MOST_CELLS, "{cells}");
-        assert!(large.cells("A1:ZZZ9999999").unwrap().len() <= MOST_CELLS);
+        assert!(large.cells("A1:ZZZ9999999", false).unwrap().len() <= MOST_CELLS);
     }
 }

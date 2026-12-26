@@ -531,7 +531,6 @@ other-file-size =
     }
 # $media_type is a word such as video/mp4.
 impossible-file-type = Depaper cannot import files of the type { $media_type }.
-file-type-not-yet = Depaper cannot import files of the type { $media_type } yet.
 # A file of Word, Excel or PowerPoint.
 office-needs-password = The file cannot be imported: the office file needs a password. Save it without one, and send it again.
 
@@ -591,8 +590,8 @@ missing-sheets =
     }
 missing-cells =
     { $count ->
-        [one] A cell of the table is damaged, and its value is missing.
-       *[other] { $count } cells of the table are damaged, and their values are missing.
+        [one] A cell of the table could not be read, and its value is missing.
+       *[other] { $count } cells of the table could not be read, and their values are missing.
     }
 missing-controls = The form fields and the embedded objects of the table are left out.
 missing-header-pictures = The pictures in the headers and footers of the table are left out.
@@ -619,8 +618,8 @@ missing-rules = Colors that depend on the values of the cells are left out.
 missing-macros = The file has macros. Depaper does not run them, and they are only in the original.
 missing-objects =
     { $count ->
-        [one] An object is not on the pages as the file shows it, for example an inserted document, a 3D scene, a form field or a video.
-       *[other] { $count } objects are not on the pages as the file shows them, for example inserted documents, 3D scenes, form fields or videos.
+        [one] An object is not on the pages as the file shows it, for example a chart, an inserted document, a 3D scene, a form field or a video.
+       *[other] { $count } objects are not on the pages as the file shows them, for example charts, inserted documents, 3D scenes, form fields or videos.
     }
 simple-formulas =
     { $count ->

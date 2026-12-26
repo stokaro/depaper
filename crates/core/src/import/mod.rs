@@ -537,15 +537,11 @@ impl Imports {
     }
 }
 
-/// Why an upload cannot have this type. There is no import for mails (#117) and
-/// for some office files yet.
+/// Why an upload cannot have this type. There is no import for mails (#117) yet.
 fn refusal_of(media_type: &str, name: &str, office: bool) -> Option<Text> {
     let media_type = || media_type.to_owned();
     match processor(&media_type(), office) {
         Some(Processor::Depaper(_) | Processor::Office) => None,
-        Some(Processor::OfficeLater) => Some(Text::FileTypeNotYet {
-            media_type: media_type(),
-        }),
         None if is_accepted(&media_type(), name, office) => None,
         Some(Processor::Mail) | None => Some(Text::ImpossibleFileType {
             media_type: media_type(),

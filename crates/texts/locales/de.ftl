@@ -408,7 +408,6 @@ other-file-size =
        *[other] Die Datei hat { $bytes } Bytes und nicht { $expected }.
     }
 impossible-file-type = Depaper kann keine Dateien vom Typ { $media_type } importieren.
-file-type-not-yet = Depaper kann Dateien vom Typ { $media_type } noch nicht importieren.
 office-needs-password = Die Datei kann nicht importiert werden: Die Office-Datei braucht ein Passwort. Speichern Sie sie ohne Passwort und senden Sie sie noch einmal.
 
 missing-letters =
@@ -461,8 +460,8 @@ missing-sheets =
     }
 missing-cells =
     { $count ->
-        [one] Eine Zelle der Tabelle ist beschädigt, und ihr Wert fehlt.
-       *[other] { $count } Zellen der Tabelle sind beschädigt, und ihre Werte fehlen.
+        [one] Eine Zelle der Tabelle konnte nicht gelesen werden, und ihr Wert fehlt.
+       *[other] { $count } Zellen der Tabelle konnten nicht gelesen werden, und ihre Werte fehlen.
     }
 missing-controls = Die Formularfelder und die eingebetteten Objekte der Tabelle fehlen.
 missing-header-pictures = Die Bilder in den Kopf- und Fußzeilen der Tabelle fehlen.
@@ -485,8 +484,8 @@ missing-rules = Farben, die von den Werten der Zellen abhängen, fehlen.
 missing-macros = Die Datei enthält Makros. Depaper führt sie nicht aus, und sie sind nur im Original.
 missing-objects =
     { $count ->
-        [one] Ein Objekt steht nicht so auf den Seiten, wie die Datei es zeigt, zum Beispiel ein eingefügtes Dokument, eine 3D-Szene, ein Formularfeld oder ein Video.
-       *[other] { $count } Objekte stehen nicht so auf den Seiten, wie die Datei sie zeigt, zum Beispiel eingefügte Dokumente, 3D-Szenen, Formularfelder oder Videos.
+        [one] Ein Objekt steht nicht so auf den Seiten, wie die Datei es zeigt, zum Beispiel ein Diagramm, ein eingefügtes Dokument, eine 3D-Szene, ein Formularfeld oder ein Video.
+       *[other] { $count } Objekte stehen nicht so auf den Seiten, wie die Datei sie zeigt, zum Beispiel Diagramme, eingefügte Dokumente, 3D-Szenen, Formularfelder oder Videos.
     }
 simple-formulas =
     { $count ->

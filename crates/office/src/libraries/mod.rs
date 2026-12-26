@@ -5,6 +5,7 @@ mod inserted;
 mod macros;
 mod old_sheets;
 mod old_slides;
+mod open_sheets;
 mod package;
 mod pages;
 mod pictures;
@@ -26,7 +27,8 @@ pub fn convert(file: &Path, kind: Kind) -> Result<Converted> {
     let content = std::fs::read(file)?;
     let mut converted = match kind {
         Kind::Docx | Kind::Doc | Kind::Odt | Kind::Rtf => word::convert(file, &content, kind),
-        Kind::Xlsx | Kind::Xls | Kind::Ods => sheet::convert(&content, kind),
+        Kind::Xlsx | Kind::Xls => sheet::convert(&content, kind),
+        Kind::Ods => open_sheets::convert(file),
         Kind::Pptx | Kind::Ppt => slides::convert(&content, kind),
         Kind::Odp | Kind::Odg => pages::convert(file),
     }?;

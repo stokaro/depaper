@@ -7,7 +7,7 @@ use deckcraft_model::chart::{ChartType, Series};
 use deckcraft_model::style::{ColorRef, Fill};
 use deckcraft_model::{Rgba, numfmt};
 
-use super::{Drawn, chart};
+use super::{Cell, Drawn, Sheets, chart, values};
 
 /// A series: the attributes, the properties, the parts and the values.
 type Line<'a> = (&'a str, &'a str, &'a str, &'a [f64]);
@@ -23,6 +23,9 @@ struct File<'a> {
     axis: &'a str,
     /// The attributes of the axis with the names, its parts, and the values under it.
     names: (&'a str, &'a str, Vec<String>),
+    /// The look of the ground behind everything, and of the one behind the values.
+    ground: &'a str,
+    wall: &'a str,
     lines: &'a [Line<'a>],
 }
 
@@ -65,6 +68,7 @@ impl File<'_> {
             table.push_str("</table:table-row>");
         }
         let (class, plot, axis) = (self.class, self.plot, self.axis);
+        let (ground, wall) = (self.ground, self.wall);
         let (attributes, inside, _) = &self.names;
         let last = count + 1;
         let text = format!(
@@ -74,6 +78,10 @@ impl File<'_> {
                 <number:text>-</number:text><number:day number:style="long"/></number:date-style>
               <style:style style:name="p" style:family="chart"><style:chart-properties {plot}/></style:style>
               <style:style style:name="y" style:family="chart"><style:chart-properties {axis}/></style:style>
+              <style:style style:name="ground" style:family="chart">
+                <style:graphic-properties {ground}/></style:style>
+              <style:style style:name="wall" style:family="chart">
+                <style:graphic-properties {wall}/></style:style>
               <style:style style:name="day" style:family="chart" style:data-style-name="N1"/>
               <style:style style:name="back" style:family="chart">
                 <style:chart-properties chart:reverse-direction="true"/></style:style>
@@ -82,19 +90,19 @@ impl File<'_> {
               <style:style style:name="mean" style:family="chart">
                 <style:chart-properties chart:mean-value="true"/></style:style>
               {styles}</office:automatic-styles>
-              <office:body><office:chart><chart:chart chart:class="chart:{class}"
+              <office:body><office:chart><chart:chart chart:class="chart:{class}" chart:style-name="ground"
                 svg:width="16cm" svg:height="9cm">
               <chart:plot-area chart:style-name="p">
                 <chart:axis chart:dimension="x" chart:name="primary-x" {attributes}><chart:categories
                   table:cell-range-address="local-table.$A$2:.$A${last}"/>{inside}</chart:axis>
                 <chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="y"/>
-                {series}</chart:plot-area>
+                {series}<chart:wall chart:style-name="wall"/></chart:plot-area>
               <table:table table:name="local-table"><table:table-row><table:table-cell/>{head}
                 </table:table-row>{table}</table:table>
               </chart:chart></office:chart></office:body></d>"#
         );
         let root = crate::xml::parse(text.as_bytes()).unwrap();
-        chart(&root, None, false)
+        chart(&root, None, false, None)
     }
 }
 
@@ -510,38 +518,172 @@ fn names_do_not_stand_on_each_other() {
 
 /// Behind the properties of a series, for its look.
 const CLEAR: &str = r#"/><style:graphic-properties draw:fill="none""#;
-const FAINT: &str = r##"/><style:graphic-properties draw:fill="solid" draw:fill-color="#ff0000" draw:opacity="20%""##;
+/// LibreOffice does not write the word "solid".
+const FAINT: &str = r##"/><style:graphic-properties draw:fill-color="#ff0000" draw:opacity="20%""##;
 
 #[test]
-fn a_part_of_a_stack_needs_a_color_to_cover_the_others() {
-    let is_drawn = |class: &str, plot: &str, looks: [&str; 3]| {
+fn a_hidden_part_of_a_stack_has_the_color_of_the_ground() {
+    let gone = FAINT.replace("20%", "0%");
+    let read = |class: &str, plot: &str, looks: [&str; 3], ground: &str| {
         let values: &[f64] = &[1.0, 2.0];
         let lines = looks.map(|look| ("", look, "", values));
-        draw(class, plot, &lines).is_some()
+        let file = File {
+            class,
+            plot,
+            ground: r#"draw:fill="none""#,
+            wall: ground,
+            lines: &lines,
+            ..File::default()
+        };
+        let drawn = file.read()?;
+        let first = drawn.chart.series.iter().find(|it| it.name == "Line 0");
+        Some((first?.fill.clone()?, drawn.is_simpler))
     };
-    for class in ["bar", "area"] {
-        assert!(is_drawn(class, STACKED, ["", "", ""]));
-        for look in [CLEAR, FAINT] {
-            assert!(!is_drawn(class, STACKED, [look, "", ""]), "{class} {look}");
-            assert!(!is_drawn(class, SHARES, ["", look, ""]), "{class} {look}");
+    let solid = |color| Fill::solid(ColorRef::rgb(color));
+    let gray = r##"draw:fill="solid" draw:fill-color="#808080""##;
+    for hidden in [CLEAR, &gone] {
+        for plot in [STACKED, SHARES] {
+            let looks = [hidden, "", ""];
+            let on_gray = Some((solid(Rgba::rgb(128, 128, 128)), false));
+            assert_eq!(read("bar", plot, looks, gray), on_gray);
+            // The file does not say what is behind the columns.
+            let white = Some((solid(Rgba::WHITE), true));
+            assert_eq!(read("bar", plot, looks, r#"draw:fill="none""#), white);
+            let usual = Some((solid(Rgba::rgb(0xd9, 0xd9, 0xd9)), false));
+            assert_eq!(read("bar", plot, looks, ""), usual);
+            // An area shows a little of what is behind it.
+            assert_eq!(read("area", plot, looks, gray), None);
         }
+        // Nothing stands on it, and DeckCraft would give an area a color.
+        let looks = ["", "", hidden];
+        assert!(matches!(read("bar", STACKED, looks, ""), Some((_, false))));
+        let seen = read("area", "", [hidden, "", ""], "").unwrap();
+        assert!(matches!(seen, (Fill::Solid { color }, false) if values::seen(&color).a == 0));
     }
-    // Nothing stands on the last one.
-    assert!(is_drawn("bar", STACKED, ["", "", CLEAR]));
-    assert!(is_drawn("bar", "", [CLEAR, "", ""]));
-    // DeckCraft would give it a color.
-    assert!(!is_drawn("area", "", ["", "", CLEAR]));
-    let gone = FAINT.replace("20%", "0%");
-    assert!(!is_drawn("area", "", ["", "", &gone]));
+    let pale = Some((solid(Rgba::rgb(153, 102, 102)), false));
+    let mixed = read("bar", STACKED, [FAINT, "", ""], gray);
+    assert_eq!(mixed, pale);
+    let (own, _) = read("bar", "", [FAINT, "", ""], gray).unwrap();
+    let see_through = Rgba {
+        a: 51,
+        ..Rgba::rgb(255, 0, 0)
+    };
+    assert_eq!(own, solid(see_through));
+}
+
+#[test]
+fn a_hidden_part_covers_the_columns_of_the_first_axis() {
+    let read = |hidden: &str, other: &str| {
+        let lines: [Line<'_>; 3] = [
+            (hidden, CLEAR, "", &[1.0, 2.0]),
+            (hidden, "", "", &[1.0, 2.0]),
+            (other, "", "", &[5.0, 6.0]),
+        ];
+        draw("bar", STACKED, &lines).map(|drawn| drawn.is_simpler)
+    };
+    assert_eq!(read(SECOND, ""), None);
+    // The second axis comes over the first one.
+    assert_eq!(read("", SECOND), Some(false));
+    let line = format!(r#"chart:class="chart:line" {SECOND}"#);
+    assert_eq!(read("", &line), Some(false));
+}
+
+#[test]
+fn a_ground_that_the_file_does_not_name_is_the_one_of_libreoffice() {
+    let read = |class: &str, ground: &str, wall: &str| {
+        let file = File {
+            class,
+            ground,
+            wall,
+            lines: &[("", "", "", &[1.0, 2.0])],
+            ..File::default()
+        };
+        let chart = file.read().unwrap().chart;
+        (chart.chart_fill.unwrap(), chart.plot_fill.unwrap())
+    };
+    let solid = |color| Fill::solid(ColorRef::rgb(color));
+    let gray = solid(Rgba::rgb(0xd9, 0xd9, 0xd9));
+    let (none, stroke) = (r#"draw:fill="none""#, r#"draw:stroke="none""#);
+    let white = solid(Rgba::WHITE);
+    assert_eq!(read("bar", stroke, stroke), (white.clone(), gray));
+    assert_eq!(read("bar", none, none), (Fill::None, Fill::None));
+    // The color goes with every fill, also with none.
+    let off = r##"draw:fill="none" draw:fill-color="#112233""##;
+    assert_eq!(read("bar", off, off), (Fill::None, Fill::None));
+    let blue = r##"draw:fill-color="#112233""##;
+    let own = solid(Rgba::rgb(0x11, 0x22, 0x33));
+    assert_eq!(read("bar", blue, blue), (own.clone(), own));
+    let faint = r#"draw:opacity="20%""#;
+    let pale = Fill::solid(crate::values::faded(Rgba::WHITE, 0.2));
+    assert_eq!(read("bar", faint, none), (pale, Fill::None));
+    // Nothing is behind a circle or a net.
+    for class in ["circle", "ring", "radar", "filled-radar"] {
+        assert_eq!(read(class, "", blue), (white.clone(), Fill::None));
+    }
+}
+
+#[test]
+fn a_hidden_part_of_a_circle_has_no_color() {
+    let points = r#"<chart:data-point/><chart:data-point chart:style-name="s0"/>"#;
+    let lines: [Line<'_>; 1] = [("", CLEAR, points, &[1.0, 2.0, 3.0])];
+    let chart = draw("circle", "", &lines).unwrap().chart;
+    let colors = &chart.series[0].point_fills;
+    let opacity = |at: usize| match colors.iter().find(|(own, _)| *own == at) {
+        Some((_, Fill::Solid { color })) => Some(values::seen(color).a),
+        _ => None,
+    };
+    assert_eq!(
+        [opacity(0), opacity(1), opacity(2)],
+        [Some(255), Some(0), Some(255)]
+    );
+}
+
+#[test]
+fn a_point_can_have_the_color_of_its_series_with_another_opacity() {
     let point = r#"<chart:data-point/><chart:data-point chart:style-name="s1"/>"#;
-    let lines: [Line<'_>; 3] = [
-        ("", "", point, &[1.0, 2.0]),
-        ("", CLEAR, "", &[3.0, 4.0]),
-        ("", "", "", &[5.0, 6.0]),
-    ];
-    assert!(draw("bar", "", &lines).is_some());
-    let lines = [lines[0], lines[2]].map(|line| (line.0, CLEAR, line.2, line.3));
-    assert!(draw("bar", STACKED, &lines).is_none());
+    let red = r##"/><style:graphic-properties draw:fill-color="#ff0000""##;
+    let pale = r#"/><style:graphic-properties draw:opacity="40%""#;
+    let lines: [Line<'_>; 2] = [("", red, point, &[1.0, 2.0]), ("", pale, "", &[3.0, 4.0])];
+    let chart = draw("bar", "", &lines).unwrap().chart;
+    let color = Rgba {
+        a: 102,
+        ..Rgba::rgb(255, 0, 0)
+    };
+    let color = Fill::solid(ColorRef::rgb(color));
+    assert_eq!(chart.series[0].point_fills, [(1, color)]);
+}
+
+#[test]
+fn points_without_a_line_stay_points() {
+    const NO_LINE: &str = r#"/><style:graphic-properties draw:stroke="none""#;
+    let read = |properties: &str, inside: &str| {
+        let look = format!("{properties}{NO_LINE}");
+        let drawn = draw("line", "", &[("", &look, inside, &[1.0, NO, 3.0, 4.0])]).unwrap();
+        (drawn.chart, drawn.is_simpler)
+    };
+    // For example the numbers above a stack.
+    let (chart, is_simpler) = read(NUMBERS, "");
+    assert_eq!((chart.series.len(), is_simpler), (2, false));
+    for series in &chart.series {
+        let line = series.line.as_ref().and_then(|line| line.fill.clone());
+        assert!(matches!(line, Some(Fill::Solid { color }) if values::seen(&color).a == 0));
+        assert_eq!(series.marker.as_deref(), Some("none"));
+        assert_eq!(series.data_labels, Some(true));
+    }
+    let symbols = r#"chart:symbol-type="automatic""#;
+    let (chart, is_simpler) = read(symbols, "");
+    assert_eq!((chart.series.len(), is_simpler), (3, false));
+    let values = chart
+        .series
+        .iter()
+        .map(|it| it.values.iter().flatten().count());
+    assert!(values.eq([1, 1, 1]));
+    assert_eq!(chart.legend_entries.len(), 2);
+    // The trend line needs all points.
+    let trend = r#"<chart:regression-curve chart:style-name="line"/>"#;
+    let look = format!("{symbols}{NO_LINE}");
+    let drawn = draw("line", "", &[("", &look, trend, &[1.0, 3.0, 4.0])]).unwrap();
+    assert_eq!((drawn.chart.series.len(), drawn.is_simpler), (1, true));
 }
 
 #[test]
@@ -609,14 +751,18 @@ fn a_series_without_an_address_is_not_an_empty_chart() {
     assert!(draw("bar", "", lines).is_some());
     let text = r#"<d><office:body><office:chart><chart:chart chart:class="chart:bar"><chart:plot-area>
         <chart:series/></chart:plot-area><table:table table:name="local-table"><table:table-row>
-        <table:table-cell office:value="1"/></table:table-row></table:table>
+        <table:table-cell/><table:table-cell office:value="1"/></table:table-row></table:table>
         </chart:chart></office:chart></office:body></d>"#;
     let read = |text: &str| {
         let root = crate::xml::parse(text.as_bytes()).unwrap();
-        chart(&root, None, false).is_some()
+        chart(&root, None, false, None).is_some()
     };
     assert!(!read(text));
-    let own = r#"<chart:series chart:values-cell-range-address="local-table.A1"/>"#;
+    // LibreOffice writes a series without values like this.
+    assert!(read(
+        &text.replace(r#"office:value="1""#, r#"office:value="NaN""#)
+    ));
+    let own = r#"<chart:series chart:values-cell-range-address="local-table.B1"/>"#;
     assert!(read(&text.replace("<chart:series/>", own)));
 }
 
@@ -646,6 +792,10 @@ fn a_stock_chart_has_all_prices_under_their_names() {
     let mut open = whole;
     open[0][1] = NO;
     assert!(!read("", &open));
+    // Only the low and the high ones.
+    let two = [whole[1], whole[2], [NO; 3]];
+    assert!(read("", &two));
+    assert!(!read("", &[two[0], two[2], two[1]]));
 }
 
 #[test]
@@ -662,4 +812,60 @@ fn a_series_can_be_left_out_of_the_legend() {
         // One point is seen only with its symbol.
         assert_eq!(chart.series[1].marker.is_none(), class == "line");
     }
+}
+
+#[test]
+fn an_address_finds_its_cells_with_every_name() {
+    let text = r#"<d><office:body><office:chart><chart:chart chart:class="chart:bar"><chart:plot-area>
+        <chart:series chart:values-cell-range-address="ADDRESS"/></chart:plot-area>
+        <table:table table:name="NAME"><table:table-row><table:table-cell/>
+          <table:table-cell office:value="1"/><table:table-cell office:value="2"/>
+        </table:table-row></table:table></chart:chart></office:chart></office:body></d>"#;
+    let sheets = |address: &str, _: bool| {
+        let value = (address == "'My data'.B1:.C1").then_some(9.0)?;
+        let text = String::new();
+        Some(vec![vec![Cell {
+            value: Some(value),
+            text,
+        }]])
+    };
+    let values = |name: &str, address: &str, sheets: Option<&Sheets<'_>>| {
+        let text = text.replace("NAME", name).replace("ADDRESS", address);
+        let root = crate::xml::parse(text.as_bytes()).unwrap();
+        let drawn = chart(&root, None, false, sheets)?;
+        Some(drawn.chart.series[0].values.clone())
+    };
+    let own = Some(vec![Some(1.0), Some(2.0)]);
+    assert_eq!(values("local-table", "local-table.B1:.C1", None), own);
+    assert_eq!(values("It's mine", "$'It''s mine'.B1:.C1", None), own);
+    // On a slide there is no other table.
+    let other = "'My data'.B1:.C1";
+    assert_eq!(values("local-table", other, None), own);
+    let sheets: Option<&Sheets<'_>> = Some(&sheets);
+    assert_eq!(values("local-table", other, sheets), Some(vec![Some(9.0)]));
+    assert_eq!(values("local-table", "local-table.B1:.C1", sheets), own);
+    assert_eq!(values("local-table", "Gone.B1:.C1", sheets), None);
+}
+
+#[test]
+fn a_chart_that_reads_the_same_cells_too_often_is_not_drawn() {
+    let read = |count: usize| {
+        let series = r#"<chart:series chart:values-cell-range-address="Data.A1"/>"#;
+        let text = format!(
+            r#"<d><office:body><office:chart><chart:chart chart:class="chart:line"><chart:plot-area>{}
+            </chart:plot-area></chart:chart></office:chart></office:body></d>"#,
+            series.repeat(count)
+        );
+        let root = crate::xml::parse(text.as_bytes()).unwrap();
+        let sheets = |_: &str, _: bool| {
+            let cell = Cell {
+                value: Some(1.0),
+                text: String::new(),
+            };
+            Some(vec![vec![cell]; 150_000])
+        };
+        chart(&root, None, false, Some(&sheets)).is_some()
+    };
+    assert!(read(3));
+    assert!(!read(4));
 }

@@ -220,17 +220,12 @@ on_every_system! {
     ) {
         let mut server = Server::new(database).await;
         let letter = pack(&office::docx().parts);
-        let table = "application/vnd.oasis.opendocument.spreadsheet";
         {
             let ada = server.user("ada", &["add_document"]).await;
-            for (name, content, reason) in [
-                ("table.ods", pack(&vec![("mimetype".into(), table.into())]), "spreadsheet yet."),
-                ("secret.docx", compound_file("EncryptedPackage", b""), "needs a password."),
-            ] {
-                let answer = upload(&ada, &[file(name, &content)]).await;
-                answer.wrong(&["document"]);
-                assert!(answer.text.contains(reason), "{name}: {}", answer.text);
-            }
+            let secret = compound_file("EncryptedPackage", b"");
+            let answer = upload(&ada, &[file("secret.docx", &secret)]).await;
+            answer.wrong(&["document"]);
+            assert!(answer.text.contains("needs a password."), "{}", answer.text);
             upload(&ada, &[file("letter.docx", &letter)]).await.ok();
         }
         assert_eq!(tasks(&server).await.len(), 1);

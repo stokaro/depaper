@@ -6,6 +6,7 @@ use craft_xml::El;
 use deckcraft_model::chart::ChartType;
 use deckcraft_model::style::Fill;
 
+use super::values::seen;
 use super::{CHART, Pile, Row};
 use crate::styles::Layers;
 
@@ -60,6 +61,7 @@ const LOOK: &[&str] = &[
     "chart:tick-marks-minor-outer",
     "chart:visible",
     // Where the values of a chart from another format came from. They are in the table.
+    "loext:custom-leader-lines",
     "loext:external-data",
     "loext:label-stroke-color",
     "loext:major-origin",
@@ -167,6 +169,7 @@ fn attribute(name: &str) -> Fit {
         "loext:custom-label-pos-y",
         "loext:data-pilot-source",
         "loext:hide-legend",
+        "loext:label-string",
         "loext:overlay",
     ];
     if !is_ours || known.contains(&name) {
@@ -239,17 +242,34 @@ pub fn parts<'a>(chart: &El, look: impl Fn(&El) -> Layers<'a>) -> Fit {
     fit
 }
 
-/// Whether a value would be seen that the author hid. Each part of a stack is drawn from
-/// zero, and the ones below cover it, so they need a color. DeckCraft gives an area
-/// without one a color of its own.
-fn has_open_part(rows: &[Row]) -> bool {
+/// Whether an area would be seen behind one that the author hid. Each part of a stack is
+/// drawn from zero, and the ones below cover it. DeckCraft shows a little of what is
+/// behind an area, so no color hides it.
+fn has_open_area(rows: &[Row]) -> bool {
     let is_open = |(at, row): (usize, &Row)| {
-        let is_on_it = |other: &Row| {
-            other.is_piled_block() && other.series.secondary_axis == row.series.secondary_axis
-        };
-        let is_area = matches!(row.kind, ChartType::Area | ChartType::FilledRadar);
-        is_area && row.series.fill == Some(Fill::None)
-            || row.is_piled_block() && row.is_clear() && rows[at + 1..].iter().any(is_on_it)
+        let is_open = row.kind == ChartType::Area && row.series.fill == Some(Fill::None);
+        is_open && row.has_others_on_it(&rows[at + 1..])
+    };
+    rows.iter().enumerate().any(is_open)
+}
+
+/// Whether a part of a stack that lets others be seen covers the ones of the first axis.
+/// It has the color of the ground in place of what is behind it. DeckCraft draws the
+/// second axis over the first one, so the other way round it covers nothing.
+fn covers_first_axis(rows: &[Row]) -> bool {
+    let is_open = |(at, row): (usize, &Row)| {
+        let points = row.series.point_fills.iter().map(|(_, fill)| fill);
+        let mut fills = points.chain(&row.series.fill);
+        let is_pale = |color| seen(color).a < u8::MAX;
+        let is_open = fills.any(|fill| match fill {
+            Fill::None => row.has_others_on_it(&rows[at + 1..]),
+            Fill::Solid { color } => is_pale(color),
+            Fill::Pattern(pattern) => is_pale(&pattern.fg) || is_pale(&pattern.bg),
+            _ => false,
+        });
+        let is_first = |other: &Row| other.is_piled_block() && !other.series.secondary_axis;
+        let is_over = row.series.secondary_axis && row.is_piled_block();
+        is_open && is_over && rows.iter().any(is_first)
     };
     rows.iter().enumerate().any(is_open)
 }
@@ -269,7 +289,7 @@ pub fn together(rows: &[Row]) -> Fit {
     let are_lines_over_columns =
         others.iter().all(is_column) && are_same(&others) && are_same(&lines);
     let are_known = are_same(&all) || all.iter().all(is_point) || are_lines_over_columns;
-    if !are_known || has_open_part(rows) {
+    if !are_known || has_open_area(rows) || covers_first_axis(rows) {
         return Fit::Wrong;
     }
     let is_second = |row: &Row| row.series.secondary_axis;

@@ -1138,7 +1138,8 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
         {
             let common = self.inside(object, "styles.xml");
             let common = common.and_then(|common| crate::xml::read(&common).root);
-            let chart = crate::chart::chart(root, common.as_ref(), self.around.setup.has_tenths);
+            let chart =
+                crate::chart::chart(root, common.as_ref(), self.around.setup.has_tenths, None);
             let Some(drawn) = chart else {
                 return false;
             };
@@ -1189,7 +1190,7 @@ impl<'a, 'r, 'f> Canvas<'a, 'r, 'f> {
     pub fn inside(&mut self, object: &El, part: &str) -> Option<Vec<u8>> {
         let name = object.attr("xlink:href").and_then(crate::store::local)?;
         let name = name.trim_end_matches('/');
-        self.around.store.part(&format!("{name}/{part}"))
+        self.around.store.inside(&format!("{name}/{part}"))
     }
 
     /// The text of an inserted document. Its picture shows only a part of it.

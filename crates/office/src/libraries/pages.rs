@@ -5,6 +5,8 @@ use std::path::Path;
 use deckcraft_model::Presentation;
 use deckcraft_pdf::PdfOptions;
 use depaper_odf_pages::{Files, Lost, pages};
+use quick_xml::Reader;
+use quick_xml::events::Event;
 
 use super::package::Package;
 use super::{slides, unreadable};
@@ -15,7 +17,8 @@ const MOST_BYTES: u64 = 256 << 20;
 /// usual resolution would need more memory than the process has.
 const MOST_PIXELS: f64 = 16e6;
 
-struct Parts(Package);
+/// The parts of an OpenDocument file.
+pub struct Parts(Package);
 
 impl Files for Parts {
     fn read(&mut self, name: &str) -> Option<Vec<u8>> {
@@ -23,19 +26,53 @@ impl Files for Parts {
     }
 }
 
-pub fn convert(file: &Path) -> Result<Converted> {
+/// Opens a file that has something in it and needs no password.
+pub fn open(file: &Path) -> Result<Parts> {
     let package = Package::open(file).ok_or(Error::Unreadable(Damage::Container))?;
     let manifest = package.read("META-INF/manifest.xml", MOST_BYTES);
-    if manifest.is_some_and(|manifest| {
-        let mark = b"encryption-data";
-        manifest.windows(mark.len()).any(|part| part == mark)
-    }) {
+    if manifest.is_some_and(|manifest| needs_password(&String::from_utf8_lossy(&manifest))) {
         return Err(Error::Password);
     }
     if package.read("content.xml", MOST_BYTES).is_none() {
-        return Err(Error::Unreadable(Damage::MissingPart));
+        return Err(Error::Unreadable(match package.size("content.xml") {
+            None => Damage::MissingPart,
+            Some(size) if size > MOST_BYTES => Damage::TooLarge,
+            Some(_) => Damage::Part,
+        }));
     }
-    let pages = pages(&mut Parts(package)).ok_or(Error::Unreadable(Damage::OtherFormat))?;
+    Ok(Parts(package))
+}
+
+/// Whether the manifest names an encrypted part. The macros of an open file can
+/// have a password of their own, and nobody here reads them.
+fn needs_password(manifest: &str) -> bool {
+    let mut reader = Reader::from_str(manifest);
+    let mut is_macro = false;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(element) | Event::Empty(element)) => {
+                match element.local_name().as_ref() {
+                    "file-entry" => {
+                        let mut attributes = element.attributes().flatten();
+                        let path =
+                            attributes.find(|it| it.key.local_name().as_ref() == "full-path");
+                        is_macro = path.is_some_and(|path| {
+                            path.value.starts_with("Basic/") || path.value.starts_with("Dialogs/")
+                        });
+                    }
+                    "encryption-data" if !is_macro => return true,
+                    _ => {}
+                }
+            }
+            Ok(Event::Eof) => return false,
+            Ok(_) => {}
+            Err(_) => return manifest.contains("encryption-data"),
+        }
+    }
+}
+
+pub fn convert(file: &Path) -> Result<Converted> {
+    let pages = pages(&mut open(file)?).ok_or(Error::Unreadable(Damage::OtherFormat))?;
     if pages.parts.is_empty() {
         return Err(Error::Unreadable(Damage::NoPages));
     }
@@ -100,4 +137,28 @@ fn lost(lost: Lost) -> Vec<Missing> {
         missing.push(Missing::Other);
     }
     missing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_password_for_the_macros_alone_does_not_close_the_file() {
+        let entry = |path: &str| {
+            format!(
+                r#"<m:file-entry m:full-path="{path}"><m:encryption-data m:checksum="x"><m:algorithm/></m:encryption-data></m:file-entry>"#
+            )
+        };
+        let open = r#"<m:file-entry m:full-path="content.xml"/>"#;
+        let manifest = |entries: &str| format!("<m:manifest>{entries}</m:manifest>");
+        let programs = entry("Basic/Library/Module1.xml") + &entry("Dialogs/Library/Dialog1.xml");
+        assert!(!needs_password(&manifest(open)));
+        assert!(!needs_password(&manifest(&(programs.clone() + open))));
+        assert!(needs_password(&manifest(
+            &(programs + &entry("content.xml"))
+        )));
+        assert!(needs_password(&manifest(&entry("encrypted-package"))));
+        assert!(needs_password(&(entry("Basic/Module1.xml") + "</x>")));
+    }
 }
