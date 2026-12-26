@@ -160,12 +160,6 @@ A change of `rules.yaml` does not change the checksums. `cargo test -p depaper-c
 
 Passwords are new for each run. `{code.<name>}` is the code of an authenticator app with the secret `{secret.<name>}`, and `{used_code.<name>}` is the code that was sent before.
 
-### Endpoints that do not exist yet
-
-Many cases need synthetic objects whose endpoint Depaper does not have yet. So `comparison/src/stand_in.rs` writes the rows of these objects into the database of Depaper: storage paths (#98). The case in `data/objects.yaml` still fails, but the later cases find the objects. The [search part](#search) uses the same functions.
-
-When the endpoint exists, the suite uses it and never calls the function for it. The pull request that adds the endpoint removes this function. The last one removes the file.
-
 A case that uploads a file removes the document at its end, also from the trash.
 
 ## Recorded answers

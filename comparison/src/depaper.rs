@@ -10,7 +10,6 @@ use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 
 use anyhow::{Context, Result, bail};
-use serde_json::Value;
 use tempfile::TempDir;
 use uuid::Uuid;
 
@@ -18,8 +17,7 @@ use crate::Suite;
 use crate::client::Client;
 use crate::clock::Clock;
 use crate::names::Names;
-use crate::run::{Host, Missing, PART, Patience, SCRIPTS, Server};
-use crate::stand_in::StandIn;
+use crate::run::{Host, PART, Patience, SCRIPTS, Server};
 
 /// A running Depaper. It ends with this value, and its files are removed.
 pub struct Depaper {
@@ -55,7 +53,6 @@ struct Installation {
     program: PathBuf,
     directory: TempDir,
     settings: Vec<(&'static str, String)>,
-    stand_in: StandIn,
 }
 
 /// Commands start in the empty folder `src`, so that `../export` is the same
@@ -169,9 +166,7 @@ impl Depaper {
             settings.push((name, absolute(&tool)?));
         }
         settings.extend(old.settings);
-        let database = directory.path().join("data/depaper.sqlite3");
         let installation = Installation {
-            stand_in: StandIn::new(database)?,
             program: absolute(program)?.into(),
             directory,
             settings,
@@ -262,10 +257,6 @@ impl Host for Rc<Installation> {
             .join("media")
             .to_string_lossy()
             .into_owned()
-    }
-
-    fn stand_in(&self, request: &Missing<'_>) -> Result<Option<Value>> {
-        self.stand_in.answer(request)
     }
 }
 

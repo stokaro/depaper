@@ -97,22 +97,6 @@ pub trait Host {
 
     /// The path of the media folder in settings and variables.
     fn media(&self) -> String;
-
-    /// Creates the synthetic data of a request that the server cannot answer
-    /// yet, see `stand_in.rs`. The result is what the next steps need.
-    fn stand_in(&self, request: &Missing<'_>) -> Result<Option<Value>> {
-        let _ = request;
-        Ok(None)
-    }
-}
-
-/// A request for an endpoint that the server does not have.
-pub struct Missing<'a> {
-    pub method: &'a str,
-    pub address: &'a str,
-    pub user: &'a str,
-    /// The JSON, or the parts of the form.
-    pub body: Value,
 }
 
 /// A running server with the synthetic data.
@@ -272,7 +256,6 @@ impl Server {
             names: self.names.clone(),
             live: BTreeMap::new(),
             today: [rules::today(), rules::today()],
-            is_data: keep,
         };
         let outcomes = case
             .steps
@@ -348,8 +331,6 @@ struct Scene<'a> {
     codes: BTreeSet<(String, i64)>,
     /// The dates of the first and of the current step.
     today: [String; 2],
-    /// Whether the case creates synthetic data.
-    is_data: bool,
 }
 
 impl Scene<'_> {
@@ -445,11 +426,7 @@ impl Scene<'_> {
             self.names.insert(&format!("csrf.{user}"), token)?;
             raw
         } else {
-            let raw = self.request(step, variant, label)?;
-            if self.is_data && matches!(raw.status, 404 | 405) {
-                self.stand_in(step, variant)?;
-            }
-            raw
+            self.request(step, variant, label)?
         };
         self.keep_names(step, &raw)?;
         self.today[1] = rules::today();
@@ -536,31 +513,6 @@ impl Scene<'_> {
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-    }
-
-    /// The case still fails. Only the next ones get what they need.
-    fn stand_in(&mut self, step: &Step, variant: &Variant) -> Result<()> {
-        let Some(host) = self.host else {
-            return Ok(());
-        };
-        let request = step.request.as_deref().unwrap_or_default();
-        let (method, address) = request.split_once(' ').context("a request has a method")?;
-        let parts = step.multipart.iter().flatten();
-        let parts = parts.map(|(name, value)| (name.clone(), value.clone()));
-        let body = match &step.json {
-            Some(json) => json.clone(),
-            None => parts.collect::<Map<_, _>>().into(),
-        };
-        let answer = host.stand_in(&Missing {
-            method,
-            address: &self.names.fill(address)?,
-            user: step.user.as_ref().unwrap_or(&variant.user),
-            body: self.names.fill_json(&body)?,
-        })?;
-        if let Some(answer) = &answer {
-            self.keep_names(step, &json_answer(answer)?)?;
-        }
-        Ok(())
     }
 
     fn body(&self, step: &Step) -> Result<Body> {

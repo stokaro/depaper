@@ -111,6 +111,55 @@
     - DELETE /api/documents/{document.moved}/
     - {request: POST /api/trash/, json: {documents: ["{document.moved}"], action: empty}}
     - DELETE /api/storage_paths/{storage_path.moves}/
+# The files move in the background. The template has the name of the path.
+- case: storage path and its documents
+  version: 10
+  steps:
+    - {request: POST /api/storage_paths/, json: {name: Shelf, path: "{{ document.storage_path.name }}/{{ title }}"}, name: storage_path.shelf}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: shelf-one.txt, pages: [This file is on the shelf one]}, title: One, storage_path: "{storage_path.shelf}"}
+      name: {task.one: $}
+    - request: GET /api/tasks/?task_id={task.one}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.one: "results[0].related_document_ids[0]"}
+    - request: POST /api/documents/post_document/
+      multipart: {document: {file: shelf-two.txt, pages: [This file is on the shelf two]}, title: Two, storage_path: "{storage_path.shelf}"}
+      name: {task.two: $}
+    - request: GET /api/tasks/?task_id={task.two}
+      until: {"results[0].status": [success, failure]}
+      only: ["results[].status"]
+      name: {document.two: "results[0].related_document_ids[0]"}
+    - request: GET /api/documents/{document.one}/metadata/
+      until: {media_filename: [Shelf/One.txt]}
+      only: [media_filename]
+    - request: GET /api/documents/{document.two}/metadata/
+      until: {media_filename: [Shelf/Two.txt]}
+      only: [media_filename]
+    - {request: "PATCH /api/storage_paths/{storage_path.shelf}/", json: {name: Box}, only: [name, path]}
+    - request: GET /api/documents/{document.one}/metadata/
+      until: {media_filename: [Box/One.txt]}
+      only: [media_filename]
+    - request: GET /api/documents/{document.two}/metadata/
+      until: {media_filename: [Box/Two.txt]}
+      only: [media_filename]
+    - {request: "PATCH /api/storage_paths/{storage_path.shelf}/", json: {path: "{title}/{{ document.storage_path.name }}"}, only: [name, path]}
+    - request: GET /api/documents/{document.one}/metadata/
+      until: {media_filename: [One/Box.txt]}
+      only: [media_filename]
+    - request: GET /api/documents/{document.two}/metadata/
+      until: {media_filename: [Two/Box.txt]}
+      only: [media_filename]
+    - files: media/documents/originals
+    - DELETE /api/storage_paths/{storage_path.shelf}/
+    - request: GET /api/documents/{document.two}/
+      until: {storage_path: [null]}
+      only: [title, storage_path]
+    - {request: "PATCH /api/documents/{document.one}/", json: {title: Other}, only: [title, storage_path]}
+    - DELETE /api/documents/{document.one}/
+    - DELETE /api/documents/{document.two}/
+    - {request: POST /api/trash/, json: {documents: ["{document.one}", "{document.two}"], action: empty}}
+    - files: media/documents/originals
 - case: file name and deleted correspondent
   version: 10
   steps:
