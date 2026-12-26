@@ -74,7 +74,14 @@ impl Call {
 }
 
 pub(crate) fn local_time(time: i64, zone: &TimeZone) -> String {
-    let time = Timestamp::from_microsecond(time).unwrap_or_default();
+    // The library ends one day before the year 10000. An old database can have a
+    // later time, for example for a token that never expires.
+    let nearest = if time < 0 {
+        Timestamp::MIN
+    } else {
+        Timestamp::MAX
+    };
+    let time = Timestamp::from_microsecond(time).unwrap_or(nearest);
     let offset = zone.to_offset(time);
     // Clients read six digits, or none for a full second.
     let digits = if time.subsec_nanosecond() == 0 { 0 } else { 6 };
@@ -247,5 +254,10 @@ mod tests {
         let zone = TimeZone::fixed(jiff::tz::offset(1));
         assert_eq!(local_time(time, &zone), "2025-12-23T00:04:23.696896+01:00");
         assert_eq!(local_time(0, &zone), "1970-01-01T01:00:00+01:00");
+        // 9999-12-31T23:59:59Z
+        let late = local_time(253_402_300_799_000_000, &TimeZone::UTC);
+        assert_eq!(late, "9999-12-30T22:00:00.999999Z");
+        let early = local_time(i64::MIN, &TimeZone::UTC);
+        assert!(early.starts_with("-009999-01-02T"), "{early}");
     }
 }
