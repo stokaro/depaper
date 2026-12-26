@@ -7,6 +7,7 @@ mod labels;
 mod mail;
 mod names;
 mod records;
+mod secrets;
 mod workflows;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -143,6 +144,13 @@ impl Copy<'_, '_> {
                  the {renamed}"
             );
         }
+        if self.known.enabled_workflows > 0 {
+            tracing::warn!(
+                "workflows that are turned on: {}. This version of Depaper keeps them, and does \
+                 not run them yet",
+                self.known.enabled_workflows
+            );
+        }
         tracing::info!(
             "Depaper does not use the search index, the trained classifier and the AI index of \
              paperless-ngx. It builds its own, and that can take some time"
@@ -233,6 +241,7 @@ struct Known {
     useless_rules: Vec<String>,
     /// The objects that got another name, each with both names.
     renamed: Vec<String>,
+    enabled_workflows: usize,
 }
 
 /// The value of a field that links documents.

@@ -41,10 +41,15 @@ If you go back to paperless-ngx:
 
 On a disk that cannot give a file two names, such as exFAT and many network shares, Depaper moves no file from the takeover until the old data is gone. [file-names.md](file-names.md#beside-an-old-installation) has the details.
 
-## Passwords of mail accounts
+## Workflows
 
-- **Depaper encrypts them with `PAPERLESS_SECRET_KEY`.** So keep the key of paperless-ngx, and do not change it later without a reason. After a change, nobody can read these passwords, and you have to enter them again. The log names the accounts.
+**Your workflows come along, and Depaper does not run them yet** ([#128](https://github.com/stokaro/depaper/issues/128)). They stay turned on, and new documents get no tags, no owner and no rights from them. If a workflow decides who may see a document, do not use Depaper with real documents until it runs workflows. The log says how many of them wait. [workflows.md](workflows.md) has what works.
+
+## Passwords of mail accounts and workflows
+
+- **Depaper encrypts them with `PAPERLESS_SECRET_KEY`.** This holds for the passwords of mail accounts, and for the passwords and the headers of webhooks in workflows. So keep the key of paperless-ngx, and do not change it later without a reason. After a change, nobody can read these values, and you have to enter them again. The log names the accounts and the workflows.
 - **The old data still has them in clear text**, and so does each backup of it. `depaper old-database report` says how many there are.
+- **Only users who may change workflows read the passwords and headers of a workflow.** A script with another account gets asterisks.
 - **A script that changes the server of an account needs the password.** A request that changes `imap_server`, `imap_port` or `imap_security` must also have the real password, not the asterisks of an answer. Otherwise the answer is 400.
 
 [The record about stored secrets](decisions/stored-secrets.md) has the reasons.

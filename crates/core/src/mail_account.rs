@@ -8,14 +8,11 @@ use depaper_database::{Connection, FromRow, counted, escaped};
 use depaper_texts::Text;
 
 use crate::object::{Change, repeated};
-use crate::secret::{Place, Seal, is_sealed};
+use crate::secret::{Place, Seal, is_sealed, some_of};
 use crate::{
     Actor, Archive, Column, Editable, Error, Kind, Object, Opened, Order, Problems, Secret,
     reasons, sharing, workflow,
 };
-
-/// So many accounts are in one line of the log.
-const NAMED: usize = 10;
 
 /// The login data of a mailbox, without the secrets.
 #[derive(Clone, Debug, PartialEq, Eq, FromRow)]
@@ -358,15 +355,11 @@ impl Archive {
             .map(|account| format!("{} ({})", escaped(&account.name), account.id))
             .collect();
         if !unreadable.is_empty() {
-            let named = unreadable[..unreadable.len().min(NAMED)].join(", ");
             tracing::warn!(
                 "nobody can read the stored passwords of {}, most likely because \
-                 PAPERLESS_SECRET_KEY has changed; enter them again: {named}{}",
+                 PAPERLESS_SECRET_KEY has changed; enter them again: {}",
                 counted(unreadable.len(), "mail account"),
-                match unreadable.len() > NAMED {
-                    true => ", and others",
-                    false => "",
-                },
+                some_of(&unreadable)
             );
         }
         let mut count = 0;

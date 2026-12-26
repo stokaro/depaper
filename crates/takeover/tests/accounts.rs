@@ -62,6 +62,8 @@ enum Form {
     /// A text with this length. The new row has a mark before it, so that the
     /// next start of the server encrypts it.
     InClear(usize),
+    /// The same for each value in JSON. The text behind the mark is JSON again.
+    ValuesInClear,
 }
 
 const fn place(
@@ -135,14 +137,14 @@ const PLACES: [Place; 10] = [
         ("id", "passwords"),
         "depaper_workflow_actions",
         ("id", "passwords"),
-        Form::Json,
+        Form::ValuesInClear,
     ),
     place(
         "documents_workflowactionwebhook",
         ("id", "headers"),
         "depaper_workflow_webhooks",
         ("id", "headers"),
-        Form::Json,
+        Form::ValuesInClear,
     ),
     place(
         "documents_sharelink",
@@ -166,7 +168,7 @@ async fn add_secrets(old: &Installation) -> Vec<(&'static Place, String, String,
             let value = match place.form {
                 Form::Text(length) | Form::InClear(length) => secret[..length].to_owned(),
                 Form::Hash => format!("pbkdf2_sha256$1000000${secret}"),
-                Form::Json => json!({ "a": [secret], "ü": null }).to_string(),
+                Form::Json | Form::ValuesInClear => json!({ "a": [secret], "ü": null }).to_string(),
             };
             let (table, quoted) = (place.old, old.quoted(&value));
             old.run_old(&format!(
@@ -200,6 +202,11 @@ on_every_old_system! {
                     read(&found[0]) == read(value)
                 }
                 Form::InClear(_) => found == [format!("clear:{value}")],
+                Form::ValuesInClear => {
+                    let marked = format!("clear:{}", json!(secret));
+                    let found: Value = serde_json::from_str(&found[0]).unwrap();
+                    found == json!({ "a": [marked], "ü": null })
+                }
                 _ => found == [value.as_str()],
             };
             // The message says only where the secret is.

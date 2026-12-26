@@ -20,22 +20,26 @@ mod trash;
 mod ui_settings;
 mod upload;
 mod users;
+mod workflows;
 
 use std::sync::Arc;
 
 use axum::Router;
 use depaper_core::{
     Correspondent, CustomField, DocumentType, Group, MailAccount, MailRule, SavedView, StoragePath,
-    Tag, User,
+    Tag, User, Workflow, WorkflowAction, WorkflowTrigger,
 };
 
 use crate::State;
-use crate::api::Api;
+use crate::api::{Api, readable};
 
 pub(crate) fn router(state: Arc<State>) -> Router {
     let endpoints = documents::endpoints().into_iter();
     endpoints
         .chain(tasks::endpoints())
+        .chain(readable::<Workflow>())
+        .chain(readable::<WorkflowTrigger>())
+        .chain(readable::<WorkflowAction>())
         .chain(second_factor::endpoints())
         .chain(configuration::endpoints())
         .chain(upload::endpoints())

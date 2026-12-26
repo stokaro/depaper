@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::labels::Position;
+use super::secrets::values_in_clear;
 use super::{Copy, last_number, row};
 use crate::Error;
 use crate::old::{
@@ -41,6 +42,7 @@ impl Copy<'_, '_> {
     pub async fn workflows(&mut self) -> Result<(), Error> {
         self.each("ORDER BY id", |known, portion, workflow: Workflow| {
             known.add("workflow", workflow.id);
+            known.enabled_workflows += usize::from(workflow.enabled);
             portion.add(
                 "depaper_workflows",
                 row! {
@@ -231,7 +233,7 @@ impl Copy<'_, '_> {
                         remove_all_custom_fields: old.remove_all_custom_fields,
                         remove_all_owners: old.remove_all_owners,
                         remove_all_permissions: old.remove_all_permissions,
-                        passwords: old.passwords.as_deref(),
+                        passwords: old.passwords.as_deref().map(values_in_clear),
                         ai_suggestion_fields: old.ai_suggestion_fields.as_deref(),
                         ai_create_missing: old.ai_create_missing,
                         ai_overwrite_existing: old.ai_overwrite_existing,
@@ -277,7 +279,7 @@ impl Copy<'_, '_> {
                             as_json: webhook.as_json,
                             params: webhook.params.as_deref(),
                             body: webhook.body.as_deref(),
-                            headers: webhook.headers.as_deref(),
+                            headers: webhook.headers.as_deref().map(values_in_clear),
                             include_document: webhook.include_document,
                         },
                     );

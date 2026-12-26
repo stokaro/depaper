@@ -11,6 +11,24 @@ use super::versions::{FILES, IDENTITIES, IN_ORDER, IS_LOST, Part, Version};
 use crate::check::{OldDatabase, place};
 use crate::{Error, Places};
 
+/// How many rows of the old database have secrets that Depaper encrypts, and what they
+/// are.
+const OLD_SECRETS: [(&str, &str, &str); 2] = [
+    (
+        "SELECT COUNT(*) FROM paperless_mail_mailaccount",
+        "passwords",
+        "mail account",
+    ),
+    (
+        "SELECT COUNT(*) FROM documents_workflowaction AS action \
+         LEFT JOIN documents_workflowactionwebhook AS webhook ON webhook.id = action.webhook_id \
+         WHERE CAST(action.passwords AS TEXT) NOT IN ('null', '[]') \
+         OR CAST(webhook.headers AS TEXT) NOT IN ('null', '{}')",
+        "passwords and headers",
+        "workflow action",
+    ),
+];
+
 /// A version with files that are not there.
 #[derive(sqlx::FromRow)]
 pub struct Loss {
@@ -113,15 +131,16 @@ pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Erro
         let _ = writeln!(text, "{place} has no data of paperless-ngx.");
         return Ok(text);
     };
-    let accounts = "SELECT COUNT(*) FROM paperless_mail_mailaccount";
-    let accounts: Vec<(i64,)> = old.snapshot.all(accounts.into()).await?;
-    if let [(count @ 1..,)] = accounts[..] {
-        let _ = writeln!(
-            text,
-            "{place} still has the passwords of {} in clear text, and so does each backup of it. \
-             Depaper encrypts only its own copies.",
-            counted(count, "mail account")
-        );
+    for (sql, what, noun) in OLD_SECRETS {
+        let count: Vec<(i64,)> = old.snapshot.all(sql.into()).await?;
+        if let [(count @ 1..,)] = count[..] {
+            let _ = writeln!(
+                text,
+                "{place} still has the {what} of {} in clear text, and so does each backup of it. \
+                 Depaper encrypts only its own copies.",
+                counted(count, noun)
+            );
+        }
     }
     let versions = Version::read(&places.database, false).await?;
     let documents = OldDocuments::read(&mut old.snapshot, &versions, &last.takeover).await?;

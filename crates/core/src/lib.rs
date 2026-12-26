@@ -119,6 +119,10 @@ pub use time::{Date, Month};
 pub use trash::{FilePlace, OldFiles, Trash, TrashOrder, TrashSelection};
 pub use user::{NewPassword, User, UserInput, is_username};
 pub use work::Works;
+pub use workflow::{
+    ActionSecrets, References, Workflow, WorkflowAction, WorkflowEmail, WorkflowTrigger,
+    WorkflowWebhook,
+};
 
 /// Makes a text safe for a line of the log. The queue for background work needs
 /// it too, so it is in the crate below both.

@@ -1,3 +1,4 @@
+use super::secrets::in_clear;
 use super::{Copy, row};
 use crate::Error;
 use crate::old::{MailAccount, MailRule, MailRuleTag, ProcessedMail};
@@ -6,14 +7,6 @@ const ACCOUNT_NUMBERS: &str =
     "numbers of mail accounts that do not fit, which are the nearest possible ones now";
 const RULE_NUMBERS: &str =
     "numbers of mail rules that do not fit, which are the nearest possible ones now";
-
-/// The takeover has no key to encrypt a secret, so the next start of the server
-/// does it. This beginning says that the rest is clear text, also for a password
-/// that itself begins like an encrypted one. `secret.rs` in the crate
-/// `depaper-core` reads it.
-fn in_clear(secret: &str) -> String {
-    format!("clear:{secret}")
-}
 
 impl Copy<'_, '_> {
     pub async fn mail(&mut self) -> Result<(), Error> {

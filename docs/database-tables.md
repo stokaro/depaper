@@ -56,7 +56,7 @@ The last column has the main issues that build on the table.
 | `depaper_mail_rule_tags` | Tags that a rule assigns | #121 |
 | `depaper_processed_mails` | Mails that a rule must not handle again | #122, #124 |
 | **Workflows** | | |
-| `depaper_workflows` | Workflows and their order | #127 |
+| `depaper_workflows` | Workflows and their order, see [workflows.md](workflows.md) | #127 |
 | `depaper_workflow_triggers` | Events that start a workflow, with simple filters | #127, #128 |
 | `depaper_workflow_trigger_objects` | Tags, correspondents and other objects in the filters of a trigger | #127, #128 |
 | `depaper_workflow_actions` | What a workflow does | #127, #129 |
@@ -153,7 +153,7 @@ The price is space: the column is as large as the text itself.
 
 ## Columns with secrets
 
-These values must not appear in a log, an error or the history. [The record about stored secrets](decisions/stored-secrets.md) says how the API treats them, and which ones are encrypted. That is built for mail accounts, #127 brings it for workflows, and #426 is about the second factor and the configuration.
+These values must not appear in a log, an error or the history. [The record about stored secrets](decisions/stored-secrets.md) says how the API treats them, and which ones are encrypted. That is built for mail accounts and for `passwords` and `headers` of workflows. #426 is about the second factor and the configuration.
 
 | Table | Columns |
 | --- | --- |

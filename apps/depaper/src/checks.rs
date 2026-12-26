@@ -7,6 +7,7 @@ use std::path::Path;
 
 use depaper_config::{ContainerFolder, Settings};
 use depaper_consumption::Choice;
+use depaper_core::Archive;
 use depaper_http::WebFiles;
 use depaper_storage::try_to_write;
 use rustix::fs::{Access, AtFlags, CWD, StatVfsMountFlags, accessat, statvfs};
@@ -102,6 +103,18 @@ pub async fn history(settings: &Settings) -> anyhow::Result<()> {
         tracing::warn!(
             "PAPERLESS_AUDIT_LOG_ENABLED is off, but the archive has a history of its documents; \
              the old entries stay, and new changes are not recorded"
+        );
+    }
+    Ok(())
+}
+
+/// Says that workflows do nothing yet. An old installation has them turned on.
+pub async fn waiting_workflows(archive: &Archive) -> anyhow::Result<()> {
+    let count = archive.enabled_workflows().await?;
+    if count > 0 {
+        tracing::warn!(
+            "workflows that are turned on: {count}. This version of Depaper keeps them, and does \
+             not run them yet"
         );
     }
     Ok(())

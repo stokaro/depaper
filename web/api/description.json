@@ -3711,6 +3711,117 @@
         ],
         "type": "object"
       },
+      "PaginatedWorkflowActionList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowAction"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedWorkflowList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/Workflow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedWorkflowTriggerList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowTrigger"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
       "PatchedApplicationConfigurationRequest": {
         "properties": {
           "ai_enabled": {
@@ -6833,6 +6944,573 @@
         },
         "required": [
           "username"
+        ],
+        "type": "object"
+      },
+      "Workflow": {
+        "properties": {
+          "actions": {
+            "description": "In the order in which they run",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowAction"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "description": "The workflows run in the order of this number.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "triggers": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowTrigger"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "order",
+          "enabled",
+          "triggers",
+          "actions"
+        ],
+        "type": "object"
+      },
+      "WorkflowAction": {
+        "properties": {
+          "ai_create_missing": {
+            "type": "boolean"
+          },
+          "ai_overwrite_existing": {
+            "type": "boolean"
+          },
+          "ai_suggestion_fields": {
+            "description": "Names of fields, such as `title` and `tags`",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "assign_change_groups": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_change_users": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_correspondent": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_custom_fields": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_custom_fields_values": {
+            "additionalProperties": true,
+            "description": "The ID of a custom field is the name of its value.",
+            "nullable": true,
+            "type": "object"
+          },
+          "assign_document_type": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_owner": {
+            "description": "The ID of a user",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_storage_path": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_tags": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_title": {
+            "description": "A template with placeholders",
+            "nullable": true,
+            "type": "string"
+          },
+          "assign_view_groups": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_view_users": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowEmail"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "passwords": {
+            "description": "For protected files. A user who may not change workflows gets ten asterisks for each\npassword.",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "remove_all_correspondents": {
+            "type": "boolean"
+          },
+          "remove_all_custom_fields": {
+            "type": "boolean"
+          },
+          "remove_all_document_types": {
+            "type": "boolean"
+          },
+          "remove_all_owners": {
+            "type": "boolean"
+          },
+          "remove_all_permissions": {
+            "type": "boolean"
+          },
+          "remove_all_storage_paths": {
+            "type": "boolean"
+          },
+          "remove_all_tags": {
+            "type": "boolean"
+          },
+          "remove_change_groups": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_change_users": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_correspondents": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_custom_fields": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_document_types": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_owners": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_storage_paths": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_tags": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_view_groups": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "remove_view_users": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "1 assign, 2 remove, 3 a mail, 4 a webhook, 5 remove a password, 6 the trash, 7 an\nexternal OCR service, 8 suggestions of a language model",
+            "format": "int32",
+            "type": "integer"
+          },
+          "webhook": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowWebhook"
+              },
+              {
+                "enum": [
+                  null
+                ],
+                "nullable": true
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "assign_title",
+          "assign_tags",
+          "assign_correspondent",
+          "assign_document_type",
+          "assign_storage_path",
+          "assign_owner",
+          "assign_view_users",
+          "assign_view_groups",
+          "assign_change_users",
+          "assign_change_groups",
+          "assign_custom_fields",
+          "assign_custom_fields_values",
+          "remove_all_tags",
+          "remove_tags",
+          "remove_all_correspondents",
+          "remove_correspondents",
+          "remove_all_document_types",
+          "remove_document_types",
+          "remove_all_storage_paths",
+          "remove_storage_paths",
+          "remove_all_custom_fields",
+          "remove_custom_fields",
+          "remove_all_owners",
+          "remove_owners",
+          "remove_all_permissions",
+          "remove_view_users",
+          "remove_view_groups",
+          "remove_change_users",
+          "remove_change_groups",
+          "email",
+          "webhook",
+          "passwords",
+          "ai_suggestion_fields",
+          "ai_create_missing",
+          "ai_overwrite_existing"
+        ],
+        "type": "object"
+      },
+      "WorkflowEmail": {
+        "properties": {
+          "body": {
+            "description": "A template with placeholders",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "include_document": {
+            "type": "boolean"
+          },
+          "subject": {
+            "description": "A template with placeholders",
+            "type": "string"
+          },
+          "to": {
+            "description": "Addresses with commas between them",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "body",
+          "to",
+          "include_document"
+        ],
+        "type": "object"
+      },
+      "WorkflowTrigger": {
+        "properties": {
+          "filter_custom_field_query": {
+            "description": "A query as JSON in a text",
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_filename": {
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_has_all_tags": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_any_correspondents": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_any_document_types": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_any_storage_paths": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_correspondent": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_has_document_type": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_has_not_correspondents": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_not_document_types": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_not_storage_paths": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_not_tags": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_has_storage_path": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_has_tags": {
+            "description": "One of these tags",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filter_mailrule": {
+            "description": "The ID of a mail rule",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "filter_path": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "is_insensitive": {
+            "type": "boolean"
+          },
+          "match": {
+            "type": "string"
+          },
+          "matching_algorithm": {
+            "description": "0 none, 1 one of the words, 2 all words, 3 the exact text, 4 a regular expression, 5 a\nsimilar text",
+            "format": "int32",
+            "type": "integer"
+          },
+          "schedule_date_custom_field": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "schedule_date_field": {
+            "description": "`added`, `created`, `modified` or `custom_field`",
+            "type": "string"
+          },
+          "schedule_is_recurring": {
+            "type": "boolean"
+          },
+          "schedule_offset_days": {
+            "description": "Days after the date, or before it with a minus",
+            "format": "int32",
+            "type": "integer"
+          },
+          "schedule_recurring_interval_days": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sources": {
+            "description": "1 the consumption folder, 2 the API, 3 a mail, 4 the web interface. An empty list\nstands for all of them.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "1 the import begins, 2 a document is new, 3 a document has changed, 4 at a time, 5 by\nhand",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "sources",
+          "filter_path",
+          "filter_filename",
+          "filter_mailrule",
+          "matching_algorithm",
+          "match",
+          "is_insensitive",
+          "filter_has_tags",
+          "filter_has_all_tags",
+          "filter_has_not_tags",
+          "filter_has_correspondent",
+          "filter_has_any_correspondents",
+          "filter_has_not_correspondents",
+          "filter_has_document_type",
+          "filter_has_any_document_types",
+          "filter_has_not_document_types",
+          "filter_has_storage_path",
+          "filter_has_any_storage_paths",
+          "filter_has_not_storage_paths",
+          "filter_custom_field_query",
+          "schedule_offset_days",
+          "schedule_is_recurring",
+          "schedule_recurring_interval_days",
+          "schedule_date_field",
+          "schedule_date_custom_field"
+        ],
+        "type": "object"
+      },
+      "WorkflowWebhook": {
+        "properties": {
+          "as_json": {
+            "type": "boolean"
+          },
+          "body": {
+            "nullable": true,
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": true,
+            "description": "Names and values. A user who may not change workflows gets ten asterisks for each\nvalue.",
+            "nullable": true,
+            "type": "object"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "include_document": {
+            "type": "boolean"
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "Names and values. The values are templates.",
+            "nullable": true,
+            "type": "object"
+          },
+          "url": {
+            "type": "string"
+          },
+          "use_params": {
+            "description": "Whether `params` are the content, and not `body`",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "use_params",
+          "as_json",
+          "params",
+          "body",
+          "headers",
+          "include_document"
         ],
         "type": "object"
       }
@@ -17040,6 +17718,428 @@
         ],
         "tags": [
           "users"
+        ]
+      }
+    },
+    "/api/workflow_actions/": {
+      "get": {
+        "operationId": "workflow_actions_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedWorkflowActionList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_actions"
+        ]
+      }
+    },
+    "/api/workflow_actions/{id}/": {
+      "get": {
+        "operationId": "workflow_actions_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowAction"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_actions"
+        ]
+      }
+    },
+    "/api/workflow_triggers/": {
+      "get": {
+        "operationId": "workflow_triggers_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedWorkflowTriggerList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_triggers"
+        ]
+      }
+    },
+    "/api/workflow_triggers/{id}/": {
+      "get": {
+        "operationId": "workflow_triggers_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowTrigger"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflow_triggers"
+        ]
+      }
+    },
+    "/api/workflows/": {
+      "get": {
+        "operationId": "workflows_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One ID",
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Several IDs with commas",
+            "in": "query",
+            "name": "id__in",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Whether it is turned on",
+            "in": "query",
+            "name": "enabled",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The number of an event, for workflows with a trigger for it",
+            "in": "query",
+            "name": "trigger_type",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedWorkflowList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflows"
+        ]
+      }
+    },
+    "/api/workflows/{id}/": {
+      "get": {
+        "operationId": "workflows_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "workflows"
         ]
       }
     }

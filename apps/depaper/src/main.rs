@@ -410,6 +410,8 @@ async fn run(
             }
             administrator::explain_first_account(&archive).await?;
             archive.seal_mail_accounts().await;
+            archive.seal_workflows().await;
+            checks::waiting_workflows(&archive).await?;
             let Parts { engines, web } = parts.expect("the server needs the installation");
             let engines = engines.expect("the checks found no error");
             let old_files = old_files(settings);
