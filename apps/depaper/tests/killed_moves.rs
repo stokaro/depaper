@@ -55,6 +55,10 @@ const RENAMES: &str = "names";
 
 const LONGEST: Duration = Duration::from_mins(4);
 
+fn random_time(below: usize) -> u64 {
+    u64::try_from(random(below)).unwrap()
+}
+
 fn random(below: usize) -> usize {
     let random = uuid::Uuid::new_v4().as_u128() % below as u128;
     usize::try_from(random).unwrap()
@@ -345,14 +349,15 @@ impl World {
             .collect()
     }
 
+    /// The notes about files that a server moves.
+    async fn moves(&self) -> BTreeMap<i64, Value> {
+        self.notes("depaper_unfinished_moves", "document_id").await
+    }
+
     /// Waits until a server has a note about files that it moves.
     async fn wait_for_a_move(&self) {
         let start = Instant::now();
-        while self
-            .notes("depaper_unfinished_moves", "document_id")
-            .await
-            .is_empty()
-        {
+        while self.moves().await.is_empty() {
             assert!(start.elapsed() < LONGEST, "no server moves a file");
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
@@ -413,7 +418,7 @@ impl World {
         // The database can still end the last transaction of a dead server. So
         // the order is the one in which names go from one table to the next.
         let imports = self.notes("depaper_unfinished_imports", "task_id").await;
-        let moves = self.notes("depaper_unfinished_moves", "document_id").await;
+        let moves = self.moves().await;
         let versions = self.versions().await;
         let removals = self.notes("depaper_unfinished_removals", "file_id").await;
         let mut known = self.names_in_doubt().await;
@@ -556,6 +561,24 @@ async fn kill_servers(world: &World, database: &Value, kills: u32, work: &str) -
     folders
 }
 
+/// Waits until the command has ended, or until it is time for its death.
+async fn is_done_before(command: &mut Server, mut dies: impl AsyncFnMut() -> bool) -> bool {
+    let start = Instant::now();
+    loop {
+        if command.is_done() {
+            return true;
+        }
+        if dies().await {
+            return false;
+        }
+        assert!(
+            start.elapsed() < LONGEST,
+            "the command does not come to an end"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
 on_every_system! {
     async fn every_file_is_where_the_database_or_a_note_says(database: TestDatabase) {
         let settings = write_database(&database.settings);
@@ -572,7 +595,9 @@ on_every_system! {
     }
 
     async fn a_command_that_is_killed_can_run_again(database: TestDatabase) {
-        const COUNT: usize = 1000;
+        // The command looks at 200 documents at once.
+        const COUNT: usize = 300;
+        const KILLS: usize = 8;
         let settings = write_database(&database.settings);
         let world = World::new(database).await;
         for _ in 0..COUNT {
@@ -582,24 +607,28 @@ on_every_system! {
         }
         let (mut kills, mut with_notes) = (0, 0);
         for template in &TEMPLATES[..2] {
-            loop {
+            // The last one comes to its end.
+            for kill in 0..=KILLS {
+                let old = world.moves().await;
                 let mut command = world.start(&settings, template, RENAMES);
-                // On a slow computer, a short time is not enough to see that
-                // nothing is left to do.
-                let time = random(1500 + 500 * kills);
-                let time = Duration::from_millis(100 + u64::try_from(time).unwrap());
-                let (start, mut is_done) = (Instant::now(), false);
-                while start.elapsed() < time && !is_done {
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                    is_done = command.is_done();
-                }
-                if is_done {
+                let (start, time) = (Instant::now(), Duration::from_millis(random_time(1000)));
+                let is_done = is_done_before(&mut command, async || match kill {
+                    KILLS => false,
+                    // Every second one dies while it moves files, and the others
+                    // at any moment, for example during the start.
+                    _ if kill % 2 == 0 => {
+                        let new = world.moves().await;
+                        !new.is_empty() && new != old
+                    }
+                    _ => start.elapsed() > time,
+                });
+                if is_done.await {
                     break;
                 }
+                tokio::time::sleep(Duration::from_millis(random_time(20))).await;
                 command.kill();
                 kills += 1;
                 with_notes += u32::from(world.check().await > 0);
-                assert!(kills < 200, "the command does not come to an end");
             }
             assert_eq!(world.check().await, 0);
             assert_eq!(world.files.stored().len(), 3 * COUNT);
