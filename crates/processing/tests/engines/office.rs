@@ -19,6 +19,7 @@ use crate::access::stand_in;
 use crate::common::*;
 use crate::hostile::{Random, is_expected};
 use crate::pages::{ODG, ODP};
+use crate::tables::ODS;
 
 const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -2028,6 +2029,7 @@ fn changed_office_files_end_only_their_own_call() {
             RTF,
             vec![(String::new(), rich_text::letter().content.into())],
         ),
+        ("ods", ODS, open::ods().parts),
         ("odp", ODP, open::odp().parts),
         ("odg", ODG, open::odg().parts),
     ];

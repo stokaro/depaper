@@ -11,7 +11,7 @@ use crate::office::{
     unseen,
 };
 
-const ODS: &str = "application/vnd.oasis.opendocument.spreadsheet";
+pub const ODS: &str = "application/vnd.oasis.opendocument.spreadsheet";
 const CONTENT: &str = "content.xml";
 const SECOND: &str = "<text:p>Secondsheet</text:p>";
 

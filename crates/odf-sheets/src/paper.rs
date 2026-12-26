@@ -219,8 +219,18 @@ impl Fields for Codes {
             "text:page-number" => "&P",
             "text:page-count" => "&N",
             "text:sheet-name" => "&A",
-            "text:date" if element.attr("text:fixed") != Some("true") => "&D",
-            "text:time" if element.attr("text:fixed") != Some("true") => "&T",
+            "text:date" | "text:time" => {
+                let is_real = |text: &str| text.contains(|sign| matches!(sign, '1'..='9'));
+                if is_real(&element.deep_text()) {
+                    return None;
+                }
+                // LibreOffice writes `00/00/0000`, and the day of the last change as the value.
+                let saved = depaper_odf_pages::saved(element).filter(|text| is_real(text));
+                let is_day = element.name == "text:date";
+                // The time of the import beside an older day would be wrong.
+                let usual = if is_day { "&D" } else { "" };
+                return Some(saved.map_or(usual.to_owned(), |text| text.replace('&', "&&")));
+            }
             // The name of the file on the computer of its author.
             "text:file-name" => "",
             _ => return None,

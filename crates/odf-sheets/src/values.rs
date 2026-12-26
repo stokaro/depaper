@@ -112,7 +112,10 @@ pub fn cut(text: &mut String) -> Option<String> {
     let space = text[..end].rfind(char::is_whitespace);
     // A word stays whole if it is not very long itself.
     let end = space.filter(|space| end - space < 1_000).unwrap_or(end);
-    Some(text.split_off(end))
+    let rest = text.split_off(end);
+    text.shrink_to_fit();
+    // A few bytes in the file can stand for many spaces.
+    (!rest.trim().is_empty()).then_some(rest)
 }
 
 /// What stands for a field that has another text on each page or on each day.
@@ -288,6 +291,9 @@ mod tests {
         assert_eq!(long, short);
         let mut words = "word ".repeat(MOST_LETTERS / 5 - 1) + "last-word end";
         assert_eq!(cut(&mut words).as_deref(), Some(" last-word end"));
+        let mut spaces = " ".repeat(2 * MOST_LETTERS);
+        assert_eq!(cut(&mut spaces), None);
+        assert!(spaces.len() < MOST_LETTERS);
     }
 
     #[test]

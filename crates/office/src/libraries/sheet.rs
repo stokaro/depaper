@@ -98,7 +98,7 @@ pub fn draw(
         let most = MAX_PAGES as u64;
         missing.push(Missing::LastPagesOnlyInText { most });
     }
-    let text = self::text(workbook, Some(texts));
+    let text = self::text(workbook, pages, Some(texts));
     let letters = letters_without_font(&text);
     if !letters.is_empty() {
         missing.push(Missing::Letters(Names {
@@ -119,7 +119,7 @@ pub fn draw(
     }
     Ok(Converted {
         text,
-        shown: self::text(workbook, None),
+        shown: self::text(workbook, pages, None),
         source: None,
         pdfs: vec![pdf.bytes],
         missing,
@@ -265,9 +265,9 @@ fn refused(error: impl std::fmt::Display) -> Error {
 }
 
 /// Row by row, with a tab between the cells. `hidden` has texts that no page has,
-/// with the numbers of their sheets. Without it, the hidden sheets, the comments
-/// and the names of the sheets are left out too.
-fn text(workbook: &Workbook, hidden: Option<&[(usize, String)]>) -> String {
+/// with the numbers of their sheets. Without it, the hidden sheets, the comments,
+/// the names of the sheets and the headers of sheets without a page are left out too.
+fn text(workbook: &Workbook, pages: &[SheetLayout], hidden: Option<&[(usize, String)]>) -> String {
     let only_shown = hidden.is_none();
     let hidden = |number: usize| {
         let texts = hidden.unwrap_or_default().iter();
@@ -283,7 +283,10 @@ fn text(workbook: &Workbook, hidden: Option<&[(usize, String)]>) -> String {
         if !only_shown {
             text += &sheet.name;
         }
-        for line in headers_and_footers(sheet) {
+        let mut layouts = pages.iter().filter(|layout| layout.sheet == number);
+        let has_page = layouts.any(|layout| !layout.pages.is_empty());
+        let lines = (has_page || !only_shown).then(|| headers_and_footers(sheet));
+        for line in lines.into_iter().flatten() {
             text.push('\n');
             text += &line;
         }
@@ -369,7 +372,7 @@ fn headers_and_footers(sheet: &Sheet) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use gridcraft_model::Image;
+    use gridcraft_model::{Cell, Image};
 
     use super::*;
 
@@ -390,6 +393,30 @@ mod tests {
         let sheet = workbook.sheet(0).unwrap();
         assert!(sheet.default_col_width > 101.0);
         (sheet.images[0].anchor, sheet.default_col_width)
+    }
+
+    #[test]
+    fn the_header_of_an_empty_sheet_is_on_no_page() {
+        let mut workbook = Workbook::default();
+        workbook.sheets.push(Sheet::new("Second").into());
+        let first = workbook.sheet_mut(0).unwrap();
+        first.name = "First".into();
+        first.set_cell(
+            CellRef::new(0, 0),
+            Cell::styled(Value::Number(5.0), StyleId(0)),
+        );
+        for index in 0..2 {
+            let sheet = workbook.sheet_mut(index).unwrap();
+            sheet.print.header = "&CPart &A".into();
+        }
+        let options = PrintOptions {
+            all_sheets: true,
+            ..PrintOptions::default()
+        };
+        let pages = layouts(&workbook, &options);
+        assert_eq!(text(&workbook, &pages, None).trim(), "Part First\n5");
+        let all = "First\nPart First\n5\n\nSecond\nPart Second";
+        assert_eq!(text(&workbook, &pages, Some(&[])), all);
     }
 
     #[test]

@@ -286,6 +286,34 @@ fn a_sheet_has_the_paper_of_its_master_page() {
 }
 
 #[test]
+fn a_header_has_the_day_that_the_author_saw() {
+    let header = |fields: &str| {
+        let common = PAGE.replace("R&amp;D", &format!("On {fields} seen"));
+        let cells = row(&number("3", "", "3"));
+        let sheet =
+            format!(r#"<table:table table:name="One" table:style-name="t">{cells}</table:table>"#);
+        let read = open_with(&common, ON_PAGE, &sheet).unwrap();
+        read.workbook.sheets[0].print.header.clone()
+    };
+    let shown = |fields: &str, expected: &str| {
+        let header = header(fields);
+        assert!(header.contains(&format!("On {expected} seen")), "{header}");
+    };
+    shown("<text:date>3 May</text:date>", "3 May");
+    shown(
+        r#"<text:date text:date-value="2013-12-23">00/00/0000</text:date>"#,
+        "2013-12-23",
+    );
+    shown("<text:time>10:15:00</text:time>", "10:15:00");
+    // Without a saved one, it is the day of the import, as in LibreOffice.
+    shown("<text:date>???</text:date>", "&D");
+    shown(
+        r#"<text:time text:time-value="0000-00-00">00:00:00</text:time>"#,
+        "",
+    );
+}
+
+#[test]
 fn a_page_without_anything_is_left_out() {
     let empty = |count: u32| {
         format!(
@@ -381,6 +409,34 @@ fn columns_that_stand_alone_in_the_file_give_the_same_cells() {
         }
         assert!(read.workbook.sheets[0].cell(at("D1")).is_none());
     }
+}
+
+#[test]
+fn many_columns_with_lines_and_many_rows_have_an_end() {
+    let lines = r#"<style:table-cell-properties fo:border="1pt solid #000000"/>"#;
+    let styles = cell_style("one", lines) + &cell_style("two", lines);
+    // Each row alone gives 16,384 parts, because no two columns are the same.
+    let columns = ["one", "two"]
+        .map(|style| format!(r#"<table:table-column table:default-cell-style-name="{style}"/>"#));
+    let cells = r#"<table:table-cell table:number-columns-repeated="16384"/>"#;
+    let rows = row(cells).repeat(70);
+    let read = open(&styles, &(columns.concat().repeat(8_192) + &rows));
+    assert!(read.lost.is_cut);
+}
+
+#[test]
+fn the_end_of_a_very_long_text_is_not_on_the_page() {
+    let read = open("", &row(&cell("", &("word ".repeat(30_000) + "end"))));
+    let Value::Text(shown) = &read.workbook.sheets[0].cell(at("A1")).unwrap().value else {
+        panic!("a text");
+    };
+    assert!(shown.len() <= 100_000);
+    assert!(read.lost.is_cut);
+    // The rest is in the text of the document.
+    let [(0, rest)] = &read.texts[..] else {
+        panic!("one text");
+    };
+    assert_eq!(format!("{shown}{rest}"), "word ".repeat(30_000) + "end");
 }
 
 #[test]

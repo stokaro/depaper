@@ -398,7 +398,7 @@ What it reads:
 
 - Values with the text that the author saw. This text is on the page, also if GridCraft would write the number in another way. A cell without a text gets one from its value and its form.
 - Fonts, colors, lines, joined cells, turned and wrapped text, widths of columns, heights of rows, and colors that depend on values.
-- Paper, margins, direction, headers and footers with their fields, printed ranges, rows and columns that repeat, page breaks, and a sheet that is made smaller to fit on a number of pages. Any size of paper works.
+- Paper, margins, direction, headers and footers with their fields, printed ranges, rows and columns that repeat, page breaks, and a sheet that is made smaller to fit on a number of pages. Any size of paper works. A field for the day in a header has the day in the file. If there is none, it is the day of the import, as in LibreOffice, and a time without a saved one is left out.
 - Pictures with their cut and their turn, simple shapes with their text, and charts. A chart is the picture that DeckCraft draws, under the same rules as in [a presentation](#opendocument-presentations-and-drawings). Its addresses name the cells of any sheet, or the copy of the numbers inside of the chart. Both work.
 - The reading of Japanese words that Excel keeps beside them (`text:ruby-text`). It is only in the text, as LibreOffice does not show it on the page.
 - Comments, hidden sheets, and hidden rows and columns. They are only in the text, with a line, as for `xlsx`.
@@ -421,6 +421,8 @@ The limits below the 1 GB and the 5 minutes of the child process:
 | Charts | 1,000 in a file, with 3,000,000 cells together and 400,000 each | the picture from the file, or only the text, with a line |
 | Points of all charts | 40 million. Many charts are less sharp than a few, down to 54 points for each inch. | only the text, with a line |
 | Pictures of one PDF | a picture gets at most a 16th of the room that is left | the later pictures are coarser |
+
+50 invented tables with one trap each went through the converter: a bomb, all cells of a sheet with a value, 200,000 columns with lines, a text of 60 million letters, a chart that names itself, 19,000 charts, a paper of 1 mm, and others. All of them end only their own call. One reaches the time limit: 5,000 frames with a picture of 20 million points, because the page output reads the picture again for each frame. The next ones are 300 styles with 50 color rules each over 30,000 cells (155 seconds) and 19,000 charts (75 seconds). The most memory is 1 GB, for 300 million spaces from a few bytes.
 
 A part of an open file can have a password of its own, for example its macros. Such a file is imported, because nobody here reads the macros.
 
@@ -450,6 +452,7 @@ These differences from LibreOffice are visible:
 | Charts | | as in [a presentation](#opendocument-presentations-and-drawings), and without a frame around them |
 | A drawing with a pale ground over the cells | the cells can be seen through it | without a ground, with a line |
 | A connection with corners, a free form | as in the file | a straight line, or a box, with a line |
+| The day and the time in a header | of the conversion | the saved ones |
 | A joined cell over 149 columns and 213 rows, in one file | on 22 pages | on all 110 pages |
 | A file without styles for its pages | a header with the name of the sheet, and a footer | neither |
 
