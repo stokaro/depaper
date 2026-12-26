@@ -252,6 +252,25 @@ test.describe('another filter', () => {
       await expect(message(page)).toHaveCount(0);
     });
 
+    test('is a failure too when the server says nothing at all', async ({ page }) => {
+      test.slow();
+      let asked = 0;
+      await page.route(questions, async (route) => {
+        asked += 1;
+        // The first question never gets an answer.
+        if (asked > 1) await route.continue();
+      });
+      await ownArchive(page);
+      expect((await page.request.patch('api/documents/101/', { data: { tags: [3] } })).ok()).toBe(true);
+      await open(page, 'documents?title_search=delivery', 20);
+      await row(page, 101).click(free);
+      await row(page, 101).getByRole('button', { name: 'Tax 2026' }).click();
+      await expect(documentCount(page)).toHaveAttribute('aria-busy', 'true');
+      await expect(documentCount(page)).toHaveAttribute('aria-busy', 'false', { timeout: 40_000 });
+      await says(page, '1 of 1 selected');
+      expect(asked).toBe(2);
+    });
+
     test('says so, and the user can try again', async ({ page }) => {
       const asked: string[] = [];
       let isBroken = true;

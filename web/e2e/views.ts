@@ -460,7 +460,7 @@ const documentViews: View[] = [
       await expect(page.getByText(/This tag lies below/)).toBeVisible();
       await putBelowInbox(8);
       await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await expect(page.getByText(/another tag has come below an inbox tag/)).toBeVisible();
+      await expect(page.getByText('that this page had not named before')).toBeVisible();
       await expect(page.getByText(/These tags lie below/)).toBeVisible();
     },
   },

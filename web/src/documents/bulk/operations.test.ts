@@ -17,8 +17,9 @@ function setUp(more: Partial<Surroundings<number>> = {}) {
       told.push(`waits ${count}`);
       return () => told.push(`waits no more ${count}`);
     },
-    tellEnd: (count, end) =>
-      told.push(end ? `${end.isDone ? 'done' : `failed: ${end.error}`} ${count}` : 'unknown'),
+    tellEnd: (count, end) => {
+      told.push(end ? `${end.isDone ? 'done' : `failed: ${end.error}`} ${count}` : 'unknown');
+    },
     ...more,
   };
   return { told, around, operations: new Operations(() => around) };
@@ -43,15 +44,37 @@ describe('with the live connection', () => {
     operations.start('b', 5);
     await vi.advanceTimersByTimeAsync(600);
     operations.hear(ended('b', 'No space'));
+    await vi.advanceTimersByTimeAsync(0);
     operations.hear(ended('a'));
+    await vi.advanceTimersByTimeAsync(0);
     expect(told).toEqual([
       'waits 3',
       'waits 5',
-      'waits no more 5',
       'failed: No space 5',
-      'waits no more 3',
+      'waits no more 5',
       'done 3',
+      'waits no more 3',
     ]);
+  });
+
+  it.each([
+    ['after the answer', false],
+    ['before the answer', true],
+  ])('says that it waits until the end is told, with a message %s', async (_, isEarly) => {
+    const { told, operations } = setUp({
+      // The page asks the server what the message does not say.
+      tellEnd: async (count) => {
+        await new Promise((ready) => setTimeout(ready, 30_000));
+        told.push(`done ${count}`);
+      },
+    });
+    if (isEarly) operations.hear(ended('a'));
+    operations.start('a', 3);
+    operations.hear(ended('a'));
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(told).toEqual(['waits 3']);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(told).toEqual(['waits 3', 'done 3', 'waits no more 3']);
   });
 
   it('takes a message that comes before the answer', async () => {
@@ -79,7 +102,7 @@ describe('with the live connection', () => {
     operations.change();
     await vi.advanceTimersByTimeAsync(2000);
     expect(ask).toHaveBeenCalledTimes(2);
-    expect(told.at(-1)).toBe('done 3');
+    expect(told).toContain('done 3');
   });
 });
 
@@ -95,7 +118,7 @@ describe('without the live connection', () => {
     expect(ask).toHaveBeenCalledTimes(4);
     end = done;
     await vi.advanceTimersByTimeAsync(8000);
-    expect(told).toEqual(['waits 3', 'waits no more 3', 'done 3']);
+    expect(told).toEqual(['waits 3', 'done 3', 'waits no more 3']);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(ask).toHaveBeenCalledTimes(5);
   });
@@ -105,7 +128,7 @@ describe('without the live connection', () => {
     const { told, operations } = setUp({ isLive, ask });
     operations.start('a', 3);
     await vi.advanceTimersByTimeAsync(1500);
-    expect(told.at(-1)).toBe('done 3');
+    expect(told).toContain('done 3');
   });
 
   it('does not guess for a user who may not see tasks', async () => {

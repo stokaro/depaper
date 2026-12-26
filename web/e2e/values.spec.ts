@@ -908,7 +908,9 @@ test.describe('tags', () => {
       // One more tag comes below the inbox tag, and the page has not heard of it.
       await move(page, warranty, inbox);
       await save(page).click();
-      await expect(page.getByText('In the meantime, another tag has come below an inbox tag')).toBeVisible();
+      await expect(
+        page.getByText('would also remove a tag below an inbox tag that this page had not named'),
+      ).toBeVisible();
       await expect(note).toContainText(/removed too: \W*(Car, Warranty|Warranty, Car)/);
       await expect(words).toHaveCount(1);
       expect(changes).toEqual([]);
@@ -919,6 +921,32 @@ test.describe('tags', () => {
       await expect(together).toContainText('Warranty');
       await expect(page.getByText(/Removed by the server/)).toHaveCount(0);
       await expect(note).toHaveCount(0);
+    });
+
+    test('that have not loaded yet are no news of somebody else before a save', async ({ page }) => {
+      await asUser(page, { settings: { document_editing: { remove_inbox_tags: true } } });
+      await move(page, car, inbox);
+      await change(page.request, id, { tags: [inbox, warranty, car] });
+      let isFirst = true;
+      let release = () => {};
+      const isFree = new Promise<void>((done) => {
+        release = done;
+      });
+      await page.route('**/api/tags/*', async (route) => {
+        const isHeld = isFirst;
+        isFirst = false;
+        if (isHeld) await isFree;
+        await route.continue();
+      });
+      const changes = await open(page, id);
+      await title(page).fill('Another title');
+      await save(page).click();
+      await expect(page.getByText('that this page had not named before')).toBeVisible();
+      await expect(page.getByText('In the meantime')).toHaveCount(0);
+      expect(changes).toEqual([]);
+      release();
+      await saves(page);
+      expect((await stored(page.request, id)).tags).toEqual([warranty]);
     });
 
     test.describe('whose names fail once', () => {
@@ -932,7 +960,9 @@ test.describe('tags', () => {
           ['**/api/custom_fields/*', 1],
         ] as const)
           await page.route(address, async (route) => {
-            if (state === 'broken') return route.fulfill({ status: 500, json: { detail: 'Broken' } });
+            // The page asks again by itself much later. So only the next change can bring the names in time.
+            if (state === 'broken')
+              return route.fulfill({ status: 500, headers: muchLater, json: { detail: 'Broken' } });
             const answer = await (await route.fetch()).json();
             const results = answer.results.filter(
               (one: { id: number }) => one.id !== missing || state === 'new',
@@ -949,9 +979,10 @@ test.describe('tags', () => {
         const again = page.getByRole('button', { name: 'Try again' });
         await expect(again).not.toHaveCount(0);
         state = 'new';
-        await change(page.request, id, { title: 'The next change' });
-        await comeBack(page);
-        await expect(title(page)).toHaveValue('The next change');
+        // It comes through the live connection. Coming back to the page would load the names in any case.
+        const data = { documents: [id], method: 'set_document_type', parameters: { document_type: 1 } };
+        expect((await page.request.post('api/documents/bulk_edit/', { data })).ok()).toBe(true);
+        await expect(page.getByRole('combobox', { name: 'Document type' })).not.toHaveValue('');
         await expect(tags.filter({ hasText: 'Kitchen' })).toBeVisible();
         await expect(tags.filter({ hasText: 'private' })).toHaveCount(0);
         await expect(section(page).getByRole('button', { name: /^Remove the field/ })).toHaveCount(1);

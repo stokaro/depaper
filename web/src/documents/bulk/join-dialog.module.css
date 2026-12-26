@@ -73,6 +73,14 @@
   overflow-wrap: anywhere;
 }
 
+/* A row stays so low that its buttons are in sight. The name of the row has the whole title. */
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .note {
   color: var(--ink-soft);
   font-size: var(--text-small);

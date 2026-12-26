@@ -92,6 +92,9 @@ export interface Again {
   counts?: Counts;
   /** The present tree, if the clicked tags mean something else in it. */
   tags?: ReadonlyMap<number, Tag>;
+  /** What is left of the selection, and the documents that somebody has deleted or hidden. */
+  chosen?: Chosen;
+  gone?: readonly number[] | undefined;
 }
 
 export async function lookAgain(target: Target): Promise<Again> {
@@ -129,6 +132,15 @@ async function startJoin({
 /** The work has a task, or nothing has begun because the user has seen another selection or other tags. */
 export type Started = { taskId: string } | Again;
 
+/** The server refuses the whole list when somebody has deleted or hidden a document. So this looks what is left. */
+async function withoutGone({ chosen }: Target): Promise<Again | undefined> {
+  if (chosen.isAll) return undefined;
+  const found = new Set(await matchingIds({}, [...chosen.ids]));
+  const [ids, gone] = [true, false].map((isLeft) => [...chosen.ids].filter((id) => found.has(id) === isLeft));
+  if (!ids || !gone?.length) return undefined;
+  return { count: ids.length, chosen: { isAll: false, ids: new Set(ids) }, gone };
+}
+
 /**
  * The server does not compare the number of documents for this operation. So the request names each one, and no
  * other document can come in between.
@@ -139,7 +151,14 @@ async function turn(target: Target, degrees: QuarterTurns): Promise<Started> {
     ? (await matchingIds(filters)).filter((id) => !chosen.ids.has(id))
     : [...chosen.ids];
   if (documents.length !== count) return { count: documents.length };
-  return { taskId: await startTurn(documents, degrees) };
+  try {
+    return { taskId: await startTurn(documents, degrees) };
+  } catch (error) {
+    const isRefused = error instanceof RequestError && ['refused', 'missing'].includes(error.kind);
+    const left = isRefused && (await withoutGone(target).catch(() => undefined));
+    if (left) return left;
+    throw error;
+  }
 }
 
 /** Starts the work on the server, but only for as many documents as the user has seen. */

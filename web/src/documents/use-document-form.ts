@@ -236,7 +236,12 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
   const { queryKey } = documentQuery(id);
   // This asks directly: a shared query starts again whenever the server comes back.
   const newestState = async () =>
-    body(await api.GET('/api/documents/{id}/', { params: { path: { id }, query: withAccess } }));
+    body(
+      await api.GET('/api/documents/{id}/', {
+        params: { path: { id }, query: withAccess },
+        signal: answerLimit(),
+      }),
+    );
   const inboxTagsOf = (one: Draft<Fields>, known: Names['tag']) =>
     removesInboxTags && known && isChanged(one)
       ? goneWithInbox(one.stored.tags, shown(one).tags, known)

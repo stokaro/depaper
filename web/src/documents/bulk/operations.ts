@@ -26,8 +26,11 @@ export interface Surroundings<Job> {
   ask: ((taskId: string) => Promise<End | undefined>) | undefined;
   /** Says that the server is at work. The result takes the notice away. */
   tellWaiting: (job: Job) => () => void;
-  /** Without an end, nobody tells this page how it went. */
-  tellEnd: (job: Job, end: End | undefined, taskId: string) => void;
+  /**
+   * Without an end, nobody tells this page how it went. It can take a while when something has to be asked first,
+   * and the notice about the wait stays until then.
+   */
+  tellEnd: (job: Job, end: End | undefined, taskId: string) => void | Promise<void>;
 }
 
 interface Running<Job> {
@@ -53,10 +56,7 @@ export class Operations<Job> {
     if (type !== 'bulk_operation_status' || !isObject(data)) return;
     const taskId = String(data.task_id);
     const end = { isDone: data.status === 'success', error: String(data.error ?? '') };
-    if (this.#running.has(taskId)) {
-      this.#finish(taskId, end);
-      return;
-    }
+    if (this.#running.has(taskId)) return void this.#finish(taskId, end);
     this.#early.set(taskId, end);
     const [oldest] = this.#early.keys();
     if (this.#early.size > mostEarly && oldest !== undefined) this.#early.delete(oldest);
@@ -64,12 +64,6 @@ export class Operations<Job> {
 
   /** The server has taken the change. */
   start(taskId: string, job: Job): void {
-    const early = this.#early.get(taskId);
-    if (early) {
-      this.#early.delete(taskId);
-      this.#around().tellEnd(job, early, taskId);
-      return;
-    }
     const running: Running<Job> = { job, timers: [] };
     this.#running.set(taskId, running);
     running.timers.push(
@@ -77,7 +71,10 @@ export class Operations<Job> {
         running.endWaiting = this.#around().tellWaiting(job);
       }, patience),
     );
-    if (!this.#around().isLive()) void this.#watch(taskId);
+    const early = this.#early.get(taskId);
+    this.#early.delete(taskId);
+    if (early) void this.#finish(taskId, early);
+    else if (!this.#around().isLive()) void this.#watch(taskId);
   }
 
   /** The connection has begun or ended, and no message tells what happened between. */
@@ -100,12 +97,15 @@ export class Operations<Job> {
     running.timers.push(setTimeout(() => void this.#watch(taskId, attempt + 1), pause * 1000));
   }
 
-  #finish(taskId: string, end: End | undefined): void {
+  async #finish(taskId: string, end: End | undefined): Promise<void> {
     const running = this.#running.get(taskId);
     if (!running) return;
     this.#running.delete(taskId);
-    running.timers.forEach(clearTimeout);
-    running.endWaiting?.();
-    this.#around().tellEnd(running.job, end, taskId);
+    try {
+      await this.#around().tellEnd(running.job, end, taskId);
+    } finally {
+      running.timers.forEach(clearTimeout);
+      running.endWaiting?.();
+    }
   }
 }

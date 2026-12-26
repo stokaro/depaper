@@ -19,9 +19,37 @@ export type CustomValue = Schemas['DocumentCustomField']['value'];
 export type Counts = Schemas['SelectionData'];
 export type Myself = Schemas['UiSettings'];
 
+/**
+ * Milliseconds. The server lets a request wait 20 seconds for the database, and a statement can take 30. After this
+ * time, silence is a failure too.
+ */
+export const longestSilence = 60_000;
+
+/**
+ * Asks the server, and gives up if no answer begins in this time. Otherwise a question could wait for ever, for
+ * example after the computer has changed its network, and nobody would hear that something is wrong. Many questions
+ * have a shorter limit of their own. A change has none: nobody could say whether it still arrives.
+ */
+async function ask(request: Request): Promise<Response> {
+  if (isChange(request)) return fetch(request);
+  const limit = new AbortController();
+  const end = new DOMException('The server does not answer', 'TimeoutError');
+  const timer = setTimeout(() => limit.abort(end), longestSilence);
+  try {
+    // A file can take longer to arrive, so only the beginning counts. The page can still stop it later.
+    return await fetch(request, { signal: AbortSignal.any([request.signal, limit.signal]) });
+  } catch (error) {
+    // Browsers have different errors for this.
+    throw limit.signal.aborted && !request.signal.aborted ? end : error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const api = createClient<paths>({
   baseUrl: basePath.replace(/\/$/, ''),
   headers: { Accept: 'application/json; version=10' },
+  fetch: ask,
 });
 
 /**

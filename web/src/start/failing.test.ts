@@ -17,7 +17,7 @@ const fail = (status: number) => () => {
 
 beforeEach(() => {
   vi.useFakeTimers({ now });
-  vi.stubGlobal('fetch', async () => ({ ok: true }));
+  vi.stubGlobal('fetch', async () => new Response());
   queries = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } });
   answers = {};
   watchQueries(queries);

@@ -235,9 +235,12 @@ test.describe('when a file has a password', () => {
       });
       await joinAll(page);
       const done = notice(page, /has the pages of \W*2\W* documents/);
+      const waits = notice(page, /^The server is joining \W*3\W* documents/);
+      await expect(waits).toBeVisible();
       await expect(done.or(notice(page, unsure.join))).toContainText(/has the pages of \W*2\W* documents/, {
         timeout: 15_000,
       });
+      await expect(waits).toHaveCount(0);
       await done.getByText('Details').click();
       await expect(done).toContainText('Left out, protected with a password: \u2068Locked\u2069');
     });
@@ -536,4 +539,90 @@ test('more documents than the server takes at once are refused before the dialog
   await actions(page).click();
   await expect(page.getByText(/^Depaper can turn \W*10,000\W* documents at once/)).toBeVisible();
   await expect(inMenu(page, 'Turn')).toHaveAttribute('aria-disabled', 'true');
+});
+
+test.describe('when somebody deletes a document', () => {
+  test.use({ expectedMessages: [/status of 400/] });
+
+  test('the open dialog names it, and the others are turned', async ({ page }) => {
+    await patch(page, second, { title: 'Shopping list' });
+    const sent = requestsTo(page, 'rotate');
+    await select(page, [first, second, third]);
+    await open.turn(page);
+    await press(turning(page), 'Turn right');
+    expect((await page.request.delete(`api/documents/${second}/`)).ok()).toBe(true);
+    await press(turning(page), 'Turn');
+    await expect(turning(page)).toContainText(
+      /another number of documents: \W*2\W*\. .* Deleted or hidden from you: \W*Shopping list/,
+    );
+    await expect(turning(page)).toHaveAccessibleName(/^Turn the pages of \W*2\W* documents/);
+    await expect(turning(page).getByRole('alert')).toHaveCount(0);
+    await press(turning(page), 'Turn');
+    await expect(notice(page, /pages of \W*2\W* documents are turned/)).toBeVisible();
+    expect(sent.map(({ documents }) => documents)).toEqual([
+      [first, second, third],
+      [first, third],
+    ]);
+  });
+});
+
+for (const [locale, words] of Object.entries({
+  'en-US': {
+    actions: /^Actions$/,
+    join: /^Join/,
+    archive: /^Use the archive version/,
+    remove: /^Move the old documents/,
+    warning: /only the archive version of \W*1\W* file\. Its original goes to the trash\./,
+  },
+  'de-DE': {
+    actions: /^Aktionen$/,
+    join: /zusammenfügen/i,
+    archive: /die Archivversion verwenden/,
+    remove: /in den Papierkorb legen/,
+    warning: /nur die Archivversion von \W*1\W* Datei\. Ihr Original kommt in den Papierkorb\./,
+  },
+}))
+  test.describe(`a scan that takes part with its archive version (${locale})`, () => {
+    test.use({ locale });
+
+    test('goes to the trash itself, and the dialog says so before', async ({ page }) => {
+      await newVersion(page, first, 'archived.txt', 'text/plain');
+      await page.goto(listOf([first, second, third]));
+      for (const id of [first, second, third]) await page.locator(`[data-document="${id}"]`).click(free);
+      await page.getByRole('button', { name: words.actions }).click();
+      await page.getByRole('menuitem', { name: words.join }).click();
+      const dialog = page.getByRole('dialog');
+      const warning = dialog.getByText(words.warning);
+      const boxes = [words.archive, words.remove].map((name) => dialog.getByRole('checkbox', { name }));
+      // Only both together lose the original.
+      for (const one of boxes) {
+        await expect(warning).toHaveCount(0);
+        await one.press('Space');
+      }
+      await expect(warning).toBeVisible();
+      await boxes[0]?.press('Space');
+      await expect(warning).toHaveCount(0);
+    });
+  });
+
+test.describe('in a window of 320 pixels', () => {
+  test.use({ viewport: { width: 320, height: 568 } });
+
+  test('a long title has three lines, and the buttons of its row are in sight', async ({ page }) => {
+    const long = 'Contract about the delivery of furniture for the office '.repeat(3).slice(0, 127);
+    for (const id of [first, second, third]) await patch(page, id, { title: long });
+    await page.goto(listOf([first, second, third]));
+    for (const id of [first, second, third]) await page.locator(`[data-document="${id}"]`).click(free);
+    await bar(page).getByRole('button', { name: 'Change', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^Join/ }).click();
+    const row = rows(page).nth(0);
+    await row.scrollIntoViewIfNeeded();
+    for (const name of [/ up$/, / down$/])
+      await expect(row.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+    const { height = 0 } = (await row.boundingBox()) ?? {};
+    // Three lines, and the space around them.
+    expect(height).toBeLessThan(90);
+    // A screen reader reads the whole title.
+    await expect(row).toHaveAccessibleName(long);
+  });
 });

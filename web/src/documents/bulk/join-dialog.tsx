@@ -84,6 +84,9 @@ export function JoinDialog({
       ? text('join-not-owner')
       : undefined;
   const isReady = data !== undefined && parts.length > 1;
+  const removes = removesOld && keepReason === undefined;
+  /** Their originals are nowhere in the new document. */
+  const scans = parts.filter((document) => partOf(document, takesArchive) === 'archive').length;
   const last = documents.findIndex(({ id }) => id === lastMoved);
   const send = () =>
     onSend({
@@ -91,7 +94,7 @@ export function JoinDialog({
       order,
       like: like !== null && order.includes(like) ? like : null,
       takesArchive,
-      removesOld: removesOld && keepReason === undefined,
+      removesOld: removes,
     });
 
   return (
@@ -140,7 +143,9 @@ export function JoinDialog({
                     <Thumbnail document={document} />
                   </span>
                   <span className={styles.name}>
-                    <span dir="auto">{title}</span>
+                    <span dir="auto" className={styles.title} title={title}>
+                      {title}
+                    </span>
                     {part !== 'original' && (
                       <span className={styles.note}>
                         {text(part ? 'join-with-archive' : 'join-left-out')}
@@ -199,10 +204,11 @@ export function JoinDialog({
           <CheckField
             label={text('join-remove')}
             hint={keepReason ?? text('join-remove-help')}
-            value={removesOld && keepReason === undefined}
+            value={removes}
             onChange={setRemovesOld}
             isReadOnly={keepReason !== undefined}
           />
+          {removes && scans > 0 && <Message kind="info">{text('join-scans', { count: scans })}</Message>}
         </>
       )}
       {error != null && <Failure error={error} />}

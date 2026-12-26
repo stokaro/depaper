@@ -582,6 +582,12 @@ bulk-other-tags-repeated = Somebody has moved, added or deleted a tag, so other 
 bulk-tags-unknown = Nothing has changed yet, because the tags did not load. Without them, Depaper cannot say which ones change. Confirm once more to try again.
 # The selection has another number of documents, after an attempt without an answer.
 bulk-other-number-repeated = The selection now has another number of documents: { $count }. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
+# The details of a notice, after "Nothing was changed". The user has closed the dialog before the answer came.
+bulk-closed-number = In the meantime, the selection has got another number of documents: { $count }.
+bulk-closed-tags = In the meantime, somebody has moved, added or deleted a tag, so other tags would change now.
+bulk-closed-unknown = The tags did not load, so Depaper cannot say which ones would change.
+# After one of the two sentences above. $names has titles of documents. The page cannot tell which of the two it is.
+bulk-gone = Deleted or hidden from you: { $names }.
 bulk-no-right = You may not change all of the selected documents.
 bulk-not-owner = One of the selected documents belongs to somebody else. Only the owner can change its access.
 # In a menu that cannot say what a change would do. The reason stands above it.
@@ -674,6 +680,12 @@ join-archive = Use the archive version of files that are not PDF
 join-archive-help = Without it, such files are left out.
 join-remove = Move the old documents to the trash
 join-remove-help = This happens after the new document is in the archive. What is left out stays.
+# Below the last entry, if it and the use of archive versions are both switched on. The originals are for example scans.
+join-scans =
+    { $count ->
+        [one] The new document gets only the archive version of { $count } file. Its original goes to the trash.
+       *[other] The new document gets only the archive versions of { $count } files. Their originals go to the trash.
+    }
 join-may-not-delete = You do not have the right to delete documents, so the old ones stay.
 join-not-owner = One of the documents belongs to somebody else, so the old ones stay.
 # Popups about the work of the server.
@@ -913,7 +925,7 @@ save-with-inbox =
        *[other] Your settings take inbox tags away with each save. These tags lie below { $parents } and are removed too: { $tags }
     }
 # After a try to save. The names stand below it.
-save-more-tags = Nothing was saved. In the meantime, another tag has come below an inbox tag, and this save would remove it too. Look at the names below, and save once more.
+save-more-tags = Nothing was saved. This save would also remove a tag below an inbox tag that this page had not named before. Look at the names below, and save once more.
 # After a save. The connection broke before the answer came.
 save-unanswered = The server did not answer, so nobody knows yet whether it has your changes. Your entries are still here.
 # Above the form. $fields are the names of custom fields.

@@ -16,6 +16,8 @@ export class MoreTagsGo extends Error {}
 export async function newestTags(queries: QueryClient) {
   try {
     const newest = await loadTags(answerLimit());
+    // The page can have asked before, and that answer can still be on its way. It is older than this one.
+    await queries.cancelQueries({ queryKey: tagsQuery.queryKey });
     queries.setQueryData(tagsQuery.queryKey, newest);
     return newest;
   } catch (error) {

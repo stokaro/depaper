@@ -31,7 +31,7 @@ import {
   noPlan,
   type Plan,
 } from './change.ts';
-import { mostTurned } from './pages.ts';
+import { listOf, mostTurned, type Titles } from './pages.ts';
 import { clickField, clickTag } from './plan.ts';
 import { selectionQuery } from './request.ts';
 import { useSending } from './use-sending.ts';
@@ -182,8 +182,11 @@ export function BulkBar({
   const now = isReady ? { chosen, filters, count } : undefined;
   // The list has loaded in between, and the selection was not compared yet.
   if (open && !target && now) sending.setTarget(now);
+  /** The titles when the dialog was opened. A document that is deleted meanwhile has no other one. */
+  const [titles, setTitles] = useState<Titles>(new Map());
   const begin = (next: Open) => {
     setOpen(next);
+    setTitles(new Map(documents.map(({ id, title }) => [id, title ?? ''])));
     sending.begin(now);
   };
   const effectIn = ({ kind, plan, items, counts }: Wish, selected: number) =>
@@ -307,10 +310,13 @@ export function BulkBar({
     onOpenMenu(creating?.kind);
     setCreating(undefined);
   };
-  const { news } = sending;
+  const { news, gone } = sending;
   const other = news && {
     count: news.turn,
-    text: text(news.text, { count: target?.count ?? 0 }),
+    text: [
+      text(news.text, { count: target?.count ?? 0 }),
+      ...(gone ? [text('bulk-gone', { names: listOf(gone, titles, text) })] : []),
+    ].join(' '),
     isAlarm: news.isAlarm,
   };
   const linesWith = (most?: number) =>

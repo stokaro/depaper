@@ -641,6 +641,31 @@ test.describe('the present state of the documents', () => {
       expect((await stored(page, 101)).tags).toEqual([]);
     });
 
+  test('has another tag below the removed one, and the dialog is closed: the notice asks for nothing', async ({
+    page,
+  }) => {
+    const { car, flat, sent } = await planFlat(page);
+    await apply(page).click();
+    await expect(question(page, 3)).toBeVisible();
+    let release = () => {};
+    const isFree = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route('**/api/tags/*', async (route) => {
+      await isFree;
+      await route.continue();
+    });
+    await move(page, car, flat);
+    await confirm(question(page, 3));
+    await question(page, 3).getByRole('button', { name: 'Cancel' }).click();
+    release();
+    const failed = notice(page, /^The change of \W*3\W* documents has failed\. Nothing was changed\./);
+    await failed.getByText('Details').click();
+    await expect(failed).toContainText('so other tags would change now');
+    await expect(failed).not.toContainText('once more');
+    expect(sent).toEqual([]);
+  });
+
   test('has a new tag below the removed one since the question is open: a superuser reads it too', async ({
     page,
   }) => {
