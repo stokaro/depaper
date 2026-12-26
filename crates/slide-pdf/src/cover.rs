@@ -1,0 +1,645 @@
+//! What nobody sees on a slide, because something opaque is in front of it.
+//!
+//! Every program can take the pictures out of a PDF file, so a part of a photo that
+//! somebody has covered must not be in it.
+
+use std::hash::{BuildHasher, RandomState};
+use std::ops::Range;
+
+use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape as _, Size, Stroke, StrokeOpts};
+
+use crate::plain::Step;
+
+/// How exact a curve is, in points of the page as a picture. Straight lines are exact,
+/// so a box that ends where the page ends covers everything there.
+const TOLERANCE: f64 = 0.1;
+const EXACT: f64 = -1e-6;
+
+/// The page as a picture. A point counts only if it is covered completely.
+pub struct Covers {
+    /// From the page to the picture.
+    by: Affine,
+    width: usize,
+    height: usize,
+    points: Vec<bool>,
+    is_empty: bool,
+    /// Boxes that stand straight, for a photo with the same place.
+    boxes: Vec<Rect>,
+    /// How many pictures are behind that somebody could cover.
+    behind: usize,
+}
+
+impl Covers {
+    /// `scale` says how many points the picture has for each point of the page, and
+    /// `behind` how often [`hidden`](Self::hidden) is called.
+    pub fn new(page: Size, scale: f64, behind: usize) -> Self {
+        let width = (page.width * scale).ceil().max(1.0) as usize;
+        let height = (page.height * scale).ceil().max(1.0) as usize;
+        let (across, down) = (width as f64 / page.width, height as f64 / page.height);
+        Self {
+            by: Affine::scale_non_uniform(across, down),
+            width,
+            height,
+            points: vec![false; width * height],
+            is_empty: true,
+            boxes: Vec::new(),
+            behind,
+        }
+    }
+
+    /// Whether there is still a picture behind.
+    pub fn is_needed(&self) -> bool {
+        self.behind > 0
+    }
+
+    /// A picture with transparent points needs [`add_picture`](Self::add_picture).
+    pub fn add(&mut self, step: &Step) {
+        if !self.is_needed() {
+            return;
+        }
+        match step {
+            Step::Area {
+                path,
+                color,
+                even_odd,
+            } if color.a == 255 => self.add_form(path, *even_odd),
+            Step::Line {
+                path,
+                color,
+                width,
+                outside: None,
+                ..
+            } if color.a == 255 => {
+                // Without the ends and corners, because this is never too much.
+                let style = Stroke::new(*width)
+                    .with_caps(kurbo::Cap::Butt)
+                    .with_join(kurbo::Join::Bevel);
+                let tolerance = TOLERANCE / self.by.determinant().sqrt();
+                let form = kurbo::stroke(path.iter(), &style, &StrokeOpts::default(), tolerance);
+                self.add_form(&form, false);
+            }
+            Step::Photo {
+                photo,
+                visible,
+                by,
+                opacity,
+                ..
+            } if photo.is_opaque && *opacity >= 1.0 => {
+                self.add_form(&(*by * visible.to_path(0.1)), false);
+            }
+            _ => {}
+        }
+    }
+
+    fn add_form(&mut self, form: &BezPath, even_odd: bool) {
+        let form = self.by * form.clone();
+        let place = form.bounding_box();
+        let [left, top, right, bottom] = self.window(place);
+        if left == right || top == bottom {
+            return;
+        }
+        self.is_empty = false;
+        if is_box(&form, place) {
+            self.boxes.push(place);
+        }
+        let form = Affine::translate((-(left as f64), -(top as f64))) * form;
+        let margin = if has_curves(&form) { TOLERANCE } else { EXACT };
+        let mut rows: Vec<Row> = Vec::new();
+        rows.resize_with(bottom - top, Row::default);
+        for (from, to) in lines(&form) {
+            add_line(&mut rows, from, to, margin);
+        }
+        let points = self.points.chunks_exact_mut(self.width).skip(top);
+        for (row, points) in rows.into_iter().zip(points) {
+            row.add_to(&mut points[left..right], even_odd);
+        }
+    }
+
+    /// `by` leads from the points of the picture to the page.
+    pub fn add_picture(&mut self, width: usize, is_opaque: &[bool], by: Affine) {
+        let by = self.by * by;
+        let back = by.inverse();
+        let height = is_opaque.len() / width.max(1);
+        let place = by.transform_rect_bbox(Rect::new(0.0, 0.0, width as f64, height as f64));
+        let [left, top, right, bottom] = self.window(place);
+        if left == right || top == bottom || !back.is_finite() {
+            return;
+        }
+        self.is_empty = false;
+        let sums = Sums::of(is_opaque.chunks_exact(width));
+        let look = Look {
+            sums: &sums,
+            by: back,
+            // A viewer mixes the colors of points that stand beside each other.
+            around: [0.0, 1.0],
+            most: [EVERYTHING; 2],
+        };
+        let mut look = look.rows(left..right);
+        let mut row = vec![false; right - left];
+        let points = self.points.chunks_exact_mut(self.width).enumerate();
+        for (y, points) in points.take(bottom).skip(top) {
+            look(y, &mut row);
+            for (point, is_covered) in points[left..right].iter_mut().zip(&row) {
+                *point |= is_covered;
+            }
+        }
+    }
+
+    /// The points of which a part is in this place: left, top, right and bottom.
+    fn window(&self, place: Rect) -> [usize; 4] {
+        if !place.is_finite() {
+            return [0; 4];
+        }
+        // A number below zero becomes zero.
+        let right = (place.x1.ceil() as usize).min(self.width);
+        let bottom = (place.y1.ceil() as usize).min(self.height);
+        let left = (place.x0.floor() as usize).min(right);
+        let top = (place.y0.floor() as usize).min(bottom);
+        [left, top, right, bottom]
+    }
+
+    /// What nobody sees of a picture, if there can be something. `by` leads from its
+    /// points to the page, and only `visible` is there.
+    pub fn hidden(
+        &mut self,
+        (width, height): (usize, usize),
+        visible: Rect,
+        by: Affine,
+    ) -> Option<Hidden> {
+        self.behind = self.behind.saturating_sub(1);
+        if self.is_empty {
+            return None;
+        }
+        let by = self.by * by;
+        let place = by.transform_rect_bbox(visible);
+        let [left, top, right, bottom] = self.window(place);
+        let rows = self.points.chunks_exact(self.width);
+        let rows = rows.take(bottom).skip(top).map(|row| &row[left..right]);
+        let sums = Sums::of(rows);
+        let around_all = |it: &Rect| it.inflate(1e-3, 1e-3).contains_rect(place);
+        let covered = sums.sums.last().map_or(0, |all| *all as usize);
+        (covered > 0).then(|| Hidden {
+            is_everything: covered == (right - left) * (bottom - top)
+                || self.boxes.iter().any(around_all),
+            window: Rect::new(0.0, 0.0, (right - left) as f64, (bottom - top) as f64),
+            sums,
+            by: Affine::translate((-(left as f64), -(top as f64))) * by,
+            width,
+            height,
+            visible,
+        })
+    }
+}
+
+/// The points of a picture that nobody sees.
+pub struct Hidden {
+    pub is_everything: bool,
+    /// The part of the page where the picture is.
+    sums: Sums,
+    window: Rect,
+    by: Affine,
+    width: usize,
+    height: usize,
+    visible: Rect,
+}
+
+impl Hidden {
+    /// Whether there is at least one.
+    pub fn is_there(&self) -> bool {
+        let mut rows = self.rows();
+        let mut row = vec![false; self.width];
+        (0..self.height).any(|y| {
+            rows(y, &mut row);
+            row.contains(&true)
+        })
+    }
+
+    /// Changes the flags for a row into those for another one. The points at the edge
+    /// of a cover stay, so that no line is there.
+    pub fn rows(&self) -> impl FnMut(usize, &mut [bool]) {
+        let look = Look {
+            sums: &self.sums,
+            by: self.by,
+            around: [1.0, 0.0],
+            most: [self.visible, self.window],
+        };
+        look.rows(0..self.width)
+    }
+
+    /// The same for the same picture behind the same cover.
+    pub fn key(&self, hasher: &RandomState) -> u64 {
+        let place = self.by.as_coeffs().map(f64::to_bits);
+        let Rect { x0, y0, x1, y1 } = self.visible;
+        let visible = [x0, y0, x1, y1].map(f64::to_bits);
+        hasher.hash_one((&self.sums.sums, self.sums.width, place, visible))
+    }
+}
+
+/// Gives each hidden point the color of one beside them, so that a JPEG file has no
+/// hard edge there. `find` changes the flags for a row into those for the next one.
+pub fn blank(points: &mut [[u8; 4]], width: usize, mut find: impl FnMut(usize, &mut [bool])) {
+    let mut hidden = vec![false; width];
+    let mut last = None;
+    for y in 0..points.len() / width.max(1) {
+        let row = y * width..(y + 1) * width;
+        find(y, &mut hidden);
+        let Some(first) = hidden.iter().position(|it| !it) else {
+            if let Some(color) = last {
+                points[row].fill(color);
+            }
+            continue;
+        };
+        if last.is_none() {
+            let color = points[row.start + first];
+            points[..row.start].fill(color);
+        }
+        last = Some(blank_row(&mut points[row], &hidden, first));
+    }
+    if last.is_none() {
+        points.fill([128, 128, 128, 255]);
+    }
+}
+
+/// Returns the last color of the row.
+fn blank_row(row: &mut [[u8; 4]], hidden: &[bool], first: usize) -> [u8; 4] {
+    let mut last = row[first];
+    let mut x = 0;
+    while let Some(start) = hidden[x..].iter().position(|it| *it) {
+        let start = x + start;
+        let end = hidden[start..].iter().position(|it| !it);
+        let end = end.map_or(row.len(), |end| start + end);
+        if start > 0 {
+            last = row[start - 1];
+        }
+        let after = row.get(end).copied().unwrap_or(last);
+        let middle = start.midpoint(end);
+        row[start..middle].fill(last);
+        row[middle..end].fill(after);
+        x = end;
+    }
+    row[row.len() - 1]
+}
+
+/// For each point of one picture, whether those of another one at the same place are
+/// all set.
+struct Look<'a> {
+    sums: &'a Sums,
+    /// From the points of the one to those of the other.
+    by: Affine,
+    /// How much around a point has to be set too, in points of the one and of the
+    /// other, and where nobody looks.
+    around: [f64; 2],
+    most: [Rect; 2],
+}
+
+const EVERYTHING: Rect = Rect::new(-1e12, -1e12, 1e12, 1e12);
+
+impl<'a> Look<'a> {
+    fn place(&self, x: usize, y: usize) -> [Range<i64>; 2] {
+        let point = Rect::from_origin_size((x as f64, y as f64), (1.0, 1.0));
+        let [own, others] = self.around;
+        let own = point.inflate(own, own).intersect(self.most[0]);
+        let place = self.by.transform_rect_bbox(own).inflate(others, others);
+        let place = place.intersect(self.most[1]);
+        [touched(place.x0, place.x1), touched(place.y0, place.y1)]
+    }
+
+    fn rows(self, columns: Range<usize>) -> impl FnMut(usize, &mut [bool]) + use<'a> {
+        let [_, b, c, _, _, _] = self.by.as_coeffs();
+        let is_upright = b == 0.0 && c == 0.0;
+        let start = columns.start;
+        let across: Vec<_> = if is_upright {
+            columns.map(|x| self.place(x, 0)[0].clone()).collect()
+        } else {
+            Vec::new()
+        };
+        let mut before = None;
+        move |y, row| {
+            if !is_upright {
+                for (x, is_set) in row.iter_mut().enumerate() {
+                    let [across, down] = self.place(start + x, y);
+                    *is_set = self.sums.are_set(&across, &down);
+                }
+                return;
+            }
+            // A photo has many rows for one row of the page.
+            let [_, down] = self.place(start, y);
+            if before.as_ref() != Some(&down) {
+                for (is_set, across) in row.iter_mut().zip(&across) {
+                    *is_set = self.sums.are_set(across, &down);
+                }
+                before = Some(down);
+            }
+        }
+    }
+}
+
+/// All points of which a part is between these places, and not a whole one more
+/// because of the last digit of a number.
+fn touched(from: f64, to: f64) -> Range<i64> {
+    let first = (from + 1e-6).floor() as i64;
+    first..((to - 1e-6).ceil() as i64).max(first + 1)
+}
+
+/// How many points are set above and left of each one.
+struct Sums {
+    width: usize,
+    height: usize,
+    sums: Vec<u32>,
+}
+
+impl Sums {
+    fn of<'a>(rows: impl ExactSizeIterator<Item = &'a [bool]>) -> Self {
+        let mut rows = rows.peekable();
+        let height = rows.len();
+        let width = rows.peek().map_or(0, |row| row.len());
+        let mut sums = Vec::with_capacity((width + 1) * (height + 1));
+        sums.resize(width + 1, 0);
+        for (y, row) in rows.enumerate() {
+            let mut of_the_row = 0;
+            sums.push(0);
+            for (x, is_set) in row.iter().enumerate() {
+                of_the_row += u32::from(*is_set);
+                sums.push(sums[y * (width + 1) + x + 1] + of_the_row);
+            }
+        }
+        Self {
+            width,
+            height,
+            sums,
+        }
+    }
+
+    /// Whether all these points are set. Nothing is set outside.
+    fn are_set(&self, across: &Range<i64>, down: &Range<i64>) -> bool {
+        let is_inside = |it: &Range<i64>, side: usize| it.start >= 0 && it.end <= side as i64;
+        if !is_inside(across, self.width) || !is_inside(down, self.height) {
+            return false;
+        }
+        let sum = |x: i64, y: i64| i64::from(self.sums[y as usize * (self.width + 1) + x as usize]);
+        let set = sum(across.end, down.end) + sum(across.start, down.start)
+            - sum(across.start, down.end)
+            - sum(across.end, down.start);
+        set == (across.end - across.start) * (down.end - down.start)
+    }
+}
+
+/// A row of points and the lines around a form that go through it.
+#[derive(Default)]
+struct Row {
+    /// Where a line goes through the middle, and whether it goes down.
+    middle: Vec<(f64, i32)>,
+    /// From the left to the right.
+    edges: Vec<(f64, f64)>,
+}
+
+impl Row {
+    fn add_to(mut self, points: &mut [bool], even_odd: bool) {
+        self.middle.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let width = points.len();
+        let mut is_inside = vec![false; width];
+        let mut level = 0;
+        for pair in self.middle.windows(2) {
+            level += pair[0].1;
+            if (even_odd && level % 2 != 0) || (!even_odd && level != 0) {
+                let start = (pair[0].0.floor().max(0.0) as usize).min(width);
+                let end = (pair[1].0.ceil().max(0.0) as usize).min(width);
+                is_inside[start..end.max(start)].fill(true);
+            }
+        }
+        for (from, to) in self.edges {
+            let start = (from.floor().max(0.0) as usize).min(width);
+            let end = ((to.floor() + 1.0).max(0.0) as usize).min(width);
+            is_inside[start..end.max(start)].fill(false);
+        }
+        for (point, is_inside) in points.iter_mut().zip(is_inside) {
+            *point |= is_inside;
+        }
+    }
+}
+
+fn add_line(rows: &mut [Row], from: Point, to: Point, margin: f64) {
+    let (above, below, way) = if from.y <= to.y {
+        (from, to, 1)
+    } else {
+        (to, from, -1)
+    };
+    let first = (above.y - margin).floor().max(0.0) as usize;
+    let last = ((below.y + margin).floor() + 1.0).max(0.0) as usize;
+    let last = last.min(rows.len());
+    let at = |y: f64| {
+        let share = (y - above.y) / (below.y - above.y);
+        above.lerp(below, share.clamp(0.0, 1.0)).x
+    };
+    for (y, row) in rows.iter_mut().enumerate().take(last).skip(first) {
+        let y = y as f64;
+        let ends = if above.y == below.y {
+            (above.x, below.x)
+        } else {
+            (at(y - margin), at(y + 1.0 + margin))
+        };
+        let (left, right) = (ends.0.min(ends.1), ends.0.max(ends.1));
+        row.edges.push((left - margin, right + margin));
+        if above.y <= y + 0.5 && y + 0.5 < below.y {
+            row.middle.push((at(y + 0.5), way));
+        }
+    }
+}
+
+/// The lines around a form, with those that close a part of it.
+fn lines(form: &BezPath) -> Vec<(Point, Point)> {
+    let mut lines = Vec::new();
+    let (mut start, mut last) = (Point::ZERO, Point::ZERO);
+    kurbo::flatten(form.iter(), TOLERANCE, |part| match part {
+        PathEl::MoveTo(to) => {
+            lines.push((last, start));
+            (start, last) = (to, to);
+        }
+        PathEl::LineTo(to) => {
+            lines.push((last, to));
+            last = to;
+        }
+        _ => {
+            lines.push((last, start));
+            last = start;
+        }
+    });
+    lines.push((last, start));
+    lines.retain(|(from, to)| from != to);
+    lines
+}
+
+fn has_curves(form: &BezPath) -> bool {
+    let mut parts = form.elements().iter();
+    parts.any(|part| matches!(part, PathEl::QuadTo(..) | PathEl::CurveTo(..)))
+}
+
+/// Whether a form is a box that stands straight.
+fn is_box(form: &BezPath, place: Rect) -> bool {
+    let is_one = form.elements().len() <= 6 && !has_curves(form);
+    is_one && (form.area().abs() - place.area()).abs() <= 1e-6 * place.area()
+}
+
+#[cfg(test)]
+mod tests {
+    use kurbo::{Circle, Ellipse};
+
+    use super::*;
+
+    const PAGE: Size = Size::new(100.0, 80.0);
+
+    fn covers(forms: &[(BezPath, bool)]) -> Covers {
+        let mut covers = Covers::new(PAGE, 2.0, 1);
+        for (form, even_odd) in forms {
+            covers.add_form(form, *even_odd);
+        }
+        covers
+    }
+
+    /// A photo of 90 x 60 points that is 45 x 30 points large.
+    fn hidden(covers: &mut Covers, by: Affine) -> Option<Vec<bool>> {
+        let whole = Rect::new(0.0, 0.0, 90.0, 60.0);
+        let hidden = covers.hidden((90, 60), whole, by * Affine::scale(0.5))?;
+        let mut points = vec![hidden.is_everything; 90 * 60];
+        if !hidden.is_everything {
+            let mut look = hidden.rows();
+            let mut row = [false; 90];
+            for (y, points) in points.as_chunks_mut::<90>().0.iter_mut().enumerate() {
+                look(y, &mut row);
+                *points = row;
+            }
+            assert_eq!(hidden.is_there(), points.contains(&true));
+        }
+        points.contains(&true).then_some(points)
+    }
+
+    /// Everything that is far inside goes, and nothing that a person can see.
+    fn assert_right(form: &BezPath, by: Affine, is_covered: impl Fn(Point) -> bool) {
+        let mut covers = covers(&[(form.clone(), false)]);
+        let hidden = hidden(&mut covers, by).unwrap();
+        assert!(hidden.contains(&true) && hidden.contains(&false));
+        for (number, is_hidden) in hidden.into_iter().enumerate() {
+            let (x, y) = ((number % 90) as f64 + 0.5, (number / 90) as f64 + 0.5);
+            let around = |far: f64, beside: f64| {
+                let steps = [-far, 0.0, far];
+                let mut places = steps.iter().flat_map(|a| steps.map(|b| (x + a, y + b)));
+                places.all(|(x, y)| {
+                    let x = x.clamp(-beside, 90.0 + beside);
+                    let y = y.clamp(-beside, 60.0 + beside);
+                    is_covered(by * Affine::scale(0.5) * Point::new(x, y))
+                })
+            };
+            // A point needs no cover beside the photo.
+            assert!(!is_hidden || around(1.0, 0.0), "{x} {y} is gone");
+            assert!(is_hidden || !around(4.0, 9.0), "{x} {y} is there");
+        }
+    }
+
+    #[test]
+    fn forms_hide_what_is_behind_them() {
+        let place = Affine::translate((30.0, 20.0));
+        let turned = place * Affine::rotate(0.4);
+        let tall = Rect::new(40.0, 25.0, 60.0, 48.0);
+        let round = Ellipse::new((52.0, 36.0), (18.0, 9.0), 0.3);
+        let circle = Circle::new((45.0, 40.0), 12.0);
+        for by in [
+            place,
+            turned,
+            turned * Affine::FLIP_X * Affine::translate((-45.0, 0.0)),
+        ] {
+            assert_right(&tall.to_path(0.01), by, |it| tall.contains(it));
+            assert_right(&round.to_path(0.01), by, |it| round.contains(it));
+            assert_right(&circle.to_path(0.01).reverse_subpaths(), by, |it| {
+                circle.contains(it)
+            });
+        }
+    }
+
+    #[test]
+    fn a_hole_covers_nothing() {
+        let mut frame = Rect::new(0.0, 0.0, 100.0, 80.0).to_path(0.1);
+        frame.extend(Rect::new(25.0, 15.0, 80.0, 55.0).to_path(0.1).iter());
+        let place = Affine::translate((30.0, 20.0));
+        assert_eq!(hidden(&mut covers(&[(frame.clone(), true)]), place), None);
+        // With the other rule it has no hole.
+        let all = hidden(&mut covers(&[(frame, false)]), place).unwrap();
+        assert!(all[45 * 90 + 45]);
+    }
+
+    #[test]
+    fn a_photo_goes_completely() {
+        let place = Rect::new(30.3, 20.3, 75.3, 50.3);
+        let by = Affine::translate(place.origin().to_vec2());
+        // One box with the same place, and two that are larger together.
+        let same = [(place.to_path(0.1), false)];
+        let two = [
+            (Rect::new(10.0, 10.0, 50.0, 70.0).to_path(0.1), false),
+            (Rect::new(45.0, 10.0, 90.0, 70.0).to_path(0.1), false),
+        ];
+        for forms in [&same[..], &two[..]] {
+            assert_eq!(hidden(&mut covers(forms), by), Some(vec![true; 90 * 60]));
+        }
+        // Two that end with the page, for a photo on the whole page.
+        let page = Affine::scale_non_uniform(100.0 / 45.0, 80.0 / 30.0);
+        let halves = [
+            (Rect::new(0.0, 0.0, 50.0, 80.0).to_path(0.1), false),
+            (Rect::new(50.0, 0.0, 100.0, 80.0).to_path(0.1), false),
+        ];
+        assert_eq!(
+            hidden(&mut covers(&halves), page),
+            Some(vec![true; 90 * 60])
+        );
+        let smaller = [(place.inset(-0.5).to_path(0.1), false)];
+        assert!(hidden(&mut covers(&smaller), by).unwrap().contains(&false));
+    }
+
+    #[test]
+    fn only_the_opaque_points_of_a_picture_cover() {
+        let is_opaque: Vec<_> = (0..40 * 40).map(|it| it % 40 >= 20).collect();
+        let mut covers = Covers::new(PAGE, 2.0, 1);
+        covers.add_picture(40, &is_opaque, Affine::scale(2.0));
+        let hidden = hidden(&mut covers, Affine::translate((20.0, 20.0))).unwrap();
+        // The picture is opaque from 40 to 80 points, and the photo starts at 20.
+        let row = &hidden[30 * 90..31 * 90];
+        assert!(
+            !row[..42].contains(&true) && row[50..85].iter().all(|it| *it),
+            "{row:?}"
+        );
+    }
+
+    #[test]
+    fn forms_beside_the_page_and_broken_ones_do_nothing() {
+        let far = Rect::new(-90.0, -90.0, -10.0, -10.0).to_path(0.1);
+        let mut broken = BezPath::new();
+        broken.move_to((f64::NAN, 0.0));
+        broken.line_to((90.0, f64::INFINITY));
+        broken.line_to((0.0, 90.0));
+        let mut covers = covers(&[(far, false), (broken, false), (BezPath::new(), true)]);
+        assert_eq!(hidden(&mut covers, Affine::IDENTITY), None);
+        covers.add_picture(0, &[], Affine::IDENTITY);
+        covers.add_picture(1, &[], Affine::IDENTITY);
+        covers.add_picture(1, &[true], Affine::scale(0.0));
+        assert_eq!(hidden(&mut covers, Affine::IDENTITY), None);
+    }
+
+    #[test]
+    fn hidden_points_get_the_color_beside_them() {
+        let color = |it: u8| [it, it, it, 255];
+        let mut points = [1, 9, 9, 9, 9, 2, 9, 9, 3, 9, 9, 9].map(color);
+        let hidden = points.map(|it| it[0] == 9);
+        blank(&mut points, 6, |y, row| {
+            row.copy_from_slice(&hidden[6 * y..][..6])
+        });
+        assert_eq!(points, [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3].map(color));
+        // The first row has none.
+        let mut points = [9, 9, 9, 4].map(color);
+        let hidden = points.map(|it| it[0] == 9);
+        blank(&mut points, 2, |y, row| {
+            row.copy_from_slice(&hidden[2 * y..][..2])
+        });
+        assert_eq!(points, [4; 4].map(color));
+        let mut points = [9; 4].map(color);
+        blank(&mut points, 2, |_, row| row.fill(true));
+        assert!(!points.contains(&color(9)));
+    }
+}

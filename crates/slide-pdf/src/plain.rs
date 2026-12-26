@@ -16,7 +16,7 @@ use kurbo::{Affine, BezPath, Rect, Shape as _};
 
 use crate::photo::{Photo, Photos, Wanted};
 use crate::queue::Queue;
-use crate::shapes::Element;
+use crate::shapes::{Element, Sheet};
 
 /// The page and the forms on it in points.
 pub enum Step {
@@ -41,6 +41,8 @@ pub enum Step {
         visible: Rect,
         by: Affine,
         opacity: f64,
+        /// It is no part of a master or a layout.
+        is_own: bool,
     },
     /// The number of the text.
     Text(usize),
@@ -82,22 +84,25 @@ impl Plain<'_> {
         }
         let form = form(context, element)?;
         let mut steps = Vec::new();
+        let is_own = element.sheet == Sheet::Slide;
         let (fill, color) = resolve::fill(context, shape);
         match (picture, fill) {
             (Some(picture), fill) => {
-                let (photo, hides_all) = self.photo(picture, &form)?;
+                let (photo, hides_all) = self.photo(picture, &form, is_own)?;
                 // The fill is behind the picture, and DeckCraft has more rules for it.
                 if !hides_all && fill.is_some_and(|fill| !fill.is_none()) {
                     return None;
                 }
-                steps.push(photo);
+                steps.extend(photo);
             }
             (None, None | Some(Fill::None)) => {}
             (None, Some(Fill::Solid { color: own })) => {
                 let color = context.color(&own, color);
                 steps.extend(areas(&form, color));
             }
-            (None, Some(Fill::Picture(picture))) => steps.push(self.photo(&picture, &form)?.0),
+            (None, Some(Fill::Picture(picture))) => {
+                steps.extend(self.photo(&picture, &form, is_own)?.0);
+            }
             (None, Some(_)) => return None,
         }
         steps.extend(line(context, shape, &form, picture.is_some())?);
@@ -118,6 +123,7 @@ impl Plain<'_> {
         context: &Ctx<'_>,
         fill: &Fill,
         color: Option<Rgba>,
+        is_own: bool,
     ) -> Option<Vec<Step>> {
         let size = self.presentation.slide_size;
         let page = Rect::new(0.0, 0.0, size.width, size.height);
@@ -135,14 +141,20 @@ impl Plain<'_> {
                     height: page.height(),
                     by: Affine::IDENTITY,
                 };
-                Some(vec![self.photo(picture, &form)?.0])
+                Some(Vec::from_iter(self.photo(picture, &form, is_own)?.0))
             }
             _ => None,
         }
     }
 
-    /// The second part says whether nobody sees what is behind it.
-    fn photo(&mut self, picture: &PictureFill, form: &Form) -> Option<(Step, bool)> {
+    /// No step for a photo that nobody sees. The second part says whether nobody sees
+    /// what is behind it.
+    fn photo(
+        &mut self,
+        picture: &PictureFill,
+        form: &Form,
+        is_own: bool,
+    ) -> Option<(Option<Step>, bool)> {
         let PictureMode::Stretch { fill_rect: edge } = picture.mode else {
             return None;
         };
@@ -151,6 +163,11 @@ impl Plain<'_> {
         let has_other_form = !is_box(&form.geometry, form.width, form.height);
         if is_changed || has_other_form || edge.iter().any(|it| !it.is_finite()) {
             return None;
+        }
+        let opacity = picture.alpha.unwrap_or(1.0).clamp(0.0, 1.0);
+        // A viewer has 255 steps from nothing to everything.
+        if opacity < 0.5 / 255.0 {
+            return Some((None, false));
         }
         let (width, height) = (form.width, form.height);
         let inside = Rect::new(
@@ -182,7 +199,6 @@ impl Plain<'_> {
             most_points: visible.area() * self.scale * self.scale,
         };
         let photo = self.photos.get(self.presentation, wanted, self.queue)?;
-        let opacity = picture.alpha.unwrap_or(1.0).clamp(0.0, 1.0);
         let hides_all = is_everywhere && photo.is_opaque && opacity >= 1.0;
         let step = Step::Photo {
             photo,
@@ -190,8 +206,9 @@ impl Plain<'_> {
             visible,
             by: form.by,
             opacity,
+            is_own,
         };
-        Some((step, hides_all))
+        Some((Some(step), hides_all))
     }
 
     /// Nobody sees what is beside the page, so it must not be in the file. Nothing

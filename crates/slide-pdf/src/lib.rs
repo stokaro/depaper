@@ -11,6 +11,7 @@
 //! order.
 
 mod area;
+mod cover;
 mod draw;
 mod jpeg;
 mod links;
@@ -21,8 +22,10 @@ mod queue;
 mod shapes;
 mod text;
 
+use std::ops::Range;
+
 use deckcraft_model::resolve::{self, Ctx};
-use deckcraft_model::{Presentation, Shape, ShapeKind};
+use deckcraft_model::{Background, Fill, Presentation, Shape, ShapeKind, Slide};
 use deckcraft_render::{PlacedText, RenderOpts};
 use deckcraft_text::datetime::DateTime;
 use krilla::destination::XyzDestination;
@@ -34,8 +37,9 @@ use krilla::surface::Surface;
 use krilla::{Document, SerializeSettings};
 
 use area::Area;
+use cover::Covers;
 use photo::Photos;
-use picture::Pictures;
+use picture::{Pictures, Placed};
 use plain::{Plain, Step};
 use queue::Queue;
 use shapes::{Contexts, Element, Sheet};
@@ -55,6 +59,8 @@ pub enum Error {
     NoPages,
     #[error("the font {0} cannot be written into a PDF file")]
     Font(String),
+    #[error("a photo could not be compressed")]
+    Photo,
     #[error("the PDF file could not be written: {0}")]
     Write(String),
 }
@@ -168,6 +174,13 @@ enum Part {
     Picture(Area),
 }
 
+/// A part without what is behind another one.
+enum Ready {
+    Plain(Vec<Step>),
+    /// With the texts in it.
+    Picture(Option<Placed>, Range<usize>),
+}
+
 impl Pages<'_> {
     fn draw(&mut self, surface: &mut Surface<'_>, slide: usize) -> Result<()> {
         // A date is the same in the pictures and in the text.
@@ -179,20 +192,105 @@ impl Pages<'_> {
         let texts = deckcraft_render::place_slide_with(self.presentation, slide, &options).texts;
         let parts = self.parts(slide, &texts);
         let parts = parts.unwrap_or_else(|| whole(texts.len()));
-        for part in parts {
-            match part {
-                Part::Plain(steps) => draw::draw(surface, steps, &texts, &mut self.fonts)?,
+        let mut ready = Vec::new();
+        let mut covers = self.covers(slide, &parts);
+        for part in parts.into_iter().rev() {
+            ready.push(match part {
+                Part::Plain(steps) => Ready::Plain(self.uncovered(steps, covers.as_mut())?),
                 Part::Picture(area) => {
                     let drawn = area.draw(self.presentation, slide, self.scale, now);
+                    let is_own = area.is_of_the_slide(&self.presentation.slides[slide]);
                     let (pictures, queue) = (&mut self.pictures, &mut self.queue);
-                    pictures.put(surface, drawn, self.size, area.is_photo(), queue);
-                    for text in &texts[area.texts] {
+                    let covers = covers.as_mut().map(|covers| (covers, is_own));
+                    let picture = pictures.get(drawn, self.size, area.is_photo(), covers, queue);
+                    Ready::Picture(picture, area.texts)
+                }
+            });
+        }
+        for part in ready.into_iter().rev() {
+            match part {
+                Ready::Plain(steps) => draw::draw(surface, steps, &texts, &mut self.fonts)?,
+                Ready::Picture(picture, own) => {
+                    if let Some(picture) = picture {
+                        picture.draw(surface);
+                    }
+                    for text in &texts[own] {
                         text::hidden(surface, text, &mut self.fonts)?;
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    /// Nothing for a slide without pictures of its own. Those of the master and the
+    /// layout are the same on many slides, so they stay as they are.
+    fn covers(&self, slide: usize, parts: &[Part]) -> Option<Covers> {
+        let slide = &self.presentation.slides[slide];
+        let is_own = |step: &&Step| matches!(step, Step::Photo { is_own: true, .. });
+        let own = parts.iter().map(|part| match part {
+            Part::Plain(steps) => steps.iter().filter(is_own).count(),
+            Part::Picture(area) => usize::from(area.is_of_the_slide(slide)),
+        });
+        let own = own.sum();
+        let (width, height) = (self.size.width().into(), self.size.height().into());
+        let page = kurbo::Size::new(width, height);
+        (own > 0).then(|| Covers::new(page, self.scale.usual, own))
+    }
+
+    /// Takes the parts of photos away that are behind something. The steps are in
+    /// front of everything that comes later.
+    fn uncovered(&mut self, steps: Vec<Step>, covers: Option<&mut Covers>) -> Result<Vec<Step>> {
+        let Some(covers) = covers else {
+            return Ok(steps);
+        };
+        let mut left = Vec::new();
+        for mut step in steps.into_iter().rev() {
+            if let Step::Photo {
+                photo,
+                place,
+                visible,
+                by,
+                is_own,
+                ..
+            } = &mut step
+            {
+                let to_the_page = *by * photo.points_on(*place);
+                let points = photo.points();
+                let hidden = is_own.then(|| {
+                    let visible = photo
+                        .points_on(*place)
+                        .inverse()
+                        .transform_rect_bbox(*visible);
+                    covers.hidden(points, visible, to_the_page)
+                });
+                if let Some(hidden) = hidden.flatten() {
+                    if hidden.is_everything {
+                        continue;
+                    }
+                    let known = &mut self.photos;
+                    let rest = known.without(self.presentation, photo, &hidden, &mut self.queue);
+                    *photo = rest.ok_or(Error::Photo)?;
+                }
+            }
+            covers.add(&step);
+            if let Step::Photo {
+                photo,
+                place,
+                by,
+                opacity: 1.0..,
+                ..
+            } = &step
+                && covers.is_needed()
+                && let Some(is_opaque) = photo.opaque_points(self.presentation)
+            {
+                let to_the_page = *by * photo.points_on(*place);
+                covers.add_picture(photo.points().0, &is_opaque, to_the_page);
+            }
+            left.push(step);
+        }
+        left.reverse();
+        Ok(left)
     }
 
     /// Nothing for a slide that DeckCraft has to draw as a whole.
@@ -214,7 +312,8 @@ impl Pages<'_> {
             scale: self.scale.of_words,
         };
         let (fill, color) = resolve::background(&contexts.slide, Some(slide));
-        let background = plain.background(&contexts.slide, &fill, color);
+        let is_own = has_own_picture(slide);
+        let background = plain.background(&contexts.slide, &fill, color, is_own);
         let mut parts = vec![match background {
             Some(steps) => Part::Plain(steps),
             None => Part::Picture(Area::background()),
@@ -246,10 +345,43 @@ fn whole(texts: usize) -> Vec<Part> {
     vec![Part::Picture(behind), Part::Picture(slide)]
 }
 
+/// Whether the background of a slide is a picture that no other slide has to have.
+fn has_own_picture(slide: &Slide) -> bool {
+    let background = slide.background.as_ref();
+    background.is_some_and(|it| {
+        matches!(
+            it,
+            Background::Fill {
+                fill: Fill::Picture(_)
+            }
+        )
+    })
+}
+
 fn has_mixed_colors(context: &Ctx<'_>, shape: &Shape) -> bool {
     if let ShapeKind::Group { children, .. } = &shape.kind {
         return children.iter().any(|it| has_mixed_colors(context, it));
     }
     let (effects, _) = resolve::effects(context, shape);
     effects.is_some_and(|effects| effects.fill_overlay.is_some())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_large_page_has_fewer_points_for_each_inch() {
+        let slide = Scale::of(Size::from_wh(960.0, 540.0).unwrap());
+        assert_eq!(
+            [slide.usual, slide.of_words].map(|it| (it * 72.0).round()),
+            [200.0, 300.0]
+        );
+        // A poster of the size A0.
+        let (width, height) = (2384.0, 3370.0);
+        let poster = Scale::of(Size::from_wh(width as f32, height as f32).unwrap());
+        for scale in [poster.usual, poster.of_words] {
+            assert!((15e6..16.1e6).contains(&(width * scale * height * scale)));
+        }
+    }
 }

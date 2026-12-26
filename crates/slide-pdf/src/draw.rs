@@ -77,6 +77,7 @@ pub fn draw(
                 visible,
                 by,
                 opacity,
+                is_own: _,
             } => {
                 let part = Rect::new(
                     place.x0 + photo.part.x0 * place.width(),

@@ -3,13 +3,13 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use deckcraft_model::{Presentation, Shape, ShapeKind};
+use deckcraft_model::{Presentation, Shape, ShapeKind, Slide};
 use deckcraft_render::{Image, RenderOpts, SlidePart};
 use deckcraft_text::datetime::DateTime;
 
 use crate::photo::is_photo;
 use crate::shapes::{Element, Sheet};
-use crate::{Scale, queue};
+use crate::{Scale, has_own_picture, queue};
 
 pub struct Area {
     sheet: Sheet,
@@ -70,6 +70,12 @@ impl Area {
             self.texts.end = element.texts.end;
             self.content = self.content.and(Content::of(presentation, element.shape));
         }
+    }
+
+    /// A picture of the master or the layout is the same on many slides.
+    pub fn is_of_the_slide(&self, slide: &Slide) -> bool {
+        let is_background = matches!(self.shapes, Shapes::All | Shapes::None);
+        self.sheet == Sheet::Slide || (is_background && has_own_picture(slide))
     }
 
     /// A photo without loss is much larger than the one in the presentation. Around

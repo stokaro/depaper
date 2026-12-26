@@ -7,7 +7,8 @@ use std::path::Path;
 use depaper_processing::{OfficeFile, Stop};
 use depaper_test_documents::office::{self, Parts, pack};
 use depaper_test_documents::open;
-use image::{ImageFormat, Rgb, RgbImage};
+use image::imageops::FilterType;
+use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
 
 use crate::common::*;
 use crate::office::{
@@ -17,6 +18,7 @@ use crate::pages::ODP;
 
 const FIRST: &str = "ppt/slides/slide1.xml";
 const SECOND: &str = "ppt/slides/slide2.xml";
+const OWN_PHOTO: &str = "ppt/media/photo.jpg";
 
 /// More points beside each other that differ are something that a person can see.
 /// The edge of a letter or a photo has up to two on another place.
@@ -88,8 +90,9 @@ fn talk(slide: &str, shapes: &str) -> Parts {
     change(&mut parts, slide, "</p:spTree>", &shapes);
     let link = [slide, "rId9", "image", "image/jpeg"];
     let photo = photo(400, 300, 1);
-    let turned = turned(&photo);
-    add(&mut parts, "ppt/media/photo.jpg", photo, link);
+    // As high as wide, so that its size does not show whether somebody turned it.
+    let turned = turned(&self::photo(300, 300, 2));
+    add(&mut parts, OWN_PHOTO, photo, link);
     let link = [slide, "rId8", "image", "image/jpeg"];
     add(&mut parts, "ppt/media/turned.jpg", turned, link);
     parts
@@ -197,6 +200,13 @@ fn plain_shapes() -> String {
         )
         .replace(" vert=\"1\"", "")
         .replace("<a:bodyPr/>", "<a:bodyPr vert=\"vert270\"/>"),
+        shape(
+            18,
+            [560, 40, 150, 60],
+            "",
+            "rect|<a:noFill/>",
+            &run("", glass, "Paleword").replace("sz=\"1400\"", "sz=\"2800\""),
+        ),
         picture(20, [20, 330, 80, 60], "", "", &border),
         picture(
             21,
@@ -427,6 +437,7 @@ fn plain_shapes_are_no_pictures_and_look_the_same() {
         "Boxedword",
         "Group",
         "Sideword",
+        "Paleword",
     ];
     assert_once(&office.pdf, &words);
     assert_eq!(missing_fonts(&office.pdf), [""; 0]);
@@ -449,6 +460,48 @@ fn other_shapes_are_pictures_at_the_right_place_of_the_order() {
     let words = ["Deepword", "Frontword", "Saidword"];
     assert_once(&office.pdf, &words);
     assert_archive_has(&office, &words, 2);
+}
+
+/// DeckCraft draws the whole slide for each of them, so a slide with hundreds would
+/// need minutes.
+#[test]
+fn many_pictures_of_a_slide_are_one() {
+    let dashes = line(2.0, "803030", "<a:prstDash val=\"dash\"/>");
+    let shapes = (0..24).map(|number| {
+        let place = [20 + number * 25, 230 + number * 2, 60, 60];
+        let form = if number % 2 == 0 {
+            format!("rect|{dashes}")
+        } else {
+            format!("ellipse|{}", fill("40C0A0"))
+        };
+        shape(100 + number, place, "", &form, "")
+    });
+    let parts = talk(SECOND, &shapes.collect::<String>());
+    let (office, content) = office("slides-many", &parts);
+    assert!(embedded(&office.pdf, "2").len() <= 4);
+    let differences = largest_differences(&office.pdf, &content);
+    assert!(differences[1] <= MOST_WRONG, "{differences:?}");
+}
+
+/// A picture of the shape alone would have other colors.
+#[test]
+fn colors_mix_with_those_behind_them() {
+    let half = "<a:solidFill><a:srgbClr val=\"FFE000\"><a:alpha val=\"50000\"/></a:srgbClr>\
+                </a:solidFill><a:effectLst><a:fillOverlay blend=\"mult\"><a:solidFill>\
+                <a:srgbClr val=\"60C0C0\"/></a:solidFill></a:fillOverlay></a:effectLst>";
+    let shapes = [
+        shape(
+            10,
+            [100, 60, 200, 150],
+            "",
+            &format!("rect|{}", fill("3060C0")),
+            "",
+        ),
+        shape(11, [200, 100, 200, 150], "", &format!("ellipse|{half}"), ""),
+    ];
+    let (office, content) = office("slides-mixed", &talk(SECOND, &shapes.concat()));
+    let differences = largest_differences(&office.pdf, &content);
+    assert!(differences[1] <= MOST_WRONG, "{differences:?}");
 }
 
 /// A link that opens a file or starts a program is only its words.
@@ -526,6 +579,304 @@ fn what_is_cut_away_from_a_photo_is_not_in_the_file() {
             .collect();
         assert_eq!(sizes, [size], "{name}");
     }
+}
+
+/// A gray photo with a red number at 200 to 300 x 150 to 200 points of its place.
+fn photo_with_a_number() -> RgbImage {
+    RgbImage::from_fn(800, 600, |x, y| {
+        let gray = 90 + ((x / 40 + y / 40) % 2) as u8 * 60;
+        let is_number = (200..400).contains(&x) && (200..300).contains(&y) && x / 8 % 2 == 0;
+        Rgb(if is_number { [230, 0, 0] } else { [gray; 3] })
+    })
+}
+
+fn jpeg_with_a_number() -> Vec<u8> {
+    let mut file = Cursor::new(Vec::new());
+    let photo = photo_with_a_number();
+    photo.write_to(&mut file, ImageFormat::Jpeg).unwrap();
+    file.into_inner()
+}
+
+/// How many red points the pictures of the second page have. Nobody sees some of them.
+fn red_points(folder: &Path, pdf: &Path) -> usize {
+    let start = folder.join("picture");
+    let names = [pdf.to_str().unwrap(), start.to_str().unwrap()];
+    crate::common::run(
+        "pdfimages",
+        &["-png", "-f", "2", "-l", "2", names[0], names[1]],
+    );
+    let files = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().path());
+    let pictures = files.filter(|file| file.extension().is_some_and(|it| it == "png"));
+    let red = pictures.map(|file| {
+        let picture = image::open(file).unwrap().to_rgb8();
+        let is_red = |it: &&Rgb<u8>| it.0[0] > 150 && it.0[1] < 70 && it.0[2] < 70;
+        picture.pixels().filter(is_red).count()
+    });
+    red.sum()
+}
+
+/// The second slide with a photo at 100 x 50 points and something in front of it.
+fn covered(photo: &[u8], cover: &str) -> Parts {
+    let own = picture(21, [100, 50, 400, 300], "", "", "");
+    let mut parts = talk(SECOND, &format!("{own}{cover}"));
+    let medium = parts
+        .iter_mut()
+        .find(|(name, _)| name == OWN_PHOTO)
+        .unwrap();
+    medium.1 = photo.to_vec();
+    parts
+}
+
+/// Every program can take the pictures out of a PDF file.
+#[test]
+fn what_is_covered_of_a_photo_is_not_in_the_file() {
+    let photo = jpeg_with_a_number();
+    let black = fill("000000");
+    let number = [195, 145, 110, 60];
+    let shadow = "<a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\">\
+                  <a:srgbClr val=\"404040\"/></a:outerShdw></a:effectLst>";
+    let half = "<a:solidFill><a:srgbClr val=\"000000\"><a:alpha val=\"50000\"/></a:srgbClr>\
+                </a:solidFill>";
+    let box_of = |rest: &str| shape(22, number, "", &format!("rect|{rest}"), "");
+    let blip = "<a:blip r:embed=\"rId9\"/>";
+    let blip_with = |change: &str| format!("<a:blip r:embed=\"rId9\">{change}</a:blip>");
+    let two = |id, x| shape(id, [x, 145, 60, 60], "", &format!("rect|{black}"), "");
+    let group = format!(
+        "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"40\" name=\"Group\"/><p:cNvGrpSpPr/><p:nvPr/>\
+         </p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"2476500\" y=\"1841500\"/>\
+         <a:ext cx=\"1397000\" cy=\"762000\"/><a:chOff x=\"0\" y=\"0\"/>\
+         <a:chExt cx=\"254000\" cy=\"254000\"/></a:xfrm></p:grpSpPr>{}</p:grpSp>",
+        shape(41, [0, 0, 20, 20], "", &format!("rect|{black}"), "")
+    );
+    let covers = [
+        ("box", box_of(&black), 0),
+        ("two", two(22, 195) + &two(23, 245), 0),
+        ("group", group, 0),
+        (
+            "round",
+            shape(
+                22,
+                [150, 100, 200, 150],
+                "",
+                &format!("ellipse|{black}"),
+                "",
+            ),
+            0,
+        ),
+        (
+            "turned",
+            shape(
+                22,
+                [170, 95, 160, 160],
+                "rot=\"2700000\"",
+                &format!("rect|{black}"),
+                "",
+            ),
+            0,
+        ),
+        ("shadow", box_of(&format!("{black}{shadow}")), 0),
+        (
+            "line",
+            shape(
+                22,
+                [190, 175, 120, 0],
+                "",
+                &format!("line|{}", line(64.0, "000000", "")),
+                "",
+            ),
+            0,
+        ),
+        (
+            "photo",
+            picture(22, number, "", "<a:srcRect l=\"60000\" t=\"60000\"/>", ""),
+            0,
+        ),
+        // Somebody sees the number.
+        (
+            "soft",
+            box_of(&format!(
+                "{black}<a:effectLst><a:softEdge rad=\"508000\"/></a:effectLst>"
+            )),
+            100,
+        ),
+        ("nearly", box_of(&half.replace("50000", "90000")), 1_000),
+        ("half", box_of(half), 1_000),
+        (
+            "glass",
+            picture(22, number, "", "<a:srcRect l=\"60000\" t=\"60000\"/>", "")
+                .replace(blip, &blip_with("<a:alphaModFix amt=\"50000\"/>")),
+            1_000,
+        ),
+        (
+            "beside",
+            shape(22, [320, 145, 110, 60], "", &format!("rect|{black}"), ""),
+            1_000,
+        ),
+    ];
+    for (name, cover, least) in covers {
+        let folder = folder(&format!("slides-covered-{name}"));
+        let (office, content) = office(&format!("slides-cover-{name}"), &covered(&photo, &cover));
+        let red = red_points(&folder, &office.pdf);
+        assert!(
+            red >= least && (least > 0 || red == 0),
+            "{name}: {red} red points"
+        );
+        let differences = largest_differences(&office.pdf, &content);
+        assert!(differences[1] <= MOST_WRONG, "{name}: {differences:?}");
+        let sizes = embedded(&office.pdf, "2");
+        assert!(sizes.iter().any(|it| it.size == ["800", "600"]), "{name}");
+    }
+}
+
+/// A photo with a soft edge is a picture that DeckCraft draws.
+#[test]
+fn what_is_covered_of_a_drawn_photo_is_not_in_the_file() {
+    let photo = jpeg_with_a_number();
+    let soft = "<a:effectLst><a:softEdge rad=\"25400\"/></a:effectLst>";
+    let box_at = |x| {
+        shape(
+            22,
+            [x, 145, 110, 60],
+            "",
+            &format!("rect|{}", fill("000000")),
+            "",
+        )
+    };
+    for (name, x, is_covered) in [("over", 195, true), ("beside", 320, false)] {
+        let mut parts = covered(&photo, &box_at(x));
+        let end = "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>";
+        let new = end.replace("</p:spPr>", &format!("{soft}</p:spPr>"));
+        change(&mut parts, SECOND, end, &new);
+        let folder = folder(&format!("slides-drawn-pictures-{name}"));
+        let (office, _) = office(&format!("slides-drawn-{name}"), &parts);
+        assert_eq!(embedded(&office.pdf, "2")[0].kind, "image", "{name}");
+        let red = red_points(&folder, &office.pdf);
+        assert!(
+            if is_covered { red == 0 } else { red > 1_000 },
+            "{name}: {red}"
+        );
+    }
+}
+
+#[test]
+fn a_photo_that_nobody_sees_is_not_in_the_file() {
+    let photo = jpeg_with_a_number();
+    let same = [100, 50, 400, 300];
+    let behind = shape(22, same, "", &format!("rect|{}", fill("336699")), "");
+    let mut invisible = covered(&photo, "");
+    let blip = "<a:blip r:embed=\"rId9\"/>";
+    let none = "<a:blip r:embed=\"rId9\"><a:alphaModFix amt=\"0\"/></a:blip>";
+    change(&mut invisible, SECOND, blip, none);
+    let talks = [
+        ("behind", covered(&photo, &behind)),
+        ("invisible", invisible),
+    ];
+    for (name, parts) in talks {
+        let (office, content) = office(&format!("slides-{name}"), &parts);
+        assert_eq!(embedded(&office.pdf, "2").len(), 0, "{name}");
+        let differences = largest_differences(&office.pdf, &content);
+        assert!(differences[1] <= MOST_WRONG, "{name}: {differences:?}");
+    }
+}
+
+/// The same photo is on two slides, and somebody covers another part of it on each.
+/// It has more points than a page needs, but it is compressed again only if a part of it
+/// is covered.
+#[test]
+fn each_slide_has_its_own_cover() {
+    let photo = photo_with_a_number();
+    let photo = image::imageops::resize(&photo, 2400, 1800, FilterType::Nearest);
+    let mut file = Cursor::new(Vec::new());
+    photo.write_to(&mut file, ImageFormat::Jpeg).unwrap();
+    let file = file.into_inner();
+    let own = picture(21, [100, 50, 400, 300], "", "", "");
+    let cover = |x| {
+        let form = format!("rect|{}", fill("000000"));
+        shape(22, [x, 145, 110, 60], "", &form, "")
+    };
+    for (name, first, sizes) in [
+        ("whole", String::new(), ["2400", "1800"]),
+        ("covered", cover(340), ["1666", "1250"]),
+    ] {
+        let mut parts = covered(&file, &cover(195));
+        change(
+            &mut parts,
+            FIRST,
+            "</p:spTree>",
+            &format!("{own}{first}</p:spTree>"),
+        );
+        let link = "<Relationship Id=\"rId9\" Type=\"http://schemas.openxmlformats.org/\
+                    officeDocument/2006/relationships/image\" \
+                    Target=\"/ppt/media/photo.jpg\"/></Relationships>";
+        change(
+            &mut parts,
+            "ppt/slides/_rels/slide1.xml.rels",
+            "</Relationships>",
+            link,
+        );
+        let folder = folder(&format!("slides-pictures-{name}"));
+        let (office, _) = office(&format!("slides-two-{name}"), &parts);
+        assert_eq!(red_points(&folder, &office.pdf), 0, "{name}");
+        let first = embedded(&office.pdf, "1");
+        assert!(first.iter().any(|it| it.size == sizes), "{name}");
+        let second = embedded(&office.pdf, "2");
+        assert_eq!(second[0].size, ["1666", "1250"], "{name}");
+    }
+}
+
+/// The template is no secret, and one photo of it is enough for all slides. The
+/// background of a single slide is a part of the slide.
+#[test]
+fn a_photo_of_the_layout_stays_as_it_is() {
+    const LAYOUT: &str = "ppt/slideLayouts/slideLayout1.xml";
+    let cover = shape(
+        22,
+        [170, 125, 200, 90],
+        "",
+        &format!("rect|{}", fill("000000")),
+        "",
+    );
+    let background = "<p:bg><p:bgPr><a:blipFill><a:blip r:embed=\"rId9\"/><a:stretch>\
+                      <a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>\
+                      <p:spTree>";
+    for (name, owner, is_there) in [("layout", LAYOUT, true), ("slide", SECOND, false)] {
+        let mut parts = office::pptx().parts;
+        change(
+            &mut parts,
+            SECOND,
+            "</p:spTree>",
+            &format!("{cover}</p:spTree>"),
+        );
+        change(&mut parts, owner, "<p:spTree>", background);
+        let link = [owner, "rId9", "image", "image/jpeg"];
+        add(&mut parts, OWN_PHOTO, jpeg_with_a_number(), link);
+        let folder = folder(&format!("slides-pictures-{name}"));
+        let (office, content) = office(&format!("slides-background-{name}"), &parts);
+        assert_eq!(red_points(&folder, &office.pdf) > 1_000, is_there, "{name}");
+        let differences = largest_differences(&office.pdf, &content);
+        assert!(differences[1] <= MOST_WRONG, "{name}: {differences:?}");
+    }
+}
+
+/// A program that takes the background away often leaves its colors there.
+#[test]
+fn the_transparent_part_of_a_picture_has_no_colors() {
+    let points = DynamicImage::ImageRgb8(photo_with_a_number()).to_rgba8();
+    let picture = RgbaImage::from_fn(800, 600, |x, y| {
+        let is_visible = !(180..420).contains(&x) || !(180..320).contains(&y);
+        let [red, green, blue, _] = points.get_pixel(x, y).0;
+        Rgba([red, green, blue, if is_visible { 255 } else { 0 }])
+    });
+    let mut file = Cursor::new(Vec::new());
+    picture.write_to(&mut file, ImageFormat::Png).unwrap();
+    let folder = folder("slides-transparent-pictures");
+    let parts = covered(&file.into_inner(), "");
+    let (office, content) = office("slides-transparent", &parts);
+    assert_eq!(red_points(&folder, &office.pdf), 0);
+    let differences = largest_differences(&office.pdf, &content);
+    assert!(differences[1] <= MOST_WRONG, "{differences:?}");
 }
 
 struct Embedded {
@@ -680,20 +1031,44 @@ fn a_font_that_must_not_be_in_a_file_is_drawn_as_forms() {
     let font = include_bytes!("../../../test-documents/fonts/LiberationSans-Regular.ttf");
     let wide = |text: &str| -> Vec<u8> { text.bytes().flat_map(|letter| [0, letter]).collect() };
     let mut font = font.to_vec();
-    let (old, new) = (wide("Liberation Sans"), wide("Restricted Sans"));
-    for at in 0..font.len() - old.len() {
-        if font[at..].starts_with(&old) {
-            font[at..at + old.len()].copy_from_slice(&new);
+    // The name in the PDF file is another one than the name for a person.
+    let (old, new) = ("Liberation", "Restricted");
+    for (old, new) in [(wide(old), wide(new)), (old.into(), new.into())] {
+        for at in 0..font.len() - old.len() {
+            if font[at..].starts_with(&old) {
+                font[at..at + old.len()].copy_from_slice(&new);
+            }
         }
     }
     // The list of tables has the place of each one after its name and its sum.
-    let entry = font.windows(4).position(|name| name == b"OS/2").unwrap();
-    let place = u32::from_be_bytes(font[entry + 8..entry + 12].try_into().unwrap());
-    let rights = place as usize + 8;
+    let table = |name: &[u8], font: &[u8]| {
+        let entry = font.windows(4).position(|it| it == name).unwrap();
+        u32::from_be_bytes(font[entry + 8..entry + 12].try_into().unwrap()) as usize
+    };
+    let rights = table(b"OS/2", &font) + 8;
     font[rights..rights + 2].copy_from_slice(&2_u16.to_be_bytes());
+    // All letters are wider than those of the other font.
+    let points = table(b"head", &font) + 18;
+    font[points..points + 2].copy_from_slice(&1400_u16.to_be_bytes());
     assert!(deckcraft_fonts::FontDb::global().add_font(font) > 0);
 
+    let folder = folder("slides-font");
+    let export = |name: &str, content: &[u8]| {
+        let (presentation, ..) = deckcraft_pptx::import_report(content).unwrap();
+        let pdf = folder.join(name);
+        std::fs::write(&pdf, depaper_slide_pdf::export(&presentation).unwrap()).unwrap();
+        pdf
+    };
+    let width = |pdf: &Path| {
+        let words = see(pdf).pages.into_iter().flat_map(|page| page.words);
+        let word = words
+            .into_iter()
+            .find(|word| word.text == "Boxword")
+            .unwrap();
+        word.right - word.left
+    };
     let mut parts = office::pptx().parts;
+    let usual = width(&export("usual.pdf", &pack(&parts)));
     let theme = "ppt/theme/theme1.xml";
     let minor = "<a:minorFont><a:latin typeface=\"Arial\"/>";
     change(
@@ -703,12 +1078,13 @@ fn a_font_that_must_not_be_in_a_file_is_drawn_as_forms() {
         &minor.replace("Arial", "Restricted Sans"),
     );
     let content = pack(&parts);
-    let (presentation, ..) = deckcraft_pptx::import_report(&content).unwrap();
-    let pdf = folder("slides-font").join("talk.pdf");
-    std::fs::write(&pdf, depaper_slide_pdf::export(&presentation).unwrap()).unwrap();
+    let pdf = export("talk.pdf", &content);
     let fonts = fonts(&pdf);
     assert!(!fonts.contains("Restricted"), "{fonts}");
     assert_once(&pdf, &["Boxword", "Cellone"]);
+    // Somebody who marks the hidden word marks the one that they see.
+    let wider = width(&pdf) / usual;
+    assert!((wider - 2048.0 / 1400.0).abs() < 0.05, "{wider}");
     let differences = largest_differences(&pdf, &content);
     assert!(
         differences.iter().all(|it| *it <= MOST_WRONG),

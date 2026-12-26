@@ -7,7 +7,9 @@ use image::RgbImage;
 use krilla::geom::{Size, Transform};
 use krilla::image::Image;
 use krilla::surface::Surface;
+use kurbo::{Affine, Rect};
 
+use crate::cover::{Covers, blank};
 use crate::photo::compressed;
 use crate::queue::Queue;
 
@@ -20,20 +22,24 @@ pub struct Pictures {
 }
 
 impl Pictures {
-    /// Puts a picture of a whole page there, without the space around what is drawn.
-    pub fn put(
+    /// Nothing if nobody sees anything of it.
+    pub fn get(
         &mut self,
-        surface: &mut Surface<'_>,
         drawn: deckcraft_render::Image,
         page: Size,
         is_photo: bool,
+        covers: Option<(&mut Covers, bool)>,
         queue: &mut Queue,
-    ) {
+    ) -> Option<Placed> {
         let across = page.width() / drawn.width as f32;
         let down = page.height() / drawn.height as f32;
-        let Some((points, [x, y, width, height])) = drawn_part(drawn) else {
-            return;
-        };
+        let (mut points, [x, y, width, height]) = drawn_part(drawn)?;
+        if let Some(covers) = covers {
+            let to_the_page = Affine::scale_non_uniform(across.into(), down.into())
+                * Affine::translate((f64::from(x), f64::from(y)));
+            let size = (width as usize, height as usize);
+            cover(&mut points, size, to_the_page, covers)?;
+        }
         let key = (self.hasher.hash_one(&points), width, height);
         let image = self.known.entry(key).or_insert_with(|| {
             let photo = is_photo.then(|| photo(&points, width, height));
@@ -44,14 +50,51 @@ impl Pictures {
                 image
             })
         });
-        let size = Size::from_wh(width as f32 * across, height as f32 * down);
-        if let Some(size) = size {
-            let place = Transform::from_translate(x as f32 * across, y as f32 * down);
-            surface.push_transform(&place);
-            surface.draw_image(image.clone(), size);
-            surface.pop();
-        }
+        Some(Placed {
+            image: image.clone(),
+            place: Transform::from_translate(x as f32 * across, y as f32 * down),
+            size: Size::from_wh(width as f32 * across, height as f32 * down)?,
+        })
     }
+}
+
+/// A picture of a whole page without the space around what is drawn.
+pub struct Placed {
+    image: Image,
+    place: Transform,
+    size: Size,
+}
+
+impl Placed {
+    pub fn draw(self, surface: &mut Surface<'_>) {
+        surface.push_transform(&self.place);
+        surface.draw_image(self.image, self.size);
+        surface.pop();
+    }
+}
+
+/// Takes away what nobody sees of a picture that belongs to the slide, and adds what
+/// the picture hides itself. Nothing is left if the picture is behind something.
+fn cover(
+    points: &mut [u8],
+    (width, height): (usize, usize),
+    to_the_page: Affine,
+    (covers, is_own): (&mut Covers, bool),
+) -> Option<()> {
+    let (points, _) = points.as_chunks_mut::<4>();
+    let whole = Rect::new(0.0, 0.0, width as f64, height as f64);
+    let hidden = is_own.then(|| covers.hidden((width, height), whole, to_the_page));
+    if let Some(hidden) = hidden.flatten() {
+        if hidden.is_everything {
+            return None;
+        }
+        blank(points, width, hidden.rows());
+    }
+    if covers.is_needed() {
+        let is_opaque: Vec<_> = points.iter().map(|point| point[3] == 255).collect();
+        covers.add_picture(width, &is_opaque, to_the_page);
+    }
+    Some(())
 }
 
 /// Nothing if a part is transparent, because the format JPEG has no such points. The

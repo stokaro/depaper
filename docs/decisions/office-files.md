@@ -553,7 +553,8 @@ The first four rows are a list of what is known to look the same. Everything els
 Parts of the crate go back to DeckCraft, with the MIT License in [`licenses/deckcraft-MIT.txt`](../../licenses/deckcraft-MIT.txt): `links.rs` and `text.rs` to its crate `deckcraft-pdf`, and the rules for borders, groups and cut photos in `plain.rs` to `deckcraft-render`. `text.rs` and `draw.rs` also use the proposal of zest.hogun, pull request 2595 of DeckCraft, which writes text and forms in place of pictures.
 
 - Not more than 64 MB of pictures wait until they are compressed.
-- What somebody cut away from a photo is not in the PDF. The rest of a photo in the format JPEG is compressed again. The place where a photo was taken, and other notes of the camera, are not there either.
+- What somebody cut away from a photo is not in the PDF. The rest of a photo in the format JPEG is compressed again, with at most 300 points for each inch. The place where a photo was taken, and other notes of the camera, are not there either.
+- What is behind something opaque is not there either, because every program can take the photos out of a PDF file, and a share link can give only the archive file away. `cover.rs` goes through each slide from the front to the back and keeps which points of the page are covered completely. A shape of any form counts, and so do the opaque points of a picture. The covered points of a photo get the color of those beside them, and the photo is compressed again. A photo that nobody sees is left out. Photos of the master and the layout keep what is behind a shape of a slide, so that they are only once in the file. The words behind a shape stay in the text, as in every other format.
 - A font whose maker does not allow to put it into other files is drawn as forms, with hidden text in a free font.
 - A test compares the pages with those that DeckCraft draws, point by point, and looks at the largest group of points that differ. The mean of a page would hide a small part that is missing.
 
@@ -562,13 +563,14 @@ Measured with invented files on a busy computer with 3 processors, so the times 
 | File | Before | Now |
 | --- | --- | --- |
 | 200 slides with one photo behind all | 5,422 MB of memory, 217 s, PDF of 630 MB | 47 MB, 0.4 s, 0.4 MB |
-| 200 slides, each with another photo | 5,766 MB, 379 s, 637 MB | 412 MB, 2.2 s, 52 MB |
+| 200 slides, each with another photo | 5,766 MB, 379 s, 637 MB | 432 MB, 2.7 s, 52 MB |
 | 50 slides, each with another photo in shades of gray | 1,600 MB, 76 s, 78 MB | 685 MB, 11 s, 19 MB |
 | 50 slides, each with another photo with round corners and a shadow | 1,355 MB, 42 s, 79 MB | 1,152 MB, 15 s, 75 MB |
+| 200 slides, each with 8 cards with a gradient and a shadow, and plain shapes between them | 17 s of processor time, PDF of 27 MB | 46 s, 47 MB |
 
-The last kind is still refused, because it needs more than 1 GB. DeckCraft draws these photos and keeps up to 512 MB of them, and their pictures are stored without loss.
+The photos with round corners are still refused, because it needs more than 1 GB. DeckCraft draws these photos and keeps up to 512 MB of them, and their pictures are stored without loss.
 
-210 presentations of Apache POI became a PDF, with 1,469 pages. 545 pages have no picture that DeckCraft draws, and 40 are such a picture as a whole. The largest of these files needs 463 MB. 1,436 pages have no difference to the pictures of DeckCraft that the comparison sees. On the other 33, an edge of a letter, a photo or a colored area is less than one point of 100 for each inch beside its place. All 210 PDF files became valid PDF/A-2 files.
+210 presentations of Apache POI became a PDF, with 1,469 pages. 545 pages have no picture that DeckCraft draws, and 40 are such a picture as a whole. The largest of these files needs 477 MB. 1,450 pages have no difference to the pictures of DeckCraft that the comparison sees. On the other 19, an edge of a letter, a photo or a colored area is less than one point of 100 for each inch beside its place. All 210 PDF files became valid PDF/A-2 files.
 
 ## The HTML part of a mail
 
