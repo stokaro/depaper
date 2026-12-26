@@ -219,18 +219,19 @@ on_every_old_system! {
         if let DatabaseSettings::Sqlite { file, .. } = &old.places.database {
             fs::File::create(file).unwrap();
         }
-        old.test
-            .run_sql(
-                "CREATE TABLE depaper_installation (takeover VARCHAR(16), last_document_id \
-                 VARCHAR(9), takeover_last_document_id VARCHAR(9)); \
-                 INSERT INTO depaper_installation VALUES ('started', 'x', 'x')",
-            )
-            .await;
+        let sql = "CREATE TABLE depaper_installation (takeover VARCHAR(16), last_document_id \
+                   VARCHAR(9), takeover_last_document_id VARCHAR(9)); \
+                   INSERT INTO depaper_installation VALUES ('started', 'x', 'x')";
+        match system {
+            System::Sqlite => old.test.run_sql(sql).await,
+            // On a server, both programs have one user and one database.
+            System::Postgres | System::MariaDb => old.run_old(sql).await,
+        }
         let what = match system {
             System::Sqlite => "remove this file",
             System::Postgres | System::MariaDb => "begin with \"depaper_\"",
         };
-        old.start_fails(&["cannot read its own tables", "no users and no documents", what]).await;
+        old.start_fails(&["cannot read its own tables", "no users and no documents", what, "is not compatible"]).await;
         old.test.run_sql("DROP TABLE depaper_installation").await;
         old.start().await.unwrap().close().await;
 
@@ -246,4 +247,32 @@ on_every_old_system! {
         old.test.run_sql(change).await;
         old.start_fails(&["cannot read its own tables", "Restore the backup"]).await;
     }
+}
+
+/// A dump that somebody has restored as another user, for example. Depaper cannot see such
+/// a table, and only the migration finds it.
+#[tokio::test]
+#[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
+async fn a_table_of_another_user_has_a_way_out_on_postgres() {
+    let old = Installation::old(System::Postgres).await;
+    let before = old.old_content().await;
+    for (sql, advice) in [
+        (
+            "CREATE TABLE depaper_installation (id BIGINT)",
+            "no users and no documents",
+        ),
+        // Nobody knows what is in it.
+        (
+            "CREATE TABLE depaper_users (id BIGINT)",
+            "Restore the backup",
+        ),
+    ] {
+        old.test.run_sql(sql).await;
+        old.start_fails(&["could not prepare its own tables", advice, "already exists"])
+            .await;
+    }
+    assert!(old.old_content().await == before);
+    let sql = "DROP TABLE depaper_installation; DROP TABLE depaper_users";
+    old.test.run_sql(sql).await;
+    old.start().await.unwrap();
 }

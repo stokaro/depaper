@@ -16,13 +16,13 @@ mod way_back;
 use std::path::PathBuf;
 
 use depaper_database::{
-    Attempt, Database, DatabaseSettings, Meaning, Ptah, SetupLock, Snapshot, Takeover, is_migrated,
-    migrate, register, settle_encryption,
+    Attempt, Database, DatabaseSettings, Meaning, Ptah, SetupLock, Snapshot, System, Takeover,
+    is_migrated, migrate, register, settle_encryption,
 };
 
 use check::{OldDatabase, place, wait_until_stopped, wait_until_unused};
 pub use error::Error;
-use error::{EMPTY_FILE, EMPTY_TABLES, HAS_DATA, IGNORE, TAKE_OVER};
+use error::{EMPTY_FILE, EMPTY_TABLES, HAS_DATA, IGNORE, TAKE_OVER, reasons};
 use portion::Writer;
 pub use way_back::named_files;
 
@@ -117,7 +117,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
         Archives::Own => None,
     };
     // Nothing has changed before this line.
-    let database = migrate(&places.database, ptah).await?;
+    let database = prepare_tables(&places.database, ptah).await?;
     lock.check().await?;
     let Some(mut old) = old else {
         register(&mut database.writer().await?, version).await?;
@@ -310,8 +310,8 @@ impl State {
             Ok(state) => Ok(state),
             Err(Error::Database(source)) if is_about_tables(&source) => Err(Error::OwnTables {
                 place: settings.to_string(),
-                advice: advice(settings, &mut snapshot).await,
-                source,
+                advice: advice(settings).await,
+                reason: reasons(&source),
             }),
             Err(error) => Err(error),
         }
@@ -370,21 +370,51 @@ fn is_about_tables(error: &depaper_database::Error) -> bool {
     matches!(error.meaning(), Meaning::Refusal) && !error.is_closed_file()
 }
 
-/// What a user can do if Depaper cannot read its own tables.
-async fn advice(settings: &DatabaseSettings, snapshot: &mut Snapshot) -> &'static str {
-    // An interrupted first start has not written anything.
-    for table in ["depaper_users", "depaper_documents"] {
-        let columns = snapshot.columns().await.unwrap_or_default();
-        if columns.iter().all(|(name, _)| name != table) {
-            continue;
-        }
-        let rows = snapshot.all::<(i64,)>(format!("SELECT count(*) FROM {table}"));
-        if !matches!(rows.await.as_deref(), Ok([(0,)])) {
-            return HAS_DATA;
-        }
+/// What a user can do if the tables of Depaper have a form that nobody expects.
+async fn advice(settings: &DatabaseSettings) -> &'static str {
+    // In doubt, the tables have something that nobody should remove.
+    if !matches!(is_empty(settings).await, Ok(true)) {
+        return HAS_DATA;
     }
     match settings {
         DatabaseSettings::Sqlite { .. } => EMPTY_FILE,
         DatabaseSettings::Postgres(_) | DatabaseSettings::MariaDb(_) => EMPTY_TABLES,
+    }
+}
+
+/// Whether Depaper has no users and no documents. So it is after a first start that did
+/// not end.
+async fn is_empty(settings: &DatabaseSettings) -> Result<bool, Error> {
+    // After an error, PostgreSQL answers nothing more in the same transaction.
+    let mut snapshot = Snapshot::open(settings).await?;
+    let columns = snapshot.columns().await?;
+    for table in ["depaper_users", "depaper_documents"] {
+        let exists = match snapshot.system() {
+            // The columns have only the tables that this user may read.
+            System::Postgres => {
+                let sql = format!("SELECT to_regclass('{table}') IS NOT NULL");
+                snapshot.all::<(bool,)>(sql).await?[0].0
+            }
+            System::Sqlite | System::MariaDb => columns.iter().any(|(name, _)| name == table),
+        };
+        if exists {
+            let sql = format!("SELECT count(*) FROM {table}");
+            if snapshot.all::<(i64,)>(sql).await?[0].0 > 0 {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Applies the migrations. If one fails, the reason alone helps nobody.
+async fn prepare_tables(settings: &DatabaseSettings, ptah: &Ptah) -> Result<Database, Error> {
+    match migrate(settings, ptah).await {
+        Err(source @ depaper_database::Error::Migration { .. }) => Err(Error::Migration {
+            place: settings.to_string(),
+            advice: advice(settings).await,
+            reason: reasons(&source),
+        }),
+        result => Ok(result?),
     }
 }

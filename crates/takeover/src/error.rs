@@ -203,12 +203,26 @@ pub enum Error {
         "Depaper cannot read its own tables in {place}. Depaper has changed nothing, and the data of \
          paperless-ngx is as it was. Start Depaper again. If this message comes again, somebody \
          probably interrupted an earlier start in the middle of a change of the tables. {advice}. \
-         The database says: {source}"
+         The database says: {reason}"
     )]
     OwnTables {
         place: String,
         advice: &'static str,
-        source: depaper_database::Error,
+        /// With its own reasons, see [`reasons`].
+        reason: String,
+    },
+
+    #[error(
+        "Depaper could not prepare its own tables in {place}. The data of paperless-ngx is as it \
+         was. The reason is at the end. If a right or space is missing, or if the connection \
+         ended, correct that and start Depaper again. If it is something else: {advice}. The \
+         reason: {reason}"
+    )]
+    Migration {
+        place: String,
+        advice: &'static str,
+        /// With its own reasons, see [`reasons`].
+        reason: String,
     },
 
     #[error("Depaper has never seen an old database, so there is nothing to compare")]
@@ -248,6 +262,21 @@ pub enum Error {
 /// A usual value of a setting in megabytes that is large enough for so many bytes.
 fn megabytes(bytes: usize) -> usize {
     (bytes / (1 << 20) + 1).next_power_of_two()
+}
+
+/// An error with everything that led to it.
+pub fn reasons(error: &depaper_database::Error) -> String {
+    let mut text = error.to_string();
+    let mut next = std::error::Error::source(error);
+    while let Some(reason) = next {
+        // Some errors have the text of their reason already.
+        let more = reason.to_string();
+        if !text.ends_with(&more) {
+            text = format!("{text}: {more}");
+        }
+        next = reason.source();
+    }
+    text
 }
 
 /// The advice if Depaper has users or documents.
