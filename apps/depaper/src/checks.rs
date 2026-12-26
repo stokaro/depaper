@@ -6,13 +6,15 @@ use std::io::{self, ErrorKind};
 use std::path::Path;
 
 use depaper_config::{ContainerFolder, Settings};
+use depaper_consumption::Choice;
 use depaper_http::WebFiles;
+use depaper_storage::try_to_write;
 use rustix::fs::{Access, AtFlags, CWD, StatVfsMountFlags, accessat, statvfs};
 use rustix::io::Errno;
 
 use crate::container::{self, Owner, Step};
 use crate::imports::{self, Engines};
-use crate::{consumption, own_folders, places, web_files};
+use crate::{consumption, own_folders, places, share, web_files};
 
 /// What the log says before the program goes on, or ends.
 #[derive(Default)]
@@ -64,6 +66,7 @@ pub fn installation(
     // which one is right.
     if let Some(choice) = findings.keep(consumption::choice(settings))
         && settings.consumption.is_on
+        && !share::is_settled(&settings.directories.consumption)
     {
         let folder = &settings.directories.consumption;
         findings.keep(own_folders::check(
@@ -109,36 +112,54 @@ pub async fn history(settings: &Settings) -> anyhow::Result<()> {
 pub fn folders(settings: &Settings, responsible: Folders<'_>, findings: &mut Findings) {
     let directories = &settings.directories;
     let mut needed = directories.needed.clone();
+    let is_settled = settings.consumption.is_on && share::is_settled(&directories.consumption);
+    if is_settled {
+        needed.retain(|(setting, _)| *setting != consumption::FOLDER);
+    }
     // Docker makes a volume for the usual folder if nobody mounts one. Without
     // root, the server cannot write there, and nobody misses it.
     let usual = (consumption::FOLDER, directories.consumption.clone());
-    if !needed.contains(&usual) && container::is_mounted(&usual.1) {
-        needed.push(usual);
-    }
     if !settings.consumption.is_on {
         needed.retain(|(setting, _)| *setting != consumption::FOLDER);
+    } else if !is_settled && !needed.contains(&usual) && container::is_mounted(&usual.1) {
+        needed.push(usual);
     }
     for (setting, folder) in needed {
         // The container does not create a folder for the trash.
         let mut of_container = settings.container_folders.iter();
         let of_container = of_container.find(|one| one.setting == Some(setting));
         let comes_later = of_container.is_some_and(|one| one.path == folder);
-        let is_missing = !folder.exists();
+        let (is_missing, unclear) = match folder.try_exists() {
+            Ok(is_there) => (!is_there, None),
+            Err(error) => match error.kind() {
+                ErrorKind::PermissionDenied | ErrorKind::NotADirectory => (true, None),
+                _ => (false, Some(error)),
+            },
+        };
         let (is_later, by_root) = match responsible {
             Folders::Ready => (false, &[][..]),
             Folders::PreparedLater { by_root } => (true, by_root),
         };
         let is_by_root = of_container.is_some_and(|one| by_root.contains(one));
-        let result = if is_missing && !(comes_later && is_later) {
+        let result = if let Some(error) = unclear {
+            Err(error)
+        } else if is_missing && !(comes_later && is_later) {
             Err(ErrorKind::NotFound.into())
         } else if is_by_root {
             can_be_prepared(&folder)
         } else if is_missing {
             can_be_created(&folder)
+        } else if setting == consumption::FOLDER {
+            // Its name is one that no watcher takes, if a kill leaves the file there.
+            try_to_write(&folder)
         } else {
             is_writable(&folder)
         };
         if let Err(error) = result {
+            if setting == consumption::FOLDER && share::is_away(&error) {
+                share::lose(&folder, &error);
+                continue;
+            }
             let mut text = explain(setting, &folder, &error);
             if is_missing && comes_later && !by_root.is_empty() && !is_by_root {
                 text += &format!(
@@ -149,6 +170,28 @@ pub fn folders(settings: &Settings, responsible: Folders<'_>, findings: &mut Fin
             findings.errors.push(text);
         }
     }
+    if settings.consumption.is_on
+        && let Some(reason) = share::away(&directories.consumption)
+    {
+        findings.warnings.push(format!(
+            "the consumption folder {:?} does not answer, so no file from it is imported until it \
+             is back: {reason}",
+            directories.consumption
+        ));
+    }
+}
+
+/// The questions about the consumption folder, for the time when it is back. The outer
+/// error means that it is not.
+pub fn consumption_folder(settings: &Settings, choice: &Choice) -> io::Result<Result<(), String>> {
+    let folder = &settings.directories.consumption;
+    match try_to_write(folder) {
+        Err(error) if share::is_away(&error) => return Err(error),
+        Err(error) => return Ok(Err(explain(consumption::FOLDER, folder, &error))),
+        Ok(()) => {}
+    }
+    let checked = own_folders::check(settings, choice, consumption::FOLDER, folder);
+    Ok(checked.map_err(|error| format!("{error:#}")))
 }
 
 /// Whether this user can create the folder. This changes nothing.
@@ -169,7 +212,7 @@ fn can_be_created(folder: &Path) -> io::Result<()> {
 
 /// Creates a file and removes it. On most systems it never has a name, so no
 /// other program sees it.
-pub fn is_writable(folder: &Path) -> io::Result<()> {
+fn is_writable(folder: &Path) -> io::Result<()> {
     tempfile::tempfile_in(folder).map(drop)
 }
 
@@ -225,7 +268,7 @@ fn explain(setting: &str, folder: &Path, error: &io::Error) -> String {
                 .to_owned(),
         ),
         _ => (
-            format!("Depaper cannot write to the folder {folder:?}: {error}"),
+            format!("Depaper cannot use the folder {folder:?}: {error}"),
             "repair it,".to_owned(),
         ),
     };

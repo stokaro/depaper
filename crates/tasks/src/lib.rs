@@ -40,8 +40,8 @@ pub use error::Error;
 pub use jobs::Jobs;
 pub use key::{Key, Known};
 pub use names::{Kind, Status, Trigger};
-pub use outcome::{Cause, Failure, Outcome};
-pub use queue::{Bell, Limits, Patience, Queue, Running, Work};
+pub use outcome::{Cause, Failure, Outcome, Unfinished};
+pub use queue::{Bell, Limits, Patience, Queue, Running, Waiting, Work};
 pub use schedule::{Cron, NotASchedule, Schedule};
 pub use task::{
     ATTEMPTS, Added, NewTask, Task, add, hold_private_input, private_input, write_private_input,

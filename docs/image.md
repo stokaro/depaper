@@ -213,6 +213,8 @@ The container starts as root and does these steps:
 
 A command in place of the server also runs if step 2 fails, because it can be the way out. Steps 3 and 4 are left out then.
 
+If the consumption folder is on a share that [does not answer](imports.md#how-depaper-finds-the-files), these steps leave it alone, and the server starts without it. When the share is back, the server uses the folder with the owners that its files have. Only the next start of the container can change them.
+
 Other people may be able to change some of the files that the start needs. So root uses only these:
 
 | What | Who can change it | What the start does |

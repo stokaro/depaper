@@ -50,7 +50,7 @@ impl FolderFile {
     /// The file that has the name now.
     pub(super) fn current(&self) -> io::Result<Option<Identity>> {
         let (folder, name) = SourceFolder::of_file(&self.folder, &self.name)?;
-        folder.identity(name)
+        folder.identity_now(name)
     }
 }
 
@@ -116,6 +116,13 @@ pub(super) enum Place {
     /// A file in the storage area for imports, which belongs to Depaper.
     Area(String),
     Folder(FolderFile),
+}
+
+/// What the text of each file in this folder begins with.
+pub(super) fn in_folder(folder: &Path) -> String {
+    let text = json!({ FOLDER: to_text(folder) }).to_string();
+    // Another folder can have a longer name.
+    format!("{},", text.strip_suffix('}').unwrap_or(&text))
 }
 
 const AREA: &str = "file";
@@ -193,7 +200,13 @@ mod tests {
                 ..in_folder(folder, "")
             }),
         ] {
-            assert_eq!(Place::read(&place.to_json().to_string()), Some(place));
+            let text = place.to_json().to_string();
+            assert_eq!(
+                text.starts_with(&super::in_folder(folder)),
+                place != Place::Area("0f".into())
+            );
+            assert!(!text.starts_with(&super::in_folder(Path::new("/cons"))));
+            assert_eq!(Place::read(&text), Some(place));
         }
         for text in [
             "{}",

@@ -8,7 +8,7 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query, Value};
 use depaper_database::{Connection, FromRow};
 use depaper_processing::type_of_name;
 use depaper_storage::{Identity, SourceFolder, invented_name, removal_identity};
@@ -447,7 +447,7 @@ async fn change(
     connection: &mut Connection,
     place: Option<&Place>,
     column: &str,
-    value: &str,
+    value: impl Into<Value>,
 ) -> Result<(), depaper_database::Error> {
     let Some(Place::Folder(file)) = place else {
         return Ok(());
@@ -471,6 +471,26 @@ pub(super) async fn note_content(
     change(connection, Some(place), "checksum", checksum).await
 }
 
+/// Notes that the next attempt has read nothing yet.
+pub(super) async fn forget_content(
+    connection: &mut Connection,
+    place: &Place,
+) -> Result<(), depaper_database::Error> {
+    change(connection, Some(place), "checksum", None::<String>).await
+}
+
+/// Whether the import of this file has not come to its content.
+pub(super) async fn is_unread(
+    connection: &mut Connection,
+    place: Option<&Place>,
+) -> Result<bool, depaper_database::Error> {
+    let Some(Place::Folder(file)) = place else {
+        return Ok(false);
+    };
+    let row = find(connection, file).await?;
+    Ok(row.is_some_and(|row| row.identity == file.identity.as_str() && row.checksum.is_none()))
+}
+
 pub(super) async fn end(
     connection: &mut Connection,
     place: Option<&Place>,
@@ -488,23 +508,73 @@ pub(super) async fn note_import(
     change(connection, Some(place), "state", State::Imported.word()).await
 }
 
-/// Writes that a file whose deletion has no end gets another name now.
-pub(super) async fn follow(
-    connection: &mut Connection,
-    file: &FolderFile,
-    next: &FolderFile,
-) -> Result<(), depaper_database::Error> {
-    let path = next.path();
-    let update = Query::update()
-        .table(Alias::new(TABLE))
-        .value(Alias::new("path_key"), key(&path))
-        .value(Alias::new("path"), to_text(&path))
-        .value(Alias::new("identity"), next.identity.as_str())
-        .and_where(Expr::col(Alias::new("path_key")).eq(key(&file.path())))
-        .and_where(Expr::col(Alias::new("identity")).eq(file.identity.as_str()))
-        .take();
-    connection.execute(&update).await?;
-    Ok(())
+/// The row of a file whose deletion has begun. The import of the next paper can give it
+/// another name at any moment, so only its number leads to it. No number comes twice.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ImportedRow(i64);
+
+impl ImportedRow {
+    /// Nothing if the row of this file has another name now, or is gone.
+    pub async fn find(
+        connection: &mut Connection,
+        file: &FolderFile,
+    ) -> Result<Option<Self>, depaper_database::Error> {
+        let row = find(connection, file).await?.filter(|row| {
+            row.identity == file.identity.as_str() && State::read(&row.state) == State::Imported
+        });
+        Ok(row.map(|row| Self(row.id)))
+    }
+
+    fn is_this(self) -> Condition {
+        Condition::all()
+            .add(Expr::col(Alias::new("id")).eq(self.0))
+            .add(Expr::col(Alias::new("state")).eq(State::Imported.word()))
+    }
+
+    /// Notes the name that the file gets now.
+    pub async fn follow(
+        self,
+        connection: &mut Connection,
+        next: &FolderFile,
+    ) -> Result<(), depaper_database::Error> {
+        let path = next.path();
+        let update = Query::update()
+            .table(Alias::new(TABLE))
+            .value(Alias::new("path_key"), key(&path))
+            .value(Alias::new("path"), to_text(&path))
+            .value(Alias::new("identity"), next.identity.as_str())
+            .cond_where(self.is_this())
+            .take();
+        connection.execute(&update).await?;
+        Ok(())
+    }
+
+    /// Writes what became of the deletion. Without a reason to stay, the file is gone,
+    /// or another one has its name.
+    pub async fn end(
+        self,
+        connection: &mut Connection,
+        stays: Option<Known>,
+    ) -> Result<(), depaper_database::Error> {
+        match stays {
+            Some(reason) => {
+                let update = Query::update()
+                    .table(Alias::new(TABLE))
+                    .value(Alias::new("state"), State::Ended(reason).word())
+                    .cond_where(self.is_this())
+                    .take();
+                connection.execute(&update).await?;
+            }
+            None => {
+                let delete = Query::delete()
+                    .from_table(Alias::new(TABLE))
+                    .cond_where(self.is_this())
+                    .take();
+                connection.execute(&delete).await?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Whether the file with this name of Depaper is one that has to be deleted.
@@ -557,20 +627,6 @@ pub(super) async fn imported(
     Ok(files.collect())
 }
 
-/// Writes what became of the deletion. Without a reason to stay, the file is gone,
-/// or another one has its name.
-pub(super) async fn end_removal(
-    connection: &mut Connection,
-    file: &FolderFile,
-    stays: Option<Known>,
-) -> Result<(), depaper_database::Error> {
-    let place = Place::Folder(file.clone());
-    match stays {
-        Some(reason) => end(connection, Some(&place), reason).await,
-        None => forget(connection, Some(&place)).await,
-    }
-}
-
 /// Forgets a file that is not there any more, or that is another one now.
 pub(super) async fn forget(
     connection: &mut Connection,
@@ -590,6 +646,11 @@ pub(super) async fn forget(
 
 #[cfg(test)]
 mod tests {
+    use depaper_database::sea_query::Order;
+    use depaper_database::{Database, DatabaseSettings};
+    use sqlx::sqlite::SqliteConnectOptions;
+    use sqlx::{ConnectOptions, Connection as _};
+
     use super::*;
 
     const SUM: &str = "0f";
@@ -651,6 +712,63 @@ mod tests {
                 let compare = Step::Compare(State::Imported, SUM.into());
                 assert_eq!(imported.step(now, is_first), compare);
             }
+        }
+    }
+
+    /// The scanner puts the next paper there after the worker has looked at the row, and
+    /// before it has written the end.
+    #[tokio::test]
+    async fn a_deletion_ends_its_row_under_each_name() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("depaper.sqlite3");
+        let options = SqliteConnectOptions::new().filename(&path);
+        let mut empty = options.create_if_missing(true).connect().await.unwrap();
+        let table =
+            include_str!("../../../database/layout/sqlite/0000000013_add_folder_files.up.sql");
+        sqlx::raw_sql(table).execute(&mut empty).await.unwrap();
+        empty.close().await.unwrap();
+        let settings = DatabaseSettings::sqlite(path);
+        let database = Database::connect(&settings).await.unwrap();
+        let mut writer = database.writer().await.unwrap();
+        let scan = |identity| FolderFile {
+            folder: "/scans".into(),
+            name: "scan.txt".into(),
+            identity: Identity::from_text(identity),
+        };
+        let (first, next) = (scan("7-10-5.000000000"), scan("8-10-6.000000000"));
+        let invented = "scan-depaper-0123abcd.txt";
+        for stays in [None, Some(Known::Kept)] {
+            begin(&mut writer, &first, None).await.unwrap();
+            let place = Place::Folder(first.clone());
+            let imported = State::Imported.word();
+            change(&mut writer, Some(&place), "state", imported)
+                .await
+                .unwrap();
+            let row = ImportedRow::find(&mut writer, &first)
+                .await
+                .unwrap()
+                .unwrap();
+            let old = find(&mut writer, &first).await.unwrap().unwrap();
+            let old = Some((old, Some(invented.into())));
+            begin(&mut writer, &next, old).await.unwrap();
+            row.end(&mut writer, stays).await.unwrap();
+            let rows = Query::select()
+                .columns(["path", "state"].map(Alias::new))
+                .from(Alias::new(TABLE))
+                .order_by(Alias::new("path"), Order::Asc)
+                .take();
+            let rows: Vec<(String, String)> = writer.fetch_all(&rows).await.unwrap();
+            let row = |name: &str, state: State| {
+                (
+                    to_text(&Path::new("/scans").join(name)),
+                    state.word().to_owned(),
+                )
+            };
+            let kept = stays.map(|end| row(invented, State::Ended(end)));
+            let waits = row("scan.txt", State::Waiting);
+            assert_eq!(rows, kept.into_iter().chain([waits]).collect::<Vec<_>>());
+            let all = Query::delete().from_table(Alias::new(TABLE)).take();
+            writer.execute(&all).await.unwrap();
         }
     }
 }

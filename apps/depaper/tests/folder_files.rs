@@ -10,13 +10,15 @@ use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::TestDatabase;
 use depaper_core::{Actor, FolderFile, FolderFiles, ImportValues, Known, Leftover, Offered};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use importer::{Importer, Record, folder_file, is_gone};
+use depaper_storage::{Apart, OwnFolder};
+use importer::{Importer, Record, file_at, folder_file, is_gone};
 
 /// Bytes that have no known type.
 const NOISE: [u8; 6] = [0x81, 0x9e, 0x03, 0xf5, 0x00, 0xc4];
@@ -26,8 +28,19 @@ async fn offer(files: &FolderFiles, file: &FolderFile, is_first: bool) -> Offere
     files.offer(file, values, is_first).await.unwrap()
 }
 
+/// The deletion of the file before can take the name away for a moment. Then the watcher
+/// comes again too.
 async fn offer_path(files: &FolderFiles, path: &Path, is_first: bool) -> Offered {
-    offer(files, &folder_file(path), is_first).await
+    for _ in 0..1000 {
+        if let Ok(file) = file_at(path) {
+            let offered = offer(files, &file, is_first).await;
+            if !matches!(offered, Offered::HasChanged) {
+                return offered;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("no file at {path:?}")
 }
 
 /// The end of the import that an offer has begun.
@@ -274,6 +287,74 @@ on_every_system! {
         touch(&path);
         let record = end_of(&importer, offer_path(&files, &path, true).await).await;
         assert_eq!(record.status, "success");
+        working.stop().await;
+    }
+
+    /// The server was killed four times while it read the file. The file is not the reason.
+    async fn a_file_that_nobody_has_read_is_tried_again(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let path = importer.file("a.txt", b"text");
+        let files = importer.imports().folder_files();
+        let offered = offer_path(&files, &path, true).await;
+        for _ in 0..4 {
+            importer.test.sql("UPDATE depaper_tasks SET status = 'started', \
+                started_at = created_at, claimed_by = 'gone'").await;
+            // This one ends before it has read the file.
+            let working = importer.start().await;
+            while importer.records().await[0].1.status == "started" {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            working.stop().await;
+            let records = importer.records().await;
+            assert_eq!((records.len(), records[0].1.attempt), (1, 1), "{records:?}");
+            if records[0].1.status == "success" {
+                break;
+            }
+        }
+        let working = importer.start().await;
+        assert_eq!(end_of(&importer, offered).await.status, "success");
+        assert_eq!(importer.records().await.len(), 1);
+        assert_eq!(importer.document_ids().await.len(), 1);
+        assert!(is_gone(&path).await);
+        working.stop().await;
+    }
+
+    /// The first attempt has read the file, and the server was killed while the second one
+    /// did it again.
+    async fn each_attempt_reads_its_file_anew(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        let started = importer.path("started");
+        let slow = format!("echo > '{}'; sleep 60", started.display());
+        let good = importer.programs.file.clone();
+        importer.programs.file = importer.program("slow", &slow);
+        let path = importer.file("a.txt", b"text");
+        let files = importer.imports().folder_files();
+        assert!(matches!(offer_path(&files, &path, true).await, Offered::Taken(_)));
+        let working = importer.start().await;
+        while !started.exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        working.stop().await;
+        importer.programs.file = good;
+
+        // This attempt ends after its begin and before it reads the file.
+        let consume = OwnFolder { path: importer.path("consume"), is_closed: false };
+        importer.settings.apart = Arc::new(Apart::new(vec![consume]));
+        let working = importer.start().await;
+        let second = importer.records().await[1].0.clone();
+        assert_eq!(importer.end_of(&second).await.status, "failure");
+        working.stop().await;
+        importer.settings.apart = Arc::default();
+        // Now it looks like one of a server that was killed at this moment.
+        importer.test.sql("UPDATE depaper_tasks SET status = 'started', claimed_by = 'gone', \
+            finished_at = NULL, private_input = (SELECT private_input FROM (SELECT * FROM \
+            depaper_tasks) AS old WHERE attempt = 1) WHERE attempt = 2").await;
+        importer.test.sql("UPDATE depaper_folder_files SET state = 'waiting'").await;
+
+        let working = importer.start().await;
+        assert_eq!(importer.end_of(&second).await.status, "success");
+        assert_eq!(importer.records().await.len(), 2);
+        assert_eq!(importer.document_ids().await.len(), 1);
         working.stop().await;
     }
 
@@ -619,6 +700,115 @@ on_every_system! {
             assert_eq!(fs::read(&path).unwrap(), b"of somebody");
             working.stop().await;
         }
+    }
+
+    /// The imported files have to stay, and new papers have their names.
+    async fn the_row_gets_a_new_name_before_the_file(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let working = importer.start().await;
+        let values = ImportValues::default();
+        let task = working.upload(&Actor::system(), "a.txt", b"text", values).await;
+        assert_eq!(importer.end_of(&task.unwrap()).await.status, "success");
+        working.stop().await;
+        let consume = importer.path("consume");
+        let hide = async |name: &str, content: &[u8]| {
+            let path = importer.file(name, content);
+            remember(&importer, &folder_file(&path), content, "imported").await;
+            let own = removal_name(&path);
+            fs::rename(&path, &own).unwrap();
+            importer.file(name, b"the next paper");
+            own
+        };
+        // No document has this content, and nobody can give the file its new name yet.
+        let blocked = hide("blocked.txt", b"gone").await;
+        let blocked_name = consume.join("blocked-depaper-0123abcd.txt");
+        fs::create_dir(&blocked_name).unwrap();
+        // The disk with the only copy is away.
+        let away = hide("away.txt", b"text").await;
+        let away_name = consume.join("away-depaper-0123abcd.txt");
+        let stored = importer.path("media/documents/originals/0000001.txt");
+        fs::rename(&stored, importer.path("stored.txt")).unwrap();
+
+        let working = importer.start().await;
+        for name in [&blocked_name, &away_name] {
+            let start = Instant::now();
+            while state_of(&importer, name).await.is_none() {
+                assert!(start.elapsed() < Duration::from_secs(60), "{name:?}");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            assert_eq!(state_of(&importer, name).await.as_deref(), Some("imported"));
+        }
+        assert!(blocked.exists());
+        fs::remove_dir(&blocked_name).unwrap();
+        fs::rename(importer.path("stored.txt"), &stored).unwrap();
+
+        let ends = ends(&importer).await;
+        let kept = ("blocked-depaper-0123abcd.txt".to_owned(), "kept".to_owned());
+        assert_eq!(ends, BTreeMap::from([kept]));
+        assert!(!blocked.exists() && !away.exists() && !away_name.exists());
+        assert_eq!(fs::read(&blocked_name).unwrap(), b"gone");
+        for name in ["blocked.txt", "away.txt"] {
+            assert_eq!(fs::read(consume.join(name)).unwrap(), b"the next paper");
+        }
+        working.stop().await;
+    }
+
+    /// A server was killed when the file had only a name of Depaper. The next server
+    /// knows the old name, and then a new paper gets this one.
+    async fn a_deleted_document_does_not_come_back(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let path = importer.file("scan.txt", b"gone for good");
+        remember(&importer, &folder_file(&path), b"gone for good", "imported").await;
+        fs::rename(&path, removal_name(&path)).unwrap();
+
+        let working = importer.start().await;
+        // The first look at the rows is over.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let files = importer.imports().folder_files();
+        let path = importer.file("scan.txt", b"the next paper");
+        let offered = offer_path(&files, &path, true).await;
+        assert_eq!(end_of(&importer, offered).await.status, "success");
+        let ends = ends(&importer).await;
+        let invented = "scan-depaper-0123abcd.txt";
+        assert_eq!(ends, BTreeMap::from([(invented.to_owned(), "kept".to_owned())]));
+        assert_eq!(importer.files("consume"), [invented]);
+        let path = importer.path("consume").join(invented);
+        assert_eq!(offer_path(&files, &path, true).await, Offered::Known(Known::Kept));
+        assert_eq!(importer.document_ids().await.len(), 1);
+        working.stop().await;
+    }
+
+    /// It can be the place of a share that is away. The file is on the share, and it
+    /// would come back as a new document.
+    async fn an_empty_folder_does_not_say_that_a_file_is_gone(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let working = importer.start().await;
+        let values = ImportValues::default();
+        let task = working.upload(&Actor::system(), "a.txt", b"text", values).await;
+        assert_eq!(importer.end_of(&task.unwrap()).await.status, "success");
+        working.stop().await;
+        let consume = importer.path("consume");
+        for name in ["share", "beside"] {
+            fs::create_dir(consume.join(name)).unwrap();
+        }
+        let [away, beside] = ["share/away.txt", "beside/scan.txt"].map(|name| importer.file(name, b"text"));
+        for path in [&away, &beside] {
+            remember(&importer, &folder_file(path), b"text", "imported").await;
+        }
+        fs::remove_file(&away).unwrap();
+
+        let working = importer.start().await;
+        let start = Instant::now();
+        while beside.exists() {
+            assert!(start.elapsed() < Duration::from_secs(60));
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        // The server looks at both of them at the same moment.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(state_of(&importer, &away).await.as_deref(), Some("imported"));
+        importer.file("share/other.txt", b"other");
+        assert!(ends(&importer).await.is_empty());
+        working.stop().await;
     }
 
     /// Everybody who may write to the folder can give a file such a name. Nobody finds

@@ -29,6 +29,8 @@ use depaper_takeover::Error as TakeoverError;
 use rustix::fs::{Access, access};
 #[cfg(target_os = "linux")]
 use rustix::fs::{Gid, Uid};
+#[cfg(target_os = "linux")]
+use rustix::process::getuid;
 use rustix::process::{getegid, geteuid};
 #[cfg(target_os = "linux")]
 use rustix::thread::{set_thread_groups, set_thread_res_gid, set_thread_res_uid};
@@ -36,6 +38,7 @@ use rustix::thread::{set_thread_groups, set_thread_res_gid, set_thread_res_uid};
 use crate::checks::Findings;
 #[cfg(target_os = "linux")]
 use crate::checks::{self, Folders};
+use crate::{consumption, share};
 
 /// How long the container waits for the server of its database.
 const DATABASE_LIMIT: Duration = Duration::from_secs(60);
@@ -126,6 +129,9 @@ pub fn load(
             );
         }
         for folder in &container.folders {
+            if is_away(folder) {
+                continue;
+            }
             if as_root::prepare(folder, owner) {
                 note_new_folder(folder);
             }
@@ -166,6 +172,20 @@ pub fn load(
 #[cfg(not(target_os = "linux"))]
 pub fn load(environment: Environment, _: &Container, _: Step) -> anyhow::Result<Start> {
     Ok(Start::without_root(environment.load(Files::All)))
+}
+
+/// Gives up root for ever, if this process has it. Its real user can still be root when
+/// the one that it works as is another.
+pub fn become_server(environment: &Environment) -> anyhow::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        let container = environment.container()?;
+        if container.is_container && (geteuid().is_root() || getuid().is_root()) {
+            leave_root(container.user.into())?;
+        }
+    }
+    let _ = environment;
+    Ok(())
 }
 
 /// The address of the server, for the health check, and which files with a part
@@ -293,6 +313,9 @@ pub fn prepare_folders(settings: &Settings, container: &Container, was_root: boo
         );
     }
     for folder in &settings.container_folders {
+        if is_settled(folder) {
+            continue;
+        }
         if folder.keeps_documents && folder.path.exists() && !is_mounted(&folder.path) {
             tracing::warn!(
                 "the folder {:?} is in no volume with a name and in no folder of the host, so a \
@@ -320,6 +343,16 @@ pub fn prepare_folders(settings: &Settings, container: &Container, was_root: boo
             );
         }
     }
+}
+
+/// Whether this is the consumption folder and does not answer. The server says so.
+fn is_away(folder: &ContainerFolder) -> bool {
+    folder.setting == Some(consumption::FOLDER) && share::away(&folder.path).is_some()
+}
+
+/// The same, or it has passed all questions, so that nothing is left to do.
+fn is_settled(folder: &ContainerFolder) -> bool {
+    folder.setting == Some(consumption::FOLDER) && share::is_settled(&folder.path)
 }
 
 /// Whether somebody has mounted a folder of the host or a volume with a name

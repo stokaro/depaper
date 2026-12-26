@@ -15,6 +15,7 @@ mod own_folders;
 mod processing;
 mod renamer;
 mod search;
+mod share;
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -29,6 +30,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use commands::{Chosen, StopSignal, Work};
 use container::{Start, Step};
 use depaper_config::{Environment, Files, Listen, Loaded, Problems, Settings};
+use depaper_consumption::Away;
 use depaper_core::{Archive, Imports, Moves, OldFiles, Trash, reasons};
 use depaper_database::{Database, Ptah};
 use depaper_http::WebFiles;
@@ -39,6 +41,7 @@ use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
+use tokio::task::JoinHandle;
 
 #[cfg(target_env = "musl")]
 #[global_allocator]
@@ -171,6 +174,9 @@ fn main() -> ExitCode {
             Some(_) => depaper_file_names::child_process(arguments),
             None => depaper_processing::child_process(arguments),
         };
+    }
+    if arguments.next_if(|first| first == share::NAME).is_some() {
+        return share::child_process(arguments);
     }
     #[cfg(target_os = "linux")]
     if arguments
@@ -404,7 +410,7 @@ async fn run(
             let jobs = jobs::jobs(settings, imports.archive(), &trash);
             let kinds = jobs.kinds().collect();
             let queue = imports.queue(imports::limits(settings), jobs).await?;
-            let watcher = consumption::watcher(settings, imports.folder_files())?;
+            let watcher = consumption::watcher(settings, &imports)?;
             let listener = listen(settings.listen).await?;
             tracing::info!("listening on {}", listener.local_addr()?);
             let archive = imports.archive().clone();
@@ -430,7 +436,14 @@ async fn run(
                 last_trash.finish().await;
             });
             let moving = tokio::spawn(async move { moves.run().await });
-            let watching = watcher.map(|watcher| tokio::spawn(watcher.run()));
+            let mut watching = watcher.map(|watcher| tokio::spawn(watcher.run()));
+            let mut away = None;
+            let stop = async {
+                tokio::select! {
+                    () = stop => {}
+                    found = end_of(watching.as_mut()) => away = Some(found),
+                }
+            };
             let mut settings = depaper_http::Settings::new(settings)?;
             settings.trash = Some(trash);
             settings.web = web;
@@ -452,6 +465,10 @@ async fn run(
             if let Some(watching) = watching {
                 watching.abort();
             }
+            // Nobody can use the server like this, so each start says it.
+            if let Some(away) = away {
+                return Err(away.into());
+            }
         }
         Command::Maintenance(Chosen::Here(command)) => {
             let work = Work {
@@ -466,6 +483,16 @@ async fn run(
         _ => archive.close().await,
     }
     Ok(())
+}
+
+/// Why the watcher has ended by itself. Usually this is never ready.
+async fn end_of(watching: Option<&mut JoinHandle<Away>>) -> Away {
+    if let Some(watching) = watching
+        && let Ok(away) = watching.await
+    {
+        return away;
+    }
+    std::future::pending().await
 }
 
 async fn listen(Listen { address, port }: Listen) -> anyhow::Result<TcpListener> {

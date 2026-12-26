@@ -20,7 +20,9 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::thread::sleep;
 use std::time::Duration;
 
-use rustix::fs::{AtFlags, RenameFlags, Stat, fstat, linkat, renameat, renameat_with, unlinkat};
+use rustix::fs::{
+    AtFlags, RenameFlags, Stat, fstat, linkat, renameat, renameat_with, statat, unlinkat,
+};
 use rustix::io::Errno;
 use uuid::Uuid;
 
@@ -271,6 +273,7 @@ impl SourceFolder {
     fn compare(&self, file: &OsStr, imported: Imported<'_>, at: At<'_>) -> io::Result<Found> {
         // The file is closed again before anybody deletes it. Otherwise, NFS would
         // keep it under one more name.
+        self.ask_again(file);
         let mut content = self.open_file(file)?;
         // A share tells the truth only about an open file.
         let found = fstat(&content)?;
@@ -310,8 +313,14 @@ impl SourceFolder {
     /// Whether the file with this name of Depaper has its own one again already. Then
     /// it loses the one of Depaper. This must not wait, because the import of the
     /// other name begins soon. It does no harm while another server works on it.
+    ///
+    /// A file with one name is not opened. On FUSE, that can wait until somebody else
+    /// has read the file.
     pub fn is_back(&self, own: &OsStr) -> io::Result<bool> {
         let (_, name) = read(own).ok_or(io::ErrorKind::InvalidInput)?;
+        if statat(&self.0, own, AtFlags::SYMLINK_NOFOLLOW)?.st_nlink < 2 {
+            return Ok(false);
+        }
         let found = self.stat_of(own)?;
         let is_back = self.has_name_again(&found, name);
         if is_back {
@@ -1038,6 +1047,17 @@ mod tests {
             (all, _) = test.all();
             assert_eq!(all, named(&[(name, content), (NAME, NEW)]));
         }
+    }
+
+    #[test]
+    fn a_file_with_one_name_is_not_opened() {
+        let test = Test::new(NAME);
+        let own = test.take();
+        assert!(!test.folder.is_back(&own).unwrap());
+        // Nobody can open a link here, so an answer shows that nobody has tried.
+        fs::remove_file(test.path(&own)).unwrap();
+        symlink("nothing", test.path(&own)).unwrap();
+        assert!(!test.folder.is_back(&own).unwrap());
     }
 
     #[test]

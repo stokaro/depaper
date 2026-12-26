@@ -31,7 +31,7 @@ use depaper_storage::Folder;
 use depaper_test_documents::office::{self, OfficeDocument, pack};
 use depaper_test_documents::{create, old_sheet, open, rich_text};
 use image::GrayImage;
-use importer::{Importer, Record, Working};
+use importer::{Importer, Record, Working, is_gone};
 use serde_json::{Value, json};
 
 const PDF: &str = "application/pdf";
@@ -738,8 +738,7 @@ async fn a_program_that_does_not_work_is_not_the_fault_of_the_file() {
         let working = importer.start().await;
         let record = importer.end_of(&working.consume(&path).await).await;
         assert_eq!(record.status, "success", "{record:?}");
-        assert!(importer.is_tidy().await);
-        assert!(!path.exists());
+        assert!(importer.is_tidy().await && is_gone(&path).await);
         let id = record.result["document_id"].as_i64().unwrap();
         let archive = &importer.test.archive;
         archive.move_to_trash(&Actor::system(), id).await.unwrap();
@@ -866,7 +865,11 @@ async fn after_many_imports_no_temporary_file_is_left() {
         assert_eq!(fs::read(path).unwrap(), content(index), "{index}");
     }
     for (path, is_failure) in of_folder {
-        assert_eq!(path.exists(), is_failure, "{}", path.display());
+        let is_right = match is_failure {
+            true => path.exists(),
+            false => is_gone(&path).await,
+        };
+        assert!(is_right, "{}", path.display());
     }
     assert_eq!(importer.files("scratch"), [""; 0]);
     // Two kinds of the first ten were uploads that cannot be read.

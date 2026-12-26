@@ -11,8 +11,8 @@ use common::{TestDatabase, prepare, ptah};
 use depaper_database::sea_query::{Alias, Order, Query};
 use depaper_database::{Connection, Database, Error};
 use depaper_tasks::{
-    Bell, Failure, Jobs, Kind, Limits, NewTask, Outcome, Patience, Queue, Running, Schedule, Task,
-    Trigger, Work, add,
+    Bell, Jobs, Kind, Limits, NewTask, Outcome, Patience, Queue, Running, Schedule, Task, Trigger,
+    Unfinished, Waiting, Work, add,
 };
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -38,13 +38,21 @@ impl Work for Import {
         &[Kind::ConsumeFile]
     }
 
-    async fn run(&self, _: Running) -> Result<Outcome, Failure> {
+    async fn run(&self, _: Running) -> Result<Outcome, Unfinished> {
         self.0.clone().wait_for(|may_end| *may_end).await.unwrap();
         Ok(Outcome::default())
     }
 
+    fn waiting(&self) -> Waiting {
+        Waiting::default()
+    }
+
     async fn failed(&self, _: &mut Connection, _: &Task, _: &str, _: bool) -> Result<(), Error> {
         Ok(())
+    }
+
+    async fn counts(&self, _: &mut Connection, _: &Task) -> Result<bool, Error> {
+        Ok(true)
     }
 }
 

@@ -5,9 +5,10 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use depaper_core::{
@@ -75,6 +76,7 @@ pub fn settings() -> ImportSettings {
         thumbnails: ThumbnailSettings::default(),
         takes_office_files: true,
         names: FileNames::default(),
+        apart: Arc::default(),
         old_files: None,
     }
 }
@@ -277,7 +279,8 @@ impl Importer {
         notes.into_iter().map(|(task,)| task).collect()
     }
 
-    /// Waits until the notes about files are done.
+    /// Waits until the notes about files are done. They say nothing about a file in a
+    /// folder of a user, see [`is_gone`].
     pub async fn is_tidy(&self) -> bool {
         check_path_keys(&self.test.database).await;
         for _ in 0..100 {
@@ -380,11 +383,15 @@ pub async fn is_gone(path: &Path) -> bool {
 
 /// The file that is at this place now.
 pub fn folder_file(path: &Path) -> FolderFile {
-    FolderFile {
+    file_at(path).unwrap()
+}
+
+pub fn file_at(path: &Path) -> io::Result<FolderFile> {
+    Ok(FolderFile {
         folder: path.parent().unwrap().into(),
         name: path.file_name().unwrap().into(),
-        identity: Identity::of(&fs::symlink_metadata(path).unwrap()),
-    }
+        identity: Identity::of(&fs::symlink_metadata(path)?),
+    })
 }
 
 impl Record {

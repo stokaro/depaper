@@ -11,7 +11,7 @@ use depaper_tasks::{Limits, Patience};
 use tokio::task::spawn_blocking;
 
 use crate::checks::{Findings, Folders};
-use crate::{languages, processing};
+use crate::{languages, own_folders, processing};
 
 /// The programs that read documents, and their settings.
 pub struct Engines {
@@ -83,6 +83,7 @@ pub fn check(
             thumbnails,
             takes_office_files: settings.import.takes_office_files,
             names,
+            apart: own_folders::apart(settings),
             old_files: None,
         },
     })

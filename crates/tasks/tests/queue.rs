@@ -11,7 +11,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use depaper_database::{Connection, Database, DatabaseSettings, Error};
 use depaper_tasks::{
     Added, Bell, Cause, Failure, Jobs, Kind, Limits, NewTask, Outcome, Patience, Queue, Running,
-    Schedule, Task, Trigger, Work, add,
+    Schedule, Task, Trigger, Unfinished, Waiting, Work, add,
 };
 use serde_json::{Value, json};
 use tokio::io::copy_bidirectional;
@@ -27,6 +27,8 @@ struct Script {
     cleanups: Arc<Mutex<usize>>,
     /// The failures that the queue wrote.
     failures: Arc<Mutex<Vec<String>>>,
+    /// What the private input of the tasks begins with that nobody can do now.
+    waiting: Arc<Mutex<Waiting>>,
     database: Option<Database>,
 }
 
@@ -53,7 +55,7 @@ impl Work for Script {
         &[Kind::ConsumeFile, Kind::BulkUpdate]
     }
 
-    async fn run(&self, task: Running) -> Result<Outcome, Failure> {
+    async fn run(&self, task: Running) -> Result<Outcome, Unfinished> {
         let input: Value = serde_json::from_str(&task.input).unwrap();
         let name = input["filename"].as_str().unwrap().to_owned();
         self.note(format!("start {name} {}", task.attempt));
@@ -65,9 +67,20 @@ impl Work for Script {
             Some("obey") => {
                 task.stopped().await;
                 self.note(format!("stopped {name}"));
-                return Err(Failure::new("Test", "stopped"));
+                return Err(Failure::new("Test", "stopped").into());
             }
-            Some("fail") => return Err(Failure::new("ConsumerError", format!("{name}: broken"))),
+            Some("fail") => {
+                let failure = Failure::new("ConsumerError", format!("{name}: broken"));
+                return Err(failure.into());
+            }
+            Some("wait") => {
+                if input["until"] == "stop" {
+                    task.stopped().await;
+                }
+                let beginning = input["for"].as_str().unwrap().to_owned();
+                self.waiting.lock().unwrap().inputs.push(beginning);
+                return Err(Unfinished::Waits);
+            }
             Some("panic") => panic!("a defect"),
             // Writes its failure in a transaction of its own.
             Some("record") => {
@@ -76,7 +89,7 @@ impl Work for Script {
                 task.fail(&mut transaction, &failure).await.unwrap();
                 assert!(task.fail(&mut transaction, &failure).await.is_err());
                 transaction.commit().await.unwrap();
-                return Err(Failure::new("Test", "too late"));
+                return Err(Failure::new("Test", "too late").into());
             }
             // Writes its success in a transaction of its own.
             Some("commit") => {
@@ -87,7 +100,7 @@ impl Work for Script {
                 let written = task.succeed(&mut transaction, &outcome).await;
                 self.note(format!("succeed {name} {}", written.is_ok()));
                 if written.is_err() {
-                    return Err(Failure::new("Test", "lost"));
+                    return Err(Failure::new("Test", "lost").into());
                 }
                 transaction.commit().await.unwrap();
                 return Ok(outcome);
@@ -96,6 +109,10 @@ impl Work for Script {
         }
         self.note(format!("end {name}"));
         Ok(Outcome::default().with("document_id", 12))
+    }
+
+    fn waiting(&self) -> Waiting {
+        self.waiting.lock().unwrap().clone()
     }
 
     fn explain(&self, task: &Task, cause: Cause) -> Failure {
@@ -127,6 +144,10 @@ impl Work for Script {
         let line = format!("{} {} {status}", name.as_str().unwrap(), task.attempt);
         self.failures.lock().unwrap().push(line);
         Ok(())
+    }
+
+    async fn counts(&self, _: &mut Connection, task: &Task) -> Result<bool, Error> {
+        Ok(task.input_value("unread").is_none())
     }
 
     fn clean_up(&self) {
@@ -314,7 +335,70 @@ const FOUR: Limits = Limits { at_once: 4, ..ONE };
 
 const FOREVER: u64 = 600_000;
 
+/// A folder with a name that a pattern or a careless text in a statement would break.
+const AWAY: &str = r"/secret/Ä%_'\/";
+
 on_every_system! {
+    /// The folder of two files is away. That is no failure, and nobody waits for them.
+    async fn a_task_that_waits_holds_up_no_other(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        let waits = json!({"do": "wait", "for": AWAY});
+        test.add(r"Ä%_'\/1", waits.clone()).await;
+        test.add(r"Ä%_'\/2", waits).await;
+        // A pattern would take this one for a file of the folder.
+        test.add(r"Äa_b'\/3", json!({})).await;
+        test.add("upload", json!({})).await;
+        test.add_kind(Kind::BulkUpdate, "change", json!({})).await;
+        let script = Script::default();
+        let server = test.serve(&script, ONE).await;
+        test.wait_for(&["pending", "pending", "success", "success", "success"]).await;
+        let first = r"start Ä%_'\/1 1".to_owned();
+        assert_eq!(script.journal()[..2], [first.clone(), r"start Äa_b'\/3 1".into()]);
+        assert_eq!(script.journal().len(), 7);
+        let records = test.records().await;
+        for record in &records[..2] {
+            assert_eq!((record.attempt, record.started_at, record.finished_at), (1, None, None));
+            assert_eq!((record.wait_seconds, &record.result), (None, &None));
+            assert!(record.private_input.as_ref().unwrap().starts_with(AWAY));
+        }
+        assert!(script.failures.lock().unwrap().is_empty());
+
+        // It is still away. The next server does not know it, and tries the first one.
+        *script.waiting.lock().unwrap() = Waiting::default();
+        server.bell.ring();
+        assert_eq!(script.journal_with(8).await[7], first);
+        test.wait_for(&["pending", "pending", "success", "success", "success"]).await;
+        assert_eq!(test.records().await.len(), 5);
+        server.stop().await;
+    }
+
+    async fn a_task_can_come_after_all_others(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        for name in ["a", "b", "c", "d"] {
+            test.add(name, json!({})).await;
+        }
+        let ids: Vec<_> = test.records().await.iter().map(|record| record.id).collect();
+        let script = Script::default();
+        script.waiting.lock().unwrap().last = vec![ids[2], ids[0], 4711];
+        let server = test.serve(&script, ONE).await;
+        let journal = script.journal_with(8).await;
+        let starts: Vec<_> = journal.iter().filter(|line| line.starts_with("start")).collect();
+        assert_eq!(starts, ["start b 1", "start d 1", "start a 1", "start c 1"]);
+        server.stop().await;
+    }
+
+    async fn a_task_that_waits_is_not_interrupted(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.add("a", json!({"do": "wait", "for": "/secret/a", "until": "stop"})).await;
+        let script = Script::default();
+        let server = test.serve(&script, ONE).await;
+        script.journal_with(1).await;
+        server.stop().await;
+        let records = test.records().await;
+        assert_eq!((records.len(), &*records[0].status, records[0].attempt), (1, "pending", 1));
+        assert!(script.failures.lock().unwrap().is_empty());
+    }
+
     async fn a_task_has_a_record_from_its_start_to_its_end(raw: TestDatabase) {
         let test = Test::new(raw).await;
         test.raw.run_sql("INSERT INTO depaper_users \
@@ -496,6 +580,28 @@ on_every_system! {
         server.stop().await;
         // An import that starts again has not failed yet.
         assert_eq!(*script.failures.lock().unwrap(), ["bulk 1 failure", "a 3 failure"]);
+    }
+
+    /// People stop the server again and again when their share hangs.
+    async fn an_attempt_that_read_nothing_does_not_count(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        test.add("a", json!({"do": "obey", "unread": true})).await;
+        let script = Script::default();
+        // One that vanishes writes nothing about its end.
+        for round in 1..=7 {
+            let server = test.serve(&script, ONE).await;
+            while script.journal().iter().filter(|line| *line == "start a 1").count() < round {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            match round {
+                5 | 6 => server.vanish_after(&test, &["started"]).await,
+                _ => server.stop().await,
+            }
+        }
+        let records = test.records().await;
+        assert_eq!((records.len(), &*records[0].status, records[0].attempt), (1, "pending", 1));
+        assert_eq!((records[0].started_at, &records[0].result), (None, &None));
+        assert!(script.failures.lock().unwrap().is_empty());
     }
 
     async fn a_repeated_import_runs_alone(raw: TestDatabase) {

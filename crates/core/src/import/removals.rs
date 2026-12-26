@@ -16,20 +16,23 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use depaper_database::escaped;
 use depaper_storage::{
-    Error as StorageError, Imported, MediaStore, Removed, SourceFolder, Why, invented_name,
-    is_removal_name,
+    Apart, Error as StorageError, Imported, MediaStore, NotApart, Removed, SourceFolder, Why,
+    invented_name, is_look_name, is_removal_name, mount_of,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep_until};
 
 use super::blocking;
 use super::copies::Copies;
-use super::folder::{self, Known};
+use super::folder::{self, ImportedRow, Known};
 use super::place::{FolderFile, is_missing};
+use super::shares::MOST_OLD;
 use crate::{Archive, Error};
 
 /// How long a file of another server, or of one that has stopped, has time to
@@ -58,11 +61,15 @@ enum End {
     Later,
     /// The file has this name now, and the row says it too.
     Renamed(FolderFile),
+    /// Its row has another name now, or it is gone.
+    Moved,
 }
 
 struct Wait {
     /// Without it, a worker has the file.
     until: Option<Instant>,
+    /// The mount where this worker is.
+    mount: Option<u64>,
     turn: Duration,
 }
 
@@ -70,6 +77,7 @@ impl Wait {
     fn until(until: Instant) -> Self {
         Self {
             until: Some(until),
+            mount: None,
             turn: TURN,
         }
     }
@@ -78,6 +86,7 @@ impl Wait {
     fn again(turn: Duration) -> Self {
         Self {
             until: Some(Instant::now() + turn),
+            mount: None,
             turn: (turn * 2).min(LOOK),
         }
     }
@@ -89,6 +98,7 @@ type Order = (Superfluous, bool);
 pub(super) struct Removals {
     pub archive: Archive,
     pub media: MediaStore,
+    pub apart: Arc<Apart>,
     /// What this server has just imported.
     pub news: UnboundedReceiver<Superfluous>,
 }
@@ -98,7 +108,7 @@ impl Removals {
     /// start does what is left.
     pub async fn run(mut self) {
         let mut files: HashMap<Superfluous, Wait> = HashMap::new();
-        let mut workers: HashMap<PathBuf, UnboundedSender<Order>> = HashMap::new();
+        let mut workers: HashMap<PathBuf, Vec<Worker>> = HashMap::new();
         let (report, mut reports) = unbounded_channel();
         let mut next_look = Instant::now();
         loop {
@@ -106,18 +116,27 @@ impl Removals {
                 next_look = self.look(&mut files).await;
             }
             let now = Instant::now();
+            let mut mounts = HashMap::new();
             for (file, wait) in &mut files {
-                if wait.until.is_none_or(|until| until > now) {
+                let folder = &file.file.folder;
+                let mount = match mounts.get(folder) {
+                    Some(mount) => *mount,
+                    None => *mounts.entry(folder.clone()).or_insert(mount_of(folder)),
+                };
+                let is_due = match wait.until {
+                    Some(until) => until <= now,
+                    None => wait.mount != mount,
+                };
+                if !is_due {
                     continue;
                 }
-                wait.until = None;
-                let worker = workers.entry(file.file.folder.clone()).or_insert_with(|| {
-                    let (orders, inbox) = unbounded_channel();
-                    let (archive, media) = (self.archive.clone(), self.media.clone());
-                    tokio::spawn(work(archive, media, inbox, report.clone()));
-                    orders
-                });
-                let _ = worker.send((file.clone(), wait.turn == TURN));
+                let workers = workers.entry(folder.clone()).or_default();
+                let Some(orders) = self.worker(workers, mount, &report) else {
+                    wait.until = Some(now + TURN);
+                    continue;
+                };
+                (wait.until, wait.mount) = (None, mount);
+                let _ = orders.send((file.clone(), wait.turn == TURN));
             }
             let next = files.values().filter_map(|wait| wait.until).min();
             let next = next.map_or(next_look, |next| next.min(next_look));
@@ -130,6 +149,10 @@ impl Removals {
                     let turn = files.remove(&file).map_or(TURN, |wait| wait.turn);
                     match end {
                         End::Done => continue,
+                        End::Moved => {
+                            next_look = Instant::now();
+                            continue;
+                        }
                         End::Later => {}
                         End::Renamed(now) => file.file = now,
                     }
@@ -138,6 +161,38 @@ impl Removals {
                 () = sleep_until(next) => {}
             }
         }
+    }
+
+    /// The one for this mount. A worker can hang for ever in a mount that is gone, so
+    /// another mount gets another worker, unless too many of them hang.
+    fn worker<'a>(
+        &self,
+        workers: &'a mut Vec<Worker>,
+        mount: Option<u64>,
+        report: &UnboundedSender<(Superfluous, End)>,
+    ) -> Option<&'a UnboundedSender<Order>> {
+        workers.retain(|worker| !worker.task.is_finished());
+        let is_there = |worker: &Worker| worker.mount == mount && worker.orders.is_some();
+        if !workers.last().is_some_and(is_there) {
+            for old in &mut *workers {
+                old.orders = None;
+            }
+            if workers.len() > MOST_OLD {
+                return None;
+            }
+            let (orders, inbox) = unbounded_channel();
+            let place = Archived {
+                archive: self.archive.clone(),
+                media: self.media.clone(),
+                apart: Arc::clone(&self.apart),
+            };
+            workers.push(Worker {
+                mount,
+                orders: Some(orders),
+                task: tokio::spawn(work(place, inbox, report.clone())),
+            });
+        }
+        workers.last()?.orders.as_ref()
     }
 
     /// Finds the files that nobody has told this server about. The result is the
@@ -164,15 +219,29 @@ impl Removals {
     }
 }
 
-/// Deletes the files of one folder, one after the other.
-async fn work(
+/// Deletes the files of one folder.
+struct Worker {
+    mount: Option<u64>,
+    /// Without it, the worker ends after what it has got.
+    orders: Option<UnboundedSender<Order>>,
+    task: JoinHandle<()>,
+}
+
+/// What a worker has to know about the archive.
+struct Archived {
     archive: Archive,
     media: MediaStore,
+    apart: Arc<Apart>,
+}
+
+/// Deletes the files of one folder, one after the other.
+async fn work(
+    archived: Archived,
     mut inbox: UnboundedReceiver<Order>,
     report: UnboundedSender<(Superfluous, End)>,
 ) {
     while let Some((file, is_first)) = inbox.recv().await {
-        let end = remove(&archive, &media, &file, is_first).await;
+        let end = remove(&archived, &file, is_first).await;
         if report.send((file, end)).is_err() {
             return;
         }
@@ -227,9 +296,18 @@ fn needs(folder: &SourceFolder, copies: &Copies) -> Result<Option<Reason>, Troub
     })
 }
 
-fn try_to_remove(one: &Superfluous, copies: &Copies) -> Result<Answer, Trouble> {
+fn try_to_remove(one: &Superfluous, copies: &Copies, apart: &Apart) -> Result<Answer, Trouble> {
     let file = &one.file;
-    let (folder, name) = SourceFolder::of_file(&file.folder, &file.name)?;
+    let opened = apart.open_to_delete(&file.folder, &file.name);
+    let (folder, name) = match opened.map_err(io::Error::downcast::<NotApart>) {
+        Ok(opened) => opened,
+        Err(Ok(NotApart::Same { .. })) => {
+            let name = file.name.file_name().unwrap_or_default();
+            return Ok(Answer::Stays(Reason::IsOurs, name.into()));
+        }
+        Err(Ok(unknown)) => return Err(io::Error::other(unknown).into()),
+        Err(Err(error)) => return Err(error.into()),
+    };
     let now = folder.identity(name)?;
     // Only then can the file have lost its name. This reads the whole folder.
     let own = match now.as_ref() == Some(&file.identity) {
@@ -239,7 +317,7 @@ fn try_to_remove(one: &Superfluous, copies: &Copies) -> Result<Answer, Trouble> 
     if now.is_none() && own.is_none() {
         let mut is_certain = false;
         // Another server can be at work on this one.
-        folder.each(|name, _| is_certain |= !is_removal_name(&name))?;
+        folder.each(|name, _| is_certain |= !is_removal_name(&name) && !is_look_name(&name))?;
         return Ok(Answer::Missing { is_certain });
     }
     let reason = needs(&folder, copies)?;
@@ -273,20 +351,26 @@ fn try_to_remove(one: &Superfluous, copies: &Copies) -> Result<Answer, Trouble> 
 
 /// Deletes a file if it is certainly the imported one, and if the archive certainly
 /// has a copy of its own. Then the row goes, or it says why the file stays.
-async fn remove(archive: &Archive, media: &MediaStore, one: &Superfluous, is_first: bool) -> End {
+async fn remove(archived: &Archived, one: &Superfluous, is_first: bool) -> End {
+    let Archived { archive, media, .. } = archived;
     let removed = async {
         let mut connection = archive.database().connection().await?;
+        // With an old name, the file would get this one back, and nobody would know that
+        // it is imported.
+        let Some(row) = ImportedRow::find(&mut connection, &one.file).await? else {
+            return Ok(End::Moved);
+        };
         let copies = Copies::find(&mut connection, media, &one.checksum).await?;
         drop(connection);
-        let imported = one.clone();
-        let answer = blocking(move || try_to_remove(&imported, &copies)).await;
+        let (imported, apart) = (one.clone(), Arc::clone(&archived.apart));
+        let answer = blocking(move || try_to_remove(&imported, &copies, &apart)).await;
         let mut file = one.file.clone();
         let answer = match answer {
             Ok(Answer::Stays(reason, own)) if is_removal_name(&own) => {
                 let name = invented_name(&own).unwrap_or_else(|| own.clone());
                 let next = file.renamed(&name);
                 let mut writer = archive.database().writer().await?;
-                folder::follow(&mut writer, &file, &next).await?;
+                row.follow(&mut writer, &next).await?;
                 drop(writer);
                 file = next.clone();
                 let named = blocking(move || {
@@ -307,7 +391,7 @@ async fn remove(archive: &Archive, media: &MediaStore, one: &Superfluous, is_fir
         let end = explain(&one.file, answer, is_first);
         if let Some(end) = end {
             let mut writer = archive.database().writer().await?;
-            folder::end_removal(&mut writer, &file, end).await?;
+            row.end(&mut writer, end).await?;
         }
         Ok::<_, Error>(match end {
             Some(_) => End::Done,

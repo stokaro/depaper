@@ -19,6 +19,7 @@ mod place;
 mod places_by_id;
 mod progress;
 mod removals;
+mod shares;
 mod target;
 mod values;
 mod work;
@@ -32,7 +33,7 @@ use std::sync::Arc;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, counted};
 use depaper_processing::{FileError, Processing, Processor, Stop, is_accepted, processor};
-use depaper_storage::MediaStore;
+use depaper_storage::{Apart, MediaStore};
 use depaper_tasks::{
     Added, Jobs, Key, Kind as TaskKind, Limits, NewTask, Queue, Status, Trigger, add,
 };
@@ -58,6 +59,7 @@ pub use place::FolderFile;
 use place::Place;
 use places_by_id::PlacesById;
 use removals::{Removals, Superfluous};
+use shares::Shares;
 pub use target::ImportTarget;
 pub use values::ImportValues;
 pub(crate) use values::clean_name;
@@ -106,6 +108,9 @@ pub struct ImportSettings {
     /// Whether office files are imported.
     pub takes_office_files: bool,
     pub names: FileNames,
+    /// It knows the folders of Depaper, so that no file from there is imported and
+    /// deleted.
+    pub apart: Arc<Apart>,
     /// Knows the names that an old installation uses. Without it, new files have
     /// their default names in an installation that has seen an old database.
     pub old_files: Option<OldFiles>,
@@ -145,6 +150,7 @@ struct Inner {
     versions: PlacesById,
     tidying: Mutex<()>,
     looks: place::Looks,
+    shares: Shares,
     /// The way to the workers that delete the files in the folders of users.
     superfluous: UnboundedSender<Superfluous>,
     /// The other end, until the queue begins.
@@ -189,6 +195,7 @@ impl Imports {
             versions: PlacesById::new(1),
             tidying: Mutex::new(()),
             looks: place::Looks::default(),
+            shares: Shares::default(),
             superfluous,
             news: std::sync::Mutex::new(Some(news)),
         })))
@@ -202,6 +209,11 @@ impl Imports {
     /// The folder that gets the files of the documents.
     pub fn media(&self) -> &MediaStore {
         &self.0.media
+    }
+
+    /// What makes certain that a folder of a user is no folder of Depaper.
+    pub fn apart(&self) -> Arc<Apart> {
+        Arc::clone(&self.0.settings.apart)
     }
 
     /// The way for the files of the consumption folder.
@@ -230,6 +242,7 @@ impl Imports {
             let removals = Removals {
                 archive: self.0.archive.clone(),
                 media: self.0.media.clone(),
+                apart: Arc::clone(&self.0.settings.apart),
                 news,
             };
             // It ends together with the last user of this value.

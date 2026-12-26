@@ -74,6 +74,22 @@ impl Failure {
     }
 }
 
+/// Why the work of a task ended without a result.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unfinished {
+    Failed(Failure),
+    /// Nobody can do the work now, and the task is not the reason. It waits in the
+    /// queue again, as if it had not started. [`Work::waiting`](crate::Work::waiting)
+    /// has to keep it there, or it starts again at once.
+    Waits,
+}
+
+impl From<Failure> for Unfinished {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
+}
+
 /// Why the queue ends a task, and not the work itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cause {

@@ -3,13 +3,14 @@
 //! the same time.
 
 use depaper_database::sea_query::{
-    Alias, Cond, Expr, ExprTrait, LockType, Order, Query, SelectStatement, UpdateStatement,
+    Alias, CaseStatement, Cond, Expr, ExprTrait, Func, LockType, Order, Query, SelectStatement,
+    UpdateStatement,
 };
 use depaper_database::{Connection, Database, Error};
 use uuid::Uuid;
 
 use crate::task::TABLE;
-use crate::{Cause, Failure, Kind, Outcome, Status, Task, Work, now};
+use crate::{Cause, Failure, Kind, Outcome, Status, Task, Waiting, Work, now};
 
 pub(crate) fn column(name: &str) -> Expr {
     Expr::col(Alias::new(name))
@@ -30,13 +31,15 @@ pub(crate) async fn line_up(connection: &mut Connection) -> Result<(), Error> {
 /// Gives the next task to this process. The oldest one is first. While an
 /// import has its second attempt or a later one, no other import runs, because
 /// its file can be the one that ends the server.
+///
 pub(crate) async fn next(
     database: &Database,
     process: Uuid,
     kinds: &[Kind],
+    waiting: &Waiting,
 ) -> Result<Option<Task>, Error> {
     // This happens every two seconds, so it takes no lock.
-    let pending = pending(kinds);
+    let pending = pending(kinds, waiting);
     if first(&mut database.connection().await?, &pending)
         .await?
         .is_none()
@@ -60,7 +63,7 @@ pub(crate) async fn next(
     };
     if next.as_ref().is_some_and(must_wait) {
         let others: Vec<_> = kinds.iter().copied().filter(not_an_import).collect();
-        next = first(&mut transaction, &self::pending(&others)).await?;
+        next = first(&mut transaction, &self::pending(&others, waiting)).await?;
     }
     let Some(mut task) = next else {
         return Ok(None);
@@ -89,12 +92,28 @@ fn not_an_import(kind: &Kind) -> bool {
     *kind != Kind::ConsumeFile
 }
 
-fn pending(kinds: &[Kind]) -> SelectStatement {
-    Query::select()
+fn pending(kinds: &[Kind], waiting: &Waiting) -> SelectStatement {
+    // A comparison of texts needs no care for `%` and `_`, as a pattern does.
+    let may_start = waiting.inputs.iter().map(|beginning| {
+        // PostgreSQL has this function only for numbers of this size.
+        let length = i32::try_from(beginning.chars().count()).unwrap_or(i32::MAX);
+        let input = column("private_input");
+        let own = Func::cust("SUBSTR").args([input.clone(), 1.into(), length.into()]);
+        input.is_null().or(Expr::from(own).ne(beginning.as_str()))
+    });
+    let mut pending = Query::select()
         .columns(Task::COLUMNS.map(Alias::new))
         .from(Alias::new(TABLE))
         .and_where(column("status").eq(Status::Pending.name()))
         .and_where(column("kind").is_in(kinds.iter().map(|kind| kind.name())))
+        .cond_where(may_start.fold(Cond::all(), Cond::add))
+        .take();
+    if !waiting.last.is_empty() {
+        let is_last = column("id").is_in(waiting.last.iter().copied());
+        let place = CaseStatement::new().case(is_last, 1).finally(0);
+        pending.order_by_expr(place.into(), Order::Asc);
+    }
+    pending
         .order_by(Alias::new("created_at"), Order::Asc)
         .order_by(Alias::new("id"), Order::Asc)
         .limit(1)
@@ -184,21 +203,35 @@ fn is_running(id: i64, claimed_by: Option<&str>) -> Cond {
         })
 }
 
+/// What becomes of the work of an interrupted task.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Rest {
+    /// The attempt does not count, so the record waits again.
+    SameTask,
+    NewTask,
+    Nothing,
+}
+
 /// Closes the record of a task that was interrupted. An import gets a new record
-/// in the same transaction, until its last attempt. Returns the old task, and
-/// whether a new one follows. It does nothing when the record has an end.
+/// in the same transaction, until its last attempt. It does nothing when the record has
+/// an end.
 pub(crate) async fn close(
     database: &Database,
     started: &Started,
     cause: Cause,
     work: &impl Work,
-) -> Result<Option<(Task, bool)>, Error> {
+) -> Result<Option<(Task, Rest)>, Error> {
     let mut transaction = database.begin().await?;
     line_up(&mut transaction).await?;
     let process = started.claimed_by.as_deref();
     let Some(task) = read(&mut transaction, started.id, process).await? else {
         return Ok(None);
     };
+    if !work.counts(&mut transaction, &task).await? {
+        transaction.execute(&back(started)).await?;
+        transaction.commit().await?;
+        return Ok(Some((task, Rest::SameTask)));
+    }
     let starts_again = task.starts_again();
     let failure = work.explain(&task, cause);
     let words = failure.message().to_owned();
@@ -219,7 +252,33 @@ pub(crate) async fn close(
         work.failed(&mut transaction, &task, &words, true).await?;
     }
     transaction.commit().await?;
-    Ok(Some((task, starts_again)))
+    let rest = match starts_again {
+        true => Rest::NewTask,
+        false => Rest::Nothing,
+    };
+    Ok(Some((task, rest)))
+}
+
+/// Gives a task back that this process has not done. The next attempt has the same
+/// number. It does nothing when another process has the task now.
+pub(crate) async fn put_back(database: &Database, started: &Started) -> Result<(), Error> {
+    let mut transaction = database.begin().await?;
+    line_up(&mut transaction).await?;
+    transaction.execute(&back(started)).await?;
+    transaction.commit().await
+}
+
+fn back(started: &Started) -> UpdateStatement {
+    Query::update()
+        .table(Alias::new(TABLE))
+        .values([
+            (Alias::new("status"), Status::Pending.name().into()),
+            (Alias::new("started_at"), None::<i64>.into()),
+            (Alias::new("wait_seconds"), None::<f64>.into()),
+            (Alias::new("claimed_by"), None::<String>.into()),
+        ])
+        .cond_where(is_running(started.id, started.claimed_by.as_deref()))
+        .take()
 }
 
 /// Writes the end of a task. The number of changed rows is 0 when the task is

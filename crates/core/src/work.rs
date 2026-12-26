@@ -2,7 +2,7 @@
 //! and the changes of the pages of PDF files.
 
 use depaper_database::Connection;
-use depaper_tasks::{Cause, Failure, Kind, Outcome, Running, Task, Work};
+use depaper_tasks::{Cause, Failure, Kind, Outcome, Running, Task, Unfinished, Waiting, Work};
 
 use crate::Imports;
 use crate::document::bulk_task;
@@ -27,14 +27,18 @@ impl Work for Works {
         &self.kinds
     }
 
-    async fn run(&self, task: Running) -> Result<Outcome, Failure> {
+    async fn run(&self, task: Running) -> Result<Outcome, Unfinished> {
         match task.kind {
             Kind::BulkUpdate => match Assignment::of(&task) {
-                Some(assignment) => pages::run(&self.imports, &task, &assignment).await,
-                None => bulk_task::run(self.imports.archive(), &task).await,
+                Some(assignment) => Ok(pages::run(&self.imports, &task, &assignment).await?),
+                None => Ok(bulk_task::run(self.imports.archive(), &task).await?),
             },
             _ => self.imports.run(task).await,
         }
+    }
+
+    fn waiting(&self) -> Waiting {
+        self.imports.waiting()
     }
 
     fn explain(&self, task: &Task, cause: Cause) -> Failure {
@@ -65,6 +69,17 @@ impl Work for Works {
                     .failed(connection, task, words, was_interrupted)
                     .await
             }
+        }
+    }
+
+    async fn counts(
+        &self,
+        connection: &mut Connection,
+        task: &Task,
+    ) -> Result<bool, depaper_database::Error> {
+        match task.kind {
+            Kind::BulkUpdate => Ok(true),
+            _ => self.imports.counts(connection, task).await,
         }
     }
 

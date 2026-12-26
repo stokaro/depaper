@@ -12,6 +12,7 @@ pub mod worlds;
 use std::fs;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -74,6 +75,7 @@ fn imports(archive: Archive, folder: &Path, change: impl FnOnce(&mut ImportSetti
         thumbnails: ThumbnailSettings::default(),
         takes_office_files: true,
         names: FileNames::default(),
+        apart: Arc::default(),
         old_files: None,
     };
     change(&mut settings);

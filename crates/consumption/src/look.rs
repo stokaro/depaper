@@ -1,12 +1,16 @@
 //! One look at everything in the folder.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
-use depaper_storage::{Entry, Identity, SourceFolder, is_removal_name};
+use depaper_storage::{
+    Apart, Entry, Identity, NotApart, SourceFolder, is_look_name, is_removal_name,
+};
 
 use crate::choice::{Choice, Verdict};
 
@@ -22,6 +26,8 @@ pub(crate) struct Look {
     /// The files that a server deletes at this moment, or that a stopped one has
     /// left with a name of Depaper.
     pub half_deleted: Vec<PathBuf>,
+    /// How long it was in the folders of the archive. It goes there only for new folders.
+    pub elsewhere: Duration,
 }
 
 /// A file that nobody has to open.
@@ -48,9 +54,13 @@ pub(crate) enum Strange {
     NoFile,
     /// A folder of an archive.
     OfArchive,
+    /// It is this folder of Depaper itself.
+    Ours(PathBuf),
     /// The pattern that needs too many steps.
     Unclear(String),
     Unreadable(String),
+    /// It has changed during each import, and looks the same as before.
+    Unsteady,
     /// The archive refuses this one, and perhaps no other.
     Refused(String),
     /// It has a name of Depaper, and nothing can be done with it.
@@ -65,67 +75,106 @@ pub(crate) enum Now {
     Gone(u64),
 }
 
+/// What decides about the folders and files of a look.
+struct Rules<'a> {
+    choice: &'a Choice,
+    known: &'a HashSet<PathBuf>,
+    is_first: bool,
+}
+
 impl Look {
-    /// `own_folders` are the folders of the archive itself. The settings can lead here
-    /// to them, also with a mount that no path shows.
+    /// `apart` has the folders of the archive itself. The settings can lead here to them,
+    /// also with a mount that no path shows. If the root is one of them, the error has a
+    /// [`NotApart`].
     ///
-    /// `enter` is called for each folder before its content is read. A file that
-    /// comes later is noticed in another way then. `known` are files that need
-    /// too many steps, so nobody has to try it again.
+    /// `is_first` says that no look since the start has come to its end, so that this one
+    /// removes what a stopped server has left. `enter` is called for each folder before its
+    /// content is read. A file that comes later is noticed in another way then. `known` are
+    /// files that need too many steps, so nobody has to try it again.
     pub fn new(
         root: &Path,
         choice: &Choice,
-        own_folders: &[PathBuf],
+        apart: &Apart,
         known: &HashSet<PathBuf>,
+        is_first: bool,
         mut enter: impl FnMut(&Path),
     ) -> io::Result<Self> {
         let mut look = Self::default();
+        let rules = Rules {
+            choice,
+            known,
+            is_first,
+        };
+        // Level by level, so that one question about new folders is for many of them, and
+        // nobody looks below a folder of the archive.
         let mut open = vec![PathBuf::new()];
-        // Some file systems change the numbers, so each look asks again.
-        let own = own_folders.iter().filter_map(|folder| {
-            let folder = SourceFolder::open(folder, Path::new("")).ok()?;
-            folder.numbers().ok()
-        });
-        let own: HashSet<_> = own.collect();
-        while let Some(name) = open.pop() {
-            enter(&name);
-            let read = look.read(root, &name, choice, &own, known, &mut open);
-            let Err(error) = read else { continue };
-            if name.as_os_str().is_empty() {
+        let mut fault = None;
+        let (since, elsewhere) = (Cell::new(Instant::now()), Cell::new(Duration::ZERO));
+        let at_own = |is_there| match is_there {
+            true => since.set(Instant::now()),
+            false => elsewhere.set(elsewhere.get() + since.get().elapsed()),
+        };
+        while !open.is_empty() {
+            for name in &open {
+                enter(name);
+            }
+            let names = std::mem::take(&mut open);
+            apart.open(root, names, &at_own, |name, folder| {
+                let read =
+                    folder.and_then(|folder| look.read(root, &name, &folder, &rules, &mut open));
+                if let Err(error) = read.or_else(|error| look.miss(name, error)) {
+                    fault = Some(error);
+                }
+            });
+            if let Some(error) = fault {
                 return Err(error);
             }
-            // Somebody has taken the folder away.
-            if error.kind() != ErrorKind::NotFound {
-                // So nobody takes its files for gone.
-                look.folders.entry(name.clone()).or_default().is_complete = false;
-                look.strange
-                    .push((name, Strange::Unreadable(error.to_string())));
-            }
         }
+        apart.keep_only(root, |name| look.folders.contains_key(name));
+        look.elsewhere = elsewhere.get();
         Ok(look)
     }
 
+    /// Notes that nobody can look into this folder. Without the root, there is no look.
+    fn miss(&mut self, name: PathBuf, error: io::Error) -> io::Result<()> {
+        if name.as_os_str().is_empty() {
+            return Err(error);
+        }
+        // Otherwise somebody has taken the folder away.
+        if error.kind() != ErrorKind::NotFound {
+            // So nobody takes its files for gone.
+            self.folders.entry(name.clone()).or_default().is_complete = false;
+            let strange = match error.downcast::<NotApart>() {
+                Ok(NotApart::Same { own, .. }) => Strange::Ours(own),
+                Ok(unknown) => Strange::Unreadable(unknown.to_string()),
+                Err(error) => Strange::Unreadable(error.to_string()),
+            };
+            self.strange.push((name, strange));
+        }
+        Ok(())
+    }
+
+    /// Notes what is in this folder. `open` gets the folders in it.
     fn read(
         &mut self,
         root: &Path,
         name: &Path,
-        choice: &Choice,
-        own: &HashSet<(u64, u64)>,
-        known: &HashSet<PathBuf>,
+        folder: &SourceFolder,
+        rules: &Rules<'_>,
         open: &mut Vec<PathBuf>,
     ) -> io::Result<()> {
-        let folder = SourceFolder::open(root, name)?;
-        let numbers = folder.numbers()?;
+        let Rules { choice, known, .. } = *rules;
+        let (device, _) = folder.numbers()?;
         let mut seen = SeenFolder {
-            device: numbers.0,
+            device,
             is_empty: true,
             is_complete: false,
         };
         self.folders.insert(name.into(), seen);
-        // The archive can be the one of another installation, and a mount from another
-        // computer has other numbers.
-        let is_of_archive = own.contains(&numbers) || folder.is_of_archive()?;
-        if is_of_archive && name.as_os_str().is_empty() {
+        let is_root = name.as_os_str().is_empty();
+        // It can be the one of another installation.
+        let is_of_archive = folder.is_of_archive()?;
+        if is_of_archive && is_root {
             return Err(io::Error::other(
                 "it belongs to an archive; give the consumption folder a place of its own",
             ));
@@ -134,8 +183,13 @@ impl Look {
             self.strange.push((name.into(), Strange::OfArchive));
             return Ok(());
         }
-        let mut files = Vec::new();
+        let (mut files, mut old_looks) = (Vec::new(), Vec::new());
         folder.each(|entry, kind| {
+            // It says nothing about the place, and another server can be at work.
+            if is_look_name(&entry) {
+                old_looks.push(entry);
+                return;
+            }
             seen.is_empty = false;
             let path = name.join(&entry);
             if is_removal_name(&entry) {
@@ -178,7 +232,23 @@ impl Look {
         }
         seen.is_complete = true;
         self.folders.insert(name.into(), seen);
+        if rules.is_first {
+            for old in old_looks {
+                // It is empty, and harms nobody if it stays.
+                let _ = folder.remove_look(&old);
+            }
+        }
         Ok(())
+    }
+
+    /// The first folder here that is one of Depaper itself, and which one that is.
+    pub fn ours(&self) -> Option<(&Path, &Path)> {
+        self.strange
+            .iter()
+            .find_map(|(name, strange)| match strange {
+                Strange::Ours(own) => Some((&**name, &**own)),
+                _ => None,
+            })
     }
 
     /// The next folder above this name that is there.
@@ -238,7 +308,7 @@ pub(crate) fn look_at(root: &Path, name: &Path) -> io::Result<Now> {
 mod tests {
     use std::os::unix::fs::symlink;
 
-    use depaper_storage::ARCHIVE_MARKER;
+    use depaper_storage::{ARCHIVE_MARKER, OwnFolder};
 
     use super::*;
 
@@ -283,10 +353,9 @@ mod tests {
         let known = HashSet::new();
         let mut entered = Vec::new();
         let look = |is_recursive, entered: &mut Vec<PathBuf>| {
-            Look::new(root.path(), &choice(is_recursive), &[], &known, |name| {
-                entered.push(name.into());
-            })
-            .unwrap()
+            let (choice, apart) = (choice(is_recursive), Apart::default());
+            let enter = |name: &Path| entered.push(name.into());
+            Look::new(root.path(), &choice, &apart, &known, true, enter).unwrap()
         };
 
         let all = look(true, &mut entered);
@@ -317,7 +386,8 @@ mod tests {
             assert!(matches!(now, Now::Gone(_)), "{gone}");
         }
         assert!(look_at(&at("missing"), "b.pdf".as_ref()).is_err());
-        assert!(Look::new(&at("missing"), &choice(true), &[], &known, |_| {}).is_err());
+        let apart = Apart::default();
+        assert!(Look::new(&at("missing"), &choice(true), &apart, &known, true, |_| {}).is_err());
     }
 
     #[test]
@@ -339,7 +409,12 @@ mod tests {
         fs::write(at("old/media.lock"), "").unwrap();
         let known = HashSet::new();
         let look = |folder: &str, own: &[PathBuf], is_recursive| {
-            Look::new(&at(folder), &choice(is_recursive), own, &known, |_| {})
+            let own = own.iter().map(|path| OwnFolder {
+                path: path.clone(),
+                is_closed: true,
+            });
+            let (choice, apart) = (choice(is_recursive), Apart::new(own.collect()));
+            Look::new(&at(folder), &choice, &apart, &known, true, |_| {})
         };
         let own = [at("media/documents"), at("missing")];
         let all = look("", &own, true).unwrap();
@@ -355,11 +430,41 @@ mod tests {
             ("mount/thumbnails", &[]),
             ("media/documents", &own),
         ] {
-            let error = look(folder, own, false).unwrap_err();
-            assert!(error.to_string().contains("archive"), "{error}");
+            let error = look(folder, own, false).unwrap_err().to_string();
+            let words = match own {
+                [] => "archive",
+                _ => "of Depaper itself",
+            };
+            assert!(error.contains(words), "{error}");
         }
+        assert_eq!(all.ours(), Some((Path::new("media/documents"), &*own[0])));
         // Not everything beside the documents belongs to the archive.
         assert!(look("media", &own, false).is_ok());
+    }
+
+    /// On a share, a link on the other computer looks like a usual folder. It has the device
+    /// and the mount of the folder around it.
+    #[test]
+    fn a_folder_of_the_archive_has_another_way_to_it() {
+        let root = tempfile::tempdir().unwrap();
+        let at = |name: &str| root.path().join(name);
+        for folder in ["scans/bills", "scans/bank/2024", "media"] {
+            fs::create_dir_all(at(folder)).unwrap();
+            fs::write(at(folder).join("a.pdf"), "a").unwrap();
+        }
+        symlink(at("scans/bank"), at("media/originals")).unwrap();
+        let own = OwnFolder {
+            path: at("media/originals"),
+            is_closed: true,
+        };
+        let (choice, apart, known) = (choice(true), Apart::new(vec![own]), HashSet::new());
+        for _ in 0..2 {
+            let look = Look::new(&at("scans"), &choice, &apart, &known, true, |_| {}).unwrap();
+            assert_eq!(names(look.files.keys()), ["bills/a.pdf"]);
+            let ours = Some((Path::new("bank"), &*at("media/originals")));
+            assert_eq!(look.ours(), ours);
+            assert!(!look.misses("bank/a.pdf".as_ref(), look.folders[Path::new("")].device));
+        }
     }
 
     #[test]
