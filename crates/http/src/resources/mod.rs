@@ -8,6 +8,8 @@ mod document_types;
 pub(crate) mod documents;
 mod groups;
 mod label;
+mod mail_accounts;
+mod mail_rules;
 mod saved_views;
 mod second_factor;
 mod storage_paths;
@@ -23,7 +25,8 @@ use std::sync::Arc;
 
 use axum::Router;
 use depaper_core::{
-    Correspondent, CustomField, DocumentType, Group, SavedView, StoragePath, Tag, User,
+    Correspondent, CustomField, DocumentType, Group, MailAccount, MailRule, SavedView, StoragePath,
+    Tag, User,
 };
 
 use crate::State;
@@ -48,6 +51,8 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .resource::<Tag>()
         .resource::<CustomField>()
         .resource::<SavedView>()
+        .resource::<MailAccount>()
+        .resource::<MailRule>()
         .resource::<Group>()
         .resource::<User>()
         .router()

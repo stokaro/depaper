@@ -258,6 +258,13 @@ missing-permission = Es gibt kein Recht „{ $permission }“.
 missing-column = Es gibt keine Spalte „{ $column }“.
 too-many-columns = Eine gespeicherte Ansicht kann höchstens { $most } Spalten haben.
 
+## The API: mail accounts and mail rules
+
+mail-account-name-taken = Ein anderes Mailkonto hat diesen Namen.
+password-of-other-server = Geben Sie das Passwort noch einmal ein. Das gespeicherte gilt nur für den Server, den Port und die Sicherheit, für die es eingegeben wurde.
+action-without-parameter = Diese Aktion braucht einen Wert im Feld action_parameter: den Ordner oder das Schlüsselwort.
+unknown-mail-color = Diese Farbe gibt es in Apple Mail nicht. Es gibt: { $colors }
+
 ## The API: tags, correspondents, document types and storage paths
 
 name-taken = Ein Objekt mit diesem Namen und diesem Eigentümer gibt es schon.

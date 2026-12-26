@@ -8,6 +8,119 @@ use depaper_database::System;
 
 /// PostgreSQL refuses such numbers in the old database, and SQLite takes them.
 #[tokio::test]
+async fn numbers_that_do_not_fit_become_the_nearest_ones() {
+    const COLUMNS: [(&str, &str, &str); 17] = [
+        (
+            "paperless_mail_mailaccount",
+            "imap_port",
+            "depaper_mail_accounts.imap_port",
+        ),
+        (
+            "paperless_mail_mailrule",
+            "\"order\"",
+            "depaper_mail_rules.position",
+        ),
+        (
+            "paperless_mail_mailrule",
+            "maximum_age",
+            "depaper_mail_rules.maximum_age_days",
+        ),
+        (
+            "documents_workflow",
+            "\"order\"",
+            "depaper_workflows.position",
+        ),
+        (
+            "documents_workflowtrigger",
+            "schedule_offset_days",
+            "depaper_workflow_triggers.schedule_offset_days",
+        ),
+        (
+            "documents_workflowtrigger",
+            "schedule_recurring_interval_days",
+            "depaper_workflow_triggers.schedule_interval_days",
+        ),
+        (
+            "documents_workflowaction",
+            "\"order\"",
+            "depaper_workflow_actions.position",
+        ),
+        (
+            "documents_ocrtemplate",
+            "source_width",
+            "depaper_ocr_templates.source_width",
+        ),
+        (
+            "documents_ocrtemplate",
+            "source_height",
+            "depaper_ocr_templates.source_height",
+        ),
+        (
+            "documents_ocrtemplatezone",
+            "page",
+            "depaper_ocr_zones.page",
+        ),
+        ("documents_ocrtemplatezone", "x", "depaper_ocr_zones.x"),
+        ("documents_ocrtemplatezone", "y", "depaper_ocr_zones.y"),
+        (
+            "documents_ocrtemplatezone",
+            "width",
+            "depaper_ocr_zones.width",
+        ),
+        (
+            "documents_ocrtemplatezone",
+            "height",
+            "depaper_ocr_zones.height",
+        ),
+        (
+            "documents_ocrtemplatezone",
+            "zone_source_width",
+            "depaper_ocr_zones.source_width",
+        ),
+        (
+            "documents_ocrtemplatezone",
+            "zone_source_height",
+            "depaper_ocr_zones.source_height",
+        ),
+        (
+            "documents_ocrtemplatezone",
+            "\"order\"",
+            "depaper_ocr_zones.position",
+        ),
+    ];
+    for (large, fits) in [("2147483648", "2147483647"), ("-2147483649", "-2147483648")] {
+        let old = Installation::old(System::Sqlite).await;
+        // The old tables have rules for some of these numbers, for example that a
+        // width is not negative. An older version may not have had them.
+        let updates =
+            COLUMNS.map(|(table, column, _)| format!("UPDATE {table} SET {column} = {large}"));
+        let updates = format!(
+            "PRAGMA ignore_check_constraints = ON; {}",
+            updates.join("; ")
+        );
+        old.run_old(&updates).await;
+        let log = Log::start();
+        old.start().await.unwrap();
+        for (_, _, place) in COLUMNS {
+            let (table, column) = place.split_once('.').unwrap();
+            let numbers = old.rows(column, table).await;
+            assert!(!numbers.is_empty(), "{place}");
+            assert!(
+                numbers.iter().all(|number| number == fits),
+                "{place}: {numbers:?}"
+            );
+        }
+        let lines = log.lines("changed by the takeover").join("\n");
+        for kind in ["mail accounts", "mail rules", "workflows", "OCR templates"] {
+            assert!(
+                lines.contains(&format!("numbers of {kind} that do not fit")),
+                "{lines}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_page_size_that_is_too_large_becomes_the_largest_one() {
     let old = Installation::old(System::Sqlite).await;
     old.run_old(

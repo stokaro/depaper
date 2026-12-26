@@ -114,6 +114,9 @@ pub enum Error {
     #[error("there is no search index")]
     NoSearch,
 
+    #[error("PAPERLESS_SECRET_KEY is not known here, and stored passwords need it")]
+    NoSecretKey,
+
     #[error("the operating system has no random numbers")]
     NoRandomNumbers,
 

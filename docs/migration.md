@@ -41,6 +41,14 @@ If you go back to paperless-ngx:
 
 On a disk that cannot give a file two names, such as exFAT and many network shares, Depaper moves no file from the takeover until the old data is gone. [file-names.md](file-names.md#beside-an-old-installation) has the details.
 
+## Passwords of mail accounts
+
+- **Depaper encrypts them with `PAPERLESS_SECRET_KEY`.** So keep the key of paperless-ngx, and do not change it later without a reason. After a change, nobody can read these passwords, and you have to enter them again. The log names the accounts.
+- **The old data still has them in clear text**, and so does each backup of it. `depaper old-database report` says how many there are.
+- **A script that changes the server of an account needs the password.** A request that changes `imap_server`, `imap_port` or `imap_security` must also have the real password, not the asterisks of an answer. Otherwise the answer is 400. paperless-ngx accepts such a change without the password.
+
+[The record about stored secrets](decisions/stored-secrets.md) has the reasons.
+
 ## Versions
 
 Depaper takes over databases of paperless-ngx **v3.6.0 to v3.6.3**. With another version it changes nothing and says what it found. [This record](decisions/reference-versions.md) has the reasons.

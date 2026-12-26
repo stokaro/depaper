@@ -194,6 +194,1118 @@
       }
     ]
   },
+  "mail/account with a password of asterisks": {
+    "checksum": "07b8f8c800222604",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.stars}",
+              "imap_port": 993,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Stars",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "x"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account with a port that cannot be": {
+    "checksum": "ed8ef5505675f285",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_port": 993
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_port": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_port": 70000
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account with every field": {
+    "checksum": "74045529936f816f",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 2,
+              "character_set": "US-ASCII",
+              "expiration": "2030-01-01T15:30:00+05:30",
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": true,
+              "name": "Own box",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 2,
+              "character_set": "US-ASCII",
+              "expiration": "2030-01-01T15:30:00+05:30",
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": true,
+              "name": "Own box",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_server": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_server": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_port": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_port": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_port": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_security": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_security": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 2,
+              "character_set": "US-ASCII",
+              "expiration": "2030-01-01T15:30:00+05:30",
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 3,
+              "imap_server": "mail.invalid",
+              "is_token": true,
+              "name": "Own box",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_security": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "username": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "username": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "character_set": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "character_set": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "is_token": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 2,
+              "character_set": "US-ASCII",
+              "expiration": "2030-01-01T15:30:00+05:30",
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 3,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Own box",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 3,
+              "character_set": "US-ASCII",
+              "expiration": "2030-01-01T15:30:00+05:30",
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 3,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Own box",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "expiration": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "expiration": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 3,
+              "character_set": "US-ASCII",
+              "expiration": null,
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 3,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Own box",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "password": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "password": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "password": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 3,
+              "character_set": "US-ASCII",
+              "expiration": null,
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 3,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Own box",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 3,
+              "character_set": "US-ASCII",
+              "expiration": null,
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 3,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Own box",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 3,
+              "character_set": "US-ASCII",
+              "expiration": null,
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 3,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Own box",
+              "owner": null,
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 3,
+              "character_set": "US-ASCII",
+              "expiration": null,
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 3,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Own box",
+              "owner": null,
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 3,
+              "character_set": "US-ASCII",
+              "expiration": null,
+              "id": "{mail_account.own}",
+              "imap_port": 143,
+              "imap_security": 3,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Own box",
+              "owner": null,
+              "password": "**********",
+              "user_can_change": true,
+              "username": "tom"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account without a required field: POST /api/mail_accounts/ {\"imap_port\":993,\"imap_server\":\"mail.invalid\",\"name\":\"Post box\",\"password\":\"x\",\"username\":\"x\"}": {
+    "checksum": "3d12ab47a2ff189b",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account without a required field: POST /api/mail_accounts/ {\"imap_port\":993,\"imap_server\":\"mail.invalid\",\"name\":\"x\",\"password\":\"\",\"username\":\"x\"}": {
+    "checksum": "9066bcac6a9e77d5",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "password": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account without a required field: POST /api/mail_accounts/ {\"imap_port\":993,\"imap_server\":\"mail.invalid\",\"name\":\"x\",\"password\":\"x\"}": {
+    "checksum": "aab0a4d18fa89f58",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "username": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account without a required field: POST /api/mail_accounts/ {\"imap_port\":993,\"imap_server\":\"mail.invalid\",\"name\":\"x\",\"username\":\"x\"}": {
+    "checksum": "5d38ef33c6aef43c",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "password": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account without a required field: POST /api/mail_accounts/ {\"imap_port\":993,\"imap_server\":\"mail.invalid\",\"password\":\"x\",\"username\":\"x\"}": {
+    "checksum": "b2df7c9ab0e74886",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account without a required field: POST /api/mail_accounts/ {\"imap_port\":993,\"name\":\"x\",\"password\":\"x\",\"username\":\"x\"}": {
+    "checksum": "d4d47ad46e16d7b7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_server": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account without a required field: POST /api/mail_accounts/ {\"imap_port\":null,\"imap_server\":\"mail.invalid\",\"name\":\"x\",\"password\":\"x\",\"username\":\"x\"}": {
+    "checksum": "03eec3e05af1ea4e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_port": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account without a required field: POST /api/mail_accounts/ {\"imap_server\":\"mail.invalid\",\"name\":\"x\",\"password\":\"x\",\"username\":\"x\"}": {
+    "checksum": "58416846c38ff987",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_port": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/account without a required field: PUT /api/mail_accounts/{mail_account.box}/ {\"name\":\"x\"}": {
+    "checksum": "8b6eddcb624f21f0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_port": [
+                "<text>"
+              ],
+              "imap_server": [
+                "<text>"
+              ],
+              "password": [
+                "<text>"
+              ],
+              "username": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/change of the server": {
+    "checksum": "7ea0c7a95661bbe9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.moving}",
+              "imap_port": 993,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Moving",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "x"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_server": "other.invalid"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_port": 143
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_security": 1
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "imap_server": "third.invalid"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/description of the accounts": {
+    "checksum": "d618869d807bce80",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions.POST.imap_port.required": true,
+              "actions.POST.imap_security.required": false,
+              "actions.POST.name.max_length": 256,
+              "actions.POST.name.required": true,
+              "actions.POST.name.type": "string",
+              "actions.POST.password.required": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/description of the rules": {
+    "checksum": "5b38f3430828adca",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "actions.POST.account.required": true,
+              "actions.POST.action.required": false,
+              "actions.POST.folder.required": false,
+              "actions.POST.name.max_length": 256,
+              "actions.POST.name.required": true,
+              "actions.POST.name.type": "string"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "mail/lists: GET /api/mail_accounts/": {
     "checksum": "e8be08e269357f16",
     "results": [
@@ -510,6 +1622,338 @@
       }
     ]
   },
+  "mail/names of the rules": {
+    "checksum": "7bb74766d7926594",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": true,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "INBOX",
+              "id": "{mail_rule.first}",
+              "maximum_age": 30,
+              "name": "Twice",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": "<text>"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": true,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "INBOX",
+              "id": "{mail_rule.lower}",
+              "maximum_age": 30,
+              "name": "twice",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": true,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "INBOX",
+              "id": "{mail_rule.free}",
+              "maximum_age": 30,
+              "name": "Twice",
+              "order": 0,
+              "owner": null,
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "error": "<text>"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/new rule that is refused: POST /api/mail_rules/ {\"account\":\"{mail_account.box}\",\"action\":5,\"action_parameter\":\"\",\"name\":\"x\"}": {
+    "checksum": "8d0355e3f110cc81",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/new rule that is refused: POST /api/mail_rules/ {\"account\":\"{mail_account.box}\",\"action\":5,\"name\":\"x\"}": {
+    "checksum": "78f15b32ce2e6829",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/new rule that is refused: POST /api/mail_rules/ {\"account\":\"{mail_account.box}\",\"name\":\"x\",\"order\":\"x\"}": {
+    "checksum": "2daf1caff387c020",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "order": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/new rule that is refused: POST /api/mail_rules/ {\"account\":\"{mail_account.box}\"}": {
+    "checksum": "ba20fc9d159172b8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/new rule that is refused: POST /api/mail_rules/ {\"name\":\"x\"}": {
+    "checksum": "acb674055c07d92e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
   "mail/one object: GET /api/mail_accounts/4711/": {
     "checksum": "537918ba1f96376a",
     "results": [
@@ -640,6 +2084,952 @@
             },
             "body": {
               "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/order of the accounts": {
+    "checksum": "14e19a95d0eb4a21",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": "a box"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Post box",
+                "a box"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Post box",
+                "a box"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Post box",
+                "a box"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Post box",
+                "a box"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/order of the rules": {
+    "checksum": "3200dd4537bec5f1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "order": 5
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "order": -1
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "order": 2
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "order": 2
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Minus one",
+                "Invoices by mail",
+                "Two",
+                "Another two",
+                "Five"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Minus one",
+                "Invoices by mail",
+                "Two",
+                "Another two",
+                "Five"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "results[].name": [
+                "Minus one",
+                "Invoices by mail",
+                "Two",
+                "Another two",
+                "Five"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/owner and shared access of an account": {
+    "checksum": "25b32eb7ef93e5b0",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "date_joined": "<local time of this case>",
+              "email": "",
+              "first_name": "",
+              "groups": [],
+              "id": "{user.keeper}",
+              "inherited_permissions": [],
+              "is_active": true,
+              "is_mfa_enabled": false,
+              "is_staff": false,
+              "is_superuser": false,
+              "last_name": "",
+              "password": "**********",
+              "user_permissions": [
+                "add_mailaccount",
+                "add_mailrule",
+                "change_mailaccount",
+                "change_mailrule",
+                "delete_mailaccount",
+                "delete_mailrule",
+                "view_mailaccount",
+                "view_mailrule"
+              ],
+              "username": "keeper"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json"
+            },
+            "body": {
+              "token": "<token>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.kept}",
+              "imap_port": 993,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Kept",
+              "owner": "{user.keeper}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "x"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.lent}",
+              "imap_port": 993,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Lent",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": true,
+              "username": "x"
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.free}",
+              "imap_port": 993,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Free",
+              "owner": null,
+              "password": "**********",
+              "user_can_change": true,
+              "username": "x"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 3,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "account_type": 1,
+                  "character_set": "UTF-8",
+                  "expiration": null,
+                  "id": "{mail_account.kept}",
+                  "imap_port": 993,
+                  "imap_security": 2,
+                  "imap_server": "mail.invalid",
+                  "is_token": false,
+                  "name": "Kept",
+                  "owner": "{user.keeper}",
+                  "password": "**********",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "username": "x"
+                },
+                {
+                  "account_type": 1,
+                  "character_set": "UTF-8",
+                  "expiration": null,
+                  "id": "{mail_account.lent}",
+                  "imap_port": 993,
+                  "imap_security": 2,
+                  "imap_server": "mail.invalid",
+                  "is_token": false,
+                  "name": "Lent",
+                  "owner": "{user.admin}",
+                  "password": "**********",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": [
+                        "{user.keeper}"
+                      ]
+                    }
+                  },
+                  "username": "x"
+                },
+                {
+                  "account_type": 1,
+                  "character_set": "UTF-8",
+                  "expiration": null,
+                  "id": "{mail_account.free}",
+                  "imap_port": 993,
+                  "imap_security": 2,
+                  "imap_server": "mail.invalid",
+                  "is_token": false,
+                  "name": "Free",
+                  "owner": null,
+                  "password": "**********",
+                  "permissions": {
+                    "change": {
+                      "groups": [],
+                      "users": []
+                    },
+                    "view": {
+                      "groups": [],
+                      "users": []
+                    }
+                  },
+                  "username": "x"
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.lent}",
+              "imap_port": 993,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Lent",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": false,
+              "username": "x"
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 403,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.free}",
+              "imap_port": 993,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Free",
+              "owner": null,
+              "password": "**********",
+              "user_can_change": true,
+              "username": "other"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.free}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": true,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "INBOX",
+              "id": "{mail_rule.free}",
+              "maximum_age": 30,
+              "name": "Free account",
+              "order": 0,
+              "owner": "{user.keeper}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.kept}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": true,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "INBOX",
+              "id": "{mail_rule.kept}",
+              "maximum_age": 30,
+              "name": "Kept rule",
+              "order": 7,
+              "owner": "{user.keeper}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 2,
+              "next": null,
+              "previous": null,
+              "results": [
+                {
+                  "account": "{mail_account.free}",
+                  "action": 3,
+                  "action_parameter": "",
+                  "assign_correspondent": null,
+                  "assign_correspondent_from": 1,
+                  "assign_document_type": null,
+                  "assign_owner_from_rule": true,
+                  "assign_tags": [],
+                  "assign_title_from": 1,
+                  "attachment_type": 1,
+                  "consumption_scope": 1,
+                  "enabled": true,
+                  "filter_attachment_filename_exclude": null,
+                  "filter_attachment_filename_include": null,
+                  "filter_body": null,
+                  "filter_from": null,
+                  "filter_subject": null,
+                  "filter_to": null,
+                  "folder": "INBOX",
+                  "id": "{mail_rule.free}",
+                  "maximum_age": 30,
+                  "name": "Free account",
+                  "order": 0,
+                  "owner": "{user.keeper}",
+                  "pdf_layout": 0,
+                  "stop_processing": false,
+                  "user_can_change": true
+                },
+                {
+                  "account": "{mail_account.kept}",
+                  "action": 3,
+                  "action_parameter": "",
+                  "assign_correspondent": null,
+                  "assign_correspondent_from": 1,
+                  "assign_document_type": null,
+                  "assign_owner_from_rule": true,
+                  "assign_tags": [],
+                  "assign_title_from": 1,
+                  "attachment_type": 1,
+                  "consumption_scope": 1,
+                  "enabled": true,
+                  "filter_attachment_filename_exclude": null,
+                  "filter_attachment_filename_include": null,
+                  "filter_body": null,
+                  "filter_from": null,
+                  "filter_subject": null,
+                  "filter_to": null,
+                  "folder": "INBOX",
+                  "id": "{mail_rule.kept}",
+                  "maximum_age": 30,
+                  "name": "Kept rule",
+                  "order": 7,
+                  "owner": "{user.keeper}",
+                  "pdf_layout": 0,
+                  "stop_processing": false,
+                  "user_can_change": true
+                }
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_correspondent": "{correspondent.finch}",
+              "assign_document_type": "{document_type.contract}",
+              "assign_tags": [
+                "{tag.paid}"
+              ]
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account_type": 1,
+              "character_set": "UTF-8",
+              "expiration": null,
+              "id": "{mail_account.kept}",
+              "imap_port": 993,
+              "imap_security": 2,
+              "imap_server": "mail.invalid",
+              "is_token": false,
+              "name": "Kept",
+              "owner": "{user.admin}",
+              "password": "**********",
+              "user_can_change": false,
+              "username": "x"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.kept}",
+              "name": "Still mine"
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 404,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
             }
           }
         ]
@@ -1016,6 +3406,1715 @@
               "non_field_errors": [
                 "<text>"
               ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/rule with the default values": {
+    "checksum": "b4c554726ca0b062",
+    "results": [
+      {
+        "for": [
+          "admin v9",
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": true,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "INBOX",
+              "id": "{mail_rule.own}",
+              "maximum_age": 30,
+              "name": "Small",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "name": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "enabled": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "INBOX",
+              "id": "{mail_rule.own}",
+              "maximum_age": 30,
+              "name": "Small",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "folder": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "folder": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 30,
+              "name": "Small",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": "",
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 30,
+              "name": "Small",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": null,
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 30,
+              "name": "Small",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": null,
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 30,
+              "name": "Small",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "filter_body": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 30,
+              "name": "Small",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "maximum_age": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 0,
+              "name": "Small",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 32767,
+              "name": "Small",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "maximum_age": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Small",
+              "order": 0,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Small",
+              "order": -32768,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Small",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "order": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "order": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "action": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 1,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Small",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "action": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "action": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 2,
+              "action_parameter": "Done",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Small",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "non_field_errors": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 2,
+              "action_parameter": "Done",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 2,
+              "action_parameter": "",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 5,
+              "action_parameter": "apple:green",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": "apple:green",
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 1,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_title_from": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 1,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 3,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_title_from": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_correspondent_from": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 4,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 3,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_correspondent_from": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_correspondent": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 4,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 3,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_document_type": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_tags": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_tags": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 4,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [
+                "{tag.paid}"
+              ],
+              "assign_title_from": 3,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 4,
+              "assign_document_type": null,
+              "assign_owner_from_rule": true,
+              "assign_tags": [],
+              "assign_title_from": 3,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 4,
+              "assign_document_type": null,
+              "assign_owner_from_rule": false,
+              "assign_tags": [],
+              "assign_title_from": 3,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 0,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "assign_owner_from_rule": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "attachment_type": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "attachment_type": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "consumption_scope": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "consumption_scope": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "pdf_layout": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "pdf_layout": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 4,
+              "assign_document_type": null,
+              "assign_owner_from_rule": false,
+              "assign_tags": [],
+              "assign_title_from": 3,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 4,
+              "stop_processing": false,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "stop_processing": [
+                "<text>"
+              ]
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 4,
+              "assign_document_type": null,
+              "assign_owner_from_rule": false,
+              "assign_tags": [],
+              "assign_title_from": 3,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": "{user.admin}",
+              "pdf_layout": 4,
+              "stop_processing": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 4,
+              "assign_document_type": null,
+              "assign_owner_from_rule": false,
+              "assign_tags": [],
+              "assign_title_from": 3,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": null,
+              "pdf_layout": 4,
+              "stop_processing": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "account": "{mail_account.box}",
+              "action": 3,
+              "action_parameter": null,
+              "assign_correspondent": null,
+              "assign_correspondent_from": 4,
+              "assign_document_type": null,
+              "assign_owner_from_rule": false,
+              "assign_tags": [],
+              "assign_title_from": 3,
+              "attachment_type": 1,
+              "consumption_scope": 1,
+              "enabled": false,
+              "filter_attachment_filename_exclude": null,
+              "filter_attachment_filename_include": "*.pdf, *.png",
+              "filter_body": null,
+              "filter_from": null,
+              "filter_subject": null,
+              "filter_to": "a@example.org",
+              "folder": "Work",
+              "id": "{mail_rule.own}",
+              "maximum_age": 7,
+              "name": "Other name",
+              "order": 32767,
+              "owner": null,
+              "pdf_layout": 4,
+              "stop_processing": true,
+              "user_can_change": true
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/rule with values that cannot work": {
+    "checksum": "c96095967543dc8d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 201,
+            "headers": {
+              "allow": "GET, POST, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "order": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "maximum_age": 32768
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "order": 40000
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "action_parameter": "apple:pink"
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "action_parameter": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            }
+          },
+          {
+            "status": 204,
+            "headers": {
+              "allow": "GET, PUT, PATCH, DELETE, HEAD, OPTIONS",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
             }
           }
         ]

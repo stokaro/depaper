@@ -23,7 +23,7 @@ The rules are in `crates/core`, and it knows nothing about HTTP. `crates/http` t
 - The versions 9 and 10, the version headers, `Allow`, and JSON for every error.
 - Pages with links, `page_size`, `ordering`, and the filters that you name.
 - JSON, forms and forms in several parts. All wrong fields come in one answer. Unknown and read-only fields are ignored.
-- `PATCH` changes only the fields that it has. `PUT` needs the required fields and removes a missing owner, except for saved views (`PUT_REMOVES_OWNER`). Other missing fields keep their value.
+- `PATCH` changes only the fields that it has. `PUT` needs the required fields and removes a missing owner, except for saved views and mail accounts (`PUT_REMOVES_OWNER`). Other missing fields keep their value.
 - The answer to a creation or a change is the object. A user without the permission to view these objects gets only `id`.
 - `HEAD`, `OPTIONS` with a description of the fields, and the schema at `/api/schema/`.
 
@@ -101,7 +101,7 @@ fn input(fields: &mut Fields<'_>) -> GroupInput {
 }
 ```
 
-`Field` has `text`, `text_or_empty`, `text_or_null`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice` (for numbers), `word` (for texts), `date`, `number_or_null`, `id`, `ids`, `texts`, `texts_or_null`, `time`, `object`, `objects`, `json`, `file`, `any` and `unchecked` (for a value that the core checks). `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
+`Field` has `text`, `text_or_empty`, `text_or_null`, `long_text`, `secret`, `email_or_empty`, `boolean`, `choice` and `one_of` (for numbers with a name), `word` (for texts), `date`, `number_in`, `number_or_null`, `id`, `ids`, `texts`, `texts_or_null`, `time`, `time_or_null`, `object`, `objects`, `json`, `file`, `any` and `unchecked` (for a value that the core checks). `or_null` accepts `null` as a value of its own. If a type is missing, add it there and not in your resource, so that its errors and its description are the same everywhere.
 
 A filter with a fixed list of words is `Filters::choices`. One word can stand for several values.
 

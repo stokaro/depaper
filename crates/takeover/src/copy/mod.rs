@@ -282,8 +282,8 @@ impl Known {
     /// The nearest number that the new column can have. SQLite stores larger ones
     /// in the old table, and nobody could read the new row then. `what` must not
     /// have data.
-    fn in_32_bits(&mut self, number: Option<i64>, what: &'static str) -> Option<i64> {
-        let number = number?;
+    fn in_32_bits(&mut self, number: impl Into<Option<i64>>, what: &'static str) -> Option<i64> {
+        let number = number.into()?;
         let near = number.clamp(i32::MIN.into(), i32::MAX.into());
         if near != number {
             self.change(what);

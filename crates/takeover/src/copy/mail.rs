@@ -6,6 +6,19 @@ use crate::old::{MailAccount, MailRule, MailRuleTag, ProcessedMail};
 
 const NAME_LENGTH: usize = 256;
 
+const ACCOUNT_NUMBERS: &str =
+    "numbers of mail accounts that do not fit, which are the nearest possible ones now";
+const RULE_NUMBERS: &str =
+    "numbers of mail rules that do not fit, which are the nearest possible ones now";
+
+/// The takeover has no key to encrypt a secret, so the next start of the server
+/// does it. This beginning says that the rest is clear text, also for a password
+/// that itself begins like an encrypted one. `secret.rs` in the crate
+/// `depaper-core` reads it.
+fn in_clear(secret: &str) -> String {
+    format!("clear:{secret}")
+}
+
 impl Copy<'_, '_> {
     /// The names of the mail rules that the first superuser has. A name is
     /// unique for each owner.
@@ -27,12 +40,12 @@ impl Copy<'_, '_> {
                     id: account.id,
                     name: account.name,
                     imap_server: account.imap_server,
-                    imap_port: account.imap_port,
+                    imap_port: known.in_32_bits(account.imap_port, ACCOUNT_NUMBERS),
                     imap_security: account.imap_security,
                     username: account.username,
-                    password: account.password,
+                    password: in_clear(&account.password),
                     is_token: account.is_token,
-                    refresh_token: account.refresh_token,
+                    refresh_token: account.refresh_token.as_deref().map(in_clear),
                     token_expires_at: account.expiration,
                     character_set: account.character_set,
                     account_type: account.account_type,
@@ -62,7 +75,7 @@ impl Copy<'_, '_> {
                     id: rule.id,
                     account_id: rule.account_id,
                     name: name,
-                    position: rule.order,
+                    position: known.in_32_bits(rule.order, RULE_NUMBERS),
                     is_enabled: rule.enabled,
                     folder: rule.folder,
                     filter_from: rule.filter_from,
@@ -71,7 +84,7 @@ impl Copy<'_, '_> {
                     filter_body: rule.filter_body,
                     filter_attachment_filename_include: rule.filter_attachment_filename_include,
                     filter_attachment_filename_exclude: rule.filter_attachment_filename_exclude,
-                    maximum_age_days: rule.maximum_age,
+                    maximum_age_days: known.in_32_bits(rule.maximum_age, RULE_NUMBERS),
                     attachment_type: rule.attachment_type,
                     consumption_scope: rule.consumption_scope,
                     pdf_layout: rule.pdf_layout,

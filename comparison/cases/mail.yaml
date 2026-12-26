@@ -21,6 +21,245 @@
     - DELETE /api/mail_accounts/{mail_account.new}/
     - {request: POST /api/mail_accounts/, json: {}}
     - {request: POST /api/mail_accounts/, json: {name: x, imap_server: mail.invalid, imap_port: port, username: x, password: x, imap_security: 7}}
+- case: account with every field
+  steps:
+    - request: POST /api/mail_accounts/
+      json: {name: " Own box ", imap_server: " mail.invalid ", imap_port: "143", username: " tom ", password: "{password.mail}", is_token: true, expiration: "2030-01-01T12:00:00+02:00", account_type: 2, character_set: US-ASCII, refresh_token: x, id: 4711}
+      name: mail_account.own
+    - GET /api/mail_accounts/{mail_account.own}/
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {name: ""}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {name: null}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {imap_server: ""}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {imap_server: null}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {imap_port: null}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {imap_port: ""}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {imap_port: 1.5}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {imap_security: 0}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {imap_security: 4}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {imap_security: "3", password: x}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {imap_security: null}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {username: ""}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {username: null}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {character_set: ""}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {character_set: null}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {is_token: null}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {is_token: "no"}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {account_type: 0}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {account_type: 4}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {account_type: 3}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {expiration: x}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {expiration: ""}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {expiration: null}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {password: ""}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {password: null}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {password: "   "}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {password: "*"}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {password: "***********************"}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {owner: null}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.own}/", json: {}}
+    - GET /api/mail_accounts/{mail_account.own}/
+    - DELETE /api/mail_accounts/{mail_account.own}/
+    - GET /api/mail_accounts/{mail_account.own}/
+- case: account without a required field
+  version: 10
+  each:
+    - {request: POST /api/mail_accounts/, json: {imap_server: mail.invalid, imap_port: 993, username: x, password: x}}
+    - {request: POST /api/mail_accounts/, json: {name: x, imap_port: 993, username: x, password: x}}
+    - {request: POST /api/mail_accounts/, json: {name: x, imap_server: mail.invalid, username: x, password: x}}
+    - {request: POST /api/mail_accounts/, json: {name: x, imap_server: mail.invalid, imap_port: null, username: x, password: x}}
+    - {request: POST /api/mail_accounts/, json: {name: x, imap_server: mail.invalid, imap_port: 993, password: x}}
+    - {request: POST /api/mail_accounts/, json: {name: x, imap_server: mail.invalid, imap_port: 993, username: x}}
+    - {request: POST /api/mail_accounts/, json: {name: x, imap_server: mail.invalid, imap_port: 993, username: x, password: ""}}
+    - {request: POST /api/mail_accounts/, json: {name: Post box, imap_server: mail.invalid, imap_port: 993, username: x, password: x}}
+    - {request: "PUT /api/mail_accounts/{mail_account.box}/", json: {name: x}}
+- case: account with a port that cannot be
+  version: 10
+  steps:
+    - {request: POST /api/mail_accounts/, json: {name: Port, imap_server: mail.invalid, imap_port: 993, username: x, password: x}, name: mail_account.port, only: [imap_port]}
+    - {request: "PATCH /api/mail_accounts/{mail_account.port}/", json: {imap_port: 0, password: x}, only: [imap_port]}
+    - {request: "PATCH /api/mail_accounts/{mail_account.port}/", json: {imap_port: 70000, password: x}, only: [imap_port]}
+    - DELETE /api/mail_accounts/{mail_account.port}/
+- case: account with a password of asterisks
+  version: 10
+  steps:
+    - {request: POST /api/mail_accounts/, json: {name: Stars, imap_server: mail.invalid, imap_port: 993, username: x, password: "***"}, name: mail_account.stars}
+    - DELETE /api/mail_accounts/{mail_account.stars}/
+- case: change of the server
+  version: 10
+  steps:
+    - {request: POST /api/mail_accounts/, json: {name: Moving, imap_server: mail.invalid, imap_port: 993, username: x, password: "{password.mail}"}, name: mail_account.moving}
+    - {request: "PATCH /api/mail_accounts/{mail_account.moving}/", json: {imap_server: other.invalid}, only: [imap_server]}
+    - {request: "PATCH /api/mail_accounts/{mail_account.moving}/", json: {imap_port: 143, password: "**********"}, only: [imap_port]}
+    - {request: "PATCH /api/mail_accounts/{mail_account.moving}/", json: {imap_security: 1}, only: [imap_security]}
+    - {request: "PATCH /api/mail_accounts/{mail_account.moving}/", json: {imap_server: third.invalid, password: "{password.mail}"}, only: [imap_server]}
+    - DELETE /api/mail_accounts/{mail_account.moving}/
+- case: order of the accounts
+  version: 10
+  steps:
+    - {request: POST /api/mail_accounts/, json: {name: a box, imap_server: mail.invalid, imap_port: 993, username: x, password: x}, name: mail_account.first, only: [name]}
+    - {request: "GET /api/mail_accounts/", only: ["results[].name"]}
+    - {request: "GET /api/mail_accounts/?ordering=name", only: ["results[].name"]}
+    - {request: "GET /api/mail_accounts/?ordering=-id", only: ["results[].name"]}
+    - {request: "GET /api/mail_accounts/?name__icontains=box&id=1", only: ["results[].name"]}
+    - {request: "DELETE /api/mail_accounts/{mail_account.first}/"}
+- case: description of the accounts
+  version: 10
+  steps: [{request: OPTIONS /api/mail_accounts/, only: ["actions.POST.name.type", "actions.POST.name.required", "actions.POST.name.max_length", "actions.POST.imap_port.required", "actions.POST.password.required", "actions.POST.imap_security.required"]}]
+- case: owner and shared access of an account
+  version: 10
+  steps:
+    - request: POST /api/users/
+      json: {username: keeper, password: "{password.keeper}", user_permissions: [view_mailaccount, add_mailaccount, change_mailaccount, delete_mailaccount, view_mailrule, add_mailrule, change_mailrule, delete_mailrule]}
+      name: user.keeper
+    - {request: POST /api/token/, as: nobody, json: {username: keeper, password: "{password.keeper}"}, name: {token.keeper: token}}
+    - {request: GET /api/mail_accounts/, as: keeper}
+    - {request: "GET /api/mail_accounts/{mail_account.box}/", as: keeper}
+    - {request: "PATCH /api/mail_accounts/{mail_account.box}/", as: keeper, json: {name: No}}
+    - {request: "DELETE /api/mail_accounts/{mail_account.box}/", as: keeper}
+    - {request: POST /api/mail_accounts/, as: keeper, json: {name: Post box, imap_server: mail.invalid, imap_port: 993, username: x, password: x}}
+    - {request: POST /api/mail_accounts/, as: keeper, json: {name: Kept, imap_server: mail.invalid, imap_port: 993, username: x, password: x}, name: mail_account.kept}
+    - {request: POST /api/mail_accounts/, json: {name: Lent, imap_server: mail.invalid, imap_port: 993, username: x, password: x, set_permissions: {view: {users: ["{user.keeper}"], groups: []}, change: {users: [], groups: []}}}, name: mail_account.lent}
+    - {request: POST /api/mail_accounts/, json: {name: Free, imap_server: mail.invalid, imap_port: 993, username: x, password: x, owner: null}, name: mail_account.free}
+    - {request: GET /api/mail_accounts/?full_perms=true, as: keeper}
+    - {request: "GET /api/mail_accounts/{mail_account.lent}/", as: keeper}
+    - {request: "PATCH /api/mail_accounts/{mail_account.lent}/", as: keeper, json: {name: No}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.free}/", as: keeper, json: {name: Post box}}
+    - {request: "DELETE /api/mail_accounts/{mail_account.lent}/", as: keeper}
+    - {request: "PATCH /api/mail_accounts/{mail_account.free}/", as: keeper, json: {username: other}}
+    - {request: POST /api/mail_rules/, as: keeper, json: {name: Hidden account, account: "{mail_account.box}", folder: INBOX}}
+    - {request: POST /api/mail_rules/, as: keeper, json: {name: Lent account, account: "{mail_account.lent}", folder: INBOX}}
+    - {request: POST /api/mail_rules/, as: keeper, json: {name: Free account, account: "{mail_account.free}", folder: INBOX}, name: mail_rule.free}
+    - {request: POST /api/mail_rules/, as: keeper, json: {name: Kept rule, account: "{mail_account.kept}", folder: INBOX, order: 7}, name: mail_rule.kept}
+    - {request: "PATCH /api/mail_rules/{mail_rule.kept}/", as: keeper, json: {account: "{mail_account.lent}"}}
+    - {request: GET /api/mail_rules/, as: keeper}
+    - {request: "PATCH /api/mail_rules/{mail_rule.kept}/", as: keeper, json: {assign_tags: ["{tag.paid}"], assign_correspondent: "{correspondent.finch}", assign_document_type: "{document_type.contract}"}, only: [assign_tags, assign_correspondent, assign_document_type]}
+    - {request: "PATCH /api/mail_rules/{mail_rule.invoices}/", as: keeper, json: {name: No}}
+    - {request: "PATCH /api/mail_accounts/{mail_account.kept}/", as: keeper, json: {owner: "{user.admin}"}}
+    - {request: "GET /api/mail_accounts/{mail_account.kept}/", as: keeper}
+    - {request: "PATCH /api/mail_rules/{mail_rule.kept}/", as: keeper, json: {name: Still mine}, only: [name, account]}
+    - {request: "PUT /api/mail_rules/{mail_rule.kept}/", as: keeper, json: {name: Still mine, account: "{mail_account.kept}", folder: INBOX}, only: [account]}
+    - DELETE /api/mail_accounts/{mail_account.kept}/
+    - GET /api/mail_rules/{mail_rule.kept}/
+    - DELETE /api/mail_accounts/{mail_account.free}/
+    - GET /api/mail_rules/{mail_rule.free}/
+    - DELETE /api/mail_accounts/{mail_account.lent}/
+    - DELETE /api/users/{user.keeper}/
+- case: rule with the default values
+  steps:
+    - {request: POST /api/mail_rules/, json: {name: " Small ", account: "{mail_account.box}"}, name: mail_rule.own}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {name: ""}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {account: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {account: x}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {account: 4711}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {enabled: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {enabled: false}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {folder: ""}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {folder: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {folder: " Work "}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {filter_from: ""}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {filter_from: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {filter_to: " a@example.org "}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {filter_body: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {filter_attachment_filename_include: "*.pdf, *.png"}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {maximum_age: -1}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {maximum_age: 0}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {maximum_age: 32767}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {maximum_age: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {maximum_age: "7"}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {order: -32768}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {order: 32767}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {order: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {order: x}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: 0}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: 1}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: 6}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: 2}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: 2, action_parameter: ""}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: 2, action_parameter: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: 2, action_parameter: " Done "}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: 5}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {name: Other name}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action_parameter: ""}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: 5, action_parameter: "apple:green"}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action: 3}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {action_parameter: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_title_from: 0}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_title_from: 3}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_title_from: 4}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_correspondent_from: 0}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_correspondent_from: 4}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_correspondent_from: 5}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_correspondent: 4711}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_correspondent: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_document_type: 4711}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_tags: [4711]}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_tags: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_tags: ["{tag.paid}", "{tag.paid}"]}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_tags: []}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_owner_from_rule: false}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {assign_owner_from_rule: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {attachment_type: 0}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {attachment_type: 3}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {consumption_scope: 0}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {consumption_scope: 4}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {pdf_layout: -1}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {pdf_layout: 5}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {pdf_layout: 4}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {stop_processing: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {stop_processing: true}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {owner: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.own}/", json: {}}
+    - DELETE /api/mail_rules/{mail_rule.own}/
+- case: rule with values that cannot work
+  version: 10
+  steps:
+    - {request: POST /api/mail_rules/, json: {name: Limits, account: "{mail_account.box}"}, name: mail_rule.limits, only: [order]}
+    - {request: "PATCH /api/mail_rules/{mail_rule.limits}/", json: {maximum_age: 32768}, only: [maximum_age]}
+    - {request: "PATCH /api/mail_rules/{mail_rule.limits}/", json: {order: 40000}, only: [order]}
+    - {request: "PATCH /api/mail_rules/{mail_rule.limits}/", json: {action: 5, action_parameter: "apple:pink"}, only: [action_parameter]}
+    - {request: "PATCH /api/mail_rules/{mail_rule.limits}/", json: {action_parameter: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}, only: [action_parameter]}
+    - DELETE /api/mail_rules/{mail_rule.limits}/
+- case: names of the rules
+  version: 10
+  steps:
+    - {request: POST /api/mail_rules/, json: {name: Twice, account: "{mail_account.box}"}, name: mail_rule.first}
+    - {request: POST /api/mail_rules/, json: {name: Twice, account: "{mail_account.box}"}}
+    - {request: POST /api/mail_rules/, json: {name: twice, account: "{mail_account.box}"}, name: mail_rule.lower}
+    - {request: "PATCH /api/mail_rules/{mail_rule.lower}/", json: {name: Twice}}
+    - {request: POST /api/mail_rules/, json: {name: Twice, account: "{mail_account.box}", owner: null}, name: mail_rule.free}
+    - {request: POST /api/mail_rules/, json: {name: Twice, account: "{mail_account.box}", owner: null}}
+    - {request: "PATCH /api/mail_rules/{mail_rule.free}/", json: {owner: "{user.admin}"}}
+    - DELETE /api/mail_rules/{mail_rule.first}/
+    - DELETE /api/mail_rules/{mail_rule.lower}/
+    - DELETE /api/mail_rules/{mail_rule.free}/
+- case: order of the rules
+  version: 10
+  steps:
+    - {request: POST /api/mail_rules/, json: {name: Five, account: "{mail_account.box}", order: 5}, name: mail_rule.five, only: [order]}
+    - {request: POST /api/mail_rules/, json: {name: Minus one, account: "{mail_account.box}", order: -1}, name: mail_rule.minus, only: [order]}
+    - {request: POST /api/mail_rules/, json: {name: Two, account: "{mail_account.box}", order: 2}, name: mail_rule.two, only: [order]}
+    - {request: POST /api/mail_rules/, json: {name: Another two, account: "{mail_account.box}", order: 2}, name: mail_rule.another, only: [order]}
+    - {request: "GET /api/mail_rules/", only: ["results[].name"]}
+    - {request: "GET /api/mail_rules/?ordering=name", only: ["results[].name"]}
+    - {request: "GET /api/mail_rules/?ordering=-order", only: ["results[].name"]}
+    - {request: "DELETE /api/mail_rules/{mail_rule.five}/"}
+    - {request: "DELETE /api/mail_rules/{mail_rule.minus}/"}
+    - {request: "DELETE /api/mail_rules/{mail_rule.two}/"}
+    - {request: "DELETE /api/mail_rules/{mail_rule.another}/"}
+- case: new rule that is refused
+  version: 10
+  each:
+    - {request: POST /api/mail_rules/, json: {name: x, account: "{mail_account.box}", order: x}}
+    - {request: POST /api/mail_rules/, json: {name: x, account: "{mail_account.box}", action: 5}}
+    - {request: POST /api/mail_rules/, json: {name: x, account: "{mail_account.box}", action: 5, action_parameter: ""}}
+    - {request: POST /api/mail_rules/, json: {name: x}}
+    - {request: POST /api/mail_rules/, json: {account: "{mail_account.box}"}}
+- case: description of the rules
+  version: 10
+  steps: [{request: OPTIONS /api/mail_rules/, only: ["actions.POST.name.type", "actions.POST.name.required", "actions.POST.name.max_length", "actions.POST.account.required", "actions.POST.folder.required", "actions.POST.action.required"]}]
 - case: test of an account
   version: 10
   each:
