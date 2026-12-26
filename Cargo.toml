@@ -31,13 +31,17 @@ opt-level = 3
 # engines take much longer without the packages in the list.
 [profile.dev.package.depaper-processing]
 opt-level = 2
+[profile.dev.package.depaper-slide-pdf]
+opt-level = 2
 [profile.dev.package]
 crc32fast = { opt-level = 2 }
 fax = { opt-level = 2 }
 fdeflate = { opt-level = 2 }
+fearless_simd = { opt-level = 2 }
 flate2 = { opt-level = 2 }
 image = { opt-level = 2 }
 image-webp = { opt-level = 2 }
+krilla = { opt-level = 2 }
 miniz_oxide = { opt-level = 2 }
 png = { opt-level = 2 }
 read-fonts = { opt-level = 2 }
@@ -45,6 +49,8 @@ resvg = { opt-level = 2 }
 simd-adler32 = { opt-level = 2 }
 tiff = { opt-level = 2 }
 tiny-skia = { opt-level = 2 }
+vello_common = { opt-level = 2 }
+vello_cpu = { opt-level = 2 }
 weezl = { opt-level = 2 }
 zune-jpeg = { opt-level = 2 }
 

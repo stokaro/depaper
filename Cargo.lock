@@ -1748,16 +1748,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "craft-pdf"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
-dependencies = [
- "krilla",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "craft-pptx"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
@@ -2238,23 +2228,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "deckcraft-pdf"
-version = "0.20.0"
-source = "git+https://github.com/storytold/deckcraft?rev=d188f9f875820488b7f6bf67b1f32e23b11fd184#d188f9f875820488b7f6bf67b1f32e23b11fd184"
-dependencies = [
- "craft-pdf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348)",
- "deckcraft-fonts",
- "deckcraft-model",
- "deckcraft-render",
- "deckcraft-text",
- "krilla",
- "kurbo",
- "log",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "deckcraft-ppt"
 version = "0.20.0"
 source = "git+https://github.com/storytold/deckcraft?rev=d188f9f875820488b7f6bf67b1f32e23b11fd184#d188f9f875820488b7f6bf67b1f32e23b11fd184"
@@ -2622,12 +2595,12 @@ dependencies = [
  "craft-xlsx 0.1.0 (git+https://github.com/storytold/craft-libs?rev=d525cf04982a102cd219b437c96f4823b831d436)",
  "deckcraft-fonts",
  "deckcraft-model",
- "deckcraft-pdf",
  "deckcraft-ppt",
  "deckcraft-pptx",
  "depaper-odf-pages",
  "depaper-odf-sheets",
  "depaper-old-sheets",
+ "depaper-slide-pdf",
  "depaper-test-documents",
  "encoding_rs",
  "gridcraft-core",
@@ -2666,8 +2639,12 @@ dependencies = [
  "aho-corasick",
  "base64 0.22.1",
  "craft-heif",
+ "deckcraft-fonts",
+ "deckcraft-pptx",
+ "deckcraft-render",
  "depaper-child",
  "depaper-office",
+ "depaper-slide-pdf",
  "depaper-test-documents",
  "fax 0.3.0",
  "flate2",
@@ -2706,6 +2683,23 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "unicode-normalization",
+]
+
+[[package]]
+name = "depaper-slide-pdf"
+version = "0.0.0"
+dependencies = [
+ "deckcraft-fonts",
+ "deckcraft-geom",
+ "deckcraft-model",
+ "deckcraft-render",
+ "deckcraft-text",
+ "image",
+ "krilla",
+ "kurbo",
+ "rayon",
+ "skrifa 0.47.0",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4546,7 +4540,6 @@ dependencies = [
  "png",
  "rayon",
  "rustc-hash",
- "rustybuzz",
  "siphasher",
  "skrifa 0.42.1",
  "smallvec",
@@ -6064,24 +6057,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
-name = "rustybuzz"
-version = "0.20.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd3c7c96f8a08ee34eff8857b11b49b07d71d1c3f4e88f8a88d4c9e9f90b1702"
-dependencies = [
- "bitflags",
- "bytemuck",
- "core_maths",
- "log",
- "smallvec",
- "ttf-parser",
- "unicode-bidi-mirroring",
- "unicode-ccc",
- "unicode-properties",
- "unicode-script",
-]
-
-[[package]]
 name = "ruzstd"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7453,12 +7428,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5dfa6e8c60bb66d49db113e0125ee8711b7647b5579dc7f5f19c42357ed039fe"
 
 [[package]]
-name = "unicode-ccc"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce61d488bcdc9bc8b5d1772c404828b17fc481c0a582b5581e95fb233aef503e"
-
-[[package]]
 name = "unicode-general-category"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8235,7 +8204,7 @@ source = "git+https://github.com/storytold/wordcraft?rev=500d00048df5347924bb2d1
 dependencies = [
  "chrono",
  "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "craft-pdf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-pdf",
  "image",
  "js-sys",
  "kurbo",

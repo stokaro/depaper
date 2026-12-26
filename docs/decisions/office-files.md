@@ -13,7 +13,7 @@ Approval: the owner decided on 2026-12-24 that the ArtCraft libraries take the p
 | Word and OpenDocument texts, RTF | WordCraft | use now |
 | Excel tables | GridCraft, with an own page output, and an own reader for a part of `xls` | use now |
 | OpenDocument tables | an own reader, and GridCraft with the own page output draws the pages | use now, see [OpenDocument tables](#opendocument-tables) |
-| PowerPoint | DeckCraft | use now |
+| PowerPoint | DeckCraft, with an [own page output](#own-page-output-for-presentations) | use now |
 | OpenDocument presentations and drawings | an own reader, and DeckCraft draws the pages | use now, see [presentations and drawings](#opendocument-presentations-and-drawings) |
 | The HTML part of a mail (#117) | WordCraft | use with #117, see [mail](#the-html-part-of-a-mail) |
 | HEIC pictures | `craft-heif` | use now, see [HEIC pictures](#heic-pictures) |
@@ -200,7 +200,7 @@ So 1,198 of the 1,309 files became a PDF. These are the other 111, and what a pe
 | 16 | with a password, and no damage | "the office file needs a password" |
 | 14 | from before Office 97: 7 `xls`, 4 `doc`, 3 `ppt` | "the office file is from a version of Office before 97, which Depaper does not read; save it in a newer format, for example DOCX, XLSX or PPTX, and import it again" |
 | 6 | others that LibreOffice does not read either: cut off, or not valid | "Depaper cannot read this office file", with the reason |
-| 4 | others that LibreOffice reads: an `xls` with an incomplete record, a presentation without a slide, a table nested more than 257 times, and a presentation of 91 pages that needs more than 1 GB | the reason, or the name of the limit |
+| 4 | others that LibreOffice reads: an `xls` with an incomplete record, a presentation without a slide, a table nested more than 257 times, and a presentation of 91 pages that needs more than 1 GB (imported now, see [below](#own-page-output-for-presentations)) | the reason, or the name of the limit |
 
 LibreOffice reads the 14 old files. Most `doc` files of Word 6 and 95 are read here too, only those in the letters of East Asia are not.
 
@@ -533,6 +533,42 @@ GridCraft names the standard fonts of PDF and does not put them into the file. L
 | **Own crate with the name and the functions of `gridcraft-pdf`** | none | 1,080 lines | all fonts in the file, 2 and 0 lost words |
 
 The third way is [`crates/sheet-pdf`](../../crates/sheet-pdf). GridCraft still decides what is on which page and where. The crate finds fonts and forms with the code of WordCraft and writes the file with `krilla`, as WordCraft and DeckCraft do. If GridCraft needs another function one day, the build fails and names it.
+
+## Own page output for presentations
+
+`deckcraft-pdf` draws two pictures of each slide, and all of them can wait in the memory until they are compressed. A presentation of 70 slides with one photo behind them needed 2 GB and got refused, and its PDF had 222 MB.
+
+[`crates/slide-pdf`](../../crates/slide-pdf) takes the place of that crate, for all formats that DeckCraft draws. DeckCraft still says where each shape and each letter stands.
+
+| Part of a slide | In the PDF |
+| --- | --- |
+| text in one color, with its lines and marks | text |
+| shapes in one color, whole lines, plain backgrounds | forms |
+| photos in the format JPEG | the same photo, once for all slides |
+| other pictures with no more points than the page shows | the same points, once |
+| gradients, patterns, shadows and other effects, dashed lines, arrows, tables, charts, formulas, drawings in the formats WMF and EMF, large PNG pictures, and photos with less than one point for two points of the page | a picture that DeckCraft draws, with hidden text |
+
+The first four rows are a list of what is known to look the same. Everything else stays a picture, so a new kind of shape in DeckCraft needs no change here. Such a picture has 200 points for each inch, or 300 if it can have words in it, so a table or a chart gets unclear only when somebody zooms in far. It has the shapes that follow each other from the back to the front without a plain one between them, and it ends where nothing more is drawn. If they are photos in other colors, without words and without a transparent part, it is a JPEG with a quality of 90. A photo with a shadow or with round corners is stored without loss, because `krilla` has no way to give a JPEG a transparent part. If a slide needs more than 8 pictures, or if colors mix with what is behind them, the whole slide is one.
+
+Parts of the crate go back to DeckCraft, with the MIT License in [`licenses/deckcraft-MIT.txt`](../../licenses/deckcraft-MIT.txt): `links.rs` and `text.rs` to its crate `deckcraft-pdf`, and the rules for borders, groups and cut photos in `plain.rs` to `deckcraft-render`. `text.rs` and `draw.rs` also use the proposal of zest.hogun, pull request 2595 of DeckCraft, which writes text and forms in place of pictures.
+
+- Not more than 64 MB of pictures wait until they are compressed.
+- What somebody cut away from a photo is not in the PDF. The rest of a photo in the format JPEG is compressed again. The place where a photo was taken, and other notes of the camera, are not there either.
+- A font whose maker does not allow to put it into other files is drawn as forms, with hidden text in a free font.
+- A test compares the pages with those that DeckCraft draws, point by point, and looks at the largest group of points that differ. The mean of a page would hide a small part that is missing.
+
+Measured with invented files on a busy computer with 3 processors, so the times are rough:
+
+| File | Before | Now |
+| --- | --- | --- |
+| 200 slides with one photo behind all | 5,422 MB of memory, 217 s, PDF of 630 MB | 47 MB, 0.4 s, 0.4 MB |
+| 200 slides, each with another photo | 5,766 MB, 379 s, 637 MB | 412 MB, 2.2 s, 52 MB |
+| 50 slides, each with another photo in shades of gray | 1,600 MB, 76 s, 78 MB | 685 MB, 11 s, 19 MB |
+| 50 slides, each with another photo with round corners and a shadow | 1,355 MB, 42 s, 79 MB | 1,152 MB, 15 s, 75 MB |
+
+The last kind is still refused, because it needs more than 1 GB. DeckCraft draws these photos and keeps up to 512 MB of them, and their pictures are stored without loss.
+
+210 presentations of Apache POI became a PDF, with 1,469 pages. 545 pages have no picture that DeckCraft draws, and 40 are such a picture as a whole. The largest of these files needs 463 MB. 1,436 pages have no difference to the pictures of DeckCraft that the comparison sees. On the other 33, an edge of a letter, a photo or a colored area is less than one point of 100 for each inch beside its place. All 210 PDF files became valid PDF/A-2 files.
 
 ## The HTML part of a mail
 

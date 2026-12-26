@@ -55,6 +55,7 @@ Depaper reads these office files itself. It needs no Tika, no Gotenberg and no L
 - Depaper does not calculate. A table shows the results that its file has. A formula without a result has an empty cell, for example in files that `openpyxl` wrote. Some programs, for example XlsxWriter and `xlwt`, write 0 or an empty text for each formula and leave the calculation to Excel. Both cases have a line in `missing`. Open such a file in Excel or LibreOffice, save it, and import it again.
 - OCR never runs, so a text inside of a picture is not found.
 - The pages have the fonts of the server. Calibri and Cambria, the usual fonts of Office, need the free fonts Carlito and Caladea, which have the same widths and are in the image. Without them the import works too, but lines and pages can end at other places. On Debian they are in the packages `fonts-crosextra-carlito` and `fonts-crosextra-caladea`.
+- Tables, charts, gradients, shadows and arrows of a presentation or a drawing are pictures. They have 200 points for each inch, or 300 if they can have words in them, so they get unclear when somebody zooms in far. Text, plain shapes and photos stay sharp.
 - No macro runs, and nothing is loaded that the file names, neither from the network nor from the server. A file with macros has a line about them in `missing`, but not a `doc` or a `ppt`, because Depaper does not look for macros in these two formats.
 - The conversion of one file may take 5 minutes, or `PAPERLESS_WORKER_TIMEOUT` if that is shorter.
 

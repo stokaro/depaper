@@ -4,10 +4,9 @@ use std::sync::Arc;
 
 use deckcraft_model::text::RunKind;
 use deckcraft_model::{Comment, Presentation, Shape, ShapeKind, TextBody};
-use deckcraft_pdf::PdfOptions;
 
 use super::unreadable;
-use crate::{Converted, Error, Kind, Missing, Result};
+use crate::{Converted, Damage, Error, Kind, Missing, Result};
 
 pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
     let (mut presentation, lost, has_warnings) = if kind == Kind::Ppt {
@@ -28,8 +27,7 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         (presentation, lost, !warnings.is_empty())
     };
     let empty_dates = keep_dates(&mut presentation);
-    let options = PdfOptions::default();
-    let pdf = deckcraft_pdf::export(&presentation, &options).map_err(unreadable)?;
+    let pdf = pdf(&presentation)?;
     let mut missing = missing(&presentation, &lost, has_warnings);
     if empty_dates > 0 {
         missing.push(Missing::Fields { count: empty_dates });
@@ -40,6 +38,13 @@ pub fn convert(content: &[u8], kind: Kind) -> Result<Converted> {
         source: None,
         pdfs: vec![pdf],
         missing,
+    })
+}
+
+pub fn pdf(presentation: &Presentation) -> Result<Vec<u8>> {
+    depaper_slide_pdf::export(presentation).map_err(|error| match error {
+        depaper_slide_pdf::Error::NoPages => Error::Unreadable(Damage::NoPages),
+        error => unreadable(error),
     })
 }
 

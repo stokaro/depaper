@@ -47,6 +47,10 @@ weezl = "0.1.12"
 
 [dev-dependencies]
 base64 = "0.22.1"
+deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
+deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
+deckcraft-render = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
+depaper-slide-pdf = { path = "../slide-pdf" }
 depaper-test-documents = { path = "../test-documents" }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
 

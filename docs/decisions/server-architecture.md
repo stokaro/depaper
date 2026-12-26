@@ -57,6 +57,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-child` | Child processes with limits, for documents and for templates. It knows neither of them | started |
 | `depaper-processing` | OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
 | `depaper-office` | Reads office files and draws their pages, see [office-files.md](office-files.md). It gets the content of a file and returns its type, or text, properties and a PDF. It knows no settings, no database and no server, and only `depaper-processing` uses it, in a child process | built for six types (#116) |
+| `depaper-slide-pdf` | Writes the pages of presentations, see [office-files.md](office-files.md#own-page-output-for-presentations). Only `depaper-office` uses it | started |
 | `gridcraft-pdf` (in `crates/sheet-pdf`), `epaint_default_fonts` (in `crates/last-font`) | They take the place of two crates that the libraries for office files use, see [office-files.md](office-files.md#changes-to-foreign-code) | started |
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208) and completion of words (#137) |
 | `depaper-texts` | The texts that a person reads in an answer, in all languages, and the choice of the language | started, English and German |

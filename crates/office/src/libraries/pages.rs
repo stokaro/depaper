@@ -2,20 +2,15 @@
 
 use std::path::Path;
 
-use deckcraft_model::Presentation;
-use deckcraft_pdf::PdfOptions;
 use depaper_odf_pages::{Files, Lost, pages};
 use quick_xml::Reader;
 use quick_xml::events::Event;
 
 use super::package::Package;
-use super::{slides, unreadable};
+use super::slides;
 use crate::{Converted, Damage, Error, Missing, Names, Result};
 
 const MOST_BYTES: u64 = 256 << 20;
-/// DeckCraft draws a page as two pictures. A sheet of the format A0 with the
-/// usual resolution would need more memory than the process has.
-const MOST_PIXELS: f64 = 16e6;
 
 /// The parts of an OpenDocument file.
 pub struct Parts(Package);
@@ -83,7 +78,7 @@ pub fn convert(file: &Path) -> Result<Converted> {
         shown.push(slides::text(part, true));
         missing.extend(slides::missing(part, &[], false));
         if part.slides.iter().any(|slide| !slide.hidden) {
-            pdfs.push(deckcraft_pdf::export(part, &options(part)).map_err(unreadable)?);
+            pdfs.push(slides::pdf(part)?);
         }
     }
     if pdfs.is_empty() {
@@ -96,16 +91,6 @@ pub fn convert(file: &Path) -> Result<Converted> {
         pdfs,
         missing,
     })
-}
-
-fn options(part: &Presentation) -> PdfOptions {
-    let usual = PdfOptions::default();
-    let size = part.slide_size;
-    let inches = (size.width / 72.0) * (size.height / 72.0);
-    PdfOptions {
-        dpi: usual.dpi.min((MOST_PIXELS / inches.max(1e-6)).sqrt()),
-        ..usual
-    }
 }
 
 fn lost(lost: Lost) -> Vec<Missing> {

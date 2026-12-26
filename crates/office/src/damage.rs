@@ -21,7 +21,7 @@ pub enum Damage {
 
 /// How the sentences begin. The first line that fits counts. The commits of the
 /// libraries are fixed, and the rest of a sentence is from the file.
-const SENTENCES: [(&str, Damage); 28] = [
+const SENTENCES: [(&str, Damage); 27] = [
     ("not a valid zip package", Damage::Container),
     ("the file is not a valid zip package", Damage::Container),
     ("not a PPTX file: zip", Damage::Container),
@@ -50,7 +50,6 @@ const SENTENCES: [(&str, Damage); 28] = [
     ("it has no workbook", Damage::OtherFormat),
     ("encrypted document", Damage::Encryption),
     ("the document has no pages", Damage::NoPages),
-    ("nothing to export", Damage::NoPages),
     ("malformed", Damage::Part),
     ("the file contains invalid XML", Damage::Part),
     ("the file is not a valid spreadsheet", Damage::Part),

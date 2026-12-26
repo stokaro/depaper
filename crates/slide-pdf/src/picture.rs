@@ -1,0 +1,130 @@
+//! Pictures of a page or a part of it.
+
+use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
+
+use image::RgbImage;
+use krilla::geom::{Size, Transform};
+use krilla::image::Image;
+use krilla::surface::Surface;
+
+use crate::photo::compressed;
+use crate::queue::Queue;
+
+/// Slides with the same layout have the same background, so it is compressed only
+/// once.
+#[derive(Default)]
+pub struct Pictures {
+    known: HashMap<(u64, u32, u32), Image>,
+    hasher: RandomState,
+}
+
+impl Pictures {
+    /// Puts a picture of a whole page there, without the space around what is drawn.
+    pub fn put(
+        &mut self,
+        surface: &mut Surface<'_>,
+        drawn: deckcraft_render::Image,
+        page: Size,
+        is_photo: bool,
+        queue: &mut Queue,
+    ) {
+        let across = page.width() / drawn.width as f32;
+        let down = page.height() / drawn.height as f32;
+        let Some((points, [x, y, width, height])) = drawn_part(drawn) else {
+            return;
+        };
+        let key = (self.hasher.hash_one(&points), width, height);
+        let image = self.known.entry(key).or_insert_with(|| {
+            let photo = is_photo.then(|| photo(&points, width, height));
+            photo.flatten().unwrap_or_else(|| {
+                let bytes = points.len();
+                let image = Image::from_rgba8(points, width, height);
+                queue.add(bytes);
+                image
+            })
+        });
+        let size = Size::from_wh(width as f32 * across, height as f32 * down);
+        if let Some(size) = size {
+            let place = Transform::from_translate(x as f32 * across, y as f32 * down);
+            surface.push_transform(&place);
+            surface.draw_image(image.clone(), size);
+            surface.pop();
+        }
+    }
+}
+
+/// Nothing if a part is transparent, because the format JPEG has no such points. The
+/// points at the edge can be visible in part.
+fn photo(points: &[u8], width: u32, height: u32) -> Option<Image> {
+    let (points, _) = points.as_chunks::<4>();
+    let rows = points.chunks_exact(width as usize);
+    let inside = rows.take(height as usize - 1).skip(1);
+    let mut inside = inside.flat_map(|row| row.iter().take(row.len() - 1).skip(1));
+    if inside.any(|point| point[3] != 255) {
+        return None;
+    }
+    let colors = points
+        .iter()
+        .flat_map(|[red, green, blue, _]| [*red, *green, *blue]);
+    let photo = RgbImage::from_raw(width, height, colors.collect())?;
+    Image::from_jpeg(compressed(&photo)?.into(), false).ok()
+}
+
+/// The colors of DeckCraft are already darkened by what is transparent, and those
+/// of a PDF file are not.
+fn drawn_part(drawn: deckcraft_render::Image) -> Option<(Vec<u8>, [u32; 4])> {
+    let width = drawn.width as usize;
+    let (rows, _) = drawn.pixels.as_chunks::<4>();
+    let is_drawn = |point: &[u8; 4]| point[3] != 0;
+    let (mut left, mut right) = (width, 0);
+    let (mut top, mut bottom) = (usize::MAX, 0);
+    for (y, row) in rows.chunks_exact(width.max(1)).enumerate() {
+        let Some(first) = row.iter().position(is_drawn) else {
+            continue;
+        };
+        let last = row.iter().rposition(is_drawn).unwrap_or(first);
+        left = left.min(first);
+        right = right.max(last + 1);
+        top = top.min(y);
+        bottom = y + 1;
+    }
+    if right <= left {
+        return None;
+    }
+    let mut points = Vec::with_capacity(4 * (right - left) * (bottom - top));
+    for row in rows.chunks_exact(width).take(bottom).skip(top) {
+        add_row(&row[left..right], &mut points);
+    }
+    let place = [left, top, right - left, bottom - top].map(|it| it as u32);
+    Some((points, place))
+}
+
+/// A viewer mixes the colors of points that stand beside each other, those that
+/// nobody sees too. So they get the color of the last visible one, and no dark
+/// line is around a form.
+fn add_row(row: &[[u8; 4]], points: &mut Vec<u8>) {
+    let start = points.len();
+    let mut color = None;
+    for point in row {
+        let [red, green, blue, alpha] = *point;
+        let own = match alpha {
+            0 => color.unwrap_or_default(),
+            255 => [red, green, blue],
+            _ => [red, green, blue].map(|part| {
+                let alpha = u32::from(alpha);
+                ((u32::from(part) * 255 + alpha / 2) / alpha).min(255) as u8
+            }),
+        };
+        if alpha != 0 && color.is_none() {
+            for before in points[start..].as_chunks_mut::<4>().0 {
+                before[..3].copy_from_slice(&own);
+            }
+        }
+        if alpha != 0 {
+            color = Some(own);
+        }
+        points.extend(own);
+        points.push(alpha);
+    }
+}
