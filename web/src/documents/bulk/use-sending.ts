@@ -1,154 +1,27 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { api, body } from '../../api/client.ts';
-import { canPass, isAway } from '../../api/failure.ts';
-import { answerLimit, whenBack } from '../../api/server-state.ts';
+import { ListChanging } from '../../api/all-pages.ts';
+import { isAway } from '../../api/failure.ts';
 import { detailsOf } from '../../attributes/kinds.ts';
 import { notify } from '../../notices/store.ts';
-import { may } from '../../pages/table.ts';
 import { useFailureText } from '../../parts/message.tsx';
-import { type App, useApp } from '../../start/app.tsx';
-import { currentMyself } from '../../start/myself.ts';
+import type { QuestionNews } from '../../parts/removal-question.tsx';
+import { useApp } from '../../start/app.tsx';
+import type { Translate } from '../../text/catalog.ts';
 import { newestTags, TagsUnknown } from '../newest-tags.ts';
-import { type Change, hasOtherTags } from './change.ts';
-import { type End, Operations } from './operations.ts';
+import { hasOtherTags } from './change.ts';
+import { createOperations, failedTexts, lostTexts, type Sent, sentOf } from './ends.ts';
+import type { Operations } from './operations.ts';
+import { listOf, type Titles } from './pages.ts';
 import {
-  failuresIn,
-  linesOfNotes,
-  listOf,
-  type Notes,
-  namedIn,
-  notesFrom,
-  type PageChange,
-} from './pages.ts';
-import { type Again, lookAgain, type Started, startWork, type Target, titlesOf } from './request.ts';
-
-/** The answer about a task, if it is at its end. */
-async function askForEnd(task_id: string): Promise<End | undefined> {
-  const answer = body(
-    await api.GET('/api/tasks/', { params: { query: { task_id } }, signal: answerLimit() }),
-  );
-  const [task] = 'results' in answer ? answer.results : [];
-  if (!task || !['success', 'failure', 'revoked'].includes(task.status)) return undefined;
-  const error = task.result_data?.error_message;
-  return {
-    isDone: task.status === 'success',
-    error: typeof error === 'string' ? error : '',
-    notes: notesFrom(task.result_data),
-  };
-}
-
-/** How often the page asks what a task says about single documents. */
-const mostQuestions = 4;
-
-/** What the task says about single documents. Without an answer, nobody knows whether one was left out. */
-async function askForNotes(taskId: string): Promise<Notes | undefined> {
-  for (let count = 0; count < mostQuestions; count += 1) {
-    try {
-      const end = await askForEnd(taskId);
-      if (end) return end.notes;
-    } catch (error) {
-      if (!canPass(error)) return undefined;
-    }
-    await whenBack();
-  }
-  return undefined;
-}
-
-type Work = Change | PageChange;
-
-/** What the notices about a change need. */
-interface Sent {
-  kind: 'change' | PageChange['kind'];
-  count: number;
-}
-
-const sentOf = (work: Work, count: number): Sent => ({
-  kind: work.kind === 'turn' || work.kind === 'join' ? work.kind : 'change',
-  count,
-});
-
-const waitingTexts = { change: 'bulk-waiting', turn: 'turn-waiting', join: 'join-waiting' } as const;
-const failedTexts = { change: 'bulk-failed', turn: 'turn-failed', join: 'join-failed' } as const;
-const lostTexts = { change: 'bulk-unanswered', turn: 'turn-unanswered', join: 'join-unanswered' } as const;
-const unsureTexts = { turn: 'turn-ended', join: 'join-ended' } as const;
-const unknownTexts = { change: 'bulk-unknown', turn: 'turn-unknown', join: 'join-unknown' } as const;
-
-/** Milliseconds. Nobody tells about the end, so the list loads once more after a time. */
-const guess = 5000;
-
-function createOperations(app: App): Operations<Sent> {
-  const { live, language, queries } = app;
-  const loadLists = () => {
-    queries.invalidateQueries({ queryKey: ['documents'] });
-    queries.invalidateQueries({ queryKey: ['document'] });
-  };
-  const asks = () => may(currentMyself(app), 'view_paperlesstask');
-  /** The new files are ready. The list of the uploads shows how the archive takes them in. */
-  const tellPages = async (
-    kind: PageChange['kind'],
-    count: number,
-    end: End,
-    taskId: string,
-  ): Promise<void> => {
-    const notes = end.notes ?? (asks() ? await askForNotes(taskId) : undefined);
-    const failures = failuresIn(end.error);
-    const leftOut = [...(failures?.failed ?? []), ...(notes?.leftOut ?? [])];
-    const all = { leftOut, withoutBookmarks: notes?.withoutBookmarks ?? [] };
-    const titles = await titlesOf(namedIn(all)).catch(() => new Map<number, string>());
-    const { text } = language.current();
-    const lines = [...(failures ? [] : [end.error]), ...linesOfNotes(all, titles, text)];
-    if (failures && !notes) lines.push(text('pages-unsure'));
-    const details = lines.filter(Boolean).join('\n') || undefined;
-    if (failures?.isPart) {
-      const names = listOf(
-        leftOut.map(({ id }) => id),
-        titles,
-        text,
-        failures.more,
-      );
-      return void notify({ kind: 'alarm', text: text('turn-partly', { names }), details });
-    }
-    if (!end.isDone) return void notify({ kind: 'alarm', text: text(failedTexts[kind], { count }), details });
-    // A number would be a promise here, and who trusts it deletes a document whose pages are nowhere else.
-    if (!notes) return void notify({ kind: 'info', text: text(unsureTexts[kind]) }, { isKept: true });
-    const done = count - leftOut.length;
-    if (!done) return void notify({ kind: 'alarm', text: text('pages-nothing'), details });
-    const words = text(kind === 'turn' ? 'turn-done' : 'join-done', { count: done });
-    notify({ kind: done < count ? 'info' : 'good', text: words, details }, { isKept: true });
-  };
-  const operations = new Operations<Sent>(() => ({
-    isLive: () => live.isOpen,
-    ask: asks() ? askForEnd : undefined,
-    tellWaiting: ({ kind, count }) =>
-      notify(
-        { kind: 'info', text: language.current().text(waitingTexts[kind], { count }) },
-        { isKept: false, stays: true },
-      ),
-    tellEnd: ({ kind, count }, end, taskId) => {
-      const { text } = language.current();
-      if (!end) {
-        setTimeout(loadLists, guess);
-        notify({ kind: 'info', text: text(unknownTexts[kind], { count }) });
-        return;
-      }
-      // With the live connection, the lists load anyway.
-      if (!live.isOpen) loadLists();
-      if (kind !== 'change') return tellPages(kind, count, end, taskId);
-      notify(
-        end.isDone
-          ? { kind: 'good', text: text('bulk-done', { count }) }
-          : { kind: 'alarm', text: text('bulk-failed', { count }), details: end.error || undefined },
-        { isKept: true },
-      );
-    },
-  }));
-  live.listen({
-    onMessage: (message) => operations.hear(message),
-    onChange: () => operations.change(),
-  });
-  return operations;
-}
+  type Again,
+  ListUnknown,
+  lookAgain,
+  type Started,
+  startWork,
+  type Target,
+  type Work,
+} from './request.ts';
 
 /** They go on while the user looks at another page. */
 let operations: Operations<Sent> | undefined;
@@ -161,19 +34,37 @@ interface Job {
   target: Target;
   work: Work;
   /** For a change of tags: the ones that the user has seen. */
-  tags: SeenTags;
+  tags?: SeenTags;
+  onSend?: ((documents: readonly number[]) => void) | undefined;
+  /** Of a single document. The notice names it. */
+  title?: string | undefined;
   /** An earlier attempt got no answer, so the server can have done the work already. */
   isRepeated: boolean;
 }
+
+/** A question that comes before the request had no answer, so nothing was sent. */
+const whyNotSent = (error: unknown) => {
+  if (error instanceof TagsUnknown)
+    return { here: 'bulk-tags-unknown', closed: 'bulk-closed-unknown' } as const;
+  if (error instanceof ListChanging)
+    return { here: 'bulk-list-changing', closed: 'bulk-closed-changing' } as const;
+  if (error instanceof ListUnknown) return { here: 'bulk-list-unknown', closed: 'bulk-closed-list' } as const;
+  return undefined;
+};
 
 /** Why the user has to look at the question once more. */
 export interface News {
   text:
     | 'bulk-other-number'
     | 'bulk-other-number-repeated'
+    | 'bulk-other-documents'
+    | 'bulk-other-documents-repeated'
     | 'bulk-other-tags'
     | 'bulk-other-tags-repeated'
     | 'bulk-tags-unknown'
+    | 'bulk-list-unknown'
+    | 'bulk-list-changing'
+    | 'bulk-list-changed'
     | (typeof lostTexts)[Sent['kind']];
   /** The server did not answer. */
   isAlarm: boolean;
@@ -221,36 +112,48 @@ export function useSending(onStarted: () => void) {
       ...(!isUnknown && { details }),
     });
   const sending = useMutation({
-    mutationFn: async ({ target, work, tags }: Job): Promise<Started> => {
+    mutationFn: async ({ target, work, tags, onSend }: Job): Promise<Started> => {
       if (work.kind === 'tag' && tags) {
         // The server goes by the present tree, and a moved tag would go away without a word.
         const now = await newestTags(queries);
         if (hasOtherTags(work.steps, tags, now)) return { ...(await lookAgain(target)), tags: now };
       }
-      return startWork(target, work);
+      return startWork(target, work, onSend);
     },
     onSuccess: (started, job) => {
       if ('taskId' in started) {
-        running.start(started.taskId, sentOf(job.work, job.target.count));
+        running.start(started.taskId, {
+          ...sentOf(job.work, job.target.count),
+          documents: started.documents,
+          title: job.title,
+        });
         if (isHere(job)) onStarted();
         return;
       }
-      const { count, tags } = started;
+      const { count, tags, ids, state } = started;
+      const hasOthers = !!(started.came?.length || started.left?.length);
       queries.invalidateQueries({ queryKey: ['documents'] });
       if (!isHere(job)) {
         const { text } = app.language.current();
-        return tellFailure(job, tags ? text('bulk-closed-tags') : text('bulk-closed-number', { count }));
+        if (tags) return tellFailure(job, text('bulk-closed-tags'));
+        return tellFailure(
+          job,
+          hasOthers ? text('bulk-closed-documents') : text('bulk-closed-number', { count }),
+        );
       }
-      setTarget({ ...job.target, count, ...(started.chosen && { chosen: started.chosen }) });
-      setAgain((before) => ({ ...before, gone: undefined, ...started }));
+      setTarget({ ...job.target, count, ids, state, ...(started.chosen && { chosen: started.chosen }) });
+      setAgain((before) => ({ ...before, gone: undefined, came: undefined, left: undefined, ...started }));
       if (tags) return tell(job.isRepeated ? 'bulk-other-tags-repeated' : 'bulk-other-tags');
+      if (hasOthers) return tell(job.isRepeated ? 'bulk-other-documents-repeated' : 'bulk-other-documents');
       tell(job.isRepeated ? 'bulk-other-number-repeated' : 'bulk-other-number');
     },
     onError: (error, job) => {
-      if (error instanceof TagsUnknown) {
+      const before = whyNotSent(error);
+      if (before) {
         // Nobody may read that nothing has changed when an earlier attempt can have done it.
-        if (isHere(job)) return tell(job.isRepeated ? lostTexts.change : 'bulk-tags-unknown', true);
-        return tellFailure(job, app.language.current().text('bulk-closed-unknown'));
+        const { kind } = sentOf(job.work, 0);
+        if (isHere(job)) return tell(job.isRepeated ? lostTexts[kind] : before.here, true);
+        return tellFailure(job, app.language.current().text(before.closed));
       }
       const isUnknown = isAway(error);
       if (!isHere(job))
@@ -269,11 +172,18 @@ export function useSending(onStarted: () => void) {
     counts: again?.counts,
     tags: again?.tags,
     news,
-    /** The documents that nobody can change any more. */
-    gone: again?.gone,
+    /** How the documents differ from the ones of the question before. */
+    difference: again,
     /** The news have a lost answer, and tags that did not load. */
-    error: isAway(sending.error) || sending.error instanceof TagsUnknown ? null : sending.error,
+    error: isAway(sending.error) || whyNotSent(sending.error) ? null : sending.error,
     isBusy: sending.isPending,
+    /** The page knows the documents of the whole list. If the user has seen others, the question says so. */
+    list: ({ ids, state, other }: { ids: readonly number[]; state: string; other: Again | undefined }) => {
+      setTarget((before) => before && { ...before, ids, state, count: ids.length });
+      if (!other) return;
+      setAgain((before) => ({ ...before, ...other }));
+      tell('bulk-list-changed');
+    },
     /** A new dialog begins. */
     begin: (first: Target | undefined) => {
       dialog.current += 1;
@@ -288,10 +198,29 @@ export function useSending(onStarted: () => void) {
       isOpen.current = false;
       setTarget(undefined);
     },
-    send: (work: Work, to: Target, tags?: SeenTags) => {
+    /** `onSend` gets the documents right before the request, also when the dialog is closed by then. */
+    send: (work: Work, to: Target, more: Pick<Job, 'tags' | 'onSend' | 'title'> = {}) => {
       if (sender.current === dialog.current) return;
       sender.current = dialog.current;
-      sending.mutate({ dialog: dialog.current, target: to, work, tags, isRepeated });
+      sending.mutate({ dialog: dialog.current, target: to, work, ...more, isRepeated });
     },
   };
+}
+
+/** The news in words, for the question in the dialog. */
+export function newsFor(
+  { news, difference, target }: Pick<ReturnType<typeof useSending>, 'news' | 'difference' | 'target'>,
+  titles: Titles,
+  text: Translate,
+): QuestionNews | undefined {
+  if (!news) return undefined;
+  const words = [text(news.text, { count: target?.count ?? 0 })];
+  const { gone, came, left, titles: more = [] } = difference ?? {};
+  const all = new Map([...titles, ...more]);
+  const say = (id: 'bulk-gone' | 'bulk-came' | 'bulk-left', ids: readonly number[] | undefined) =>
+    ids?.length && words.push(text(id, { names: listOf(ids, all, text) }));
+  say('bulk-gone', gone);
+  say('bulk-came', came);
+  say('bulk-left', left);
+  return { count: news.turn, text: words.join(' '), isAlarm: news.isAlarm };
 }

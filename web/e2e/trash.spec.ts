@@ -362,6 +362,66 @@ test.describe('"Empty the trash"', () => {
   });
 });
 
+test.describe('"Restore all"', () => {
+  const restoring = (page: Page) => page.getByRole('alertdialog', { name: 'Restore everything?' });
+
+  test('leaves out what the user may not restore', async ({ page }) => {
+    const first = await ownTrash(page, 3);
+    await page.route('**/api/trash/?*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      const fixed = answer.results.find(({ id }: { id: number }) => id === first + 1);
+      // It is there only if the page has asked for the rights.
+      if (fixed.user_access) fixed.user_access.delete = false;
+      await route.fulfill({ json: answer });
+    });
+    const sent = await changesOf(page, pass);
+    await page.goto('trash');
+    await page.getByRole('button', { name: 'Restore all' }).click();
+    await expect(restoring(page)).toContainText(/^Restore everything\?\W*2\W* documents come back/);
+    await restoring(page).getByRole('button', { name: 'Restore' }).click();
+    await expect(notice(page, /^\W*2\W* documents restored/)).toBeVisible();
+    expect(sent.map(({ action, documents }) => [action, documents?.toSorted()])).toEqual([
+      ['restore', [first, first + 2]],
+    ]);
+    await expect(rows(page)).toHaveCount(1);
+  });
+
+  test('brings all pages back, says how far it is, and the browser asks before the tab closes', async ({
+    page,
+  }) => {
+    await ownTrash(page, 450);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent = await changesOf(page, async (route, count) => {
+      if (count === 2) await held;
+      await route.continue();
+    });
+    await page.goto('trash');
+    await page.getByRole('button', { name: 'Restore all' }).click();
+    await expect(restoring(page)).toContainText(/^Restore everything\?\W*450\W* documents come back/);
+    await restoring(page).getByRole('button', { name: 'Restore' }).click();
+    const progress = notice(page, /200\W* of \W*450\W* are done\. .* If you close this tab/);
+    await expect(progress).toBeVisible();
+    await expect(emptyButton(page)).toHaveAttribute('aria-disabled', 'true');
+    const asked = page.waitForEvent('dialog');
+    await page.evaluate(() => void setTimeout(() => location.reload()));
+    expect((await asked).type()).toBe('beforeunload');
+    await (await asked).dismiss();
+    await expect(progress).toBeVisible();
+    release();
+    await expect(notice(page, /^\W*450\W* documents restored/)).toBeVisible();
+    await expect(progress).toHaveCount(0);
+    await expect(page.getByText('The trash is empty.')).toBeVisible();
+    expect(sent.map(({ action, documents }) => [action, documents?.length])).toEqual([
+      ['restore', 200],
+      ['restore', 200],
+      ['restore', 50],
+    ]);
+  });
+});
+
 test.describe('an answer that gets lost', () => {
   test.use({ expectedMessages: [/./] });
 

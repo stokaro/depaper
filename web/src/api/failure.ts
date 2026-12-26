@@ -9,12 +9,13 @@ import type { components } from './schema.ts';
  * - `forbidden`: the user has not the right.
  * - `missing`: there is no such object, or the user may not see it.
  * - `refused`: a value is wrong. The reasons belong to the fields of the form.
+ * - `too-large`: the server, or a proxy in front of it, does not take so much at once. It has changed nothing.
  * - `busy`: the server cannot do it now, and has changed nothing. The same request can succeed later.
  * - `full`: no space on the disk. The transaction of the request has changed nothing.
  * - `broken`: an error of the server.
  */
 export type FailureKind =
-  'away' | 'signed-out' | 'forbidden' | 'missing' | 'refused' | 'busy' | 'full' | 'broken';
+  'away' | 'signed-out' | 'forbidden' | 'missing' | 'refused' | 'too-large' | 'busy' | 'full' | 'broken';
 
 /** Whether this is the answer of something before a server that does not answer. */
 export const isOfGateway = (status: number): boolean => [502, 503, 504].includes(status);
@@ -27,6 +28,7 @@ function kindOf(status: number, wait?: number): FailureKind {
   if (status === 401) return 'signed-out';
   if (status === 403) return 'forbidden';
   if (status === 404) return 'missing';
+  if (status === 413) return 'too-large';
   if (status === 429) return 'busy';
   if (status === 507) return 'full';
   return status >= 500 ? 'broken' : 'refused';

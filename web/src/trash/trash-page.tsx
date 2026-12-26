@@ -20,12 +20,13 @@ import { EmptyState, Failure, Message, useFailureText } from '../parts/message.t
 import { Page } from '../parts/page.tsx';
 import { RemovalQuestion } from '../parts/removal-question.tsx';
 import { useRowSelection } from '../parts/row-selection.ts';
-import { useMyself } from '../start/app.tsx';
+import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
 import { PreviewControl } from '../viewer/preview-control.tsx';
-import { daysLeft } from './days.ts';
+import { daysInTrash, daysLeft } from './days.ts';
 import styles from './trash-page.module.css';
+import { restore } from './undo.ts';
 import { type Order, useTrashWork } from './use-work.ts';
 import { atOnce } from './work.ts';
 
@@ -42,12 +43,6 @@ const orderFor = (action: Order['action'], chosen: readonly Chosen[], entry?: Tr
   entry,
 });
 
-/** What the server says about the time after which documents leave the trash. */
-function useDelay(): number | undefined {
-  const { trash_delay: days, trash_cleanup_enabled: isOn } = useMyself().settings;
-  return isOn === true && typeof days === 'number' ? days : undefined;
-}
-
 export function TrashPage() {
   const { text } = useLanguage();
   const [address, setAddress] = useSearchParams();
@@ -57,8 +52,9 @@ export function TrashPage() {
   const entries = data?.entries ?? none;
   const count = data?.count ?? 0;
   const pages = Math.ceil(count / trashPageSize);
-  const delay = useDelay();
+  const delay = daysInTrash(useMyself().settings);
   const selection = useRowSelection(entries.map(({ id }) => id));
+  const app = useApp();
   const { work, start } = useTrashWork();
   const failureText = useFailureText();
 
@@ -71,7 +67,8 @@ export function TrashPage() {
 
   const myself = useMyself();
   const mayDelete = may(myself, 'delete_document') && may(myself, 'view_document');
-  const isFixed = ({ user_access }: TrashEntry) => !mayDelete || user_access?.delete !== true;
+  const isFixed = ({ user_access }: Pick<TrashEntry, 'user_access'>) =>
+    !mayDelete || user_access?.delete !== true;
   const hasActions = entries.some((entry) => !isFixed(entry));
   // The buttons go away with the last document, and when somebody takes the right away.
   const hadActions = useRef(false);
@@ -83,17 +80,19 @@ export function TrashPage() {
   const [question, setQuestion] = useState<Order>();
   const [isAsking, setAsking] = useState(false);
   const [isCounting, setCounting] = useState(false);
-  const ask = (chosen: readonly Chosen[], entry?: TrashEntry) => {
-    setQuestion(orderFor('empty', chosen, entry));
+  const ask = (chosen: readonly Chosen[], entry?: TrashEntry, action: Order['action'] = 'empty') => {
+    setQuestion(orderFor(action, chosen, entry));
     setAsking(true);
   };
   // The question says a number, and exactly these entries go. What comes to the trash after that stays.
-  const askForAll = async () => {
+  const askForAll = async (action: Order['action']) => {
     setCounting(true);
     try {
       const all = await allInTrash();
       if (!isHere()) return;
-      if (all.length) ask(all);
+      // One document of somebody else would stop the restore of the others.
+      const chosen = action === 'restore' ? all.filter((entry) => !isFixed(entry)) : all;
+      if (chosen.length) ask(chosen, undefined, action);
       else void list.refetch();
     } catch (failure) {
       notify({ kind: 'alarm', text: failureText(failure) });
@@ -125,9 +124,14 @@ export function TrashPage() {
       title={text('title-trash')}
       actions={
         hasActions && (
-          <ActionButton isDisabled={isBusy} onPress={askForAll}>
-            {text('trash-empty')}
-          </ActionButton>
+          <>
+            <ActionButton isDisabled={isBusy} onPress={() => askForAll('restore')}>
+              {text('trash-restore-all')}
+            </ActionButton>
+            <ActionButton isDisabled={isBusy} onPress={() => askForAll('empty')}>
+              {text('trash-empty')}
+            </ActionButton>
+          </>
         )
       }
     >
@@ -182,7 +186,9 @@ export function TrashPage() {
         onClose={() => setAsking(false)}
         onConfirm={() => {
           setAsking(false);
-          if (question) start(question);
+          if (question?.action === 'restore')
+            void restore(app, { ids: question.ids, areVersions: question.versions === question.ids.length });
+          else if (question) start(question);
         }}
       />
     </Page>
@@ -323,7 +329,7 @@ function Asking({
   onConfirm: () => void;
 }) {
   const { text } = useLanguage();
-  const { ids = [], versions = 0, entry } = question ?? {};
+  const { action, ids = [], versions = 0, entry } = question ?? {};
   const title = entry && (entry.title || text('untitled', { id: String(entry.root_document ?? entry.id) }));
   const count = ids.length;
   const areVersions = versions === count;
@@ -332,6 +338,13 @@ function Asking({
       return text(areVersions ? 'trash-ask-only-versions' : 'trash-ask-many', { count });
     return versions ? text('trash-ask-version', { title }) : text('trash-ask-one', { title });
   };
+  if (action === 'restore') {
+    return (
+      <RemovalQuestion {...props} title={text('trash-ask-restore')} confirm={text('trash-restore-selected')}>
+        <p>{text('trash-ask-restore-all', { count })}</p>
+      </RemovalQuestion>
+    );
+  }
   return (
     <RemovalQuestion {...props} title={text('trash-ask')} confirm={text('trash-confirm')}>
       <p>{reason()}</p>

@@ -217,8 +217,11 @@ function createOne(archive: Archive): Api {
       const settings = { ...stored.get(id), ...serverSettings };
       return json({ user: { ...user, id }, settings, permissions });
     }
-    if (resource === 'tasks')
-      return listAnswer([...bulk.tasks(url.searchParams), ...imports.tasks(url.searchParams)], url);
+    if (resource === 'tasks') {
+      const { searchParams: query } = url;
+      const isReading = query.get('task_type') === 'reprocess_document';
+      return listAnswer([...bulk.tasks(query), ...(isReading ? [] : imports.tasks(query))], url);
+    }
     if (resource === 'trash') {
       const { id, rights } = rightsOf(request);
       if (request.method !== 'POST') return listAnswer(trash.list(id, rights, url.searchParams), url);
@@ -233,6 +236,8 @@ function createOne(archive: Archive): Api {
     if (id === 'selection_data') return bulk.state(await request.json(), { id: reader, rights });
     if (id === 'bulk_edit') return bulk.start(await request.json(), { id: reader, rights });
     if (id === 'rotate') return bulk.rotate(await request.json(), { id: reader, rights });
+    if (id === 'delete') return bulk.delete(await request.json(), { id: reader, rights });
+    if (id === 'reprocess') return bulk.reprocess(await request.json(), { id: reader, rights });
     if (id === 'merge') return bulk.merge(await request.json(), { id: reader, rights });
     if (id === 'next_asn') {
       const numbers = archive.documents.map((document) => document.archive_serial_number ?? 0);

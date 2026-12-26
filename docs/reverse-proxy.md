@@ -92,6 +92,7 @@ map $http_upgrade $connection_upgrade {
 server {
   listen 443 ssl;
   server_name docs.example.com;
+  client_max_body_size 0;
 
   location / {
     proxy_pass http://depaper:8000;
@@ -104,6 +105,8 @@ server {
   }
 }
 ```
+
+Without `client_max_body_size`, nginx refuses each request of more than 1 MB with the status 413: most scans, and a change of more than about 150,000 documents at once. The value 0 means that nginx has no limit. Depaper has [its own ones](imports.md).
 
 The `map` stands outside of `server`. It belongs to the [live connection](live-connection.md), like the lines with `Upgrade` and `Connection`. Without them everything else works, but an open page hears of news later.
 

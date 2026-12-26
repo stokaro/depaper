@@ -561,6 +561,21 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'a long restore, with a notice that says how far it is',
+    prepare: async (page) => {
+      await ownTrash(page, 450);
+      let requests = 0;
+      await page.route('**/api/trash/', async (route) => {
+        requests += 1;
+        if (requests === 1) await route.continue();
+      });
+      await page.goto('trash');
+      await page.getByRole('button', { name: 'Restore all' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
+      await expect(page.getByRole('alertdialog')).toContainText(/200\W* of \W*450\W* are done/);
+    },
+  },
+  {
     name: 'the trash without the right to delete',
     prepare: async (page) => {
       await ownTrash(page, 3);
@@ -1243,6 +1258,12 @@ export const dialogs: Record<string, DialogView> = {
     // The lists with the fields are behind the dialog, where nobody can reach an entry.
     accepted: ['^aria_child_tabbable:'],
   },
+  'read-question': fromActions(2, 'Read again', (page) =>
+    expect(page.getByText('Nobody can stop this after it has begun')).toBeVisible(),
+  ),
+  'delete-question': fromActions(2, 'Delete', (page) =>
+    expect(page.getByText('They go to the trash with all their versions')).toBeVisible(),
+  ),
   'remove-hidden-title': {
     opener: async (page) => {
       await page.goto('parts');
@@ -1277,6 +1298,14 @@ export const dialogs: Record<string, DialogView> = {
       await ownTrash(page, 3);
       await page.goto('trash');
       return page.getByRole('button', { name: 'Empty the trash' });
+    },
+    open: press,
+  },
+  'trash-ask-restore': {
+    opener: async (page) => {
+      await ownTrash(page, 3);
+      await page.goto('trash');
+      return page.getByRole('button', { name: 'Restore all' });
     },
     open: press,
   },

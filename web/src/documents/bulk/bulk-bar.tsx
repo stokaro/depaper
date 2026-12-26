@@ -1,14 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { ListChanging } from '../../api/all-pages.ts';
 import type { Counts, CustomField, Document } from '../../api/client.ts';
+import { idsAtOnce } from '../../api/queries.ts';
 import { notify } from '../../notices/store.ts';
 import { may, type Right } from '../../pages/table.ts';
 import { ActionButton, IconButton, RefusableButton } from '../../parts/button.tsx';
 import { focusContent } from '../../parts/focus.ts';
 import { CrossIcon, DownIcon } from '../../parts/icons.tsx';
 import { LaterDialog } from '../../parts/later-dialog.tsx';
+import { useIsLong } from '../../parts/loading.tsx';
 import { Action, MenuOf } from '../../parts/menu.tsx';
-import { RemovalQuestion } from '../../parts/removal-question.tsx';
+import { type QuestionNews, RemovalQuestion } from '../../parts/removal-question.tsx';
 import { ignoreSecondClick } from '../../parts/second-click.ts';
 import { useMyself, usePreference } from '../../start/app.tsx';
 import { useLanguage } from '../../text/language.tsx';
@@ -31,16 +34,18 @@ import {
   noPlan,
   type Plan,
 } from './change.ts';
-import { listOf, mostTurned, type Titles } from './pages.ts';
+import { mostTurned, type Titles } from './pages.ts';
 import { clickField, clickTag } from './plan.ts';
-import { selectionQuery } from './request.ts';
-import { useSending } from './use-sending.ts';
+import { selectionQuery, titlesOf, wholeListQuery } from './request.ts';
+import { newsFor, useSending } from './use-sending.ts';
 import { ValuesDialog } from './values-dialog.tsx';
 
 const loadLabelDialog = async () => (await import('../../attributes/label-dialog.tsx')).LabelDialog;
 const loadFieldDialog = async () => (await import('../create-field-dialog.tsx')).CreateFieldDialog;
 const loadTurnDialog = async () => (await import('./turn-dialog.tsx')).TurnDialog;
 const loadJoinDialog = async () => (await import('./join-dialog.tsx')).JoinDialog;
+const loadReadQuestion = async () => (await import('./read-question.tsx')).ReadQuestion;
+const loadDeleteQuestion = async () => (await import('./delete-question.tsx')).DeleteQuestion;
 
 /** The kinds that a user can add here, besides custom fields. */
 const creatable = {
@@ -51,7 +56,7 @@ const creatable = {
 } as const;
 
 export interface BulkBarProps {
-  selection: Pick<DocumentSelection, 'chosen' | 'count' | 'isReady' | 'clear'>;
+  selection: Pick<DocumentSelection, 'chosen' | 'count' | 'isReady' | 'clear' | 'choose'>;
   /** From `membersOf`. */
   filters: Filters;
   /** The documents of the page. The selection can have others. */
@@ -72,8 +77,16 @@ interface Wish {
   counts: Counts;
 }
 
-/** The actions of the last menu. The others follow with #94 and #95. */
-type PageAction = 'access' | 'turn' | 'join';
+const actionTexts = {
+  access: 'access',
+  turn: 'turn',
+  join: 'join',
+  read: 'read-again',
+  delete: 'delete-selected',
+} as const;
+
+/** The actions of the last menu. The others follow with #433. */
+type PageAction = keyof typeof actionTexts;
 
 /** What stands above the page. Without a question, a dialog for a wish appears only if something goes wrong. */
 type Open = { type: 'wish'; wish: Wish; isShown: boolean } | { type: PageAction };
@@ -144,10 +157,16 @@ export function BulkBar({
     if (chosen.isAll) return text('join-whole-list');
     return chosen.ids.size < 2 ? text('join-too-few') : undefined;
   };
+  const whyNoDeletion = () => {
+    if (!may(myself, 'delete_document')) return text('delete-may-not');
+    return hasForeign ? text('delete-not-owner') : undefined;
+  };
   const refusals: Record<PageAction, string | undefined> = {
     access: refusal ?? (hasForeign ? text('bulk-not-owner') : undefined),
     turn: refusal ?? (hasForeign ? text('turn-not-owner') : tooMany),
     join: refusal ?? whyNoJoin(),
+    read: refusal,
+    delete: refusal ?? whyNoDeletion(),
   };
   const pageActions = Object.keys(refusals) as PageAction[];
 
@@ -179,15 +198,33 @@ export function BulkBar({
   };
   const sending = useSending(close);
   const { target } = sending;
-  const now = isReady ? { chosen, filters, count } : undefined;
+  const now = isReady ? { chosen, filters, count, shown: documents.map(({ id }) => id) } : undefined;
   // The list has loaded in between, and the selection was not compared yet.
   if (open && !target && now) sending.setTarget(now);
+  /** The question is about the documents that are in the list now, and not about their number. */
+  const isListing =
+    !!target?.chosen.isAll && !target.ids && (open?.type === 'wish' ? open.isShown : open !== undefined);
+  const listed = useQuery({
+    ...wholeListQuery(target ?? { chosen: { isAll: false, ids: new Set() }, filters: {}, count: 0 }),
+    enabled: isListing,
+  });
+  if (isListing && listed.data) sending.list(listed.data);
+  const isSlow = useIsLong(isListing, 1000);
   /** The titles when the dialog was opened. A document that is deleted meanwhile has no other one. */
   const [titles, setTitles] = useState<Titles>(new Map());
   const begin = (next: Open) => {
     setOpen(next);
-    setTitles(new Map(documents.map(({ id, title }) => [id, title ?? ''])));
+    const onPage = new Map(documents.map(({ id, title }) => [id, title ?? '']));
+    setTitles(onPage);
     sending.begin(now);
+    // Nobody can ask for the title of a document that is gone. So this asks before, also for the other pages.
+    const others = chosen.isAll ? [] : [...chosen.ids].filter((id) => !onPage.has(id));
+    if (others.length && others.length <= idsAtOnce)
+      titlesOf(others).then(
+        (more) => setTitles((known) => new Map([...more, ...known])),
+        // Then the documents have their numbers.
+        () => {},
+      );
   };
   const effectIn = ({ kind, plan, items, counts }: Wish, selected: number) =>
     effectOf(kind, plan, items, counts, selected);
@@ -226,7 +263,7 @@ export function BulkBar({
     if (!effect) return tellNothing();
     const isShown = asksFirst || needsValues(effect);
     begin({ type: 'wish', wish, isShown });
-    if (!isShown) sending.send(changeOf(effect), now, tagsOf(wish));
+    if (!isShown) sending.send(changeOf(effect), now, { tags: tagsOf(wish) });
   };
   const applyLater = useEffectEvent(applyNow);
   useEffect(() => {
@@ -293,7 +330,7 @@ export function BulkBar({
   const refusedActions = pageActions.filter((id) => refusals[id] !== undefined);
   const pageEntries = pageActions.map((id) => (
     <Action key={id} id={id}>
-      {text(id)}
+      {text(actionTexts[id])}
     </Action>
   ));
   const canCreate = (kind: BulkMenuName) => {
@@ -310,15 +347,23 @@ export function BulkBar({
     onOpenMenu(creating?.kind);
     setCreating(undefined);
   };
-  const { news, gone } = sending;
-  const other = news && {
-    count: news.turn,
-    text: [
-      text(news.text, { count: target?.count ?? 0 }),
-      ...(gone ? [text('bulk-gone', { names: listOf(gone, titles, text) })] : []),
-    ].join(' '),
-    isAlarm: news.isAlarm,
+  const { news } = sending;
+  /** The question cannot be answered before the page knows its documents. */
+  const listing = (): QuestionNews | undefined => {
+    if (!isListing) return undefined;
+    if (listed.isError && !listed.isFetching)
+      return {
+        count: -listed.errorUpdateCount,
+        text: text(listed.error instanceof ListChanging ? 'bulk-list-changing' : 'bulk-list-unknown'),
+        isAlarm: true,
+        onRetry: () => void listed.refetch(),
+      };
+    return isSlow ? { count: 0, text: text('bulk-listing'), isQuiet: true } : undefined;
   };
+  const other = newsFor(sending, titles, text) ?? listing();
+  const [onlyOne] = target?.count === 1 ? (target.ids ?? (target.chosen.isAll ? [] : target.chosen.ids)) : [];
+  const onlyTitle =
+    onlyOne === undefined ? undefined : titles.get(onlyOne) || text('untitled', { id: String(onlyOne) });
   const linesWith = (most?: number) =>
     wish && effect
       ? linesOf(effect, wish.items, {
@@ -343,7 +388,7 @@ export function BulkBar({
     </>
   );
   /** Nothing can be sent before the number is known, and a change of nothing makes no sense. */
-  const isBusy = sending.isBusy || !target?.count;
+  const isBusy = sending.isBusy || isListing || !target?.count;
   const focusOpener = () => (opener.current?.isConnected ? opener.current.focus() : focusContent());
   const creatingLabels =
     creating && creating.kind in creatable
@@ -474,7 +519,7 @@ export function BulkBar({
           isBusy={isBusy}
           error={sending.error}
           change={other}
-          onConfirm={() => target && wish && sending.send(changeOf(effect), target, tagsOf(wish))}
+          onConfirm={() => target && wish && sending.send(changeOf(effect), target, { tags: tagsOf(wish) })}
           onClose={close}
           onFocusLost={focusOpener}
         >
@@ -501,7 +546,7 @@ export function BulkBar({
           count={target?.count}
           example={known[0]}
           isOpen
-          isBusy={sending.isBusy}
+          isBusy={isBusy}
           error={sending.error}
           change={other}
           onSend={(degrees) => target && sending.send({ kind: 'turn', degrees }, target)}
@@ -522,9 +567,44 @@ export function BulkBar({
           onFocusLost={focusOpener}
         />
       )}
+      {open?.type === 'read' && (
+        <LaterDialog
+          load={loadReadQuestion}
+          count={target?.count ?? count}
+          isOpen
+          isBusy={isBusy}
+          error={sending.error}
+          change={other}
+          onConfirm={() => target && sending.send({ kind: 'read' }, target)}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
+      )}
+      {open?.type === 'delete' && (
+        <LaterDialog
+          load={loadDeleteQuestion}
+          count={target?.count ?? count}
+          title={onlyTitle}
+          isOpen
+          isBusy={isBusy}
+          error={sending.error}
+          change={other}
+          onConfirm={() =>
+            target &&
+            sending.send({ kind: 'delete' }, target, {
+              // From now on, these ones are selected and no longer "the whole list". It would also mean the documents
+              // that come into the list later.
+              onSend: selection.choose,
+              title: onlyTitle,
+            })
+          }
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
+      )}
       {open?.type === 'access' && (
         <BulkAccessDialog
-          count={target?.count}
+          count={isListing ? undefined : target?.count}
           known={known}
           isBusy={sending.isBusy}
           error={sending.error}

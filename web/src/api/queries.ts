@@ -1,16 +1,15 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
+import { allPages, quickPage } from './all-pages.ts';
 import { api, body, type Document, type Name } from './client.ts';
 import { answerLimit } from './server-state.ts';
 import { namesOfUsers } from './user-names.ts';
 
 export type { Myself } from './client.ts';
 
-/** Largest page that the API allows. Lists of names are loaded at once. */
-const everything = 100_000;
-
-function byId<Item extends Name>(page: { results: Item[] }): Map<number, Item> {
-  return new Map(page.results.map((item) => [item.id, item]));
-}
+/** Lists of names are loaded at once. */
+const byId = async <Item extends Name>(
+  ...[ask]: Parameters<typeof allPages<Item>>
+): Promise<Map<number, Item>> => new Map((await allPages(ask)).map((item) => [item.id, item]));
 
 /** Who the user is, what the user may do and what the user has chosen. */
 export const myselfQuery = queryOptions({
@@ -76,10 +75,12 @@ export async function matchingIds(
   ordering?: string,
 ): Promise<number[]> {
   const ask = async (more?: { id__in: string }) => {
-    const query = { ...filters, ...more, ...(ordering && { ordering }), page_size: everything, fields: 'id' };
-    // Without an answer, the selection would never be ready again.
-    const { results } = body(await api.GET('/api/documents/', { params: { query }, signal: answerLimit() }));
-    return results.map(({ id }) => id);
+    const found = await allPages(async (page) => {
+      const query = { ...filters, ...more, ...(ordering && { ordering }), ...page, fields: 'id' };
+      // Without an answer, the selection would never be ready again.
+      return body(await api.GET('/api/documents/', { params: { query }, signal: answerLimit() }));
+    }, quickPage);
+    return found.map(({ id }) => id);
   };
   if (!among) return ask();
   const isShort = among.length <= idsAtOnce * mostParts;
@@ -101,6 +102,15 @@ export interface ListState {
   modified: string | undefined;
 }
 
+export async function listState(
+  filters: ListQuestion['filters'],
+  signal: AbortSignal = answerLimit(),
+): Promise<ListState> {
+  const query = { ...filters, ordering: '-modified', page_size: 1, fields: 'id,modified' };
+  const { count, results } = body(await api.GET('/api/documents/', { params: { query }, signal }));
+  return { count, id: results[0]?.id, modified: results[0]?.modified };
+}
+
 /**
  * Changes when somebody adds, changes or removes a document of the list. It is
  * much less work for the server than the list itself, so the page can ask often.
@@ -108,13 +118,7 @@ export interface ListState {
 export const listStateQuery = (filters: ListQuestion['filters']) =>
   queryOptions({
     queryKey: ['documents-state', filters],
-    queryFn: async ({ signal }): Promise<ListState> => {
-      const query = { ...filters, ordering: '-modified', page_size: 1, fields: 'id,modified' };
-      const limited = AbortSignal.any([signal, answerLimit()]);
-      const answer = await api.GET('/api/documents/', { params: { query }, signal: limited });
-      const { count, results } = body(answer);
-      return { count, id: results[0]?.id, modified: results[0]?.modified };
-    },
+    queryFn: ({ signal }) => listState(filters, AbortSignal.any([signal, answerLimit()])),
     refetchInterval: 20_000,
     retry: false,
   });
@@ -189,9 +193,13 @@ export const trashQuery = (page: number) =>
   });
 
 /** Everything that is in the trash of this user now. */
-export async function allInTrash(): Promise<Pick<TrashEntry, 'id' | 'root_document'>[]> {
-  const query = { page_size: everything, fields: 'id,root_document' };
-  return body(await api.GET('/api/trash/', { params: { query } })).results;
+export async function allInTrash(): Promise<Pick<TrashEntry, 'id' | 'root_document' | 'user_access'>[]> {
+  const fields = 'id,root_document,user_access';
+  return allPages(
+    async (page) =>
+      body(await api.GET('/api/trash/', { params: { query: { ...page, fields, ...withAccess } } })),
+    quickPage,
+  );
 }
 
 const names = { staleTime: 60_000 };
@@ -200,28 +208,26 @@ const names = { staleTime: 60_000 };
 export const correspondentsQuery = queryOptions({
   queryKey: ['correspondents'],
   queryFn: async () =>
-    byId(body(await api.GET('/api/correspondents/', { params: { query: { page_size: everything } } }))),
+    byId(async (query) => body(await api.GET('/api/correspondents/', { params: { query } }))),
   ...names,
 });
 
 export const documentTypesQuery = queryOptions({
   queryKey: ['document-types'],
   queryFn: async () =>
-    byId(body(await api.GET('/api/document_types/', { params: { query: { page_size: everything } } }))),
+    byId(async (query) => body(await api.GET('/api/document_types/', { params: { query } }))),
   ...names,
 });
 
 export const storagePathsQuery = queryOptions({
   queryKey: ['storage-paths'],
   queryFn: async () =>
-    byId(body(await api.GET('/api/storage_paths/', { params: { query: { page_size: everything } } }))),
+    byId(async (query) => body(await api.GET('/api/storage_paths/', { params: { query } }))),
   ...names,
 });
 
-export const loadTags = async (signal?: AbortSignal) => {
-  const params = { query: { page_size: everything } };
-  return byId(body(await api.GET('/api/tags/', { params, ...(signal && { signal }) })));
-};
+export const loadTags = (signal?: AbortSignal) =>
+  byId(async (query) => body(await api.GET('/api/tags/', { params: { query }, ...(signal && { signal }) })));
 
 export const tagsQuery = queryOptions({
   queryKey: ['tags'],
@@ -230,26 +236,17 @@ export const tagsQuery = queryOptions({
 });
 
 /** The custom fields with their types, their options and their currency. */
-export const loadCustomFields = async (signal?: AbortSignal) =>
-  byId(
-    body(
-      await api.GET('/api/custom_fields/', {
-        params: { query: { page_size: everything } },
-        ...(signal && { signal }),
-      }),
-    ),
+export const loadCustomFields = (signal?: AbortSignal) =>
+  byId(async (query) =>
+    body(await api.GET('/api/custom_fields/', { params: { query }, ...(signal && { signal }) })),
   );
 
 /** All saved views that the user can see, sorted by name. */
 export const viewsQuery = queryOptions({
   queryKey: ['saved-views'],
   queryFn: async () =>
-    byId(
-      body(
-        await api.GET('/api/saved_views/', {
-          params: { query: { page_size: everything, ...withAccess } },
-        }),
-      ),
+    byId(async (query) =>
+      body(await api.GET('/api/saved_views/', { params: { query: { ...query, ...withAccess } } })),
     ),
   ...names,
 });
@@ -262,8 +259,7 @@ export const customFieldsQuery = queryOptions({
 
 export const groupsQuery = queryOptions({
   queryKey: ['groups'],
-  queryFn: async () =>
-    byId(body(await api.GET('/api/groups/', { params: { query: { page_size: everything } } }))),
+  queryFn: async () => byId(async (query) => body(await api.GET('/api/groups/', { params: { query } }))),
   ...names,
 });
 
@@ -300,9 +296,7 @@ export const titleSearchQuery = (words: string) =>
 /** The users as owners of documents, with the name that others know them by. */
 export const ownersQuery = queryOptions({
   queryKey: ['users'],
-  queryFn: async () => {
-    const page = body(await api.GET('/api/users/', { params: { query: { page_size: everything } } }));
-    return namesOfUsers(page.results);
-  },
+  queryFn: async () =>
+    namesOfUsers(await allPages(async (query) => body(await api.GET('/api/users/', { params: { query } })))),
   ...names,
 });

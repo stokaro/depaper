@@ -26,6 +26,7 @@ import {
   DownIcon,
   DownloadIcon,
   ForwardIcon,
+  MoreIcon,
   PeopleIcon,
   TrashIcon,
 } from '../parts/icons.tsx';
@@ -47,6 +48,7 @@ import { PrintButton } from '../viewer/print.tsx';
 import { addressOfList } from '../views/address.ts';
 import { useUnsavedView } from '../views/use-save-view.ts';
 import type { AccessDialogProps } from './access-dialog.tsx';
+import type { ReadOneProps } from './bulk/read-one.tsx';
 import { useListAddress } from './display.ts';
 import {
   ContentSection,
@@ -348,6 +350,7 @@ function DocumentView({
           isAsked={section === 'permissions'}
           onAnswered={() => navigate(`/documents/${id}/details`, { state, replace: true })}
         />
+        {!isGone && mayChange && <MoreMenu document={document} />}
         {!isGone && (
           <DeleteButton
             document={document}
@@ -479,6 +482,31 @@ function DownloadMenu({ document }: { document: Document }) {
         {text('download-named')}
       </Action>
     </MenuOf>
+  );
+}
+
+const loadReadOne = async () => (await import('./bulk/read-one.tsx')).ReadOne;
+
+/** What nobody needs often. */
+function MoreMenu({ document }: { document: Document }) {
+  const { text } = useLanguage();
+  const [asks, setAsks] = useState(false);
+  return (
+    <>
+      <MenuOf
+        aria-label={text('bulk-more')}
+        button={<IconButton label={text('bulk-more')} icon={<MoreIcon />} />}
+        onAction={() => setAsks(true)}
+      >
+        <Action id="read">{text('read-again')}</Action>
+      </MenuOf>
+      <LaterDialog<ReadOneProps>
+        load={loadReadOne}
+        document={document}
+        isOpen={asks}
+        onClose={() => setAsks(false)}
+      />
+    </>
   );
 }
 

@@ -31,6 +31,8 @@ export interface DocumentSelection {
   onKeys: (keys: Selection) => void;
   selectPage: () => void;
   selectAll: () => void;
+  /** Exactly these documents, and none that comes into the list later. */
+  choose: (ids: readonly number[]) => void;
   clear: () => void;
 }
 
@@ -41,7 +43,7 @@ export function useSelection(filters: Filters, shown: Shown | undefined): Docume
   // Before the browser draws, so that nobody sees the old choice as a ready one for the new filter.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the question has the filters in it
   useLayoutEffect(() => {
-    if (question !== undefined && time !== undefined) store.follow(filters, question, time);
+    if (question !== undefined && time !== undefined) store.follow(filters, question, time, total);
   }, [question, time]);
 
   // This is no query, so it has to tell itself that it needs an answer. The list has a message about it.
@@ -78,6 +80,7 @@ export function useSelection(filters: Filters, shown: Shown | undefined): Docume
     onKeys,
     selectPage: () => onKeys('all'),
     selectAll: () => store.replace(everything, filters),
+    choose: (ids) => store.replace({ isAll: false, ids: new Set(ids) }),
     clear: () => store.replace(nothing, filters),
   };
 }

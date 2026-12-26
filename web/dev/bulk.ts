@@ -19,6 +19,11 @@ interface Reader {
   rights: string[] | undefined;
 }
 
+/** Milliseconds for each document that is read again. */
+const reading = 400;
+/** A document with this title cannot be read again. */
+const unreadable = 'Unreadable';
+
 /** Milliseconds. A change of more documents than `many` is a slow one, so that a test can look at the wait. */
 const pause = { usual: 100, long: 3000 };
 const many = 100;
@@ -70,6 +75,8 @@ function changeFor(document: Document, method: Body['method'], parameters: Param
 export function createBulkChanges(archive: Archive, imports: Imports, trash: Trash) {
   const listeners = new Set<{ reader: number; send: (message: object) => void }>();
   const tasks = new Map<string, Partial<Schemas['Task']>>();
+  /** One for each document that is read again, one after the other. */
+  const readings: { document: Document; created: number; end: number; hasFailed: boolean }[] = [];
 
   /** The documents of the request, or the reason against it. */
   const chosen = (
@@ -98,7 +105,12 @@ export function createBulkChanges(archive: Archive, imports: Imports, trash: Tra
   /** Does the work after the answer, and tells this user about its end. */
   const run = (operation: string, count: number, reader: Reader, work: () => Work): Response => {
     const task_id = randomUUID();
-    const task: Partial<Schemas['Task']> = { id: 5000 + tasks.size, task_id, status: 'pending' };
+    const task: Partial<Schemas['Task']> = {
+      id: 5000 + tasks.size,
+      task_id,
+      status: 'pending',
+      date_started: new Date().toISOString(),
+    };
     tasks.set(task_id, { ...task, input_data: {} });
     const finish = () => {
       const { error = '', result } = work();
@@ -106,6 +118,7 @@ export function createBulkChanges(archive: Archive, imports: Imports, trash: Tra
       tasks.set(task_id, {
         ...task,
         status,
+        date_done: new Date().toISOString(),
         input_data: {},
         result_data: { error_message: error, ...result },
       });
@@ -142,6 +155,37 @@ export function createBulkChanges(archive: Archive, imports: Imports, trash: Tra
       return run('merge', found.length, reader, work);
     },
 
+    delete(body: Schemas['DeleteDocumentsRequest'], reader: Reader): Response {
+      const found = chosen(body as Selection, reader);
+      if (found instanceof Response) return found;
+      if (found.some((one) => !accessOf(one, reader.id, reader.rights).delete)) return forbidden();
+      return run('delete', found.length, reader, () => {
+        for (const document of found) trash.add(document, reader.id);
+        return {};
+      });
+    },
+
+    reprocess(body: Schemas['ReprocessDocumentsRequest'], reader: Reader): Response {
+      const found = chosen(body as Selection, reader);
+      if (found instanceof Response) return found;
+      if (found.some((one) => !accessOf(one, reader.id, reader.rights).change)) return forbidden();
+      return run('reprocess', found.length, reader, () => {
+        const created = Date.now();
+        found.forEach((document, index) => {
+          const hasFailed = document.title === unreadable;
+          const end = created + (index + 1) * reading;
+          readings.push({ document, created, end, hasFailed });
+          // The time of the last change stays, as on the server.
+          if (hasFailed) return;
+          setTimeout(() => {
+            document.content = `Read again: ${document.content}`;
+            tellChanged(document);
+          }, end - created);
+        });
+        return {};
+      });
+    },
+
     state(body: Body, reader: Reader): Response {
       const found = chosen(body, reader);
       return found instanceof Response ? found : Response.json(selectionData(archive, found));
@@ -163,6 +207,24 @@ export function createBulkChanges(archive: Archive, imports: Imports, trash: Tra
     },
 
     tasks(query: URLSearchParams): Partial<Schemas['Task']>[] {
+      if (query.get('task_type') === 'reprocess_document') {
+        const [from, to] = ['after', 'before'].map((side) =>
+          Date.parse(query.get(`date_created_${side}`) ?? ''),
+        );
+        const wanted = query.getAll('status');
+        return readings
+          .filter(({ created }) => !(created < Number(from)) && !(created > Number(to)))
+          .map(({ document, end, hasFailed }, index) => ({
+            id: 7000 + index,
+            status: Date.now() < end ? ('pending' as const) : hasFailed ? ('failure' as const) : 'success',
+            related_document_ids: Date.now() < end ? [] : [document.id],
+            result_data: hasFailed
+              ? { error_message: 'The document stays as it was. The file is damaged.' }
+              : null,
+          }))
+          .filter(({ status }) => !query.has('is_complete') || status === 'pending')
+          .filter(({ status }) => !wanted.length || wanted.includes(status));
+      }
       const task = tasks.get(query.get('task_id') ?? '');
       return task ? [task] : [];
     },
