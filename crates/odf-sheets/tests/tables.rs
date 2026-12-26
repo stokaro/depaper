@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use depaper_odf_pages::Files;
-use depaper_odf_sheets::{Read, layouts, read};
+use depaper_odf_sheets::{Empty, Read, layouts, read};
 use gridcraft_core::{CellRef, RangeRef, Value};
 use gridcraft_engine::display::cell_text;
 use gridcraft_model::{Color, Fill, HAlign, Orientation, Style, Visibility};
@@ -16,6 +16,18 @@ impl Files for Parts {
     }
 }
 
+/// Counts how often the content of a chart is read.
+struct Counted<'a>(Parts, &'a std::cell::Cell<u32>);
+
+impl Files for Counted<'_> {
+    fn read(&mut self, name: &str) -> Option<Vec<u8>> {
+        if name.starts_with("Object") && name.ends_with("content.xml") {
+            self.1.set(self.1.get() + 1);
+        }
+        self.0.read(name)
+    }
+}
+
 /// Adds the names that every file declares at its start.
 fn part(inner: &str) -> String {
     let names = craft_odf::NAMESPACES.iter();
@@ -25,7 +37,7 @@ fn part(inner: &str) -> String {
     format!("<office:document-content{names}>{inner}</office:document-content>")
 }
 
-fn open_with(common: &str, own: &str, sheets: &str) -> Option<Read> {
+fn open_with(common: &str, own: &str, sheets: &str) -> Result<Read, Empty> {
     let content = part(&format!(
         "<office:automatic-styles>{own}</office:automatic-styles>\
          <office:body><office:spreadsheet>{sheets}</office:spreadsheet></office:body>"
@@ -110,27 +122,118 @@ fn a_number_looks_as_the_file_says() {
 
 #[test]
 fn a_value_without_a_text_is_still_on_the_page() {
-    let only = |attributes: &str| format!("<table:table-cell {attributes}/>");
-    let read = open(
-        "",
-        &row(&[
-            only(r#"office:value-type="float" office:value="12.5""#),
-            only(r#"office:value-type="string" office:string-value="words""#),
-            only(r#"office:value-type="boolean" office:boolean-value="true""#),
-            only(r#"office:value-type="percentage" office:value="0.07""#),
-            only(r#"office:value-type="date" office:date-value="2013-12-23""#),
-        ]
-        .concat()),
-    );
-    assert_eq!(shown(&read, "A1"), "12.5");
-    assert_eq!(shown(&read, "B1"), "words");
-    assert_eq!(shown(&read, "C1"), "TRUE");
-    assert_eq!(shown(&read, "D1"), "7%");
-    assert!(
-        shown(&read, "E1").contains("2013"),
-        "{}",
-        shown(&read, "E1")
-    );
+    // LibreOffice 4.2 wrote an empty paragraph for the results of many formulas.
+    for text in ["", "<text:p/>", "<text:p> </text:p>"] {
+        let only =
+            |attributes: &str| format!("<table:table-cell {attributes}>{text}</table:table-cell>");
+        let read = open(
+            "",
+            &row(&[
+                only(r#"table:formula="of:=1-1" office:value-type="float" office:value="0""#),
+                only(r#"office:value-type="float" office:value="12.5""#),
+                only(r#"office:value-type="string" office:string-value="words""#),
+                only(r#"office:value-type="boolean" office:boolean-value="true""#),
+                only(r#"office:value-type="boolean" office:boolean-value="false""#),
+                only(r#"office:value-type="percentage" office:value="0.07""#),
+                only(r#"office:value-type="date" office:date-value="2013-12-23""#),
+                only(r#"table:formula="of:=CSC(1)" office:value-type="float" office:value="2.49956584045828""#),
+                only(r#"office:value-type="float" office:value="12345678901234""#),
+                only(r#"office:value-type="float" office:value="0.0000140809865026114""#),
+            ]
+            .concat()),
+        );
+        let places = ["A1", "B1", "C1", "D1", "E1", "F1", "G1", "H1", "I1", "J1"];
+        let expected = [
+            "0",
+            "12.5",
+            "words",
+            "TRUE",
+            "FALSE",
+            "7%",
+            "2013-12-23",
+            "2.49956584",
+            "12345678901234",
+            "1.4081E-05",
+        ];
+        assert_eq!(places.map(|place| shown(&read, place)), expected, "{text}");
+        assert_eq!(read.lost, Default::default());
+        assert!(read.texts.is_empty());
+    }
+}
+
+#[test]
+fn a_picture_without_a_size_has_a_line() {
+    for size in ["", r#"svg:width="0cm" svg:height="0cm""#] {
+        let picture = r#"<draw:image xlink:href="Pictures/logo.png"/>"#;
+        let frame = format!("<draw:frame {size}>{picture}</draw:frame>");
+        let rows = format!("<table:table-cell>{frame}</table:table-cell>");
+        assert_eq!(open("", &row(&rows)).lost.pictures, ["logo.png"], "{size}");
+    }
+}
+
+#[test]
+fn a_zero_for_an_empty_cell_is_not_on_the_page() {
+    // All versions of LibreOffice write it in this way, and show nothing.
+    let found = r#"table:formula="of:=VLOOKUP(&quot;k&quot;;[.H1:.I1];2;0)""#;
+    let zero = r#"office:value-type="float" office:value="0""#;
+    let no = r#"office:value-type="boolean" office:boolean-value="false""#;
+    let matrix = r#"table:number-matrix-columns-spanned="2" table:number-matrix-rows-spanned="1" table:formula="of:=[.H2:.I2]" office:value-type="float" office:value="5""#;
+    let cells = [
+        format!("<table:table-cell {zero}><text:p/></table:table-cell>"),
+        format!("<table:table-cell {found} {zero}><text:p/></table:table-cell>"),
+        format!("<table:table-cell {found} {no}><text:p/></table:table-cell>"),
+        cell(matrix, "5"),
+        format!("<table:table-cell {zero}><text:p/></table:table-cell>"),
+        number("0", "", "0"),
+    ];
+    let read = open("", &row(&cells.concat()));
+    let places = ["A1", "B1", "C1", "D1", "E1", "F1"];
+    let expected = ["0", "", "", "5", "", "0"];
+    assert_eq!(places.map(|place| shown(&read, place)), expected);
+    assert!(read.texts.is_empty());
+}
+
+#[test]
+fn a_value_that_nobody_can_read_has_a_line() {
+    let cells = [
+        r#"office:value-type="float" office:value="1,5""#,
+        r#"office:value-type="float" office:value="1E400""#,
+        r#"office:value-type="date" office:date-value="20131223""#,
+        r#"office:value-type="weight" office:value="12""#,
+    ];
+    let cells =
+        cells.map(|value| format!("<table:table-cell {value}><text:p/></table:table-cell>"));
+    let read = open("", &row(&(cells.concat() + &number("1,5", "", "1,5 kg"))));
+    assert_eq!(read.lost.cells, 4);
+    let texts: Vec<_> = read.texts.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(texts, ["1,5", "1E400", "20131223", "12"]);
+    assert_eq!(shown(&read, "E1"), "1,5 kg");
+}
+
+#[test]
+fn a_form_can_hide_a_zero() {
+    let common = r#"<office:styles>
+        <number:number-style style:name="N1"><number:number number:decimal-places="0" number:min-integer-digits="0"/></number:number-style>
+        <number:number-style style:name="N2P0"><number:number number:min-integer-digits="1"/></number:number-style>
+        <number:number-style style:name="N2"><number:text/><style:map style:condition="value()&gt;0" style:apply-style-name="N2P0"/></number:number-style>
+        <style:style style:name="whole" style:family="table-cell" style:data-style-name="N1"/>
+        <style:style style:name="positive" style:family="table-cell" style:data-style-name="N2"/>
+        </office:styles>"#;
+    let own = r#"<style:style style:name="digits" style:family="table-cell" style:parent-style-name="whole"/>"#;
+    let row = |value: &str| {
+        let cell = format!(
+            r#"<table:table-cell office:value-type="float" office:value="{value}"><text:p/></table:table-cell>"#
+        );
+        row(&cell.repeat(3))
+    };
+    let columns = ["digits", "positive", "Default"]
+        .map(|style| format!(r#"<table:table-column table:default-cell-style-name="{style}"/>"#));
+    let rows = [columns.concat(), row("0"), row("3")].concat();
+    let sheet = format!(r#"<table:table table:name="One">{rows}</table:table>"#);
+    let read = open_with(common, own, &sheet).unwrap();
+    let places = ["A1", "B1", "C1", "A2", "B2", "C2"];
+    let expected = ["", "", "0", "3", "3", "3"];
+    assert_eq!(places.map(|place| shown(&read, place)), expected);
 }
 
 #[test]
@@ -154,6 +257,70 @@ fn a_hidden_number_and_a_missing_result_are_not_lost_in_silence() {
     assert_eq!(read.texts, [(0, "secret".to_owned())]);
     assert_eq!(shown(&read, "B1"), "");
     assert_eq!(shown(&read, "C1"), "7");
+}
+
+#[test]
+fn only_a_formula_that_never_gives_an_empty_text_has_lost_its_result() {
+    let formula = |formula: &str, attributes: &str| {
+        let attributes = format!(r#"table:formula="of:={formula}" {attributes}"#);
+        format!("<table:table-cell {attributes}><text:p/></table:table-cell>")
+    };
+    let lost = |cells: &[String]| open("", &row(&cells.concat())).lost.formulas;
+    // LibreOffice writes an empty text in this way.
+    let empty = [
+        formula("IF(1;&quot;&quot;;&quot;x&quot;)", ""),
+        formula("[.Z1]", ""),
+        formula("T(1)", r#"office:value-type="string""#),
+        formula(
+            "1/0",
+            r#"office:value-type="string" office:string-value="""#,
+        ),
+    ];
+    assert_eq!(lost(&empty), 0);
+    assert_eq!(lost(&[formula("SUM([.Z1:.Z9])", "")]), 1);
+    assert_eq!(lost(&[formula("[.Z1]", r#"office:value-type="float""#)]), 1);
+    // The program behind this file calculated nothing.
+    let all = [&empty[..], &[formula("1+1", "")]].concat();
+    assert_eq!(lost(&all), 3);
+}
+
+#[test]
+fn a_day_before_march_1900_is_not_another_day() {
+    let forms = r#"<number:date-style style:name="N1"><number:day number:style="long"/><number:text>.</number:text><number:month number:style="long"/><number:text>.</number:text><number:year number:style="long"/></number:date-style>
+        <number:time-style style:name="N2"><number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/></number:time-style>
+        <style:style style:name="day" style:family="table-cell" style:data-style-name="N1"/>
+        <style:style style:name="time" style:family="table-cell" style:data-style-name="N2"/>"#;
+    let day = |day: &str| {
+        format!(
+            r#"<table:table-cell table:style-name="day" office:value-type="date" office:date-value="{day}"/>"#
+        )
+    };
+    let time = |time: &str| {
+        format!(
+            r#"<table:table-cell table:style-name="time" office:value-type="time" office:time-value="{time}"/>"#
+        )
+    };
+    let cells = [
+        day("1789-07-14"),
+        day("1899-12-31"),
+        day("1900-02-28"),
+        day("1900-03-01"),
+        day("2013-12-23"),
+        time("PT06H30M00S"),
+        time("-PT01H30M00S"),
+    ];
+    let read = open(forms, &row(&cells.concat()));
+    let places = ["A1", "B1", "C1", "D1", "E1", "F1", "G1"];
+    let expected = [
+        "1789-07-14",
+        "1899-12-31",
+        "1900-02-28",
+        "01.03.1900",
+        "23.12.2013",
+        "06:30",
+        "-01:30:00",
+    ];
+    assert_eq!(places.map(|place| shown(&read, place)), expected);
 }
 
 #[test]
@@ -696,8 +863,14 @@ fn a_damaged_file_keeps_what_comes_before_the_damage() {
     assert!(read.lost.is_cut);
     assert_eq!(read.workbook.sheets[0].cells.len(), 4);
     // A letter has no sheets.
-    assert!(open_with("", "", "<text:p>words</text:p>").is_none());
-    assert!(depaper_odf_sheets::read(&mut Parts(HashMap::new())).is_none());
+    let empty = |sheets: &str| open_with("", "", sheets).err();
+    assert_eq!(empty("<text:p>words</text:p>"), Some(Empty::NoTables));
+    assert_eq!(empty("<text:p>words"), Some(Empty::Damaged));
+    let many = "<text:p/>".repeat(1_000_001);
+    let many = format!("<table:content-validations>{many}</table:content-validations>");
+    assert_eq!(empty(&many), Some(Empty::TooLarge));
+    let none = depaper_odf_sheets::read(&mut Parts(HashMap::new()));
+    assert_eq!(none.err(), Some(Empty::Damaged));
 }
 
 /// A chart of columns. `look` is for the whole chart, and `own` is its own table.
@@ -810,6 +983,149 @@ fn a_chart_shows_hidden_rows_only_if_the_file_wants_it() {
     let hidden = r#"chart:include-hidden-cells="false""#;
     assert!(read(hidden) == picture_of(&[("A", "1"), ("C", "3")]));
     assert!(read("") == picture_of(&[("A", "1"), ("B", "9"), ("C", "3")]));
+}
+
+#[test]
+fn a_chart_with_names_on_two_levels_shows_both() {
+    let points = [
+        ("2023", "Q1", "1"),
+        ("", "Q2", "5"),
+        ("2024", "Q1", "2"),
+        ("", "Q2", "4"),
+    ];
+    let names = ["2023 Q1", "2023 Q2", "2024 Q1", "2024 Q2"];
+    let expected: Vec<_> = names.into_iter().zip(points.map(|it| it.2)).collect();
+    let picture = |chart: String, rows: &str| {
+        let read = with_chart(chart, rows);
+        assert_eq!(read.lost, Default::default());
+        read.workbook.sheets[0].images[0].data.to_vec()
+    };
+    let down = points.map(|(year, quarter, value)| {
+        row(&[cell("", year), cell("", quarter), number(value, "", value)].concat())
+    });
+    let chart_down = chart("", "'My data'.A1:'My data'.B4", "'My data'.C1:.C4", "");
+    assert!(picture(chart_down, &down.concat()) == picture_of(&expected));
+    let across = [
+        row(&points.map(|it| cell("", it.0)).concat()),
+        row(&points.map(|it| cell("", it.1)).concat()),
+        row(&points.map(|it| number(it.2, "", it.2)).concat()),
+    ];
+    let chart_across = chart("", "'My data'.A1:'My data'.D2", "'My data'.A3:.D3", "");
+    assert!(picture(chart_across, &across.concat()) == picture_of(&expected));
+}
+
+#[test]
+fn a_chart_with_too_few_names_is_only_in_the_text() {
+    let rows = ["A", "B", "C"].map(|it| row(&[cell("", it), number("1", "", "1")].concat()));
+    let read = |names: &str| {
+        let read = with_chart(chart("", names, "'My data'.B1:.B3", ""), &rows.concat());
+        (read.workbook.sheets[0].images.len(), read.lost.objects)
+    };
+    assert_eq!(read("'My data'.A1:.A3"), (1, 0));
+    assert_eq!(read("'My data'.A1:.A2"), (0, 1));
+}
+
+#[test]
+fn a_chart_can_have_a_name_that_stands_in_no_cell() {
+    let rows = row(&[cell("", "A"), number("1", "", "1")].concat());
+    let name =
+        r#"<chart:series loext:label-string="&quot;Goal &quot;&quot;2025&quot;&quot;&quot;""#;
+    let chart = chart("", "'My data'.A1:.A1", "'My data'.B1:.B1", "");
+    let read = with_chart(chart.replacen("<chart:series", name, 1), &rows);
+    let words: Vec<_> = read.texts.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(words, ["Rain", "Goal \"2025\"", "A"]);
+    assert_eq!(read.lost, Default::default());
+}
+
+#[test]
+fn the_same_chart_in_many_frames_is_read_once() {
+    let frame = r#"<draw:frame svg:width="2cm" svg:height="2cm"><draw:object xlink:href="./Object 1"/></draw:frame>"#;
+    let shapes = format!("<table:shapes>{}</table:shapes>", frame.repeat(3));
+    let sheet = |name: &str| {
+        let row = row(&[cell("", "A"), number("1", "", "1")].concat());
+        format!(r#"<table:table table:name="{name}">{shapes}{row}</table:table>"#)
+    };
+    let sheets = [sheet("My data"), sheet("Two")].concat();
+    let content = part(&format!(
+        "<office:body><office:spreadsheet>{sheets}</office:spreadsheet></office:body>"
+    ));
+    let mut chart = chart("", "'My data'.A1:.A1", "'My data'.B1:.B1", "");
+    let is_read = std::cell::Cell::new(0);
+    let mut count = |is_damaged: bool| {
+        if is_damaged {
+            chart.truncate(chart.find("</chart:plot-area>").unwrap());
+        }
+        let parts = [
+            ("content.xml", content.clone()),
+            ("Object 1/content.xml", chart.clone()),
+        ];
+        let mut files = Counted(Parts(parts.into()), &is_read);
+        let found = read(&mut files).unwrap();
+        let images = found.workbook.sheets.iter().map(|it| it.images.len());
+        (
+            images.collect::<Vec<_>>(),
+            found.texts.len(),
+            found.lost.is_cut,
+        )
+    };
+    assert_eq!(count(false), (vec![3, 3], 2, false));
+    assert_eq!(is_read.get(), 1);
+    // The end of the part is missing, and a series can stand in it.
+    assert_eq!(count(true), (vec![3, 3], 2, true));
+}
+
+#[test]
+fn a_chart_that_reads_too_much_leaves_nothing_for_the_others() {
+    // Each address asks for more cells than a chart can show.
+    let rows = row(&number("1", "", "1")).replacen(
+        "<table:table-row",
+        r#"<table:table-row table:number-rows-repeated="150000""#,
+        1,
+    );
+    let columns = r#"<table:table-column table:number-columns-repeated="2"/>"#;
+    let series = r#"<chart:series chart:values-cell-range-address="'My data'.A1:.B150000"/>"#;
+    let chart = chart("", "'My data'.A1:.A2", "'My data'.A1:.A2", "");
+    let chart = chart.replacen(
+        "<chart:series",
+        &format!("{}<chart:series", series.repeat(400)),
+        1,
+    );
+    let start = std::time::Instant::now();
+    let read = with_chart(chart, &format!("{columns}{rows}"));
+    assert_eq!(
+        (read.workbook.sheets[0].images.len(), read.lost.objects),
+        (0, 1)
+    );
+    assert!(start.elapsed().as_secs() < 60, "{:?}", start.elapsed());
+}
+
+#[test]
+fn small_charts_in_cells_have_a_line() {
+    let small = "<calcext:sparkline-groups><calcext:sparkline-group><calcext:sparklines>\
+        <calcext:sparkline/><calcext:sparkline/></calcext:sparklines></calcext:sparkline-group>\
+        </calcext:sparkline-groups>";
+    let read = open("", &(row(&number("1", "", "1")) + small));
+    assert_eq!(read.lost.sparklines, 2);
+}
+
+#[test]
+fn a_chart_leaves_out_a_hidden_column() {
+    let line = |name: &str, value: &str| {
+        row(&[
+            cell("", name),
+            number("9", "", "9"),
+            number(value, "", value),
+        ]
+        .concat())
+    };
+    let rows = [line("A", "1"), line("B", "2")].concat();
+    let columns = r#"<table:table-column/><table:table-column table:visibility="collapse"/>"#;
+    let look = r#"chart:include-hidden-cells="false""#;
+    let chart = chart(look, "'My data'.A1:.A2", "'My data'.C1:.C2", "");
+    let hidden = r#"<chart:series chart:values-cell-range-address="'My data'.B1:.B2"/>"#;
+    let chart = chart.replacen("<chart:series", &format!("{hidden}<chart:series"), 1);
+    let read = with_chart(chart, &format!("{columns}{rows}"));
+    assert!(*read.workbook.sheets[0].images[0].data == picture_of(&[("A", "1"), ("B", "2")]));
 }
 
 #[test]

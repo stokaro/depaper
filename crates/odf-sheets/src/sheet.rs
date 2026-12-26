@@ -12,17 +12,19 @@ use depaper_odf_pages::address::parts;
 use gridcraft_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use gridcraft_engine::cmd::print::print_range;
 use gridcraft_engine::display::{format_in, value_text_as};
+use gridcraft_engine::numfmt::NumberFormat;
 use gridcraft_model::{
     Cell, Color, Comment, Hyperlink, LineInfo, NumFmt, Sheet, StyleId, Visibility, Workbook,
 };
 
-use crate::drawing::{Drawer, Known, Sharp};
+use crate::drawing::{Charts, Drawer, Known, Sharp};
 use crate::edge::{self, Part};
 use crate::heights;
 use crate::looks::{Form, Looks, Own, PIXEL, usual};
 use crate::paper::{Print, hides_zeros, setup};
+use crate::results::{Missing, missing};
 use crate::rules;
-use crate::values::{AsSaved, Saved, Words, cut, value, words};
+use crate::values::{AsSaved, Saved, Words, cut, unread, value, words};
 use crate::{Lost, Read, address};
 
 /// The process has 1 GB, and a cell needs about 200 bytes.
@@ -37,7 +39,8 @@ const MOST_STEPS: usize = 50_000_000;
 const MOST_MERGED: usize = 100_000;
 /// Ranges of a sheet with rules in their styles.
 const MOST_RULED: usize = 10_000;
-/// Cells that one series of a chart reads, and those of all charts.
+/// Cells that one part of a chart shows, for example a series, and those that all charts
+/// look at. A hidden row counts as one.
 const MOST_POINTS: usize = 200_000;
 const MOST_READ: usize = 3_000_000;
 /// Numbers of a sheet that need a style of their own, because a rule reads them.
@@ -82,6 +85,7 @@ struct Open {
     values: Vec<Option<u32>>,
     /// The last row and column of the joined cells.
     joined: (u32, u32),
+    has_matrix: bool,
     first_header: (Option<u32>, Option<u32>),
     /// Numbers that stand in the workbook as a text.
     shown: BTreeMap<CellRef, (f64, String, String)>,
@@ -106,6 +110,17 @@ struct Closed {
     waiting: Vec<(El, Option<CellRef>)>,
 }
 
+/// Results with an empty paragraph as their text, although their form shows them. LibreOffice
+/// 4.2 wrote many of them in this way. Every version writes a zero or a `false` in this way
+/// if it stands for an empty cell that `VLOOKUP` or a matrix found, and shows nothing.
+#[derive(Default)]
+struct Bare {
+    has_zero: bool,
+    has_other: bool,
+    /// The program left out the texts, so a zero is one.
+    is_known: bool,
+}
+
 pub struct Reader<'f> {
     looks: Looks,
     files: &'f mut dyn Files,
@@ -113,6 +128,9 @@ pub struct Reader<'f> {
     prints: Vec<Print>,
     texts: Vec<(usize, String)>,
     lost: Lost,
+    /// Formulas without a value that perhaps give an empty text.
+    unsure: u64,
+    bare: Bare,
     open: Option<Open>,
     closed: Vec<Closed>,
     has_usual: bool,
@@ -138,6 +156,8 @@ impl<'f> Reader<'f> {
             prints: Vec::new(),
             texts: Vec::new(),
             lost: Lost::default(),
+            unsure: 0,
+            bare: Bare::default(),
             open: None,
             closed: Vec::new(),
             has_usual: false,
@@ -149,6 +169,30 @@ impl<'f> Reader<'f> {
             row_looks: HashMap::new(),
             pictures: Known::new(),
         }
+    }
+
+    /// Whether some zeros are missing. Only the end of the file tells, so it is read again
+    /// with [`Self::with_zeros`].
+    pub fn lacks_zeros(&self) -> bool {
+        self.bare.has_zero && self.bare.has_other && !self.bare.is_known
+    }
+
+    pub fn with_zeros(mut self) -> Self {
+        self.bare.is_known = true;
+        self
+    }
+
+    /// Whether a value with an empty paragraph as its text is on the page.
+    fn is_shown(&mut self, open: &Open, cell: &El, number: f64) -> bool {
+        // The other cells of a matrix have no formula of their own.
+        let is_result = open.has_matrix || cell.attr("table:formula").is_some();
+        if number != 0.0 {
+            self.bare.has_other |= is_result;
+        } else if is_result {
+            self.bare.has_zero = true;
+            return self.bare.is_known;
+        }
+        true
     }
 
     pub fn styles(&mut self, list: &El) {
@@ -214,6 +258,11 @@ impl<'f> Reader<'f> {
                     self.has_own_rules |= !open.rules.is_empty();
                 }
             }
+            "calcext:sparkline-groups" => {
+                let parts = element.descendants();
+                let small = parts.filter(|part| part.name == "calcext:sparkline");
+                self.lost.sparklines += small.count() as u64;
+            }
             "table:tracked-changes" => {
                 self.lost.has_changes |= element.elements().next().is_some();
             }
@@ -269,6 +318,7 @@ impl<'f> Reader<'f> {
             waiting: Vec::new(),
             values: Vec::new(),
             joined: (0, 0),
+            has_matrix: false,
             first_header: (None, None),
             shown: BTreeMap::new(),
             numbers: BTreeMap::new(),
@@ -616,6 +666,7 @@ impl<'f> Reader<'f> {
         style: &str,
         place: CellRef,
     ) -> Option<(Value, Own)> {
+        open.has_matrix |= cell.attr("table:number-matrix-rows-spanned").is_some();
         let mut found = words(cell, &AsSaved);
         open.texts.append(&mut found.readings);
         self.shorten(&mut found.text, &mut open.texts);
@@ -633,17 +684,20 @@ impl<'f> Reader<'f> {
         }
         let code = look.style.num_fmt.as_str().to_owned();
         let number = match saved {
-            Saved::Nothing if !found.is_there => {
-                self.lost.formulas += u64::from(cell.attr("table:formula").is_some());
-                return None;
-            }
             Saved::Nothing | Saved::Text => {
+                let is_there = found.is_there;
                 let mut text = match cell.attr("office:string-value") {
-                    Some(text) if !found.is_there => text.to_owned(),
+                    Some(text) if found.text.trim().is_empty() => text.to_owned(),
                     _ => found.text,
                 };
                 self.shorten(&mut text, &mut open.texts);
                 if text.is_empty() {
+                    if let Some(value) = unread(cell) {
+                        self.lost.cells += 1;
+                        open.texts.push(value.to_owned());
+                    } else {
+                        self.count_missing(cell, is_there);
+                    }
                     return None;
                 }
                 let form = if text.contains('\n') {
@@ -660,18 +714,24 @@ impl<'f> Reader<'f> {
             }
             Saved::Truth(is_true) => {
                 let own = if is_true { "TRUE" } else { "FALSE" };
-                let text = if found.is_there {
-                    found.text
-                } else {
-                    own.into()
-                };
+                let is_empty = found.text.trim().is_empty();
+                if is_empty && found.is_there && !self.is_shown(open, cell, f64::from(is_true)) {
+                    return None;
+                }
+                let text = if is_empty { own.into() } else { found.text };
                 return shown(f64::from(is_true), text, Color::Auto, found.style);
             }
             Saved::Number(number) | Saved::Date(number) | Saved::Time(number) => number,
         };
         let value = Value::Number(number);
         let formatted = format_in(&value, &code, &self.workbook, self.workbook.region);
-        let own = value_text_as(&self.workbook, &value, &code);
+        let is_moment = matches!(saved, Saved::Date(_) | Saved::Time(_));
+        let is_foreign = is_moment && is_before_the_calendar(number, &code);
+        let own = if is_foreign {
+            depaper_odf_pages::saved(cell).unwrap_or_default()
+        } else {
+            value_text_as(&self.workbook, &value, &code)
+        };
         let color = formatted.color.and_then(|color| color.rgb());
         let color = color.map_or(Color::Auto, |[red, green, blue]| {
             Color::rgb(red, green, blue)
@@ -682,24 +742,28 @@ impl<'f> Reader<'f> {
             style: letters,
             ..
         } = found;
+        let is_empty = text.trim().is_empty();
+        if is_empty && is_there && !own.trim().is_empty() && !self.is_shown(open, cell, number) {
+            open.numbers.insert(place, number);
+            return None;
+        }
         // Some programs write the number of the day as the text of a date.
-        let is_bare = matches!(saved, Saved::Date(_) | Saved::Time(_))
-            && text.trim().parse().is_ok_and(|bare: f64| bare == number);
+        let is_bare = is_moment && text.trim().parse().is_ok_and(|bare: f64| bare == number);
+        let is_plain = cell.attr("office:value-type") == Some("float");
         let text = match saved {
-            _ if is_there && !is_bare => text,
+            _ if !is_empty && !is_bare => text,
             _ if code != "General" => own.clone(),
+            // GridCraft writes 12345678901234 as 1.23457E+13, and LibreOffice does not.
+            _ if is_plain && !(own.contains('E') && number.abs() >= 1.0) => own.clone(),
             // The program that wrote the file leaves the text to the reader.
             _ => depaper_odf_pages::saved(cell).unwrap_or_else(|| own.clone()),
         };
         if text.is_empty() {
             // The form of the cell hides its number. A chart shows it.
             open.numbers.insert(place, number);
-            if !own.trim().is_empty() {
-                open.texts.push(own);
-            }
             return None;
         }
-        if text == own {
+        if text == own && !is_foreign {
             let own = Own {
                 form: Form::Number,
                 letters,
@@ -711,6 +775,20 @@ impl<'f> Reader<'f> {
         open.shown
             .insert(place, (number, style.to_owned(), text.clone()));
         shown(number, text, color, letters)
+    }
+
+    /// Counts a formula that has no result in the file.
+    fn count_missing(&mut self, cell: &El, has_paragraph: bool) {
+        let Some(formula) = cell.attr("table:formula") else {
+            return;
+        };
+        let kind = cell.attr("office:value-type");
+        match kind.or_else(|| cell.attr("table:value-type")) {
+            // The result is an empty text, or an error that has no text.
+            Some("string") => {}
+            None if has_paragraph && missing(formula) == Missing::Maybe => self.unsure += 1,
+            _ => self.lost.formulas += 1,
+        }
     }
 
     /// The page shows the beginning of a very long text.
@@ -846,6 +924,7 @@ impl<'f> Reader<'f> {
         let frames = self.closed.iter().flat_map(|sheet| &sheet.waiting);
         let mut sharp = Sharp::new(frames.map(|(frame, _)| frame));
         let left = std::cell::Cell::new(MOST_READ);
+        let mut known = Charts::new();
         for index in 0..self.closed.len() {
             for (frame, cell) in std::mem::take(&mut self.closed[index].waiting) {
                 let (mut texts, mut none) = (Vec::new(), Vec::new());
@@ -859,13 +938,10 @@ impl<'f> Reader<'f> {
                 };
                 let (workbook, closed) = (&self.workbook, &self.closed);
                 let sheets = |address: &str, with_hidden: bool| {
-                    let most = left.get().min(MOST_POINTS);
-                    let points = points(workbook, closed, address, with_hidden, most)?;
-                    left.set(left.get() - points.len());
-                    Some(points)
+                    points(workbook, closed, address, with_hidden, &left)
                 };
                 let sheet = &workbook.sheets[index];
-                let picture = drawer.chart(&frame, cell, sheet, &sheets, &mut sharp);
+                let picture = drawer.chart(&frame, cell, sheet, &sheets, &mut sharp, &mut known);
                 if let Some(sheet) = self.workbook.sheet_mut(index) {
                     match picture {
                         Some(picture) => sheet.images.push(picture),
@@ -903,6 +979,10 @@ impl<'f> Reader<'f> {
                 }
             }
         }
+        // A program that does not calculate leaves out all results.
+        if self.lost.formulas > 0 {
+            self.lost.formulas += self.unsure;
+        }
         Some(Read {
             workbook: self.workbook,
             prints: self.prints,
@@ -912,16 +992,31 @@ impl<'f> Reader<'f> {
     }
 }
 
-/// The cells of a chart. Nothing if one of its ranges does not exist, or if they are
-/// more than `most`.
+/// Whether GridCraft would write another day than LibreOffice. It counts the days as Excel
+/// does, where 1900 has a February 29 and nothing comes before that year.
+fn is_before_the_calendar(number: f64, code: &str) -> bool {
+    let has_day = || {
+        let shape = NumberFormat::parse(code).date_shape(number);
+        shape.is_some_and(|(has_day, _)| has_day)
+    };
+    number < 0.0 || number < 61.0 && has_day()
+}
+
+/// The rows of cells for a chart. Nothing if one of its ranges does not exist or is too
+/// long. That one costs time too, so each cell comes off `left`.
 fn points(
     workbook: &Workbook,
     closed: &[Closed],
     address: &str,
     with_hidden: bool,
-    most: usize,
-) -> Option<Vec<Point>> {
-    let mut points = Vec::new();
+    left: &std::cell::Cell<usize>,
+) -> Option<Vec<Vec<Point>>> {
+    let take = || {
+        let rest = left.get().checked_sub(1)?;
+        left.set(rest);
+        Some(())
+    };
+    let (mut points, mut count) = (Vec::new(), 0);
     for part in parts(address, char::is_whitespace) {
         let (name, range) = address::range(part)?;
         let name = name?;
@@ -933,13 +1028,17 @@ fn points(
         let last_column = range.end.col.min(closed.used.1.max(range.start.col));
         for row in range.start.row..=last_row {
             if is_hidden(sheet.rows.get(&row)) {
+                take()?;
                 continue;
             }
+            let mut own = Vec::new();
             for column in range.start.col..=last_column {
                 if is_hidden(sheet.cols.get(&column)) {
                     continue;
                 }
-                if points.len() >= most {
+                take()?;
+                count += 1;
+                if count > MOST_POINTS {
                     return None;
                 }
                 let place = CellRef::new(row, column);
@@ -958,8 +1057,9 @@ fn points(
                     Some(Value::Number(number)) => Some(*number),
                     _ => number,
                 };
-                points.push(Point { value, text });
+                own.push(Point { value, text });
             }
+            points.push(own);
         }
     }
     Some(points)

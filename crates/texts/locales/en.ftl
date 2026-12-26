@@ -618,8 +618,8 @@ missing-rules = Colors that depend on the values of the cells are left out.
 missing-macros = The file has macros. Depaper does not run them, and they are only in the original.
 missing-objects =
     { $count ->
-        [one] An object is not on the pages as the file shows it, for example an inserted document, a 3D scene, a form field or a video.
-       *[other] { $count } objects are not on the pages as the file shows them, for example inserted documents, 3D scenes, form fields or videos.
+        [one] An object is not on the pages as the file shows it, for example a chart, an inserted document, a 3D scene, a form field or a video.
+       *[other] { $count } objects are not on the pages as the file shows them, for example charts, inserted documents, 3D scenes, form fields or videos.
     }
 simple-formulas =
     { $count ->

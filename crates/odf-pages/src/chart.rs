@@ -37,8 +37,16 @@ const MOST_SERIES: usize = 500;
 /// Columns and parts of circles in one chart. DeckCraft needs 7 KB for each of them, and
 /// nobody sees so many.
 const MOST_BLOCKS: usize = 20_000;
+/// The ground behind the values in LibreOffice, if the file does not name one.
+const WALL: Rgba = Rgba::rgb(0xd9, 0xd9, 0xd9);
 /// Numbers of one series that are only in the text.
 const MOST_NUMBERS: usize = 10_000;
+
+/// A name that stands in no cell is a text of a formula: `"Goal ""2025"""`.
+fn unquoted(text: &str) -> String {
+    let inner = text.strip_prefix('"').and_then(|it| it.strip_suffix('"'));
+    inner.map_or_else(|| text.to_owned(), |inner| inner.replace("\"\"", "\""))
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cell {
@@ -46,9 +54,9 @@ pub struct Cell {
     pub text: String,
 }
 
-/// The cells of an address on the sheets around a chart, row by row. The second part
-/// says if hidden ones count. Nothing if there is no such place.
-pub type Sheets<'a> = dyn Fn(&str, bool) -> Option<Vec<Cell>> + 'a;
+/// The rows of cells of an address on the sheets around a chart. The second part says
+/// if hidden ones count. Nothing if there is no such place.
+pub type Sheets<'a> = dyn Fn(&str, bool) -> Option<Vec<Vec<Cell>>> + 'a;
 
 /// The table with the values.
 struct Table {
@@ -149,10 +157,8 @@ pub fn chart(
             .into()
         }),
         gridlines: false,
-        chart_fill: Some(reader.fill(&own).unwrap_or(Fill::None)),
-        plot_fill: area
-            .child("chart:wall")
-            .and_then(|wall| reader.fill(&reader.look(wall))),
+        chart_fill: reader.fill(&own, Some(Rgba::WHITE)),
+        plot_fill: Some(reader.wall(area, kind)),
         vary_colors: matches!(class, "chart:circle" | "chart:ring"),
         text_size: element
             .child("chart:legend")
@@ -160,15 +166,18 @@ pub fn chart(
         title_size: element
             .child("chart:title")
             .and_then(|title| reader.size(title)),
-        text_color: Some(ColorRef::rgb(Rgba::BLACK)),
+        text_color: Some(ColorRef::rgb(reader.ink(element, kind))),
         style: 2,
         gap_width: 1.0,
         overlap: 0.0,
         ..Chart::default()
     };
     spaces(&look, &mut chart);
+    let mut series = area.children("chart:series");
+    let values = series.find_map(|series| series.attr("chart:values-cell-range-address"));
+    let are_across = values.is_some_and(is_row);
     for axis in area.children("chart:axis") {
-        reader.axis(axis, &mut chart);
+        reader.axis(axis, are_across, &mut chart);
     }
     let mut others = others(element, &chart);
     let size = {
@@ -186,6 +195,14 @@ pub fn chart(
     }
     let numbers = numbers(&rows);
     let is_circle = rows.iter().all(|row| row.kind == ChartType::Pie);
+    // The values would stand over the names of others.
+    let count = rows.iter().take(if is_circle { 1 } else { MOST_SERIES });
+    let count = count.map(|row| row.series.values.len()).max().unwrap_or(0);
+    let has_names = !matches!(kind, ChartType::Scatter | ChartType::Bubble);
+    let names = chart.categories.len();
+    if has_names && names > 0 && count > 0 && names != count {
+        return None;
+    }
     reader.arrange(rows, size, &mut chart)?;
     if reader.lacks_numbers.get() {
         reader.mark(Fit::Less);
@@ -349,11 +366,49 @@ impl<'a> Reader<'a> {
         names.iter().find_map(|name| own.get(GRAPHIC, name))?;
         let mut look = self.look(series);
         look.extend(own.styles());
-        self.fill(&look)
+        self.fill(&look, None)
     }
 
-    /// Pictures in a chart are rare, and a plain color stands for them.
-    fn fill(&self, look: &Layers<'a>) -> Option<Fill> {
+    /// The ground behind the values. LibreOffice does not write its usual gray, and it
+    /// draws none behind a circle or a net.
+    fn wall(&self, area: &El, kind: ChartType) -> Fill {
+        let is_round = matches!(
+            kind,
+            ChartType::Pie | ChartType::Doughnut | ChartType::Radar | ChartType::FilledRadar
+        );
+        if is_round {
+            return Fill::None;
+        }
+        let look = area.child("chart:wall").map(|wall| self.look(wall));
+        let fill = self.fill(&look.unwrap_or_default(), Some(WALL));
+        fill.unwrap_or(Fill::None)
+    }
+
+    /// The color of the words. DeckCraft has one for all of them, and the ones at the
+    /// axes are the most.
+    fn ink(&self, chart: &El, kind: ChartType) -> Rgba {
+        let area = chart.child("chart:plot-area");
+        let mut axes = area
+            .into_iter()
+            .flat_map(|area| area.children("chart:axis"));
+        let axis = axes.find(|axis| {
+            let look = self.look(axis);
+            look.get(CHART, "chart:display-label") != Some("false")
+        });
+        // A circle has axes in the file, but not on the page.
+        let is_circle = matches!(kind, ChartType::Pie | ChartType::Doughnut);
+        let words = axis
+            .filter(|_| !is_circle)
+            .or_else(|| chart.child("chart:legend"))
+            .or_else(|| chart.child("chart:title"));
+        let own = words.map(|words| self.look(words));
+        let own = own.and_then(|look| look.get(TEXT, "fo:color").and_then(color));
+        own.unwrap_or(Rgba::BLACK)
+    }
+
+    /// Pictures in a chart are rare, and a plain color stands for them. LibreOffice does
+    /// not write the `usual` color of a ground.
+    fn fill(&self, look: &Layers<'a>, usual: Option<Rgba>) -> Option<Fill> {
         let paint = Paint {
             styles: &self.styles,
             has_tenths: self.has_tenths,
@@ -379,7 +434,7 @@ impl<'a> Reader<'a> {
             if opacity < LEAST_OPACITY {
                 return Some(Fill::None);
             }
-            return ink.map(|rgb| Fill::solid(faded(rgb, opacity)));
+            return ink.or(usual).map(|rgb| Fill::solid(faded(rgb, opacity)));
         }
         let mut picture = |_: &El| {
             self.lacks_parts.set(true);
@@ -392,7 +447,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn cells(&self, address: &str) -> Vec<Cell> {
+    fn cells(&self, address: &str) -> Vec<Vec<Cell>> {
         let left = self.cells_left.get();
         if left == 0 {
             self.mark(Fit::Wrong);
@@ -411,11 +466,13 @@ impl<'a> Reader<'a> {
             self.lacks_parts.set(true);
         }
         let cells = cells.unwrap_or_default();
-        self.cells_left.set(left.saturating_sub(cells.len()));
+        let count: usize = cells.iter().map(Vec::len).sum();
+        self.cells_left.set(left.saturating_sub(count));
         cells
     }
 
-    fn axis(&self, axis: &El, chart: &mut Chart) {
+    /// `are_across` says if the points of a series are in one row.
+    fn axis(&self, axis: &El, are_across: bool, chart: &mut Chart) {
         let look = self.look(axis);
         let get = |name: &str| look.get(CHART, name);
         let is_second = axis
@@ -446,7 +503,7 @@ impl<'a> Reader<'a> {
                 let range = range.and_then(|range| range.attr("table:cell-range-address"));
                 self.form.set(form);
                 if let Some(range) = range {
-                    let cells = self.cells(range);
+                    let cells = joined(self.cells(range), are_across);
                     let form = format.filter(|_| matches!(form, Some(Kind::Date | Kind::Time)));
                     chart.categories = self.categories(axis, cells, form.as_deref());
                 }
@@ -528,27 +585,40 @@ impl<'a> Reader<'a> {
     ) -> Option<Vec<Row>> {
         let mut shared: Vec<Vec<Option<f64>>> = Vec::new();
         let mut rows = Vec::new();
-        for element in area.children("chart:series").take(MOST_SERIES) {
+        let all = area.children("chart:series").take(MOST_SERIES);
+        for (place, element) in all.enumerate() {
             let mut layers = look.clone();
             layers.join(&self.look(element));
-            let numbers = |address: Option<&str>| -> Vec<Option<f64>> {
+            let cells = |address: Option<&str>| {
                 let cells = address.map(|address| self.cells(address));
-                let cells = cells.unwrap_or_default().into_iter();
-                cells.map(|cell| cell.value).collect()
+                cells.unwrap_or_default()
+            };
+            let numbers = |cells: Vec<Vec<Cell>>| -> Vec<Option<f64>> {
+                cells.into_iter().flatten().map(|it| it.value).collect()
             };
             let address = element.attr("chart:values-cell-range-address");
-            if address.is_none() && self.table.has_numbers_from(rows.len() + 1) {
+            if address.is_none() && self.table.has_numbers_from(place + 1) {
                 // LibreOffice looks for the values in the next column of the table. It
                 // writes a series without an address if it is empty.
                 self.mark(Fit::Wrong);
             }
-            let values = numbers(address);
+            let values = cells(address);
+            if !values.is_empty() && values.iter().all(Vec::is_empty) {
+                // Its column is hidden, and LibreOffice leaves it out.
+                continue;
+            }
+            let values = numbers(values);
             let name = element.attr("chart:label-cell-address").map(|label| {
-                let cells = self.cells(label).into_iter().map(|cell| cell.text);
+                let cells = self
+                    .cells(label)
+                    .into_iter()
+                    .flatten()
+                    .map(|cell| cell.text);
                 cells.collect::<Vec<_>>().join(" ").trim().to_owned()
             });
+            let name = name.or_else(|| element.attr("loext:label-string").map(unquoted));
             let domains = element.children("chart:domain");
-            let domains = domains.map(|it| numbers(it.attr("table:cell-range-address")));
+            let domains = domains.map(|it| numbers(cells(it.attr("table:cell-range-address"))));
             let domains: Vec<_> = domains.take(2).collect();
             if !domains.is_empty() {
                 shared.clone_from(&domains);
@@ -572,7 +642,7 @@ impl<'a> Reader<'a> {
                 series: Series {
                     name: name.unwrap_or_default(),
                     values,
-                    fill: self.fill(&self.look(element)),
+                    fill: self.fill(&self.look(element), None),
                     line: self.line(&layers),
                     smooth: get("chart:interpolation").is_some_and(|it| it.contains("spline")),
                     marker: match get("chart:symbol-type") {
@@ -980,6 +1050,54 @@ impl<'a> Reader<'a> {
 }
 
 /// Whether a form of numbers is one for percentages.
+/// Whether an address has several cells in one row, and no other row.
+fn is_row(address: &str) -> bool {
+    let mut ranges = parts(address, char::is_whitespace).map(range);
+    ranges.all(|range| {
+        range.is_some_and(|((top, left), (bottom, right))| top == bottom && left < right)
+    })
+}
+
+/// One name for each point. The names can have several levels, for example a year and
+/// its quarters, and an outer one is there only where it begins.
+fn joined(cells: Vec<Vec<Cell>>, are_across: bool) -> Vec<Cell> {
+    let across = cells.iter().map(Vec::len).max().unwrap_or(0);
+    if across < 2 || cells.len() < 2 {
+        return cells.into_iter().flatten().collect();
+    }
+    let (points, levels) = match are_across {
+        true => (across, cells.len()),
+        false => (cells.len(), across),
+    };
+    let text = |point: usize, level: usize| {
+        let (row, column) = match are_across {
+            true => (level, point),
+            false => (point, level),
+        };
+        let cell = cells[row].get(column);
+        cell.map_or("", |cell| cell.text.trim())
+    };
+    let mut last = vec![""; levels];
+    let names = (0..points).map(|point| {
+        for level in 0..levels {
+            let own = text(point, level);
+            if !own.is_empty() {
+                last[level] = own;
+                // What was under the one before has ended.
+                last[level + 1..].fill("");
+            } else if level + 1 == levels {
+                last[level] = "";
+            }
+        }
+        let parts: Vec<_> = last.iter().copied().filter(|it| !it.is_empty()).collect();
+        Cell {
+            value: None,
+            text: parts.join(" "),
+        }
+    });
+    names.collect()
+}
+
 fn is_share(form: &str) -> bool {
     form.contains('%')
 }
@@ -1044,8 +1162,8 @@ impl Table {
 
     /// The cells of some ranges, for example `local-table.$B$2:.$B$5`. Nothing if
     /// one of them is not in this table.
-    fn cells(&self, address: &str, with_other_names: bool) -> Option<Vec<Cell>> {
-        let mut cells = Vec::new();
+    fn cells(&self, address: &str, with_other_names: bool) -> Option<Vec<Vec<Cell>>> {
+        let (mut cells, mut count) = (Vec::new(), 0);
         for address in parts(address, char::is_whitespace) {
             let ((top, left), (bottom, right)) = range(address)?;
             let first = parts(address, |letter| letter == ':').next();
@@ -1063,12 +1181,15 @@ impl Table {
             }
             for row in rows {
                 let last = right.min(left + MOST_CELLS);
+                let mut own = Vec::new();
                 for column in left..=last {
-                    if cells.len() >= MOST_CELLS || column > row.len() && column > left {
+                    if count >= MOST_CELLS || column > row.len() && column > left {
                         break;
                     }
-                    cells.push(row.get(column).cloned().unwrap_or_default());
+                    own.push(row.get(column).cloned().unwrap_or_default());
+                    count += 1;
                 }
+                cells.push(own);
             }
         }
         Some(cells)

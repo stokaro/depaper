@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use depaper_odf_sheets::{Lost, Pages, layouts, read};
+use depaper_odf_sheets::{Empty, Lost, Pages, layouts, read};
 use gridcraft_engine::cmd::print::MAX_PAGES;
 
 use super::{pages, sheet};
@@ -10,7 +10,13 @@ use crate::{Converted, Damage, Error, Missing, Names, Result};
 
 pub fn convert(file: &Path) -> Result<Converted> {
     let mut parts = pages::open(file)?;
-    let mut read = read(&mut parts).ok_or(Error::Unreadable(Damage::OtherFormat))?;
+    let mut read = read(&mut parts).map_err(|empty| {
+        Error::Unreadable(match empty {
+            Empty::NoTables => Damage::OtherFormat,
+            Empty::Damaged => Damage::Part,
+            Empty::TooLarge => Damage::TooLarge,
+        })
+    })?;
     drop(parts);
     let Pages { layouts, is_cut } = layouts(&mut read.workbook, &read.prints);
     let mut missing = lost(read.lost);
@@ -27,6 +33,7 @@ fn lost(lost: Lost) -> Vec<Missing> {
     let Lost {
         pictures,
         charts,
+        sparklines,
         shapes,
         objects,
         formulas,
@@ -49,9 +56,9 @@ fn lost(lost: Lost) -> Vec<Missing> {
             missing.push(part(count));
         }
     };
-    add(charts, |count| Missing::Charts { count });
+    add(sparklines, |count| Missing::Charts { count });
     add(shapes, |count| Missing::Shapes { count });
-    add(objects, |count| Missing::Objects { count });
+    add(charts + objects, |count| Missing::Objects { count });
     add(formulas, |count| Missing::Formulas { count });
     add(cells, |count| Missing::Cells { count });
     for (is_there, part) in [

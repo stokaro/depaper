@@ -23,7 +23,8 @@ struct File<'a> {
     axis: &'a str,
     /// The attributes of the axis with the names, its parts, and the values under it.
     names: (&'a str, &'a str, Vec<String>),
-    /// The look of the ground behind the values.
+    /// The look of the ground behind everything, and of the one behind the values.
+    ground: &'a str,
     wall: &'a str,
     lines: &'a [Line<'a>],
 }
@@ -66,7 +67,8 @@ impl File<'_> {
             }
             table.push_str("</table:table-row>");
         }
-        let (class, plot, axis, wall) = (self.class, self.plot, self.axis, self.wall);
+        let (class, plot, axis) = (self.class, self.plot, self.axis);
+        let (ground, wall) = (self.ground, self.wall);
         let (attributes, inside, _) = &self.names;
         let last = count + 1;
         let text = format!(
@@ -76,6 +78,8 @@ impl File<'_> {
                 <number:text>-</number:text><number:day number:style="long"/></number:date-style>
               <style:style style:name="p" style:family="chart"><style:chart-properties {plot}/></style:style>
               <style:style style:name="y" style:family="chart"><style:chart-properties {axis}/></style:style>
+              <style:style style:name="ground" style:family="chart">
+                <style:graphic-properties {ground}/></style:style>
               <style:style style:name="wall" style:family="chart">
                 <style:graphic-properties {wall}/></style:style>
               <style:style style:name="day" style:family="chart" style:data-style-name="N1"/>
@@ -86,7 +90,7 @@ impl File<'_> {
               <style:style style:name="mean" style:family="chart">
                 <style:chart-properties chart:mean-value="true"/></style:style>
               {styles}</office:automatic-styles>
-              <office:body><office:chart><chart:chart chart:class="chart:{class}"
+              <office:body><office:chart><chart:chart chart:class="chart:{class}" chart:style-name="ground"
                 svg:width="16cm" svg:height="9cm">
               <chart:plot-area chart:style-name="p">
                 <chart:axis chart:dimension="x" chart:name="primary-x" {attributes}><chart:categories
@@ -520,13 +524,14 @@ const FAINT: &str = r##"/><style:graphic-properties draw:fill-color="#ff0000" dr
 #[test]
 fn a_hidden_part_of_a_stack_has_the_color_of_the_ground() {
     let gone = FAINT.replace("20%", "0%");
-    let read = |class: &str, plot: &str, looks: [&str; 3], wall: &str| {
+    let read = |class: &str, plot: &str, looks: [&str; 3], ground: &str| {
         let values: &[f64] = &[1.0, 2.0];
         let lines = looks.map(|look| ("", look, "", values));
         let file = File {
             class,
             plot,
-            wall,
+            ground: r#"draw:fill="none""#,
+            wall: ground,
             lines: &lines,
             ..File::default()
         };
@@ -543,7 +548,9 @@ fn a_hidden_part_of_a_stack_has_the_color_of_the_ground() {
             assert_eq!(read("bar", plot, looks, gray), on_gray);
             // The file does not say what is behind the columns.
             let white = Some((solid(Rgba::WHITE), true));
-            assert_eq!(read("bar", plot, looks, ""), white);
+            assert_eq!(read("bar", plot, looks, r#"draw:fill="none""#), white);
+            let usual = Some((solid(Rgba::rgb(0xd9, 0xd9, 0xd9)), false));
+            assert_eq!(read("bar", plot, looks, ""), usual);
             // An area shows a little of what is behind it.
             assert_eq!(read("area", plot, looks, gray), None);
         }
@@ -562,6 +569,57 @@ fn a_hidden_part_of_a_stack_has_the_color_of_the_ground() {
         ..Rgba::rgb(255, 0, 0)
     };
     assert_eq!(own, solid(see_through));
+}
+
+#[test]
+fn a_hidden_part_covers_the_columns_of_the_first_axis() {
+    let read = |hidden: &str, other: &str| {
+        let lines: [Line<'_>; 3] = [
+            (hidden, CLEAR, "", &[1.0, 2.0]),
+            (hidden, "", "", &[1.0, 2.0]),
+            (other, "", "", &[5.0, 6.0]),
+        ];
+        draw("bar", STACKED, &lines).map(|drawn| drawn.is_simpler)
+    };
+    assert_eq!(read(SECOND, ""), None);
+    // The second axis comes over the first one.
+    assert_eq!(read("", SECOND), Some(false));
+    let line = format!(r#"chart:class="chart:line" {SECOND}"#);
+    assert_eq!(read("", &line), Some(false));
+}
+
+#[test]
+fn a_ground_that_the_file_does_not_name_is_the_one_of_libreoffice() {
+    let read = |class: &str, ground: &str, wall: &str| {
+        let file = File {
+            class,
+            ground,
+            wall,
+            lines: &[("", "", "", &[1.0, 2.0])],
+            ..File::default()
+        };
+        let chart = file.read().unwrap().chart;
+        (chart.chart_fill.unwrap(), chart.plot_fill.unwrap())
+    };
+    let solid = |color| Fill::solid(ColorRef::rgb(color));
+    let gray = solid(Rgba::rgb(0xd9, 0xd9, 0xd9));
+    let (none, stroke) = (r#"draw:fill="none""#, r#"draw:stroke="none""#);
+    let white = solid(Rgba::WHITE);
+    assert_eq!(read("bar", stroke, stroke), (white.clone(), gray));
+    assert_eq!(read("bar", none, none), (Fill::None, Fill::None));
+    // The color goes with every fill, also with none.
+    let off = r##"draw:fill="none" draw:fill-color="#112233""##;
+    assert_eq!(read("bar", off, off), (Fill::None, Fill::None));
+    let blue = r##"draw:fill-color="#112233""##;
+    let own = solid(Rgba::rgb(0x11, 0x22, 0x33));
+    assert_eq!(read("bar", blue, blue), (own.clone(), own));
+    let faint = r#"draw:opacity="20%""#;
+    let pale = Fill::solid(crate::values::faded(Rgba::WHITE, 0.2));
+    assert_eq!(read("bar", faint, none), (pale, Fill::None));
+    // Nothing is behind a circle or a net.
+    for class in ["circle", "ring", "radar", "filled-radar"] {
+        assert_eq!(read(class, "", blue), (white.clone(), Fill::None));
+    }
 }
 
 #[test]
@@ -766,10 +824,10 @@ fn an_address_finds_its_cells_with_every_name() {
     let sheets = |address: &str, _: bool| {
         let value = (address == "'My data'.B1:.C1").then_some(9.0)?;
         let text = String::new();
-        Some(vec![Cell {
+        Some(vec![vec![Cell {
             value: Some(value),
             text,
-        }])
+        }]])
     };
     let values = |name: &str, address: &str, sheets: Option<&Sheets<'_>>| {
         let text = text.replace("NAME", name).replace("ADDRESS", address);
@@ -804,7 +862,7 @@ fn a_chart_that_reads_the_same_cells_too_often_is_not_drawn() {
                 value: Some(1.0),
                 text: String::new(),
             };
-            Some(vec![cell; 150_000])
+            Some(vec![vec![cell]; 150_000])
         };
         chart(&root, None, false, Some(&sheets)).is_some()
     };

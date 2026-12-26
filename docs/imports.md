@@ -43,7 +43,7 @@ Depaper reads these office files itself. It needs no Tika, no Gotenberg and no L
 
 - The text comes from the file. It has the notes, the comments with their authors, and the hidden slides and sheets too.
 - The pages show the sheets of a table with the size of paper and the area for printing that the file has. `####` stands for a number that is wider than its column, as in Excel. The text has the number.
-- An `ods` file shows each cell with the text that the author saw. A page without a value, a line or a drawing is left out, as LibreOffice does it.
+- An `ods` file shows each cell with the text that the author saw. Some programs do not save this text. Then Depaper makes it from the value and its form, and the author can have seen it in another language or with more digits. A page without a value, a line or a drawing is left out, as LibreOffice does it.
 - A part that somebody cut away from a picture in an Excel file is not on the pages. The original still has it.
 - An `xls` file comes without its charts, without drawings in the formats WMF and EMF, and without colors that depend on the values of the cells. The words of the charts are in the text: their titles, and the names of their axes and series. `missing` has a line for each of these parts, and [#348](https://github.com/stokaro/depaper/issues/348) is about them.
 - In an `rtf` file, a formula is one line of text, for example `1/(10)`, and a drawn shape with words is a plain box with these words. Slanted lines, arrows and other shapes without words are missing, and so are pictures in the formats of Windows 3 and of the old Macintosh. `missing` has a line for each of these kinds, and [#359](https://github.com/stokaro/depaper/issues/359) is about them.

@@ -16,6 +16,7 @@ mod heights;
 mod looks;
 mod lost;
 mod paper;
+mod results;
 mod rules;
 mod sheet;
 mod stream;
@@ -31,7 +32,7 @@ use gridcraft_model::{Sheet, Visibility, Workbook};
 pub use self::lost::Lost;
 pub use self::paper::{Pages, Print, layouts};
 use self::sheet::Reader;
-use self::stream::Part;
+use self::stream::{End, Part};
 
 /// A workbook, and what it cannot hold.
 pub struct Read {
@@ -43,19 +44,46 @@ pub struct Read {
     pub lost: Lost,
 }
 
-/// Nothing if the file has no tables.
-pub fn read(files: &mut dyn Files) -> Option<Read> {
-    let content = files.read("content.xml")?;
-    let common = files.read("styles.xml").and_then(|part| tree(&part));
-    let styles = Styles::read(common.as_ref(), None);
-    let mut reader = Reader::new(styles, files);
-    let is_whole = stream::read(&content, |part| match part {
-        Part::Styles(list) => reader.styles(&list),
-        Part::Start(element) => reader.start(&element),
-        Part::End(name) => reader.end(&name),
-        Part::Whole(element) => reader.whole(&element),
-    });
-    let mut read = reader.finish(is_whole)?;
+/// Why a file has no tables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Empty {
+    /// The reader came to the end.
+    NoTables,
+    Damaged,
+    /// The first table comes behind the limit.
+    TooLarge,
+}
+
+/// The tables of a file.
+///
+/// # Errors
+///
+/// There is no table before the end of the file, a mistake or a limit.
+pub fn read(files: &mut dyn Files) -> Result<Read, Empty> {
+    let content = files.read("content.xml").ok_or(Empty::Damaged)?;
+    let common = files.read("styles.xml").and_then(|part| tree(&part).0);
+    let styles = || Styles::read(common.as_ref(), None);
+    let fill = |reader: &mut Reader<'_>| {
+        stream::read(&content, |part| match part {
+            Part::Styles(list) => reader.styles(&list),
+            Part::Start(element) => reader.start(&element),
+            Part::End(name) => reader.end(&name),
+            Part::Whole(element) => reader.whole(&element),
+        })
+    };
+    let mut reader = Reader::new(styles(), files);
+    let mut end = fill(&mut reader);
+    if reader.lacks_zeros() {
+        drop(reader);
+        reader = Reader::new(styles(), files).with_zeros();
+        end = fill(&mut reader);
+    }
+    let read = reader.finish(end == End::Whole);
+    let mut read = read.ok_or(match end {
+        End::Whole => Empty::NoTables,
+        End::Damaged => Empty::Damaged,
+        End::TooLarge => Empty::TooLarge,
+    })?;
     let workbook = &mut read.workbook;
     let is_visible = |sheet: &Arc<Sheet>| sheet.visibility == Visibility::Visible;
     if !workbook.sheets.iter().any(is_visible) {
@@ -66,14 +94,23 @@ pub fn read(files: &mut dyn Files) -> Option<Read> {
             }
         }
     }
-    Some(read)
+    Ok(read)
 }
 
-/// A part with the usual names, up to its first mistake.
-fn tree(content: &[u8]) -> Option<El> {
+/// A part with the usual names, up to its first mistake. False if there is one, or if
+/// the end of the part is missing.
+fn tree(content: &[u8]) -> (Option<El>, bool) {
     let names = craft_xml::Canonical::new(craft_odf::NAMESPACES);
-    let options = Options::canonical(&names);
-    let (root, _) =
-        options.parse_streaming_partial(content, &[], |_| Ok::<(), craft_xml::Error>(()));
-    root
+    let read = |strict_end_tags: bool| {
+        let options = Options {
+            strict_end_tags,
+            ..Options::canonical(&names)
+        };
+        options.parse_streaming_partial(content, &[], |_| Ok::<(), craft_xml::Error>(()))
+    };
+    match read(true) {
+        (root, None) => (root, true),
+        // A wrong end of an element is no reason to lose what follows.
+        _ => (read(false).0, false),
+    }
 }

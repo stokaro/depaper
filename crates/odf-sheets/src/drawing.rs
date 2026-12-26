@@ -8,7 +8,7 @@ use craft_odf::style::{Properties, Styles};
 use craft_odf::units;
 use craft_xml::El;
 use deckcraft_model::chart::Chart;
-use depaper_odf_pages::{Files, Sheets, base64, chart, local, picture, transform, turned};
+use depaper_odf_pages::{Drawn, Files, Sheets, base64, chart, local, picture, transform, turned};
 use gridcraft_core::CellRef;
 use gridcraft_model::{
     Anchor, Color, Image, Shape, ShapeFormat, ShapeKind, ShapeTextAlign, ShapeTextAnchor, Sheet,
@@ -68,6 +68,10 @@ type Ready = (&'static str, Arc<Vec<u8>>);
 /// The pictures of the file, with their name, cut, turn and opacity. A logo can be on
 /// each sheet.
 pub type Known = HashMap<(String, String, u64, u64), Option<Ready>>;
+
+/// The charts of the file by the name of their part. Nothing for one that nobody here can
+/// draw. Many frames can name the same part.
+pub type Charts = HashMap<String, Option<Arc<Drawn>>>;
 
 pub struct Drawer<'a> {
     pub files: &'a mut dyn Files,
@@ -177,7 +181,13 @@ impl Drawer<'_> {
 
     /// The picture in a frame.
     pub fn image(&mut self, frame: &El, cell: Option<CellRef>, sheet: &mut Sheet) {
-        let Some(place) = place(frame) else { return };
+        let Some(place) = place(frame) else {
+            if let Some(image) = frame.child("draw:image") {
+                self.lose(image);
+            }
+            self.keep(frame);
+            return;
+        };
         let is_object = [
             "draw:object",
             "draw:object-ole",
@@ -273,31 +283,22 @@ impl Drawer<'_> {
         sheet: &Sheet,
         sheets: &Sheets<'_>,
         sharp: &mut Sharp,
+        charts: &mut Charts,
     ) -> Option<Image> {
         let object = frame.child("draw:object")?;
-        let mut part = |part: &str| {
-            let name = object.attr("xlink:href").and_then(local)?;
-            let name = name.trim_end_matches('/');
-            let part = self.files.read(&format!("{name}/{part}"))?;
-            crate::tree(&part)
-        };
-        let (content, common) = (part("content.xml"), part("styles.xml"));
-        // The element can also have the document inside of it.
-        let content = content.or_else(|| object.elements().next().cloned())?;
-        let drawn = place(frame).and_then(|place| {
-            let drawn = chart(&content, common.as_ref(), false, Some(sheets))?;
-            let words = words_of(&drawn.chart);
-            let size = (place.width, place.height);
+        let name = object.attr("xlink:href").and_then(local);
+        let name = name.map(|name| name.trim_end_matches('/').to_owned());
+        let paint = |drawn: &Drawn, sharp: &mut Sharp| {
+            let place = place(frame)?;
             sharp.left -= area(place) * sharp.scale.powi(2);
             if sharp.left < 0.0 {
                 return None;
             }
-            let (width, height, pixels) = picture(drawn.chart, size, sharp.scale)?;
+            let size = (place.width, place.height);
+            let (width, height, pixels) = picture(drawn.chart.clone(), size, sharp.scale)?;
             let mut data = Cursor::new(Vec::new());
             let pixels = RgbaImage::from_raw(width, height, pixels)?;
             pixels.write_to(&mut data, ImageFormat::Png).ok()?;
-            self.lost.charts += u64::from(drawn.is_simpler || drawn.is_cut);
-            self.texts.extend(words.into_iter().chain(drawn.others));
             Some(Image {
                 id: sheet.images.len() as u32 + 1,
                 anchor: anchor(place, cell, sheet),
@@ -305,11 +306,41 @@ impl Drawer<'_> {
                 mime: "image/png".into(),
                 alt: String::new(),
             })
+        };
+        let is_less = |drawn: &Drawn| drawn.is_simpler || drawn.is_cut;
+        if let Some(known) = name.as_ref().and_then(|name| charts.get(name)) {
+            // The words are in the text already.
+            let drawn = known.as_ref()?;
+            let image = paint(drawn, sharp)?;
+            self.lost.charts += u64::from(is_less(drawn));
+            return Some(image);
+        }
+        let mut part = |part: &str| {
+            let part = self.files.read(&format!("{}/{part}", name.as_ref()?))?;
+            let (root, is_whole) = crate::tree(&part);
+            self.lost.is_cut |= !is_whole;
+            root
+        };
+        let (content, common) = (part("content.xml"), part("styles.xml"));
+        // The element can also have the document inside of it.
+        let content = content.or_else(|| object.elements().next().cloned())?;
+        let drawn = chart(&content, common.as_ref(), false, Some(sheets));
+        let found = drawn.and_then(|drawn| {
+            let image = paint(&drawn, sharp)?;
+            Some((image, Arc::new(drawn)))
         });
-        if drawn.is_none() {
+        let (image, drawn) = found.unzip();
+        if let Some(drawn) = &drawn {
+            self.lost.charts += u64::from(is_less(drawn));
+            self.texts.extend(words_of(&drawn.chart));
+            self.texts.extend(drawn.others.iter().cloned());
+        } else {
             self.keep(&content);
         }
-        drawn
+        if let Some(name) = name {
+            charts.insert(name, drawn);
+        }
+        image
     }
 
     fn look(&self, element: &El) -> Look {

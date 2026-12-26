@@ -39,6 +39,16 @@ pub fn value(cell: &El) -> Saved {
     value.unwrap_or(Saved::Text)
 }
 
+/// The value of a cell for which [`value`] has no number.
+pub fn unread(cell: &El) -> Option<&str> {
+    let names = ["value", "date-value", "time-value", "boolean-value"];
+    let mut values = names.iter().filter_map(|name| {
+        let own = cell.attr(&format!("office:{name}"));
+        own.or_else(|| cell.attr(&format!("table:{name}")))
+    });
+    values.find(|value| !value.trim().is_empty())
+}
+
 /// `2013-12-23` or `2013-12-23T10:15:00.5`, as the number of the day.
 pub fn day(text: &str) -> Option<f64> {
     let (day, time) = text.trim().split_once('T').unwrap_or((text.trim(), ""));
@@ -55,8 +65,8 @@ pub fn day(text: &str) -> Option<f64> {
     }
     let year = if is_before { -year } else { year };
     let days = (days_from_civil(year, month, day) - days_from_civil(1899, 12, 30)) as f64;
-    // Some programs write the zone, and it changes nothing on the page.
-    let time = time.trim_end_matches('Z');
+    // Some programs write the zone. The page shows the time as it was there.
+    let time = time.split(['Z', '+', '-']).next().unwrap_or_default();
     let mut part = 0.0;
     for (text, size) in time.split(':').zip([24.0, 1_440.0, 86_400.0]) {
         if !text.is_empty() {
@@ -262,6 +272,7 @@ mod tests {
         assert_eq!(day("2013-12-23"), Some(41_631.0));
         assert_eq!(day("2013-12-23T12:00:00"), Some(41_631.5));
         assert_eq!(day("2013-12-23T06:00:00.000Z"), Some(41_631.25));
+        assert_eq!(day("2013-12-23T06:00:00+05:00"), Some(41_631.25));
         for wrong in [
             "",
             "2013",

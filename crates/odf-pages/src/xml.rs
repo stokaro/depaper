@@ -24,9 +24,21 @@ pub struct Part {
 /// The names have the usual prefixes, whatever the file has.
 pub fn read(content: &[u8]) -> Part {
     let names = Canonical::new(NAMESPACES);
-    let options = Options::canonical(&names).with_limits(LIMITS);
-    let (mut root, error) =
-        options.parse_streaming_partial(content, &[], |_| Ok::<(), craft_xml::Error>(()));
+    let read = |strict_end_tags: bool| {
+        let options = Options {
+            strict_end_tags,
+            ..Options::canonical(&names).with_limits(LIMITS)
+        };
+        options.parse_streaming_partial(content, &[], |_| Ok::<(), craft_xml::Error>(()))
+    };
+    let (mut root, mut error) = read(true);
+    // A wrong end of an element is no reason to lose what follows. The mistake counts
+    // all the same.
+    if matches!(&error, Some(error) if !error.is_limit()) {
+        let again = read(false);
+        root = again.0;
+        error = again.1.or(error);
+    }
     if let Some(root) = &mut root {
         complete(root);
     }
@@ -79,6 +91,24 @@ pub fn parse(content: &[u8]) -> Option<El> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_part_without_its_end_is_not_whole() {
+        for (text, is_whole) in [
+            ("<a><b/><c>1</c></a>", true),
+            ("<a><b/><c>1</c></a> ", true),
+            ("<a><b/><c>1</c>", false),
+            ("<a><b/><c>1", false),
+            ("<a><b/><c>1</c", false),
+            ("<a><b/><c></d>1</a>", false),
+        ] {
+            let part = read(text.as_bytes());
+            assert_eq!((part.is_whole, part.is_cut), (is_whole, false), "{text}");
+            let root = part.root.unwrap();
+            assert_eq!(root.elements().count(), 2, "{text}");
+            assert_eq!(root.deep_text(), "1", "{text}");
+        }
+    }
 
     #[test]
     fn a_value_without_a_text_gets_one() {

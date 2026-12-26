@@ -2,10 +2,30 @@
 //! row at a time is a tree of elements.
 
 use craft_odf::NAMESPACES;
-use craft_xml::{Canonical, El, Event, Events, Node, Options, to_utf8};
+use craft_xml::{Canonical, El, Error, Event, Events, Node, Options, to_utf8};
 
 /// The elements and texts of one row, or of another part that is a tree.
 const MOST_NODES: usize = 1_000_000;
+
+/// How far a part of the file was read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    Whole,
+    /// There is a mistake, or the file ends too early.
+    Damaged,
+    /// There is more behind a limit.
+    TooLarge,
+}
+
+impl From<Error> for End {
+    fn from(error: Error) -> Self {
+        if error.is_limit() {
+            Self::TooLarge
+        } else {
+            Self::Damaged
+        }
+    }
+}
 
 /// The parts of the document, in the order of the file.
 pub enum Part {
@@ -33,9 +53,8 @@ const OPEN: [&str; 11] = [
     "table:table-header-columns",
 ];
 
-/// Gives each part to `each`. False if the file ends too early, or goes on
-/// behind a mistake or a limit.
-pub fn read(content: &[u8], mut each: impl FnMut(Part)) -> bool {
+/// Gives each part to `each`, up to the end, a mistake or a limit.
+pub fn read(content: &[u8], mut each: impl FnMut(Part)) -> End {
     let names = Canonical::new(NAMESPACES);
     let options = Options::canonical(&names);
     let text = to_utf8(content);
@@ -60,8 +79,9 @@ pub fn read(content: &[u8], mut each: impl FnMut(Part)) -> bool {
                     element.name.as_str(),
                     "office:font-face-decls" | "office:automatic-styles"
                 );
-                let Some(whole) = tree(&mut events, element) else {
-                    return false;
+                let whole = match tree(&mut events, element) {
+                    Ok(whole) => whole,
+                    Err(end) => return end,
                 };
                 each(if is_style {
                     Part::Styles(whole)
@@ -74,36 +94,38 @@ pub fn read(content: &[u8], mut each: impl FnMut(Part)) -> bool {
                 each(Part::End(name));
             }
             Ok(Some(_)) => {}
-            Ok(None) => return has_root && depth == 0,
-            Err(_) => return false,
+            Ok(None) if has_root && depth == 0 => return End::Whole,
+            Ok(None) => return End::Damaged,
+            Err(error) => return error.into(),
         }
     }
 }
 
-/// The rest of an element. Nothing if it does not end, or is too large.
-fn tree(events: &mut Events<'_, '_>, root: El) -> Option<El> {
+/// The rest of an element.
+fn tree(events: &mut Events<'_, '_>, root: El) -> Result<El, End> {
     let mut open = vec![root];
     let mut nodes = 0;
     loop {
         nodes += 1;
         if nodes > MOST_NODES {
-            return None;
+            return Err(End::TooLarge);
         }
-        match events.next().ok()?? {
+        match events.next()?.ok_or(End::Damaged)? {
             Event::Start { name, attrs } => open.push(El {
                 name,
                 attrs,
                 children: Vec::new(),
             }),
             Event::End { .. } => {
-                let done = open.pop()?;
+                let done = open.pop().ok_or(End::Damaged)?;
                 match open.last_mut() {
                     Some(parent) => parent.children.push(Node::El(done)),
-                    None => return Some(done),
+                    None => return Ok(done),
                 }
             }
             Event::Text(text) | Event::CData(text) => {
-                open.last_mut()?.children.push(Node::Text(text));
+                let last = open.last_mut().ok_or(End::Damaged)?;
+                last.children.push(Node::Text(text));
             }
             _ => {}
         }
@@ -129,7 +151,7 @@ mod tests {
         );
         let parts = |content: &str| {
             let mut parts = Vec::new();
-            let is_whole = read(content.as_bytes(), |part| {
+            let end = read(content.as_bytes(), |part| {
                 parts.push(match part {
                     Part::Styles(it) => format!("styles {}", it.name),
                     Part::Start(it) => format!("+{}", it.name),
@@ -137,10 +159,10 @@ mod tests {
                     Part::Whole(it) => format!("{} {}", it.name, it.deep_text()),
                 });
             });
-            (parts, is_whole)
+            (parts, end)
         };
-        let (found, is_whole) = parts(&whole);
-        assert!(is_whole);
+        let (found, end) = parts(&whole);
+        assert_eq!(end, End::Whole);
         assert_eq!(
             found[3..7],
             [
@@ -151,8 +173,8 @@ mod tests {
             ]
         );
         let half = &whole[..whole.find("</table:table-row>").unwrap()];
-        let (found, is_whole) = parts(half);
-        assert!(!is_whole);
+        let (found, end) = parts(half);
+        assert_eq!(end, End::Damaged);
         assert_eq!(found.last().unwrap(), "+table:table-header-rows");
     }
 }

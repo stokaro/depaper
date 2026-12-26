@@ -8,6 +8,8 @@ pub struct Lost {
     pub pictures: Vec<String>,
     /// Charts without a part of them, for example the bars for errors.
     pub charts: u64,
+    /// The small charts that fill a cell each. They have no words.
+    pub sparklines: u64,
     /// Drawings that are not a simple form. Their words are in the text.
     pub shapes: u64,
     /// Charts that nobody here can draw right, inserted documents, 3D scenes, videos and

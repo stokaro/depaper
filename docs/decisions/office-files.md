@@ -316,9 +316,11 @@ A chart must not say something wrong. So the reader has [a list](../../crates/od
 - columns of a hundred percent with lines over them, and a chart with everything on the second axis
 - stock charts with the volume, with an axis that goes the other way, or with a day that has only some of its prices
 - stacked areas with a part that has no color and others on it
+- columns with a stack on the second axis, if a part of it is pale or has no color. The columns of the first axis stand behind it.
+- a chart with more or fewer names than points
 - points whose numbers on the x axis DeckCraft would write wrong: years, small steps such as 0.02, and dates
 
-DeckCraft draws some charts in another way than LibreOffice, so [the reader](../../crates/odf-pages/src/chart/values.rs) changes their form. It adds up the values of stacked columns, lines and areas for each axis, and calculates the shares of a hundred percent. DeckCraft draws each part of a stack from zero. So a part without a color, for example in a waterfall or a Gantt chart, gets the color of the ground, and hides the grid there. The numbers in stacked columns are series of their own that have no line in the legend. A line with a missing value becomes two lines, and points without a line become a line each. The fixed end of an axis is left out if a point would stand behind it. On a logarithmic axis, the smallest column gets a height, so the axis can begin one step lower. Of a circle with several series, only the first one is on the page. LibreOffice does the same. If the names under an axis have no space, some of them are only in the text.
+DeckCraft draws some charts in another way than LibreOffice, so [the reader](../../crates/odf-pages/src/chart/values.rs) changes their form. It adds up the values of stacked columns, lines and areas for each axis, and calculates the shares of a hundred percent. DeckCraft draws each part of a stack from zero. So a part without a color, for example in a waterfall or a Gantt chart, gets the color of the ground, and hides the grid there. LibreOffice does not write its usual colors, so the reader knows them: a chart is white, and the part behind its values is gray. The words of a chart have one color in DeckCraft. It is the one of the words at its axes. The numbers in stacked columns are series of their own that have no line in the legend. A line with a missing value becomes two lines, and points without a line become a line each. The fixed end of an axis is left out if a point would stand behind it. On a logarithmic axis, the smallest column gets a height, so the axis can begin one step lower. Of a circle with several series, only the first one is on the page. LibreOffice does the same. If the names under an axis have no space, some of them are only in the text.
 
 A chart is drawn and has a line if a part of it is missing or simpler: a label of a single point, with words, or at a point or an area; a bar for errors; the line of a mean value; a trend line that DeckCraft cannot calculate as LibreOffice does, and the equation of one over dates; the numbers of stacked columns if the axis ends before one of them; the table of the values below it; a drawing on top; a picture as a color; days without the same time between them; an axis for values that goes the other way; a second axis for columns that lie; a hidden part of a stack if the file does not say what color is behind it; or symbols without a line in a net, with a trend line, or if there are more than 500. A chart with depth is drawn flat, without a line. [#355](https://github.com/stokaro/depaper/issues/355) has the list.
 
@@ -337,6 +339,7 @@ Nothing read these files here before, so the reader has limits of its own below 
 | Table | 100,000 cells, 1,000 columns, 500 copies of a row | left out, with a line |
 | Inserted table | 200 rows, 100 columns | only in the text, with a line |
 | Chart | 200,000 cells, 500 series | left out, with a line |
+| Inserted objects | 100 MB of XML together, also if frames name the same one | the picture from the file, or nothing, with a line |
 | Columns or parts of a circle in a chart | 20,000 | only in the text, with a line |
 | Numbers in the stacked columns of a chart | 500 | only in the text, with a line |
 | Levels of lists, of styles | 10, 64 | the last level counts |
@@ -396,16 +399,24 @@ If it becomes a part of craft-libs, a change to it is a question for later.
 
 What it reads:
 
-- Values with the text that the author saw. This text is on the page, also if GridCraft would write the number in another way. A cell without a text gets one from its value and its form.
+- Values with the text that the author saw. This text is on the page, also if GridCraft would write the number in another way. A cell without a text, or with an empty one, gets a text from its value and its form. A form can hide a value, for example a zero. Then the page shows nothing, as in LibreOffice.
 - Fonts, colors, lines, joined cells, turned and wrapped text, widths of columns, heights of rows, and colors that depend on values.
 - Paper, margins, direction, headers and footers with their fields, printed ranges, rows and columns that repeat, page breaks, and a sheet that is made smaller to fit on a number of pages. Any size of paper works. A field for the day in a header has the day in the file. If there is none, it is the day of the import, as in LibreOffice, and a time without a saved one is left out.
-- Pictures with their cut and their turn, simple shapes with their text, and charts. A chart is the picture that DeckCraft draws, under the same rules as in [a presentation](#opendocument-presentations-and-drawings). Its addresses name the cells of any sheet, or the copy of the numbers inside of the chart. Both work.
+- Pictures with their cut and their turn, simple shapes with their text, and charts. A chart is the picture that DeckCraft draws, under the same rules as in [a presentation](#opendocument-presentations-and-drawings). Its addresses name the cells of any sheet, or the copy of the numbers inside of the chart. Both work. Names on several levels, for example a year and a quarter, become one name for each point ("2023 Q1").
 - The reading of Japanese words that Excel keeps beside them (`text:ruby-text`). It is only in the text, as LibreOffice does not show it on the page.
 - Comments, hidden sheets, and hidden rows and columns. They are only in the text, with a line, as for `xlsx`.
 
 LibreOffice decides which cells are on a page, and the reader does the same: it leaves out a page without a value, a line and a drawing, prints up to 83 empty rows and 29 empty columns that have the same ground or lines, and shows a sheet that the author did not want on paper only if no other one is printed.
 
-Depaper calculates nothing. A formula without a result in the file has an empty cell and a line. What is not on the pages has a line too: form fields, drawings that are more than a simple shape, inserted documents, a chart that nobody here can draw right, pictures in a header, a color rule that the reader cannot read, and older values of changed cells. The text has their words, but not the older values.
+Depaper calculates nothing. A formula without a result in the file has an empty cell and a line. LibreOffice 26.8 writes an empty text in the same way as a missing result: `=IF(1;"";"x")` has a formula and an empty paragraph, and no type. 16 of the public tables below have such cells only for this reason. So a cell with an empty paragraph has a line only if its formula cannot give a text: it calculates or compares at its outermost level, or it is a function such as `SUM` or `COUNT`. A program leaves out all results or none. So if one cell of a file certainly has no result, the uncertain ones count too, for example `=[.A1]`.
+
+A result can have an empty text beside its number. LibreOffice 4.2 and 4.3 wrote many results in this way, and 27 of the public tables have such cells. Every version also writes a zero or `FALSE` like this if `VLOOKUP` or a matrix found an empty cell, and LibreOffice shows nothing there. One cell does not tell the two cases apart, but the file does: if another result than zero has an empty text and its form does not hide it, the program left out the texts, and the zeros are on the page too. In the other files, a zero with an empty text stays empty. This rule has a price: if all results without a text in a file of LibreOffice 4.2 are zeros, they are missing on the page, without a line. None of the public tables is such a file.
+
+A value that the reader cannot read, for example `1,5` or a date without hyphens, is only in the text, with a line, if the cell has no text of its own.
+
+A date before March 1900 and a time below zero have another meaning in Excel, and GridCraft writes them as Excel does. If the file has no text for such a cell, the page shows the value as the file writes it, for example `1899-12-31`.
+
+What is not on the pages has a line too: form fields, drawings that are more than a simple shape, inserted documents, the small charts that fill a cell (sparklines), a chart that nobody here can draw right, pictures in a header, a color rule that the reader cannot read, and older values of changed cells. The text has their words, but not the older values.
 
 The limits below the 1 GB and the 5 minutes of the child process:
 
@@ -418,11 +429,13 @@ The limits below the 1 GB and the 5 minutes of the child process:
 | Pages | 2,000, as for `xlsx` | only in the text, with a line |
 | Rows and columns with a size of their own | 2,000,000 | have the usual size |
 | Drawings | 20,000 | only in the text, with a line |
-| Charts | 1,000 in a file, with 3,000,000 cells together and 400,000 each | the picture from the file, or only the text, with a line |
+| Charts | 1,000 in a file. Together they look at 3,000,000 cells and hidden rows, each one at 400,000 cells, and one series at 200,000. | the picture from the file, or only the text, with a line |
 | Points of all charts | 40 million. Many charts are less sharp than a few, down to 54 points for each inch. | only the text, with a line |
 | Pictures of one PDF | a picture gets at most a 16th of the room that is left | the later pictures are coarser |
 
 50 invented tables with one trap each went through the converter: a bomb, all cells of a sheet with a value, 200,000 columns with lines, a text of 60 million letters, a chart that names itself, 19,000 charts, a paper of 1 mm, and others. All of them end only their own call. One reaches the time limit: 5,000 frames with a picture of 20 million points, because the page output reads the picture again for each frame. The next ones are 300 styles with 50 color rules each over 30,000 cells (155 seconds) and 19,000 charts (75 seconds). The most memory is 970 MB, for 900,000 rows that must fit on three pages.
+
+16 more have a trap in a chart: 1,000 frames that name the same chart, a chart with 300,000 elements, one series over all columns, one over 300,000 hidden rows in 1,000 charts, and others. The slowest needs 88 seconds, for 1,000 charts with 20,000 columns each. Two do not become a PDF, because the memory is not enough: a title of 10 MB in 1,000 frames, and 900,000 hidden rows with a value in each, also without a chart. GridCraft collects the look of hidden cells too.
 
 A part of an open file can have a password of its own, for example its macros. Such a file is imported, because nobody here reads the macros.
 
@@ -433,12 +446,15 @@ Measured with the 1,131 public test tables of LibreOffice, the ODF Toolkit, PhpS
 | Became a PDF | 1,118 |
 | Refused with a reason: 4 with a password, 8 that are empty or damaged, and 1 with 490 MB of XML | 13 |
 | Compared with the PDF of LibreOffice | 1,104 |
-| The same number of pages | 1,029 |
-| At most a tenth or one page more or fewer | 49 |
+| The same number of pages | 1,031 |
+| At most a tenth or one page more or fewer | 47 |
+| Further away | 26 |
 | Another size of the page | 2 |
-| Files without any line about something that is missing or simpler | 860 |
+| Files without any line about something that is missing or simpler | 859 |
 
-In 130 of the compared files without a line, a word of the pages of LibreOffice is nowhere here. The words are the numbers of axes, which are drawn but have no text in the PDF, results that LibreOffice calculates again, such as `RAND()` and `TODAY()`, names of days and months in the language of the program, the day of the conversion in a header, the name of its temporary copy of the file, and the header that it adds to a file without styles. The slowest file needs 10 seconds.
+The files that are further away have charts or comments that are not drawn, more than 2,000 pages, a very large joined cell, headers that LibreOffice repeats on more pages, words that it breaks, or results that it calculates again.
+
+In 167 of the compared files without a line, a word of the pages of LibreOffice is nowhere here. The words are the numbers of axes, which are drawn but have no text in the PDF, results that LibreOffice calculates again, such as `RAND()` and `TODAY()`, names of days and months in the language of the program, the day of the conversion in a header, the name of its temporary copy of the file, the header that it adds to a file without styles, and cut words of two cells that run together in the text of its PDF. The slowest file needs 10 seconds.
 
 These differences from LibreOffice are visible:
 
