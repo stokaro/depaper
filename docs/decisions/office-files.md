@@ -422,7 +422,7 @@ The limits below the 1 GB and the 5 minutes of the child process:
 | Points of all charts | 40 million. Many charts are less sharp than a few, down to 54 points for each inch. | only the text, with a line |
 | Pictures of one PDF | a picture gets at most a 16th of the room that is left | the later pictures are coarser |
 
-50 invented tables with one trap each went through the converter: a bomb, all cells of a sheet with a value, 200,000 columns with lines, a text of 60 million letters, a chart that names itself, 19,000 charts, a paper of 1 mm, and others. All of them end only their own call. One reaches the time limit: 5,000 frames with a picture of 20 million points, because the page output reads the picture again for each frame. The next ones are 300 styles with 50 color rules each over 30,000 cells (155 seconds) and 19,000 charts (75 seconds). The most memory is 1 GB, for 300 million spaces from a few bytes.
+50 invented tables with one trap each went through the converter: a bomb, all cells of a sheet with a value, 200,000 columns with lines, a text of 60 million letters, a chart that names itself, 19,000 charts, a paper of 1 mm, and others. All of them end only their own call. One reaches the time limit: 5,000 frames with a picture of 20 million points, because the page output reads the picture again for each frame. The next ones are 300 styles with 50 color rules each over 30,000 cells (155 seconds) and 19,000 charts (75 seconds). The most memory is 970 MB, for 900,000 rows that must fit on three pages.
 
 A part of an open file can have a password of its own, for example its macros. Such a file is imported, because nobody here reads the macros.
 
@@ -438,7 +438,7 @@ Measured with the 1,131 public test tables of LibreOffice, the ODF Toolkit, PhpS
 | Another size of the page | 2 |
 | Files without any line about something that is missing or simpler | 860 |
 
-In 129 of the compared files without a line, a word of the pages of LibreOffice is nowhere here. The words are the numbers of axes, which are drawn but have no text in the PDF, results that LibreOffice calculates again, such as `RAND()` and `TODAY()`, names of days and months in the language of the program, the name of its temporary copy of the file, and the header that it adds to a file without styles. The slowest file needs 10 seconds.
+In 130 of the compared files without a line, a word of the pages of LibreOffice is nowhere here. The words are the numbers of axes, which are drawn but have no text in the PDF, results that LibreOffice calculates again, such as `RAND()` and `TODAY()`, names of days and months in the language of the program, the day of the conversion in a header, the name of its temporary copy of the file, and the header that it adds to a file without styles. The slowest file needs 10 seconds.
 
 These differences from LibreOffice are visible:
 
