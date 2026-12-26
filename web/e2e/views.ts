@@ -448,6 +448,31 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'a save that stops, because the names of the tags did not load',
+    prepare: async (page) => {
+      // The tests of this view share the document, so all of them send the same.
+      const id = ownDocument(277);
+      await page.request.patch(`api/documents/${id}/`, { data: { tags: [8, 10] } });
+      let hasMore = false;
+      await page.route(`**/api/documents/${id}/?*`, async (route) => {
+        const answer = await route.fetch();
+        const document = await answer.json();
+        const tags = hasMore ? [...document.tags, 999_999] : document.tags;
+        await route.fulfill({ response: answer, json: { ...document, tags } });
+      });
+      await page.goto(`documents/${id}/details`);
+      const chip = page.getByRole('grid', { name: 'Tags' }).getByRole('row').filter({ hasText: 'Flat' });
+      await expect(chip).toBeVisible();
+      hasMore = true;
+      await page.route('**/api/tags/*', (route) =>
+        route.fulfill({ status: 400, json: { detail: 'Broken' } }),
+      );
+      await chip.getByRole('button', { name: 'Remove' }).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText(/the names of the tags did not load/)).toBeVisible();
+    },
+  },
+  {
     name: 'the access of an own document that goes to somebody else',
     prepare: async (page) => {
       const id = ownDocument(244);

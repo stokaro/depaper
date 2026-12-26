@@ -22,8 +22,8 @@ export function useCustomFields(
 ) {
   const isAllowed = may(useMyself(), 'view_customfield');
   const fields = useQuery({ ...customFieldsQuery, enabled: isAllowed && isNeeded });
-  const { data, dataUpdatedAt, isFetching, refetch } = fields;
-  const isOld = !!data && !isFetching && dataUpdatedAt < loadedAt;
+  const { data, dataUpdatedAt, isFetching, isError, refetch } = fields;
+  const isOld = !!data && !isFetching && !isError && dataUpdatedAt < loadedAt;
   const hasNew =
     isOld && !!documents?.some(({ custom_fields }) => custom_fields.some(({ field }) => !data.has(field)));
   useEffect(() => {

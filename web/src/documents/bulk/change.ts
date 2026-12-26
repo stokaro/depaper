@@ -4,6 +4,7 @@ import type { Counts, CustomValue } from '../../api/client.ts';
 import type { components } from '../../api/schema.ts';
 import { type Sharing, writeSharing } from '../../parts/sharing.ts';
 import type { SharingWay } from '../../parts/sharing-dialog.tsx';
+import { isBelow } from '../../parts/tag-tree.ts';
 import type { MessageId, Translate } from '../../text/catalog.ts';
 import type { Names } from '../names.ts';
 import { type NewValue, noSteps, type Step, type Steps, shareOf, stepOfTag, withStep } from './plan.ts';
@@ -80,8 +81,11 @@ type Items = ReadonlyMap<number, { id: number; name: string }>;
 
 /** What a plan does with the selected documents as they are now. There is always something. */
 export type Effect =
-  /** `added` and `removed` have the related tags too, and `steps` only what the user has clicked. */
-  | { kind: 'tag'; steps: Steps; added: number[]; removed: number[] }
+  /**
+   * `added` and `removed` have the related tags too, and `steps` only what the user has clicked. `below` has the
+   * other tags below a removed one. No document has them now, but one can get them before the server begins.
+   */
+  | { kind: 'tag'; steps: Steps; added: number[]; removed: number[]; below: number[] }
   | { kind: OneOfKind; value: number | null }
   | { kind: 'field'; added: number[]; removed: number[] };
 
@@ -107,7 +111,11 @@ export function effectOf(
     const has = (some: Steps) => changed(some, 'add').length + changed(some, 'remove').length > 0;
     const left = new Map([...steps].filter((one) => has(new Map([one]))));
     if (!left.size) return undefined;
-    return { kind, steps: left, added: changed(left, 'add'), removed: changed(left, 'remove') };
+    const removed = changed(left, 'remove');
+    const parents = withStep(left, 'remove');
+    const isOther = (id: number) =>
+      !removed.includes(id) && parents.some((parent) => isBelow(id, parent, tags));
+    return { kind, steps: left, added: changed(left, 'add'), removed, below: ids.filter(isOther) };
   }
   if (kind === 'field') {
     const added = withStep(steps, 'add');
@@ -119,19 +127,26 @@ export function effectOf(
   return { kind, value };
 }
 
-/** Says what will happen, one sentence for each kind of change. */
+/** Says what will happen, one sentence for each kind of change. Only a superuser sees every tag for sure. */
 export function linesOf(
   effect: Effect,
   items: Items,
-  { text, formats }: { text: Translate; formats: string[] },
+  { text, formats, seesAll }: { text: Translate; formats: string[]; seesAll: boolean },
 ): string[] {
   const { compare } = new Intl.Collator(formats, { numeric: true });
   const nameOf = (id: number) => items.get(id)?.name ?? text('gone-or-private', { id: String(id) });
   const list = (ids: readonly number[]) => ids.map(nameOf).toSorted(compare).join(', ');
-  const line = (id: 'bulk-tags-added' | 'bulk-tags-removed' | 'bulk-fields-removed', ids: number[]) =>
-    ids.length ? [text(id, { names: list(ids), count: ids.length })] : [];
+  const line = (
+    id: 'bulk-tags-added' | 'bulk-tags-removed' | 'bulk-tags-below' | 'bulk-fields-removed',
+    ids: number[],
+  ) => (ids.length ? [text(id, { names: list(ids), count: ids.length })] : []);
   if (effect.kind === 'tag')
-    return [...line('bulk-tags-added', effect.added), ...line('bulk-tags-removed', effect.removed)];
+    return [
+      ...line('bulk-tags-added', effect.added),
+      ...line('bulk-tags-removed', effect.removed),
+      ...line('bulk-tags-below', effect.below),
+      ...(effect.removed.length && !seesAll ? [text('bulk-tags-below-private')] : []),
+    ];
   // The dialog for the values names the added fields.
   if (effect.kind === 'field') return line('bulk-fields-removed', effect.removed);
   const { value } = effect;

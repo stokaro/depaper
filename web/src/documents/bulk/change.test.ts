@@ -75,10 +75,13 @@ describe('the request', () => {
 const names = new Map([[7, { id: 7, name: 'Bank' }]]);
 const itemsOf = (kind: BulkMenuName) => (kind === 'tag' ? tags : names);
 /** The sentences for three documents. */
-const linesFor = (kind: BulkMenuName, plan: Partial<Plan>, now = counts) => {
+const linesFor = (kind: BulkMenuName, plan: Partial<Plan>, now = counts, seesAll = true) => {
   const effect = effectOf(kind, { ...noPlan, ...plan }, itemsOf(kind), now, 3);
   return (
-    effect && linesOf(effect, itemsOf(kind), language).map((line) => line.replace(/[\u2066-\u2069]/g, ''))
+    effect &&
+    linesOf(effect, itemsOf(kind), { ...language, seesAll }).map((line) =>
+      line.replace(/[\u2066-\u2069]/g, ''),
+    )
   );
 };
 const add = (id: number) => [id, 'add'] as const;
@@ -90,7 +93,26 @@ describe('the sentences of the question', () => {
     expect(linesFor('tag', { steps: new Map<number, 'add' | 'remove'>([remove(1), add(4)]) })).toEqual([
       'This tag is added: Car',
       'These tags are removed: House, Kitchen',
+      'If a document has the tag below, it goes away too: Oven',
     ]);
+  });
+
+  it('name the tags below a removed one that no document has yet', () => {
+    const now = { ...counts, selected_tags: [count(1, 3), count(2, 0), count(4, 3)] };
+    expect(linesFor('tag', { steps: new Map([remove(1)]) }, now)).toEqual([
+      'This tag is removed: House',
+      'If a document has one of the tags below, it goes away too: Kitchen, Oven',
+    ]);
+    expect(linesFor('tag', { steps: new Map([remove(4)]) }, now)).toEqual(['This tag is removed: Car']);
+  });
+
+  it('say that a tag below can be one that the user may not see', () => {
+    const now = { ...counts, selected_tags: [count(4, 3)] };
+    expect(linesFor('tag', { steps: new Map([remove(4)]) }, now, false)).toEqual([
+      'This tag is removed: Car',
+      'Tags below that you may not see go away too.',
+    ]);
+    expect(linesFor('tag', { steps: new Map([add(1)]) }, now, false)).toEqual(['This tag is added: House']);
   });
 
   it('name the field and its new value', () => {
@@ -123,6 +145,7 @@ describe('a plan', () => {
       steps: new Map([add(4)]),
       added: [4],
       removed: [],
+      below: [],
     });
     const fields = new Map([remove(5), remove(6)]);
     expect(effectOf('field', { ...noPlan, steps: fields }, names, counts, 3)).toEqual({

@@ -538,6 +538,13 @@ bulk-tags-removed =
         [one] This tag is removed: { $names }
        *[other] These tags are removed: { $names }
     }
+# None of the documents has these tags at the moment, but somebody else can add one in the meantime.
+bulk-tags-below =
+    { $count ->
+        [one] If a document has the tag below, it goes away too: { $names }
+       *[other] If a document has one of the tags below, it goes away too: { $names }
+    }
+bulk-tags-below-private = Tags below that you may not see go away too.
 bulk-fields-removed =
     { $count ->
         [one] This custom field is removed with its values: { $names }
@@ -758,6 +765,8 @@ discard = Discard changes
 saved-title = Saved: { $title }
 saved-no-access = Saved. You cannot see this document anymore.
 entries-kept = Nothing was saved. Your entries are still here.
+# The user has removed a tag, and the document has another one whose name did not load.
+save-tags-unknown = Nothing was saved, because the names of the tags did not load. One of them could go away with a tag that you have removed. Your entries are still here.
 # After a save. The connection broke before the answer came.
 save-unanswered = The server did not answer, so nobody knows yet whether it has your changes. Your entries are still here.
 # Above the form. $fields are the names of custom fields.

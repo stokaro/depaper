@@ -449,6 +449,12 @@ bulk-tags-removed =
         [one] Dieses Schlagwort fällt weg: { $names }
        *[other] Diese Schlagwörter fallen weg: { $names }
     }
+bulk-tags-below =
+    { $count ->
+        [one] Hat ein Dokument das Schlagwort darunter, fällt es auch weg: { $names }
+       *[other] Hat ein Dokument eines der Schlagwörter darunter, fällt es auch weg: { $names }
+    }
+bulk-tags-below-private = Auch Schlagwörter darunter, die Sie nicht sehen dürfen, fallen weg.
 bulk-fields-removed =
     { $count ->
         [one] Dieses eigene Feld fällt mit seinen Werten weg: { $names }
@@ -630,6 +636,7 @@ discard = Änderungen verwerfen
 saved-title = Gespeichert: { $title }
 saved-no-access = Gespeichert. Sie können dieses Dokument nicht mehr sehen.
 entries-kept = Nichts wurde gespeichert. Ihre Eingaben sind noch hier.
+save-tags-unknown = Nichts wurde gespeichert, weil die Namen der Schlagwörter nicht geladen wurden. Eines davon könnte mit einem Schlagwort wegfallen, das Sie entfernt haben. Ihre Eingaben sind noch hier.
 # After a save. The connection broke before the answer came.
 save-unanswered = Der Server hat nicht geantwortet. Noch ist nicht klar, ob er Ihre Änderungen hat. Ihre Eingaben sind noch hier.
 # Above the form. $fields are the names of custom fields.

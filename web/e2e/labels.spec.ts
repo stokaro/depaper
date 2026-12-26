@@ -268,6 +268,49 @@ test('says which other tags go away with a tag', async ({ page }) => {
   await expect(line(page, /^\W*9\W* tags$/)).toBeVisible();
 });
 
+/** React Aria tells a table with this event that it gets the focus back. The table hears it after a pause, or never. */
+const delayFocus = (page: Page, pause?: number) =>
+  page.evaluate((pause) => {
+    const name = 'react-aria-focus-scope-restore';
+    const late = new WeakSet<Event>();
+    const delay = (event: Event) => {
+      if (late.has(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (pause === undefined) return;
+      const again = new CustomEvent(name, { bubbles: true, cancelable: true });
+      late.add(again);
+      setTimeout(() => event.target?.dispatchEvent(again), pause);
+    };
+    addEventListener(name, delay, { capture: true });
+  }, pause);
+
+test('a slow page gives the focus back to the button of the question', async ({ page }) => {
+  await page.goto('attributes/tags');
+  await delayFocus(page, 1000);
+  const flat = button(page, /^Delete \W*Flat/);
+  await flat.click();
+  await question(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(question(page)).toHaveCount(0);
+  await expect(flat).toBeFocused();
+});
+
+test('a focus that does not come back goes to the page, but not after a click', async ({ page }) => {
+  await page.goto('attributes/tags');
+  await delayFocus(page);
+  const cancel = question(page).getByRole('button', { name: 'Cancel' });
+  await button(page, /^Delete \W*Flat/).click();
+  await cancel.click();
+  await expect(page.locator('#content')).toBeFocused();
+
+  await button(page, /^Delete \W*Flat/).click();
+  await cancel.click();
+  await expect(question(page)).toHaveCount(0);
+  await page.locator('body').dispatchEvent('pointerdown');
+  await page.waitForTimeout(3000);
+  await expect(page.locator('body')).toBeFocused();
+});
+
 test('sorts on the server: up, down, and then not anymore', async ({ page }) => {
   const sent = orders(page);
   await page.goto('attributes/tags');

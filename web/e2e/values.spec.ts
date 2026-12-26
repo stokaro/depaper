@@ -807,6 +807,83 @@ test.describe('tags', () => {
     await expect(page.getByText(/^Removed together/)).toHaveCount(0);
   });
 
+  test('that the page has heard of before the save have their names, and are a question too', async ({
+    page,
+    request,
+  }) => {
+    const id = ownDocument(273);
+    await change(request, id, { tags: [8, 10] });
+    const kitchen: { isNew: boolean } = { isNew: true };
+    // The names on the page are older than the tag.
+    await page.route('**/api/tags/*', async (route) => {
+      const answer = await (await route.fetch()).json();
+      const results = answer.results.filter((tag: { id: number }) => tag.id !== 11 || !kitchen.isNew);
+      await route.fulfill({ json: { ...answer, count: results.length, results } });
+    });
+    const changes = await open(page, id);
+    const tags = chosen(page, 'Tags');
+    await tags.filter({ hasText: 'Flat' }).getByRole('button', { name: 'Remove' }).click();
+    kitchen.isNew = false;
+    await change(request, id, { tags: [8, 10, 11] });
+    await comeBack(page);
+    await expect(tags.filter({ hasText: 'Kitchen' })).toBeVisible();
+    await expect(tags.filter({ hasText: 'private' })).toHaveCount(0);
+    await save(page).click();
+    await expect(page.getByRole('group', { name: /^New in the meantime: \W*Kitchen/ })).toBeFocused();
+    expect(changes).toEqual([]);
+  });
+
+  test.describe('whose names do not load', () => {
+    test.use({ expectedMessages: [/500/] });
+
+    test('stop a save that removes another one, and nothing else', async ({ page, request }) => {
+      const id = ownDocument(274);
+      // The names come last in each list of tags, because the tags stay for the other tests.
+      const create = async (name: string, parent: number | null) =>
+        (await (await request.post('api/tags/', { data: { name: `Zz ${name} ${id}`, parent } })).json()).id;
+      const upper = await create('Upper', null);
+      await change(request, id, { tags: [8, upper] });
+      const changes = await open(page, id);
+      const tags = chosen(page, 'Tags');
+      await expect(tags.filter({ hasText: 'Zz Upper' })).toBeVisible();
+      let isBroken = true;
+      let asked = 0;
+      await page.route('**/api/tags/*', async (route) => {
+        asked += 1;
+        if (isBroken) return route.fulfill({ status: 500, json: { detail: 'Broken' } });
+        return route.continue();
+      });
+      const lower = await create('Lower', upper);
+      await change(request, id, { tags: [8, upper, lower] });
+      await comeBack(page);
+      const unknown = tags.filter({ hasText: /1\W* private tag/ });
+      await expect(unknown).toBeVisible();
+      await title(page).fill('Another title');
+      await saves(page);
+      expect(changes).toHaveLength(1);
+
+      await tags.filter({ hasText: 'Zz Upper' }).getByRole('button', { name: 'Remove' }).click();
+      await save(page).click();
+      const failure = page.getByRole('alert').filter({ hasText: 'the names of the tags did not load' });
+      await expect(failure).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(1);
+      expect(changes).toHaveLength(1);
+      // The page does not ask again and again.
+      const before = asked;
+      await page.waitForTimeout(2000);
+      expect(asked - before).toBeLessThan(3);
+      isBroken = false;
+      await failure.getByRole('button', { name: 'Try again' }).click();
+      const question = page.getByRole('group', { name: /^New in the meantime: \W*Zz Lower/ });
+      await expect(question).toBeFocused();
+      await expect(failure).toHaveCount(0);
+      expect(changes).toHaveLength(1);
+      await question.getByRole('button', { name: 'Remove all of them' }).click();
+      await saves(page);
+      expect((await stored(request, id)).tags).toEqual([8]);
+    });
+  });
+
   test('below a private one are a question when the user removes it, and "keep" brings it back', async ({
     page,
     request,

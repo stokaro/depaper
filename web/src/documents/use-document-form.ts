@@ -96,6 +96,12 @@ function stopAt(reason: Stop['reason'], [field]: (keyof Fields)[]): void {
   if (field) throw new Stop(field, reason);
 }
 
+/**
+ * The user has removed a tag, and the names of others did not load. Nobody can say whether one of these lies
+ * below the removed one and would go away with it. Nothing was sent.
+ */
+export class TagsUnknown extends Error {}
+
 /** What happens after a save: nothing, the next document, or the way back to the list. */
 export type AfterSave = () => void;
 
@@ -137,6 +143,13 @@ function requestOf(now: Document, edits: Partial<Fields>, known: Names['tag']) {
 /** The tags that the server would remove without a word, because they belong to one that the user has removed. */
 const leftTagsOf = (draft: Draft<Fields>, tags: Names['tag']) =>
   tags ? leftBelowRemoved(draft.stored.tags, shown(draft).tags, tags) : undefined;
+
+/** Whether a tag without a name could go away with one that the user has removed. Null means no right to see tags. */
+const needsNames = ({ stored, edits: { tags: left } }: Draft<Fields>, known: Names['tag']): boolean =>
+  !!left &&
+  known !== null &&
+  stored.tags.some((id) => !left.includes(id)) &&
+  stored.tags.some((id) => left.includes(id) && !known?.has(id));
 
 /** The fields that wait for a decision of the user. */
 const undecided = (draft: Draft<Fields>, tags: Names['tag']): (keyof Fields)[] => [
@@ -190,15 +203,11 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
     onSeek(field);
   };
 
-  /** The names can be older than the document. Without an answer, the page goes on with what it knows. */
-  const newestTags = async (known: Names['tag']): Promise<Names['tag']> => {
-    try {
-      const newest = await loadTags(answerLimit());
-      queries.setQueryData(tagsQuery.queryKey, newest);
-      return newest;
-    } catch {
-      return known;
-    }
+  /** The names can be older than the document. */
+  const newestTags = async () => {
+    const newest = await loadTags(answerLimit());
+    queries.setQueryData(tagsQuery.queryKey, newest);
+    return newest;
   };
 
   const newestFields = async (known: CustomFields): Promise<CustomFields> => {
@@ -242,8 +251,12 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
         const deletedBefore = deletedOf(all, present);
         const latest = leaveOut(all, deletedBefore);
         const { edits } = latest;
-        const isNew = (tag: number) => !entries.stored.tags.includes(tag) && !known?.has(tag);
-        if (edits.tags && known && now.tags.some(isNew)) known = await newestTags(known);
+        // The page can have loaded the new tag before the save, so the state at the click says nothing.
+        if (needsNames(latest, known))
+          known = await newestTags().catch((error) => {
+            // The end of the session has its own dialog, and it must know that this change was not saved.
+            throw error instanceof RequestError && error.kind === 'signed-out' ? error : new TagsUnknown();
+          });
         stopAt('conflict', undecided(latest, known));
         if (!isChanged(latest)) return { answer: now, sent: edits, known, tagChanges: [] };
         const json = requestOf(now, edits, known);
@@ -275,7 +288,8 @@ export function useDocumentForm(document: Document, { onNoAccess, onSeek, tags, 
         // Who may not see tags has none on the page.
         if (known === null || !isStillSeen(answer) || !differences({ ...request, after: answer.tags }).length)
           return { answer, sent: edits, known, tagChanges: [] };
-        known = await newestTags(known);
+        // The save is done. Without an answer, the page says what it can with the names that it knows.
+        known = await newestTags().catch(() => known);
         // Without any names, nobody can choose a tag on the page.
         const changes = known && compareTags({ ...request, after: answer.tags }, known, removesInboxTags);
         return { answer, sent: edits, known, tagChanges: changes ?? [] };

@@ -50,8 +50,9 @@ export function useNames(documents?: Document[], loadedAt = 0): { names: Names; 
       query: UseQueryResult<ReadonlyMap<number, unknown>>,
       idsOf: (document: Document) => (number | null)[],
     ) => {
-      const { data, dataUpdatedAt, isFetching } = query;
-      if (!data || isFetching || dataUpdatedAt >= loadedAt) return;
+      const { data, dataUpdatedAt, isFetching, isError } = query;
+      // After a failure, this must not ask again and again. The names come with the next load.
+      if (!data || isFetching || isError || dataUpdatedAt >= loadedAt) return;
       const isMissing = (id: number | null) => id !== null && !data.has(id);
       if (documents?.some((document) => idsOf(document).some(isMissing))) query.refetch();
     };

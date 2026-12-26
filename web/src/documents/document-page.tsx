@@ -65,7 +65,7 @@ import type { FileDataSectionProps } from './sections/file-data.tsx';
 import type { HistorySectionProps } from './sections/history.tsx';
 import type { NotesSectionProps } from './sections/notes.tsx';
 import { useCustomFields } from './use-custom-fields.ts';
-import { useDocumentForm } from './use-document-form.ts';
+import { TagsUnknown, useDocumentForm } from './use-document-form.ts';
 import { useNotes } from './use-notes.ts';
 
 // The fields come first, and they stay when the preview cannot be loaded.
@@ -108,7 +108,7 @@ export function DocumentPage() {
   const navigate = useNavigate();
   const lastList = useListAddress();
   const loaded = useLoaderData() as Gone | null;
-  const { data, error, isLoadingError, refetch } = useQuery({
+  const { data, dataUpdatedAt, error, isLoadingError, refetch } = useQuery({
     ...documentQuery(id),
     refetchInterval: 30_000,
     enabled: !loaded?.isGone,
@@ -210,6 +210,7 @@ export function DocumentPage() {
         <DocumentView
           key={id}
           document={data}
+          loadedAt={dataUpdatedAt}
           title={title}
           isGone={isMissing}
           from={from}
@@ -227,6 +228,7 @@ export function DocumentPage() {
 /** One document with its fields and its file. Another document gets another view. */
 function DocumentView({
   document,
+  loadedAt,
   title,
   isGone,
   from,
@@ -237,6 +239,8 @@ function DocumentView({
   onClose,
 }: {
   document: Document;
+  /** The time of the last answer, also of one without a change. */
+  loadedAt: number;
   title: string;
   /** Somebody has deleted it while it was open. */
   isGone: boolean;
@@ -258,8 +262,12 @@ function DocumentView({
   const isPhone = useNarrow('phone');
   const state: unknown = useLocation().state;
   const words = useMemo(() => wordsToMark(filtersFrom(new URLSearchParams(from))), [from]);
-  const { names, failed: failedNames } = useNames([document]);
-  const { fields, seen, failed: failedFields } = useCustomFields(true, [document]);
+  // Somebody else can give the document a tag that is newer than the names on this page. A document without a
+  // change is the same object after each load, so a private name is not asked for again and again.
+  const [latest, setLatest] = useState({ document, loadedAt });
+  if (latest.document !== document) setLatest({ document, loadedAt });
+  const { names, failed: failedNames } = useNames([document], latest.loadedAt);
+  const { fields, seen, failed: failedFields } = useCustomFields(true, [document], latest.loadedAt);
   const failed = [...failedNames, ...failedFields];
   const isLeaving = useIsLeaving(`/documents/${id}`, true);
   const form = useDocumentForm(document, {
@@ -350,7 +358,8 @@ function DocumentView({
       <In place={places.messages}>
         {isGone && <Message kind="alarm">{text('document-gone')}</Message>}
         {!isGone && !mayChange && <Message kind="info">{text('read-only')}</Message>}
-        {failed.length > 0 && (
+        {/* A save that stops because of the names says it itself, and its button loads them too. */}
+        {failed.length > 0 && !(form.error instanceof TagsUnknown) && (
           <Failure error={failed[0]?.error} onRetry={() => failed.forEach((query) => void query.refetch())} />
         )}
         {(!isPhone || !isForm) && saveMessages}

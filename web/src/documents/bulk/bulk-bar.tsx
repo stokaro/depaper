@@ -9,7 +9,7 @@ import { CrossIcon, DownIcon } from '../../parts/icons.tsx';
 import { LaterDialog } from '../../parts/later-dialog.tsx';
 import { Action, MenuOf } from '../../parts/menu.tsx';
 import { RemovalQuestion } from '../../parts/removal-question.tsx';
-import { coverSecondClick } from '../../parts/second-click.ts';
+import { ignoreSecondClick } from '../../parts/second-click.ts';
 import { useMyself, usePreference } from '../../start/app.tsx';
 import { useLanguage } from '../../text/language.tsx';
 import type { Filters } from '../list-address.ts';
@@ -151,7 +151,7 @@ export function BulkBar({
   const [open, setOpen] = useState<Open>();
   const opener = useRef<HTMLElement>(null);
   const close = () => {
-    coverSecondClick();
+    ignoreSecondClick();
     setOpen(undefined);
     sending.end();
   };
@@ -188,7 +188,7 @@ export function BulkBar({
   const applyNow = () => {
     if (!kind || !items || !state.data || !now) return;
     opener.current = buttonOf(kind);
-    coverSecondClick();
+    ignoreSecondClick();
     const wish: Wish = { kind, plan, items, counts: state.data };
     const effect = effectIn(wish, count);
     closeMenu();
@@ -274,7 +274,11 @@ export function BulkBar({
     isAlarm: news.kind === 'unanswered',
   };
   const lines =
-    wish && effect && linesOf(effect, wish.items, { text, formats }).map((line) => <p key={line}>{line}</p>);
+    wish &&
+    effect &&
+    linesOf(effect, wish.items, { text, formats, seesAll: myself.user.is_superuser }).map((line) => (
+      <p key={line}>{line}</p>
+    ));
   /** Nothing can be sent before the number is known, and a change of nothing makes no sense. */
   const isBusy = sending.isBusy || !target?.count;
   const focusOpener = () => (opener.current?.isConnected ? opener.current.focus() : focusContent());
