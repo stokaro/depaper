@@ -78,7 +78,7 @@ pub fn convert(file: &Path) -> Result<Converted> {
         shown.push(slides::text(part, true));
         missing.extend(slides::missing(part, &[], false));
         if part.slides.iter().any(|slide| !slide.hidden) {
-            pdfs.push(slides::pdf(part)?);
+            pdfs.push(slides::pdf(part, &mut missing)?);
         }
     }
     if pdfs.is_empty() {

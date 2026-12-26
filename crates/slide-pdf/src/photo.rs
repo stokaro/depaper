@@ -14,6 +14,7 @@ use krilla::image::Image;
 use kurbo::{Affine, BezPath, Rect, Shape as _, Size};
 
 use crate::cover::{Hidden, Outside, blank};
+use crate::edges::Work;
 use crate::jpeg;
 use crate::queue::Queue;
 
@@ -22,6 +23,10 @@ pub const QUALITY: u8 = 90;
 
 /// The memory for the photos that another slide could have too.
 const MOST_BYTES: usize = 16 << 20;
+
+/// The steps for the forms of all photos, and the most for one.
+const ALL_STEPS: u64 = 2_000_000_000;
+const MOST_STEPS: u64 = 200_000_000;
 
 /// The least points of a photo for each point of the page. Some viewers show each
 /// point of an enlarged picture as a square, and DeckCraft makes it smooth.
@@ -117,13 +122,26 @@ pub struct Wanted {
 }
 
 /// A photo that is on each slide is only once in the file.
-#[derive(Default)]
 pub struct Photos {
     known: HashMap<Key, Option<Photo>>,
     /// How much memory the known ones need.
     bytes: usize,
     small: HashMap<(MediaId, (u32, u32)), Option<SmallFile>>,
     hasher: RandomState,
+    /// For the search of what is outside of a form.
+    work: Work,
+}
+
+impl Default for Photos {
+    fn default() -> Self {
+        Self {
+            known: HashMap::new(),
+            bytes: 0,
+            small: HashMap::new(),
+            hasher: RandomState::new(),
+            work: Work::new(ALL_STEPS),
+        }
+    }
 }
 
 /// With what is hidden.
@@ -133,6 +151,11 @@ type Key = (Rest, Option<u64>);
 type SmallFile = Arc<Vec<u8>>;
 
 impl Photos {
+    /// Whether nothing outside of a form is there.
+    pub fn is_complete(&self) -> bool {
+        self.work.is_enough()
+    }
+
     /// Nothing for a picture that DeckCraft has to draw.
     pub fn get(
         &mut self,
@@ -213,7 +236,7 @@ impl Photos {
             Entry::Occupied(known) => known.get().clone(),
             Entry::Vacant(free) => {
                 let file = &presentation.media(rest.media)?.data;
-                let photo = photo(file, rest, form, hidden, queue);
+                let photo = photo(file, rest, form, hidden, queue, &mut self.work);
                 free.insert(photo.clone());
                 self.bytes += photo.as_ref().map_or(0, |photo| photo.bytes);
                 if self.bytes > MOST_BYTES {
@@ -257,6 +280,7 @@ fn photo(
     form: Option<&Form>,
     hidden: Option<&Hidden>,
     queue: &mut Queue,
+    work: &mut Work,
 ) -> Option<Photo> {
     let (width, height) = size(file)?;
     let [left, top, across, down] = own.cut;
@@ -272,11 +296,11 @@ fn photo(
         return None;
     }
     let color = color(&drawn);
-    let outside = form.map(|form| {
+    let mut outside = form.map(|form| {
         let start = Affine::translate((-f64::from(left), -f64::from(top)));
         let size = Affine::scale_non_uniform(width.into(), height.into());
         let path = start * size * form.path.clone();
-        Outside::of(&path, form.even_odd, down as usize)
+        Outside::of(&path, form.even_odd, work.share(MOST_STEPS))
     });
     let rest = || {
         let mut rest = if (across, down) == (width, height) {
@@ -293,7 +317,7 @@ fn photo(
                     behind(y, &mut covered);
                 }
                 row.copy_from_slice(&covered);
-                if let Some(outside) = &outside {
+                if let Some(outside) = &mut outside {
                     outside.add_to(y, row);
                 }
             });
@@ -330,6 +354,9 @@ fn photo(
         }
     };
     queue.add(bytes);
+    if let Some(outside) = outside {
+        work.give_back(outside.work);
+    }
     let (width, height) = (f64::from(width), f64::from(height));
     let (x, y) = (f64::from(left) / width, f64::from(top) / height);
     let size = (f64::from(across) / width, f64::from(down) / height);

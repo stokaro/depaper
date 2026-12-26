@@ -19,6 +19,7 @@ use crate::cover::has_holes;
 use crate::photo::{Form as PhotoForm, Photo, Photos, Wanted, one_point};
 use crate::queue::Queue;
 use crate::shapes::{Element, Sheet};
+use crate::strokes;
 
 /// The points of a reflected photo for each point of the page.
 const REFLECTION: f64 = 100.0 / 72.0;
@@ -38,6 +39,8 @@ pub enum Step {
         join: LineJoin,
         /// The line is visible only outside of this form.
         outside: Option<BezPath>,
+        /// The PDF file has its outline, because a viewer would show another line.
+        is_form: bool,
     },
     Photo {
         photo: Photo,
@@ -402,6 +405,7 @@ fn line(context: &Ctx<'_>, shape: &Shape, form: &Form, is_picture: bool) -> Opti
     } else {
         LineJoin::Round
     });
+    let cap = line.cap.unwrap_or_default();
     // DeckCraft makes no line thinner than half a point of its picture.
     let width = line.width.unwrap_or(0.75).max(0.18);
     let outline = form.by * form.geometry.outline();
@@ -410,9 +414,10 @@ fn line(context: &Ctx<'_>, shape: &Shape, form: &Form, is_picture: bool) -> Opti
         path: form.by * part.path.clone(),
         color,
         width: if is_picture { 2.0 * width } else { width },
-        cap: line.cap.unwrap_or_default(),
+        cap,
         join,
         outside: is_picture.then(|| outline.clone()),
+        is_form: strokes::has_dot(&part.path, cap),
     });
     Some(lines.collect())
 }

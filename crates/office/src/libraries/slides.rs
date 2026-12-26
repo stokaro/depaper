@@ -29,8 +29,8 @@ pub fn convert(content: Vec<u8>, kind: Kind) -> Result<Converted> {
     // The photos are in the presentation too, and the PDF file needs the memory.
     drop(content);
     let empty_dates = keep_dates(&mut presentation);
-    let pdf = pdf(&presentation)?;
     let mut missing = missing(&presentation, &lost, has_warnings);
+    let pdf = pdf(&presentation, &mut missing)?;
     if empty_dates > 0 {
         missing.push(Missing::Fields { count: empty_dates });
     }
@@ -43,11 +43,15 @@ pub fn convert(content: Vec<u8>, kind: Kind) -> Result<Converted> {
     })
 }
 
-pub fn pdf(presentation: &Presentation) -> Result<Vec<u8>> {
-    depaper_slide_pdf::export(presentation).map_err(|error| match error {
+pub fn pdf(presentation: &Presentation, missing: &mut Vec<Missing>) -> Result<Vec<u8>> {
+    let exported = depaper_slide_pdf::export(presentation).map_err(|error| match error {
         depaper_slide_pdf::Error::NoPages => Error::Unreadable(Damage::NoPages),
         error => unreadable(error),
-    })
+    })?;
+    if exported.has_covered_parts && !missing.contains(&Missing::CoveredParts) {
+        missing.push(Missing::CoveredParts);
+    }
+    Ok(exported.pdf)
 }
 
 /// DeckCraft writes the day of the conversion into a date field. The author saw

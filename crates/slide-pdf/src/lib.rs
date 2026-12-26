@@ -13,6 +13,7 @@
 mod area;
 mod cover;
 mod draw;
+mod edges;
 mod jpeg;
 mod links;
 mod photo;
@@ -20,6 +21,7 @@ mod picture;
 mod plain;
 mod queue;
 mod shapes;
+mod strokes;
 mod text;
 
 use std::ops::Range;
@@ -38,6 +40,7 @@ use krilla::{Document, SerializeSettings};
 
 use area::Area;
 use cover::Covers;
+use edges::Work;
 use photo::Photos;
 use picture::{Pictures, Placed};
 use plain::{Plain, Step};
@@ -48,6 +51,10 @@ use text::Fonts;
 /// The most points that a picture of a page has. A page of the size A0 would
 /// have four times as many, and there are two such pictures in the memory.
 const MOST_POINTS: f64 = 16e6;
+
+/// The steps for all slides, and the most for one.
+const ALL_STEPS: u64 = 4_000_000_000;
+const MOST_STEPS: u64 = 800_000_000;
 
 /// DeckCraft draws the whole slide for each picture of a part, so a slide with more
 /// of them is one picture.
@@ -67,12 +74,19 @@ pub enum Error {
 
 type Result<T> = std::result::Result<T, Error>;
 
-/// One page for each slide that is not hidden.
-pub fn export(presentation: &Presentation) -> Result<Vec<u8>> {
+pub struct Exported {
+    /// One page for each slide that is not hidden.
+    pub pdf: Vec<u8>,
+    /// Whether a form was too wild to say what is behind it. Then a part of a photo that
+    /// somebody covered can still be in the file.
+    pub has_covered_parts: bool,
+}
+
+pub fn export(presentation: &Presentation) -> Result<Exported> {
     Queue::run(|queue| write(presentation, queue))
 }
 
-fn write(presentation: &Presentation, queue: Queue) -> Result<Vec<u8>> {
+fn write(presentation: &Presentation, queue: Queue) -> Result<Exported> {
     let slides = presentation.slides.iter().enumerate();
     let slides = slides.filter(|(_, slide)| !slide.hidden);
     let slides: Vec<_> = slides.map(|(index, _)| index).collect();
@@ -93,6 +107,7 @@ fn write(presentation: &Presentation, queue: Queue) -> Result<Vec<u8>> {
         photos: Photos::default(),
         pictures: Pictures::default(),
         queue,
+        work: Work::new(ALL_STEPS),
     };
     for slide in &slides {
         let mut page = document.start_page_with(PageSettings::new(size));
@@ -104,10 +119,15 @@ fn write(presentation: &Presentation, queue: Queue) -> Result<Vec<u8>> {
         }
         page.finish();
     }
+    let has_covered_parts = !pages.work.is_enough() || !pages.photos.is_complete();
     // The photos are in the document already, and it is written as a second copy.
     drop(pages);
     let written = document.finish();
-    written.map_err(|error| Error::Write(format!("{error:?}")))
+    let pdf = written.map_err(|error| Error::Write(format!("{error:?}")))?;
+    Ok(Exported {
+        pdf,
+        has_covered_parts,
+    })
 }
 
 /// The points of a picture for each point of the page.
@@ -167,6 +187,8 @@ struct Pages<'a> {
     photos: Photos,
     pictures: Pictures,
     queue: Queue,
+    /// For the search of what is covered.
+    work: Work,
 }
 
 /// A part of a slide, from the back to the front.
@@ -209,6 +231,9 @@ impl Pages<'_> {
                 }
             });
         }
+        if let Some(covers) = covers {
+            self.work.give_back(covers.work);
+        }
         for part in ready.into_iter().rev() {
             match part {
                 Ready::Plain(steps) => draw::draw(surface, steps, &texts, &mut self.fonts)?,
@@ -227,7 +252,7 @@ impl Pages<'_> {
 
     /// Nothing for a slide without pictures of its own. Those of the master and the
     /// layout are the same on many slides, so they stay as they are.
-    fn covers(&self, slide: usize, parts: &[Part]) -> Option<Covers> {
+    fn covers(&mut self, slide: usize, parts: &[Part]) -> Option<Covers> {
         let slide = &self.presentation.slides[slide];
         let is_own = |step: &&Step| matches!(step, Step::Photo { is_own: true, .. });
         let own = parts.iter().map(|part| match part {
@@ -237,7 +262,8 @@ impl Pages<'_> {
         let own = own.sum();
         let (width, height) = (self.size.width().into(), self.size.height().into());
         let page = kurbo::Size::new(width, height);
-        (own > 0).then(|| Covers::new(page, self.scale.usual, own))
+        let work = &mut self.work;
+        (own > 0).then(|| Covers::new(page, self.scale.usual, own, work.share(MOST_STEPS)))
     }
 
     /// Takes the parts of photos away that are behind something. The steps are in
@@ -274,6 +300,17 @@ impl Pages<'_> {
                     let rest = known.without(self.presentation, photo, &hidden, &mut self.queue);
                     *photo = rest.ok_or(Error::Photo)?;
                 }
+            }
+            if let Step::Line {
+                path,
+                width,
+                is_form,
+                ..
+            } = &mut step
+                && covers.is_needed()
+            {
+                // What is taken away has to be exactly what the line hides.
+                *is_form |= strokes::has_short_parts(path, *width);
             }
             covers.add(&step);
             if let Step::Photo {

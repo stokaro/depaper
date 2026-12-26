@@ -4,7 +4,7 @@
 use std::io::Cursor;
 use std::path::Path;
 
-use depaper_processing::{OfficeFile, Stop};
+use depaper_processing::{Missing, OfficeFile, Stop};
 use depaper_test_documents::office::{self, Parts, pack};
 use depaper_test_documents::open;
 use image::imageops::FilterType;
@@ -654,7 +654,40 @@ fn what_is_covered_of_a_photo_is_not_in_the_file() {
         let line = line(points, "000000", corner).replace("<a:ln ", &format!("<a:ln {end} "));
         shape(22, place, "", &format!("{form}|<a:noFill/>{line}"), "")
     };
+    // Up and down over the number, as somebody does it with a pen.
+    let pen = |strokes: u32| {
+        let points = (0..=strokes * 3).map(|at| {
+            let (stroke, step) = (at / 3, at % 3);
+            let y = if stroke.is_multiple_of(2) {
+                step
+            } else {
+                3 - step
+            } * 330;
+            let (x, y) = (at * 10_000 / (strokes * 3), y + at * 7 % 23);
+            format!("<a:lnTo><a:pt x=\"{x}\" y=\"{y}\"/></a:lnTo>")
+        });
+        let way = points.collect::<String>().replacen("lnTo", "moveTo", 2);
+        let own = shape(
+            22,
+            [190, 145, 120, 60],
+            "",
+            &format!("rect|<a:noFill/>{}", line(12.0, "000000", "<a:round/>")),
+            "",
+        );
+        own.replace("<a:ln ", "<a:ln cap=\"rnd\" ").replace(
+            "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>",
+            &format!("<a:custGeom><a:avLst/><a:pathLst><a:path w=\"10000\" h=\"1000\" fill=\"none\">{way}</a:path></a:pathLst></a:custGeom>"),
+        )
+    };
     let covers = [
+        ("pen", pen(20), 0),
+        ("much-pen", pen(400), 0),
+        // A line without length.
+        (
+            "dot",
+            thick([250, 175, 0, 0], "line", 140.0, "cap=\"rnd\"", ""),
+            0,
+        ),
         ("box", box_of(&black), 0),
         ("two", two(22, 195) + &two(23, 245), 0),
         ("group", group, 0),
@@ -765,6 +798,49 @@ fn what_is_covered_of_a_photo_is_not_in_the_file() {
         let sizes = embedded(&office.pdf, "2");
         assert!(sizes.iter().any(|it| it.size == ["800", "600"]), "{name}");
     }
+}
+
+/// Nobody draws that by hand, but the import must end, and say what it did not do.
+#[test]
+fn a_form_that_is_too_wild_gets_a_line_in_the_report() {
+    let way = |at: u32| {
+        let (x, y) = (
+            at * 7919 % 10_007,
+            if at.is_multiple_of(2) { 0 } else { 10_007 },
+        );
+        format!("<a:lnTo><a:pt x=\"{x}\" y=\"{y}\"/></a:lnTo>")
+    };
+    let way = (0..6_000).map(way).collect::<String>();
+    let way = way.replacen("lnTo", "moveTo", 2);
+    let wild = shape(
+        22,
+        [100, 50, 400, 300],
+        "",
+        &format!("rect|{}", fill("000000")),
+        "",
+    );
+    let wild = wild.replace(
+        "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>",
+        &format!("<a:custGeom><a:avLst/><a:pathLst><a:path w=\"10007\" h=\"10007\">{way}<a:close/></a:path></a:pathLst></a:custGeom>"),
+    );
+    let photo = jpeg_with_a_number();
+    let (office, _) = office("slides-wild", &covered(&photo, &wild));
+    assert!(
+        office.missing.contains(&Missing::CoveredParts),
+        "{:?}",
+        office.missing
+    );
+    let number = shape(
+        23,
+        [195, 145, 110, 60],
+        "",
+        &format!("rect|{}", fill("000000")),
+        "",
+    );
+    // A box is still a cover, although the wild form in front of it needed too much.
+    let folder = folder("slides-wild-pictures");
+    let (office, _) = self::office("slides-wild-box", &covered(&photo, &(number + &wild)));
+    assert_eq!(red_points(&folder, &office.pdf), 0);
 }
 
 /// A photo with a soft edge is a picture that DeckCraft draws.
@@ -1005,6 +1081,9 @@ fn a_photo_with_another_form_or_a_shadow_stays_a_photo() {
         assert_eq!(seen, kinds, "{name}");
         let red = red_points(&folder, &office.pdf);
         assert_eq!(red > 0, name == "box", "{name}: {red}");
+        if ["ellipse", "all", "shape-ring"].contains(&name) {
+            assert_archive_has(&office, &["Secondslide"], 2);
+        }
     }
 }
 
@@ -1248,8 +1327,9 @@ fn a_font_that_must_not_be_in_a_file_is_drawn_as_forms() {
     let folder = folder("slides-font");
     let export = |name: &str, content: &[u8]| {
         let (presentation, ..) = deckcraft_pptx::import_report(content).unwrap();
+        let exported = depaper_slide_pdf::export(&presentation).unwrap();
         let pdf = folder.join(name);
-        std::fs::write(&pdf, depaper_slide_pdf::export(&presentation).unwrap()).unwrap();
+        std::fs::write(&pdf, exported.pdf).unwrap();
         pdf
     };
     let width = |pdf: &Path| {

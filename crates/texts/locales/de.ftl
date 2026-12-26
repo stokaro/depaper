@@ -512,6 +512,7 @@ only-text-notes = Die Notizen stehen nur im Text und nicht auf den Seiten.
 only-text-hidden-slides = Die ausgeblendeten Folien stehen nur im Text und nicht auf den Seiten.
 only-text-hidden-sheets = Die ausgeblendeten Tabellenblätter stehen nur im Text und nicht auf den Seiten.
 only-text-tables = Tabellen, die mehr als neunmal ineinander liegen, stehen nur im Text und nicht auf den Seiten.
+covered-parts = Auf einer Folie liegt etwas mit sehr vielen Linien über einem Foto. Ein Teil des Fotos, den niemand sieht, kann noch in der Archivdatei sein. Prüfen Sie das, bevor Sie das Dokument teilen.
 only-text-last-pages = Die Tabelle hat mehr als { $most } Seiten. Der Rest steht nur im Text.
 only-text-words =
     { $count ->

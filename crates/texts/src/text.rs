@@ -352,6 +352,7 @@ texts! {
     "only-text-hidden-slides" => OnlyTextHiddenSlides,
     "only-text-hidden-sheets" => OnlyTextHiddenSheets,
     "only-text-tables" => OnlyTextTables,
+    "covered-parts" => CoveredParts,
     "only-text-last-pages" => OnlyTextLastPages { most: u64 },
     "only-text-words" => OnlyTextWords { count: u64, names: String },
     "only-pages-words" => OnlyPagesWords { count: u64, names: String },

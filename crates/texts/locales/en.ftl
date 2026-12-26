@@ -650,6 +650,7 @@ only-text-notes = The notes are only in the text, and not on the pages.
 only-text-hidden-slides = The hidden slides are only in the text, and not on the pages.
 only-text-hidden-sheets = The hidden sheets are only in the text, and not on the pages.
 only-text-tables = Tables that are more than nine times inside each other are only in the text, and not on the pages.
+covered-parts = Something with very many lines is in front of a photo on a slide. A part of the photo that nobody sees can still be in the archive file. Look at it before you share the document.
 only-text-last-pages = The table has more than { $most } pages. The rest is only in the text.
 only-text-words =
     { $count ->

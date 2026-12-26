@@ -83,6 +83,9 @@ pub enum Missing {
     DeepTextBoxes,
     /// Tables inside each other after the ninth one. The text has them.
     DeepTables,
+    /// Nothing is missing here: a form over a photo was too wild to say what it hides, so
+    /// a part that somebody covered can still be in the PDF file.
+    CoveredParts,
     /// Files of another format that a Word file takes into its text. Their text
     /// or their pictures are not complete.
     InsertedFiles {
@@ -216,6 +219,9 @@ impl fmt::Display for Missing {
             ),
             Self::DeepTables => out.write_str(
                 "tables that are more than nine times inside each other are only in the text",
+            ),
+            Self::CoveredParts => out.write_str(
+                "a part of a photo that is covered on a slide can still be in the PDF file",
             ),
             Self::InsertedFiles { count } => {
                 let count = counted(*count, "inserted file");

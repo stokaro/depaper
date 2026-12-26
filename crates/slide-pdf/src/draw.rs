@@ -15,10 +15,11 @@ use kurbo::{Affine, BezPath, PathEl, Rect, Shape as _};
 
 use crate::Result;
 use crate::plain::Step;
+use crate::strokes;
 use crate::text::{self, Fonts};
 
-/// The usual one of PowerPoint.
-pub const MITER_LIMIT: f32 = 8.0;
+/// How exact the outline of a line is, in points of the page.
+const OUTLINE: f64 = 0.03;
 
 pub fn draw(
     surface: &mut Surface<'_>,
@@ -42,6 +43,7 @@ pub fn draw(
                 cap,
                 join,
                 outside,
+                is_form,
             } => {
                 let stroke = Stroke {
                     line_cap: match cap {
@@ -54,14 +56,26 @@ pub fn draw(
                         LineJoin::Bevel => Join::Bevel,
                         LineJoin::Miter => Join::Miter,
                     },
-                    miter_limit: MITER_LIMIT,
+                    miter_limit: strokes::MITER_LIMIT as f32,
                     ..stroke(color, width, 1.0)
                 };
                 let clip = outside.and_then(|form| around(&path, &form, width));
                 if let Some(clip) = &clip {
                     surface.push_clip_path(clip, &FillRule::EvenOdd);
                 }
-                line(surface, &path, stroke);
+                if is_form {
+                    let style = strokes::style(width, cap, join);
+                    // Two forms in the same place would be darker if they are transparent.
+                    let outlines = match color.a {
+                        255 => strokes::outlines(&path, &style, OUTLINE),
+                        _ => vec![strokes::outline(&path, &style, OUTLINE)],
+                    };
+                    for outline in outlines {
+                        area(surface, &outline, color, 1.0, FillRule::NonZero);
+                    }
+                } else {
+                    line(surface, &path, stroke);
+                }
                 if clip.is_some() {
                     surface.pop();
                 }
