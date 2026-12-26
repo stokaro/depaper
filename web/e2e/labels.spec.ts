@@ -1072,6 +1072,32 @@ test('sends only the template that the user has changed', async ({ page }) => {
   expect(changes).toEqual([{ path: 'home/{{ title }}' }]);
 });
 
+test('saves nothing when the user presses Enter in the field for the document', async ({ page }) => {
+  const changes = sentChanges(page);
+  await page.goto('attributes/storagepaths');
+  await row(page, 'House').getByRole('button', { name: 'House', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit the storage path' });
+  await dialog.getByRole('textbox', { name: 'Template' }).fill('home/{{ title }}');
+  const document = dialog.getByRole('combobox', { name: 'Try it with a document' });
+  const result = dialog.getByRole('status').first();
+  // Before there is a choice, too.
+  await document.press('Enter');
+  await document.fill('Delivery note 7');
+  await expect(page.getByRole('option', { name: 'Delivery note 7' })).toBeVisible();
+  await document.press('Enter');
+  await expect(document).toHaveValue('Delivery note 7');
+  await expect(result).toHaveText('home/Delivery note 7.pdf');
+  await document.press('Enter');
+  await document.press('Enter');
+  // A saved template would close the dialog, and the name of the path sends the form.
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Home');
+  await expect(dialog).toBeVisible();
+  expect(changes).toEqual([]);
+  await dialog.getByRole('textbox', { name: 'Name' }).press('Enter');
+  await expect(notice(page, /Saved: \W*Home/)).toBeVisible();
+  expect(changes).toEqual([{ name: 'Home', path: 'home/{{ title }}' }]);
+});
+
 test('offers no document to a user who may not see documents', async ({ page }) => {
   const permissions = ['view_uisettings', 'view_storagepath', 'add_storagepath'];
   await asUser(page, { permissions });

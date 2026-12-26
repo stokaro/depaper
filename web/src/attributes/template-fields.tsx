@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import { templateHelp } from '../address.ts';
 import { may } from '../pages/table.ts';
 import { type Choice, ChoiceField, type Typed } from '../parts/choice-fields.tsx';
@@ -55,8 +55,13 @@ function Preview({ template }: { template: string }) {
   const { items, found, ...search } = useTitleSearch(typed);
   // The list of React Aria has to know the chosen document, also while there is no text to search for.
   const offered = typed || !chosen ? items : [chosen];
+  // Nobody expects that a try saves the template, and moves the files of all documents. React Aria stops the
+  // event at the field, so this comes before it.
+  const keepForm = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
+  };
   return (
-    <div className={styles.template}>
+    <div className={styles.template} onKeyDownCapture={keepForm}>
       <ChoiceField
         label={text('template-try')}
         hint={text('template-try-hint')}
