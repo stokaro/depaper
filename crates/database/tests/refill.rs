@@ -143,3 +143,29 @@ on_every_system! {
         assert_eq!(count(&database, "depaper_custom_fields").await, 201);
     }
 }
+
+/// A server can have another level for new connections. The takeover reads the old
+/// tables one after the other, and all of them must be from the same moment.
+#[tokio::test]
+#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+async fn a_snapshot_of_mariadb_has_one_state() {
+    let test = TestDatabase::create(System::MariaDb).await;
+    // Every connection of Depaper sets the level itself, so the other tests do
+    // not notice this.
+    let level = "SET GLOBAL TRANSACTION ISOLATION LEVEL";
+    test.run_sql(&format!(
+        "CREATE TABLE one (id INT); CREATE TABLE two (id INT);
+         INSERT INTO one VALUES (1); INSERT INTO two VALUES (1); {level} READ COMMITTED"
+    ))
+    .await;
+    let mut snapshot = Snapshot::open(&test.settings).await.unwrap();
+    test.run_sql(&format!("{level} REPEATABLE READ")).await;
+    let mut read = async |table| {
+        let sql = format!("SELECT count(*) FROM {table}");
+        snapshot.all::<(i64,)>(sql).await.unwrap()[0].0
+    };
+    assert_eq!(read("one").await, 1);
+    test.run_sql("INSERT INTO one VALUES (2); INSERT INTO two VALUES (2)")
+        .await;
+    assert_eq!((read("one").await, read("two").await), (1, 1));
+}

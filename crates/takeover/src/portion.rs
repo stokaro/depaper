@@ -13,6 +13,13 @@ const BYTES: usize = 4 << 20;
 /// SQLite allows 32,766 values in one statement.
 const VALUES: usize = 30_000;
 
+/// MariaDB refuses a statement that is larger than its `max_allowed_packet`. So
+/// a statement has several rows only up to this size, and a larger row is alone.
+const STATEMENT: usize = 512 << 10;
+
+/// What a value needs beside its text on the way to MariaDB, or a bit more.
+const VALUE: usize = 16;
+
 /// Rows for several tables that get into the database together. The tables are
 /// written in the order in which they got their first row.
 #[derive(Default)]
@@ -63,6 +70,24 @@ fn size(value: &Value) -> usize {
     }
 }
 
+/// The rows for each statement, at most `most` in one.
+fn statements(rows: Vec<Vec<Value>>, most: usize) -> impl Iterator<Item = Vec<Vec<Value>>> {
+    let bytes = |row: &Vec<Value>| row.iter().map(|value| size(value) + VALUE).sum::<usize>();
+    let mut rows = rows.into_iter().peekable();
+    std::iter::from_fn(move || {
+        let first = rows.next()?;
+        let mut size = bytes(&first);
+        let mut statement = vec![first];
+        while statement.len() < most
+            && let Some(row) = rows.next_if(|row| size + bytes(row) <= STATEMENT)
+        {
+            size += bytes(&row);
+            statement.push(row);
+        }
+        Some(statement)
+    })
+}
+
 /// Writes portions as long as this process is the only one that does it.
 pub struct Writer<'a> {
     database: &'a Database,
@@ -97,14 +122,12 @@ impl<'a> Writer<'a> {
         let mut transaction = self.begin().await?;
         for insert in portion.inserts {
             *self.rows.entry(insert.table).or_default() += insert.rows.len();
-            let limit = VALUES / insert.columns.len();
-            let mut rows = insert.rows.into_iter().peekable();
-            while rows.peek().is_some() {
+            for rows in statements(insert.rows, VALUES / insert.columns.len()) {
                 let mut statement = Query::insert();
                 statement
                     .into_table(Alias::new(insert.table))
                     .columns(insert.columns.iter().copied().map(Alias::new));
-                for row in rows.by_ref().take(limit) {
+                for row in rows {
                     statement.values_panic(row.into_iter().map(Into::into));
                 }
                 transaction.execute(&statement).await?;
@@ -129,5 +152,24 @@ impl<'a> Writer<'a> {
         let mut connection = self.database.writer().await?;
         self.attempt.finish(&mut connection).await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_large_row_goes_alone() {
+        let row = |length: usize| vec![Value::from(1), Value::from("a".repeat(length))];
+        let sizes = |lengths: &[usize], most| -> Vec<usize> {
+            let rows = lengths.iter().map(|length| row(*length)).collect();
+            statements(rows, most).map(|rows| rows.len()).collect()
+        };
+        assert_eq!(sizes(&[1, 1, STATEMENT, 1, 1], 10), [2, 1, 2]);
+        assert_eq!(sizes(&[STATEMENT / 2; 4], 10), [1; 4]);
+        assert_eq!(sizes(&[STATEMENT / 3; 5], 10), [2, 2, 1]);
+        assert_eq!(sizes(&[1; 7], 3), [3, 3, 1]);
+        assert_eq!(sizes(&[], 3), [0; 0]);
     }
 }

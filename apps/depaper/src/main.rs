@@ -5,6 +5,7 @@ mod checks;
 mod commands;
 mod consumption;
 mod container;
+mod conversion;
 mod health;
 mod history;
 mod imports;

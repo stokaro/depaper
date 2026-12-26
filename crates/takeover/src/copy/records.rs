@@ -59,11 +59,12 @@ impl Copy<'_, '_> {
              CAST(model AS TEXT) AS model, CAST(object_pk AS TEXT) AS object, \
              CAST(object_repr AS TEXT) AS description, CAST(action AS BIGINT) AS action, \
              {} AS recorded_at, CAST(actor_id AS BIGINT) AS actor_id, {} AS remote_address, \
-             CAST(changes AS TEXT) AS changes FROM auditlog_logentry AS entry \
+             {} AS changes FROM auditlog_logentry AS entry \
              LEFT JOIN django_content_type AS type ON type.id = entry.content_type_id \
              ORDER BY entry.id",
             expression(system, "timestamp", Kind::Time),
             expression(system, "remote_addr", Kind::Address),
+            expression(system, "changes", Kind::Json),
         );
         self.each_of(sql, |known, portion, entry: Entry| {
             let action = match entry.action {

@@ -5,6 +5,7 @@ mod accounts;
 mod documents;
 mod labels;
 mod mail;
+mod names;
 mod records;
 mod workflows;
 
@@ -15,7 +16,7 @@ use depaper_database::{Snapshot, System};
 use futures_util::TryStreamExt;
 
 use crate::Error;
-use crate::check::{NAMED, OldDatabase};
+use crate::check::{OldDatabase, first};
 use crate::old::Row;
 use crate::portion::{Portion, Writer};
 
@@ -119,17 +120,18 @@ impl Copy<'_, '_> {
         }
         let rights = &self.known.rights_to_delete;
         if !rights.is_empty() {
-            let named = rights.iter().take(NAMED).cloned().collect::<Vec<_>>();
-            let more = match rights.len().saturating_sub(NAMED) {
-                0 => String::new(),
-                more => format!(" and {more} more"),
-            };
             tracing::warn!(
                 "rights to delete one single object stay, and no page of Depaper shows them \
-                 ({}): {}{more}. To end such a right, take the right to view the object away from \
+                 ({}): {}. To end such a right, take the right to view the object away from \
                  the user or the group",
                 rights.len(),
-                named.join(", ")
+                first(rights)
+            );
+        }
+        for renamed in &self.known.renamed {
+            tracing::warn!(
+                "another object with the same owner, or also without one, has the same name, so \
+                 the {renamed}"
             );
         }
         tracing::info!(
@@ -169,10 +171,14 @@ const COUNTERS: [(&str, &str); 21] = [
 async fn last_number(old: &mut Snapshot, table: &str) -> Result<i64, Error> {
     let given = match old.system() {
         System::Sqlite => format!("SELECT seq FROM sqlite_sequence WHERE name = '{table}'"),
-        System::Postgres | System::MariaDb => {
+        System::Postgres => {
             let counter = format!("pg_get_serial_sequence('{table}', 'id')");
             format!("SELECT pg_sequence_last_value({counter}::regclass)")
         }
+        System::MariaDb => format!(
+            "SELECT CAST(auto_increment AS BIGINT) - 1 FROM information_schema.tables \
+             WHERE table_schema = DATABASE() AND table_name = '{table}'"
+        ),
     };
     let highest = format!("SELECT CAST(max(id) AS BIGINT) FROM {table}");
     let mut last = 0;
@@ -214,6 +220,8 @@ struct Known {
     /// Who may delete which object, for example "user 3 for tag 5". Only the
     /// administration page of paperless-ngx could give such a right.
     rights_to_delete: Vec<String>,
+    /// The objects that got another name, each with both names.
+    renamed: Vec<String>,
 }
 
 /// The value of a field that links documents.
@@ -280,8 +288,9 @@ impl Known {
     }
 
     /// The nearest number that the new column can have. SQLite stores larger ones
-    /// in the old table, and nobody could read the new row then. `what` must not
-    /// have data.
+    /// in the old table, and nobody could read the new row then. MariaDB has old
+    /// columns without a sign, and refuses their largest numbers in the new ones.
+    /// `what` must not have data.
     fn in_32_bits(&mut self, number: impl Into<Option<i64>>, what: &'static str) -> Option<i64> {
         let number = number.into()?;
         let near = number.clamp(i32::MIN.into(), i32::MAX.into());

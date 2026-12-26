@@ -86,11 +86,22 @@ pub enum Error {
     NoSuperuser { place: String, count: i64 },
 
     #[error(
-        "{place} has the data of a paperless-ngx installation, and this version of Depaper cannot \
-         take data over from MariaDB. Depaper has changed nothing. Continue with paperless-ngx, or \
-         give Depaper an empty database"
+        "the text of the documents and versions with the {objects} in {place} is too large for \
+         the server. Depaper stores each text twice, the second time for searches, and the largest \
+         one needs {needed} bytes at once. The server takes less than {limit}, which is its \
+         setting max_allowed_packet. Depaper has changed nothing, and the old data is as it was. \
+         Set max_allowed_packet of MariaDB to {}M or more, start the server again and then \
+         Depaper. In a compose file, this is the line \"command: --max-allowed-packet={}M\" of \
+         the MariaDB service",
+        megabytes(*needed),
+        megabytes(*needed)
     )]
-    MariaDb { place: String },
+    LargeTexts {
+        place: String,
+        objects: String,
+        needed: usize,
+        limit: usize,
+    },
 
     #[error(
         "{place} has documents, but none of their {count} originals is in {}. \
@@ -200,6 +211,11 @@ pub enum Error {
          later one"
     )]
     Mark(String),
+}
+
+/// A usual value of a setting in megabytes that is large enough for so many bytes.
+fn megabytes(bytes: usize) -> usize {
+    (bytes / (1 << 20) + 1).next_power_of_two()
 }
 
 /// The commands for the case that both archives exist.

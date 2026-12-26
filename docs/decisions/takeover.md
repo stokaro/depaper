@@ -4,7 +4,7 @@ Issue: [#18](https://github.com/stokaro/depaper/issues/18). Date: 2026-12-22.
 
 Approval: the owner asked on 2026-12-22 to resolve the P0 backlog, and the record follows the recommendation of the issue.
 
-The takeover from PostgreSQL (#19) and SQLite (#20) is built, in the crate `depaper-takeover`. MariaDB comes with #67. Until then, Depaper stops with a message when it finds the data of the reference in a MariaDB database.
+The takeover from PostgreSQL (#19), SQLite (#20) and MariaDB (#67) is built, in the crate `depaper-takeover`.
 
 ## Decision
 
@@ -85,8 +85,20 @@ A schema of its own on PostgreSQL was the alternative to the prefix. It needs th
   - The old database has documents, and none of their originals is in the media directory. The volume with the documents is probably missing, or a setting names another folder. If only some originals are missing, the takeover goes on, and the log has their number and the first ten IDs. If the database has no documents, but the folder has originals, the log has a warning too. Depaper looks for the names only and does not read the files.
   - The old container still runs after ten seconds. The reference opens its database only while a request or a task needs it, so a lock on `db.sqlite3` is not enough. But it has a lock on `celerybeat-schedule.db` in the data directory all the time, and on `migration_lock` while it starts. Depaper looks at all three files, on every system. Linux has two kinds of locks that do not see each other, and Depaper looks for both: a new installation of v3.6.3 writes the schedule as an SQLite file, with a lock of `fcntl`. An installation that comes from version 2 keeps its old schedule file in the format of GDBM, with a lock of `flock`.
   - On SQLite, the new file does not fit on the disk. A server does not tell its free space, so the log has the size of the old database there.
+  - On MariaDB, the text of a document or a version does not fit into one statement, see [below](#mariadb).
 - **Files.** The media directory is not renamed, moved or rewritten during the takeover.
 - **Space.** The new tables have the text of each document twice, as it is and folded for searches. So they can need up to twice the space of the old ones, see the measurement below. Depaper never removes the old tables. The migration guide (#74) explains how a user does it.
+
+### MariaDB
+
+The rules above count for MariaDB too, and the takeover changes only rows. These things are different there. We looked at databases that a running v3.6.3 had made with MariaDB 12.3 and 10.6.
+
+- **Two objects can have one name.** On PostgreSQL and SQLite, the database of the reference refuses a second tag with the same name and without an owner. MariaDB has no such rule. If somebody deletes a user who has the tag `Same`, and another tag `Same` has no owner, both stay without one. We saw the same with correspondents, document types and storage paths, and the tables for OCR templates and mail rules have no such rule either. The tables of Depaper allow a name once for each owner. So the first of these objects keeps the name, and each other one gets its number behind it, for example `Same (11)`. If this name is taken too, a second number follows. The log has the old and the new name of each one. The number of the object stays, so its documents, rules and views still find it. No file moves because of the new name.
+- **Collations.** Usually MariaDB does not distinguish `Bank` and `bank`, and an administrator can change that for a table. Tables from different times can also have different collations and character sets, and MariaDB refuses to compare such columns. So the takeover compares texts by their exact characters, and it converts them before.
+- **UUIDs.** A database from before MariaDB 10.7 stores them as a text of 32 characters, and a newer one has the type `UUID`. Both can be in one database: the command `convert_mariadb_uuid` of the reference changed only the column of the documents, and the four other tables kept their text. We saw this after an update of the server from 10.6 to 10.11. The takeover needs these numbers to see which parts of a document somebody deleted together with it. So it compares them without their hyphens. The command exists in Depaper, does nothing and ends with 0.
+- **Time zones.** The tables have times in UTC, and the takeover calculates with them without the time zone of the server. The [comparison](../comparison.md#after-a-takeover) empties the tables for time zones of the server before Depaper starts.
+- **One state.** A server can have the level `READ COMMITTED` for all new connections. Then each statement would see another state, so the takeover sets the level `REPEATABLE READ` for itself.
+- **Large texts.** MariaDB refuses a statement that is larger than its setting `max_allowed_packet`, 16 MiB by default. Depaper stores a text twice in one statement, so v3.6.3 can have texts that Depaper cannot store. The check finds them before the first change. The message has the numbers of the documents and versions, the size, the limit and the way to change it. The takeover puts rows into one statement only up to 512 KiB, and a larger row goes alone.
 
 ## The way back
 
@@ -269,6 +281,19 @@ Program: `crates/takeover/examples/measure_takeover.rs`. It fills a database of 
 PostgreSQL compresses long texts, and the synthetic ones repeat the same sentences. With random words, a table with 100,000 texts and their folded form had 604 MB, and 305 MB without this form.
 
 Conditions: 2026-12-23, a Mac with ARM processor, Depaper in a container with one processor and 1 GB of memory without swap. PostgreSQL ran in another container without limits and with its data in memory. Two values are from the day before, without the folded texts: the process of Depaper used 86 MB of memory at most, measured with 100,000 documents on macOS, and the takeover of 100,000 documents took 97 seconds when the server was on another computer in the network.
+
+We measured again on 2026-12-26, with MariaDB too. This was another computer, so compare these numbers only with each other:
+
+| Documents | System | Time | Old tables | New tables |
+| --- | --- | --- | --- | --- |
+| 10,000 | SQLite | 2.4 s | 66 MB | 82 MB |
+| 10,000 | PostgreSQL 18 | 3.3 s | 44 MB | 46 MB |
+| 10,000 | MariaDB 12.3 | 4.4 s | not known | not known |
+| 100,000 | SQLite | 25.4 s | 659 MB | 1005 MB |
+| 100,000 | PostgreSQL 18 | 27.6 s | 391 MB | 421 MB |
+| 100,000 | MariaDB 12.3 | 41.2 s | 693 MB | 1180 MB |
+
+Conditions: a Linux server with x86-64 processors that others used too, Depaper in a container with one processor and 1 GB of memory without swap, and the database servers in other containers without limits and with their data in memory. The times for 10,000 documents are the best of three runs, and the others are from one run. MariaDB counts the size of its tables only now and then, so its numbers right after a small takeover were wrong. For the same reason, the size of the database in the log of a start can be too low.
 
 A database of a real installation has other sizes. The check of the free space on SQLite asks for the size of the old database and of all texts, and a tenth more.
 

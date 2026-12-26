@@ -346,16 +346,8 @@ impl Database {
                 Ok(Self::new(pool, settings, 1, LONGEST_TURN.max(*timeout)))
             }
             DatabaseSettings::Postgres(server) => {
-                let mut first = postgres_connection(settings, server).await?;
-                let version: String = sqlx::query_scalar("SHOW server_version")
-                    .fetch_one(&mut first)
-                    .await?;
+                let first = postgres_connection(settings, server).await?;
                 first.close().await?;
-                if !supports_postgres(&version) {
-                    return Err(Error::UnsupportedServer {
-                        found: format!("PostgreSQL {version}"),
-                    });
-                }
                 let connections = without_presence(server.connections);
                 let pool = pool_options(connections, server.connect_timeout);
                 let pool = pool.after_connect(|connection, _| {
@@ -372,12 +364,6 @@ impl Database {
             }
             DatabaseSettings::MariaDb(server) => {
                 let mut first = mariadb_connection(settings, server).await?;
-                let version: String = sqlx::query_scalar("SELECT VERSION()")
-                    .fetch_one(&mut first)
-                    .await?;
-                if !supports_mariadb(&version) {
-                    return Err(Error::UnsupportedServer { found: version });
-                }
                 sqlx::raw_sql(MARIADB_SESSION).execute(&mut first).await?;
                 first.close().await?;
                 let connections = without_presence(server.connections);
@@ -723,13 +709,23 @@ fn mariadb_options(server: &ServerSettings) -> MySqlConnectOptions {
     options
 }
 
-/// Opens a connection that does not belong to a pool.
+/// Opens a connection that does not belong to a pool. An older server is refused,
+/// before anybody uses a setting that it does not know.
 pub(crate) async fn postgres_connection(
     settings: &DatabaseSettings,
     server: &ServerSettings,
 ) -> Result<PgConnection, Error> {
     let first = first_connection::<Postgres>(server, &postgres_options(server)).await;
-    first.map_err(|source| connect_error(settings, source))
+    let mut first = first.map_err(|source| connect_error(settings, source))?;
+    let version: String = sqlx::query_scalar("SHOW server_version")
+        .fetch_one(&mut first)
+        .await?;
+    match supports_postgres(&version) {
+        true => Ok(first),
+        false => Err(Error::UnsupportedServer {
+            found: format!("PostgreSQL {version}"),
+        }),
+    }
 }
 
 /// The same for MariaDB.
@@ -738,7 +734,14 @@ pub(crate) async fn mariadb_connection(
     server: &ServerSettings,
 ) -> Result<MySqlConnection, Error> {
     let first = first_connection::<MySql>(server, &mariadb_options(server)).await;
-    first.map_err(|source| connect_error(settings, source))
+    let mut first = first.map_err(|source| connect_error(settings, source))?;
+    let version: String = sqlx::query_scalar("SELECT VERSION()")
+        .fetch_one(&mut first)
+        .await?;
+    match supports_mariadb(&version) {
+        true => Ok(first),
+        false => Err(Error::UnsupportedServer { found: version }),
+    }
 }
 
 async fn first_connection<DB: sqlx::Database>(

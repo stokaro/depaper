@@ -256,8 +256,9 @@ impl Copy<'_, '_> {
         ] {
             let right = |name: &str| {
                 format!(
-                    "CAST(max(CASE WHEN permission.codename = '{name}_' || type.model THEN 1 \
-                     ELSE 0 END) AS BIGINT) AS can_{name}"
+                    "CAST(max(CASE WHEN CAST(permission.codename AS TEXT) = \
+                     '{name}_' || CAST(type.model AS TEXT) THEN 1 ELSE 0 END) AS BIGINT) \
+                     AS can_{name}"
                 )
             };
             let sql = format!(

@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
-use depaper_database::{Connection, Database, Snapshot, System};
+use depaper_database::{Connection, Database, Snapshot};
 use futures_util::TryStreamExt;
 use serde_json::Value;
 
@@ -45,13 +45,9 @@ pub async fn keep_files_of_old_documents(
     notes: Vec<Note>,
 ) -> Result<(), Error> {
     let mut named = HashSet::new();
-    let text = match old.system() {
-        System::MariaDb => "CHAR",
-        System::Sqlite | System::Postgres => "TEXT",
-    };
     for (word, column) in FOLDERS {
         let sql = format!(
-            "SELECT CAST({column} AS {text}) FROM documents_document WHERE {column} IS NOT NULL"
+            "SELECT CAST({column} AS TEXT) FROM documents_document WHERE {column} IS NOT NULL"
         );
         let mut paths = old.rows::<(String,)>(sql);
         while let Some((path,)) = paths.try_next().await? {

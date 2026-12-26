@@ -4,8 +4,9 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
-use depaper_database::{DatabaseSettings, Snapshot, System};
+use depaper_database::{DatabaseSettings, Snapshot, System, folded};
 use depaper_storage::{default_name, extension};
+use futures_util::TryStreamExt;
 use tokio::time::Instant;
 
 use crate::old::{self, ACTION_OBJECTS, CONFIGURATION, OTHER_TABLES, TABLES, TRIGGER_OBJECTS};
@@ -46,6 +47,9 @@ const NOT_REPAIRABLE: [&str; 6] = [
     "paperless_mail_mailrule",
     "paperless_mail_processedmail",
 ];
+
+/// More than a statement with one text has beside this text.
+const LARGEST_REST: i64 = 1000;
 
 /// How many numbers of each kind a message has.
 pub const NAMED: usize = 10;
@@ -147,11 +151,6 @@ impl OldDatabase {
 
     /// Fails if the takeover cannot work. It only reads.
     pub async fn check(mut self, places: &Places) -> Result<Self, Error> {
-        if self.snapshot.system() == System::MariaDb {
-            return Err(Error::MariaDb {
-                place: place(places),
-            });
-        }
         let sql = "SELECT app, name FROM django_migrations ORDER BY id";
         let migrations: Vec<(String, String)> = self.snapshot.all(sql.into()).await?;
         versions::check(&migrations, || place(places))?;
@@ -162,6 +161,7 @@ impl OldDatabase {
             });
         }
         self.check_owners(places).await?;
+        self.check_texts(places).await?;
         self.check_files(places).await?;
         self.check_space(places).await?;
         Ok(self)
@@ -227,8 +227,9 @@ impl OldDatabase {
         // Nobody can sign in as one of the two internal accounts. The copy uses
         // the same rule.
         let sql = "SELECT count(*) FROM auth_user WHERE is_superuser AND is_active \
-                   AND username <> 'AnonymousUser' \
-                   AND NOT (username = 'consumer' AND (password = '' OR password LIKE '!%'))";
+                   AND CAST(username AS TEXT) <> 'AnonymousUser' \
+                   AND NOT (CAST(username AS TEXT) = 'consumer' \
+                   AND (password = '' OR password LIKE '!%'))";
         if count > 0 && self.snapshot.all::<(i64,)>(sql.into()).await?[0].0 == 0 {
             return Err(Error::NoSuperuser {
                 place: place(places),
@@ -236,6 +237,41 @@ impl OldDatabase {
             });
         }
         Ok(())
+    }
+
+    /// MariaDB has a limit for one statement, and Depaper needs more for a text than
+    /// paperless-ngx.
+    async fn check_texts(&mut self, places: &Places) -> Result<(), Error> {
+        if self.snapshot.system() != System::MariaDb {
+            return Ok(());
+        }
+        let sql = "SELECT CAST(@@max_allowed_packet AS BIGINT)".to_owned();
+        let limit = self.snapshot.all::<(i64,)>(sql).await?[0].0;
+        // The folded text can be three times as long as the other one.
+        let sql = format!(
+            "SELECT CAST(id AS BIGINT), content FROM documents_document \
+             WHERE OCTET_LENGTH(content) > {} ORDER BY id",
+            limit / 4 - LARGEST_REST
+        );
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let (mut ids, mut largest) = (Vec::new(), 0);
+        let mut texts = self.snapshot.rows::<(i64, String)>(sql);
+        while let Some((id, text)) = texts.try_next().await? {
+            let needed = text.len() + folded(&text).len() + LARGEST_REST as usize;
+            if needed >= limit {
+                ids.push((id,));
+                largest = largest.max(needed);
+            }
+        }
+        match ids.is_empty() {
+            true => Ok(()),
+            false => Err(Error::LargeTexts {
+                place: place(places),
+                objects: numbers(&ids),
+                needed: largest,
+                limit,
+            }),
+        }
     }
 
     /// If the database and the media folder do not belong together, the archive
@@ -287,7 +323,13 @@ impl OldDatabase {
             (&places.database, old_settings(places))
         else {
             // A server does not tell its free space.
-            let sql = "SELECT pg_database_size(current_database())";
+            let sql = match self.snapshot.system() {
+                System::MariaDb => {
+                    "SELECT CAST(COALESCE(SUM(data_length + index_length), 0) AS BIGINT) \
+                     FROM information_schema.tables WHERE table_schema = DATABASE()"
+                }
+                System::Sqlite | System::Postgres => "SELECT pg_database_size(current_database())",
+            };
             let size = self.snapshot.all::<(i64,)>(sql.into()).await?[0].0;
             tracing::info!(
                 "the database has {} MB, and the new tables can need twice as much",

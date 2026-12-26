@@ -4,7 +4,7 @@ The image has everything that one installation needs: the server with its web in
 
 **No image is published yet** ([#63](https://github.com/stokaro/depaper/issues/63)), and much of paperless-ngx is missing. Do not use it for real documents. Make a backup before you try it with a copy of an existing installation, see [the takeover](decisions/takeover.md).
 
-The first start takes over the data of an installation with SQLite or PostgreSQL. With MariaDB, that comes with [#67](https://github.com/stokaro/depaper/issues/67). Until then, Depaper stops with a message when it finds such data, and it changes nothing. A new installation can use all three.
+The first start takes over the data of an installation with SQLite, PostgreSQL or MariaDB, and Depaper goes on with the same system.
 
 ## Build and start
 

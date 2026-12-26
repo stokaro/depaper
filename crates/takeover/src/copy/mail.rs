@@ -1,10 +1,6 @@
-use std::collections::HashSet;
-
 use super::{Copy, row};
 use crate::Error;
 use crate::old::{MailAccount, MailRule, MailRuleTag, ProcessedMail};
-
-const NAME_LENGTH: usize = 256;
 
 const ACCOUNT_NUMBERS: &str =
     "numbers of mail accounts that do not fit, which are the nearest possible ones now";
@@ -20,17 +16,6 @@ fn in_clear(secret: &str) -> String {
 }
 
 impl Copy<'_, '_> {
-    /// The names of the mail rules that the first superuser has. A name is
-    /// unique for each owner.
-    async fn names_of_the_superuser(&mut self) -> Result<HashSet<String>, Error> {
-        let Some(user) = self.known.superuser else {
-            return Ok(HashSet::new());
-        };
-        let sql = format!("SELECT name FROM paperless_mail_mailrule WHERE owner_id = {user}");
-        let names: Vec<(String,)> = self.old.all(sql).await?;
-        Ok(names.into_iter().map(|(name,)| name).collect())
-    }
-
     pub async fn mail(&mut self) -> Result<(), Error> {
         self.each("ORDER BY id", |known, portion, account: MailAccount| {
             known.add("mail_account", account.id);
@@ -55,19 +40,16 @@ impl Copy<'_, '_> {
             Ok(())
         })
         .await?;
-        let mut names = self.names_of_the_superuser().await?;
+        let mut names = self
+            .names("mail rule", "paperless_mail_mailrule", 256)
+            .await?;
         self.each("ORDER BY id", |known, portion, rule: MailRule| {
             if !known.has("mail_account", rule.account_id) {
                 known.leave_out("mail rules without a mail account");
                 return Ok(());
             }
             let owner_id = known.owner_or_superuser(rule.owner_id);
-            let mut name = rule.name;
-            if owner_id != rule.owner_id && !names.insert(name.clone()) {
-                name = free_name(&name, rule.id, &names);
-                names.insert(name.clone());
-                known.change("mail rules whose name the superuser had, which have a number now");
-            }
+            let name = names.give(known, rule.id, [rule.owner_id, owner_id], rule.name);
             known.add("mail_rule", rule.id);
             portion.add(
                 "depaper_mail_rules",
@@ -140,21 +122,5 @@ impl Copy<'_, '_> {
             Ok(())
         })
         .await
-    }
-}
-
-/// A name with the number of the rule, and with a second number if the
-/// superuser has a rule with this name too.
-fn free_name(name: &str, id: i64, taken: &HashSet<String>) -> String {
-    let mut end = format!(" ({id})");
-    let mut again = 1;
-    loop {
-        let start: String = name.chars().take(NAME_LENGTH - end.len()).collect();
-        let name = start + &end;
-        if !taken.contains(&name) {
-            return name;
-        }
-        again += 1;
-        end = format!(" ({id}-{again})");
     }
 }

@@ -162,9 +162,7 @@ async fn add(old: &Installation, id: i64, name: &str) {
 
 /// Removes a row, as an empty or an older database does not have it.
 async fn forget(old: &Installation, condition: &str) {
-    if old.places.database.system() == System::Postgres {
-        old.drop_foreign_keys().await;
-    }
+    old.drop_foreign_keys().await;
     old.run_old(&format!("DELETE FROM documents_document WHERE {condition}"))
         .await;
 }
@@ -192,7 +190,7 @@ async fn start(old: &Installation) -> Log {
 const TEXT: &str = "1999/A text.txt";
 const WORKFLOW: &str = "archive/Äcme & Söhne/by workflow.txt";
 
-on_both_systems! {
+on_every_old_system! {
     async fn a_start_without_a_way_back_changes_nothing(old: Installation) {
         add_other_files(&old).await;
         start(&old).await;
@@ -1109,78 +1107,6 @@ on_both_systems! {
             assert_eq!(notes, [note(&[archive, thumbnail].join(",")), note("")], "{takeover}");
         }
     }
-}
-
-/// Depaper began with an empty MariaDB database, and v3.6.3 used it later. There
-/// is no takeover from MariaDB, but both programs use one media folder.
-#[tokio::test]
-#[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
-async fn an_unfinished_import_does_not_own_the_files_of_paperless_on_mariadb() {
-    let old = Installation::empty(System::MariaDb).await;
-    start(&old).await;
-    old.test
-        .run_sql(
-            "CREATE TABLE django_migrations (id BIGINT PRIMARY KEY, name VARCHAR(255) NOT NULL);
-         CREATE TABLE documents_document (id INT PRIMARY KEY, filename VARCHAR(1024),
-             archive_filename VARCHAR(1024));
-         INSERT INTO documents_document VALUES (1, '0000001.pdf', NULL), (2, NULL, 'a.pdf')",
-        )
-        .await;
-    let note = |files: &str| format!(r#"{{"files":[{files}],"identity":"1"}}"#);
-    let thumbnail = r#"["thumbnails","0000001.webp","1-2-3.4"]"#;
-    let archive = r#"["archive","0000001.pdf","1-2-3.4"]"#;
-    let original = r#"["originals","0000001.pdf","1-2-3.4"]"#;
-    let before = note(&[original, archive, thumbnail].join(","));
-    old.test
-        .run_sql(&format!(
-            "INSERT INTO depaper_unfinished_imports (task_id, note) VALUES (7, '{before}');
-             UPDATE depaper_installation SET takeover = 'declined'"
-        ))
-        .await;
-    old.test
-        .run_sql(
-            "ALTER TABLE documents_document ADD mime_type VARCHAR(256) NOT NULL DEFAULT 'image/png'",
-        )
-        .await;
-    let files = |names: &[&str], folder| -> Vec<_> {
-        names
-            .iter()
-            .map(|name| (folder, (*name).to_owned()))
-            .collect()
-    };
-    let mut named = files(&["0000001.pdf", "0000002.png"], Folder::Originals);
-    named.extend(files(&["a.pdf"], Folder::ArchiveFiles));
-    let mut asked = files(&["0000001.PDF", "0000002.png", "a.pdf"], Folder::Originals);
-    asked.extend(files(&["A.pdf"], Folder::ArchiveFiles));
-    assert_eq!(named_files(&old.places, asked).await.unwrap(), named);
-    // The first document has its original, and the second one has not.
-    write(&old.original("0000001.txt"), "text");
-    let checksum = checksum(&old, Folder::Originals, "0000001.txt");
-    for id in [1, 2] {
-        old.test
-            .run_sql(&format!(
-                "INSERT INTO depaper_documents (id, title, title_fold, title_sort, created, \
-                 added_at, modified_at, current_file_id, last_version_number) \
-                 VALUES ({id}, 'New', 'new', 'new', '2026-12-22', 0, 0, {id}, 0);
-                 INSERT INTO depaper_document_files (id, document_id, version_number, added_at, \
-                 mime_type, checksum, has_own_thumbnail) \
-                 VALUES ({id}, {id}, 0, 0, 'text/plain', '{checksum}', true)"
-            ))
-            .await;
-    }
-    let log = start(&old).await;
-    assert_eq!(log.lines("cannot compare"), [""; 0]);
-    let notes = old.rows("note", "depaper_unfinished_imports").await;
-    assert_eq!(notes, [note(&[archive, thumbnail].join(","))]);
-    let expected = ["1|thumbnail", "2|original,thumbnail"];
-    let lost = "depaper_document_files WHERE lost_files IS NOT NULL ORDER BY id";
-    assert_eq!(old.rows("id, lost_files", lost).await, expected);
-    assert_eq!([log.lines(UNKNOWN).len(), log.lines(LOST).len()], [1, 1]);
-    let text = report(&old.places).await.unwrap();
-    assert!(text.contains("  document 2, original: "), "{text}");
-    ignore(&old.places).await.unwrap();
-    let log = start(&old).await;
-    assert_eq!([log.lines(UNKNOWN).len(), log.lines(LOST).len()], [0, 0]);
 }
 
 /// Another program has the old database open and lets nobody read.

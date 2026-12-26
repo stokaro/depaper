@@ -60,7 +60,13 @@ jobs:
       matrix:
         include:
           - { part: recorded answers, arguments: check }
-          - { part: takeover, arguments: check-takeover --allow-unlisted }
+          - { part: takeover from SQLite, arguments: check-takeover --allow-unlisted --system sqlite }
+          - { part: takeover from PostgreSQL, arguments: check-takeover --allow-unlisted --system postgres }
+          # The oldest and the newest version that Depaper supports.
+          - { part: takeover from MariaDB 10.11, arguments: check-takeover --allow-unlisted --system mariadb, mariadb: "10.11" }
+          - { part: takeover from MariaDB 12.3, arguments: check-takeover --allow-unlisted --system mariadb, mariadb: "12.3" }
+    env:
+      MARIADB_VERSION: ${{ matrix.mariadb || '12.3' }}
     steps:
       - *checkout
       - *rust

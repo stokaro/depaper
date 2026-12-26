@@ -61,7 +61,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `gridcraft-pdf` (in `crates/sheet-pdf`), `epaint_default_fonts` (in `crates/last-font`) | They take the place of two crates that the libraries for office files use, see [office-files.md](office-files.md#changes-to-foreign-code) | started |
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208) and completion of words (#137) |
 | `depaper-texts` | The texts that a person reads in an answer, in all languages, and the choice of the language | started, English and German |
-| `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | started, without MariaDB (#67) |
+| `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | started |
 | `depaper-archive` | Export, import, bulk download and share link bundles | with #95, #142, #144 and #188 |
 
 A crate is added when it has content. The dependencies go one way: `depaper-http` and the commands call `depaper-core`, and `depaper-core` calls the database, the queue and the storage.

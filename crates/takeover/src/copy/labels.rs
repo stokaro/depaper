@@ -13,6 +13,9 @@ use crate::old::{
 };
 use crate::portion::Portion;
 
+/// How many characters a name can have in each table here.
+const LENGTH: usize = 128;
+
 const TEMPLATE_NUMBERS: &str =
     "numbers of OCR templates that do not fit, which are the nearest possible ones now";
 
@@ -20,6 +23,7 @@ impl Copy<'_, '_> {
     pub async fn labels(&mut self) -> Result<(), Error> {
         let mut tags = self.all::<Tag>("ORDER BY id").await?;
         let ids: HashSet<i64> = tags.iter().map(|tag| tag.id).collect();
+        let mut names = self.names("tag", "documents_tag", LENGTH).await?;
         // A tag must come after its parent.
         let mut portion = Portion::default();
         while !tags.is_empty() {
@@ -44,13 +48,15 @@ impl Copy<'_, '_> {
                 let parent = tag.parent_id.filter(|_| !circle);
                 let parent = self.known.reference("tag", parent);
                 let owner = self.known.reference("user", tag.owner_id);
+                let owners = [tag.owner_id, owner];
+                let name = names.give(&mut self.known, tag.id, owners, tag.name.clone());
                 portion.add(
                     "depaper_tags",
                     row! {
                         id: tag.id,
-                        name: tag.name.as_str(),
-                        name_sort: sort_key(&tag.name),
-                        name_fold: folded(&tag.name),
+                        name_sort: sort_key(&name),
+                        name_fold: folded(&name),
+                        name: name,
                         color: tag.color.as_str(),
                         is_inbox_tag: tag.is_inbox_tag,
                         parent_id: parent,
@@ -70,56 +76,71 @@ impl Copy<'_, '_> {
         }
         self.writer.write(portion).await?;
 
+        let mut names = self
+            .names("correspondent", "documents_correspondent", LENGTH)
+            .await?;
         self.each("ORDER BY id", |known, portion, old: Correspondent| {
             known.add("correspondent", old.id);
+            let owner = known.reference("user", old.owner_id);
+            let name = names.give(known, old.id, [old.owner_id, owner], old.name);
             portion.add(
                 "depaper_correspondents",
                 row! {
                     id: old.id,
-                    name_sort: sort_key(&old.name),
-                    name_fold: folded(&old.name),
-                    name: old.name,
+                    name_sort: sort_key(&name),
+                    name_fold: folded(&name),
+                    name: name,
                     match_text: old.matching,
                     match_algorithm: old.matching_algorithm,
                     match_ignores_case: old.is_insensitive,
-                    owner_id: known.reference("user", old.owner_id),
+                    owner_id: owner,
                 },
             );
             Ok(())
         })
         .await?;
+        let mut names = self
+            .names("document type", "documents_documenttype", LENGTH)
+            .await?;
         self.each("ORDER BY id", |known, portion, old: DocumentType| {
             known.add("document_type", old.id);
+            let owner = known.reference("user", old.owner_id);
+            let name = names.give(known, old.id, [old.owner_id, owner], old.name);
             portion.add(
                 "depaper_document_types",
                 row! {
                     id: old.id,
-                    name_sort: sort_key(&old.name),
-                    name_fold: folded(&old.name),
-                    name: old.name,
+                    name_sort: sort_key(&name),
+                    name_fold: folded(&name),
+                    name: name,
                     match_text: old.matching,
                     match_algorithm: old.matching_algorithm,
                     match_ignores_case: old.is_insensitive,
-                    owner_id: known.reference("user", old.owner_id),
+                    owner_id: owner,
                 },
             );
             Ok(())
         })
         .await?;
+        let mut names = self
+            .names("storage path", "documents_storagepath", LENGTH)
+            .await?;
         self.each("ORDER BY id", |known, portion, old: StoragePath| {
             known.add("storage_path", old.id);
+            let owner = known.reference("user", old.owner_id);
+            let name = names.give(known, old.id, [old.owner_id, owner], old.name);
             portion.add(
                 "depaper_storage_paths",
                 row! {
                     id: old.id,
-                    name_sort: sort_key(&old.name),
-                    name_fold: folded(&old.name),
-                    name: old.name,
+                    name_sort: sort_key(&name),
+                    name_fold: folded(&name),
+                    name: name,
                     path: old.path,
                     match_text: old.matching,
                     match_algorithm: old.matching_algorithm,
                     match_ignores_case: old.is_insensitive,
-                    owner_id: known.reference("user", old.owner_id),
+                    owner_id: owner,
                 },
             );
             Ok(())
@@ -205,8 +226,12 @@ impl Copy<'_, '_> {
     }
 
     pub async fn ocr_templates(&mut self) -> Result<(), Error> {
+        let table = "documents_ocrtemplate";
+        let mut names = self.names("OCR template", table, LENGTH).await?;
         self.each("ORDER BY id", |known, portion, old: OcrTemplate| {
             known.add("ocr_template", old.id);
+            let owner = known.reference("user", old.owner_id);
+            let name = names.give(known, old.id, [old.owner_id, owner], old.name);
             // A version stands for its document.
             let sample = old
                 .sample_document_id
@@ -220,8 +245,8 @@ impl Copy<'_, '_> {
                 "depaper_ocr_templates",
                 row! {
                     id: old.id,
-                    name_sort: sort_key(&old.name),
-                    name: old.name,
+                    name_sort: sort_key(&name),
+                    name: name,
                     match_text: old.matching,
                     match_algorithm: old.matching_algorithm,
                     match_ignores_case: old.is_insensitive,
@@ -233,7 +258,7 @@ impl Copy<'_, '_> {
                     combine_formats: old.combine_formats,
                     created_at: old.created,
                     modified_at: old.updated,
-                    owner_id: known.reference("user", old.owner_id),
+                    owner_id: owner,
                 },
             );
             Ok(())

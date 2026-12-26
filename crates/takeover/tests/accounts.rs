@@ -168,10 +168,9 @@ async fn add_secrets(old: &Installation) -> Vec<(&'static Place, String, String,
                 Form::Hash => format!("pbkdf2_sha256$1000000${secret}"),
                 Form::Json => json!({ "a": [secret], "ü": null }).to_string(),
             };
-            let quoted = value.replace('\'', "''");
-            let table = place.old;
+            let (table, quoted) = (place.old, old.quoted(&value));
             old.run_old(&format!(
-                "UPDATE {table} SET {column} = '{quoted}' WHERE CAST({id} AS TEXT) = '{row}'"
+                "UPDATE {table} SET \"{column}\" = {quoted} WHERE CAST({id} AS TEXT) = '{row}'"
             ))
             .await;
             secrets.push((place, row, value, secret));
@@ -180,14 +179,14 @@ async fn add_secrets(old: &Installation) -> Vec<(&'static Place, String, String,
     secrets
 }
 
-on_both_systems! {
+on_every_old_system! {
     async fn secrets_stay_the_same_and_out_of_the_log(old: Installation) {
         collect_log();
         let secrets = add_secrets(&old).await;
         let keys = KEYS.map(|name| (name, random_password()));
         for (name, key) in &keys {
-            let key = key.replace('\'', "''");
-            old.run_old(&format!("UPDATE paperless_applicationconfiguration SET {name} = '{key}'")).await;
+            let key = old.quoted(key);
+            old.run_old(&format!("UPDATE paperless_applicationconfiguration SET {name} = {key}")).await;
         }
         old.start().await.unwrap();
         assert!(secrets.len() > 20);
