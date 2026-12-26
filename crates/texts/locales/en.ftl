@@ -337,6 +337,9 @@ repeated-id =
     }
 # $permission is a code that somebody has typed.
 missing-permission = There is no permission "{ $permission }".
+# A column of the document list. $column is a name in the request, such as `title`.
+missing-column = There is no column "{ $column }".
+too-many-columns = A saved view can have { $most } columns at most.
 
 ## The API: tags, correspondents, document types and storage paths
 

@@ -15,7 +15,7 @@ use crate::object::Change;
 use crate::random::random_word;
 use crate::{
     Actor, Archive, Column, Editable, Error, Filter, Kind, Object, Order, Problems, TextMatch,
-    history, moves, now, search, workflow,
+    history, moves, now, saved_view, search, workflow,
 };
 
 /// The key of `extra_data` with the choices of a field.
@@ -312,7 +312,7 @@ impl Editable for CustomField {
         let documents = documents_with(change.connection.system(), Self::KIND, &[self.id]);
         lock_documents(change.connection, documents.clone()).await?;
         lose_value(change, (self.id, &self.name), documents).await?;
-        forget_in_views(change.connection, self.id).await?;
+        saved_view::forget_field(change.connection, self.id).await?;
         workflow::before_deletion(change, Self::KIND, vec![self.id]).await
     }
 }
@@ -427,38 +427,4 @@ async fn lose_value(
     history::record_for_all(change, documents.clone(), &changes).await?;
     touch(change.connection, documents.clone()).await?;
     search::update_later(change.connection, documents).await
-}
-
-/// Saved views lose the column of a field. A view that is sorted by the field is
-/// sorted by the date of the documents then. The filter rules stay, because a
-/// view without its rule would show more documents than before.
-async fn forget_in_views(connection: &mut Connection, field: i64) -> Result<(), Error> {
-    let views = || Alias::new("depaper_saved_views");
-    let (sort_field, display_fields) = (Alias::new("sort_field"), Alias::new("display_fields"));
-    let name = format!("custom_field_{field}");
-    let sort = Query::update()
-        .table(views())
-        .value(sort_field.clone(), "created")
-        .and_where(Expr::col(sort_field).eq(name.as_str()))
-        .take();
-    connection.execute(&sort).await?;
-    let with_columns = Query::select()
-        .columns([Alias::new("id"), display_fields.clone()])
-        .from(views())
-        .and_where(Expr::col(display_fields.clone()).like(format!("%\"{name}\"%")))
-        .take();
-    let with_columns: Vec<(i64, String)> = connection.fetch_all(&with_columns).await?;
-    for (view, columns) in with_columns {
-        let Ok(mut columns) = serde_json::from_str::<Vec<Value>>(&columns) else {
-            continue;
-        };
-        columns.retain(|column| *column != name.as_str());
-        let update = Query::update()
-            .table(views())
-            .value(display_fields.clone(), Value::from(columns).to_string())
-            .and_where(Expr::col(Alias::new("id")).eq(view))
-            .take();
-        connection.execute(&update).await?;
-    }
-    Ok(())
 }

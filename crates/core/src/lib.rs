@@ -31,6 +31,7 @@ mod preferences;
 mod queue;
 mod random;
 mod right;
+mod saved_view;
 mod search;
 mod second_factor;
 mod session;
@@ -91,6 +92,7 @@ pub use pages::{
 pub use password::problem as password_problem;
 pub use preferences::Appearance;
 pub use right::{Action, Kind, Right};
+pub use saved_view::{FilterRule, SavedView, SavedViewInput};
 pub use search::{
     Rebuild, SearchHit, SearchIndex, SearchOrder, SearchResult, SearchState, SearchStatus,
     SearchText,

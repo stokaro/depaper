@@ -46,7 +46,7 @@ The last column has the main issues that build on the table.
 | `depaper_share_links` | Public links to one document | #96 |
 | `depaper_share_link_bundles` | Public links to a ZIP file with several documents | #188 |
 | `depaper_share_link_bundle_documents` | Documents of a bundle | #188 |
-| `depaper_saved_views` | Filters of the document list with a name | #101 |
+| `depaper_saved_views` | Filters of the document list with a name, see [saved-views.md](saved-views.md) | #101 |
 | `depaper_saved_view_rules` | The filter rules of a saved view | #102 |
 | `depaper_ocr_templates` | Templates that read zones of a page | #201 |
 | `depaper_ocr_zones` | Zones of a template | #201, #202 |
@@ -139,7 +139,8 @@ The price is space: the column is as large as the text itself.
 - `current_file_id` and `last_version_number` change in the transaction that adds, deletes or restores a version.
 - A file is stored before its row is committed, and a row is deleted before its file. The crate `depaper-storage` explains why.
 - The API shows `file_id` of a link or of a member of a bundle as `document`, if it has a value. The recorded answers of the reference have it like this.
-- `name_copy` of a new saved view is 0. Other values exist only for old views with the same name and owner. After a rename, the server sets it to 0.
+- `name_copy` of a new saved view is 0. Other values exist only for old views with the same name and owner. A view with a new name or a new owner gets 0. The index does not find an old view with this name and another number, so the server looks for all of them first.
+- The preferences of a user have IDs of saved views in a JSON text. The deletion of a view takes its ID out of the text of each user, in the transaction of the deletion. An ID without a view has no effect.
 - A session is stored under the SHA-256 hash of the value in the cookie, so a copy of the database does not sign anybody in. A new password and a deactivated account end all sessions of the user.
 - `depaper_sessions` also has the sign-ins that wait for the code of an authenticator app, for ten minutes at most. The hash of such a row has another prefix, so its cookie never works as a session. The right code removes the row and starts a session.
 - A link for a new password is a row of `depaper_sessions` too, for one hour at most and with a prefix of its own. So everything that ends the sessions of a user also ends the link: a new password, or a deactivated account. The hash includes the mail address, so a link ends when the user gets another one.

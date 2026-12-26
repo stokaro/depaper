@@ -126,7 +126,8 @@ pub trait Editable: Object {
 
     /// Locks the documents that the change or the deletion of an object writes
     /// too, before anything locks the object. A change has the old object and
-    /// the input. The reason is in [`label::hold_documents`].
+    /// the input. The reason is in [`label::hold_documents`]. A saved view holds
+    /// custom fields here, for the same reason.
     ///
     /// [`label::hold_documents`]: crate::label::hold_documents
     fn hold_documents(
@@ -1134,7 +1135,8 @@ async fn checked<T: Editable>(
     }
 }
 
-fn taken<T: Editable>(error: depaper_database::Error) -> Error {
+/// The answer to a value that another object has.
+pub(crate) fn taken<T: Editable>(error: depaper_database::Error) -> Error {
     match error.is_unique_violation() {
         true => Problems::one(T::TAKEN.0, T::TAKEN.1).into(),
         false => error.into(),
