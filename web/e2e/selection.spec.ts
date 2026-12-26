@@ -1,5 +1,15 @@
 import type { Page } from '@playwright/test';
-import { asUser, documentCount, documentsOfServer, expect, showAs, shownDocuments, test } from './test.ts';
+import {
+  asUser,
+  documentCount,
+  documentsOfServer,
+  expect,
+  muchLater,
+  ownArchive,
+  showAs,
+  shownDocuments,
+  test,
+} from './test.ts';
 
 const sixty = `documents?id__in=${Array.from({ length: 60 }, (_, index) => index + 100).join()}`;
 const row = (page: Page, id: number | undefined) => page.locator(`[data-document="${id}"]`);
@@ -210,25 +220,51 @@ test.describe('another filter', () => {
   });
 
   test.describe('without an answer', () => {
-    test.use({ expectedMessages: [/500/] });
+    test.use({ expectedMessages: [/50[02]/] });
+    const message = (page: Page) => page.getByText('cannot say which of the selected documents match');
+    const questions = /api\/documents\/\?.*fields=id(&|$)/;
 
-    test('says so, and tries again', async ({ page }) => {
-      let isBroken = true;
-      const questions: string[] = [];
-      await page.route(/api\/documents\/\?.*fields=id(&|$)/, async (route) => {
-        questions.push(route.request().url());
-        await (isBroken ? route.fulfill({ status: 500, json: {} }) : route.continue());
+    /**
+     * Selects a document, and filters by its tag. Nobody else changes this archive, and the browser has no older
+     * answer for the filter. So the list has only one answer.
+     */
+    async function filterByOwnTag(page: Page): Promise<void> {
+      await ownArchive(page);
+      expect((await page.request.patch('api/documents/101/', { data: { tags: [3] } })).ok()).toBe(true);
+      await open(page, 'documents?title_search=delivery', 20);
+      await row(page, 101).click(free);
+      await row(page, 101).getByRole('button', { name: 'Tax 2026' }).click();
+      await expect(page).toHaveURL(/tags__id__all=3/);
+      await expect(message(page)).toBeVisible();
+    }
+
+    test('asks again by itself, also if nothing else fails', async ({ page }) => {
+      let failures = 2;
+      await page.route(questions, async (route) => {
+        failures -= 1;
+        await (failures < 0 ? route.continue() : route.fulfill({ status: 502, body: 'Bad gateway' }));
       });
-      const ids = await open(page, 'documents');
-      await prepareTax(page);
-      await expect.poll(() => shownDocuments(page)).toEqual(ids);
-      await row(page, ids[0]).click(free);
-      await filterByTax(page);
-      await expect(page.getByText('cannot say which of the selected documents match')).toBeVisible();
+      await filterByOwnTag(page);
+      // While a question is on its way, there is no message for a moment.
+      await expect.poll(() => failures).toBe(-1);
+      await expect(documentCount(page)).toHaveAttribute('aria-busy', 'false');
+      await says(page, '1 of 1 selected');
+      await expect(message(page)).toHaveCount(0);
+    });
+
+    test('says so, and the user can try again', async ({ page }) => {
+      const asked: string[] = [];
+      let isBroken = true;
+      await page.route(questions, async (route) => {
+        asked.push(route.request().url());
+        await (isBroken ? route.fulfill({ status: 500, headers: muchLater, json: {} }) : route.continue());
+      });
+      await filterByOwnTag(page);
       isBroken = false;
       await page.getByRole('main').getByRole('button', { name: 'Try again' }).click();
-      await expect(page.getByText('cannot say which of the selected documents match')).toHaveCount(0);
-      expect(questions.at(-1)).toContain(`id__in=${ids[0]}`);
+      await expect(message(page)).toHaveCount(0);
+      expect(asked).toHaveLength(2);
+      expect(asked[1]).toContain('id__in=101');
     });
   });
 });
