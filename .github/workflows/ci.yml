@@ -24,7 +24,8 @@ jobs:
     # Half of the test programs run in each job, by the first letter of the name.
     name: check (${{ matrix.tests }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # On main, one of the two also packs and sends the cache at the end.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
