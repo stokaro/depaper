@@ -838,10 +838,14 @@ test.describe('tags', () => {
 
     test('stop a save that removes another one, and nothing else', async ({ page, request }) => {
       const id = ownDocument(274);
-      await change(request, id, { tags: [8, 10] });
+      // The names come last in each list of tags, because the tags stay for the other tests.
+      const create = async (name: string, parent: number | null) =>
+        (await (await request.post('api/tags/', { data: { name: `Zz ${name} ${id}`, parent } })).json()).id;
+      const upper = await create('Upper', null);
+      await change(request, id, { tags: [8, upper] });
       const changes = await open(page, id);
       const tags = chosen(page, 'Tags');
-      await expect(tags.filter({ hasText: 'Flat' })).toBeVisible();
+      await expect(tags.filter({ hasText: 'Zz Upper' })).toBeVisible();
       let isBroken = true;
       let asked = 0;
       await page.route('**/api/tags/*', async (route) => {
@@ -849,10 +853,8 @@ test.describe('tags', () => {
         if (isBroken) return route.fulfill({ status: 500, json: { detail: 'Broken' } });
         return route.continue();
       });
-      const { id: news } = await (
-        await request.post('api/tags/', { data: { name: `Attic ${id}`, parent: 10 } })
-      ).json();
-      await change(request, id, { tags: [8, 10, news] });
+      const lower = await create('Lower', upper);
+      await change(request, id, { tags: [8, upper, lower] });
       await comeBack(page);
       const unknown = tags.filter({ hasText: /1\W* private tag/ });
       await expect(unknown).toBeVisible();
@@ -860,7 +862,7 @@ test.describe('tags', () => {
       await saves(page);
       expect(changes).toHaveLength(1);
 
-      await tags.filter({ hasText: 'Flat' }).getByRole('button', { name: 'Remove' }).click();
+      await tags.filter({ hasText: 'Zz Upper' }).getByRole('button', { name: 'Remove' }).click();
       await save(page).click();
       const failure = page.getByRole('alert').filter({ hasText: 'the names of the tags did not load' });
       await expect(failure).toBeVisible();
@@ -872,7 +874,7 @@ test.describe('tags', () => {
       expect(asked - before).toBeLessThan(3);
       isBroken = false;
       await failure.getByRole('button', { name: 'Try again' }).click();
-      const question = page.getByRole('group', { name: /^New in the meantime: \W*Attic/ });
+      const question = page.getByRole('group', { name: /^New in the meantime: \W*Zz Lower/ });
       await expect(question).toBeFocused();
       await expect(failure).toHaveCount(0);
       expect(changes).toHaveLength(1);
