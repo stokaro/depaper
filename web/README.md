@@ -92,9 +92,9 @@ useKeys(text('title-documents'), [
 
 `useSelection()` in `src/documents/selection/` keeps the documents that the user has chosen. They stay when the user opens another page of the list, another form or a document.
 
-- `chosen` is `{ isAll, ids }`. With `isAll`, everything that matches the filter is chosen, and `ids` are the ones that the user has taken out. The API has the same two forms, `documents` and `all` with `excluded_documents`. Never load a list of IDs to get from one to the other.
+- `chosen` is `{ isAll, ids }`. With `isAll`, everything that matches the filter is chosen, and `ids` are the ones that the user has taken out. Nobody needs all IDs for that, so a click in a long list costs nothing. An action loads them, see [below](#changes-of-many-documents).
 - After a change of the filter or of a document, the page asks the server which of the chosen documents still match. **An action must wait for `isReady`.** Clicks during the question are not lost. The rows of the last answer stay while the next page or order loads, and clicks on them count too.
-- **An action with `isAll` sends the number of documents that the user saw**, in `expected_count`. The whole list also has the documents that arrive later, and nobody has seen them. The server refuses another number with a clear message (#91), and the user confirms again. This is an addition of Depaper: a client that sends no number works as with v3.6.3.
+- **A whole list without a document is no choice any more.** Otherwise the next document that comes into the list would be chosen without a click, for example after another tab has deleted all others.
 - The table or the list of cards gets `keys` and gives its changes to `onKeys`. `keys` can be the object that React Aria has given before, because it also knows where a range with Shift begins. A range reaches only over the rows of one page.
 - The first click must not move the rows, or the second click of a double click hits another document. So the number of chosen documents stands in the place of the number of documents. The actions on a selection take the place of the filters, and have the same height.
 
@@ -119,12 +119,12 @@ The menu "Actions" has the access, the two operations that make new PDF files (`
 - **What a turn could not do is only in a sentence of the server.** `failuresIn()` in `pages.ts` reads the numbers of the documents from it, so that the user sees titles and reasons in the right language. Any other sentence is shown as it is. A list in the result of the task would replace this (#407).
 - **The order of the selection is the order of the pages.** The selection keeps the order of the clicks, also when it is compared with a changed list. In the dialog, a row can be dragged, and it has two buttons for the keyboard.
 - **A deletion turns "the whole list" into its documents**, right before the request. Otherwise a document that comes into the list later would be selected without a click, also after a lost answer or when only a part was deleted.
-- **"Undo" is `src/trash/undo.ts`.** The server refuses a whole portion because of one document that is not in the trash any more. So `bringBack()` looks again what is left after each failure, goes on with that, and says how many are back.
+- **"Undo" is `restore()` in `src/trash/undo.ts`.** The server refuses a whole portion because of one document that is not in the trash any more. So `bringBack()` looks again what is left after each failure, goes on with that, and says how many are back. The trash does one thing at a time, so a second "Undo" waits. After a second, a notification says how far it is. The work ends with the tab, so the browser asks before it closes. After that, "Restore all" in the trash is the way back. The server gets a task for this with #441.
 
 Reading again has two ends. The task of the request only makes a task for each document, and these can take hours:
 
 - **`readings.ts` follows the tasks of the documents.** Nothing links them with the request. So it asks for all tasks of the kind `reprocess_document` that the server added while the task of the request ran. If their number is another one, somebody else has started readings at the same moment, and the page says that it does not know the end. The same is true for a user without the right to see tasks.
-- **A notification says how far it is.** Its text is a `LiveText`, so it changes in its place. It stays in the list behind the bell after the user has closed the popup, and the result takes its place. After a reload, the page does not know about the readings any more. The page with the tasks (#173) will show them.
+- **A notification says how far it is.** Its text is a `LiveText`, so it changes in its place. A screen reader hears the beginning, the end and three steps between them, because the work can take hours. It stays in the list behind the bell after the user has closed the popup, and the result takes its place. After a reload, the page does not know about the readings any more. The page with the tasks (#173) will show them.
 - **`modified` does not change** when a document is read again, so an open page would not hear of the new text. `followReadings()` loads it at the end.
 - **Nobody can stop the readings yet** (#422). The question says so.
 

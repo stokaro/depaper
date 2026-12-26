@@ -43,7 +43,7 @@ export function useSelection(filters: Filters, shown: Shown | undefined): Docume
   // Before the browser draws, so that nobody sees the old choice as a ready one for the new filter.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the question has the filters in it
   useLayoutEffect(() => {
-    if (question !== undefined && time !== undefined) store.follow(filters, question, time);
+    if (question !== undefined && time !== undefined) store.follow(filters, question, time, total);
   }, [question, time]);
 
   // This is no query, so it has to tell itself that it needs an answer. The list has a message about it.

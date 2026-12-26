@@ -146,3 +146,22 @@ test('another document in the list is a new question, and Undo leaves out what i
   await expect(notice(page, /2\W* documents are back\. Not in the trash any more: \W*1/)).toBeVisible();
   expect(await shown()).toEqual(ids);
 });
+
+test('everything in the trash comes back with one button', async ({ page, request }) => {
+  const archive = await Archive.open(page, request, base);
+  const mark = randomBytes(4).toString('hex');
+  const ids: number[] = [];
+  for (const name of ['one', 'two']) ids.push(await archive.import(`${name}-${mark}.txt`, `${name} ${mark}`));
+  for (const id of ids) {
+    const answer = await request.delete(`${base}/api/documents/${id}/`, { headers: headersOf(archive.user) });
+    expect(answer.status()).toBe(204);
+  }
+  await page.goto(`${base}/trash`);
+  await button(page, 'Restore all').click();
+  await expect(page.getByRole('alertdialog')).toContainText(/2\W* documents come back from the trash/);
+  await press(page, 'Restore');
+  await expect(notice(page, /2\W* documents restored/)).toBeVisible();
+  await expect(page.getByText('The trash is empty.')).toBeVisible();
+  const shown = (await archive.list('documents', 'page_size=50')).map(({ id }: { id: number }) => id);
+  expect(inOrder(shown)).toEqual(inOrder(ids));
+});

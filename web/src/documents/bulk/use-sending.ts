@@ -35,6 +35,8 @@ interface Job {
   /** For a change of tags: the ones that the user has seen. */
   tags?: SeenTags;
   onSend?: ((documents: readonly number[]) => void) | undefined;
+  /** Of a single document. The notice names it. */
+  title?: string | undefined;
   /** An earlier attempt got no answer, so the server can have done the work already. */
   isRepeated: boolean;
 }
@@ -118,6 +120,7 @@ export function useSending(onStarted: () => void) {
         running.start(started.taskId, {
           ...sentOf(job.work, job.target.count),
           documents: started.documents,
+          title: job.title,
         });
         if (isHere(job)) onStarted();
         return;
@@ -184,10 +187,10 @@ export function useSending(onStarted: () => void) {
       setTarget(undefined);
     },
     /** `onSend` gets the documents right before the request, also when the dialog is closed by then. */
-    send: (work: Work, to: Target, { tags, onSend }: Pick<Job, 'tags' | 'onSend'> = {}) => {
+    send: (work: Work, to: Target, more: Pick<Job, 'tags' | 'onSend' | 'title'> = {}) => {
       if (sender.current === dialog.current) return;
       sender.current = dialog.current;
-      sending.mutate({ dialog: dialog.current, target: to, work, tags, onSend, isRepeated });
+      sending.mutate({ dialog: dialog.current, target: to, work, ...more, isRepeated });
     },
   };
 }

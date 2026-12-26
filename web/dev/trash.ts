@@ -60,7 +60,11 @@ export function createTrash(archive: Archive) {
       const seen = of(reader)
         .filter((document) => rights === undefined || [null, reader].includes(document.owner))
         .toSorted((one, other) => Date.parse(other.deleted_at ?? '') - Date.parse(one.deleted_at ?? ''))
-        .map((document) => ({ ...document, user_access: accessOf(document, reader, rights) }));
+        .map((document) => ({
+          ...document,
+          // As from the server, only for who asks for it.
+          ...(query.get('user_access') === 'true' && { user_access: accessOf(document, reader, rights) }),
+        }));
       const fields = query.get('fields')?.split(',');
       if (!fields) return seen;
       return seen.map((entry) =>

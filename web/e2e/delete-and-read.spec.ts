@@ -297,6 +297,65 @@ test.describe('deleting', () => {
       });
     });
 
+    test('in another tab leaves no whole list, so a later document is not selected', async ({ page }) => {
+      const tag = await ask(page);
+      await press(deleting(page), 'Cancel');
+      await expect(documentCount(page)).toHaveText(/^\W*3\W* of \W*3\W* selected$/);
+      for (const id of three) await page.request.delete(`api/documents/${id}/`);
+      await comeBack(page);
+      await expect(documentCount(page)).toHaveText(/^\W*0\W* documents with these filters$/);
+      await patch(page, 104, { tags: [tag] });
+      await comeBack(page);
+      await expect(page.locator('[data-document="104"]')).toBeVisible();
+      await expect(page.locator('[data-document="104"]')).not.toHaveAttribute('aria-selected', 'true');
+      await expect(bar(page)).toHaveCount(0);
+    });
+
+    test('of single documents has the title in each notice, and one Undo waits for the other', async ({
+      page,
+    }) => {
+      await patch(page, first, { title: 'Contract' });
+      await patch(page, second, { title: 'Receipt' });
+      await page.goto(listOf(three));
+      for (const [id, title] of [
+        [first, 'Contract'],
+        [second, 'Receipt'],
+      ] as const) {
+        await page.locator(`[data-document="${id}"]`).click(free);
+        await expect(documentCount(page)).toHaveText(/^\W*1\W.*selected$/);
+        await choose(page, 'Delete …');
+        await press(deleting(page), 'Move to the trash');
+        await expect(notice(page, new RegExp(`^In the trash: \\W*${title}`))).toBeVisible();
+      }
+      let answer = () => {};
+      const isFree = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const sent: number[][] = [];
+      await page.route('**/api/trash/', async (route) => {
+        sent.push(route.request().postDataJSON().documents);
+        await isFree;
+        await route.continue();
+      });
+      await page.getByRole('button', { name: /^Notifications/ }).click();
+      const entry = (text: RegExp) =>
+        page.getByRole('dialog', { name: 'Notifications' }).getByRole('listitem').filter({ hasText: text });
+      await press(entry(/^In the trash: \W*Contract/), 'Undo');
+      await expect(entry(/Depaper is bringing \W*1\W* document back/)).toBeVisible();
+      await press(entry(/^In the trash: \W*Receipt/), 'Undo');
+      await expect(entry(/The trash is still busy/)).toBeVisible();
+      expect(sent).toEqual([[first]]);
+      answer();
+      await expect(entry(/^Restored: \W*Contract/)).toBeVisible();
+      await expect(entry(/^Restored: \W*Receipt/).getByRole('link')).toHaveAttribute(
+        'href',
+        new RegExp(`/documents/${second}/details$`),
+      );
+      await expect(entry(/still busy|is bringing/)).toHaveCount(0);
+      expect(sent).toEqual([[first], [second]]);
+      expect(await trash(page)).toEqual([]);
+    });
+
     test('is taken back for all others when one is not in the trash any more', async ({ page }) => {
       await select(page, three);
       await choose(page, 'Delete …');
@@ -340,6 +399,8 @@ test.describe('reading again', () => {
     await expect(reading(page)).toContainText('Nobody can stop this after it has begun.');
     await press(reading(page), 'Read again');
     await expect(progress(page)).toContainText(/[1-5]\W* of \W*6\W* are done/);
+    // The number changes for hours, so a screen reader hears only some steps.
+    await expect(progress(page).locator('[aria-live="off"]')).toContainText('are done');
     await expect(notice(page, /6\W* documents were read again/)).toBeVisible();
     await expect(progress(page)).toHaveCount(0);
     expect(sent).toEqual([{ documents: expect.arrayContaining(ids), from_webui: true }]);

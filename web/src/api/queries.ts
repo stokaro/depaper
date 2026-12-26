@@ -189,8 +189,8 @@ export const trashQuery = (page: number) =>
   });
 
 /** Everything that is in the trash of this user now. */
-export async function allInTrash(): Promise<Pick<TrashEntry, 'id' | 'root_document'>[]> {
-  const query = { page_size: everything, fields: 'id,root_document' };
+export async function allInTrash(): Promise<Pick<TrashEntry, 'id' | 'root_document' | 'user_access'>[]> {
+  const query = { page_size: everything, fields: 'id,root_document,user_access', ...withAccess };
   return body(await api.GET('/api/trash/', { params: { query } })).results;
 }
 

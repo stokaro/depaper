@@ -631,7 +631,10 @@ export interface Messages {
   'delete-no-days': undefined;
   'delete-waiting': { count: number };
   'delete-done': { count: number };
+  'delete-done-one': { title: string | number };
   'undo': undefined;
+  'undo-waiting': { count: number };
+  'undo-progress': { count: number; done: string | number };
   'undo-some': { count: number; gone: string | number };
   'undo-none': undefined;
   'undo-partly': { done: string | number; total: string | number };
@@ -747,6 +750,7 @@ export interface Messages {
   'trash-is-empty': undefined;
   'trash-is-empty-help': undefined;
   'trash-empty': undefined;
+  'trash-restore-all': undefined;
   'trash-selected': undefined;
   'trash-restore-selected': undefined;
   'trash-delete-selected': undefined;
@@ -769,6 +773,8 @@ export interface Messages {
   'trash-ask-versions': { versions: number };
   'trash-ask-forever': undefined;
   'trash-confirm': undefined;
+  'trash-ask-restore': undefined;
+  'trash-ask-restore-all': { count: number };
   'trash-restoring': undefined;
   'trash-deleting': { done: string | number; total: string | number };
   'trash-progress': undefined;

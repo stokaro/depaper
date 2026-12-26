@@ -40,3 +40,12 @@ it('a live text tells its listeners, until they stop', () => {
   expect(heard).toEqual(['2 of 3']);
   expect(text.current()).toBe('3 of 3');
 });
+
+it('a live text is spoken a few times, also when it changes a hundred times', () => {
+  const text = new LiveText('0 of 100');
+  const spoken: string[] = [];
+  text.subscribe(() => text.spoken() && spoken.push(text.spoken()));
+  for (let done = 1; done <= 100; done += 1) text.set(`${done} of 100`, done / 100);
+  expect(spoken).toEqual(['25 of 100', '50 of 100', '75 of 100']);
+  expect(text.spoken()).toBe('');
+});

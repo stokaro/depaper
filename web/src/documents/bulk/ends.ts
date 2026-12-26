@@ -7,7 +7,7 @@ import { notify } from '../../notices/store.ts';
 import { may } from '../../pages/table.ts';
 import type { App } from '../../start/app.tsx';
 import { currentMyself } from '../../start/myself.ts';
-import { undoDeletion } from '../../trash/undo.ts';
+import { restore } from '../../trash/undo.ts';
 import { type End, Operations } from './operations.ts';
 import {
   failuresIn,
@@ -59,6 +59,8 @@ export interface Sent {
   count: number;
   /** The documents, if the page knows them. */
   documents?: readonly number[] | undefined;
+  /** Of a single document. */
+  title?: string | undefined;
 }
 
 export const sentOf = ({ kind }: Work, count: number): Sent => ({
@@ -147,7 +149,7 @@ export function createOperations(app: App): Operations<Sent> {
         { kind: 'info', text: language.current().text(waitingTexts[kind], { count }) },
         { isKept: false, stays: true },
       ),
-    tellEnd: ({ kind, count, documents }, end, taskId) => {
+    tellEnd: ({ kind, count, documents, title }, end, taskId) => {
       const { text } = language.current();
       if (!end) {
         setTimeout(loadLists, guess);
@@ -167,9 +169,12 @@ export function createOperations(app: App): Operations<Sent> {
       notify(
         {
           kind: 'good',
-          text: text('delete-done', { count }),
+          // Several of them can be behind the bell, each with its own "Undo".
+          text: title === undefined ? text('delete-done', { count }) : text('delete-done-one', { title }),
           link: { to: '/trash', text: text('open-trash') },
-          ...(documents && { undo: { text: text('undo'), run: () => void undoDeletion(app, documents) } }),
+          ...(documents && {
+            undo: { text: text('undo'), run: () => void restore(app, { ids: documents, title }) },
+          }),
         },
         { isKept: true },
       );

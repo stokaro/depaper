@@ -67,6 +67,8 @@ export class SelectionStore {
   #clicks: ReadonlyMap<number, boolean>[] = [];
   /** The filter of the list, the question for it, and the time of the answer that was seen last. */
   #wanted: Filters = {};
+  /** How many documents match it. Nobody knows this before the first answer. */
+  #total = Number.POSITIVE_INFINITY;
   #seen = { question: '', time: 0 };
   #check = 0;
   readonly #listeners = new Set<() => void>();
@@ -91,32 +93,49 @@ export class SelectionStore {
   change(changes: ReadonlyMap<number, boolean>): void {
     if (!changes.size) return;
     const chosen = withChanges(this.#selected.chosen, changes);
-    if (this.#selected.state === 'ready') this.#base = chosen;
-    else this.#clicks.push(changes);
-    this.#set({ ...this.#selected, chosen });
+    // A check that is still running looks at the clicks itself.
+    if (this.#selected.state !== 'ready') {
+      this.#clicks.push(changes);
+      this.#set({ ...this.#selected, chosen });
+      return;
+    }
+    this.#base = this.#withoutEmpty(chosen);
+    this.#set({ ...this.#selected, chosen: this.#base });
+  }
+
+  /**
+   * "The whole list" without a document is no choice any more. Otherwise the next document that comes into the list
+   * would be chosen without a click, for example after another tab has deleted all others.
+   */
+  #withoutEmpty(chosen: Chosen): Chosen {
+    return chosen.isAll && !countOf(chosen, this.#total) ? nothing : chosen;
   }
 
   /** Takes another choice. It is right for this filter, or for the one of the list. */
   replace(chosen: Chosen, filters: Filters = this.#wanted): void {
     // An older check does not matter any more.
     this.#check += 1;
+    if (JSON.stringify(filters) !== JSON.stringify(this.#wanted)) this.#total = Number.POSITIVE_INFINITY;
     this.#wanted = filters;
     this.#clicks = [];
     this.#finish(chosen);
   }
 
   /** The list has an answer. Documents that do not match any more leave the choice. */
-  follow(filters: Filters, question: string, time: number): void {
+  follow(filters: Filters, question: string, time: number, total: number): void {
     const isNewer = question === this.#seen.question && time > this.#seen.time;
     const isOtherFilter = JSON.stringify(filters) !== JSON.stringify(this.#wanted);
     this.#seen = { question, time };
     this.#wanted = filters;
-    if (isOtherFilter || isNewer) void this.compare();
+    this.#total = total;
+    // Not after a comparison: the next document can come before its answer.
+    if (!total && this.#selected.chosen.isAll) this.replace(nothing, filters);
+    else if (isOtherFilter || isNewer) void this.compare();
   }
 
   #finish(base: Chosen): void {
     this.#filters = this.#wanted;
-    const chosen = this.#clicks.reduce(withChanges, base);
+    const chosen = this.#withoutEmpty(this.#clicks.reduce(withChanges, base));
     this.#clicks = [];
     this.#base = chosen;
     this.#set({ chosen, state: 'ready' });

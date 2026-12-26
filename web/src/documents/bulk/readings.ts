@@ -124,9 +124,9 @@ export async function followReadings(
     { kind: 'info', text: wordsFor(0), live: progress },
     { isKept: true, stays: true },
   );
-  const outcome = await waitForReadings(taskId, count, (done) => progress.set(wordsFor(done))).catch(
-    () => undefined,
-  );
+  const outcome = await waitForReadings(taskId, count, (done) =>
+    progress.set(wordsFor(done), done / count),
+  ).catch(() => undefined);
   // A document that was read again has the same time of the last change, so no message says it to an open page.
   loadLists();
   const named = namedIn({ leftOut: outcome?.failed ?? [], withoutBookmarks: [] });

@@ -1051,8 +1051,21 @@ delete-done =
         [one] { $count } document is in the trash.
        *[other] { $count } documents are in the trash.
     }
+# For a single document. $title is its title.
+delete-done-one = In the trash: { $title }
 # The button in this notice. It brings the documents back.
 undo = Undo
+# The trash does one thing at a time.
+undo-waiting =
+    { $count ->
+        [one] The trash is still busy. After that, { $count } document comes back. If you close this tab, it stays in the trash.
+       *[other] The trash is still busy. After that, { $count } documents come back. If you close this tab, they stay in the trash.
+    }
+undo-progress =
+    { $count ->
+        [one] Depaper is bringing { $count } document back. If you close this tab, it can stay in the trash.
+       *[other] Depaper is bringing documents back: { $done } of { $count } are done. You can go on working. If you close this tab, the others stay in the trash.
+    }
 # After it. $count documents are back, and $gone were not in the trash any more.
 undo-some =
     { $count ->
@@ -1348,6 +1361,7 @@ trash-is-empty = The trash is empty.
 trash-is-empty-help = A document that you delete comes here first, so you can bring it back.
 # Button for all pages of the list.
 trash-empty = Empty the trash
+trash-restore-all = Restore all
 # The group of buttons for the selected documents.
 trash-selected = Selected documents
 trash-restore-selected = Restore
@@ -1396,6 +1410,13 @@ trash-ask-versions =
     }
 trash-ask-forever = Nobody can undo this.
 trash-confirm = Delete for good
+# The question before everything in the trash comes back
+trash-ask-restore = Restore everything?
+trash-ask-restore-all =
+    { $count ->
+        [one] { $count } document comes back from the trash.
+       *[other] { $count } documents come back from the trash, also the ones that you deleted some time ago.
+    }
 # In the line below the list, while the server works
 trash-restoring = Restoring
 trash-deleting = { $done } of { $total } deleted for good

@@ -361,7 +361,9 @@ export function BulkBar({
     return isSlow ? { count: 0, text: text('bulk-listing'), isQuiet: true } : undefined;
   };
   const other = newsFor(sending, titles, text) ?? listing();
-  const [onlyOne] = target?.count === 1 && !target.chosen.isAll ? target.chosen.ids : [];
+  const [onlyOne] = target?.count === 1 ? (target.ids ?? (target.chosen.isAll ? [] : target.chosen.ids)) : [];
+  const onlyTitle =
+    onlyOne === undefined ? undefined : titles.get(onlyOne) || text('untitled', { id: String(onlyOne) });
   const linesWith = (most?: number) =>
     wish && effect
       ? linesOf(effect, wish.items, {
@@ -582,7 +584,7 @@ export function BulkBar({
         <LaterDialog
           load={loadDeleteQuestion}
           count={target?.count ?? count}
-          title={onlyOne === undefined ? undefined : titles.get(onlyOne)}
+          title={onlyTitle}
           isOpen
           isBusy={isBusy}
           error={sending.error}
@@ -593,6 +595,7 @@ export function BulkBar({
               // From now on, these ones are selected and no longer "the whole list". It would also mean the documents
               // that come into the list later.
               onSend: selection.choose,
+              title: onlyTitle,
             })
           }
           onClose={close}

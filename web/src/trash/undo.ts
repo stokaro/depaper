@@ -1,12 +1,12 @@
-/** Takes a deletion back that has just happened. The user does not look at the trash for it. */
+/** Brings documents back from the trash, also very many: after "Undo", and for "Restore all". */
 
 import { api, body } from '../api/client.ts';
 import { isAway } from '../api/failure.ts';
 import { allInTrash } from '../api/queries.ts';
-import { notify } from '../notices/store.ts';
+import { LiveText, notify } from '../notices/store.ts';
 import { textOfFailure } from '../parts/message.tsx';
 import type { App } from '../start/app.tsx';
-import { atOnce, beginWork, currentWork, endWork, subscribeToWork } from './work.ts';
+import { atOnce, beginWork, currentWork, endWork, subscribeToWork, tellWork } from './work.ts';
 
 /** So often the work goes on after a failure that has changed something. */
 const mostTries = 5;
@@ -28,6 +28,7 @@ export async function bringBack(
   ids: readonly number[],
   idsInTrash: () => Promise<readonly number[]>,
   send: (ids: number[]) => Promise<readonly number[]>,
+  tellDone: (done: number) => void = () => {},
 ): Promise<Undone> {
   let done = 0;
   let left = ids;
@@ -42,6 +43,7 @@ export async function bringBack(
       try {
         done += (await send(part)).length;
         left = left.slice(part.length);
+        tellDone(done);
       } catch (error) {
         const now = await stillThere(left).catch(() => {
           throw error;
@@ -51,6 +53,7 @@ export async function bringBack(
         tries += 1;
         const isStuck = now.length === left.length || tries >= mostTries;
         left = now;
+        tellDone(done);
         if (isStuck && left.length) throw error;
       }
     }
@@ -71,15 +74,37 @@ const whenFree = (): Promise<void> =>
     });
   });
 
-function tell(app: Pick<App, 'language' | 'queries'>, total: number, { done, left, error }: Undone): void {
+/** What comes back. */
+export interface Restored {
+  ids: readonly number[];
+  /** Of a single document. */
+  title?: string | undefined;
+  /** All of them are single versions of documents that stay, so no document comes back. */
+  areVersions?: boolean;
+}
+
+type Place = Pick<App, 'language' | 'queries'>;
+
+function tell(app: Place, restored: Restored, { done, left, error }: Undone): void {
   const { text } = app.language.current();
-  const link = { to: '/trash', text: text('open-trash') };
+  const { ids, title, areVersions = false } = restored;
+  const total = ids.length;
+  if (error === undefined && done === total) {
+    const [only] = ids;
+    const link = title !== undefined && {
+      link: { to: `/documents/${only}/details`, text: text('open-document', { title }) },
+    };
+    const words = areVersions ? 'trash-restored-versions' : 'trash-restored-many';
+    return void notify(
+      {
+        kind: 'good',
+        text: title === undefined ? text(words, { count: done }) : text('trash-restored', { title }),
+        ...link,
+      },
+      { isKept: true },
+    );
+  }
   if (error === undefined) {
-    if (done === total)
-      return void notify(
-        { kind: 'good', text: text('trash-restored-many', { count: done }) },
-        { isKept: true },
-      );
     const words = done ? text('undo-some', { count: done, gone: total - done }) : text('undo-none');
     return void notify({ kind: 'info', text: words }, { isKept: true });
   }
@@ -88,19 +113,43 @@ function tell(app: Pick<App, 'language' | 'queries'>, total: number, { done, lef
     kind: 'alarm',
     text: text(words, { done, total }),
     details: textOfFailure(error, text),
-    link,
+    link: { to: '/trash', text: text('open-trash') },
     // What is left keeps its way back.
-    undo: { text: text('undo'), run: () => void undoDeletion(app, left) },
+    undo: { text: text('undo'), run: () => void restore(app, { ...restored, ids: left }) },
   });
 }
 
-/** Restores these documents, and says how many are back. It goes on when the user opens another page. */
-export async function undoDeletion(
-  app: Pick<App, 'language' | 'queries'>,
-  ids: readonly number[],
-): Promise<void> {
-  while (!beginWork('restore', ids.length)) await whenFree();
+/** Milliseconds. A short work needs no notice about its progress. */
+const untilProgress = 1000;
+
+/** Shows how far the work is, as soon as it takes longer. */
+function showProgress({ language }: Place, count: number) {
+  const words = (id: 'undo-waiting' | 'undo-progress', done = 0) =>
+    language.current().text(id, { count, done });
+  const live = new LiveText(words('undo-waiting'));
+  let close = () => {};
+  const timer = setTimeout(() => {
+    close = notify({ kind: 'info', text: live.current(), live }, { isKept: true, stays: true });
+  }, untilProgress);
+  return {
+    set: (done: number) => live.set(words('undo-progress', done), done / count),
+    end: () => {
+      clearTimeout(timer);
+      close();
+    },
+  };
+}
+
+/**
+ * Restores these documents, and says how many are back. It goes on when the user opens another page, but not when
+ * they close the tab. So the browser asks before that, see `load.ts`.
+ */
+export async function restore(app: Place, restored: Restored): Promise<void> {
+  const { ids } = restored;
   const { queries } = app;
+  const progress = showProgress(app, ids.length);
+  while (!beginWork('restore', ids.length)) await whenFree();
+  progress.set(0);
   const send = async (documents: number[]) =>
     body(await api.POST('/api/trash/', { body: { action: 'restore', documents } })).doc_ids;
   // It is a mutation as everywhere else, so the frame hears when the session is over.
@@ -108,17 +157,25 @@ export async function undoDeletion(
     queries,
     queries.defaultMutationOptions({
       mutationFn: async () => {
-        const undone = await bringBack(ids, async () => (await allInTrash()).map(({ id }) => id), send);
-        tell(app, ids.length, undone);
+        const idsInTrash = async () => (await allInTrash()).map(({ id }) => id);
+        const undone = await bringBack(ids, idsInTrash, send, (done) => {
+          tellWork(done);
+          progress.set(done);
+        });
+        progress.end();
+        tell(app, restored, undone);
         if (undone.error !== undefined) throw undone.error;
       },
     }),
   );
   try {
     await change.execute(undefined).catch(() => {});
-  } finally {
-    endWork();
-    for (const key of ['documents', 'documents-state', 'document', 'trash'])
+    for (const key of ['documents', 'documents-state', 'document'])
       void queries.invalidateQueries({ queryKey: [key] });
+    // The buttons of the trash wait for the new list, so nobody presses on a row that is on its way out.
+    await queries.invalidateQueries({ queryKey: ['trash'] });
+  } finally {
+    progress.end();
+    endWork();
   }
 }

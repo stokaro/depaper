@@ -17,7 +17,7 @@ People who do not use a mouse, use a screen reader, enlarge the text or need a s
 
 - **Each control has a name that is unique in its place.** A button in a row has the name of the row in it: "Delete the tag Insurance", not "Delete". Two controls may have the same name only if they do the same, or if they are in groups or regions with different names. A button that switches something on and off says so with `aria-pressed`.
 - Headings, landmarks, tables and lists use the elements that HTML has for them. Each page has one `h1`, and the title of the window begins with it.
-- A message, the end of a background task and an error in a form are read out, and the focus stays where it is. Use `notify()`, `Message` or `role="status"`. A list that loads again every few seconds is not read out.
+- A message, the end of a background task and an error in a form are read out, and the focus stays where it is. Use `notify()`, `Message` or `role="status"`. A list that loads again every few seconds is not read out. A notification that says how far something is has a `LiveText`, and only a few of its steps are read out.
 - A state is never shown by a color alone. Add a sign or a word.
 - What a user has written stands in `UserText`, in `<bdi>` or in an element with `dir="auto"`.
 

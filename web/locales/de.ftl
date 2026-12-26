@@ -878,7 +878,18 @@ delete-done =
         [one] { $count } Dokument ist im Papierkorb.
        *[other] { $count } Dokumente sind im Papierkorb.
     }
+delete-done-one = Im Papierkorb: { $title }
 undo = Rückgängig
+undo-waiting =
+    { $count ->
+        [one] Der Papierkorb ist noch beschäftigt. Danach kommt { $count } Dokument zurück. Wenn Sie diesen Tab schließen, bleibt es im Papierkorb.
+       *[other] Der Papierkorb ist noch beschäftigt. Danach kommen { $count } Dokumente zurück. Wenn Sie diesen Tab schließen, bleiben sie im Papierkorb.
+    }
+undo-progress =
+    { $count ->
+        [one] Depaper holt { $count } Dokument zurück. Wenn Sie diesen Tab schließen, bleibt es vielleicht im Papierkorb.
+       *[other] Depaper holt Dokumente zurück: { $done } von { $count } sind fertig. Sie können weiterarbeiten. Wenn Sie diesen Tab schließen, bleiben die anderen im Papierkorb.
+    }
 undo-some =
     { $count ->
         [one] { $count } Dokument ist wieder da. Nicht mehr im Papierkorb: { $gone }.
@@ -1166,6 +1177,7 @@ trash-read-only = Sie haben nicht das Recht, diese Dokumente wiederherzustellen 
 trash-is-empty = Der Papierkorb ist leer.
 trash-is-empty-help = Ein Dokument, das Sie löschen, kommt zuerst hierher. So können Sie es zurückholen.
 trash-empty = Papierkorb leeren
+trash-restore-all = Alle wiederherstellen
 trash-selected = Ausgewählte Dokumente
 trash-restore-selected = Wiederherstellen
 trash-delete-selected = Endgültig löschen
@@ -1204,6 +1216,12 @@ trash-ask-versions =
     }
 trash-ask-forever = Niemand kann das rückgängig machen.
 trash-confirm = Endgültig löschen
+trash-ask-restore = Alles wiederherstellen?
+trash-ask-restore-all =
+    { $count ->
+        [one] { $count } Dokument kommt aus dem Papierkorb zurück.
+       *[other] { $count } Dokumente kommen aus dem Papierkorb zurück, auch die, die Sie vor einiger Zeit gelöscht haben.
+    }
 trash-restoring = Wird wiederhergestellt
 trash-deleting = { $done } von { $total } endgültig gelöscht
 trash-progress = Fortschritt beim Löschen

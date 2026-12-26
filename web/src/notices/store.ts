@@ -14,9 +14,14 @@ export interface Notice {
   live?: LiveText;
 }
 
+/** So many times, a screen reader hears how far something is. */
+const spokenSteps = 4;
+
 /** A text that says how far something is. */
 export class LiveText {
   #text: string;
+  #spoken = '';
+  #step = 0;
   readonly #listeners = new Set<() => void>();
 
   constructor(text: string) {
@@ -25,12 +30,20 @@ export class LiveText {
 
   readonly current = (): string => this.#text;
 
+  /** What a screen reader says. It is empty between the steps, because work can go on for hours. */
+  readonly spoken = (): string => this.#spoken;
+
   readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   };
 
-  set(text: string): void {
+  /** `share` is how much is done, from 0 to 1. */
+  set(text: string, share = 0): void {
+    const step = Math.floor(share * spokenSteps);
+    // Another notice says the end.
+    this.#spoken = step > this.#step && step < spokenSteps ? text : '';
+    this.#step = Math.max(step, this.#step);
     this.#text = text;
     for (const listener of this.#listeners) listener();
   }
