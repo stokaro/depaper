@@ -27,6 +27,8 @@ impl Numbers {
     }
 }
 
+const NUMBERS: &str =
+    "numbers of workflows that do not fit, which are the nearest possible ones now";
 const COPIES: &str = "triggers and actions that several workflows shared, which are copies now";
 const WITHOUT_PARTNER: &str =
     "triggers and actions of workflows, where the workflow or the other one does not exist";
@@ -44,7 +46,7 @@ impl Copy<'_, '_> {
                 row! {
                     id: workflow.id,
                     name: workflow.name,
-                    position: workflow.order,
+                    position: known.in_32_bits(workflow.order, NUMBERS),
                     is_enabled: workflow.enabled,
                 },
             );
@@ -143,9 +145,11 @@ impl Copy<'_, '_> {
                         match_algorithm: old.matching_algorithm,
                         match_ignores_case: old.is_insensitive,
                         filter_custom_field_query: old.filter_custom_field_query.as_deref(),
-                        schedule_offset_days: old.schedule_offset_days,
+                        schedule_offset_days:
+                            self.known.in_32_bits(old.schedule_offset_days, NUMBERS),
                         schedule_is_recurring: old.schedule_is_recurring,
-                        schedule_interval_days: old.schedule_recurring_interval_days,
+                        schedule_interval_days:
+                            self.known.in_32_bits(old.schedule_recurring_interval_days, NUMBERS),
                         schedule_date_field: old.schedule_date_field.as_str(),
                     },
                 );
@@ -216,7 +220,7 @@ impl Copy<'_, '_> {
                     row! {
                         id: id,
                         workflow_id: workflow,
-                        position: old.order,
+                        position: self.known.in_32_bits(old.order, NUMBERS),
                         kind: old.kind,
                         assign_title: old.assign_title.as_deref(),
                         assign_custom_field_values: old.assign_custom_fields_values.as_deref(),

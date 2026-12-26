@@ -13,6 +13,9 @@ use crate::old::{
 };
 use crate::portion::Portion;
 
+const TEMPLATE_NUMBERS: &str =
+    "numbers of OCR templates that do not fit, which are the nearest possible ones now";
+
 impl Copy<'_, '_> {
     pub async fn labels(&mut self) -> Result<(), Error> {
         let mut tags = self.all::<Tag>("ORDER BY id").await?;
@@ -222,8 +225,8 @@ impl Copy<'_, '_> {
                     match_text: old.matching,
                     match_algorithm: old.matching_algorithm,
                     match_ignores_case: old.is_insensitive,
-                    source_width: old.source_width,
-                    source_height: old.source_height,
+                    source_width: known.in_32_bits(old.source_width, TEMPLATE_NUMBERS),
+                    source_height: known.in_32_bits(old.source_height, TEMPLATE_NUMBERS),
                     sample_document_id:
                         known.reference("document", sample.map(|(document, _)| document)),
                     is_enabled: old.enabled,
@@ -257,18 +260,18 @@ fn add_zone(known: &mut Known, portion: &mut Portion, zone: OcrZone) {
             name: zone.name,
             target: zone.target,
             custom_field_id: known.reference("custom_field", zone.custom_field_id),
-            page: zone.page,
-            x: zone.x,
-            y: zone.y,
-            width: zone.width,
-            height: zone.height,
-            source_width: zone.zone_source_width,
-            source_height: zone.zone_source_height,
+            page: known.in_32_bits(zone.page, TEMPLATE_NUMBERS),
+            x: known.in_32_bits(zone.x, TEMPLATE_NUMBERS),
+            y: known.in_32_bits(zone.y, TEMPLATE_NUMBERS),
+            width: known.in_32_bits(zone.width, TEMPLATE_NUMBERS),
+            height: known.in_32_bits(zone.height, TEMPLATE_NUMBERS),
+            source_width: known.in_32_bits(zone.zone_source_width, TEMPLATE_NUMBERS),
+            source_height: known.in_32_bits(zone.zone_source_height, TEMPLATE_NUMBERS),
             ocr_language: zone.ocr_language,
             transform: zone.transform,
             date_format: zone.date_format,
             validation_regex: zone.validation_regex,
-            position: zone.order,
+            position: known.in_32_bits(zone.order, TEMPLATE_NUMBERS),
         },
     );
 }
