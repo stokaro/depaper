@@ -1,28 +1,19 @@
 //! Photos and other pictures of a presentation.
 
 use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 use std::hash::{BuildHasher, RandomState};
 use std::io::Cursor;
 use std::sync::Arc;
 
 use deckcraft_model::{MediaId, Presentation};
-use image::codecs::jpeg::JpegEncoder;
-use image::imageops::FilterType;
+use depaper_pdf_pictures::points::{QUALITY, blank, clear, compressed, smaller, without_alpha};
+use depaper_pdf_pictures::{Known, Queue, jpeg};
 use image::{ImageFormat, ImageReader, Rgb, RgbImage, RgbaImage};
 use krilla::image::Image;
 use kurbo::{Affine, BezPath, Rect, Shape as _, Size};
 
-use crate::cover::{Hidden, Outside, blank};
+use crate::cover::{Hidden, Outside};
 use crate::edges::Work;
-use crate::jpeg;
-use crate::queue::Queue;
-
-/// For the rest of a photo that somebody cut.
-pub const QUALITY: u8 = 90;
-
-/// The memory for the photos that another slide could have too.
-const MOST_BYTES: usize = 16 << 20;
 
 /// The steps for the forms of all photos, and the most for one.
 const ALL_STEPS: u64 = 2_000_000_000;
@@ -123,9 +114,7 @@ pub struct Wanted {
 
 /// A photo that is on each slide is only once in the file.
 pub struct Photos {
-    known: HashMap<Key, Option<Photo>>,
-    /// How much memory the known ones need.
-    bytes: usize,
+    known: Known<Key, Option<Photo>>,
     small: HashMap<(MediaId, (u32, u32)), Option<SmallFile>>,
     hasher: RandomState,
     /// For the search of what is outside of a form.
@@ -135,8 +124,7 @@ pub struct Photos {
 impl Default for Photos {
     fn default() -> Self {
         Self {
-            known: HashMap::new(),
-            bytes: 0,
+            known: Known::default(),
             small: HashMap::new(),
             hasher: RandomState::new(),
             work: Work::new(ALL_STEPS),
@@ -232,21 +220,14 @@ impl Photos {
         queue: &mut Queue,
     ) -> Option<Photo> {
         let key = hidden.map(|hidden| hidden.key(&self.hasher));
-        match self.known.entry((rest, key)) {
-            Entry::Occupied(known) => known.get().clone(),
-            Entry::Vacant(free) => {
-                let file = &presentation.media(rest.media)?.data;
-                let photo = photo(file, rest, form, hidden, queue, &mut self.work);
-                free.insert(photo.clone());
-                self.bytes += photo.as_ref().map_or(0, |photo| photo.bytes);
-                if self.bytes > MOST_BYTES {
-                    // One that comes back gets the same bytes, and `krilla` knows them.
-                    self.known.clear();
-                    self.bytes = 0;
-                }
-                photo
-            }
+        if let Some(known) = self.known.get(&(rest, key)) {
+            return known;
         }
+        let file = &presentation.media(rest.media)?.data;
+        let photo = photo(file, rest, form, hidden, queue, &mut self.work);
+        let bytes = photo.as_ref().map_or(0, |photo| photo.bytes);
+        self.known.add((rest, key), photo.clone(), bytes);
+        photo
     }
 }
 
@@ -407,50 +388,6 @@ fn cut(part: Rect, width: u32, height: u32) -> Option<[u32; 4]> {
     let (left, across) = points(part.x0, part.x1, width)?;
     let (top, down) = points(part.y0, part.y1, height)?;
     Some([left, top, across, down])
-}
-
-fn smaller(mut photo: RgbImage, (width, height): (u32, u32)) -> RgbImage {
-    // The good way needs 16 bytes for each point of the new rows, and this one nothing.
-    if photo.width() > 2 * width && photo.height() > 2 * height {
-        photo = image::imageops::thumbnail(&photo, 2 * width, 2 * height);
-    }
-    image::imageops::resize(&photo, width, height, FilterType::Triangle)
-}
-
-/// In the same memory, because a photo can have 100 million points.
-fn without_alpha(picture: RgbaImage) -> Option<RgbImage> {
-    let (width, height) = picture.dimensions();
-    let mut points = picture.into_raw();
-    let count = points.len() / 4;
-    for at in 0..count {
-        points.copy_within(4 * at..4 * at + 3, 3 * at);
-    }
-    points.truncate(3 * count);
-    RgbImage::from_raw(width, height, points)
-}
-
-/// A program that takes the background of a picture away often leaves its colors
-/// there.
-fn clear(picture: &mut RgbaImage) {
-    let width = picture.width() as usize;
-    let hidden: Vec<_> = picture.pixels().map(|point| point.0[3] == 0).collect();
-    if hidden.contains(&true) {
-        let row = |y: usize| &hidden[y * width..][..width];
-        let points = picture.as_chunks_mut::<4>().0;
-        blank(points, width, |y, flags| flags.copy_from_slice(row(y)));
-        let points = picture.pixels_mut().zip(hidden);
-        for (point, _) in points.filter(|(_, is_hidden)| *is_hidden) {
-            point.0[3] = 0;
-        }
-    }
-}
-
-pub fn compressed(photo: &RgbImage, quality: u8) -> Option<Vec<u8>> {
-    let mut file = Vec::new();
-    let encoder = JpegEncoder::new_with_quality(&mut file, quality);
-    photo.write_with_encoder(encoder).ok()?;
-    file.shrink_to_fit();
-    Some(file)
 }
 
 #[cfg(test)]

@@ -3,15 +3,15 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 
+use depaper_pdf_pictures::Queue;
+use depaper_pdf_pictures::points::{QUALITY, blank, compressed};
 use image::RgbImage;
 use krilla::geom::{Size, Transform};
 use krilla::image::Image;
 use krilla::surface::Surface;
 use kurbo::{Affine, Rect};
 
-use crate::cover::{Covers, blank};
-use crate::photo::{QUALITY, compressed};
-use crate::queue::Queue;
+use crate::cover::Covers;
 
 /// Slides with the same layout have the same background, so it is compressed only
 /// once.

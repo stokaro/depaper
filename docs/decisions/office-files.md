@@ -66,7 +66,9 @@ A file whose text is lost without a report must not enter the archive as if it w
 - WordCraft reads text boxes that stand inside each other only to the fourth level, and draws tables inside each other only to the ninth. Both cases have a line.
 - An `odt` file can have a table of LibreOffice Calc inside of it, with its picture in a format that only LibreOffice reads. WordCraft draws an empty grid there. The file has a line with the name of the object, and one with its words.
 - A Word file can take in other files (`w:altChunk`). Word files, web pages, plain texts and web archives come into the document. An RTF file comes in without its pictures. It has a line, and so do a web page with a picture from outside, a damaged file and another format. A web archive that names a picture without having it gets no line.
-- GridCraft leaves out some pictures of a table and does not say so. The pages of one file get at most 512 MB of picture points, and Depaper takes away the pictures above this limit before the pages are drawn. A picture can also be only an address, which Depaper never loads, or the area of a shape in an `xlsx` file. Each of them has its cell in the line about pictures. A picture in a group of shapes has only a general line. Photos can reach the limit of 1 GB for the memory before: a table with 30 photos of 1240 x 930 points passes, and one with 60 is refused with this reason ([#374](https://github.com/stokaro/depaper/issues/374)).
+- GridCraft leaves out some pictures of a table and does not say so. A picture can be only an address, which Depaper never loads, or the area of a shape in an `xlsx` file. Each of them has its cell in the line about pictures. A picture in a group of shapes has only a general line.
+- GridCraft makes the points of each picture and keeps them until the end, so a table with 60 photos of 1240 x 930 points needed more than 1 GB. Now Depaper takes the pictures out of the workbook before the pages are drawn, and GridCraft gets a small stand-in for each of them, in one color that says which picture it is. GridCraft keeps the points of the stand-ins too, so each has only one point. In a cell, it has the few points that give it the form of the picture, at most 65,536. GridCraft makes it as large as the cell and keeps up to 256 MB of these points, so pictures in cells need more memory than others. So GridCraft still decides the place, the size and the order. The crate in `crates/sheet-pdf` reads the picture when it writes the page. A photo in the format JPEG is the same file in the PDF, once for all pages. Another picture has at most 150 points for each inch, as before.
+- One workbook can have 32,768 different pictures. The others are left out, each with its cell in the line about pictures.
 - DeckCraft writes the day of the conversion into each date field of a slide. It would look like a date of the document, so Depaper puts the date back that the author saw. A `ppt` file has no such text. Its field is empty, and has a line.
 - The libraries read a damaged part of a file up to the damage, and most of them do not say so. So Depaper reads the parts with text, the headers and the footers itself, and a file with a damaged part has a line. If the comparison is not possible, another line says so. This happened with 4 of the 1,198 files, and none of them is damaged: three have one byte after the end of the ZIP file, and one names a part twice. ArcForge refuses both, and the converter does not. Depaper finds no date and no properties in the three either.
 - The libraries describe some losses, and all reasons for a failure, only in sentences for their own developers. These sentences can have words of the document. So neither the log nor a person gets them. Depaper has its own text for each usual loss and one general text for the others, and eight reasons why a file cannot be read.
@@ -693,17 +695,18 @@ Each kind of work has an issue for later: notes and marks ([#305](https://github
 
 ## Changes to foreign code
 
-There are none in the program. `[patch]` in [`Cargo.toml`](../../Cargo.toml) replaces three crates:
+There are none in the program. `[patch]` in [`Cargo.toml`](../../Cargo.toml) replaces four crates:
 
 | Crate | Replaced by | Why | For the project? |
 | --- | --- | --- | --- |
 | `krilla` | the changed version in craft-libs | WordCraft and DeckCraft need it. A patch counts only in the file of the own workspace. | it is theirs |
+| `pdf-writer` 0.15.0 | a later commit of the same project, of 2026-10-27 | `krilla` writes each picture with it. The release keeps each of them in a block of memory twice as large as the picture. The commit repairs that and has no other change that Depaper uses. The release 0.16.0 has it too, but `krilla` needs 0.15. The patch goes when `krilla` takes a newer version. | it is theirs |
 | `gridcraft-pdf` | `crates/sheet-pdf`, 1,080 lines | fonts, see above | no. It would connect GridCraft to the fonts of WordCraft. The wish for fonts in the file is a fair one. |
 | `epaint_default_fonts` | `crates/last-font`, 10 lines | DeckCraft builds in Ubuntu Light from it. Depaper does not accept the license of that font and gives Liberation Serif. | yes, a switch for the built-in font |
 
 ## Following the source
 
-The three programs have releases about every two weeks, but their crates are not on crates.io, and craft-libs has no releases. `Cargo.toml` names one commit of each repository, and `deny.toml` allows these four sources and no other. The commits are from the main branches of 2026-12-23 and 2026-12-24.
+The three programs have releases about every two weeks, but their crates are not on crates.io, and craft-libs has no releases. `Cargo.toml` names one commit of each repository. Besides ArcForge and its reader for RAR, `deny.toml` allows only these four sources and `pdf-writer`. The commits are from the main branches of 2026-12-23 and 2026-12-24.
 
 - An update is a pull request that changes the commits and repeats the measurements. It takes the commit of a release if there is no reason for a newer one.
 - `cargo deny check` reports known security problems of the packages below them.

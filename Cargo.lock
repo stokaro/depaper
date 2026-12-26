@@ -2601,6 +2601,7 @@ dependencies = [
  "depaper-odf-pages",
  "depaper-odf-sheets",
  "depaper-old-sheets",
+ "depaper-pdf-pictures",
  "depaper-slide-pdf",
  "depaper-test-documents",
  "encoding_rs",
@@ -2631,6 +2632,15 @@ dependencies = [
  "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "depaper-test-documents",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "depaper-pdf-pictures"
+version = "0.0.0"
+dependencies = [
+ "image",
+ "krilla",
+ "rayon",
 ]
 
 [[package]]
@@ -2697,10 +2707,10 @@ dependencies = [
  "deckcraft-model",
  "deckcraft-render",
  "deckcraft-text",
+ "depaper-pdf-pictures",
  "image",
  "krilla",
  "kurbo",
- "rayon",
  "skrifa 0.47.0",
  "thiserror 2.0.21",
 ]
@@ -3700,6 +3710,8 @@ dependencies = [
 name = "gridcraft-pdf"
 version = "0.20.0"
 dependencies = [
+ "depaper-pdf-pictures",
+ "image",
  "krilla",
  "unicode-bidi",
  "wordcraft-fonts",
@@ -5232,8 +5244,7 @@ dependencies = [
 [[package]]
 name = "pdf-writer"
 version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5e456864a7a304047bff84977dc6fb162bd956475d40ba50b2dcecaada7f753"
+source = "git+https://github.com/typst/pdf-writer?rev=12549ecf20d149bdeedcea565cbf29775f271136#12549ecf20d149bdeedcea565cbf29775f271136"
 dependencies = [
  "bitflags",
  "itoa",

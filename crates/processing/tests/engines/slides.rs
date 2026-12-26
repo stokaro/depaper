@@ -682,10 +682,11 @@ fn what_is_covered_of_a_photo_is_not_in_the_file() {
     let covers = [
         ("pen", pen(20), 0),
         ("much-pen", pen(400), 0),
-        // The strokes of one line do not make each other darker.
+        // The strokes of one line do not make each other darker. The line is wider than
+        // its parts are long, so the PDF has its outline.
         (
             "pale-pen",
-            pen(100).replace(
+            pen(100).replace("w=\"152400\"", "w=\"304800\"").replace(
                 "<a:srgbClr val=\"000000\"/>",
                 "<a:srgbClr val=\"000000\"><a:alpha val=\"40000\"/></a:srgbClr>",
             ),
