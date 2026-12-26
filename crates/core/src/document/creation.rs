@@ -14,7 +14,8 @@ use crate::history::{CREATE, UPDATE};
 use crate::label::lock_these;
 use crate::object::{Change, existing};
 use crate::{
-    Access, Actor, Date, Error, Grants, Kind, SharingInput, Tag, history, now, search, sharing,
+    Access, Actor, Date, Error, Grants, Kind, SharingInput, Tag, history, moves, now, search,
+    sharing,
 };
 
 /// A document with its first file. The caller has stored the files already.
@@ -145,6 +146,9 @@ pub(crate) async fn create_document(
         sharing::copy(change.connection, Kind::Document, new.id, &new.grants).await?;
     }
 
+    // The files got their names before this transaction. Since then, a label can
+    // be gone, and a storage path can have another template.
+    moves::mark(change.connection, &[new.id]).await?;
     let this = Query::select().expr(Expr::val(new.id)).take();
     search::update_later(change.connection, this).await?;
     Ok(Ok(()))

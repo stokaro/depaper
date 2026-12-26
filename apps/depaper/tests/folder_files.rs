@@ -476,6 +476,8 @@ on_every_system! {
                 _ => serde_json::json!([{ "version": id, "part": "original", "path": to }]),
             };
             let column = if way == "moves" { "note" } else { "old_names" };
+            // No server has looked at the names of the new document yet.
+            importer.test.sql("DELETE FROM depaper_unfinished_moves WHERE mark IS NOT NULL").await;
             importer
                 .test
                 .sql(&format!(

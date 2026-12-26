@@ -15,7 +15,8 @@ use std::time::Duration;
 use common::{TestDatabase, named};
 use depaper_core::{
     Actor, Correspondent, CustomField, CustomFieldInput, DataType, Date, FileNames, FilePlace,
-    ImportTarget, ImportValues, Month, OldFiles, Tag, TagInput,
+    ImportTarget, ImportValues, Month, Moves, OldFiles, StoragePath, StoragePathInput, Tag,
+    TagInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Query};
@@ -337,6 +338,56 @@ on_every_system! {
             working.stop().await;
         }
         assert!(days[0] < days[1], "{days:?}");
+    }
+
+    /// The import has made the name already, and waits for the media folder. The
+    /// change cannot find the document yet.
+    async fn a_change_during_the_import_counts_for_the_new_document(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.names = rules("{{ correspondent }}/{{ title }}");
+        let test = &importer.test;
+        let bank = test.create::<Correspondent>(named("Bank")).await.object.label.id;
+        // Only a server can try a template.
+        let working = importer.start().await;
+        let template = |path: &str| StoragePathInput {
+            path: Some(path.into()),
+            ..Default::default()
+        };
+        let shelf = StoragePathInput { label: named("Shelf"), ..template("old/{{ title }}") };
+        let shelf = test.create::<StoragePath>(shelf).await.object.label.id;
+        let of_bank = ImportValues { correspondent_id: Some(bank), ..titled("One") };
+        let on_shelf = ImportValues { storage_path_id: Some(shelf), ..titled("Two") };
+        let media = MediaStore::open(&importer.path("media")).unwrap();
+        let moves = Moves::new(working.imports.clone());
+        let worker = tokio::spawn(async move { moves.run().await });
+        for (values, expected) in [(of_bank, "none/One.txt"), (on_shelf, "new/Two.txt")] {
+            assert!(importer.is_tidy().await);
+            let media = media.clone();
+            let lock = move || media.lock(Duration::from_secs(20)).unwrap();
+            let lock = tokio::task::spawn_blocking(lock).await.unwrap();
+            let is_first = values.correspondent_id.is_some();
+            let task = send(&working, "a.txt", values).await;
+            let number = if is_first { 1 } else { 2 };
+            let waits = format!("depaper_installation WHERE last_document_id = {number}");
+            test.wait_for(1, &waits).await;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let system = &test.system;
+            if is_first {
+                test.archive.delete::<Correspondent>(system, bank).await.unwrap();
+            } else {
+                test.change::<StoragePath>(shelf, template("new/{{ title }}")).await;
+            }
+            drop(lock);
+            let id = number_of(&importer, &task).await;
+            until("the file has its new name", async || {
+                let stored = test.archive.stored_version(system, id, Some(id)).await;
+                stored.unwrap().shown_original() == expected
+            })
+            .await;
+            assert_eq!(name(&importer, id).await, expected);
+        }
+        worker.abort();
+        working.stop().await;
     }
 
     async fn missing_values_can_disappear(database: TestDatabase) {
