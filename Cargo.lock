@@ -2639,6 +2639,7 @@ name = "depaper-pdf-pictures"
 version = "0.0.0"
 dependencies = [
  "image",
+ "krilla",
  "rayon",
 ]
 

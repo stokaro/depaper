@@ -6,11 +6,13 @@ use std::sync::Arc;
 use deckcraft_model::{MediaId, Presentation, Shape, ShapeKind, Slide};
 use deckcraft_render::{Image, RenderOpts, SlidePart};
 use deckcraft_text::datetime::DateTime;
-use depaper_pdf_pictures::Queue;
 
 use crate::photo::is_photo;
 use crate::shapes::{Element, Sheet};
 use crate::{Scale, has_own_picture};
+
+/// The threads that draw one picture of a slide.
+const THREADS: u16 = 4;
 
 pub struct Area {
     sheet: Sheet,
@@ -126,7 +128,7 @@ impl Area {
             } else {
                 scale.usual
             },
-            threads: Queue::THREADS as u16,
+            threads: THREADS,
             now,
             transparent_background: matches!(self.shapes, Shapes::These(_)),
             ..RenderOpts::default()
