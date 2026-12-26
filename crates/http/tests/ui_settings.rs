@@ -63,6 +63,7 @@ async fn the_values_of_the_server_win() {
         ("PAPERLESS_APP_TITLE", "Archive"),
         ("PAPERLESS_APP_LOGO", "/logo/a.png"),
         ("PAPERLESS_EMPTY_TRASH_DELAY", "7"),
+        ("PAPERLESS_TIME_ZONE", "Asia/Kolkata"),
         ("PAPERLESS_AUDIT_LOG_ENABLED", "false"),
         ("PAPERLESS_ENABLE_UPDATE_CHECK", "true"),
         ("PAPERLESS_FORCE_SCRIPT_NAME", "/paperless"),
@@ -76,6 +77,7 @@ async fn the_values_of_the_server_win() {
             "depaper_version": "2",
             "trash_delay": 1,
             "trash_cleanup_enabled": false,
+            "time_zone": "Europe/Berlin",
             "app_title": "x",
             "update_checking": { "enabled": true, "backend_setting": "x" },
         }),
@@ -89,6 +91,7 @@ async fn the_values_of_the_server_win() {
         "app_logo": "/logo/a.png",
         "trash_delay": 7,
         "trash_cleanup_enabled": true,
+        "time_zone": "Asia/Kolkata",
         "auditlog_enabled": false,
         "update_checking": { "enabled": true, "backend_setting": true },
         "email_enabled": false,
@@ -100,6 +103,14 @@ async fn the_values_of_the_server_win() {
     save(&user, json!({ "update_checking": [1] })).await;
     let update = &settings(&user).await["update_checking"];
     assert_eq!(update, &json!({ "backend_setting": true }));
+}
+
+/// The interface shows the days that a search means by `today` or `this month`.
+#[tokio::test]
+async fn the_time_zone_has_a_name_without_the_variable_too() {
+    let server = server_with(&[]).await;
+    let user = server.user("anna", &BOTH).await;
+    assert_eq!(settings(&user).await["time_zone"], "UTC");
 }
 
 /// The page of the trash says how many days are left only if something happens
