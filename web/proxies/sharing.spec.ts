@@ -514,6 +514,184 @@ test('tags that the server keeps, and tags that come while the user edits, are n
   await ben.page.close();
 });
 
+/** How the page hears of a change of somebody else before the save, if it hears of it at all. */
+const ways = [
+  { name: 'at the same moment', pause: 0, isLive: true },
+  { name: '300 ms before the save', pause: 300, isLive: true },
+  { name: '3 seconds before the save', pause: 3000, isLive: true },
+  { name: 'without the live connection', pause: 0, isLive: false },
+  { name: 'without the live connection, but loaded again', pause: 3000, isLive: false },
+];
+
+/** Without the live connection, the page loads the document every 30 seconds, and when its window is used again. */
+async function hear(page: Page, { pause, isLive }: (typeof ways)[number]) {
+  if (!isLive && pause) await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(pause);
+}
+
+for (const way of ways)
+  test(`a tag that comes ${way.name} does not go away without a question`, async ({
+    page,
+    request,
+    browser,
+  }) => {
+    test.slow();
+    const ben = await another(browser, request);
+    const own = mark();
+    const tag = (name: string, more: object = {}) =>
+      ben.archive.create('tags', { name: `${name} ${own}`, owner: null, ...more });
+    const [parent, single] = [await tag('Parent'), await tag('Single')];
+    const id = await ben.archive.import('tags.txt', `Tags ${own}\n`, { title: `Tags ${own}` });
+    const { user } = await Archive.open(page, request, base);
+    await ben.archive.change(id, { ...share([], [user.id]), tags: [parent, single] });
+    const sent: unknown[] = [];
+    page.on('request', (one) => {
+      if (one.method() === 'PATCH') sent.push(one.postDataJSON());
+    });
+    if (!way.isLive) await page.routeWebSocket(/\/ws\/status\/$/, (socket) => socket.close());
+    const chip = (name: string) => chosen(page, 'Tags').filter({ hasText: `${name} ${own}` });
+    const remove = (name: string) => chip(name).getByRole('button', { name: 'Remove' }).click();
+    const sorted = async () =>
+      (await ben.archive.read(id)).tags.sort((one: number, two: number) => one - two);
+    const question = page.getByRole('group', { name: /^New in the meantime/ });
+
+    await page.goto(`${base}/documents/${id}/details`);
+    await remove('Parent');
+    const child = await tag('Child', { parent });
+    await ben.archive.change(id, { tags: [parent, single, child] });
+    await hear(page, way);
+    if (way.pause === 3000) {
+      // Everybody may see the new tag, so it has its name. The question is there before the save.
+      await expect(chip('Child')).toBeVisible();
+      await expect(question).toBeVisible();
+    }
+    await button(page, 'Save').click();
+    await expect(question).toBeFocused();
+    await expect(question).toContainText(new RegExp(`Child ${own}.*belongs to.*Parent ${own}`));
+    await expect(page.getByText(/private tag/)).toHaveCount(0);
+    expect(sent).toEqual([]);
+    await question.getByRole('button', { name: 'Keep all of them' }).click();
+    await expect(chip('Parent')).toBeVisible();
+    expect(await sorted()).toEqual([parent, single, child]);
+
+    // The other answer, with one more tag.
+    await remove('Parent');
+    const last = await tag('Last', { parent });
+    await ben.archive.change(id, { tags: [parent, single, child, last] });
+    await hear(page, way);
+    await button(page, 'Save').click();
+    await expect(question).toBeFocused();
+    expect(sent).toEqual([]);
+    await question.getByRole('button', { name: 'Remove all of them' }).click();
+    await button(page, 'Save').click();
+    await expect(saved(page)).toBeVisible();
+    expect(await sorted()).toEqual([single]);
+    await expect(page.getByText(/^Removed together/)).toHaveCount(0);
+
+    // A tag that the user may not see does not go away. The server keeps the ones above it too.
+    await ben.archive.change(id, { tags: [parent, single] });
+    await page.reload();
+    await remove('Parent');
+    const secret = await tag('Secret', { owner: ben.archive.user.id, parent });
+    await ben.archive.change(id, { tags: [parent, single, secret] });
+    await hear(page, way);
+    await button(page, 'Save').click();
+    await expect(saved(page)).toBeVisible();
+    await expect(
+      page.getByText(/^\W*Parent \w+\W* stays, because a tag that you cannot see belongs to it\.$/),
+    ).toBeVisible();
+    expect(await sorted()).toEqual([parent, single, secret]);
+    expect(await page.content()).not.toContain(`Secret ${own}`);
+    await ben.page.close();
+  });
+
+for (const way of ways.filter(({ pause }) => pause !== 300))
+  test(`two people change the same fields, and one hears it ${way.name}: the page asks`, async ({
+    page,
+    request,
+    browser,
+  }) => {
+    test.slow();
+    const rights = [...nameRights, 'view_customfield'];
+    const ben = await another(browser, request, rights);
+    const own = mark();
+    const named = (kind: 'correspondents' | 'document_types' | 'tags', name: string) =>
+      ben.archive.create(kind, { name: `${name} ${own}`, owner: null });
+    const made = await request.post(`${base}/api/custom_fields/`, {
+      headers: ofAdmin,
+      data: { name: `Note ${own}`, data_type: 'string' },
+    });
+    const { id: field } = await made.json();
+    const id = await ben.archive.import('fields.txt', `Fields ${own}\n`, { title: `First ${own}` });
+    const { user } = await Archive.open(page, request, base, rights);
+    const number = Number.parseInt(own.slice(0, 6), 16) + 1;
+    await ben.archive.change(id, {
+      ...share([], [user.id]),
+      correspondent: await named('correspondents', 'Bank'),
+      document_type: await named('document_types', 'Bill'),
+      created: '2020-01-01',
+      archive_serial_number: number,
+      custom_fields: [{ field, value: 'first' }],
+    });
+    const sent: unknown[] = [];
+    page.on('request', (one) => {
+      if (one.method() === 'PATCH') sent.push(one.postDataJSON());
+    });
+    if (!way.isLive) await page.routeWebSocket(/\/ws\/status\/$/, (socket) => socket.close());
+    await page.goto(`${base}/documents/${id}/details`);
+    const mine = {
+      Title: 'Mine',
+      Date: '05/06/2019',
+      'Archive serial number': String(number + 1),
+      [`Note ${own}`]: 'mine',
+    };
+    for (const [name, value] of Object.entries(mine))
+      await page.getByRole('textbox', { name, exact: true }).fill(value);
+    const emptied = ['Correspondent', 'Document type'];
+    for (const name of emptied) {
+      const choice = page.getByRole('combobox', { name, exact: true });
+      await choice.fill('');
+      await choice.press('Tab');
+    }
+
+    // All of these names are newer than the page.
+    const theirs = {
+      title: 'Theirs',
+      created: '2021-02-03',
+      archive_serial_number: number + 2,
+      correspondent: await named('correspondents', 'Shop'),
+      document_type: await named('document_types', 'Letter'),
+      custom_fields: [{ field, value: 'theirs' }],
+      // The user does not touch this one.
+      tags: [await named('tags', 'Fresh')],
+    };
+    await ben.archive.change(id, theirs);
+    await hear(page, way);
+    await button(page, 'Save').click();
+    const stops = page.getByRole('alert').filter({ hasText: 'Nothing was saved. Decide first what to keep' });
+    for (const name of [...Object.keys(mine), ...emptied]) await expect(stops).toContainText(name);
+    await expect(stops).not.toContainText('Tags');
+    await expect(chosen(page, 'Tags').filter({ hasText: `Fresh ${own}` })).toBeVisible();
+    const question = (words: string) =>
+      page.getByRole('group').filter({ hasText: new RegExp(`^Somebody else has saved: \\W*${words}`) });
+    for (const name of ['Shop', 'Letter']) await expect(question(`${name} ${own}`)).toBeVisible();
+    await expect(page.getByText(/private/i)).toHaveCount(0);
+    expect(sent).toEqual([]);
+    expect(await ben.archive.read(id)).toMatchObject(theirs);
+
+    for (const words of ['Theirs', 'theirs'])
+      await question(words).getByRole('button', { name: 'Keep my entry' }).click();
+    const others = page.getByRole('group').filter({ hasText: /^Somebody else has saved/ });
+    await expect(others).toHaveCount(4);
+    while (await others.count()) await others.first().getByRole('button', { name: 'Use this' }).click();
+    await button(page, 'Save').click();
+    await expect(saved(page)).toBeVisible();
+    const kept = { title: 'Mine', custom_fields: [{ field, value: 'mine' }] };
+    expect(await ben.archive.read(id)).toMatchObject({ ...theirs, ...kept });
+    expect(sent).toEqual([kept]);
+    await ben.page.close();
+  });
+
 test('a new tag has the access of the settings, and a new document does not', async ({
   page,
   request,

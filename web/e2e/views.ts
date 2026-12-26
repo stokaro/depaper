@@ -448,6 +448,25 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'a save that stops, because the names of the tags did not load',
+    prepare: async (page) => {
+      const id = ownDocument(277);
+      await page.request.patch(`api/documents/${id}/`, { data: { tags: [8, 10] } });
+      await page.goto(`documents/${id}/details`);
+      const chip = page.getByRole('grid', { name: 'Tags' }).getByRole('row').filter({ hasText: 'Flat' });
+      await expect(chip).toBeVisible();
+      await page.route('**/api/tags/*', (route) =>
+        route.fulfill({ status: 400, json: { detail: 'Broken' } }),
+      );
+      const added = { name: `Attic ${Math.random()}`, parent: 10 };
+      const { id: child } = await (await page.request.post('api/tags/', { data: added })).json();
+      await page.request.patch(`api/documents/${id}/`, { data: { tags: [8, 10, child] } });
+      await chip.getByRole('button', { name: 'Remove' }).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText(/the names of the tags did not load/)).toBeVisible();
+    },
+  },
+  {
     name: 'the access of an own document that goes to somebody else',
     prepare: async (page) => {
       const id = ownDocument(244);

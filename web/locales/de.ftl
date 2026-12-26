@@ -636,6 +636,7 @@ discard = Änderungen verwerfen
 saved-title = Gespeichert: { $title }
 saved-no-access = Gespeichert. Sie können dieses Dokument nicht mehr sehen.
 entries-kept = Nichts wurde gespeichert. Ihre Eingaben sind noch hier.
+save-tags-unknown = Nichts wurde gespeichert, weil die Namen der Schlagwörter nicht geladen wurden. Eines davon könnte mit einem Schlagwort wegfallen, das Sie entfernt haben. Ihre Eingaben sind noch hier.
 # After a save. The connection broke before the answer came.
 save-unanswered = Der Server hat nicht geantwortet. Noch ist nicht klar, ob er Ihre Änderungen hat. Ihre Eingaben sind noch hier.
 # Above the form. $fields are the names of custom fields.

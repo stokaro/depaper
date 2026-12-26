@@ -488,6 +488,7 @@ export interface Messages {
   'saved-title': { title: string | number };
   'saved-no-access': undefined;
   'entries-kept': undefined;
+  'save-tags-unknown': undefined;
   'save-unanswered': undefined;
   'fields-deleted': { count: number; fields: string | number };
   'field-deleted': undefined;

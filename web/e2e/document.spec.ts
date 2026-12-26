@@ -321,6 +321,29 @@ test.describe('a document', () => {
     await expect(save).toBeDisabled();
   });
 
+  test('asks about a storage path that the page has loaded before the save', async ({ page, request }) => {
+    const id = ownDocument(276);
+    const paths = await (await request.get('api/storage_paths/')).json();
+    const idOf = (name: string) => paths.results.find((path: { name: string }) => path.name === name).id;
+    const put = (storage_path: number) => request.patch(`api/documents/${id}/`, { data: { storage_path } });
+    await put(idOf('House'));
+    const changes = sentChanges(page);
+    await page.goto(`documents/${id}/details`);
+    const path = page.getByRole('combobox', { name: 'Storage path' });
+    await expect(path).toHaveValue('House');
+    await path.fill('');
+    await path.press('Tab');
+    await put(idOf('By year'));
+    await comeBack(page);
+    const question = page.getByRole('group', { name: /Somebody else has saved: \W*By year/ });
+    await expect(question).toBeVisible();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText(/Nothing was saved.*Storage path/);
+    expect(changes).toEqual([]);
+    await question.getByRole('button', { name: 'Use this' }).click();
+    await expect(path).toHaveValue('By year');
+  });
+
   test('keeps the entries when somebody else deletes it', async ({ page, request }) => {
     const id = ownDocument(15);
     await page.goto(`documents/${id}/details`);

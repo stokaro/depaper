@@ -24,7 +24,7 @@ import { Line } from './line.tsx';
 import type { Names } from './names.ts';
 import { tagWords } from './tag-words.ts';
 import type { CustomFields, SeenFields } from './use-custom-fields.ts';
-import type { DocumentFormState, Fields, OwnFields } from './use-document-form.ts';
+import { type DocumentFormState, type Fields, type OwnFields, TagsUnknown } from './use-document-form.ts';
 
 type Hidden = PreferenceValue<Extract<Preference, 'document_details.hidden_fields'>>[number];
 
@@ -362,6 +362,13 @@ function SaveFailure({ form, fields, section }: MessageProps) {
     return (
       <Message kind="alarm" actions={<ActionButton onPress={again}>{text('try-again')}</ActionButton>}>
         {text('save-unanswered')}
+      </Message>
+    );
+  }
+  if (error instanceof TagsUnknown) {
+    return (
+      <Message kind="alarm" actions={<ActionButton onPress={again}>{text('try-again')}</ActionButton>}>
+        {text('save-tags-unknown')}
       </Message>
     );
   }

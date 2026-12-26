@@ -116,35 +116,44 @@ test.describe('the owner and the access of a document', () => {
     });
   });
 
-  test('are merged with the changes of somebody else, and another owner is a question', async ({
-    page,
-    request,
-  }) => {
-    const id = ownDocument(229);
-    await change(request, id, {
-      owner: 1,
-      set_permissions: { view: { users: [], groups: [1] }, change: { users: [], groups: [] } },
+  for (const { when, isLoaded, number } of [
+    { when: 'that the page has not heard of', isLoaded: false, number: 229 },
+    { when: 'that the page has loaded before', isLoaded: true, number: 275 },
+  ])
+    test(`are merged with changes of somebody else ${when}, and another owner is a question`, async ({
+      page,
+      request,
+    }) => {
+      const id = ownDocument(number);
+      await change(request, id, {
+        owner: 1,
+        set_permissions: { view: { users: [], groups: [1] }, change: { users: [], groups: [] } },
+      });
+      const changes = await open(page, id);
+      await dialog(page)
+        .getByRole('button', { name: /^Empty the field: \W*Owner/ })
+        .click();
+      await part(page, 'see').getByRole('combobox', { name: 'Users' }).fill('bert');
+      await page.keyboard.press('Enter');
+      await change(request, id, { owner: 2, set_permissions: { view: { groups: [2] } } });
+      if (isLoaded) {
+        const loaded = page.waitForResponse((one) => one.url().includes(`/api/documents/${id}/`));
+        await comeBack(page);
+        await loaded;
+      }
+      await save(page).click();
+      const question = dialog(page)
+        .getByRole('alert')
+        .filter({ hasText: /set another owner: \W*bert/ });
+      await expect(question).toBeVisible();
+      await expect(chosen(page, 'see', 'Groups')).toHaveText(['Family']);
+      expect(changes).toEqual([]);
+      await question.getByRole('button', { name: 'Keep my entry' }).click();
+      await save(page).click();
+      await isSaved(page);
+      expect(changes).toEqual([{ owner: null, set_permissions: { view: { users: [2] } } }]);
+      expect((await stored(request, id)).permissions.view).toEqual({ users: [2], groups: [2] });
     });
-    const changes = await open(page, id);
-    await dialog(page)
-      .getByRole('button', { name: /^Empty the field: \W*Owner/ })
-      .click();
-    await part(page, 'see').getByRole('combobox', { name: 'Users' }).fill('bert');
-    await page.keyboard.press('Enter');
-    await change(request, id, { owner: 2, set_permissions: { view: { groups: [2] } } });
-    await save(page).click();
-    const question = dialog(page)
-      .getByRole('alert')
-      .filter({ hasText: /set another owner: \W*bert/ });
-    await expect(question).toBeVisible();
-    await expect(chosen(page, 'see', 'Groups')).toHaveText(['Family']);
-    expect(changes).toEqual([]);
-    await question.getByRole('button', { name: 'Keep my entry' }).click();
-    await save(page).click();
-    await isSaved(page);
-    expect(changes).toEqual([{ owner: null, set_permissions: { view: { users: [2] } } }]);
-    expect((await stored(request, id)).permissions.view).toEqual({ users: [2], groups: [2] });
-  });
 
   test('find people by their user names too', async ({ page }) => {
     await open(page, ownDocument(253));
