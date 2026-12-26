@@ -36,7 +36,7 @@ unknown-git = "deny"
 # needs its own version of rars.
 #
 # The four of ArtCraft read office files and draw their pages, see
-# docs/decisions/office-files.md.
+# docs/decisions/office-files.md. That record also says why pdf-writer is here.
 allow-git = [
     "https://github.com/stokaro/arcforge",
     "https://github.com/stokaro/rars",
@@ -44,6 +44,7 @@ allow-git = [
     "https://github.com/storytold/deckcraft",
     "https://github.com/storytold/gridcraft",
     "https://github.com/storytold/wordcraft",
+    "https://github.com/typst/pdf-writer",
 ]
 
 [advisories]

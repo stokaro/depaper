@@ -695,17 +695,18 @@ Each kind of work has an issue for later: notes and marks ([#305](https://github
 
 ## Changes to foreign code
 
-There are none in the program. `[patch]` in [`Cargo.toml`](../../Cargo.toml) replaces three crates:
+There are none in the program. `[patch]` in [`Cargo.toml`](../../Cargo.toml) replaces four crates:
 
 | Crate | Replaced by | Why | For the project? |
 | --- | --- | --- | --- |
 | `krilla` | the changed version in craft-libs | WordCraft and DeckCraft need it. A patch counts only in the file of the own workspace. | it is theirs |
+| `pdf-writer` 0.15.0 | a later commit of the same project, of 2026-10-27 | `krilla` writes each picture with it. The release keeps each of them in a block of memory twice as large as the picture. The commit repairs that and has no other change that Depaper uses. The release 0.16.0 has it too, but `krilla` needs 0.15. The patch goes when `krilla` takes a newer version. | it is theirs |
 | `gridcraft-pdf` | `crates/sheet-pdf`, 1,080 lines | fonts, see above | no. It would connect GridCraft to the fonts of WordCraft. The wish for fonts in the file is a fair one. |
 | `epaint_default_fonts` | `crates/last-font`, 10 lines | DeckCraft builds in Ubuntu Light from it. Depaper does not accept the license of that font and gives Liberation Serif. | yes, a switch for the built-in font |
 
 ## Following the source
 
-The three programs have releases about every two weeks, but their crates are not on crates.io, and craft-libs has no releases. `Cargo.toml` names one commit of each repository, and `deny.toml` allows these four sources and no other. The commits are from the main branches of 2026-12-23 and 2026-12-24.
+The three programs have releases about every two weeks, but their crates are not on crates.io, and craft-libs has no releases. `Cargo.toml` names one commit of each repository. Besides ArcForge and its reader for RAR, `deny.toml` allows only these four sources and `pdf-writer`. The commits are from the main branches of 2026-12-23 and 2026-12-24.
 
 - An update is a pull request that changes the commits and repeats the measurements. It takes the commit of a release if there is no reason for a newer one.
 - `cargo deny check` reports known security problems of the packages below them.
