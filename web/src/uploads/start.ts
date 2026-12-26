@@ -1,6 +1,4 @@
-import { pageAddress } from '../address.ts';
-import { LiveConnection } from '../api/live.ts';
-import { myselfQuery, trash } from '../api/queries.ts';
+import { myselfQuery } from '../api/queries.ts';
 import { serverState, subscribeToServer } from '../api/server-state.ts';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
@@ -17,32 +15,13 @@ import { outcomeText } from './text.ts';
  * program could start one. With the connection, a question follows only a message that leaves something open.
  */
 const pauses = { open: 1000, idle: 20_000, message: 200 };
-/** Milliseconds between two times that the lists load again. Another user can import a thousand files. */
-const pauseOfLists = 5000;
 /** A failure in every file of a large folder must not cover the page with popups. */
 const popupsInTenSeconds = 3;
 
 /** Creates the store of the uploads and asks the server as long as the page is open. */
-export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
-  const { queries, preferences, language, myself } = app;
+export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): UploadStore {
+  const { queries, preferences, language, myself, live } = app;
   let popups: number[] = [];
-
-  /** Loads what begins with this key, once for all messages that come together. A list can be large. */
-  const loader = (key: string) => {
-    let loaded = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    return () => {
-      if (timer !== undefined) return;
-      const pause = Math.max(pauses.message, loaded + pauseOfLists - Date.now());
-      timer = setTimeout(() => {
-        timer = undefined;
-        loaded = Date.now();
-        queries.invalidateQueries({ queryKey: [key] });
-      }, pause);
-    };
-  };
-  const loadLists = loader('documents');
-  const loadTrash = loader(trash);
 
   const onFinished = (upload: Upload) => {
     const { name, step, outcome } = upload;
@@ -116,42 +95,26 @@ export function startUploads(app: Omit<App, 'uploads'>): UploadStore {
   };
   uploads.subscribe(askWithReason);
 
-  let wasOpen = false;
-  const live = new LiveConnection({
-    open: () => new WebSocket(`${location.origin.replace(/^http/, 'ws')}${pageAddress('ws/status/')}`),
+  live.listen({
     onMessage: (message) => {
       const heard = progressFrom(message);
       // An administrator hears about the files of all users.
       if (heard?.owner === myself.user.id) uploads.hear(heard.progress);
       else if (heard?.hasDocument) loadLists();
-      // A document has gone to the trash, or it has come back. Only an open page of the trash asks the server.
-      if (message.type === 'documents_deleted' || message.type === 'document_updated') loadTrash();
       askWithReason();
     },
-    onChange: (isOpen) => {
+    onChange: () => {
       hasGap = true;
-      if (isOpen && wasOpen) {
-        loadLists();
-        loadTrash();
-      }
-      wasOpen ||= isOpen;
       void ask();
     },
   });
-  live.start();
   void ask();
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
-    live.check();
-    void ask();
+    if (!document.hidden) void ask();
   });
-  window.addEventListener('online', () => {
-    live.renew();
-    void ask();
-  });
+  window.addEventListener('online', () => void ask());
   subscribeToServer((state) => {
-    if (state !== 'ready') return live.stop();
-    live.start();
+    if (state !== 'ready') return;
     uploads.resume();
     void ask();
   });

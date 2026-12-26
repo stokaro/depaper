@@ -7,6 +7,7 @@ import type { PreferenceStore } from '../preferences/store.ts';
 import { type Preference, type PreferenceValue, readPreference } from '../preferences/table.ts';
 import type { LanguageStore } from '../text/store.ts';
 import type { UploadStore } from '../uploads/store.ts';
+import type { Live } from './live.ts';
 
 /** What is known before the first page appears. */
 export interface App {
@@ -17,6 +18,7 @@ export interface App {
   preferences: PreferenceStore;
   language: LanguageStore;
   queries: QueryClient;
+  live: Live;
   /** The files that go to the server from here. */
   uploads: UploadStore;
 }

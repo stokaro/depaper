@@ -9,14 +9,17 @@ import { createRouter } from './pages/router.tsx';
 import { RouterContext } from './parts/here.ts';
 import { applyTheme } from './preferences/theme.ts';
 import { AppProvider } from './start/app.tsx';
+import { startLive } from './start/live.ts';
 import { createQueries, loadApp } from './start/load.ts';
 import { NoAccess } from './start/no-access.tsx';
+import { startRefresh } from './start/refresh.ts';
 import { watchServer } from './start/watch.ts';
 import { LanguageProvider } from './text/language.tsx';
 import { startUploads } from './uploads/start.ts';
 
-const loaded = await loadApp(createQueries());
-const app = { ...loaded, uploads: startUploads(loaded) };
+const loaded = { ...(await loadApp(createQueries())), live: startLive() };
+const { lists: loadLists } = startRefresh(loaded.queries, loaded.live);
+const app = { ...loaded, uploads: startUploads(loaded, loadLists) };
 const { language, preferences, queries } = app;
 const applyLanguage = () => {
   const { locale, direction } = language.current();

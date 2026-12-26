@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   filtersFrom,
+  membersOf,
   orderFrom,
   orderOfServer,
   pageFrom,
@@ -42,6 +43,18 @@ describe('the order in the address', () => {
   it('knows a relevance only during a search', () => {
     expect(orderFrom(address('sort=score'))).toBeUndefined();
     expect(orderFrom(address('sort=score&text=rent'))?.field).toBe('score');
+  });
+
+  it('belongs to the documents of a search, because only the relevance leaves the weak ones out', () => {
+    const search = { text: 'rent' };
+    const order = (field: 'score' | 'title' | 'added', descending = false) => ({ field, descending });
+    expect(membersOf(search, undefined)).toBe(search);
+    expect(membersOf(search, order('score', true))).toBe(search);
+    // Two of the other orders have the same documents.
+    expect(membersOf(search, order('title'))).toEqual({ text: 'rent', ordering: '-created' });
+    expect(membersOf(search, order('added', true))).toEqual(membersOf(search, order('title')));
+    const filter = { tags__id__all: '3' };
+    expect(membersOf(filter, order('title'))).toBe(filter);
   });
 
   it('changes without touching the filters, and goes to the first page', () => {

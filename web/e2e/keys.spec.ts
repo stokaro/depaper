@@ -86,9 +86,9 @@ test('the page and the list are selected with a key, and Escape does one step', 
     .first()
     .click({ position: { x: 3, y: 12 } });
   await says(page, '59 of 60 selected');
-  // An open menu closes first.
+  // An open menu closes first. The key opens the one for the selected documents now.
   await page.keyboard.press('t');
-  await expect(page.getByRole('dialog', { name: /^Filter/ })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: /^Change for the selected documents/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await says(page, '59 of 60 selected');

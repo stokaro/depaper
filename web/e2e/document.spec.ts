@@ -11,6 +11,7 @@ import {
   sentChanges,
   shownDocuments,
   test,
+  withoutLiveConnection,
 } from './test.ts';
 import { violations } from './violations.ts';
 
@@ -561,6 +562,8 @@ test.describe('a document of the list that is gone', () => {
   });
 
   test('says so when it was chosen in the list, and leads back there', async ({ page, request }) => {
+    // With the connection, the list can lose the document before the click.
+    await withoutLiveConnection(page);
     const documents = [57, 58].map(ownDocument);
     await page.goto(`documents?tags__id__all=${await ownTag(request, documents)}`);
     await expect.poll(() => shownDocuments(page)).toHaveLength(2);

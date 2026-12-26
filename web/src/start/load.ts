@@ -84,7 +84,7 @@ function leaveForSignIn(): Promise<never> {
  * colors and the rights are part of the answer. Without a session it leaves
  * the interface.
  */
-export async function loadApp(queries: QueryClient): Promise<Omit<App, 'uploads'>> {
+export async function loadApp(queries: QueryClient): Promise<Omit<App, 'live' | 'uploads'>> {
   let myself = nobody;
   let failure: RequestError | undefined;
   try {

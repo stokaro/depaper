@@ -15,6 +15,12 @@ export interface People {
   failed: { error: unknown; again: () => void } | undefined;
 }
 
+/** Which of the lists this user may not see. */
+export function unseenLists({ users, groups }: People): 'users' | 'groups' | 'both' | undefined {
+  if (users === null) return groups === null ? 'both' : 'users';
+  return groups === null ? 'groups' : undefined;
+}
+
 export const nameOfMyself = ({ user }: Myself): Person => ({
   id: user.id,
   name: nameOfUser(user),

@@ -134,6 +134,8 @@ export function selectionData(
     selected_tags: count(archive.tags, ({ tags }) => tags),
     selected_document_types: count(archive.documentTypes, ({ document_type: type }) => [type]),
     selected_storage_paths: count(archive.storagePaths, ({ storage_path: path }) => [path]),
-    selected_custom_fields: [],
+    selected_custom_fields: count(archive.customFields, ({ custom_fields: fields }) =>
+      fields.map(({ field }) => field),
+    ),
   };
 }

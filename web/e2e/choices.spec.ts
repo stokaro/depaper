@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './test.ts';
+import { expect, scrollTo, test } from './test.ts';
 
 const count = 5000;
 const words = ['Übersicht', 'Rechnung', 'Contract', 'Müller', 'Garden'];
@@ -22,7 +22,9 @@ test('a field with 5,000 choices draws only the visible ones', async ({ page }) 
   await page.goto('documents/12/details');
   const field = page.getByRole('combobox', { name: 'Tags' });
   const options = page.getByRole('option');
-  await page.getByRole('button', { name: 'Show choices Tags' }).click();
+  const button = page.getByRole('button', { name: 'Show choices Tags' });
+  await scrollTo(button);
+  await button.click();
   await expect(options.first()).toBeVisible();
   expect(await options.count()).toBeLessThan(40);
   // A screen reader still hears how long the list is.
@@ -51,7 +53,9 @@ test('a long name is complete in the choices', async ({ page }) => {
     route.fulfill({ json: { count: 1, next: null, previous: null, results: [{ id: 1, name }] } }),
   );
   await page.goto('documents/12/details');
-  await page.getByRole('button', { name: 'Show choices Document type' }).click();
+  const button = page.getByRole('button', { name: 'Show choices Document type' });
+  await scrollTo(button);
+  await button.click();
   const option = page.getByRole('option', { name });
   await expect(option).toBeVisible();
   const isCut = await option.evaluate(

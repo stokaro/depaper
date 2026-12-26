@@ -129,7 +129,7 @@ function Suggestions() {
 function Changes() {
   const { text } = useLanguage();
   return (
-    <Group title={text('settings-bulk')} planned={[155]}>
+    <Group title={text('settings-bulk')}>
       <Switch name="bulk_edit.confirmation_dialogs" label={text('bulk-ask')} />
       <Switch name="bulk_edit.apply_on_close" label={text('bulk-on-close')} />
     </Group>

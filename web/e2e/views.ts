@@ -7,11 +7,13 @@ import {
   asUser,
   comeBack,
   expect,
+  liveAddress,
   ownArchive,
   ownDocument,
   ownTrash,
   ownUser,
   requestsOf,
+  scrollTo,
   showAs,
 } from './test.ts';
 
@@ -364,6 +366,7 @@ const documentViews: View[] = [
     prepare: async (page) => {
       await page.goto('documents/12/details');
       const button = page.getByRole('button', { name: 'Show choices Tags' });
+      await scrollTo(button);
       const hasFinger = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
       await (hasFinger ? button.tap() : button.click());
       await expect(page.getByRole('option', { name: 'Car' })).toBeVisible();
@@ -762,13 +765,162 @@ const settingsViews: View[] = [
   },
 ];
 
+/** Documents without tags and an owner. */
+const plainDocuments = 'documents?id__in=101,102,103';
+
+/** Selects the documents of a page, and finds the button for a menu of their actions. */
+const actionsOfSelection = async (page: Page, address = plainDocuments): Promise<void> => {
+  await page.goto(address);
+  await expect(page.locator('[data-document]').first()).toBeVisible();
+  await page
+    .locator('[data-document]')
+    .first()
+    .click({ position: { x: 3, y: 12 } });
+  await expect(page.getByRole('region', { name: 'Change the selected documents' })).toBeVisible();
+};
+const openAction = async (page: Page, name: string): Promise<void> => {
+  const bar = page.getByRole('region', { name: 'Change the selected documents' });
+  const all = bar.getByRole('button', { name: 'Change', exact: true });
+  const one = bar.getByRole('button', { name, exact: true });
+  await expect(all.or(one)).toBeVisible();
+  // A narrow window has one button with a menu.
+  if (await all.isVisible()) {
+    await all.click();
+    await page.getByRole('menuitem', { name }).click();
+  } else await one.click();
+};
+const chooseEntry = async (page: Page, menu: string, ...entries: string[]): Promise<void> => {
+  await openAction(page, menu);
+  for (const entry of entries) await page.getByRole('option', { name: entry }).click();
+};
+const applyChoice = (page: Page) => page.getByRole('button', { name: 'Apply' }).click();
+
+const bulkViews: View[] = [
+  {
+    name: 'the open menu for the tags of selected documents',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.request.patch('api/documents/101/', { data: { tags: [5] } });
+      await page.goto(plainDocuments);
+      await expect(page.locator('[data-document]')).toHaveCount(3);
+      for (const id of [101, 102]) {
+        await page.locator(`[data-document="${id}"]`).click({ position: { x: 3, y: 12 } });
+      }
+      await chooseEntry(page, 'Tags', 'Appliances');
+      await expect(page.getByRole('option', { name: 'Car' })).toContainText('only some');
+      await expect(page.getByRole('option', { name: 'Kitchen' })).toContainText('add');
+    },
+  },
+  {
+    name: 'the actions for selected documents in a narrow window',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await page.setViewportSize({ width: 390, height: 900 });
+      await actionsOfSelection(page);
+      await page
+        .getByRole('region', { name: 'Change the selected documents' })
+        .getByRole('button', { name: 'Change', exact: true })
+        .click();
+      await expect(page.getByRole('menuitem', { name: 'Tags' })).toBeVisible();
+    },
+  },
+  {
+    name: 'a menu for selected documents whose state did not load',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await page.route('**/api/documents/selection_data/', (route) =>
+        route.fulfill({ status: 503, json: { detail: 'The database does not answer.' } }),
+      );
+      await actionsOfSelection(page);
+      await openAction(page, 'Tags');
+      await expect(page.getByText('Your choice stays.')).toBeVisible();
+    },
+  },
+  {
+    name: 'the access of many documents that others lose, without the lists of users and groups',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await asUser(page, { permissions: ['view_document', 'change_document'] });
+      await page.goto(plainDocuments);
+      await page.locator('[data-document="101"]').click({ position: { x: 3, y: 12 } });
+      await openAction(page, 'Owner and access');
+      await page.getByRole('checkbox', { name: /^Keep the present access/ }).press('Space');
+      await expect(page.getByText(/now lose it/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the actions for documents of somebody else',
+    prepare: async (page) => {
+      await ownArchive(page);
+      const set_permissions = { view: { users: [1], groups: [] }, change: { users: [], groups: [] } };
+      await page.request.patch('api/documents/102/', { data: { owner: 2, set_permissions } });
+      await asUser(page, { permissions: ['view_document', 'change_document', 'view_tag', 'view_user'] });
+      await page.goto(plainDocuments);
+      await page.locator('[data-document="102"]').click({ position: { x: 3, y: 12 } });
+      await expect(page.getByRole('region', { name: 'Change the selected documents' })).toBeVisible();
+    },
+  },
+  {
+    name: 'the values of custom fields for many documents, with an entry that is none',
+    prepare: async (page) => {
+      await actionsOfSelection(page);
+      await chooseEntry(page, 'Custom fields', 'Amount', 'Valid until', 'Checked', 'Payment');
+      await applyChoice(page);
+      const dialog = page.getByRole('dialog', { name: /^Change/ });
+      await dialog.getByRole('textbox', { name: 'Valid until' }).fill('soon');
+      await dialog.getByRole('button', { name: 'Change' }).click();
+      await expect(dialog.getByText('Nothing was sent')).toBeVisible();
+    },
+  },
+  {
+    name: 'the question before a change, after one more document has come',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.request.patch('api/documents/101/', { data: { tags: [4] } });
+      await page.goto('documents?tags__id__all=4&title_search=delivery');
+      await expect(page.locator('[data-document]')).toHaveCount(1);
+      await page.getByRole('button', { name: 'Select', exact: true }).click();
+      await page.getByRole('menuitem', { name: /^The whole list/ }).click();
+      await chooseEntry(page, 'Tags', 'Car');
+      await applyChoice(page);
+      const question = page.getByRole('alertdialog', { name: /^Change/ });
+      await expect(question).toBeVisible();
+      await page.request.patch('api/documents/102/', { data: { tags: [4] } });
+      await question.getByRole('button', { name: 'Change' }).click();
+      await expect(question.getByText(/^Nothing has changed yet/)).toBeVisible();
+    },
+  },
+  {
+    name: 'the notice about a change that still runs',
+    prepare: async (page) => {
+      await ownArchive(page);
+      // The server never says that it is done.
+      await page.routeWebSocket(liveAddress, (socket) => {
+        const server = socket.connectToServer();
+        server.onMessage((message) => {
+          if (!String(message).includes('bulk_operation_status')) socket.send(message);
+        });
+      });
+      await actionsOfSelection(page);
+      await chooseEntry(page, 'Tags', 'Car');
+      await applyChoice(page);
+      await page
+        .getByRole('alertdialog', { name: /^Change/ })
+        .getByRole('button', { name: 'Change' })
+        .click();
+      await expect(page.getByText(/still has to change/)).toBeVisible();
+    },
+  },
+];
+
 /** States of the pages that need more than an address. */
-export const views: View[] = [...documentViews, ...settingsViews, ...parts];
+export const views: View[] = [...documentViews, ...bulkViews, ...settingsViews, ...parts];
 
 /** Files with a dialog of React Aria itself, for example in a popover, and the view that opens it. */
 export const popovers: Record<string, string> = {
   'documents/add-field-menu.tsx': 'a document with the list of other custom fields',
-  'documents/filters/choice-menu.tsx': 'the open filter by tags',
+  'documents/filters/entry-list.tsx': 'the open filter by tags',
   'documents/list/parts.tsx': 'the dates of a card',
   'frame/bell.tsx': 'the list of notifications',
   'frame/frame.tsx': 'the navigation with icons only, and the one of a phone',
@@ -865,6 +1017,27 @@ export const dialogs: Record<string, DialogView> = {
       await opener.press('Enter');
       await page.getByRole('checkbox', { name: /^Keep the present access/ }).press('Space');
       await expect(page.getByText('these objects become visible for all users')).toBeVisible();
+    },
+  },
+  'bulk-question': {
+    opener: async (page) => {
+      await actionsOfSelection(page);
+      const bar = page.getByRole('region', { name: 'Change the selected documents' });
+      const tags = bar.getByRole('button', { name: 'Tags', exact: true });
+      const all = bar.getByRole('button', { name: 'Change', exact: true });
+      await expect(tags.or(all)).toBeVisible();
+      return (await all.isVisible()) ? all : tags;
+    },
+    open: async (page, opener) => {
+      await opener.press('Enter');
+      const inMenu = page.getByRole('menuitem', { name: 'Tags' });
+      const entry = page.getByRole('option', { name: 'Car' });
+      await expect(inMenu.or(entry)).toBeVisible();
+      if (await inMenu.isVisible()) await inMenu.press('Enter');
+      await page.getByRole('searchbox', { name: /^Search in/ }).fill('car');
+      await expect(page.getByRole('option')).toHaveCount(1);
+      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: 'Apply' }).press('Enter');
     },
   },
   'remove-hidden-title': {

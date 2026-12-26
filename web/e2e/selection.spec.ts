@@ -127,10 +127,17 @@ test('the selection stays on other pages, in other forms and behind a document',
 });
 
 test.describe('another filter', () => {
-  const filterByTax = async (page: Page) => {
+  /** The actions take the place of the filters, so a test chooses the filter first and goes back. */
+  const prepareTax = async (page: Page) => {
     await page.getByRole('button', { name: /^Tags/ }).click();
     await page.getByRole('option', { name: 'Tax 2026' }).click();
+    await expect(page).toHaveURL(/tags__id__all=3/);
     await page.keyboard.press('Escape');
+    await page.goBack();
+    await expect(page).not.toHaveURL(/tags__id__all=3/);
+  };
+  const filterByTax = async (page: Page) => {
+    await page.goForward();
     await expect(page).toHaveURL(/tags__id__all=3/);
   };
 
@@ -139,41 +146,54 @@ test.describe('another filter', () => {
     const { ids: rest } = await documentsOfServer(request, 'tags__id__none=3');
     const five = [...tax.slice(0, 2), ...rest.slice(0, 3)];
     await open(page, `documents?id__in=${five}`, 5);
+    await prepareTax(page);
+    await expect(page.locator('[data-document]')).toHaveCount(5);
     await select(page, /^This page/);
     await says(page, '5 of 5 selected');
     await filterByTax(page);
     await says(page, '2 of 2 selected');
     // The others do not come back with the filter.
-    await page.getByRole('button', { name: 'Remove all filters' }).click();
-    await expect(documentCount(page)).toHaveText(/^\W*2\W* of \W*(12,\d{3}|11,9\d\d)\W* selected$/);
+    await page.goBack();
+    await says(page, '2 of 5 selected');
   });
 
   test('of everything selects everything that matches', async ({ page, request }) => {
     await open(page, 'documents');
+    await prepareTax(page);
+    await expect(page.locator('[data-document]')).toHaveCount(50);
     await select(page, /^The whole list/);
     await filterByTax(page);
     const { count } = await documentsOfServer(request, 'tags__id__all=3');
     const written = count.toLocaleString('en-US');
     await says(page, `${written} of ${written} selected`);
-    // From one filter to another, only the documents of both stay.
-    await page.getByRole('option', { name: 'House' }).waitFor({ state: 'detached' });
-    await page.goto(page.url());
-    await says(page, `${written} documents with these filters`);
-    await select(page, /^The whole list/);
+  });
+
+  test('of everything keeps only the documents of both filters', async ({ page, request }) => {
+    const { count } = await documentsOfServer(request, 'tags__id__all=3');
+    await open(page, 'documents?tags__id__all=3');
     await page.getByRole('button', { name: /^Tags/ }).click();
     await page.getByRole('option', { name: 'Tax 2026' }).click();
+    await expect(page).toHaveURL(/tags__id__none=3/);
+    await page.keyboard.press('Escape');
+    await page.goBack();
+    await says(page, `${count.toLocaleString('en-US')} documents with these filters`);
+    await select(page, /^The whole list/);
+    await page.goForward();
     await expect(page).toHaveURL(/tags__id__none=3/);
     await expect(documentCount(page)).toHaveText(/documents with these filters$/);
   });
 
   test('is not ready for an action before the server has compared it', async ({ page }) => {
     const answers: { isList: boolean; send: () => void }[] = [];
+    let isHeld = true;
     const ids = await open(page, 'documents');
+    await prepareTax(page);
+    await expect.poll(() => shownDocuments(page)).toEqual(ids);
     await row(page, ids[0]).click(free);
     await expect(documentCount(page)).toHaveAttribute('aria-busy', 'false');
     await page.route(/api\/documents\/\?/, async (route) => {
       const isList = !/fields=id(&|$)/.test(route.request().url());
-      await new Promise<void>((send) => answers.push({ isList, send }));
+      if (isHeld) await new Promise<void>((send) => answers.push({ isList, send }));
       await route.continue();
     });
     await filterByTax(page);
@@ -183,6 +203,9 @@ test.describe('another filter', () => {
       await expect(documentCount(page)).toHaveAttribute('aria-busy', 'true');
       for (const answer of answers.filter((one) => one.isList === isList)) answer.send();
     }
+    // The browser knows this list already, and asks again after a new answer.
+    isHeld = false;
+    for (const answer of answers) answer.send();
     await expect(documentCount(page)).toHaveAttribute('aria-busy', 'false');
   });
 
@@ -197,6 +220,8 @@ test.describe('another filter', () => {
         await (isBroken ? route.fulfill({ status: 500, json: {} }) : route.continue());
       });
       const ids = await open(page, 'documents');
+      await prepareTax(page);
+      await expect.poll(() => shownDocuments(page)).toEqual(ids);
       await row(page, ids[0]).click(free);
       await filterByTax(page);
       await expect(page.getByText('cannot say which of the selected documents match')).toBeVisible();

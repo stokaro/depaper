@@ -1,0 +1,8 @@
+/* Its middle is at the last click. A hand does not move further between the clicks of a double click. */
+.cover {
+  position: fixed;
+  z-index: 40;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+}

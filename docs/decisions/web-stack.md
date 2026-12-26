@@ -58,7 +58,7 @@ Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belon
 | Need | Carried by | State |
 | --- | --- | --- |
 | Bookmarked addresses, path prefix (#52) | React Router with the prefix from `<base href>` | built, planned pages say that they are planned |
-| Document list as table and cards (#53) | table and list of React Aria, the server cuts the list into pages | built with three forms at every width, with a selection over all pages (#150). Saved views (#101) and fields of the user (#99) are planned. |
+| Document list as table and cards (#53) | table and list of React Aria, the server cuts the list into pages | built with three forms at every width, with a selection over all pages (#150) and changes of the selected documents (#155). Saved views (#101) and fields of the user (#99) are planned. |
 | Filters (#54) | choices with search, state in the address | built for text, number and attributes. The menus for dates and owners are planned (#149), but such a filter in an address works. |
 | Upload by dropping files (#55) | file button of React Aria, and the drag events of the window, because a file can be dropped on every page | built, asks the task list while there is no live connection |
 | Document page with fields (#56) | form that sends only changed fields and keeps entries after an error | built, with the fields of the user (#157), the access (#171), the notes, the history, the file data and the duplicates (#160). The server does not send barcodes yet (#196). |
@@ -66,7 +66,7 @@ Decided on 2026-12-23 with #57. A file comes from a stranger, and the page belon
 | Preferences (#58) | a store that saves single changes and keeps unknown keys | built, with the page for the settings (#163). It marks the settings whose function is planned. |
 | Sign-in pages (#59) | plain HTML from the server with the same tokens, and Fluent files of its own in `crates/texts/locales`, together with the errors of the API | built in English and German, with the forms for signing up and for a new password (#75). The buttons of identity providers are planned (#77). |
 | Page editor | pictures of the pages by PDF.js, order by drag and drop of React Aria | planned |
-| Live updates | WebSocket that marks data in TanStack Query as old | planned |
+| Live updates | WebSocket that marks data in TanStack Query as old | built for the uploads, the lists, an open document, and the end of a change of many documents (#155). The rest is planned (#152). |
 | Languages (#178, #179) | one Fluent file for each language, loaded only when needed. [translations.md](translations.md) has the decision about the languages. | English and German, one test language from right to left |
 | Keys (#150) | one list of keys, and one place that listens | built for the frame, the list and the document. The key `/` comes with the search (#151). |
 

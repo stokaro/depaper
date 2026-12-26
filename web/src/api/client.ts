@@ -33,11 +33,14 @@ export function changeHeaders(): Record<string, string> {
   return token ? { 'X-CSRFToken': token } : {};
 }
 
-const isChange = ({ method }: Request) => !['GET', 'HEAD', 'OPTIONS'].includes(method);
+const needsProof = ({ method }: Request) => !['GET', 'HEAD', 'OPTIONS'].includes(method);
+/** One address takes a question with POST, because a list of IDs can be too long for an address. */
+const isChange = (request: Request) =>
+  needsProof(request) && !request.url.endsWith('/api/documents/selection_data/');
 
 api.use({
   onRequest({ request }) {
-    if (!isChange(request)) return;
+    if (!needsProof(request)) return;
     for (const [name, value] of Object.entries(changeHeaders())) request.headers.set(name, value);
     return request;
   },

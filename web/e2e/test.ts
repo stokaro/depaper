@@ -4,6 +4,7 @@ import {
   type BrowserContext,
   test as base,
   expect,
+  type Locator,
   type Page,
 } from '@playwright/test';
 import { firstWithTrash, serverSettings } from '../dev/trash.ts';
@@ -123,6 +124,16 @@ export async function showAs(page: Page, form: 'table' | 'smallCards' | 'largeCa
     const key = 'depaper /paperless/ 1 documents';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ form: chosen }));
   }, form);
+}
+
+/**
+ * Scrolls to a control and waits until the page knows. Open choices close when the page around them scrolls, and
+ * the browser tells the page about a scroll only with the next frame. Playwright can click before that, a person
+ * cannot.
+ */
+export async function scrollTo(control: Locator): Promise<void> {
+  await control.scrollIntoViewIfNeeded();
+  await control.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
 }
 
 /**

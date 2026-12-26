@@ -83,6 +83,7 @@ keys-document = Dokument
 keys-ordinary = Bedienelemente
 key-list-meaning = Diese Liste ein- oder ausblenden
 key-list-escape = Die Auswahl aufheben, dann die Filter entfernen
+key-list-menu = { $name }: die Liste filtern oder die ausgewählten Dokumente ändern
 key-select-all = Alle Dokumente der Liste auswählen
 key-open-first = Das erste ausgewählte Dokument öffnen, oder das erste der Liste
 key-ctrl = Strg
@@ -421,6 +422,76 @@ serial-below = ist kleiner als
 duplicates-with = Hat Duplikate
 duplicates-without = Hat keine Duplikate
 similar-to = Ähnlich wie { $title }
+
+## Many documents at once
+
+bulk-actions = Ausgewählte Dokumente ändern
+bulk-menu = Für die ausgewählten Dokumente ändern: { $name }
+entry-in-some = nur bei einem Teil der ausgewählten Dokumente
+bulk-note-add = kommt dazu
+bulk-note-remove = fällt weg
+bulk-note-value = neuer Wert
+bulk-apply = Anwenden
+bulk-reset = Zurücksetzen
+bulk-question =
+    { $count ->
+        [one] { $count } Dokument ändern?
+       *[other] { $count } Dokumente ändern?
+    }
+bulk-confirm = Ändern
+bulk-tags-added =
+    { $count ->
+        [one] Dieses Schlagwort kommt dazu: { $names }
+       *[other] Diese Schlagwörter kommen dazu: { $names }
+    }
+bulk-tags-removed =
+    { $count ->
+        [one] Dieses Schlagwort fällt weg: { $names }
+       *[other] Diese Schlagwörter fallen weg: { $names }
+    }
+bulk-fields-removed =
+    { $count ->
+        [one] Dieses eigene Feld fällt mit seinen Werten weg: { $names }
+       *[other] Diese eigenen Felder fallen mit ihren Werten weg: { $names }
+    }
+bulk-value-new = Neuer Wert für { $field }: { $name }
+bulk-value-none = { $field }: Der bisherige Wert fällt weg.
+bulk-values-help = Alle ausgewählten Dokumente bekommen diese Werte anstelle der bisherigen. Ein leeres Feld hat danach keinen Wert.
+bulk-values-incomplete = Es wurde nichts gesendet. Einer der Werte ist nicht vollständig.
+bulk-other-number = Es wurde noch nichts geändert. Zur Auswahl gehört inzwischen eine andere Zahl von Dokumenten: { $count }. Bitte prüfen Sie das, und bestätigen Sie noch einmal.
+bulk-other-number-repeated = Die Auswahl hat jetzt eine andere Anzahl von Dokumenten: { $count }. Der Server hat vorher nicht geantwortet und hat die Änderung vielleicht schon gemacht. Sehen Sie in der Liste nach, bevor Sie noch einmal bestätigen.
+bulk-no-right = Sie dürfen nicht alle ausgewählten Dokumente ändern.
+bulk-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann den Zugriff ändern.
+bulk-uncounted = Anwenden geht erst, wenn Depaper weiß, was die ausgewählten Dokumente haben. Ihre Auswahl bleibt.
+bulk-counting = Depaper sieht noch nach, was die ausgewählten Dokumente haben. Danach geht es weiter.
+bulk-nothing = Es gibt nichts zu ändern. Die ausgewählten Dokumente sind schon so, wie Sie es möchten.
+bulk-not-applied = Es wurde nichts geändert. Depaper konnte nicht herausfinden, was die ausgewählten Dokumente haben.
+bulk-waiting =
+    { $count ->
+        [one] Der Server muss { $count } Dokument noch ändern. Sie können weiterarbeiten.
+       *[other] Der Server muss { $count } Dokumente noch ändern. Sie können weiterarbeiten.
+    }
+bulk-done =
+    { $count ->
+        [one] Die Änderung an { $count } Dokument ist fertig.
+       *[other] Die Änderung an { $count } Dokumenten ist fertig.
+    }
+bulk-failed =
+    { $count ->
+        [one] Die Änderung an { $count } Dokument ist fehlgeschlagen. Es wurde nichts geändert.
+       *[other] Die Änderung an { $count } Dokumenten ist fehlgeschlagen. Es wurde nichts geändert.
+    }
+bulk-unanswered =
+    { $count ->
+        [one] Der Server hat nicht geantwortet. Die Liste zeigt, ob er das { $count } Dokument geändert hat.
+       *[other] Der Server hat nicht geantwortet. Die Liste zeigt, ob er die { $count } Dokumente geändert hat.
+    }
+bulk-unknown =
+    { $count ->
+        [one] Der Server hat die Änderung an { $count } Dokument. Die Liste zeigt die neuen Werte, sobald er fertig ist.
+       *[other] Der Server hat die Änderung an { $count } Dokumenten. Die Liste zeigt die neuen Werte, sobald er fertig ist.
+    }
+selection-clear = Auswahl aufheben
 
 ## Document page
 
@@ -1031,6 +1102,18 @@ access-unseen =
         [users] Sie dürfen die Liste der Benutzer nicht sehen. Die bisherigen Benutzer behalten ihren Zugriff.
         [groups] Sie dürfen die Liste der Gruppen nicht sehen. Die bisherigen Gruppen behalten ihren Zugriff.
        *[both] Sie dürfen die Listen der Benutzer und Gruppen nicht sehen. Die bisherigen behalten ihren Zugriff.
+    }
+access-unseen-lists =
+    { $lists ->
+        [users] Sie dürfen die Liste der Benutzer nicht sehen.
+        [groups] Sie dürfen die Liste der Gruppen nicht sehen.
+       *[both] Sie dürfen die Listen der Benutzer und Gruppen nicht sehen.
+    }
+access-unseen-lost =
+    { $lists ->
+        [users] Alle Benutzer, für die diese Objekte bisher freigegeben sind, verlieren den Zugriff. Sie dürfen nicht sehen, wer das ist.
+        [groups] Alle Gruppen, für die diese Objekte bisher freigegeben sind, verlieren den Zugriff. Sie dürfen nicht sehen, welche das sind.
+       *[both] Alle Benutzer und Gruppen, für die diese Objekte bisher freigegeben sind, verlieren den Zugriff. Sie dürfen nicht sehen, wer das ist.
     }
 # A switch for several objects. The two hints say what it does in each state.
 access-merge = Bisherigen Zugriff behalten und ergänzen

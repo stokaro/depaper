@@ -5,6 +5,7 @@ import { CheckField } from './check-field.tsx';
 import { Dialog } from './dialog.tsx';
 import { Loading } from './loading.tsx';
 import { Failure, Message } from './message.tsx';
+import { unseenLists } from './people.ts';
 import { SharingFields } from './sharing-fields.tsx';
 
 /** What happens to the access that several objects have already. */
@@ -43,6 +44,7 @@ export function SharingDialog({
   const formId = useId();
   const isMany = 'count' in target;
   const isReplaced = isMany && target.way === 'replace';
+  const lists = isReplaced && fields && unseenLists(fields.people);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     // React sees the dialog inside of the form of the page.
@@ -71,7 +73,7 @@ export function SharingDialog({
       }
     >
       <form id={formId} onSubmit={submit} noValidate>
-        {fields ? <SharingFields {...fields} /> : !error && <Loading />}
+        {fields ? <SharingFields {...fields} isReplaced={isReplaced} /> : !error && <Loading />}
       </form>
       {isMany && (
         <CheckField
@@ -81,6 +83,8 @@ export function SharingDialog({
           onChange={(isMerged) => target.onWay(isMerged ? 'merge' : 'replace')}
         />
       )}
+      {/* Others lose something here, and this user cannot see who. */}
+      {lists && <Message kind="alarm">{text('access-unseen-lost', { lists })}</Message>}
       {isReplaced && fields?.value.owner === null && (
         <Message kind="alarm">{text('access-open-warning')}</Message>
       )}
