@@ -2026,6 +2026,9 @@ async fn files_wait_for_the_end_of_the_old_data(files: Files, original: &str) {
         let thumbnail = format!("{id:07}.webp");
         fs::remove_file(world.files.path(Folder::Thumbnails, &thumbnail)).unwrap();
     }
+    for folder in Folder::ALL {
+        let _ = fs::remove_file(world.files.path(folder, ARCHIVE_MARKER));
+    }
 }
 
 #[tokio::test]
