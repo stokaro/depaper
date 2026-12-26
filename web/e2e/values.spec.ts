@@ -1,6 +1,16 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import type { components } from '../src/api/schema.ts';
-import { asUser, comeBack, expect, ownArchive, ownDocument, requestsOf, sentChanges, test } from './test.ts';
+import {
+  asUser,
+  comeBack,
+  expect,
+  muchLater,
+  ownArchive,
+  ownDocument,
+  requestsOf,
+  sentChanges,
+  test,
+} from './test.ts';
 import { allValues, showCustom } from './views.ts';
 
 type Document = components['schemas']['Document'];
@@ -967,7 +977,7 @@ test.describe('tags', () => {
       let asked = 0;
       await page.route('**/api/tags/*', async (route) => {
         asked += 1;
-        if (isBroken) return route.fulfill({ status: 500, json: { detail: 'Broken' } });
+        if (isBroken) return route.fulfill({ status: 500, headers: muchLater, json: { detail: 'Broken' } });
         return route.continue();
       });
       const lower = await create('Lower', upper);

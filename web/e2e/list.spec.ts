@@ -6,6 +6,7 @@ import {
   documentCount,
   documentsOfServer,
   expect,
+  muchLater,
   ownDocument,
   ownTag,
   showAs,
@@ -494,10 +495,9 @@ test.describe('the answers of the server', () => {
   });
 
   test('ask for patience when a search takes too long', async ({ page }) => {
-    const headers = { 'Retry-After': '1' };
     const json = { detail: 'The server has too many slow searches.' };
     await page.route(/api\/documents\/\?.*title_content/, (route) =>
-      route.fulfill({ status: 503, headers, json }),
+      route.fulfill({ status: 503, headers: muchLater, json }),
     );
     await page.goto('documents?title_content=piano');
     await expect(page.getByRole('alert')).toContainText('The server cannot do this now.');

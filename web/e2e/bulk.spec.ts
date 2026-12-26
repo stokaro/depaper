@@ -5,6 +5,7 @@ import {
   documentCount,
   expect,
   liveAddress,
+  muchLater,
   ownArchive,
   shownDocuments,
   test,
@@ -491,7 +492,8 @@ test.describe('the present state of the documents', () => {
       };
     });
     await page.route(states, async (route) => {
-      if (isHeld && how === 'failed') return route.fulfill({ status: 503, json: { detail: 'Later.' } });
+      if (isHeld && how === 'failed')
+        return route.fulfill({ status: 503, headers: muchLater, json: { detail: 'Later.' } });
       await isFree;
       return route.continue();
     });

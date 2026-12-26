@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { serverSettings } from '../dev/trash.ts';
-import { asUser, expect, ownUser, test } from './test.ts';
+import { asUser, expect, muchLater, ownUser, test } from './test.ts';
 
 const token = (page: Page, name: string) =>
   page.evaluate((property) => {
@@ -161,7 +161,9 @@ test.describe('when the server fails', () => {
     page.on('request', (request) => {
       if (request.method() !== 'GET') writes.push(request.url());
     });
-    await page.route('**/api/ui_settings/', (route) => route.fulfill({ status: 500, json: {} }));
+    await page.route('**/api/ui_settings/', (route) =>
+      route.fulfill({ status: 500, headers: muchLater, json: {} }),
+    );
     await page.goto('documents');
     await expect(page.getByRole('heading', { name: 'Depaper cannot start' })).toBeVisible();
     await expect(page.getByRole('alert')).toContainText('The server has a problem.');
