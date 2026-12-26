@@ -304,6 +304,27 @@ describe('the import', () => {
     expect(outcome('a')).toMatchObject({ kind: 'imported', document: { id: 5 }, missing });
   });
 
+  test('names the old documents that are still there, also one that nobody can open any more', async () => {
+    await start('a', 1);
+    documents.set(5, { id: 5, title: 'Bill' });
+    documents.set(3, { id: 3, title: 'Page 1' });
+    const originals_kept = [
+      { id: 3, reason: 'other_version' },
+      { id: 4, reason: 'other_document' },
+    ];
+    tasks = [task(1, 'a', { status: 'success', result_data: { document_id: 5, originals_kept } })];
+    await store.ask();
+    expect(outcome('a')).toMatchObject({
+      kept: {
+        count: 2,
+        named: [
+          { id: 3, title: 'Page 1', reason: 'other_version' },
+          { id: 4, title: '', reason: 'other_document' },
+        ],
+      },
+    });
+  });
+
   test('has no link when the user may not see the document', async () => {
     await start('a', 1);
     tasks = [task(1, 'a', imported(5))];

@@ -30,6 +30,7 @@ import {
   noPlan,
   type Plan,
 } from './change.ts';
+import { mostTurned } from './pages.ts';
 import { clickField, clickTag } from './plan.ts';
 import { selectionQuery } from './request.ts';
 import { useSending } from './use-sending.ts';
@@ -37,6 +38,8 @@ import { ValuesDialog } from './values-dialog.tsx';
 
 const loadLabelDialog = async () => (await import('../../attributes/label-dialog.tsx')).LabelDialog;
 const loadFieldDialog = async () => (await import('../create-field-dialog.tsx')).CreateFieldDialog;
+const loadTurnDialog = async () => (await import('./turn-dialog.tsx')).TurnDialog;
+const loadJoinDialog = async () => (await import('./join-dialog.tsx')).JoinDialog;
 
 /** The kinds that a user can add here, besides custom fields. */
 const creatable = {
@@ -68,8 +71,11 @@ interface Wish {
   counts: Counts;
 }
 
+/** The actions of the last menu. The others follow with #94 and #95. */
+type PageAction = 'access' | 'turn' | 'join';
+
 /** What stands above the page. Without a question, a dialog for a wish appears only if something goes wrong. */
-type Open = { type: 'wish'; wish: Wish; isShown: boolean } | { type: 'access' };
+type Open = { type: 'wish'; wish: Wish; isShown: boolean } | { type: PageAction };
 
 /** The change for an effect that needs no more entries. */
 const changeOf = (effect: Effect): Change =>
@@ -121,14 +127,26 @@ export function BulkBar({
     },
     [],
   );
-  const buttons = useRef<Partial<Record<BulkMenuName | 'all', HTMLButtonElement | null>>>({});
+  const buttons = useRef<Partial<Record<BulkMenuName | 'all' | 'pages', HTMLButtonElement | null>>>({});
   const buttonOf = (kind: BulkMenuName) => buttons.current[kind] ?? buttons.current.all ?? null;
 
   const known = documents.filter(({ id }) => isChosen(chosen, id));
   const refusal = known.some(({ user_can_change }) => !user_can_change) ? text('bulk-no-right') : undefined;
   const isForeign = ({ owner }: Document) => owner !== null && owner !== myself.user.id;
-  const accessRefusal =
-    refusal ?? (!myself.user.is_superuser && known.some(isForeign) ? text('bulk-not-owner') : undefined);
+  const hasForeign = !myself.user.is_superuser && known.some(isForeign);
+  const tooMany = count > mostTurned ? text('turn-too-many', { count: mostTurned }) : undefined;
+  /** What the server refuses for sure. It would say so only after the user has chosen everything. */
+  const whyNoJoin = () => {
+    if (!may(myself, 'add_document')) return text('join-may-not-add');
+    if (chosen.isAll) return text('join-whole-list');
+    return chosen.ids.size < 2 ? text('join-too-few') : undefined;
+  };
+  const refusals: Record<PageAction, string | undefined> = {
+    access: refusal ?? (hasForeign ? text('bulk-not-owner') : undefined),
+    turn: refusal ?? (hasForeign ? text('turn-not-owner') : tooMany),
+    join: refusal ?? whyNoJoin(),
+  };
+  const pageActions = Object.keys(refusals) as PageAction[];
 
   const [plan, setPlan] = useState<Plan>(noPlan);
   const [creating, setCreating] = useState<{ kind: BulkMenuName; name: string }>();
@@ -246,7 +264,26 @@ export function BulkBar({
   }, [openMenu]);
 
   const menus = (Object.keys(kinds) as BulkMenuName[]).filter((id) => may(myself, kinds[id].right as Right));
-  const openAccess = () => begin({ type: 'access' });
+  const openPages = (type: PageAction) => {
+    ignoreSecondClick();
+    opener.current = buttons.current.pages ?? buttons.current.all ?? null;
+    begin({ type });
+  };
+  /** Above the entries, because an entry that does nothing cannot say why. */
+  const reasons = [...new Set(Object.values(refusals))].map(
+    (reason) =>
+      reason && (
+        <p key={reason} className={styles.reason}>
+          {reason}
+        </p>
+      ),
+  );
+  const refusedActions = pageActions.filter((id) => refusals[id] !== undefined);
+  const pageEntries = pageActions.map((id) => (
+    <Action key={id} id={id}>
+      {text(id)}
+    </Action>
+  ));
   const canCreate = (kind: BulkMenuName) => {
     if (kind === 'field') return may(myself, 'add_customfield');
     return kind in creatable && may(myself, creatable[kind as keyof typeof creatable].right);
@@ -264,15 +301,8 @@ export function BulkBar({
   const { news } = sending;
   const other = news && {
     count: news.turn,
-    text: text(
-      news.kind === 'unanswered'
-        ? 'bulk-unanswered'
-        : sending.isRepeated
-          ? 'bulk-other-number-repeated'
-          : 'bulk-other-number',
-      { count: target?.count ?? 0 },
-    ),
-    isAlarm: news.kind === 'unanswered',
+    text: text(news.text, { count: target?.count ?? 0 }),
+    isAlarm: news.isAlarm,
   };
   const lines =
     wish &&
@@ -307,9 +337,24 @@ export function BulkBar({
               <DownIcon />
             </RefusableButton>
           ))}
-          <RefusableButton reason={accessRefusal} onPress={openAccess}>
-            {text('access')}
-          </RefusableButton>
+          <MenuOf
+            aria-label={text('bulk-more')}
+            button={
+              <ActionButton
+                ref={(button) => {
+                  buttons.current.pages = button;
+                }}
+              >
+                {text('bulk-more')}
+                <DownIcon />
+              </ActionButton>
+            }
+            before={reasons}
+            disabledKeys={refusedActions}
+            onAction={(id) => openPages(id as PageAction)}
+          >
+            {pageEntries}
+          </MenuOf>
         </>
       ) : (
         <MenuOf
@@ -324,9 +369,13 @@ export function BulkBar({
               <DownIcon />
             </ActionButton>
           }
-          before={accessRefusal && <p className={styles.reason}>{accessRefusal}</p>}
-          disabledKeys={[...(refusal ? menus : []), ...(accessRefusal ? ['access'] : [])]}
-          onAction={(id) => (id === 'access' ? openAccess() : onOpenMenu(id as BulkMenuName))}
+          before={reasons}
+          disabledKeys={[...(refusal ? menus : []), ...refusedActions]}
+          onAction={(id) =>
+            pageActions.includes(id as PageAction)
+              ? openPages(id as PageAction)
+              : onOpenMenu(id as BulkMenuName)
+          }
         >
           {[
             ...menus.map((id) => (
@@ -334,9 +383,7 @@ export function BulkBar({
                 {text(kinds[id].name)}
               </Action>
             )),
-            <Action key="access" id="access">
-              {text('access')}
-            </Action>,
+            ...pageEntries,
           ]}
         </MenuOf>
       )}
@@ -415,6 +462,33 @@ export function BulkBar({
         >
           {lines}
         </ValuesDialog>
+      )}
+      {open?.type === 'turn' && (
+        <LaterDialog
+          load={loadTurnDialog}
+          count={target?.count}
+          example={known[0]}
+          isOpen
+          isBusy={sending.isBusy}
+          error={sending.error}
+          change={other}
+          onSend={(degrees) => target && sending.send({ kind: 'turn', degrees }, target)}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
+      )}
+      {open?.type === 'join' && target && (
+        <LaterDialog
+          load={loadJoinDialog}
+          ids={[...target.chosen.ids]}
+          isOpen
+          isBusy={sending.isBusy}
+          error={sending.error}
+          change={other}
+          onSend={(join) => sending.send(join, { ...target, count: join.order.length })}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
       )}
       {open?.type === 'access' && (
         <BulkAccessDialog

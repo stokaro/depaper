@@ -41,6 +41,11 @@ describe('a choice', () => {
   ])('keeps what matches the new filter: %s', async (_, chosen, before, now, left) => {
     expect(await matching(chosen, before, now, ask)).toEqual(left);
   });
+
+  it('keeps the order of the clicks, because joined documents have it', async () => {
+    const { ids } = await matching(some(5, 1, 4, 2), {}, { tag: '1,2,3,4' }, ask);
+    expect([...ids]).toEqual([1, 4, 2]);
+  });
 });
 
 describe('the choice of the list', () => {

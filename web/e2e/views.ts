@@ -822,13 +822,13 @@ const actionsOfSelection = async (page: Page, address = plainDocuments): Promise
 const openAction = async (page: Page, name: string): Promise<void> => {
   const bar = page.getByRole('region', { name: 'Change the selected documents' });
   const all = bar.getByRole('button', { name: 'Change', exact: true });
+  const more = bar.getByRole('button', { name: 'Actions', exact: true });
   const one = bar.getByRole('button', { name, exact: true });
-  await expect(all.or(one)).toBeVisible();
+  await expect(all.or(more)).toBeVisible();
+  if (await one.isVisible()) return one.click();
   // A narrow window has one button with a menu.
-  if (await all.isVisible()) {
-    await all.click();
-    await page.getByRole('menuitem', { name }).click();
-  } else await one.click();
+  await all.or(more).click();
+  await page.getByRole('menuitem', { name }).click();
 };
 const chooseEntry = async (page: Page, menu: string, ...entries: string[]): Promise<void> => {
   await openAction(page, menu);
@@ -871,7 +871,7 @@ const bulkViews: View[] = [
     accepted: behindOpenChoices,
     prepare: async (page) => {
       await page.route('**/api/documents/selection_data/', (route) =>
-        route.fulfill({ status: 503, json: { detail: 'The database does not answer.' } }),
+        route.fulfill({ status: 503, body: 'Too many requests' }),
       );
       await actionsOfSelection(page);
       await openAction(page, 'Tags');
@@ -1010,6 +1010,28 @@ const editLabel = (list: string, name: string): DialogView => ({
   open: (_, opener) => opener.click(),
 });
 
+/** A dialog for selected documents, from the menu with the actions or from the one of a narrow window. */
+const fromActions = (
+  documents: number,
+  entry: string,
+  isReady: (page: Page) => Promise<void>,
+): DialogView => ({
+  opener: async (page) => {
+    await ownArchive(page);
+    await page.goto(plainDocuments);
+    for (const id of [101, 102].slice(0, documents))
+      await page.locator(`[data-document="${id}"]`).click({ position: { x: 3, y: 12 } });
+    const bar = page.getByRole('region', { name: 'Change the selected documents' });
+    const button = bar.getByRole('button', { name: /^(Change|Actions)$/ });
+    await expect(button).toBeVisible();
+    return button;
+  },
+  open: async (page, opener) => {
+    await fromMenu(entry)(page, opener);
+    await isReady(page);
+  },
+});
+
 /** Each dialog of the interface, under the name of its title in the catalog. */
 export const dialogs: Record<string, DialogView> = {
   account: { opener: userMenu, open: fromMenu('Your account') },
@@ -1083,6 +1105,13 @@ export const dialogs: Record<string, DialogView> = {
       await page.getByRole('button', { name: 'Apply' }).press('Enter');
     },
   },
+  'turn-question': fromActions(1, 'Turn', async (page) => {
+    await page.getByRole('button', { name: 'Turn right' }).press('Enter');
+    await expect(page.getByText('Turned right by 90 degrees')).toBeVisible();
+  }),
+  'join-question': fromActions(2, 'Join', (page) =>
+    expect(page.getByRole('grid', { name: 'Order of the pages' }).getByRole('row')).toHaveCount(2),
+  ),
   'remove-hidden-title': {
     opener: async (page) => {
       await page.goto('parts');

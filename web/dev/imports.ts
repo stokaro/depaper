@@ -30,12 +30,22 @@ const slowness = (name: string) => (name.startsWith('slow') ? 5 : 1);
 
 const titleOf = (name: string) => name.replace(/\.[^.]*$/, '');
 
+export type Imports = ReturnType<typeof createImports>;
+
 /**
  * Takes files and works on them like the server. The new documents have an
  * address but are not in the list, because its tests count the documents.
  */
 export function createImports() {
-  const tasks: { task: Task; name: string; time: number; document: Document; next?: string }[] = [];
+  const tasks: {
+    task: Task;
+    name: string;
+    time: number;
+    document: Document;
+    next?: string;
+    /** For a file that the server has made. Undefined until the import is done. */
+    made?: { result: object | undefined };
+  }[] = [];
   /** The task and the content of each key of a user. */
   const keys = new Map<string, { task: string; hash: string }>();
   const contents = new Map<string, Document['duplicate_documents'][number]>();
@@ -69,16 +79,37 @@ export function createImports() {
     tell(endsAfter, { current_progress: 100, ...(isBad ? failure : success) });
   };
 
-  const now = ({ task, name, time, document, next }: (typeof tasks)[number]): Task => {
+  const taskOf = (name: string, owner: number) => ({
+    id: tasks.length + 1,
+    task_id: randomUUID() as string,
+    task_type: 'consume_file' as const,
+    task_type_display: 'Import',
+    trigger_source: 'web_ui' as const,
+    trigger_source_display: 'Web interface',
+    status: 'pending' as const,
+    status_display: 'Waiting',
+    date_created: new Date().toISOString(),
+    date_started: null,
+    date_done: null,
+    duration_seconds: null,
+    wait_time_seconds: null,
+    input_data: { filename: name },
+    result_data: null,
+    related_document_ids: [],
+    acknowledged: false,
+    owner,
+  });
+
+  const now = ({ task, name, time, document, next, made }: (typeof tasks)[number]): Task => {
     const age = (Date.now() - time) / slowness(name);
     if (age < startsAfter) return task;
-    if (age < endsAfter) return { ...task, status: 'started' };
+    if (age < endsAfter || (made && !made.result)) return { ...task, status: 'started' };
     if (next) {
       const error_message = `${name}: the server was stopped. The import starts again.`;
       return { ...task, status: 'failure', result_data: { error_message, next_task_id: next } };
     }
     if (!isDamaged(name) && !isTaken(name)) {
-      return { ...task, status: 'success', result_data: { document_id: document.id } };
+      return { ...task, status: 'success', result_data: { document_id: document.id, ...made?.result } };
     }
     const error_message = `${name}: ${isTaken(name) ? 'the number is taken' : 'the file is damaged'}`;
     return { ...task, status: 'failure', result_data: { error_message } };
@@ -117,26 +148,7 @@ export function createImports() {
       const first = {
         name: file.name,
         time: Date.now(),
-        task: {
-          id: tasks.length + 1,
-          task_id,
-          task_type: 'consume_file' as const,
-          task_type_display: 'Import',
-          trigger_source: 'web_ui' as const,
-          trigger_source_display: 'Web interface',
-          status: 'pending' as const,
-          status_display: 'Waiting',
-          date_created: new Date().toISOString(),
-          date_started: null,
-          date_done: null,
-          duration_seconds: null,
-          wait_time_seconds: null,
-          input_data: { filename: file.name },
-          result_data: null,
-          related_document_ids: [],
-          acknowledged: false,
-          owner,
-        },
+        task: { ...taskOf(file.name, owner), task_id },
         document: completeDocument({
           id,
           title: titleOf(file.name),
@@ -156,6 +168,18 @@ export function createImports() {
         report(again, endsAfter);
       }
       return Response.json(task_id);
+    },
+
+    /** A file that the server has made of stored ones. `store` puts it into the archive, and returns the result. */
+    take(name: string, owner: number, document: Document, store: () => object): void {
+      const made: { result: object | undefined } = { result: undefined };
+      const one = { name, time: Date.now(), task: taskOf(name, owner), document, made };
+      tasks.push(one);
+      // This timer runs before the one of the message about the end.
+      setTimeout(() => {
+        made.result = store();
+      }, endsAfter * slowness(name));
+      report(one);
     },
 
     /** Sends the messages about the imports of this user, until somebody calls the result. */

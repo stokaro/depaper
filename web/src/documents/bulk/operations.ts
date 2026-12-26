@@ -1,6 +1,7 @@
 /** The changes that run on the server. Each one gets a notice about its end. */
 
 import type { LiveMessage } from '../../api/live.ts';
+import type { Notes } from './pages.ts';
 
 /** Milliseconds. A change that is done by then gets only one notice. */
 const patience = 500;
@@ -13,22 +14,24 @@ export interface End {
   isDone: boolean;
   /** Why the server has changed nothing. */
   error: string;
+  /** Only the task has them, and not the message about the end. */
+  notes?: Notes;
 }
 
-/** What the changes need from the page. */
-export interface Surroundings {
+/** What the changes need from the page. A `Job` says what a notice has to name. */
+export interface Surroundings<Job> {
   /** Whether the live connection tells about the end. */
   isLive: () => boolean;
   /** Asks for a task. Nothing comes back while it runs. Without this function, the user may not see tasks. */
   ask: ((taskId: string) => Promise<End | undefined>) | undefined;
   /** Says that the server is at work. The result takes the notice away. */
-  tellWaiting: (count: number) => () => void;
+  tellWaiting: (job: Job) => () => void;
   /** Without an end, nobody tells this page how it went. */
-  tellEnd: (count: number, end: End | undefined) => void;
+  tellEnd: (job: Job, end: End | undefined, taskId: string) => void;
 }
 
-interface Running {
-  count: number;
+interface Running<Job> {
+  job: Job;
   endWaiting?: () => void;
   timers: ReturnType<typeof setTimeout>[];
 }
@@ -36,13 +39,13 @@ interface Running {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-export class Operations {
-  readonly #running = new Map<string, Running>();
+export class Operations<Job> {
+  readonly #running = new Map<string, Running<Job>>();
   /** The message about the end can be faster than the answer to the request. */
   readonly #early = new Map<string, End>();
-  readonly #around: () => Surroundings;
+  readonly #around: () => Surroundings<Job>;
 
-  constructor(around: () => Surroundings) {
+  constructor(around: () => Surroundings<Job>) {
     this.#around = around;
   }
 
@@ -60,18 +63,18 @@ export class Operations {
   }
 
   /** The server has taken the change. */
-  start(taskId: string, count: number): void {
+  start(taskId: string, job: Job): void {
     const early = this.#early.get(taskId);
     if (early) {
       this.#early.delete(taskId);
-      this.#around().tellEnd(count, early);
+      this.#around().tellEnd(job, early, taskId);
       return;
     }
-    const running: Running = { count, timers: [] };
+    const running: Running<Job> = { job, timers: [] };
     this.#running.set(taskId, running);
     running.timers.push(
       setTimeout(() => {
-        running.endWaiting = this.#around().tellWaiting(count);
+        running.endWaiting = this.#around().tellWaiting(job);
       }, patience),
     );
     if (!this.#around().isLive()) void this.#watch(taskId);
@@ -103,6 +106,6 @@ export class Operations {
     this.#running.delete(taskId);
     running.timers.forEach(clearTimeout);
     running.endWaiting?.();
-    this.#around().tellEnd(running.count, end);
+    this.#around().tellEnd(running.job, end, taskId);
   }
 }

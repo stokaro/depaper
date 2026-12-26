@@ -7,10 +7,10 @@ const ended = (task_id: string, error = '') => ({
 });
 const done: End = { isDone: true, error: '' };
 
-function setUp(more: Partial<Surroundings> = {}) {
+function setUp(more: Partial<Surroundings<number>> = {}) {
   /** What the user has seen, in this order. */
   const told: string[] = [];
-  const around: Surroundings = {
+  const around: Surroundings<number> = {
     isLive: () => true,
     ask: async () => undefined,
     tellWaiting: (count) => {

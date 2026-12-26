@@ -3,12 +3,13 @@ import type { components } from './schema.ts';
 /**
  * What went wrong, by what the interface has to do about it:
  *
- * - `away`: no answer, or only one of a proxy. The interface waits for the server.
+ * - `away`: no answer, or only one of a proxy. The interface waits for the server, and nobody knows whether it has
+ *   made a change.
  * - `signed-out`: the session is over. The user can sign in again and go on.
  * - `forbidden`: the user has not the right.
  * - `missing`: there is no such object, or the user may not see it.
  * - `refused`: a value is wrong. The reasons belong to the fields of the form.
- * - `busy`: the server cannot do it now, and has said why. The same request can succeed later.
+ * - `busy`: the server cannot do it now, and has changed nothing. The same request can succeed later.
  * - `full`: no space on the disk. The transaction of the request has changed nothing.
  * - `broken`: an error of the server.
  */
@@ -16,8 +17,9 @@ export type FailureKind =
   'away' | 'signed-out' | 'forbidden' | 'missing' | 'refused' | 'busy' | 'full' | 'broken';
 
 function kindOf(status: number, wait?: number): FailureKind {
-  // A server that names a time is there. Without it, the answer comes from a proxy.
+  // Depaper names a time when it cannot begin. Without it, the answer comes from a proxy.
   if (status === 503 && wait) return 'busy';
+  // A gateway that gives up can name a time too, but it does not know what the server has done.
   if ([502, 503, 504].includes(status)) return 'away';
   if (status === 401) return 'signed-out';
   if (status === 403) return 'forbidden';
@@ -57,3 +59,13 @@ export class RequestError extends Error {
     );
   }
 }
+
+/** Whether a question can succeed later. All others have a reason that stays, for example a missing right. */
+export const isTemporary = (kind: FailureKind | undefined): boolean =>
+  !!kind && ['away', 'busy', 'full', 'broken'].includes(kind);
+
+/** Whether the interface asks again by itself after this. It never repeats a change. */
+export const canPass = (error: unknown): boolean => error instanceof RequestError && isTemporary(error.kind);
+
+/** Whether nobody knows what the server has done. */
+export const isAway = (error: unknown): boolean => error instanceof RequestError && error.kind === 'away';

@@ -14,6 +14,7 @@ import { answerLabels, changeMany, isLabelKind } from './labels.ts';
 import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
 import { createNotes } from './notes.ts';
+import { addVersion } from './pages.ts';
 import { createTrash, serverSettings } from './trash.ts';
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
@@ -50,13 +51,17 @@ function change(archive: Archive, document: Document, body: object, url: URL): R
 
 type CustomField = Archive['customFields'][number];
 
+/** The last ID in each archive. A deleted field does not leave its ID to the next one: a page can have an entry for it. */
+const lastFields = new WeakMap<Archive, number>();
+
 function createField(
   archive: Archive,
   field: Pick<CustomField, 'name' | 'data_type' | 'extra_data'>,
 ): Response {
   if (archive.customFields.some(({ name }) => name === field.name))
     return json({ name: ['There is a custom field with this name already.'] }, 400);
-  const id = Math.max(...archive.customFields.map((one) => one.id)) + 1;
+  const id = Math.max(lastFields.get(archive) ?? 0, ...archive.customFields.map((one) => one.id)) + 1;
+  lastFields.set(archive, id);
   const options = field.extra_data?.select_options?.map(({ label }, index) => ({
     id: `${id}-${index}`,
     label,
@@ -172,7 +177,7 @@ function createOne(archive: Archive): Api {
   const imports = createImports();
   const trash = createTrash(archive);
   const notes = createNotes(archive);
-  const bulk = createBulkChanges(archive);
+  const bulk = createBulkChanges(archive, imports, trash);
   const listen: Listen = (cookies, send) => {
     const { id: reader } = rightsWith(cookies);
     const stops = [
@@ -224,6 +229,8 @@ function createOne(archive: Archive): Api {
     const { id: reader, rights } = rightsOf(request);
     if (id === 'selection_data') return bulk.state(await request.json(), { id: reader, rights });
     if (id === 'bulk_edit') return bulk.start(await request.json(), { id: reader, rights });
+    if (id === 'rotate') return bulk.rotate(await request.json(), { id: reader, rights });
+    if (id === 'merge') return bulk.merge(await request.json(), { id: reader, rights });
     if (id === 'next_asn') {
       const numbers = archive.documents.map((document) => document.archive_serial_number ?? 0);
       return json(numbers.reduce((highest, number) => Math.max(highest, number), 0) + 1);
@@ -257,6 +264,13 @@ function createOne(archive: Archive): Api {
     const part = await notes.answer(document, { id: reader, rights }, action, request);
     if (part) return part;
     const may = accessOf(document, reader, rights);
+    if (action === 'update_version') {
+      const sent = (await request.formData()).get('document');
+      if (!(sent instanceof File)) return json({ document: ['No file was sent.'] }, 400);
+      // The name of the file says whether the import makes an archive version of it.
+      addVersion(document, sent.type, sent.name.startsWith('archived'));
+      return json(document.versions[0]?.id);
+    }
     if (request.method === 'DELETE') {
       if (!may.delete) return forbidden();
       trash.add(document, reader);

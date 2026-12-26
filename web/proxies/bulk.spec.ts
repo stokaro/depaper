@@ -15,6 +15,10 @@ const done = (page: Page, documents: number) =>
     .filter({ hasText: new RegExp(`change of \\W*${documents}\\W* documents? is done`) });
 
 const openMenu = (page: Page, name: string) => bar(page).getByRole('button', { name, exact: true }).click();
+async function openAccess(page: Page): Promise<void> {
+  await openMenu(page, 'Actions');
+  await page.getByRole('menuitem', { name: 'Owner and access' }).click();
+}
 const confirm = (page: Page, documents: number) =>
   question(page, documents).getByRole('button', { name: 'Change' }).click();
 
@@ -158,7 +162,7 @@ test('the access of many documents is added or replaced, and only the owner chan
   };
   const viewers = async (id: number) => (await archive.read(id)).permissions.view.users.toSorted();
 
-  await openMenu(page, 'Owner and access');
+  await openAccess(page);
   await share(clara.user.username);
   await button(page, 'Save').click();
   await expect(access).toHaveCount(0);
@@ -167,7 +171,7 @@ test('the access of many documents is added or replaced, and only the owner chan
   // Nobody has chosen an owner, so it stays.
   expect((await archive.read(one)).owner).toBe(archive.user.id);
 
-  await openMenu(page, 'Owner and access');
+  await openAccess(page);
   await access.getByRole('checkbox', { name: /^Keep the present access/ }).press('Space');
   await share(bert.user.username);
   await give(archive.user.username);
@@ -178,7 +182,7 @@ test('the access of many documents is added or replaced, and only the owner chan
 
   // With the present access, only a document without an owner gets the new one.
   await archive.change(two, { owner: null });
-  await openMenu(page, 'Owner and access');
+  await openAccess(page);
   await give(clara.user.username);
   await button(page, 'Save').click();
   await expect(access).toHaveCount(0);
@@ -208,7 +212,7 @@ test('a document that belongs to somebody else in the meantime stops the whole c
   await otherPage.close();
   const archive = await Archive.open(page, request, base, ['view_user', 'view_group']);
   const [one = 0, two = 0] = await open(page, archive, 2, 'p');
-  await openMenu(page, 'Owner and access');
+  await openAccess(page);
   const access = page.getByRole('dialog', { name: /^Owner and access of/ });
   const users = access
     .getByRole('group', { name: 'Who may see it' })

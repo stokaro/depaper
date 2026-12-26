@@ -1,4 +1,5 @@
 import type { components } from '../api/schema.ts';
+import { type Exception, exceptionsFrom } from './exceptions.ts';
 
 /** A task of the server that imports a file, with the parts that the interface uses. */
 export interface Task {
@@ -16,6 +17,8 @@ export interface Task {
     reason?: string | undefined;
     /** What the document does not have from its file, in sentences in the language of the user. */
     missing?: string[] | undefined;
+    /** Old documents that stay beside a joined one, although the user wanted them in the trash. */
+    originals_kept?: Exception[] | undefined;
     /** The server was interrupted, and this task does the work again. */
     next_task_id?: string | undefined;
   };
@@ -30,8 +33,17 @@ const number = (value: unknown) => (typeof value === 'number' ? value : undefine
 
 /** The description leaves the content of both objects open, because it depends on the type of the task. */
 export function taskFrom({ id, task_id, status, input_data, result_data }: Answer): Task {
-  const { document_id, duplicate_of, duplicate_in_trash, error_message, reason, missing, next_task_id } =
-    result_data ?? {};
+  const {
+    document_id,
+    duplicate_of,
+    duplicate_in_trash,
+    error_message,
+    reason,
+    missing,
+    originals_kept,
+    next_task_id,
+  } = result_data ?? {};
+  const kept = exceptionsFrom(originals_kept);
   return {
     id,
     task_id,
@@ -44,6 +56,7 @@ export function taskFrom({ id, task_id, status, input_data, result_data }: Answe
       error_message: text(error_message),
       reason: text(reason),
       missing: texts(missing),
+      ...(kept.length > 0 && { originals_kept: kept }),
       next_task_id: text(next_task_id),
     },
   };

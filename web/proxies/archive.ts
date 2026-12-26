@@ -28,8 +28,10 @@ export class Archive {
     request: APIRequestContext,
     base: string,
     more: string[] = [],
+    without: string[] = [],
   ): Promise<Archive> {
-    const user = await newUser(request, base, [...rights, ...more]);
+    const own = rights.filter((right) => !without.includes(right));
+    const user = await newUser(request, base, [...own, ...more]);
     await page.goto(`${base}/documents`);
     await signIn(page, user);
     await expect(page.getByText('No documents yet.')).toBeVisible();

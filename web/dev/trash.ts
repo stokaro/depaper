@@ -31,6 +31,8 @@ interface Change {
   documents?: number[];
 }
 
+export type Trash = ReturnType<typeof createTrash>;
+
 export function createTrash(archive: Archive) {
   const common = [0, 3, 12, 29, 30].map((days, index) => deleted(950_001 + index, days, null));
   const own = new Map<number, Document[]>();

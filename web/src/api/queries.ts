@@ -66,7 +66,7 @@ export const listPartQuery = ({ filters, ordering, page, pageSize }: ListQuestio
   });
 
 /** An address with more IDs than this gets too long for some servers in front of Depaper. */
-const idsAtOnce = 300;
+export const idsAtOnce = 300;
 const mostParts = 5;
 
 /** The IDs of all documents that match a filter, in the order of the list. With `among`, only of these. */

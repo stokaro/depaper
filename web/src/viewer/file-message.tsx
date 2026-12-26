@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import { RequestError } from '../api/failure.ts';
-import { subscribeToServer } from '../api/server-state.ts';
+import { canPass, RequestError } from '../api/failure.ts';
+import { setFailing, subscribeToBack } from '../api/server-state.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { LockIcon } from '../parts/icons.tsx';
 import { Failure, Message } from '../parts/message.tsx';
@@ -58,14 +58,16 @@ let nextAttempt = 0;
 export function FileFailure({ file, error, isPartly, onRetry }: FileFailureProps) {
   const { text } = useLanguage();
   const kind = error instanceof RequestError ? error.kind : undefined;
-  const isWaiting = kind === 'away' || kind === 'signed-out';
+  const isWaiting = canPass(error) || kind === 'signed-out';
   const again = useEffectEvent(onRetry);
   useEffect(() => {
     if (!isWaiting) return;
+    // The page hears of the failure later than the clock. The message about it is already here.
+    const own = {};
+    setFailing(own, 'quiet');
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = subscribeToServer((state) => {
+    const stop = subscribeToBack(() => {
       clearTimeout(timer);
-      if (state !== 'ready') return;
       const rest = Math.max(nextAttempt - Date.now(), 0);
       timer = setTimeout(() => {
         nextAttempt = Date.now() + pause;
@@ -73,6 +75,7 @@ export function FileFailure({ file, error, isPartly, onRetry }: FileFailureProps
       }, rest);
     });
     return () => {
+      setFailing(own);
       stop();
       clearTimeout(timer);
     };

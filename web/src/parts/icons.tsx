@@ -314,3 +314,20 @@ export const RandomIcon = () => (
     <path d="M2.5 2.5h11v11h-11zM5.75 5.75h0M10.25 5.75h0M8 8h0M5.75 10.25h0M10.25 10.25h0" />
   </Icon>
 );
+/** An arrow that turns against the clock. Not mirrored, because left stays left. */
+export const TurnLeftIcon = () => (
+  <Icon>
+    <path d="M2.75 3v3.5h3.5M3 6.25a5.25 5.25 0 1 1-.25 3" />
+  </Icon>
+);
+export const TurnRightIcon = () => (
+  <Icon>
+    <path d="M13.25 3v3.5h-3.5M13 6.25a5.25 5.25 0 1 0 .25 3" />
+  </Icon>
+);
+/** A row can be dragged here. */
+export const GripIcon = () => (
+  <Icon>
+    <path d="M6 4h0M10 4h0M6 8h0M10 8h0M6 12h0M10 12h0" />
+  </Icon>
+);

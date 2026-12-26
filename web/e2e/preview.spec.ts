@@ -814,6 +814,27 @@ test.describe('a slow or broken way to the file', () => {
       await expect(preview(page).getByRole('alert')).toHaveCount(0);
     });
 
+    test('goes on by itself also if the end of the answer comes long after its status', async ({ page }) => {
+      // The pause of the clock begins with the status, and it is over before the page knows of the failure.
+      await page.addInitScript(() => {
+        const { fetch } = window;
+        let isBroken = true;
+        window.fetch = async (input, init) => {
+          const { url } = new Request(input, init);
+          if (!isBroken || !url.includes('/preview/')) return fetch(input, init);
+          isBroken = false;
+          const late = (controller: ReadableStreamDefaultController) =>
+            setTimeout(() => controller.close(), 2500);
+          return new Response(new ReadableStream({ start: late }), { status: 502 });
+        };
+      });
+      await page.route('**/preview/*', (route) => route.abort(), { times: 1 });
+      await page.goto(`documents/${sample('picture')}/preview`);
+      await expect(preview(page).getByRole('alert')).toContainText('The server does not answer.');
+      await expect(preview(page).getByRole('img', { name: /./ })).toBeVisible();
+      await expect(preview(page).getByRole('alert')).toHaveCount(0);
+    });
+
     test('does not ask without a pause for a file that never comes', async ({ page }) => {
       let requests = 0;
       await page.route('**/preview/*', (route) => {

@@ -155,6 +155,8 @@ title-signed-in = Sie sind angemeldet
 signed-in-page = Sie können dieses Fenster schließen und im anderen weiterarbeiten.
 stay-here = In diesem Fenster weiterarbeiten
 server-away = Der Server antwortet nicht. Depaper versucht es von selbst erneut.
+imports-away = Der Stand der Importe lädt nicht. Depaper versucht es von selbst erneut.
+part-away = Ein Teil dieser Seite lädt nicht. Depaper versucht es von selbst erneut.
 try-now = Jetzt versuchen
 title-start-failed = Depaper kann nicht starten
 start-failed = Ihr Konto und Ihre Einstellungen konnten nicht geladen werden. Was Sie hier ändern, wird nicht gespeichert.
@@ -249,6 +251,16 @@ upload-broken = Der Server hatte ein Problem mit dieser Datei. Der Grund steht i
 upload-failed-notice = { $name } wurde nicht aufgenommen.
 upload-lost-notice = Die Verbindung ist abgebrochen, während { $name } gesendet wurde.
 upload-done-notice = { $name } ist im Archiv.
+kept-notice = { $name } ist im Archiv, aber die alten Dokumente sind auch noch da.
+kept-title = Die alten Dokumente sind noch da
+kept-other-version = { $name }: Es hat inzwischen eine andere Version bekommen. Im neuen Dokument fehlt sie.
+kept-no-right = { $name }: Sie dürfen es nicht mehr löschen.
+kept-other-document = { $name }: Es bleibt, weil ein anderes der alten Dokumente bleiben muss.
+kept-more =
+    { $count ->
+        [one] { $count } weiteres Dokument
+       *[other] { $count } weitere Dokumente
+    }
 
 ## Document list
 
@@ -497,6 +509,110 @@ bulk-unknown =
         [one] Der Server hat die Änderung an { $count } Dokument. Die Liste zeigt die neuen Werte, sobald er fertig ist.
        *[other] Der Server hat die Änderung an { $count } Dokumenten. Die Liste zeigt die neuen Werte, sobald er fertig ist.
     }
+bulk-more = Aktionen
+turn = Seiten drehen …
+join = Zusammenfügen …
+names-and-more = { $names } und { $count } weitere
+turn-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann seine Seiten drehen.
+turn-too-many = Depaper kann höchstens { $count } Dokumente auf einmal drehen. Bitte wählen Sie weniger aus.
+turn-question =
+    { $count ->
+        [one] Seiten von { $count } Dokument drehen?
+       *[other] Seiten von { $count } Dokumenten drehen?
+    }
+turn-confirm = Drehen
+turn-left = Nach links drehen
+turn-right = Nach rechts drehen
+turn-none = Noch nicht gedreht
+turn-by-90 = Um 90 Grad nach rechts gedreht
+turn-by-180 = Um 180 Grad gedreht
+turn-by-270 = Um 90 Grad nach links gedreht
+turn-help = Nur PDF-Dateien lassen sich drehen. Jedes Dokument bekommt eine neue Version seiner Datei. Die alte Version bleibt.
+join-may-not-add = Zum Zusammenfügen brauchen Sie das Recht, Dokumente hinzuzufügen.
+join-whole-list = Zum Zusammenfügen wählen Sie die Dokumente bitte einzeln aus. Bei der ganzen Liste ist die Reihenfolge der Seiten nicht bekannt.
+join-too-few = Zum Zusammenfügen wählen Sie bitte mindestens zwei Dokumente aus.
+join-question =
+    { $count ->
+        [one] { $count } Dokument zusammenfügen?
+       *[other] { $count } Dokumente zusammenfügen?
+    }
+join-confirm = Zusammenfügen
+join-help = Das Archiv bekommt ein neues Dokument mit den Seiten dieser Dokumente, in dieser Reihenfolge.
+join-order = Reihenfolge der Seiten
+join-drag = { $title } verschieben
+join-up = { $title } nach oben
+join-down = { $title } nach unten
+join-moved = { $title } ist jetzt Nummer { $position } von { $count }.
+join-left-out = Keine PDF-Datei. Sie wird ausgelassen.
+join-with-archive = Ist mit der Archivversion dabei.
+join-too-few-files = Weniger als zwei dieser Dokumente können dabei sein.
+join-gone =
+    { $count ->
+        [one] { $count } ausgewähltes Dokument ist nicht mehr im Archiv.
+       *[other] { $count } ausgewählte Dokumente sind nicht mehr im Archiv.
+    }
+join-like = Felder übernehmen von
+join-like-none = Keinem Dokument
+join-like-one = { $position }. { $title }
+join-like-help = Ohne ein Dokument wird das neue wie eine neue Datei behandelt.
+join-archive = Bei Dateien, die keine PDF-Dateien sind, die Archivversion verwenden
+join-archive-help = Sonst werden solche Dateien ausgelassen.
+join-remove = Die alten Dokumente in den Papierkorb legen
+join-remove-help = Das geschieht, sobald das neue Dokument im Archiv ist. Was ausgelassen wird, bleibt.
+join-may-not-delete = Sie dürfen keine Dokumente löschen. Deshalb bleiben die alten.
+join-not-owner = Eines der Dokumente gehört jemand anderem. Deshalb bleiben die alten.
+turn-waiting =
+    { $count ->
+        [one] Der Server dreht die Seiten von { $count } Dokument. Sie können weiterarbeiten.
+       *[other] Der Server dreht die Seiten von { $count } Dokumenten. Sie können weiterarbeiten.
+    }
+join-waiting =
+    { $count ->
+        [one] Der Server fügt { $count } Dokument zusammen. Sie können weiterarbeiten.
+       *[other] Der Server fügt { $count } Dokumente zusammen. Sie können weiterarbeiten.
+    }
+turn-done =
+    { $count ->
+        [one] Die Seiten von { $count } Dokument sind gedreht. Das Archiv nimmt die neue Datei gerade auf.
+       *[other] Die Seiten von { $count } Dokumenten sind gedreht. Das Archiv nimmt die neuen Dateien gerade auf.
+    }
+join-done =
+    { $count ->
+        [one] Die neue Datei hat die Seiten von { $count } Dokument. Das Archiv nimmt sie gerade auf.
+       *[other] Die neue Datei hat die Seiten von { $count } Dokumenten. Das Archiv nimmt sie gerade auf.
+    }
+pages-nothing = Es gibt keine neue Datei, weil keines der Dokumente dabei sein konnte.
+turn-ended = Der Server ist mit dem Drehen fertig. Bitte sehen Sie sich die Dokumente an, denn einige können ausgelassen worden sein.
+join-ended = Der Server ist mit dem Zusammenfügen fertig. Bitte sehen Sie sich das neue Dokument an, bevor Sie die alten löschen, denn einige können ausgelassen worden sein.
+turn-partly = Nicht alle Dokumente wurden gedreht. Depaper konnte diese nicht drehen: { $names }
+turn-failed =
+    { $count ->
+        [one] Das Drehen der Seiten von { $count } Dokument ist fehlgeschlagen.
+       *[other] Das Drehen der Seiten von { $count } Dokumenten ist fehlgeschlagen.
+    }
+join-failed =
+    { $count ->
+        [one] Das Zusammenfügen von { $count } Dokument ist fehlgeschlagen. Die alten bleiben.
+       *[other] Das Zusammenfügen von { $count } Dokumenten ist fehlgeschlagen. Die alten bleiben.
+    }
+turn-unanswered =
+    { $count ->
+        [one] Der Server hat nicht geantwortet. Bitte sehen Sie bei dem { $count } Dokument nach, ob seine Seiten gedreht sind.
+       *[other] Der Server hat nicht geantwortet. Bitte sehen Sie bei den { $count } Dokumenten nach, ob ihre Seiten gedreht sind.
+    }
+join-unanswered = Der Server hat nicht geantwortet. Bitte sehen Sie in der Liste nach, ob es ein neues Dokument gibt.
+turn-unknown =
+    { $count ->
+        [one] Der Server dreht die Seiten von { $count } Dokument. Das Dokument zeigt es, sobald er fertig ist.
+       *[other] Der Server dreht die Seiten von { $count } Dokumenten. Die Dokumente zeigen es, sobald er fertig ist.
+    }
+join-unknown = Der Server fügt die Dokumente zusammen. Das neue steht in der Liste, sobald er fertig ist.
+pages-not-a-pdf = Ausgelassen, keine PDF-Datei: { $names }
+pages-needs-password = Ausgelassen, mit einem Passwort geschützt: { $names }
+pages-file-missing = Ausgelassen, die Datei fehlt auf dem Server: { $names }
+pages-damaged = Ausgelassen, die Datei ist beschädigt: { $names }
+pages-unsure = Es können noch mehr Dokumente ausgelassen worden sein.
+pages-without-bookmarks = In der neuen Datei fehlen die Lesezeichen von: { $names }
 selection-clear = Auswahl aufheben
 
 ## Document page

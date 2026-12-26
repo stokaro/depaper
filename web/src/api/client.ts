@@ -45,13 +45,14 @@ api.use({
     return request;
   },
   onResponse({ request, response: { ok, status, headers } }) {
-    report(ok ? undefined : new RequestError(status, undefined, headers).kind, isChange(request));
+    const error = ok ? undefined : new RequestError(status, undefined, headers);
+    report(error?.kind, isChange(request), error?.wait);
   },
   onError({ error, request }) {
     // The page has left before the answer came. WebKit has the same error for the end of a time limit.
     const isLimit = request.signal.reason?.name === 'TimeoutError';
     if (error instanceof DOMException && error.name === 'AbortError' && !isLimit) return;
-    report('away');
+    report('away', isChange(request));
     return new RequestError(undefined);
   },
 });

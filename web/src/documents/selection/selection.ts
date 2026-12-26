@@ -39,7 +39,9 @@ export async function matching(chosen: Chosen, before: Filters, now: Filters, as
   const isSame = JSON.stringify(before) === JSON.stringify(now);
   // Everything in the archive, and then a filter: that is everything that matches the filter.
   if (!isAll || isSame || Object.keys(before).length === 0) {
-    return { isAll, ids: new Set(ids.size ? await ask(now, [...ids]) : []) };
+    const left = new Set(ids.size ? await ask(now, [...ids]) : []);
+    // The answer has the order of the list. Who joins documents wants the order of the clicks.
+    return { isAll, ids: new Set([...ids].filter((id) => left.has(id))) };
   }
   const [old, matches] = await Promise.all([ask(before), ask(now)]);
   const left = new Set(old.filter((id) => !ids.has(id)));

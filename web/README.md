@@ -108,7 +108,14 @@ useKeys(text('title-documents'), [
 - **The answer only says that the work has begun.** `operations.ts` waits for the message `bulk_operation_status`, which can be faster than the answer. After half a second, a notification says that the server is at work, and the result takes its place. Without the live connection, it asks for the task. A user without the right to see tasks learns that the result is not known.
 - **The bar never gets a second line**, because the rows below would move. If the buttons do not fit, one button with a menu has all of them. The filters keep their place behind the bar, and nobody can reach them there.
 - **A button says why it does nothing.** `RefusableButton` can have the focus, and its reason belongs to its description. The page knows only the documents that it shows, so the server can still refuse a change, and the dialog has its reason then.
-- `bulk_edit.confirmation_dialogs` and `bulk_edit.apply_on_close` count for the menus. The dialog for the access always appears.
+- `bulk_edit.confirmation_dialogs` and `bulk_edit.apply_on_close` count for the menus. The dialogs of the menu "Actions" always appear.
+
+The menu "Actions" has the access, and the two operations that make new PDF files: `rotate/` and `merge/`. An action whose server part is not built is not in the menu: deleting, reading again and downloading follow with #94 and #95.
+
+- **An entry that cannot work has its reason above the entries**, before the user has chosen anything in a dialog. For example, the server makes at most 10,000 new files for one request.
+- **`rotate/` does not compare the number of documents yet.** So for a whole list, `turn()` in `request.ts` asks for the IDs, compares their number with the one that the user saw, and sends exactly these IDs.
+- **The end of the operation is not the end of the work.** The new files then wait for their import, and the list of the uploads shows them. What the operation left out is only in the result of its task, so `useSending()` asks for it. Old documents that stay after all are in the result of the last import, `originals_kept`, and the uploads tell about them with a notification. A user without the right to see tasks gets neither.
+- **The order of the selection is the order of the pages.** The selection keeps the order of the clicks, also when it is compared with a changed list. In the dialog, a row can be dragged, and it has two buttons for the keyboard.
 
 ### A new page
 
@@ -168,12 +175,18 @@ Each input is a part of its own in `src/parts/`. It takes `label`, `value`, `onC
 
 `src/api/client.ts` is the only way to the API. It is typed from the files in `api/`, and it sends the CSRF token. `body()` returns the answer or throws a `RequestError`, whose `kind` says what went wrong:
 
-| `kind`       | What happens without any code on the page                                                                                                                                                           |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `signed-out` | A dialog opens the sign-in in another window. The page stays as it is, with everything that the user has typed.                                                                                     |
-| `away`       | A message stands above the page, and the interface asks until the server is back. Then it loads its data again.                                                                                     |
-| `busy`       | A question is asked once more after the time in `Retry-After`. Then the page shows the failure, and the user can try again. A 503 with this header is this kind too, for example for a slow search. |
-| `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                                                                                                              |
+| `kind`       | What happens without any code on the page                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `signed-out` | A dialog opens the sign-in in another window. The page stays as it is, with everything that the user has typed.                                                                            |
+| `away`       | If `healthz` does not answer either, a message stands above the page until the server is back. Then everything loads again once. Otherwise only what has failed is asked again, see below. |
+| `busy`       | A question is asked again after the time in `Retry-After`, see below. The user can send a change again: with a 429, or a 503 with this header, the server has changed nothing.             |
+| `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                                                                                                     |
+
+One address can fail while the others work, for example behind a proxy that limits the requests, or when the database has too much to do. `src/api/server-state.ts` has one clock for all questions that can succeed later: the ones without an answer, with a 429 and with any 5xx. Its pauses are 1, 2, 4, 8, 15 and then 25 seconds. If a failure has named a longer time in `Retry-After`, the next pause is as long, up to a minute. A pause gets its length when it begins, and nothing that fails meanwhile moves its end. **Do not repeat a request with a timer of your own, and do not take the answer of another address for a sign.** `subscribeToBack()` tells when to ask again, and a query needs nothing.
+
+When a query of the open page has failed with all its repeats, a message above the page says that a part does not load. It goes away with the answer, or when the open page does not need this query any more (`src/start/failing.ts`). A question without a query that repeats itself, like the one for the imports, says the same with `setFailing()`.
+
+The clock never repeats a change. After a change that is `away`, nobody knows what the server has done. Say so, and do not offer to send it again without a look at the result. A 502 or 504 is always of this kind, also with `Retry-After`: the gateway has given up, and the server can still be at work. At the end of the pause, the page loads everything once, so it shows by itself what has arrived.
 
 A page itself shows only that its own request failed: with `Failure` in the place of missing data, with the texts of `reasons` at the fields of a form, or with `notify()` for something without a place. It keeps what the user has typed.
 
