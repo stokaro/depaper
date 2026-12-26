@@ -242,8 +242,13 @@ on_every_system! {
         let worker = follow(&world);
         let root = world.upload("a.pdf", &["Boathouse"]).await;
         let other = world.upload("b.pdf", &["Storeroom"]).await;
+        // An import still needs the lock for its note after its record says that it
+        // has ended. The queue would not begin the next task then, and a test that
+        // waits on this thread would stop the import while it has the lock.
+        assert!(world.importer.is_tidy().await);
         let media = MediaStore::open(&world.importer.path("media")).unwrap();
-        let lock = media.lock(Duration::from_secs(5)).unwrap();
+        let lock = tokio::task::spawn_blocking(move || media.lock(Duration::from_secs(30)));
+        let lock = lock.await.unwrap().unwrap();
         let versions = VersionMerge {
             documents: vec![root, other],
             root,
