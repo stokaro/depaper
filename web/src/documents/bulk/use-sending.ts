@@ -85,7 +85,12 @@ function createOperations(app: App): Operations<Sent> {
   };
   const asks = () => may(currentMyself(app), 'view_paperlesstask');
   /** The new files are ready. The list of the uploads shows how the archive takes them in. */
-  const tellPages = async (kind: PageChange['kind'], count: number, end: End, taskId: string) => {
+  const tellPages = async (
+    kind: PageChange['kind'],
+    count: number,
+    end: End,
+    taskId: string,
+  ): Promise<void> => {
     const notes = end.notes ?? (asks() ? await askForNotes(taskId) : undefined);
     const failures = failuresIn(end.error);
     const leftOut = [...(failures?.failed ?? []), ...(notes?.leftOut ?? [])];
@@ -102,15 +107,15 @@ function createOperations(app: App): Operations<Sent> {
         text,
         failures.more,
       );
-      return notify({ kind: 'alarm', text: text('turn-partly', { names }), details });
+      return void notify({ kind: 'alarm', text: text('turn-partly', { names }), details });
     }
-    if (!end.isDone) return notify({ kind: 'alarm', text: text(failedTexts[kind], { count }), details });
+    if (!end.isDone) return void notify({ kind: 'alarm', text: text(failedTexts[kind], { count }), details });
     // A number would be a promise here, and who trusts it deletes a document whose pages are nowhere else.
-    if (!notes) return notify({ kind: 'info', text: text(unsureTexts[kind]) }, { isKept: true });
+    if (!notes) return void notify({ kind: 'info', text: text(unsureTexts[kind]) }, { isKept: true });
     const done = count - leftOut.length;
-    if (!done) return notify({ kind: 'alarm', text: text('pages-nothing'), details });
+    if (!done) return void notify({ kind: 'alarm', text: text('pages-nothing'), details });
     const words = text(kind === 'turn' ? 'turn-done' : 'join-done', { count: done });
-    return notify({ kind: done < count ? 'info' : 'good', text: words, details }, { isKept: true });
+    notify({ kind: done < count ? 'info' : 'good', text: words, details }, { isKept: true });
   };
   const operations = new Operations<Sent>(() => ({
     isLive: () => live.isOpen,
@@ -129,7 +134,7 @@ function createOperations(app: App): Operations<Sent> {
       }
       // With the live connection, the lists load anyway.
       if (!live.isOpen) loadLists();
-      if (kind !== 'change') return void tellPages(kind, count, end, taskId);
+      if (kind !== 'change') return tellPages(kind, count, end, taskId);
       notify(
         end.isDone
           ? { kind: 'good', text: text('bulk-done', { count }) }
@@ -236,8 +241,8 @@ export function useSending(onStarted: () => void) {
         const { text } = app.language.current();
         return tellFailure(job, tags ? text('bulk-other-tags') : text('bulk-other-number', { count }));
       }
-      setTarget({ ...job.target, count });
-      setAgain((before) => ({ ...before, ...started }));
+      setTarget({ ...job.target, count, ...(started.chosen && { chosen: started.chosen }) });
+      setAgain((before) => ({ ...before, gone: undefined, ...started }));
       if (tags) return tell(job.isRepeated ? 'bulk-other-tags-repeated' : 'bulk-other-tags');
       tell(job.isRepeated ? 'bulk-other-number-repeated' : 'bulk-other-number');
     },
@@ -264,6 +269,8 @@ export function useSending(onStarted: () => void) {
     counts: again?.counts,
     tags: again?.tags,
     news,
+    /** The documents that nobody can change any more. */
+    gone: again?.gone,
     /** The news have a lost answer, and tags that did not load. */
     error: isAway(sending.error) || sending.error instanceof TagsUnknown ? null : sending.error,
     isBusy: sending.isPending,

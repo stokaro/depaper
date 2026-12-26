@@ -117,6 +117,26 @@ test('who does not own a document joins it, but the old ones stay', async ({ pag
     .toBe(3);
 });
 
+test('a document that is deleted while the dialog is open does not stop the others', async ({
+  page,
+  request,
+}) => {
+  const archive = await Archive.open(page, request, base);
+  const mark = randomBytes(4).toString('hex');
+  const one = await archive.import(`one-${mark}.pdf`, createPdf(`One ${mark}`, 'Anna', 1));
+  const two = await archive.import(`two-${mark}.pdf`, createPdf(`Two ${mark}`, 'Anna', 1));
+  await choose(page, [one, two], /^Turn/);
+  await button(page, 'Turn right').click();
+  await archive.remove(two);
+  await button(page, 'Turn').click();
+  await expect(page.getByRole('dialog')).toContainText(
+    new RegExp(`Deleted or hidden from you: \\W*two-${mark}`),
+  );
+  await button(page, 'Turn').click();
+  await expect(notice(page, /pages of \W*1\W* document are turned/)).toBeVisible();
+  await expect.poll(async () => (await archive.read(one)).versions.length, { timeout: 30_000 }).toBe(2);
+});
+
 test.describe('a file with a password', () => {
   const importThree = async (archive: Archive, mark: string) => [
     await archive.import(`one-${mark}.pdf`, createPdf(`One ${mark}`, 'Anna', 1)),

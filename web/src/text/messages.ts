@@ -373,6 +373,7 @@ export interface Messages {
   'bulk-other-tags-repeated': undefined;
   'bulk-tags-unknown': undefined;
   'bulk-other-number-repeated': { count: string | number };
+  'bulk-gone': { names: string | number };
   'bulk-no-right': undefined;
   'bulk-not-owner': undefined;
   'bulk-uncounted': undefined;
@@ -422,6 +423,7 @@ export interface Messages {
   'join-archive-help': undefined;
   'join-remove': undefined;
   'join-remove-help': undefined;
+  'join-scans': { count: number };
   'join-may-not-delete': undefined;
   'join-not-owner': undefined;
   'turn-waiting': { count: number };

@@ -16,11 +16,14 @@ import type { components } from './schema.ts';
 export type FailureKind =
   'away' | 'signed-out' | 'forbidden' | 'missing' | 'refused' | 'busy' | 'full' | 'broken';
 
+/** Whether this is the answer of something before a server that does not answer. */
+export const isOfGateway = (status: number): boolean => [502, 503, 504].includes(status);
+
 function kindOf(status: number, wait?: number): FailureKind {
   // Depaper names a time when it cannot begin. Without it, the answer comes from a proxy.
   if (status === 503 && wait) return 'busy';
   // A gateway that gives up can name a time too, but it does not know what the server has done.
-  if ([502, 503, 504].includes(status)) return 'away';
+  if (isOfGateway(status)) return 'away';
   if (status === 401) return 'signed-out';
   if (status === 403) return 'forbidden';
   if (status === 404) return 'missing';
