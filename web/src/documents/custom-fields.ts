@@ -64,7 +64,8 @@ export function atCustomFields(answer: unknown, sent: readonly StoredValue[] | u
   const { custom_fields: places, ...others } = answer;
   const named = Object.entries(places).flatMap(([place, reason]) => {
     const field = sent[Number(place)]?.field;
-    if (field === undefined) return [];
+    // The whole list can be wrong too. Then the reason belongs to no field, and the user must read it all the same.
+    if (field === undefined) return [['custom_fields', reason]];
     return [[customKey(field), isObject(reason) ? Object.values(reason).flat() : reason]];
   });
   return { ...others, ...Object.fromEntries(named) };
