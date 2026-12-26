@@ -119,6 +119,7 @@ export interface Archive {
   customFields: Schemas['CustomField'][];
   groups: Schemas['Group'][];
   users: Pick<Schemas['User'], 'id' | 'username' | 'first_name' | 'last_name'>[];
+  views: Schemas['SavedView'][];
 }
 
 type Named = Pick<Schemas['Document'], 'id' | 'title' | 'created'>;
@@ -253,5 +254,19 @@ export function createArchive(count = 10_000): Archive {
       extra_data: settings[data_type] ?? null,
       document_count: 0,
     })),
+    views: [
+      {
+        id: 1,
+        name: 'Papers of the house',
+        icon: 'house',
+        owner: null,
+        filter_rules: [{ rule_type: 6, value: '4' }],
+        sort_field: null,
+        sort_reverse: false,
+        page_size: null,
+        display_mode: null,
+        display_fields: null,
+      },
+    ],
   };
 }

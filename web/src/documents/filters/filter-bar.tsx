@@ -36,7 +36,11 @@ interface BarProps {
   names: Names;
   counts: Counts | undefined;
   onChange: ChangeFilters;
-  onRemoveAll: () => void;
+  /** Missing if there is nothing to remove. */
+  onRemoveAll: (() => void) | undefined;
+  removeAllText: string;
+  /** The address of the page with this list. */
+  path: string;
   hasFocus: boolean;
   /** The menu that is open. A key can open one too. */
   openMenu: MenuName | undefined;
@@ -195,7 +199,7 @@ function Menus({ menus, open }: { menus: Menu[]; open: MenuName | undefined }) {
 
 /** All filters of the list. The address has their state. */
 export function FilterBar(props: BarProps) {
-  const { filters, names, onChange, onRemoveAll, hasFocus, openMenu } = props;
+  const { filters, names, onChange, onRemoveAll, removeAllText, path, hasFocus, openMenu } = props;
   const { text } = useLanguage();
   const myself = useMyself();
   const menuOf = (field: keyof typeof menus) => {
@@ -214,15 +218,13 @@ export function FilterBar(props: BarProps) {
   const others = Object.fromEntries(Object.entries(filters).filter(([name]) => !used.includes(name)));
   return (
     <section className={styles.bar} aria-label={text('filters')}>
-      <TextFilter filters={filters} onChange={onChange} hasFocus={hasFocus} />
+      <TextFilter filters={filters} onChange={onChange} hasFocus={hasFocus} path={path} />
       <Menus
         menus={shown.map(({ used: own, ...menu }) => ({ ...menu, isUsed: own.length > 0 }))}
         open={openMenu}
       />
       <OtherFilters filters={others} names={names} onRemove={(name) => onChange([name], {})} />
-      {Object.keys(filters).length > 0 && (
-        <ActionButton onPress={onRemoveAll}>{text('remove-filters')}</ActionButton>
-      )}
+      {onRemoveAll && <ActionButton onPress={onRemoveAll}>{removeAllText}</ActionButton>}
     </section>
   );
 }

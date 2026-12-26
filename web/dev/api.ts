@@ -16,6 +16,7 @@ import type { Listen } from './live.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
 import { createTrash, serverSettings } from './trash.ts';
+import { answerViews } from './views.ts';
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 const missing = (): Response => json({ detail: 'Not found.' }, 404);
@@ -193,6 +194,8 @@ function createOne(archive: Archive): Api {
     if (isLabelKind(resource))
       return answerLabels(archive, resource, id || undefined, request, rightsOf(request), listAnswer);
     if (resource === 'bulk_edit_objects') return changeMany(archive, request, rightsOf(request));
+    if (resource === 'saved_views')
+      return answerViews(archive, id || undefined, request, rightsOf(request), listAnswer);
     if (resource === 'users') return listAnswer(archive.users, url);
     if (resource === 'groups') return listAnswer(archive.groups, url);
     if (resource === 'custom_fields') {

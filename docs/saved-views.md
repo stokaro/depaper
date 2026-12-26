@@ -2,7 +2,11 @@
 
 A saved view is a filter of the document list with a name, an order and a form. The server only stores it. A client reads the view and asks for the documents with `GET /api/documents/`, so a view shows nobody more than the list does.
 
-The API has the views. The pages for them are planned: the dashboard ([#154](https://github.com/stokaro/depaper/issues/154)) and the views in the list ([#167](https://github.com/stokaro/depaper/issues/167)).
+The web interface saves the document list as a view, opens it at `/view/<id>`, and changes it there. These parts are planned:
+
+- the documents of a view on the dashboard ([#153](https://github.com/stokaro/depaper/issues/153)). There is only a link now.
+- the number of documents and the order of the views in the sidebar ([#148](https://github.com/stokaro/depaper/issues/148))
+- the page with all views, where a user renames, shares and deletes them ([#167](https://github.com/stokaro/depaper/issues/167))
 
 ## The parts of a view
 
@@ -16,6 +20,17 @@ The API has the views. The pages for them are planned: the dashboard ([#154](htt
 - **An owner has each name once.** An old installation can have several views with one name. They stay as they are, and none of them can get this name again. A view that gets another name or another owner must be the only one with this name there.
 - A view can name a tag, a user or a custom field that the reader may not see. The answer has only the number.
 - Some rare forms of a request get 400 here, and v3.6.3 accepts them: spaces around the name of a column, a page size such as `"5.0"`, and filter rules in the fields of an HTML form.
+
+## What the interface does with the rules
+
+A save of the list writes only the filters, the order, the form and the columns. The name, the picture and the access stay.
+
+- **A rule whose filter has not changed goes back as it was**, with its number, its value and its place. So a save never changes what the user has not touched. Only the older rules 8, 9, 13 and 14 get the newer numbers 43 to 46, and the day beside. An older rule keeps its number if the view has the newer one too, because both count.
+- **What the list cannot use stays in the view.** These are the rules 21 and 42, several rules 37 ([#424](https://github.com/stokaro/depaper/issues/424)), a value that the list would refuse, and the first of two searches. The page names each one, and the user can take it out. If the user takes the other search away, the first one would begin to filter. So it goes away with the next save, and the page says so before.
+- **A yes/no rule means "yes" with `true` or `1`, and "no" with everything else**, as on the page of v3.6.3. One view can show other documents than there: for rule 5 (in the inbox), that page sends `is_in_inbox=1`, its server ignores it, and the view shows all documents. Here it shows the documents that are in the inbox.
+- **A rule for something that was deleted stays too.** The page says that the filter names something that was deleted or that this user may not see, and offers to remove it.
+- **A filter that no rule can say is never left out without a word.** An address can have some, for example `title__istartswith`. The user has to take them out before a save, because the view would show more documents than the list. Where a rule means exactly the same, the interface uses it: `created__gte` becomes rule 44.
+- **The server does not compare the state of a view.** So the interface reads the view again right before a save. If somebody else has changed it, nothing is saved, and the user decides again.
 
 ## Columns with custom fields
 

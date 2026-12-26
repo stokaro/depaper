@@ -40,5 +40,13 @@ describe('the custom fields of a document', () => {
     expect(reasons).toEqual({ title: 'Too long.', custom_field_1: 'No link.' });
     const whole = { custom_fields: ['This must be a list.'] };
     expect(atCustomFields(whole, stored)).toBe(whole);
+    // A reason against the whole list belongs to no field.
+    const none = {
+      custom_fields: { non_field_errors: ['This must be a list.'], 1: { value: ['No link.'] } },
+    };
+    expect(new RequestError(400, atCustomFields(none, stored)).reasons).toEqual({
+      custom_fields: 'This must be a list.',
+      custom_field_1: 'No link.',
+    });
   });
 });

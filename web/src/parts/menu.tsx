@@ -35,16 +35,17 @@ export function MenuOf<Item extends object>({
   );
 }
 
-/** One action. With `href`, it is a link that also opens in a new tab. */
+/** One action. With `href`, it is a link that also opens in a new tab. `isName` is for a name of an object. */
 export function Action({
   icon,
+  isName = false,
   children,
   ...props
-}: Omit<MenuItemProps, 'children'> & { icon?: ReactNode; children: string }) {
+}: Omit<MenuItemProps, 'children'> & { icon?: ReactNode; isName?: boolean; children: string }) {
   return (
     <MenuItem {...props} className={styles.item} textValue={children}>
       {icon}
-      {children}
+      {isName ? <span dir="auto">{children}</span> : children}
     </MenuItem>
   );
 }

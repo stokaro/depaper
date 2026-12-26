@@ -119,6 +119,17 @@ The menu "Actions" has the access, and the two operations that make new PDF file
 - **What a turn could not do is only in a sentence of the server.** `failuresIn()` in `pages.ts` reads the numbers of the documents from it, so that the user sees titles and reasons in the right language. Any other sentence is shown as it is. A list in the result of the task would replace this (#407).
 - **The order of the selection is the order of the pages.** The selection keeps the order of the clicks, also when it is compared with a changed list. In the dialog, a row can be dragged, and it has two buttons for the keyboard.
 
+### Saved views
+
+`src/views/` has the page of a saved view. It is the document list with another place. [Saved views](../docs/saved-views.md) describes what a view is.
+
+- **`rules.ts` is the only place that knows the numbers of the rules.** `readRules()` makes the filters of the list, and `writeRules()` the rules. A new filter of the list needs an entry in `types` if a rule has it.
+- **The address has the whole state.** `/view/5` is the saved state. After a change, the filters, the order, the form and the columns stand in the address, and `changed` with a fingerprint of the saved state at the first change. A save compares it with the server, so the change of somebody else is not covered without a word. When the state is the saved one again, the address is short again. `state.ts` compares the two, and `listOf()` is what a document remembers of the list.
+- **The list gets its place as a value.** `ListPlace` has the address and the way to change it. So a part of the list never uses `useSearchParams()` itself, and the form comes from `useDisplay()`, which knows the view around it.
+- **`useUnsavedView()` asks before the user leaves a changed view**, also on the page of a document that was opened from it. The way to a document and back needs no question.
+- **`useShownViews()` gives the views of the sidebar and the dashboard.** The lists of a user can have IDs of views that are gone. They are left out, and the next save removes them.
+- `pictures.ts` has a picture for each name of the contract. A test compares the names with the description of the API.
+
 ### A new page
 
 `src/pages/table.ts` has all addresses, with the rights that they need and the task of a planned page. The navigation, the guards and the redirects of older addresses come from this table.
