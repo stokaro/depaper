@@ -1,7 +1,9 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import type { Selection } from 'react-aria-components';
 import type { Document } from '../../api/client.ts';
+import { canPass } from '../../api/failure.ts';
 import { matchingIds } from '../../api/queries.ts';
+import { setFailing, subscribeToBack } from '../../api/server-state.ts';
 import type { Filters } from '../list-address.ts';
 import { type Chosen, countOf, everything, isChosen, nothing, SelectionStore } from './selection.ts';
 
@@ -41,6 +43,20 @@ export function useSelection(filters: Filters, shown: Shown | undefined): Docume
   useLayoutEffect(() => {
     if (question !== undefined && time !== undefined) store.follow(filters, question, time);
   }, [question, time]);
+
+  // This is no query, so it has to tell itself that it needs an answer. The list has a message about it.
+  useEffect(() => {
+    if (!canPass(error)) return;
+    setFailing(store, 'quiet');
+    // When everything loads again, the comparison follows the new answer of the list.
+    const stop = subscribeToBack((isAll) => {
+      if (!isAll) void store.compare();
+    });
+    return () => {
+      stop();
+      setFailing(store);
+    };
+  }, [error]);
 
   const onPage = documents.filter(({ id }) => isChosen(chosen, id));
   // The set of React Aria knows where the last range has begun. So it gets its own one back. An empty one could

@@ -50,9 +50,9 @@ export function useNames(documents?: Document[], loadedAt = 0): { names: Names; 
       query: UseQueryResult<ReadonlyMap<number, unknown>>,
       idsOf: (document: Document) => (number | null)[],
     ) => {
-      const { data, dataUpdatedAt, isFetching, isError } = query;
-      // After a failure, this must not ask again and again. The names come with the next load.
-      if (!data || isFetching || isError || dataUpdatedAt >= loadedAt) return;
+      const { data, dataUpdatedAt, errorUpdatedAt, isFetching } = query;
+      // A failure counts too: this asks once for each load of the documents, and not again and again.
+      if (!data || isFetching || Math.max(dataUpdatedAt, errorUpdatedAt) >= loadedAt) return;
       const isMissing = (id: number | null) => id !== null && !data.has(id);
       if (documents?.some((document) => idsOf(document).some(isMissing))) query.refetch();
     };
@@ -60,7 +60,8 @@ export function useNames(documents?: Document[], loadedAt = 0): { names: Names; 
     refresh(documentTypes, ({ document_type }) => [document_type]);
     refresh(storagePaths, ({ storage_path }) => [storage_path]);
     refresh(tags, (document) => document.tags);
-  }, [documents, loadedAt, correspondents, documentTypes, storagePaths, tags]);
+    refresh(owners, ({ owner }) => [owner]);
+  }, [documents, loadedAt, correspondents, documentTypes, storagePaths, tags, owners]);
 
   const { user } = myself;
   const names = useMemo(

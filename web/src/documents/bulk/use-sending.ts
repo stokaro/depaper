@@ -9,7 +9,8 @@ import { may } from '../../pages/table.ts';
 import { useFailureText } from '../../parts/message.tsx';
 import { type App, useApp } from '../../start/app.tsx';
 import { currentMyself } from '../../start/myself.ts';
-import type { Change } from './change.ts';
+import { newestTags, TagsUnknown } from '../newest-tags.ts';
+import { type Change, hasOtherTags } from './change.ts';
 import { type End, Operations } from './operations.ts';
 import {
   failuresIn,
@@ -20,7 +21,7 @@ import {
   notesFrom,
   type PageChange,
 } from './pages.ts';
-import { type Again, startWork, type Target, titlesOf } from './request.ts';
+import { type Again, lookAgain, type Started, startWork, type Target, titlesOf } from './request.ts';
 
 /** The answer about a task, if it is at its end. */
 async function askForEnd(task_id: string): Promise<End | undefined> {
@@ -147,25 +148,35 @@ function createOperations(app: App): Operations<Sent> {
 /** They go on while the user looks at another page. */
 let operations: Operations<Sent> | undefined;
 
+type SeenTags = NonNullable<Again['tags']> | undefined;
+
 interface Job {
   /** The dialog that has sent it. */
   dialog: number;
   target: Target;
   work: Work;
+  /** For a change of tags: the ones that the user has seen. */
+  tags: SeenTags;
   /** An earlier attempt got no answer, so the server can have done the work already. */
   isRepeated: boolean;
 }
 
 /** Why the user has to look at the question once more. */
 export interface News {
-  text: 'bulk-other-number' | 'bulk-other-number-repeated' | (typeof lostTexts)[Sent['kind']];
+  text:
+    | 'bulk-other-number'
+    | 'bulk-other-number-repeated'
+    | 'bulk-other-tags'
+    | 'bulk-other-tags-repeated'
+    | 'bulk-tags-unknown'
+    | (typeof lostTexts)[Sent['kind']];
   /** The server did not answer. */
   isAlarm: boolean;
   /** It is another one each time. */
   turn: number;
 }
 
-/** Sends a change of the selected documents, and asks once more when their number has changed. */
+/** Sends a change of the selected documents, and asks once more when their number or the tags have changed. */
 export function useSending(onStarted: () => void) {
   const app = useApp();
   const queries = useQueryClient();
@@ -184,7 +195,7 @@ export function useSending(onStarted: () => void) {
     [],
   );
   const [target, setTarget] = useState<Target>();
-  /** What the documents had when the number was another one. */
+  /** What was another one than the user has seen. */
   const [again, setAgain] = useState<Again>();
   const [news, setNews] = useState<News>();
   const tell = (text: News['text'], isAlarm = false) =>
@@ -205,21 +216,37 @@ export function useSending(onStarted: () => void) {
       ...(!isUnknown && { details }),
     });
   const sending = useMutation({
-    mutationFn: ({ target, work }: Job) => startWork(target, work),
+    mutationFn: async ({ target, work, tags }: Job): Promise<Started> => {
+      if (work.kind === 'tag' && tags) {
+        // The server goes by the present tree, and a moved tag would go away without a word.
+        const now = await newestTags(queries);
+        if (hasOtherTags(work.steps, tags, now)) return { ...(await lookAgain(target)), tags: now };
+      }
+      return startWork(target, work);
+    },
     onSuccess: (started, job) => {
       if ('taskId' in started) {
         running.start(started.taskId, sentOf(job.work, job.target.count));
         if (isHere(job)) onStarted();
         return;
       }
-      const { count } = started;
+      const { count, tags } = started;
       queries.invalidateQueries({ queryKey: ['documents'] });
-      if (!isHere(job)) return tellFailure(job, app.language.current().text('bulk-other-number', { count }));
+      if (!isHere(job)) {
+        const { text } = app.language.current();
+        return tellFailure(job, tags ? text('bulk-other-tags') : text('bulk-other-number', { count }));
+      }
       setTarget({ ...job.target, count });
-      setAgain(started);
+      setAgain((before) => ({ ...before, ...started }));
+      if (tags) return tell(job.isRepeated ? 'bulk-other-tags-repeated' : 'bulk-other-tags');
       tell(job.isRepeated ? 'bulk-other-number-repeated' : 'bulk-other-number');
     },
     onError: (error, job) => {
+      if (error instanceof TagsUnknown) {
+        // Nobody may read that nothing has changed when an earlier attempt can have done it.
+        if (isHere(job)) return tell(job.isRepeated ? lostTexts.change : 'bulk-tags-unknown', true);
+        return tellFailure(job, app.language.current().text('bulk-tags-unknown'));
+      }
       const isUnknown = isAway(error);
       if (!isHere(job))
         return tellFailure(job, detailsOf(error) || failureText(error), isUnknown || job.isRepeated);
@@ -235,9 +262,10 @@ export function useSending(onStarted: () => void) {
     target,
     setTarget,
     counts: again?.counts,
+    tags: again?.tags,
     news,
-    /** A lost answer is in the news. */
-    error: isAway(sending.error) ? null : sending.error,
+    /** The news have a lost answer, and tags that did not load. */
+    error: isAway(sending.error) || sending.error instanceof TagsUnknown ? null : sending.error,
     isBusy: sending.isPending,
     /** A new dialog begins. */
     begin: (first: Target | undefined) => {
@@ -253,10 +281,10 @@ export function useSending(onStarted: () => void) {
       isOpen.current = false;
       setTarget(undefined);
     },
-    send: (work: Work, to: Target) => {
+    send: (work: Work, to: Target, tags?: SeenTags) => {
       if (sender.current === dialog.current) return;
       sender.current = dialog.current;
-      sending.mutate({ dialog: dialog.current, target: to, work, isRepeated });
+      sending.mutate({ dialog: dialog.current, target: to, work, tags, isRepeated });
     },
   };
 }

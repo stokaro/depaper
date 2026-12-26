@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { RefObject } from 'react';
 import type { Counts } from '../../api/client.ts';
-import { customFieldsQuery } from '../../api/queries.ts';
+import { customFieldsQuery, tagsQuery } from '../../api/queries.ts';
 import { ActionButton } from '../../parts/button.tsx';
 import { simple } from '../../parts/match.ts';
 import { Failure, Message } from '../../parts/message.tsx';
@@ -14,6 +14,8 @@ import { clickField, clickTag, clickValue, type Step, stepOfTag, stepOfValue } f
 /** The entries of each menu. Undefined while they load. */
 export function useItems(kind: BulkMenuName | undefined, names: Names): EntryItems {
   const { data: fields } = useQuery({ ...customFieldsQuery, enabled: kind === 'field' });
+  // Each opening asks for the present tree. No message says that somebody has moved a tag.
+  useQuery({ ...tagsQuery, enabled: kind === 'tag', staleTime: 0 });
   if (kind === undefined) return undefined;
   return (kind === 'field' ? fields : names[kind]) ?? undefined;
 }

@@ -448,6 +448,23 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'a save that stops, because one more tag lies below the inbox tag',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await asUser(page, { settings: { document_editing: { remove_inbox_tags: true } } });
+      const putBelowInbox = (tag: number) => page.request.patch(`api/tags/${tag}/`, { data: { parent: 1 } });
+      await putBelowInbox(5);
+      await page.request.patch('api/documents/101/', { data: { tags: [1, 5, 8] } });
+      await page.goto('documents/101/details');
+      await page.getByRole('textbox', { name: 'Title' }).fill('Another title');
+      await expect(page.getByText(/This tag lies below/)).toBeVisible();
+      await putBelowInbox(8);
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText(/another tag has come below an inbox tag/)).toBeVisible();
+      await expect(page.getByText(/These tags lie below/)).toBeVisible();
+    },
+  },
+  {
     name: 'a save that stops, because the names of the tags did not load',
     prepare: async (page) => {
       // The tests of this view share the document, so all of them send the same.
@@ -851,6 +868,22 @@ const bulkViews: View[] = [
       await chooseEntry(page, 'Tags', 'Appliances');
       await expect(page.getByRole('option', { name: 'Car' })).toContainText('only some');
       await expect(page.getByRole('option', { name: 'Kitchen' })).toContainText('add');
+    },
+  },
+  {
+    name: 'the question for many documents with all names of many tags',
+    prepare: async (page) => {
+      await ownArchive(page);
+      for (let index = 1; index <= 30; index += 1)
+        await page.request.post('api/tags/', { data: { name: `Wheel ${index}`, parent: 5 } });
+      for (const id of [101, 102, 103])
+        await page.request.patch(`api/documents/${id}/`, { data: { tags: [5] } });
+      await actionsOfSelection(page);
+      await chooseEntry(page, 'Tags', 'Car');
+      await applyChoice(page);
+      const question = page.getByRole('alertdialog');
+      await question.getByText('All names').click();
+      await expect(question.getByText(/Wheel 30/)).toBeVisible();
     },
   },
   {

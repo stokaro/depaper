@@ -1,6 +1,16 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import type { components } from '../src/api/schema.ts';
-import { asUser, comeBack, expect, ownDocument, requestsOf, sentChanges, test } from './test.ts';
+import {
+  asUser,
+  comeBack,
+  expect,
+  muchLater,
+  ownArchive,
+  ownDocument,
+  requestsOf,
+  sentChanges,
+  test,
+} from './test.ts';
 import { allValues, showCustom } from './views.ts';
 
 type Document = components['schemas']['Document'];
@@ -787,7 +797,7 @@ test.describe('tags', () => {
     await save(page).click();
     // The page goes to the question.
     const question = page.getByRole('group', {
-      name: /^New in the meantime: \W*Kitchen\W* This belongs to \W*Flat\W*, which you have removed/,
+      name: /^New in the meantime: \W*Kitchen\W* belongs to \W*Flat\W*, which you have removed/,
     });
     await expect(question).toBeFocused();
     await expect(
@@ -833,6 +843,123 @@ test.describe('tags', () => {
     expect(changes).toEqual([]);
   });
 
+  test.describe('in an own archive', () => {
+    // Every page shows the tags, so a test that moves one needs an archive of its own.
+    test.beforeEach(({ page }) => ownArchive(page));
+    const id = 101;
+    const [inbox, warranty, car, flat, kitchen] = [1, 8, 5, 10, 11];
+    const move = async ({ request }: Page, tag: number, parent: number | null) =>
+      expect((await request.patch(`api/tags/${tag}/`, { data: { parent } })).ok()).toBe(true);
+    const removeTag = (page: Page, name: string) =>
+      chosen(page, 'Tags').filter({ hasText: name }).getByRole('button', { name: 'Remove' }).click();
+    const left = (page: Page) =>
+      page.getByRole('group', {
+        name: /^New in the meantime: \W*Car\W* belongs to \W*Flat\W*, which you have removed/,
+      });
+
+    for (const [when, pause] of [
+      ['at the moment of the save', 0],
+      ['300 ms before the save', 300],
+      ['3 seconds before the save', 3000],
+    ] as const)
+      test(`that somebody moves below a removed one ${when} are a question`, async ({ page }) => {
+        await change(page.request, id, { tags: [warranty, car, flat] });
+        const changes = await open(page, id);
+        const asked = page.waitForResponse('**/api/tags/*');
+        await removeTag(page, 'Flat');
+        // The page looks at the tree now, and this one is still the old one.
+        await asked;
+        await move(page, car, flat);
+        await page.waitForTimeout(pause);
+        await save(page).click();
+        await expect(left(page)).toBeFocused();
+        expect(changes).toEqual([]);
+        await left(page).getByRole('button', { name: 'Remove all of them' }).click();
+        await saves(page);
+        expect((await stored(page.request, id)).tags).toEqual([warranty]);
+        await expect(page.getByText(/^Removed together/)).toHaveCount(0);
+      });
+
+    test('that somebody has moved long ago are a question before the save', async ({ page }) => {
+      await change(page.request, id, { tags: [warranty, car, flat] });
+      const changes = await open(page, id);
+      await expect(chosen(page, 'Tags')).toHaveCount(3);
+      // No message tells the open page.
+      await move(page, car, flat);
+      await removeTag(page, 'Flat');
+      await expect(left(page)).toBeVisible();
+      await left(page).getByRole('button', { name: 'Keep all of them' }).click();
+      await expect(chosen(page, 'Tags')).toHaveCount(3);
+      await expect(save(page)).toBeDisabled();
+      expect(changes).toEqual([]);
+    });
+
+    test('below the inbox tag have their names before a save takes them away with it', async ({ page }) => {
+      await asUser(page, { settings: { document_editing: { remove_inbox_tags: true } } });
+      await move(page, car, inbox);
+      await change(page.request, id, { tags: [inbox, warranty, car] });
+      const changes = await open(page, id);
+      const words = page.getByText(/These? tags? lies? below \W*Inbox\W* and (is|are) removed too/);
+      await expect(page.getByText('Your settings take inbox tags away')).toHaveCount(0);
+      await title(page).fill('Another title');
+      const note = page.getByText(/^Your settings take inbox tags away with each save\./);
+      await expect(note).toContainText(/This tag lies below \W*Inbox\W* and is removed too: \W*Car/);
+
+      // One more tag comes below the inbox tag, and the page has not heard of it.
+      await move(page, warranty, inbox);
+      await save(page).click();
+      await expect(page.getByText('In the meantime, another tag has come below an inbox tag')).toBeVisible();
+      await expect(note).toContainText(/removed too: \W*(Car, Warranty|Warranty, Car)/);
+      await expect(words).toHaveCount(1);
+      expect(changes).toEqual([]);
+      await saves(page);
+      expect((await stored(page.request, id)).tags).toEqual([]);
+      const together = page.getByRole('status').filter({ hasText: /Removed together with \W*Inbox/ });
+      await expect(together).toContainText('Car');
+      await expect(together).toContainText('Warranty');
+      await expect(page.getByText(/Removed by the server/)).toHaveCount(0);
+      await expect(note).toHaveCount(0);
+    });
+
+    test.describe('whose names fail once', () => {
+      test.use({ expectedMessages: [/500/] });
+
+      test('have them after the next change of the document', async ({ page }) => {
+        // First, the lists on the page are older than the tag and the field. Then they do not load.
+        let state: 'old' | 'broken' | 'new' = 'old';
+        for (const [address, missing] of [
+          ['**/api/tags/*', kitchen],
+          ['**/api/custom_fields/*', 1],
+        ] as const)
+          await page.route(address, async (route) => {
+            if (state === 'broken') return route.fulfill({ status: 500, json: { detail: 'Broken' } });
+            const answer = await (await route.fetch()).json();
+            const results = answer.results.filter(
+              (one: { id: number }) => one.id !== missing || state === 'new',
+            );
+            return route.fulfill({ json: { ...answer, count: results.length, results } });
+          });
+        await open(page, id);
+        const tags = chosen(page, 'Tags');
+        state = 'broken';
+        const custom_fields = [{ field: 1, value: null }];
+        await change(page.request, id, { tags: [warranty, flat, kitchen], custom_fields });
+        await comeBack(page);
+        await expect(tags.filter({ hasText: /1\W* private tag/ })).toBeVisible();
+        const again = page.getByRole('button', { name: 'Try again' });
+        await expect(again).not.toHaveCount(0);
+        state = 'new';
+        await change(page.request, id, { title: 'The next change' });
+        await comeBack(page);
+        await expect(title(page)).toHaveValue('The next change');
+        await expect(tags.filter({ hasText: 'Kitchen' })).toBeVisible();
+        await expect(tags.filter({ hasText: 'private' })).toHaveCount(0);
+        await expect(section(page).getByRole('button', { name: /^Remove the field/ })).toHaveCount(1);
+        await expect(again).toHaveCount(0);
+      });
+    });
+  });
+
   test.describe('whose names do not load', () => {
     test.use({ expectedMessages: [/500/] });
 
@@ -850,7 +977,7 @@ test.describe('tags', () => {
       let asked = 0;
       await page.route('**/api/tags/*', async (route) => {
         asked += 1;
-        if (isBroken) return route.fulfill({ status: 500, json: { detail: 'Broken' } });
+        if (isBroken) return route.fulfill({ status: 500, headers: muchLater, json: { detail: 'Broken' } });
         return route.continue();
       });
       const lower = await create('Lower', upper);

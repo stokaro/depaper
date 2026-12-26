@@ -271,6 +271,12 @@ export const trashRights = [
 ];
 
 /**
+ * For an answer that fails. The page does not ask again by itself before this time, so a test can press
+ * "Try again" first.
+ */
+export const muchLater = { 'Retry-After': '30' };
+
+/**
  * Lets the page work without the live connection, as behind some proxies. It asks the server once at the start
  * then, and later every 20 seconds.
  */

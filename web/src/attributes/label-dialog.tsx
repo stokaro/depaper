@@ -243,7 +243,7 @@ function Access({ form, values }: { form: LabelForm; values: Values }) {
   const isStopped =
     !!form.reasons.owner || (form.isRefused && form.openFields.some((field) => field !== 'parent'));
   const isOpen = isUnfolded || isStopped;
-  const people = usePeople(isOpen);
+  const people = usePeople(isOpen, [values]);
   const typed = Object.fromEntries(
     sharingFields.flatMap((field) => (form.typed[field] ? [[field, form.typed[field]]] : [])),
   );
@@ -300,7 +300,7 @@ const fieldNames: Record<LabelField, MessageId> = {
 /** Somebody else has saved other values for the same fields. The user sees them and decides. */
 function Conflicts({ form }: { form: LabelForm }) {
   const { text } = useLanguage();
-  const people = usePeople(form.conflicts.includes('owner'));
+  const people = usePeople(form.conflicts.includes('owner'), [form.draft?.stored]);
   const { data: tags } = useQuery({ ...tagsQuery, enabled: form.conflicts.includes('parent') });
   const { draft } = form;
   if (!draft) return null;

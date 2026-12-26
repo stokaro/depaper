@@ -553,12 +553,16 @@ bulk-tags-removed =
        *[other] These tags are removed: { $names }
     }
 # None of the documents has these tags at the moment, but somebody else can add one in the meantime.
+# Nobody may read this as if a document were deleted.
 bulk-tags-below =
     { $count ->
-        [one] If a document has the tag below, it goes away too: { $names }
-       *[other] If a document has one of the tags below, it goes away too: { $names }
+        [one] This tag lies below and is removed too, from each document that has it: { $names }
+       *[other] These tags lie below and are removed too, from each document that has one of them: { $names }
     }
-bulk-tags-below-private = Tags below that you may not see go away too.
+# Nobody knows whether there are any, so this only says what would happen.
+bulk-tags-below-private = If there are tags below that you may not see, they go away too.
+# Opens the complete sentences below the short ones.
+bulk-all-names = All names
 bulk-fields-removed =
     { $count ->
         [one] This custom field is removed with its values: { $names }
@@ -571,7 +575,12 @@ bulk-values-help = All selected documents get these values, in place of the ones
 bulk-values-incomplete = Nothing was sent. One of the values is not complete.
 # Somebody has added or removed documents while the dialog was open.
 bulk-other-number = Nothing has changed yet. In the meantime, the selection has got another number of documents: { $count }. Check it, and confirm once more.
+# Somebody has moved, added or deleted a tag while the dialog was open. The dialog names what changes now.
+bulk-other-tags = Nothing has changed yet. In the meantime, somebody has moved, added or deleted a tag, so other tags change now. Check the names, and confirm once more.
 # The same, after an attempt without an answer.
+bulk-other-tags-repeated = Somebody has moved, added or deleted a tag, so other tags change now. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
+bulk-tags-unknown = Nothing has changed yet, because the tags did not load. Without them, Depaper cannot say which ones change. Confirm once more to try again.
+# The selection has another number of documents, after an attempt without an answer.
 bulk-other-number-repeated = The selection now has another number of documents: { $count }. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
 bulk-no-right = You may not change all of the selected documents.
 bulk-not-owner = One of the selected documents belongs to somebody else. Only the owner can change its access.
@@ -895,8 +904,16 @@ discard = Discard changes
 saved-title = Saved: { $title }
 saved-no-access = Saved. You cannot see this document anymore.
 entries-kept = Nothing was saved. Your entries are still here.
-# The user has removed a tag, and the document has another one whose name did not load.
-save-tags-unknown = Nothing was saved, because the names of the tags did not load. One of them could go away with a tag that you have removed. Your entries are still here.
+# The save removes a tag, and the document has another one whose name or place did not load.
+save-tags-unknown = Nothing was saved, because the names of the tags did not load. One of them could go away with a tag that this save removes. Your entries are still here.
+# Before a save, if the settings take inbox tags away with each save. $parents are the inbox tags.
+save-with-inbox =
+    { $count ->
+        [one] Your settings take inbox tags away with each save. This tag lies below { $parents } and is removed too: { $tags }
+       *[other] Your settings take inbox tags away with each save. These tags lie below { $parents } and are removed too: { $tags }
+    }
+# After a try to save. The names stand below it.
+save-more-tags = Nothing was saved. In the meantime, another tag has come below an inbox tag, and this save would remove it too. Look at the names below, and save once more.
 # After a save. The connection broke before the answer came.
 save-unanswered = The server did not answer, so nobody knows yet whether it has your changes. Your entries are still here.
 # Above the form. $fields are the names of custom fields.
@@ -923,8 +940,12 @@ conflict-take = Use this
 conflict-keep = Keep my entry
 # In the place of the value, when somebody else has taken the custom field away.
 conflict-gone = Somebody else has removed this field from the document.
-# While the user was editing, tags came to the document that lie below tags that the user has removed. Both have names.
-tags-new-below = New in the meantime: { $tags }. This belongs to { $parents }, which you have removed.
+# The user has removed tags, and now others lie below them. These are new on the document, or somebody has moved them.
+tags-new-below =
+    { $count ->
+        [one] New in the meantime: { $tags } belongs to { $parents }, which you have removed.
+       *[other] New in the meantime: { $tags } belong to { $parents }, which you have removed.
+    }
 # At the tags, when the user has removed private tags and one of them lies above other tags.
 tags-left-below =
     { $count ->

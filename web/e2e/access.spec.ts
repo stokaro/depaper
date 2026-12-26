@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test';
-import { asUser, comeBack, expect, ownDocument, requestsOf, sentChanges, test } from './test.ts';
+import { asUser, comeBack, expect, ownArchive, ownDocument, requestsOf, sentChanges, test } from './test.ts';
 
 const title = (page: Page) => page.getByRole('textbox', { name: 'Title' });
 const button = (page: Page) => page.getByRole('button', { name: 'Owner and access' });
@@ -153,6 +153,39 @@ test.describe('the owner and the access of a document', () => {
       await isSaved(page);
       expect(changes).toEqual([{ owner: null, set_permissions: { view: { users: [2] } } }]);
       expect((await stored(request, id)).permissions.view).toEqual({ users: [2], groups: [2] });
+    });
+
+  for (const isPrivate of [false, true])
+    test(`have ${isPrivate ? 'no names for people that the user may not see, and ask once' : 'the names of people who are newer than the page'}`, async ({
+      page,
+    }) => {
+      await ownArchive(page);
+      const id = 101;
+      await change(page.request, id, { owner: 1 });
+      let isNew = false;
+      const asked = { users: 0, groups: 0 };
+      for (const kind of ['users', 'groups'] as const)
+        await page.route(`**/api/${kind}/*`, async (route) => {
+          asked[kind] += 1;
+          const answer = await (await route.fetch()).json();
+          const results = answer.results.filter((one: { id: number }) => isNew || one.id !== 2);
+          await route.fulfill({ json: { ...answer, count: results.length, results } });
+        });
+      await open(page, id);
+      await dialog(page)
+        .getByRole('button', { name: /^Empty the field: \W*Owner/ })
+        .click();
+      isNew = !isPrivate;
+      const before = { ...asked };
+      const set_permissions = { view: { users: [2], groups: [2] } };
+      await change(page.request, id, { owner: 2, set_permissions });
+      await save(page).click();
+      const question = dialog(page).getByRole('alert').filter({ hasText: 'set another owner' });
+      await expect(question).toContainText(isPrivate ? 'Private' : 'bert');
+      await expect(chosen(page, 'see', 'Users')).toHaveText([isPrivate ? /unknown user$/ : 'bert']);
+      await expect(chosen(page, 'see', 'Groups')).toHaveText([isPrivate ? /unknown group$/ : 'Family']);
+      await page.waitForTimeout(1000);
+      expect(asked).toEqual({ users: before.users + 1, groups: before.groups + 1 });
     });
 
   test('find people by their user names too', async ({ page }) => {
@@ -355,6 +388,8 @@ test.describe('the owner and the access of a document', () => {
     const { owner: now, title: old } = await stored(request, id);
     expect(now).toBe(1);
     expect(old).toMatch(/^Delivery note/);
+    // The dialog has a button with this name too, until it has faded out.
+    await expect(dialog(page)).toHaveCount(0);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
   });

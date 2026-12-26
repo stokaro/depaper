@@ -267,13 +267,14 @@ test('the import goes on while the user opens other pages', async ({ page }) => 
   await expect(entry(page, 'damaged letter.pdf').getByRole('progressbar')).toBeVisible();
   await expect(entry(page, 'damaged letter.pdf')).toContainText('damaged letter.pdf: the file is damaged');
   // A page that is loaded again does not show what is over, but it shows what is still open.
-  await choose(page, [file('open.pdf')]);
-  await expect(entry(page, 'open.pdf')).toBeVisible();
-  await expect(entry(page, 'open.pdf').getByRole('progressbar')).toBeVisible();
+  // The import has to last longer than the page needs to load.
+  await choose(page, [file('slow open.pdf')]);
+  await expect(entry(page, 'slow open.pdf')).toBeVisible();
+  await expect(entry(page, 'slow open.pdf').getByRole('progressbar')).toBeVisible();
   await page.reload();
-  await expect(entry(page, 'open.pdf')).toBeVisible();
+  await expect(entry(page, 'slow open.pdf')).toBeVisible();
   await expect(entry(page, 'damaged letter.pdf')).toHaveCount(0);
-  await expect(entry(page, 'open.pdf').getByRole('link')).toBeVisible();
+  await expect(entry(page, 'slow open.pdf').getByRole('link')).toBeVisible();
 });
 
 /** Counts the questions about the tasks. */

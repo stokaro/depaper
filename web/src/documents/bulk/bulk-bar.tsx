@@ -27,6 +27,7 @@ import {
   isEmptyPlan,
   kinds,
   linesOf,
+  mostNames,
   noPlan,
   type Plan,
 } from './change.ts';
@@ -80,6 +81,8 @@ type Open = { type: 'wish'; wish: Wish; isShown: boolean } | { type: PageAction 
 /** The change for an effect that needs no more entries. */
 const changeOf = (effect: Effect): Change =>
   effect.kind === 'field' ? { ...effect, added: new Map() } : effect;
+/** The tree that the question is about. */
+const tagsOf = ({ kind, items }: Wish) => (kind === 'tag' ? (items as NonNullable<Names['tag']>) : undefined);
 const needsValues = (effect: Effect) => effect.kind === 'field' && effect.added.length > 0;
 
 /** Whether all buttons fit into one line. The bar must never get a second one, because the rows would move. */
@@ -186,7 +189,13 @@ export function BulkBar({
   const effectIn = ({ kind, plan, items, counts }: Wish, selected: number) =>
     effectOf(kind, plan, items, counts, selected);
   const wish =
-    open?.type === 'wish' ? { ...open.wish, counts: sending.counts ?? open.wish.counts } : undefined;
+    open?.type === 'wish'
+      ? {
+          ...open.wish,
+          counts: sending.counts ?? open.wish.counts,
+          items: sending.tags ?? open.wish.items,
+        }
+      : undefined;
   const effect = wish && effectIn(wish, target?.count ?? count);
 
   const changePlan = (next: Plan) => {
@@ -214,7 +223,7 @@ export function BulkBar({
     if (!effect) return tellNothing();
     const isShown = asksFirst || needsValues(effect);
     begin({ type: 'wish', wish, isShown });
-    if (!isShown) sending.send(changeOf(effect), now);
+    if (!isShown) sending.send(changeOf(effect), now, tagsOf(wish));
   };
   const applyLater = useEffectEvent(applyNow);
   useEffect(() => {
@@ -304,12 +313,29 @@ export function BulkBar({
     text: text(news.text, { count: target?.count ?? 0 }),
     isAlarm: news.isAlarm,
   };
-  const lines =
-    wish &&
-    effect &&
-    linesOf(effect, wish.items, { text, formats, seesAll: myself.user.is_superuser }).map((line) => (
-      <p key={line}>{line}</p>
-    ));
+  const linesWith = (most?: number) =>
+    wish && effect
+      ? linesOf(effect, wish.items, {
+          text,
+          formats,
+          seesAll: myself.user.is_superuser,
+          ...(most && { most }),
+        })
+      : [];
+  const short = linesWith(mostNames);
+  const complete = linesWith().filter((line) => !short.includes(line));
+  const inLines = (all: string[]) => all.map((line) => <p key={line}>{line}</p>);
+  const lines = (
+    <>
+      {inLines(short)}
+      {complete.length > 0 && (
+        <details className={styles.names}>
+          <summary>{text('bulk-all-names')}</summary>
+          {inLines(complete)}
+        </details>
+      )}
+    </>
+  );
   /** Nothing can be sent before the number is known, and a change of nothing makes no sense. */
   const isBusy = sending.isBusy || !target?.count;
   const focusOpener = () => (opener.current?.isConnected ? opener.current.focus() : focusContent());
@@ -442,7 +468,7 @@ export function BulkBar({
           isBusy={isBusy}
           error={sending.error}
           change={other}
-          onConfirm={() => target && sending.send(changeOf(effect), target)}
+          onConfirm={() => target && wish && sending.send(changeOf(effect), target, tagsOf(wish))}
           onClose={close}
           onFocusLost={focusOpener}
         >

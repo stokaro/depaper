@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { Archive, button, cards, count } from './archive.ts';
+import { headers as ofAdmin } from './users.ts';
 
 /** Changes of many documents, with the rules of the real server. The tests of `e2e` have the details. */
 const base = 'http://localhost:9480';
@@ -85,6 +86,40 @@ test('tags, a type and a field of many documents change, and everything else sta
   await expect(values).toHaveCount(0);
   for (const id of [one, two, three])
     await expect.poll(async () => (await archive.read(id)).custom_fields).toEqual([{ field, value: 7 }]);
+});
+
+test('a tag that somebody moves below the removed one does not go away without a question', async ({
+  page,
+  request,
+}) => {
+  const archive = await Archive.open(page, request, base);
+  const mark = randomBytes(4).toString('hex');
+  const [flat, car] = [await archive.createTag(`Flat ${mark}`), await archive.createTag(`Car ${mark}`)];
+  const ids = await open(page, archive, 2, 'p');
+  for (const id of ids) await archive.change(id, { tags: [flat, car] });
+  // The list loads at most every five seconds, so the second change can wait.
+  await expect(cards(page).filter({ hasText: `Car ${mark}` })).toHaveCount(2, { timeout: 15_000 });
+  let sent = 0;
+  page.on('request', (one) => {
+    if (one.url().endsWith('/api/documents/bulk_edit/')) sent += 1;
+  });
+  await openMenu(page, 'Tags');
+  await entry(page, `Flat ${mark}`).click();
+  await button(page, 'Apply').click();
+  await expect(question(page, 2)).not.toContainText(`Car ${mark}`);
+  const answer = await request.patch(`${base}/api/tags/${car}/`, {
+    headers: ofAdmin,
+    data: { parent: flat },
+  });
+  expect(answer.status()).toBe(200);
+  await confirm(page, 2);
+  await expect(question(page, 2)).toContainText('Nothing has changed yet');
+  await expect(question(page, 2)).toContainText(`Car ${mark}, Flat ${mark}`);
+  expect(sent).toBe(0);
+  for (const id of ids) expect((await archive.read(id)).tags.toSorted()).toEqual([flat, car].toSorted());
+  await confirm(page, 2);
+  await expect(done(page, 2)).toBeVisible();
+  for (const id of ids) expect((await archive.read(id)).tags).toEqual([]);
 });
 
 test('a document that arrives before the confirmation is a new question, and one can stay out', async ({

@@ -22,8 +22,9 @@ export function useCustomFields(
 ) {
   const isAllowed = may(useMyself(), 'view_customfield');
   const fields = useQuery({ ...customFieldsQuery, enabled: isAllowed && isNeeded });
-  const { data, dataUpdatedAt, isFetching, isError, refetch } = fields;
-  const isOld = !!data && !isFetching && !isError && dataUpdatedAt < loadedAt;
+  const { data, dataUpdatedAt, errorUpdatedAt, isFetching, refetch } = fields;
+  // A failure counts too, so this asks once for each load of the documents.
+  const isOld = !!data && !isFetching && Math.max(dataUpdatedAt, errorUpdatedAt) < loadedAt;
   const hasNew =
     isOld && !!documents?.some(({ custom_fields }) => custom_fields.some(({ field }) => !data.has(field)));
   useEffect(() => {

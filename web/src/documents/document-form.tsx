@@ -22,9 +22,10 @@ import { CustomFieldsSection } from './custom-fields-section.tsx';
 import styles from './document-form.module.css';
 import { Line } from './line.tsx';
 import type { Names } from './names.ts';
-import { tagWords } from './tag-words.ts';
+import { MoreTagsGo, TagsUnknown } from './newest-tags.ts';
+import { tagNames, tagWords } from './tag-words.ts';
 import type { CustomFields, SeenFields } from './use-custom-fields.ts';
-import { type DocumentFormState, type Fields, type OwnFields, TagsUnknown } from './use-document-form.ts';
+import type { DocumentFormState, Fields, OwnFields } from './use-document-form.ts';
 
 type Hidden = PreferenceValue<Extract<Preference, 'document_details.hidden_fields'>>[number];
 
@@ -300,9 +301,22 @@ export const SaveMessages = ({ tags, ...props }: MessageProps & { tags: Names['t
   <>
     <SaveFailure {...props} />
     <DeletedFields {...props} />
+    <InboxTags form={props.form} tags={tags} />
     <SavedTags form={props.form} tags={tags} />
   </>
 );
+
+/** The settings take the inbox tags away with each save, and nobody thinks of the tags below them. */
+function InboxTags({ form: { inboxTags }, tags }: { form: DocumentFormState; tags: Names['tag'] }) {
+  const { text } = useLanguage();
+  if (!inboxTags) return null;
+  const [names, parents] = [inboxTags.tags, inboxTags.parents].map((ids) => tagNames(ids, tags, text));
+  return (
+    <Message kind="info">
+      {text('save-with-inbox', { count: inboxTags.tags.length, tags: names ?? '', parents: parents ?? '' })}
+    </Message>
+  );
+}
 
 /** Custom fields that somebody has deleted while the user was changing them. Everything else can be saved. */
 function DeletedFields({ form: { deleted, seek }, fields }: MessageProps) {
@@ -372,6 +386,8 @@ function SaveFailure({ form, fields, section }: MessageProps) {
       </Message>
     );
   }
+  // The names stand below it.
+  if (error instanceof MoreTagsGo) return <Message kind="alarm">{text('save-more-tags')}</Message>;
   if (!error) return null;
   const names = Object.keys(reasons);
   if (names.length && names.every((name): name is keyof Fields => isOwn(name) || isCustomKey(name))) {
