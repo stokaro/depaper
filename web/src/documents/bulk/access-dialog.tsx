@@ -3,7 +3,7 @@ import type { Document } from '../../api/client.ts';
 import type { Typed } from '../../parts/choice-fields.tsx';
 import { Message } from '../../parts/message.tsx';
 import { usePeople } from '../../parts/people.ts';
-import { QuestionChange } from '../../parts/removal-question.tsx';
+import { QuestionChange, type QuestionNews } from '../../parts/removal-question.tsx';
 import { noSharing, type Sharing, type SharingTyped } from '../../parts/sharing.ts';
 import { SharingDialog, type SharingWay } from '../../parts/sharing-dialog.tsx';
 import { useMyself } from '../../start/app.tsx';
@@ -25,8 +25,7 @@ export function BulkAccessDialog({
   known: readonly Pick<Document, 'owner'>[];
   isBusy: boolean;
   error: unknown;
-  /** The number of documents is another one now, see `RemovalQuestion`. */
-  change: { count: number; text: string } | undefined;
+  change: QuestionNews | undefined;
   onSend: (sharing: Sharing, way: SharingWay) => void;
   onClose: () => void;
 }) {
@@ -68,7 +67,7 @@ export function BulkAccessDialog({
             }
       }
     >
-      {change && <QuestionChange key={change.count}>{change.text}</QuestionChange>}
+      <QuestionChange change={change} />
       {hasTried && isOpenEntry && <Message kind="alarm">{text('access-incomplete')}</Message>}
     </SharingDialog>
   );

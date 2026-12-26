@@ -144,9 +144,12 @@ export function EntryList({
               const changed = rows.find(({ key }) => now.has(key) !== selected.includes(key));
               if (changed) onToggle(idOf(changed.key));
             }}
-            renderEmptyState={() => (
-              <p className={styles.nothing}>{items ? text('no-match') : !hasFailed && text('loading')}</p>
-            )}
+            // React Aria makes an option of it, and an option without a text has no name for a screen reader.
+            {...((items || !hasFailed) && {
+              renderEmptyState: () => (
+                <p className={styles.nothing}>{text(items ? 'no-match' : 'loading')}</p>
+              ),
+            })}
           >
             {(row) => (
               <Row

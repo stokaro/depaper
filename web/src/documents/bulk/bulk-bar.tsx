@@ -9,6 +9,7 @@ import { CrossIcon, DownIcon } from '../../parts/icons.tsx';
 import { LaterDialog } from '../../parts/later-dialog.tsx';
 import { Action, MenuOf } from '../../parts/menu.tsx';
 import { RemovalQuestion } from '../../parts/removal-question.tsx';
+import { coverSecondClick } from '../../parts/second-click.ts';
 import { useMyself, usePreference } from '../../start/app.tsx';
 import { useLanguage } from '../../text/language.tsx';
 import type { Filters } from '../list-address.ts';
@@ -150,6 +151,7 @@ export function BulkBar({
   const [open, setOpen] = useState<Open>();
   const opener = useRef<HTMLElement>(null);
   const close = () => {
+    coverSecondClick();
     setOpen(undefined);
     sending.end();
   };
@@ -186,6 +188,7 @@ export function BulkBar({
   const applyNow = () => {
     if (!kind || !items || !state.data || !now) return;
     opener.current = buttonOf(kind);
+    coverSecondClick();
     const wish: Wish = { kind, plan, items, counts: state.data };
     const effect = effectIn(wish, count);
     closeMenu();
@@ -257,9 +260,19 @@ export function BulkBar({
     onOpenMenu(creating?.kind);
     setCreating(undefined);
   };
-  const other = sending.turns
-    ? { count: sending.turns, text: text('bulk-other-number', { count: target?.count ?? 0 }) }
-    : undefined;
+  const { news } = sending;
+  const other = news && {
+    count: news.turn,
+    text: text(
+      news.kind === 'unanswered'
+        ? 'bulk-unanswered'
+        : sending.isRepeated
+          ? 'bulk-other-number-repeated'
+          : 'bulk-other-number',
+      { count: target?.count ?? 0 },
+    ),
+    isAlarm: news.kind === 'unanswered',
+  };
   const lines =
     wish && effect && linesOf(effect, wish.items, { text, formats }).map((line) => <p key={line}>{line}</p>);
   /** Nothing can be sent before the number is known, and a change of nothing makes no sense. */
@@ -373,7 +386,7 @@ export function BulkBar({
         <RemovalQuestion
           title={text('bulk-question', { count: target?.count ?? count })}
           confirm={text('bulk-confirm')}
-          isOpen={open.isShown || sending.turns > 0 || sending.error !== null}
+          isOpen={open.isShown || news !== undefined || sending.error !== null}
           isBusy={isBusy}
           error={sending.error}
           change={other}

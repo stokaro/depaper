@@ -3,30 +3,7 @@ import type { Document } from '../api/client.ts';
 import type { LiveMessage } from '../api/live.ts';
 import { documentQuery, trash } from '../api/queries.ts';
 import type { Live } from './live.ts';
-
-/** Milliseconds. The messages about one change come together. */
-const pauseOfMessages = 200;
-/** Milliseconds between two times that a list loads again. Another user can import a thousand files. */
-const pauseOfLists = 5000;
-
-/** Loads what begins with this key, once for all messages that come together. A list can be large. */
-function loader(queries: QueryClient, key: string) {
-  let loaded = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const load = () => {
-    clearTimeout(timer);
-    timer = undefined;
-    loaded = Date.now();
-    queries.invalidateQueries({ queryKey: [key] });
-  };
-  return {
-    now: load,
-    soon: () => {
-      if (timer !== undefined) return;
-      timer = setTimeout(load, Math.max(pauseOfMessages, loaded + pauseOfLists - Date.now()));
-    },
-  };
-}
+import { loader } from './loader.ts';
 
 /** The document in this message, if it is about a change. */
 function changedDocument({ type, data }: LiveMessage): { id: number; modified: number } | undefined {

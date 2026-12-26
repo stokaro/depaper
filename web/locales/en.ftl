@@ -111,8 +111,8 @@ keys-document = Document
 keys-ordinary = Controls
 key-list-meaning = Show or hide this list
 key-list-escape = Remove the selection, then the filters
-# $name is for example "Tags".
-key-list-menu = Filter by { $name }, or change it for the selected documents
+# $name is the name of a menu, for example "Tags".
+key-list-menu = { $name }: filter the list, or change the selected documents
 key-select-all = Select all documents of the list
 key-open-first = Open the first selected document, or the first one of the list
 # The name on the key itself.
@@ -550,6 +550,8 @@ bulk-values-help = All selected documents get these values, in place of the ones
 bulk-values-incomplete = Nothing was sent. One of the values is not complete.
 # Somebody has added or removed documents while the dialog was open.
 bulk-other-number = Nothing has changed yet. In the meantime, the selection has got another number of documents: { $count }. Check it, and confirm once more.
+# The same, after an attempt without an answer.
+bulk-other-number-repeated = The selection now has another number of documents: { $count }. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
 bulk-no-right = You may not change all of the selected documents.
 bulk-not-owner = One of the selected documents belongs to somebody else. Only the owner can change its access.
 # In a menu that cannot say what a change would do. The reason stands above it.

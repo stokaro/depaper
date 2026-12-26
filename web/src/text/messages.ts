@@ -358,6 +358,7 @@ export interface Messages {
   'bulk-values-help': undefined;
   'bulk-values-incomplete': undefined;
   'bulk-other-number': { count: string | number };
+  'bulk-other-number-repeated': { count: string | number };
   'bulk-no-right': undefined;
   'bulk-not-owner': undefined;
   'bulk-uncounted': undefined;

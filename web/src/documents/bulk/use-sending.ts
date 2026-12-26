@@ -72,7 +72,19 @@ interface Job {
   dialog: number;
   target: Target;
   change: Change;
+  /** An earlier attempt got no answer, so the server can have made the change already. */
+  isRepeated: boolean;
 }
+
+/** Why the user has to look at the question once more. */
+export interface News {
+  kind: 'other-number' | 'unanswered';
+  /** It is another one each time. */
+  turn: number;
+}
+
+/** Nobody knows whether the server has got the request. */
+const isAway = (error: unknown) => error instanceof RequestError && error.kind === 'away';
 
 /** Sends a change of the selected documents, and asks once more when their number has changed. */
 export function useSending(onStarted: () => void) {
@@ -84,6 +96,8 @@ export function useSending(onStarted: () => void) {
   /** The user can close a dialog before the answer comes. Then a notice says what the dialog cannot. */
   const dialog = useRef(0);
   const isOpen = useRef(false);
+  /** The dialog whose request has no answer yet. Its button learns that too late for a quick double click. */
+  const sender = useRef<number>(undefined);
   useEffect(
     () => () => {
       isOpen.current = false;
@@ -93,10 +107,12 @@ export function useSending(onStarted: () => void) {
   const [target, setTarget] = useState<Target>();
   /** What the documents had when the number was another one. */
   const [again, setAgain] = useState<Again>();
-  /** How often the number was another one. */
-  const [turns, setTurns] = useState(0);
+  const [news, setNews] = useState<News>();
+  const tell = (kind: News['kind']) => setNews((before) => ({ kind, turn: (before?.turn ?? 0) + 1 }));
+  /** Whether an attempt of this dialog got no answer. */
+  const [isRepeated, setRepeated] = useState(false);
   const isHere = (job: Job) => isOpen.current && dialog.current === job.dialog;
-  const tellFailure = ({ target: { count } }: Job, details: string, isUnknown = false) =>
+  const tellFailure = ({ target: { count }, isRepeated }: Job, details: string, isUnknown = isRepeated) =>
     notify({
       kind: 'alarm',
       text: app.language.current().text(isUnknown ? 'bulk-unanswered' : 'bulk-failed', { count }),
@@ -122,19 +138,28 @@ export function useSending(onStarted: () => void) {
       if (!isHere(job)) return tellFailure(job, app.language.current().text('bulk-other-number', { count }));
       setTarget({ ...job.target, count });
       setAgain(found);
-      setTurns((before) => before + 1);
+      tell('other-number');
     },
     onError: (error, job) => {
-      const isUnknown = error instanceof RequestError && error.kind === 'away';
-      if (!isHere(job)) tellFailure(job, detailsOf(error) || failureText(error), isUnknown);
+      const isUnknown = isAway(error);
+      if (!isHere(job))
+        return tellFailure(job, detailsOf(error) || failureText(error), isUnknown || job.isRepeated);
+      if (!isUnknown) return;
+      setRepeated(true);
+      tell('unanswered');
+    },
+    onSettled: (_answer, _error, { dialog }) => {
+      if (sender.current === dialog) sender.current = undefined;
     },
   });
   return {
     target,
     setTarget,
     counts: again?.counts,
-    turns,
-    error: sending.error,
+    news,
+    isRepeated,
+    /** A lost answer is in the news. */
+    error: isAway(sending.error) ? null : sending.error,
     isBusy: sending.isPending,
     /** A new dialog begins. */
     begin: (first: Target | undefined) => {
@@ -143,12 +168,17 @@ export function useSending(onStarted: () => void) {
       sending.reset();
       setTarget(first);
       setAgain(undefined);
-      setTurns(0);
+      setNews(undefined);
+      setRepeated(false);
     },
     end: () => {
       isOpen.current = false;
       setTarget(undefined);
     },
-    send: (change: Change, to: Target) => sending.mutate({ dialog: dialog.current, target: to, change }),
+    send: (change: Change, to: Target) => {
+      if (sender.current === dialog.current) return;
+      sender.current = dialog.current;
+      sending.mutate({ dialog: dialog.current, target: to, change, isRepeated });
+    },
   };
 }

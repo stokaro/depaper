@@ -4,16 +4,28 @@ import { ActionButton } from './button.tsx';
 import { Dialog } from './dialog.tsx';
 import { Failure, Message } from './message.tsx';
 
+/** What has changed since the user has confirmed a question. `count` is another one each time. */
+export interface QuestionNews {
+  count: number;
+  text: string;
+  /** Something went wrong. */
+  isAlarm?: boolean;
+}
+
 /**
  * Says that the question is another one now. The dialog gets the focus back from its button, so that nobody
  * confirms with a second Enter what they have not read.
  */
-export function QuestionChange({ children }: { children: ReactNode }) {
+export function QuestionChange({ change }: { change: QuestionNews | undefined }) {
+  return change ? <News key={change.count} {...change} /> : null;
+}
+
+function News({ text, isAlarm }: QuestionNews) {
   const place = useRef<HTMLDivElement>(null);
   useEffect(() => place.current?.closest<HTMLElement>('[role=alertdialog], [role=dialog]')?.focus(), []);
   return (
     <div ref={place}>
-      <Message kind="info">{children}</Message>
+      <Message kind={isAlarm ? 'alarm' : 'info'}>{text}</Message>
     </div>
   );
 }
@@ -43,8 +55,8 @@ export function RemovalQuestion({
   isBusy?: boolean;
   /** Why the server did not do it. */
   error?: Error | null;
-  /** The text has changed since the user has confirmed it. Nothing is removed yet. `count` is another one each time. */
-  change?: { count: number; text: string } | undefined;
+  /** The question is another one since the user has confirmed it. */
+  change?: QuestionNews | undefined;
   onConfirm: () => void;
   onClose: () => void;
   onFocusLost?: (() => void) | undefined;
@@ -66,7 +78,7 @@ export function RemovalQuestion({
         </>
       }
     >
-      {change && <QuestionChange key={change.count}>{change.text}</QuestionChange>}
+      <QuestionChange change={change} />
       {children}
       {error && <Failure error={error} />}
     </Dialog>

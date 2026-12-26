@@ -415,7 +415,7 @@ test('the keys of the filters open the menus for the selected documents', async 
   }
   await page.keyboard.press('?');
   await expect(page.getByRole('dialog')).toContainText(
-    'Filter by \u2068Tags\u2069, or change it for the selected documents',
+    '\u2068Tags\u2069: filter the list, or change the selected documents',
   );
 });
 
@@ -628,12 +628,101 @@ test.describe('a server that is away', () => {
     await apply(page).click();
     await page.route('**/api/documents/bulk_edit/', (route) => route.abort());
     await confirm(question(page, 3));
-    await expect(question(page, 3)).toContainText('The server does not answer');
+    await expect(question(page, 3)).toContainText('The server did not answer. Look at the list');
+    // A second Enter must not send it again unread.
+    await expect(question(page, 3)).toBeFocused();
     await page.unroute('**/api/documents/bulk_edit/');
     await confirm(question(page, 3));
     await expect(done(page, 3)).toBeVisible();
     expect(sent).toHaveLength(2);
     expect((await stored(page, 101)).tags).toHaveLength(1);
+  });
+});
+
+test.describe('an answer that is lost', () => {
+  test.use({
+    expectedMessages: [/409|Failed to load|Failed to fetch|Load failed|NetworkError|access control/],
+  });
+
+  test('does not hide that the change can be made already', async ({ page }) => {
+    const school = await idOf(page, 'tags', 'School');
+    for (const id of plain) await patch(page, id, { tags: [school] });
+    await page.goto(`documents?tags__id__all=${school}&title_search=delivery`);
+    await expect(page.locator('[data-document]')).toHaveCount(3);
+    await choose(page, 'a');
+    await action(page, 'Tags').click();
+    await entry(page, 'School').click();
+    await apply(page).click();
+    await page.route('**/api/documents/bulk_edit/', async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    await confirm(question(page, 3));
+    await expect(question(page, 3)).toContainText('Look at the list to see whether it has changed');
+    await expect.poll(async () => (await stored(page, 101)).tags).toEqual([]);
+    await page.unroute('**/api/documents/bulk_edit/');
+    // The three documents have left the list, and another one is there now.
+    await patch(page, 104, { tags: [school] });
+    await confirm(question(page, 3));
+    await expect(question(page, 1)).toContainText('it may have made the change already');
+    await expect(question(page, 1)).not.toContainText('Nothing has changed yet');
+    await patch(page, 104, { tags: [] });
+    await confirm(question(page, 1));
+    await expect(notice(page, /^There is nothing to change/)).toBeVisible();
+    await expect(page.getByRole('alertdialog', { name: /^Change/ })).toHaveCount(0);
+  });
+});
+
+test.describe('a double click', () => {
+  /** Two clicks at the middle of a button, with this pause in milliseconds. */
+  async function clickTwice(page: Page, button: Locator, pause: number): Promise<void> {
+    const box = await button.boundingBox();
+    if (!box) throw new Error('The button is not there');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(pause);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+  }
+
+  for (const pause of [0, 90, 200])
+    test(`with ${pause} milliseconds loses neither the choice nor the selection`, async ({ page }) => {
+      const sent = await open(page, sixty);
+      await action(page, 'Tags').click();
+      await entry(page, 'Car').click();
+      await clickTwice(page, apply(page), pause);
+      await expect(question(page, 50)).toContainText('This tag is added: \u2068Car\u2069');
+      // The place is free again, and nothing is left over.
+      await expect(page.locator('body > [data-react-aria-top-layer][aria-hidden]')).toHaveCount(0);
+      expect(sent).toEqual([]);
+      await clickTwice(page, question(page, 50).getByRole('button', { name: 'Change' }), pause);
+      await expect(done(page, 50)).toBeVisible();
+      await expect(question(page, 50)).toHaveCount(0);
+      await expect(documentCount(page)).toHaveText(/50.*selected$/);
+      await expect(page).toHaveURL(/\/documents\?/);
+      expect(sent).toHaveLength(1);
+    });
+
+  test('without a question changes the documents once', async ({ page }) => {
+    await asUser(page, { settings: { bulk_edit: { confirmation_dialogs: false } } });
+    const sent = await open(page, sixty);
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await clickTwice(page, apply(page), 90);
+    await expect(done(page, 50)).toBeVisible();
+    await expect(documentCount(page)).toHaveText(/50.*selected$/);
+    expect(sent).toHaveLength(1);
+  });
+
+  test('on "Cancel" keeps the selection', async ({ page }) => {
+    await open(page, sixty);
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await apply(page).click();
+    await clickTwice(page, question(page, 50).getByRole('button', { name: 'Cancel' }), 90);
+    await expect(question(page, 50)).toHaveCount(0);
+    await expect(documentCount(page)).toHaveText(/50.*selected$/);
   });
 });
 
@@ -729,6 +818,15 @@ test.describe('the work of the server', () => {
   });
 
   test('goes on for two changes at once', async ({ page }) => {
+    // The test decides when the page hears about the ends. Otherwise the first one could come too early.
+    const ends: (() => void)[] = [];
+    await page.routeWebSocket(liveAddress, (socket) => {
+      socket.connectToServer().onMessage((message) => {
+        const tell = () => socket.send(message);
+        if (String(message).includes('bulk_operation_status')) ends.push(tell);
+        else tell();
+      });
+    });
     await changeAll(page);
     await expect(waiting(page)).toHaveCount(1);
     await action(page, 'Tags').click();
@@ -736,6 +834,9 @@ test.describe('the work of the server', () => {
     await apply(page).click();
     await confirm(question(page, 120));
     await expect(waiting(page)).toHaveCount(2);
+    await expect.poll(() => ends.length).toBe(2);
+    await expect(done(page, 120)).toHaveCount(0);
+    for (const tell of ends) tell();
     await expect(done(page, 120)).toHaveCount(2);
     await expect(waiting(page)).toHaveCount(0);
   });

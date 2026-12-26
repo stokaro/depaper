@@ -5,7 +5,7 @@ import type { Typed } from '../../parts/choice-fields.tsx';
 import { type CustomEntry, CustomValueField } from '../../parts/custom-value-field.tsx';
 import { Dialog } from '../../parts/dialog.tsx';
 import { Failure, Message } from '../../parts/message.tsx';
-import { QuestionChange } from '../../parts/removal-question.tsx';
+import { QuestionChange, type QuestionNews } from '../../parts/removal-question.tsx';
 import { isUnclear } from '../../parts/unclear.ts';
 import { useLanguage } from '../../text/language.tsx';
 import styles from './values-dialog.module.css';
@@ -30,8 +30,7 @@ export function ValuesDialog({
   children: ReactNode;
   isBusy: boolean;
   error: unknown;
-  /** The number of documents is another one now, see `RemovalQuestion`. */
-  change: { count: number; text: string } | undefined;
+  change: QuestionNews | undefined;
   onSend: (values: ReadonlyMap<number, CustomValue>) => void;
   onClose: () => void;
   onFocusLost: () => void;
@@ -67,7 +66,7 @@ export function ValuesDialog({
       }
     >
       <form id={formId} className={styles.form} onSubmit={submit} noValidate>
-        {change && <QuestionChange key={change.count}>{change.text}</QuestionChange>}
+        <QuestionChange change={change} />
         <p>{text('bulk-values-help')}</p>
         {fields.map((field) => (
           <CustomValueField
