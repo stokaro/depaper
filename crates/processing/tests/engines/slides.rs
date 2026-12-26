@@ -682,6 +682,15 @@ fn what_is_covered_of_a_photo_is_not_in_the_file() {
     let covers = [
         ("pen", pen(20), 0),
         ("much-pen", pen(400), 0),
+        // The strokes of one line do not make each other darker.
+        (
+            "pale-pen",
+            pen(100).replace(
+                "<a:srgbClr val=\"000000\"/>",
+                "<a:srgbClr val=\"000000\"><a:alpha val=\"40000\"/></a:srgbClr>",
+            ),
+            1_000,
+        ),
         // A line without length.
         (
             "dot",
@@ -812,17 +821,20 @@ fn a_form_that_is_too_wild_gets_a_line_in_the_report() {
     };
     let way = (0..6_000).map(way).collect::<String>();
     let way = way.replacen("lnTo", "moveTo", 2);
-    let wild = shape(
-        22,
-        [100, 50, 400, 300],
-        "",
-        &format!("rect|{}", fill("000000")),
-        "",
-    );
-    let wild = wild.replace(
-        "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>",
-        &format!("<a:custGeom><a:avLst/><a:pathLst><a:path w=\"10007\" h=\"10007\">{way}<a:close/></a:path></a:pathLst></a:custGeom>"),
-    );
+    let wild = |shape: String| {
+        shape.replace(
+            "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>",
+            &format!("<a:custGeom><a:avLst/><a:pathLst><a:path w=\"10007\" h=\"10007\">{way}<a:close/></a:path></a:pathLst></a:custGeom>"),
+        )
+    };
+    // A photo in such a form can still have what is outside of it.
+    let mut parts = talk(SECOND, &wild(picture(21, [100, 50, 400, 300], "", "", "")));
+    let medium = parts.iter_mut().find(|(name, _)| name == OWN_PHOTO);
+    medium.unwrap().1 = jpeg_with_a_number();
+    let missing = office("slides-wild-photo", &parts).0.missing;
+    assert!(missing.contains(&Missing::CoveredParts), "{missing:?}");
+    let black = format!("rect|{}", fill("000000"));
+    let wild = wild(shape(22, [100, 50, 400, 300], "", &black, ""));
     let photo = jpeg_with_a_number();
     let (office, _) = office("slides-wild", &covered(&photo, &wild));
     assert!(
@@ -830,13 +842,7 @@ fn a_form_that_is_too_wild_gets_a_line_in_the_report() {
         "{:?}",
         office.missing
     );
-    let number = shape(
-        23,
-        [195, 145, 110, 60],
-        "",
-        &format!("rect|{}", fill("000000")),
-        "",
-    );
+    let number = shape(23, [195, 145, 110, 60], "", &black, "");
     // A box is still a cover, although the wild form in front of it needed too much.
     let folder = folder("slides-wild-pictures");
     let (office, _) = self::office("slides-wild-box", &covered(&photo, &(number + &wild)));
@@ -1026,6 +1032,12 @@ fn a_photo_with_another_form_or_a_shadow_stays_a_photo() {
     let all = [glow, SHADOW, reflection].concat();
     let border = line(3.0, "FFFFFF", "");
     let framed = [border.clone(), effects(SHADOW)].concat();
+    // It must not be there twice.
+    let pale = line(12.0, "0000C0", "").replace(
+        "/></a:solidFill>",
+        "><a:alpha val=\"50000\"/></a:srgbClr></a:solidFill>",
+    );
+    let pale = [pale, effects(SHADOW)].concat();
     let free = "<a:custGeom><a:avLst/><a:pathLst><a:path w=\"100\" h=\"100\">\
                 <a:moveTo><a:pt x=\"20\" y=\"0\"/></a:moveTo><a:lnTo><a:pt x=\"100\" y=\"30\"/></a:lnTo>\
                 <a:lnTo><a:pt x=\"60\" y=\"100\"/></a:lnTo><a:lnTo><a:pt x=\"0\" y=\"40\"/></a:lnTo>\
@@ -1034,6 +1046,7 @@ fn a_photo_with_another_form_or_a_shadow_stays_a_photo() {
     let form = ["jpeg"].as_slice();
     // The points and the transparent part of the picture behind the photo.
     let effect = ["image", "image", "jpeg"].as_slice();
+    let drawn = ["image", "image"].as_slice();
     let photos = [
         ("round", "roundRect", "", "", form),
         ("ellipse", "ellipse", turned, &border, form),
@@ -1051,6 +1064,10 @@ fn a_photo_with_another_form_or_a_shadow_stays_a_photo() {
         ("reflection", "roundRect", "", &effects(reflection), effect),
         ("all", "roundRect", turned, &effects(&all), effect),
         ("box", "rect", "", &effects(SHADOW), effect),
+        ("pale-border", "roundRect", "", &pale, effect),
+        ("shape-pale-border", "roundRect", "", &pale, drawn),
+        // DeckCraft draws all of it, because its shadow would be visible in the hole.
+        ("ring", "donut", "", &effects(SHADOW), drawn),
         // A shape that is filled with a photo, as in OpenDocument files.
         ("shape", "roundRect", "", &effects(SHADOW), effect),
         ("shape-all", "roundRect", turned, &effects(&all), effect),
@@ -1085,6 +1102,19 @@ fn a_photo_with_another_form_or_a_shadow_stays_a_photo() {
             assert_archive_has(&office, &["Secondslide"], 2);
         }
     }
+}
+
+#[test]
+fn the_same_photo_can_have_two_forms() {
+    let forms = [(21, 60, "roundRect"), (22, 380, "ellipse")];
+    let photos = forms.map(|(id, left, form)| {
+        let form = format!("prst=\"{form}\"");
+        picture(id, [left, 60, 300, 225], "", "", "").replace("prst=\"rect\"", &form)
+    });
+    let (office, content) = office("slides-two-forms", &talk(SECOND, &photos.concat()));
+    let differences = largest_differences(&office.pdf, &content);
+    assert!(differences[1] <= MOST_WRONG, "{differences:?}");
+    assert_eq!(embedded(&office.pdf, "2").len(), 2);
 }
 
 /// Somebody sees what is behind the hole of a ring. DeckCraft fills it for a photo, but

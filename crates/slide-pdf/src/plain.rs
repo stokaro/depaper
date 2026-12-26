@@ -136,7 +136,15 @@ impl Plain<'_> {
             }
             (None, Some(_)) => return None,
         }
-        steps.extend(line(context, shape, &form, picture.is_some())?);
+        let lines = line(context, shape, &form, picture.is_some())?;
+        let is_pale = |step: &Step| matches!(step, Step::Line { color, .. } if color.a < 255);
+        // DeckCraft draws the line behind the photo too. The border of a picture is around
+        // the photo, so all of it is visible there. That of a shape is half on the photo.
+        if behind.is_none() || !lines.iter().any(is_pale) {
+            steps.extend(lines);
+        } else if picture.is_none() {
+            return None;
+        }
         if let Some(text) = text {
             let is_bent = text.layout.rotation == 0.0
                 && deckcraft_render::text_warp(context, shape, form.geometry.text_rect).is_some();

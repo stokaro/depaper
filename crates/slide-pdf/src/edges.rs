@@ -81,7 +81,16 @@ struct Near<'a> {
     is_whole: bool,
 }
 
-impl Near<'_> {
+impl<'a> Near<'a> {
+    fn new(edge: &'a Edge, top: f64, bottom: f64) -> Self {
+        Self {
+            edge,
+            top: edge.at(top),
+            bottom: edge.at(bottom),
+            is_whole: edge.above.y <= top && bottom <= edge.below.y,
+        }
+    }
+
     fn left(&self) -> f64 {
         self.top.min(self.bottom)
     }
@@ -149,15 +158,8 @@ impl Edges {
         if !work.take(self.open.len()) {
             return vec![any_part; width];
         }
-        let near = self.open.iter().map(|number| {
-            let edge = &self.edges[*number];
-            Near {
-                edge,
-                top: edge.at(top),
-                bottom: edge.at(bottom),
-                is_whole: edge.above.y <= top && bottom <= edge.below.y,
-            }
-        });
+        let edges = self.open.iter().map(|number| &self.edges[*number]);
+        let near = edges.map(|edge| Near::new(edge, top, bottom));
         let mut near: Vec<_> = near.collect();
         near.sort_by(|a, b| a.left().total_cmp(&b.left()));
         let Some(heights) = heights(&near, top, bottom, work) else {
@@ -463,6 +465,20 @@ mod tests {
             parts += count[1];
         }
         assert!(whole > 20_000 && parts > 20_000, "{whole} and {parts}");
+    }
+
+    #[test]
+    fn a_line_that_begins_in_a_row_can_cross_another_one_there() {
+        let edge = |above: (f64, f64), below: (f64, f64)| Edge {
+            above: above.into(),
+            below: below.into(),
+            way: 1,
+        };
+        // At the top and at the bottom, the second one is on the right.
+        let (long, short) = (edge((0.0, 0.0), (10.0, 1.0)), edge((4.9, 0.5), (11.0, 1.0)));
+        let [long, short] = [&long, &short].map(|edge| Near::new(edge, 0.0, 1.0));
+        let crossing = long.crossing(&short).unwrap();
+        assert!((0.5..0.6).contains(&crossing), "{crossing}");
     }
 
     /// Teeth at the top, and below them everything is inside.

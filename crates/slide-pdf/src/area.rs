@@ -83,8 +83,7 @@ impl Area {
 
     /// Whether the next shape in front of the others can be in the same picture.
     pub fn takes(&self, element: &Element<'_>) -> bool {
-        let is_open = matches!(self.shapes, Shapes::These(_)) && self.photo.is_none();
-        self.sheet == element.sheet && is_open
+        self.sheet == element.sheet && matches!(self.shapes, Shapes::These(_))
     }
 
     pub fn add(&mut self, presentation: &Presentation, element: Element<'_>) {
