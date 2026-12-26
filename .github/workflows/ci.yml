@@ -247,13 +247,22 @@ jobs:
 
   dependencies:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The action works in a container and says nothing about its downloads. So they
+      # come first, with a limit for each try, into a folder that both can see.
+      - run: rustup toolchain install && tools/fetch-dependencies.sh
+        env:
+          CARGO_HOME: ${{ github.workspace }}/target/cargo
       # Licenses, known vulnerabilities and sources, by the rules in deny.toml.
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          log-level: info
+        env:
+          CARGO_HOME: /github/workspace/target/cargo
 
   web:
     # The tests of all browsers take too long for one job.
