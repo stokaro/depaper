@@ -268,7 +268,7 @@ test.describe('in the language with long and marked texts', () => {
  * come from the catalog too, but nothing writes them again.
  */
 const older =
-  /^(?:aria-label="Page |sorted by column |You do not have the right|This is not a regular expression|The server still has to change |\W*[\w ]+\.\w+\W* was not added\.)/;
+  /^(?:aria-label="Page |sorted by column |You do not have the right|This is not a regular expression|The server still has to change |This template has a mistake\.|\W*[\w ]+\.\w+\W* was not added\.)/;
 
 const opened: Pick<View, 'name' | 'prepare' | 'again'>[] = [
   ...views,

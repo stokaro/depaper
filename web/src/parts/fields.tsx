@@ -126,7 +126,11 @@ export function GrowingTextField({
   error,
   hint,
   isReadOnly = false,
-}: FieldProps<string>) {
+  isCode = false,
+}: FieldProps<string> & {
+  /** The text is for a program. It has a fixed width, runs from the left, and nothing corrects its spelling. */
+  isCode?: boolean;
+}) {
   return (
     <TextField
       className={styles.field}
@@ -134,13 +138,19 @@ export function GrowingTextField({
       onChange={onChange}
       isInvalid={!!error}
       isReadOnly={isReadOnly}
+      {...(isCode && { spellCheck: 'false', autoCorrect: 'off' })}
     >
       <Label className={styles.label}>
         <LabelText>{label}</LabelText>
       </Label>
       {/* The same text stands behind the field and makes room for it. */}
-      <span className={styles.growing} data-text={value}>
-        <TextArea className={styles.area} dir="auto" rows={2} />
+      <span className={`${styles.growing} ${isCode ? styles.code : ''}`} data-text={value}>
+        <TextArea
+          className={styles.area}
+          dir={isCode ? 'ltr' : 'auto'}
+          rows={2}
+          {...(isCode && { translate: 'no', autoCapitalize: 'off' })}
+        />
       </span>
       <Notes hint={hint} error={error} />
     </TextField>

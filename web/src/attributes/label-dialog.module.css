@@ -25,3 +25,37 @@
 .access[open] > summary {
   margin-block-end: var(--space-3);
 }
+
+/* A field with what belongs to it. */
+.template {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.template > a {
+  width: fit-content;
+  font-size: var(--text-small);
+}
+
+.result:empty {
+  display: none;
+}
+
+.result[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+.file {
+  display: block;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--well);
+  font-family: ui-monospace, monospace;
+  font-size: var(--text-table);
+  overflow-wrap: anywhere;
+}
+
+.wrong {
+  color: var(--alarm);
+}

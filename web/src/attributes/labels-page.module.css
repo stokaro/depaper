@@ -47,6 +47,20 @@
   white-space: nowrap;
 }
 
+/* Three lines are enough for most templates. The dialog shows the whole text of a longer one. */
+.path {
+  display: -webkit-box;
+  overflow: hidden;
+  /* A padding would show the top of the next line. */
+  margin-block: var(--space-1);
+  font-family: ui-monospace, monospace;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .open {
   /* The smallest height that a finger or an unsteady hand can hit. */
   min-height: 1.5rem;

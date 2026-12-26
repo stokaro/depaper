@@ -460,6 +460,7 @@ export interface Messages {
   'filter-by-tags-new-tab': undefined;
   'new-correspondent': undefined;
   'new-type': undefined;
+  'new-path': undefined;
   'new-tag': undefined;
   'new-without-owner': undefined;
   'new-for-other-owner': { reader: 'administrator' | 'user' };
@@ -531,7 +532,7 @@ export interface Messages {
   'delete-confirm': undefined;
   'document-deleted': { title: string | number };
   'open-trash': undefined;
-  'label-count': { kind: 'correspondents' | 'document_types' | 'tags'; count: number };
+  'label-count': { kind: 'correspondents' | 'document_types' | 'storage_paths' | 'tags'; count: number };
   'labels-selected': { selected: string | number; count: string | number };
   'labels-deleting': undefined;
   'labels-filter': undefined;
@@ -542,7 +543,7 @@ export interface Messages {
   'labels-share': undefined;
   'labels-delete': undefined;
   'labels-locked': { count: number };
-  'labels-none': { kind: 'correspondents' | 'document_types' | 'tags' };
+  'labels-none': { kind: 'correspondents' | 'document_types' | 'storage_paths' | 'tags' };
   'labels-none-help': undefined;
   'labels-no-match': { name: string | number };
   'labels-no-match-help': undefined;
@@ -560,13 +561,14 @@ export interface Messages {
   'label-not-changeable': undefined;
   'label-not-deletable': undefined;
   'labels-ask': undefined;
-  'labels-ask-one': { kind: 'correspondents' | 'document_types' | 'tags'; name: string | number };
-  'labels-ask-many': { kind: 'correspondents' | 'document_types' | 'tags'; count: number };
+  'labels-ask-one': { kind: 'correspondents' | 'document_types' | 'storage_paths' | 'tags'; name: string | number };
+  'labels-ask-many': { kind: 'correspondents' | 'document_types' | 'storage_paths' | 'tags'; count: number };
   'labels-ask-below': { count: number };
   'labels-ask-documents': undefined;
+  'paths-ask-documents': undefined;
   'labels-ask-again': undefined;
   'label-deleted': { name: string | number };
-  'labels-deleted': { kind: 'correspondents' | 'document_types' | 'tags'; count: number };
+  'labels-deleted': { kind: 'correspondents' | 'document_types' | 'storage_paths' | 'tags'; count: number };
   'labels-delete-open': undefined;
   'labels-delete-changed': undefined;
   'labels-delete-failed': undefined;
@@ -575,6 +577,7 @@ export interface Messages {
   'edit-tag': undefined;
   'edit-correspondent': undefined;
   'edit-type': undefined;
+  'edit-path': undefined;
   'label-created': { name: string | number };
   'label-saved': { name: string | number };
   'label-has-more': undefined;
@@ -587,6 +590,14 @@ export interface Messages {
   'label-parent-hint': undefined;
   'label-inbox': undefined;
   'label-inbox-hint': undefined;
+  'template': undefined;
+  'template-hint': { example: string | number };
+  'template-moves': undefined;
+  'template-help': undefined;
+  'template-try': undefined;
+  'template-try-hint': undefined;
+  'template-wrong': undefined;
+  'template-empty': undefined;
   'label-conflict': undefined;
   'label-conflict-value': { field: string | number; value: string | number };
   'matching': undefined;

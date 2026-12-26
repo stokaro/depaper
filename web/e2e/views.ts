@@ -717,6 +717,22 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the dialog for a storage path with a mistake, after it was tried',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.goto('attributes/storagepaths');
+      await page.getByRole('button', { name: 'House', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Edit the storage path' });
+      await dialog.getByRole('combobox', { name: 'Try it with a document' }).fill('note 7');
+      await page.getByRole('option', { name: 'Delivery note 7' }).click();
+      await expect(dialog.getByRole('status').first()).toHaveText(/^house\/.*\.pdf$/);
+      await dialog.getByRole('textbox', { name: 'Template' }).fill('{{ bad');
+      await expect(dialog.getByRole('status').first()).toHaveText(/^This template has a mistake/);
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(dialog.getByText('This template has a mistake.')).toBeVisible();
+    },
+  },
+  {
     name: 'the dialog for a tag that somebody else has changed',
     prepare: async (page) => {
       await ownArchive(page);
@@ -1001,10 +1017,12 @@ export const dialogs: Record<string, DialogView> = {
   keyboard: { opener: userMenu, open: fromMenu('Keyboard') },
   'new-correspondent': newLabel('New correspondent'),
   'new-type': newLabel('New document type'),
+  'new-path': newLabel('New storage path'),
   'new-tag': newLabel('New tag'),
   'edit-tag': editLabel('tags', 'Car'),
   'edit-correspondent': editLabel('correspondents', 'Fjord Bank'),
   'edit-type': editLabel('documenttypes', 'Invoice'),
+  'edit-path': editLabel('storagepaths', 'House'),
   'labels-ask': {
     opener: async (page) => {
       await page.goto('attributes/tags');

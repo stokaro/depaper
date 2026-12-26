@@ -600,6 +600,7 @@ filter-by-new-tab = Dokumente mit { $name }, in neuem Tab
 filter-by-tags-new-tab = Dokumente mit diesen Schlagwörtern, in neuem Tab
 new-correspondent = Neuer Korrespondent
 new-type = Neue Dokumentart
+new-path = Neuer Speicherpfad
 new-tag = Neues Schlagwort
 new-without-owner = Nach Ihren Einstellungen bekommt es keinen Eigentümer. Alle mit dem Recht für diese Art von Objekten können es sehen und ändern.
 new-for-other-owner = { $reader ->
@@ -696,9 +697,9 @@ delete-confirm = In den Papierkorb
 document-deleted = Im Papierkorb: { $title }
 open-trash = Papierkorb öffnen
 
-## Lists and dialogs of tags, correspondents and document types
+## Lists and dialogs of tags, correspondents, document types and storage paths
 
-# Below the title of a list. $kind is tags, correspondents or document_types.
+# Below the title of a list. $kind is tags, correspondents, document_types or storage_paths.
 label-count =
     { $kind ->
         [correspondents]
@@ -710,6 +711,11 @@ label-count =
             { $count ->
                 [one] { $count } Dokumentart
                *[other] { $count } Dokumentarten
+            }
+        [storage_paths]
+            { $count ->
+                [one] { $count } Speicherpfad
+               *[other] { $count } Speicherpfade
             }
        *[tags]
             { $count ->
@@ -739,6 +745,7 @@ labels-none =
     { $kind ->
         [correspondents] Es gibt noch keine Korrespondenten.
         [document_types] Es gibt noch keine Dokumentarten.
+        [storage_paths] Es gibt noch keine Speicherpfade.
        *[tags] Es gibt noch keine Schlagwörter.
     }
 labels-none-help = Mit der Schaltfläche oben entsteht der erste Eintrag.
@@ -775,6 +782,7 @@ labels-ask-one =
     { $kind ->
         [correspondents] Der Korrespondent „{ $name }“ wird gelöscht.
         [document_types] Die Dokumentart „{ $name }“ wird gelöscht.
+        [storage_paths] Der Speicherpfad „{ $name }“ wird gelöscht.
        *[tags] Das Schlagwort „{ $name }“ wird gelöscht.
     }
 labels-ask-many =
@@ -789,6 +797,11 @@ labels-ask-many =
                 [one] { $count } Dokumentart wird gelöscht.
                *[other] { $count } Dokumentarten werden gelöscht.
             }
+        [storage_paths]
+            { $count ->
+                [one] { $count } Speicherpfad wird gelöscht.
+               *[other] { $count } Speicherpfade werden gelöscht.
+            }
        *[tags]
             { $count ->
                 [one] { $count } Schlagwort wird gelöscht.
@@ -801,6 +814,8 @@ labels-ask-below =
        *[other] Auch { $count } weitere Schlagwörter, die darunter liegen, werden gelöscht.
     }
 labels-ask-documents = Die Dokumente bleiben. Das lässt sich nicht rückgängig machen.
+# The same for storage paths
+paths-ask-documents = Die Dokumente bleiben, und ihre Dateien ziehen an den Standardort um. Das lässt sich nicht rückgängig machen.
 # The user has pressed "Delete", and the server has found more tags than the question had.
 labels-ask-again = Es ist noch nichts gelöscht. Inzwischen hat jemand weitere Schlagwörter darunter angelegt oder dorthin verschoben.
 label-deleted = Gelöscht: { $name }
@@ -815,6 +830,11 @@ labels-deleted =
             { $count ->
                 [one] { $count } Dokumentart gelöscht
                *[other] { $count } Dokumentarten gelöscht
+            }
+        [storage_paths]
+            { $count ->
+                [one] { $count } Speicherpfad gelöscht
+               *[other] { $count } Speicherpfade gelöscht
             }
        *[tags]
             { $count ->
@@ -839,6 +859,7 @@ labels-hidden =
 edit-tag = Schlagwort bearbeiten
 edit-correspondent = Korrespondenten bearbeiten
 edit-type = Dokumentart bearbeiten
+edit-path = Speicherpfad bearbeiten
 label-created = Angelegt: { $name }
 label-saved = Gespeichert: { $name }
 # The dialog is still open, because the user has typed while the server saved.
@@ -854,6 +875,17 @@ label-parent = Übergeordnet
 label-parent-hint = Ein Dokument mit diesem Schlagwort bekommt auch das übergeordnete.
 label-inbox = Schlagwort für den Posteingang
 label-inbox-hint = Jedes neue Dokument bekommt dieses Schlagwort.
+# A template has the names of the files of a storage path. $example is one, with signs that nobody translates.
+template = Vorlage
+template-hint = Die Ordner und der Name für jede Datei, zum Beispiel { $example }
+template-moves = Nach einer Änderung der Vorlage oder des Namens oben ziehen die Dateien der Dokumente um.
+template-help = Alles, was eine Vorlage verwenden kann
+# A field where the user picks a document
+template-try = Mit einem Dokument ausprobieren
+template-try-hint = Zeigt den Namen, den seine Datei bekäme. Es zieht nichts um.
+# In the place of that name
+template-wrong = Diese Vorlage hat einen Fehler, oder sie führt aus dem Ordner für die Dokumente heraus.
+template-empty = Die Vorlage ergibt für dieses Dokument keinen Namen. Die Datei würde ihren Standardnamen behalten.
 label-conflict = Jemand anderes hat diesen Eintrag inzwischen geändert. Es wurde nichts gespeichert.
 label-conflict-value = { $field }: { $value }
 

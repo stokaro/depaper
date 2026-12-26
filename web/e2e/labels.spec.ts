@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { asUser, comeBack, documentCount, expect, modKey, ownArchive, sentChanges, test } from './test.ts';
 
-type Resource = 'tags' | 'correspondents' | 'document_types';
+type Resource = 'tags' | 'correspondents' | 'document_types' | 'storage_paths';
 
 /** The name of a row also has the tag above it, and on a phone the number of documents. */
 const row = (page: Page, name: string) =>
@@ -67,6 +67,7 @@ test('opens the list of each kind, also at an older address and at an unknown on
     ['attributes/nothing', 'Tags'],
     ['correspondents', 'Correspondents'],
     ['documentproperties/documenttypes', 'Document types'],
+    ['storagepaths', 'Storage paths'],
     ['documentproperties/customfields', 'Custom fields'],
   ] as const) {
     await page.goto(address);
@@ -978,6 +979,126 @@ test('gives a document a new tag without saving the document', async ({ page }) 
   await expect(chosen.getByRole('row', { name: 'House' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Another title');
   expect(changes).toEqual([]);
+});
+
+test('shows the template of each storage path, sorts by it, and leaves it out on a phone', async ({
+  page,
+}) => {
+  const first = await create(page, 'storage_paths', { name: 'Zoo', path: 'animals/{{ title }}' });
+  await create(page, 'storage_paths', { name: 'Attic', path: 'old/{{ title }}' });
+  await page.goto('attributes/storagepaths');
+  await expect(row(page, 'Zoo').getByText('animals/{{ title }}')).toBeVisible();
+  expect(await names(page)).toEqual(['Attic', 'By year', 'House', 'Zoo']);
+  await page.getByRole('columnheader', { name: 'Template' }).click();
+  await expect(page).toHaveURL(/\?sort=path$/);
+  await expect.poll(() => names(page)).toEqual(['By year', 'Zoo', 'House', 'Attic']);
+
+  await page.request.patch('api/documents/12/', { data: { storage_path: first } });
+  await page.reload();
+  await row(page, 'Zoo')
+    .getByRole('link', { name: /^Show \W*1\W* document with \W*Zoo/ })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`documents\\?storage_path__id__in=${first}$`));
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('attributes/storagepaths');
+  await expect(row(page, 'Zoo')).toBeVisible();
+  await expect(page.getByText('animals/{{ title }}')).toHaveCount(0);
+});
+
+test('deletes several storage paths, and says that the files move', async ({ page }) => {
+  await create(page, 'storage_paths', { name: 'Attic', path: 'old/{{ title }}' });
+  const sent = manyChanges(page);
+  await page.goto('attributes/storagepaths');
+  await choose(page, 'Attic');
+  await choose(page, 'House');
+  await deleteButton(page).click();
+  await expect(question(page)).toContainText(/2\W* storage paths go away\./);
+  await expect(question(page)).toContainText('their files move to the default place');
+  await question(page).getByRole('button', { name: 'Delete' }).click();
+  await expect(notice(page, /2\W* storage paths deleted/)).toBeVisible();
+  expect(await names(page)).toEqual(['By year']);
+  expect(sent.map(({ operation, objects }) => [operation, objects.length])).toEqual([['delete', 2]]);
+});
+
+test.describe('with a template that the server refuses', () => {
+  test.use({ expectedMessages: [/400/] });
+
+  test('tries a template with a document before it saves', async ({ page }) => {
+    const changes = sentChanges(page);
+    await page.goto('attributes/storagepaths');
+    await button(page, 'New storage path').click();
+    const dialog = page.getByRole('dialog', { name: 'New storage path' });
+    const template = dialog.getByRole('textbox', { name: 'Template' });
+    const document = dialog.getByRole('combobox', { name: 'Try it with a document' });
+    const result = dialog.getByRole('status').first();
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('Archive');
+    await expect(dialog.getByRole('button', { name: 'Create' })).toBeDisabled();
+    await template.fill('all/{{ title }}');
+
+    await document.fill('note 7');
+    await page.getByRole('option', { name: 'Delivery note 7' }).click();
+    await expect(document).toHaveValue('Delivery note 7');
+    await expect(result).toHaveText('all/Delivery note 7.pdf');
+    // The choice stays when the user leaves the field, and another template needs no new choice.
+    await template.fill('{{ created_year }}/{{ title }}');
+    await expect(result).toHaveText(/^\d{4}\/Delivery note 7\.pdf$/);
+    await expect(document).toHaveValue('Delivery note 7');
+
+    await template.fill('{{ bad');
+    await expect(result).toHaveText(/^This template has a mistake/);
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    await expect(template).toHaveAccessibleDescription(/This template has a mistake\.$/);
+    await expect(template).toHaveAttribute('aria-invalid', 'true');
+    await template.fill('  all/{{ title }}\n');
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    await expect(notice(page, /Created: \W*Archive/)).toBeVisible();
+    await expect(row(page, 'Archive').getByText('all/{{ title }}')).toBeVisible();
+    expect(changes).toEqual([]);
+  });
+});
+
+test('sends only the template that the user has changed', async ({ page }) => {
+  const changes = sentChanges(page);
+  await page.goto('attributes/storagepaths');
+  await row(page, 'House').getByRole('button', { name: 'House', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit the storage path' });
+  const template = dialog.getByRole('textbox', { name: 'Template' });
+  await expect(template).toHaveValue('house/{{ title }}');
+  await expect(template).toHaveAccessibleDescription(/the files of the documents move\.$/);
+  await template.fill('home/{{ title }}');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(notice(page, /Saved: \W*House/)).toBeVisible();
+  expect(changes).toEqual([{ path: 'home/{{ title }}' }]);
+});
+
+test('offers no document to a user who may not see documents', async ({ page }) => {
+  const permissions = ['view_uisettings', 'view_storagepath', 'add_storagepath'];
+  await asUser(page, { permissions });
+  await page.goto('attributes/storagepaths');
+  await button(page, 'New storage path').click();
+  const dialog = page.getByRole('dialog', { name: 'New storage path' });
+  await expect(dialog.getByRole('textbox', { name: 'Template' })).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Try it with a document' })).toHaveCount(0);
+});
+
+test('creates a storage path for a name that no path has, without saving the document', async ({ page }) => {
+  const changes = sentChanges(page);
+  await page.goto('documents/12/details');
+  const field = page.getByRole('combobox', { name: 'Storage path' });
+  await field.fill('Contracts');
+  await field.press('Tab');
+  await button(page, /^Create “\W*Contracts/).click();
+  const dialog = page.getByRole('dialog', { name: 'New storage path' });
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Contracts');
+  await dialog.getByRole('textbox', { name: 'Template' }).fill('contracts/{{ title }}');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(field).toHaveValue('Contracts');
+  expect(changes).toEqual([]);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => changes.length).toBe(1);
+  expect(changes[0]).toMatchObject({ storage_path: 3 });
 });
 
 test('has all functions of a row on a phone too', async ({ page }) => {

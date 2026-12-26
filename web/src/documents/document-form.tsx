@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import { useHref } from 'react-router';
 import { api, body, type Document, type Name } from '../api/client.ts';
-import type { LabelKind } from '../attributes/kinds.ts';
+import { type LabelKind, newTitles } from '../attributes/kinds.ts';
 import { notify } from '../notices/store.ts';
 import { may, type Right } from '../pages/table.ts';
 import { ActionButton, IconButton, IconLink } from '../parts/button.tsx';
@@ -35,6 +35,7 @@ const targets = {
   tags: { field: 'tags' },
   correspondents: { field: 'correspondent' },
   document_types: { field: 'document_type' },
+  storage_paths: { field: 'storage_path' },
 } as const satisfies Record<LabelKind, { field: NameField }>;
 
 const labels = {
@@ -110,9 +111,9 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
     typed: typed[name],
     onTyped: (next: Typed | undefined) => type(name, next),
   });
-  const plus = (kind: LabelKind, name: NameField, label: MessageId) => (
+  const plus = (kind: LabelKind, name: NameField) => (
     <IconButton
-      label={text(label as 'new-tag')}
+      label={text(newTitles[kind])}
       icon={<PlusIcon />}
       onPress={() => setCreates({ kind, name: typed[name]?.text ?? '' })}
     />
@@ -146,9 +147,7 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
         {...line(name)}
         controls={
           <>
-            {newKind &&
-              mayChange &&
-              plus(newKind, name, newKind === 'correspondents' ? 'new-correspondent' : 'new-type')}
+            {newKind && mayChange && plus(newKind, name)}
             {known && (
               <FilterLink
                 search={`${name}__id__in=${value}`}
@@ -188,13 +187,14 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
         choice('correspondent', may(myself, 'add_correspondent') ? 'correspondents' : undefined)}
       {shows('document_type', 'view_documenttype') &&
         choice('document_type', may(myself, 'add_documenttype') ? 'document_types' : undefined)}
-      {shows('storage_path', 'view_storagepath') && choice('storage_path')}
+      {shows('storage_path', 'view_storagepath') &&
+        choice('storage_path', may(myself, 'add_storagepath') ? 'storage_paths' : undefined)}
       {shows('tags', 'view_tag') && (
         <Line
           {...line('tags')}
           controls={
             <>
-              {mayCreateTag && plus('tags', 'tags', 'new-tag')}
+              {mayCreateTag && plus('tags', 'tags')}
               {values.tags.length > privateTags && (
                 <FilterLink
                   search={`tags__id__all=${values.tags.filter((id) => tags?.has(id)).join(',')}`}

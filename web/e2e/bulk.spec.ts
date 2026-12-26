@@ -989,6 +989,25 @@ test('a missing tag is created, and nothing of the choice is lost', async ({ pag
   expect((await stored(page, 101)).tags).toHaveLength(2);
 });
 
+test('a missing storage path is created, and it is the choice then', async ({ page }) => {
+  await open(page, plain);
+  await action(page, 'Storage path').click();
+  await menu(page).getByRole('searchbox').fill('Holiday');
+  await menu(page)
+    .getByRole('button', { name: /^Create \W*Holiday/ })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'New storage path' });
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('Holiday');
+  await dialog.getByRole('textbox', { name: 'Template' }).fill('holiday/{{ title }}');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(entry(page, 'Holiday')).toHaveAttribute('aria-selected', 'true');
+  await apply(page).click();
+  await expect(question(page, 3)).toContainText('Holiday');
+  await confirm(question(page, 3));
+  await expect(done(page, 3)).toBeVisible();
+  expect((await stored(page, 101)).storage_path).toBe(await idOf(page, 'storage_paths', 'Holiday'));
+});
+
 test('a missing custom field is created too', async ({ page }) => {
   await open(page, plain);
   await action(page, 'Custom fields').click();

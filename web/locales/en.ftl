@@ -717,6 +717,7 @@ filter-by-new-tab = Documents with { $name }, in a new tab
 filter-by-tags-new-tab = Documents with these tags, in a new tab
 new-correspondent = New correspondent
 new-type = New document type
+new-path = New storage path
 new-tag = New tag
 # In the dialogs for a new tag, correspondent or document type. The user has chosen this on the page for the settings.
 new-without-owner = By your settings, it gets no owner. Everybody with the right for this kind of object can see and change it.
@@ -840,9 +841,9 @@ delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
 open-trash = Open the trash
 
-## Lists and dialogs of tags, correspondents and document types
+## Lists and dialogs of tags, correspondents, document types and storage paths
 
-# Below the title of a list. $kind is tags, correspondents or document_types.
+# Below the title of a list. $kind is tags, correspondents, document_types or storage_paths.
 label-count =
     { $kind ->
         [correspondents]
@@ -854,6 +855,11 @@ label-count =
             { $count ->
                 [one] { $count } document type
                *[other] { $count } document types
+            }
+        [storage_paths]
+            { $count ->
+                [one] { $count } storage path
+               *[other] { $count } storage paths
             }
        *[tags]
             { $count ->
@@ -883,6 +889,7 @@ labels-none =
     { $kind ->
         [correspondents] There are no correspondents yet.
         [document_types] There are no document types yet.
+        [storage_paths] There are no storage paths yet.
        *[tags] There are no tags yet.
     }
 labels-none-help = Create the first one with the button at the top.
@@ -919,6 +926,7 @@ labels-ask-one =
     { $kind ->
         [correspondents] The correspondent “{ $name }” goes away.
         [document_types] The document type “{ $name }” goes away.
+        [storage_paths] The storage path “{ $name }” goes away.
        *[tags] The tag “{ $name }” goes away.
     }
 labels-ask-many =
@@ -933,6 +941,11 @@ labels-ask-many =
                 [one] { $count } document type goes away.
                *[other] { $count } document types go away.
             }
+        [storage_paths]
+            { $count ->
+                [one] { $count } storage path goes away.
+               *[other] { $count } storage paths go away.
+            }
        *[tags]
             { $count ->
                 [one] { $count } tag goes away.
@@ -945,6 +958,8 @@ labels-ask-below =
        *[other] With it go { $count } more tags that lie below.
     }
 labels-ask-documents = The documents stay. Nobody can take this back.
+# The same for storage paths
+paths-ask-documents = The documents stay, and their files move to the default place. Nobody can take this back.
 # The user has pressed "Delete", and the server has found more tags than the question had.
 labels-ask-again = Nothing is deleted yet. In the meantime, somebody has put other tags below.
 label-deleted = Deleted: { $name }
@@ -959,6 +974,11 @@ labels-deleted =
             { $count ->
                 [one] { $count } document type deleted
                *[other] { $count } document types deleted
+            }
+        [storage_paths]
+            { $count ->
+                [one] { $count } storage path deleted
+               *[other] { $count } storage paths deleted
             }
        *[tags]
             { $count ->
@@ -983,6 +1003,7 @@ labels-hidden =
 edit-tag = Edit the tag
 edit-correspondent = Edit the correspondent
 edit-type = Edit the document type
+edit-path = Edit the storage path
 label-created = Created: { $name }
 label-saved = Saved: { $name }
 # The dialog is still open, because the user has typed while the server saved.
@@ -998,6 +1019,17 @@ label-parent = Parent
 label-parent-hint = A document with this tag gets the parent too.
 label-inbox = Inbox tag
 label-inbox-hint = Every new document gets this tag.
+# A template has the names of the files of a storage path. $example is one, with signs that nobody translates.
+template = Template
+template-hint = The folders and the name for each file, for example { $example }
+template-moves = After a change of the template or of the name above, the files of the documents move.
+template-help = Everything that a template can use
+# A field where the user picks a document
+template-try = Try it with a document
+template-try-hint = Shows the name that its file would get. Nothing moves.
+# In the place of that name
+template-wrong = This template has a mistake, or it leads out of the folder for the documents.
+template-empty = The template gives no name for this document. The file would keep its default name.
 label-conflict = Somebody else has changed this entry in the meantime. Nothing was saved.
 label-conflict-value = { $field }: { $value }
 

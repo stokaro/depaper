@@ -20,6 +20,8 @@ const pages = [
   { name: 'document', address: 'documents/12/details', ready: 'form' },
   { name: 'preview', address: 'documents/12/preview', ready: '.textLayer span' },
   { name: 'notes', address: 'documents/17/notes', ready: '[data-note]' },
+  { name: 'storage-paths', address: 'attributes/storagepaths', ready: '[role=row] button' },
+  { name: 'template', address: 'attributes/storagepaths', ready: '[role=row] button' },
   { name: 'settings', address: 'settings', ready: 'main form' },
   { name: 'settings-permissions', address: 'settings/permissions', ready: 'main form' },
 ];
@@ -40,6 +42,14 @@ async function upload(page: Page): Promise<void> {
   );
   await page.locator('section li a').nth(1).waitFor();
   await page.locator('section li [role=progressbar]').first().waitFor({ state: 'detached' });
+}
+
+/** Opens the first storage path, and tries its template with a document. */
+async function tryTemplate(page: Page): Promise<void> {
+  await page.locator('[role=row] button').first().click();
+  await page.locator('[role=dialog] [role=combobox]').first().fill('note 7');
+  await page.locator('[role=option][data-key]').first().click();
+  await page.locator('[role=dialog] [role=status] bdi').waitFor();
 }
 
 const notes = [
@@ -84,6 +94,7 @@ try {
         await page.locator('.textLayer span').first().waitFor();
       if (name === 'navigation') await page.locator('header button').first().click();
       if (name === 'uploads') await upload(page);
+      if (name === 'template') await tryTemplate(page);
       if (name === 'filters') {
         await page.locator('main section button[aria-expanded]:not([aria-haspopup])').first().click();
         await page.locator('[role=dialog] [role=option]').first().waitFor();

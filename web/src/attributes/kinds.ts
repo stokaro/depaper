@@ -1,21 +1,31 @@
 import { keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query';
 import { api, body, RequestError } from '../api/client.ts';
-import { correspondentsQuery, documentTypesQuery, tagsQuery, withAccess } from '../api/queries.ts';
+import {
+  correspondentsQuery,
+  documentTypesQuery,
+  storagePathsQuery,
+  tagsQuery,
+  withAccess,
+} from '../api/queries.ts';
 import type { components } from '../api/schema.ts';
 import type { Right } from '../pages/table.ts';
 import { type LabelOrder, orderText } from './address.ts';
 
 type Schemas = components['schemas'];
 
-/** The names are the ones of the API. Storage paths follow with #98. */
-export type LabelKind = 'tags' | 'correspondents' | 'document_types';
+/** The names are the ones of the API. */
+export type LabelKind = 'tags' | 'correspondents' | 'document_types' | 'storage_paths';
 
-/** One type for all kinds. A correspondent and a document type do not have the fields of a tag. */
+/** One type for all kinds. Only a tag has a color, and only a storage path has a template. */
 export type Label = Schemas['Correspondent'] &
-  Partial<Pick<Schemas['Tag'], 'color' | 'parent' | 'is_inbox_tag'>> & { children?: Label[] };
+  Partial<
+    Pick<Schemas['Tag'], 'color' | 'parent' | 'is_inbox_tag'> & Pick<Schemas['StoragePath'], 'path'>
+  > & {
+    children?: Label[];
+  };
 
 /** The body of a request that creates or changes a label. */
-export type LabelChange = Schemas['PatchedTagRequest'];
+export type LabelChange = Schemas['PatchedTagRequest'] & Schemas['PatchedStoragePathRequest'];
 
 interface Kind {
   /** The word for this kind in the names of the rights. */
@@ -30,7 +40,16 @@ export const kinds: Record<LabelKind, Kind> = {
   tags: { right: 'tag', filter: 'tags__id__all', names: tagsQuery },
   correspondents: { right: 'correspondent', filter: 'correspondent__id__in', names: correspondentsQuery },
   document_types: { right: 'documenttype', filter: 'document_type__id__in', names: documentTypesQuery },
+  storage_paths: { right: 'storagepath', filter: 'storage_path__id__in', names: storagePathsQuery },
 };
+
+/** The button for a new one. */
+export const newTitles = {
+  tags: 'new-tag',
+  correspondents: 'new-correspondent',
+  document_types: 'new-type',
+  storage_paths: 'new-path',
+} as const satisfies Record<LabelKind, string>;
 
 export const rightTo = (action: 'view' | 'add' | 'change' | 'delete', kind: LabelKind): Right =>
   `${action}_${kinds[kind].right}`;
@@ -39,12 +58,14 @@ const lists = {
   tags: '/api/tags/',
   correspondents: '/api/correspondents/',
   document_types: '/api/document_types/',
+  storage_paths: '/api/storage_paths/',
 } as const;
 
 const single = {
   tags: '/api/tags/{id}/',
   correspondents: '/api/correspondents/{id}/',
   document_types: '/api/document_types/{id}/',
+  storage_paths: '/api/storage_paths/{id}/',
 } as const;
 
 /** Largest page that the API allows. */
@@ -126,6 +147,21 @@ export const changeLabel = async (
   id: number,
   change: LabelChange,
 ): Promise<{ id: number }> => body(await api.PATCH(single[kind], { params: { path: { id } }, body: change }));
+
+/**
+ * The file name that this document would get from a template. Nothing is stored or moved. An empty name means that
+ * the document keeps its default name, and null that the server refuses the template.
+ */
+export const templateQuery = (path: string, document: number) =>
+  queryOptions({
+    queryKey: ['template', path, document],
+    queryFn: async ({ signal }) =>
+      body(await api.POST('/api/storage_paths/test/', { body: { path, document }, signal })),
+    // The document can change at any time.
+    staleTime: 0,
+    gcTime: 0,
+    placeholderData: keepPreviousData,
+  });
 
 /**
  * One change of many labels. The server does it for all of them or for none. `expected_ids` has everything that
