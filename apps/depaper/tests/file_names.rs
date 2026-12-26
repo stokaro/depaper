@@ -10,13 +10,14 @@ mod importer;
 use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::symlink;
+use std::pin::Pin;
 use std::time::Duration;
 
 use common::{TestDatabase, named};
 use depaper_core::{
-    Actor, Correspondent, CustomField, CustomFieldInput, DataType, Date, FileNames, FilePlace,
-    ImportTarget, ImportValues, Month, Moves, OldFiles, StoragePath, StoragePathInput, Tag,
-    TagInput,
+    Actor, Correspondent, CustomField, CustomFieldInput, DataType, Date, DocumentType, FileNames,
+    FilePlace, ImportTarget, ImportValues, Month, Moves, OldFiles, StoragePath, StoragePathInput,
+    Tag, TagInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Query};
@@ -27,6 +28,9 @@ use serde_json::json;
 /// Needs more memory than a template can have, after a few steps.
 const TOO_LARGE: &str =
     "{% set x = 'a' * 10**6 %}{% set y = 'b' * 10**6 %}{{ x | replace('a', y) }}";
+
+/// A change of the archive that waits for its moment.
+type Change<'a> = Pin<Box<dyn Future<Output = ()> + 'a>>;
 
 fn rules(template: &str) -> FileNames {
     FileNames {
@@ -344,47 +348,85 @@ on_every_system! {
     /// change cannot find the document yet.
     async fn a_change_during_the_import_counts_for_the_new_document(database: TestDatabase) {
         let mut importer = Importer::new(database).await;
-        importer.settings.names = rules("{{ correspondent }}/{{ title }}");
+        importer.settings.names = rules("{{ correspondent }}/{{ document_type }}/{{ title }}");
         let test = &importer.test;
-        let bank = test.create::<Correspondent>(named("Bank")).await.object.label.id;
+        let (archive, system) = (&test.archive, &test.system);
         // Only a server can try a template.
         let working = importer.start().await;
-        let template = |path: &str| StoragePathInput {
+        let bank = test.create::<Correspondent>(named("Bank")).await.object.label.id;
+        let bill = test.create::<DocumentType>(named("Bill")).await.object.label.id;
+        let path = |path: &str| StoragePathInput {
             path: Some(path.into()),
             ..Default::default()
         };
-        let shelf = StoragePathInput { label: named("Shelf"), ..template("old/{{ title }}") };
+        let shelf = StoragePathInput {
+            label: named("Shelf"),
+            ..path("{{ document.storage_path.name }}/{{ title }}")
+        };
         let shelf = test.create::<StoragePath>(shelf).await.object.label.id;
-        let of_bank = ImportValues { correspondent_id: Some(bank), ..titled("One") };
-        let on_shelf = ImportValues { storage_path_id: Some(shelf), ..titled("Two") };
+        let of_bank = || ImportValues { correspondent_id: Some(bank), ..Default::default() };
+        let is_bill = || ImportValues { document_type_id: Some(bill), ..Default::default() };
+        let on_shelf = || ImportValues { storage_path_id: Some(shelf), ..Default::default() };
+        let changes: [(_, Change<'_>, _); 7] = [
+            (
+                of_bank(),
+                Box::pin(async { drop(test.change::<Correspondent>(bank, named("Savings")).await) }),
+                "Savings/none",
+            ),
+            (
+                of_bank(),
+                Box::pin(async { archive.delete::<Correspondent>(system, bank).await.unwrap() }),
+                "none/none",
+            ),
+            (
+                is_bill(),
+                Box::pin(async { drop(test.change::<DocumentType>(bill, named("Receipt")).await) }),
+                "none/Receipt",
+            ),
+            (
+                is_bill(),
+                Box::pin(async { archive.delete::<DocumentType>(system, bill).await.unwrap() }),
+                "none/none",
+            ),
+            (
+                on_shelf(),
+                Box::pin(async {
+                    let input = StoragePathInput { label: named("Attic"), path: None };
+                    drop(test.change::<StoragePath>(shelf, input).await);
+                }),
+                "Attic",
+            ),
+            (
+                on_shelf(),
+                Box::pin(async {
+                    drop(test.change::<StoragePath>(shelf, path("new/{{ title }}")).await);
+                }),
+                "new",
+            ),
+            (
+                on_shelf(),
+                Box::pin(async { archive.delete::<StoragePath>(system, shelf).await.unwrap() }),
+                "none/none",
+            ),
+        ];
         let media = MediaStore::open(&importer.path("media")).unwrap();
         let moves = Moves::new(working.imports.clone());
         let worker = tokio::spawn(async move { moves.run().await });
-        for (values, expected) in [(of_bank, "none/One.txt"), (on_shelf, "new/Two.txt")] {
+        let marks = "depaper_unfinished_moves WHERE mark IS NOT NULL";
+        for (number, (values, change, folder)) in (1..).zip(changes) {
             assert!(importer.is_tidy().await);
             let media = media.clone();
             let lock = move || media.lock(Duration::from_secs(20)).unwrap();
             let lock = tokio::task::spawn_blocking(lock).await.unwrap();
-            let is_first = values.correspondent_id.is_some();
-            let task = send(&working, "a.txt", values).await;
-            let number = if is_first { 1 } else { 2 };
+            let task = send(&working, &format!("{number}.txt"), values).await;
             let waits = format!("depaper_installation WHERE last_document_id = {number}");
             test.wait_for(1, &waits).await;
             tokio::time::sleep(Duration::from_millis(500)).await;
-            let system = &test.system;
-            if is_first {
-                test.archive.delete::<Correspondent>(system, bank).await.unwrap();
-            } else {
-                test.change::<StoragePath>(shelf, template("new/{{ title }}")).await;
-            }
+            change.await;
             drop(lock);
             let id = number_of(&importer, &task).await;
-            until("the file has its new name", async || {
-                let stored = test.archive.stored_version(system, id, Some(id)).await;
-                stored.unwrap().shown_original() == expected
-            })
-            .await;
-            assert_eq!(name(&importer, id).await, expected);
+            test.wait_for(0, marks).await;
+            assert_eq!(name(&importer, id).await, format!("{folder}/{number}.txt"));
         }
         worker.abort();
         working.stop().await;
