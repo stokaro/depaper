@@ -181,7 +181,7 @@ pub(super) fn is_at(
 ///
 /// `can_be_changed` says that a user can change a file by hand here. Then every
 /// file with this name is the right one: nobody else gets the name while the
-/// note has it.
+/// note has it. So the caller asks for the note again afterward.
 pub(crate) fn open_moved(
     media: &MediaStore,
     noted: &NotedMove,

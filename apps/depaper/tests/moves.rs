@@ -19,9 +19,9 @@ use std::time::{Duration, Instant};
 
 use common::{NewDocument, NewFile, Test, TestDatabase, named};
 use depaper_core::{
-    BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document, DocumentDetails,
-    DocumentInput, DocumentType, Error, FileCheck, FileNames, LabelSelection, Moves, NotOpened,
-    OldFiles, Renamed, SharingInput, StoredVersion, Tag, TagInput,
+    Actor, BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document,
+    DocumentDetails, DocumentInput, DocumentType, Error, FileCheck, FileNames, LabelSelection,
+    Moves, NotOpened, OldFiles, Renamed, SharingInput, StoredVersion, Tag, TagInput,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{PathColumn, System};
@@ -1808,6 +1808,50 @@ async fn a_reader_with_an_old_answer_gets_the_right_file() {
         assert_eq!(before.shown_original(), "2024/New.pdf");
         assert_eq!(before.shown_archive().as_deref(), Some("2024/New.pdf"));
     }
+}
+
+/// The move can end between the look at its note and the opening of the file, and
+/// then the new name can go to another document.
+#[test]
+fn a_reader_does_not_get_the_next_file_with_a_noted_name() {
+    // With one thread for files, the test can stop a reader before it opens one.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build();
+    runtime.unwrap().block_on(async {
+        let world = World::without_worker(sqlite().await, "2024/{{ title }}", None).await;
+        let id = stopped_at(&world, Stop::Renamed).await;
+        let mut version = world.stored_version(id).await;
+        let (archive, media) = (world.test.archive.clone(), world.files.media.clone());
+        let reader = tokio::spawn(async move {
+            let (system, folder) = (Actor::system(), Folder::Originals);
+            let opened = archive.open_version(&system, &media, &mut version, folder);
+            let mut content = String::new();
+            let mut file = opened.await.unwrap().file;
+            file.read_to_string(&mut content).unwrap();
+            content
+        });
+        // It looks for the old name first.
+        tokio::task::yield_now().await;
+        let (go, wait) = std::sync::mpsc::channel();
+        let thread = tokio::task::spawn_blocking(move || wait.recv().unwrap());
+        // Now it reads the note.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let [noted, next] =
+            ["2024/New.pdf", "2024/Next.pdf"].map(|path| world.files.path(Folder::Originals, path));
+        fs::rename(&noted, next).unwrap();
+        fs::write(&noted, "of somebody else").unwrap();
+        for change in [
+            "UPDATE depaper_document_files SET original_path = '2024/Next.pdf'",
+            "DELETE FROM depaper_unfinished_moves",
+        ] {
+            world.test.sql(change).await;
+        }
+        go.send(()).unwrap();
+        thread.await.unwrap();
+        assert_eq!(reader.await.unwrap(), format!("Originals of {id}"));
+    });
 }
 
 /// A file that is not there is an error, also while its move is noted.

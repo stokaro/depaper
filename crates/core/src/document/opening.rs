@@ -146,13 +146,21 @@ impl Archive {
             let moved = blocking(move || moves::open_moved(&media, &noted, can_be_changed));
             match moved.await {
                 Ok(Some((path, file, metadata))) => {
-                    return Ok(OpenedFile {
-                        folder,
-                        path,
-                        file,
-                        metadata,
-                        check: FileCheck::Known,
-                    });
+                    // The name was its own only while this note was there.
+                    let then = self.names_now(version.id).await?;
+                    if then.note == now.note && !then.is_after(version) {
+                        return Ok(OpenedFile {
+                            folder,
+                            path,
+                            file,
+                            metadata,
+                            check: FileCheck::Known,
+                        });
+                    }
+                    if round >= ROUNDS {
+                        return Err(NotOpened::Storage(error));
+                    }
+                    has_missed = false;
                 }
                 _ if round >= ROUNDS => return Err(NotOpened::Storage(error)),
                 _ => sleep(PAUSE).await,
