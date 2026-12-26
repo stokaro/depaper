@@ -2327,6 +2327,684 @@
         ],
         "type": "object"
       },
+      "MailAccount": {
+        "properties": {
+          "account_type": {
+            "description": "1 IMAP, 2 Gmail, 3 Outlook",
+            "format": "int32",
+            "type": "integer"
+          },
+          "character_set": {
+            "type": "string"
+          },
+          "expiration": {
+            "description": "When the access token ends",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "imap_port": {
+            "description": "Only an account of an old installation can lack it.",
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "imap_security": {
+            "description": "1 no encryption, 2 TLS from the start, 3 STARTTLS",
+            "format": "int32",
+            "type": "integer"
+          },
+          "imap_server": {
+            "type": "string"
+          },
+          "is_token": {
+            "description": "Whether the password is an access token",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "password": {
+            "description": "Always the same ten asterisks. A client can send them back, and the stored\npassword stays.",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "Only with `full_perms`",
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "users",
+                  "groups"
+                ],
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "users",
+                  "groups"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "view",
+              "change"
+            ],
+            "type": "object"
+          },
+          "user_access": {
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
+            "properties": {
+              "change": {
+                "type": "boolean"
+              },
+              "delete": {
+                "type": "boolean"
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "view",
+              "change",
+              "delete",
+              "share"
+            ],
+            "type": "object"
+          },
+          "user_can_change": {
+            "description": "Missing with `full_perms`",
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "imap_server",
+          "imap_port",
+          "imap_security",
+          "username",
+          "password",
+          "character_set",
+          "is_token",
+          "account_type",
+          "expiration",
+          "owner"
+        ],
+        "type": "object"
+      },
+      "MailAccountRequest": {
+        "properties": {
+          "account_type": {
+            "description": "* `1`: IMAP\n* `2`: Gmail\n* `3`: Outlook",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "character_set": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "expiration": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "imap_port": {
+            "type": "integer"
+          },
+          "imap_security": {
+            "description": "* `1`: None\n* `2`: TLS\n* `3`: STARTTLS",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "imap_server": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "is_token": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "password": {
+            "description": "The password or the access token. With nothing but asterisks, the stored one stays. It is needed again after a change of `imap_server`, `imap_port` or `imap_security`.",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "set_permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "username": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "imap_server",
+          "username",
+          "imap_port",
+          "password"
+        ],
+        "type": "object"
+      },
+      "MailRule": {
+        "properties": {
+          "account": {
+            "description": "The ID of the mail account",
+            "format": "int64",
+            "type": "integer"
+          },
+          "action": {
+            "description": "1 delete, 2 move to a folder, 3 mark as read, 4 flag, 5 add a keyword",
+            "format": "int32",
+            "type": "integer"
+          },
+          "action_parameter": {
+            "description": "The folder or the keyword for the actions 2 and 5",
+            "nullable": true,
+            "type": "string"
+          },
+          "assign_correspondent": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_correspondent_from": {
+            "description": "1 nothing, 2 the address of the sender, 3 the name of the sender, 4 the\none in `assign_correspondent`",
+            "format": "int32",
+            "type": "integer"
+          },
+          "assign_document_type": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_owner_from_rule": {
+            "description": "Whether the documents get the owner of the rule",
+            "type": "boolean"
+          },
+          "assign_tags": {
+            "description": "The IDs of tags",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_title_from": {
+            "description": "1 the subject, 2 the name of the file, 3 nothing",
+            "format": "int32",
+            "type": "integer"
+          },
+          "attachment_type": {
+            "description": "1 attachments, 2 also files that are embedded in the text",
+            "format": "int32",
+            "type": "integer"
+          },
+          "consumption_scope": {
+            "description": "1 the attachments, 2 the whole mail, 3 both",
+            "format": "int32",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "filter_attachment_filename_exclude": {
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_attachment_filename_include": {
+            "description": "Patterns with `*` and `?`, separated by commas",
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_body": {
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_from": {
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_subject": {
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_to": {
+            "nullable": true,
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "maximum_age": {
+            "description": "Days. 0 stands for no limit.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "description": "The rules of an account run in the order of this number.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "pdf_layout": {
+            "description": "0 the setting of the installation, 1 text and then HTML, 2 HTML and then\ntext, 3 only HTML, 4 only text",
+            "format": "int32",
+            "type": "integer"
+          },
+          "permissions": {
+            "description": "Only with `full_perms`",
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "users",
+                  "groups"
+                ],
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "users",
+                  "groups"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "view",
+              "change"
+            ],
+            "type": "object"
+          },
+          "stop_processing": {
+            "description": "Whether the other rules do not run after this one has found something",
+            "type": "boolean"
+          },
+          "user_access": {
+            "description": "Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away.",
+            "properties": {
+              "change": {
+                "type": "boolean"
+              },
+              "delete": {
+                "type": "boolean"
+              },
+              "share": {
+                "type": "boolean"
+              },
+              "view": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "view",
+              "change",
+              "delete",
+              "share"
+            ],
+            "type": "object"
+          },
+          "user_can_change": {
+            "description": "Missing with `full_perms`",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "account",
+          "enabled",
+          "folder",
+          "filter_from",
+          "filter_to",
+          "filter_subject",
+          "filter_body",
+          "filter_attachment_filename_include",
+          "filter_attachment_filename_exclude",
+          "maximum_age",
+          "action",
+          "action_parameter",
+          "assign_title_from",
+          "assign_tags",
+          "assign_correspondent_from",
+          "assign_correspondent",
+          "assign_document_type",
+          "assign_owner_from_rule",
+          "order",
+          "attachment_type",
+          "consumption_scope",
+          "pdf_layout",
+          "stop_processing",
+          "owner"
+        ],
+        "type": "object"
+      },
+      "MailRuleRequest": {
+        "properties": {
+          "account": {
+            "type": "integer"
+          },
+          "action": {
+            "description": "* `1`: Delete\n* `2`: Move to a folder\n* `3`: Mark as read\n* `4`: Flag\n* `5`: Add a keyword",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "type": "integer"
+          },
+          "action_parameter": {
+            "description": "The folder or the keyword. A request that sets `action` to 2 or 5 must have it. A keyword such as `apple:green` stands for a color of Apple Mail.",
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "assign_correspondent": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_correspondent_from": {
+            "description": "* `1`: None\n* `2`: Address of the sender\n* `3`: Name of the sender\n* `4`: The one in assign_correspondent",
+            "enum": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "type": "integer"
+          },
+          "assign_document_type": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_owner_from_rule": {
+            "type": "boolean"
+          },
+          "assign_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_title_from": {
+            "description": "* `1`: Subject\n* `2`: Name of the file\n* `3`: None",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "attachment_type": {
+            "description": "* `1`: Attachments\n* `2`: Attachments and embedded files",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "consumption_scope": {
+            "description": "* `1`: Attachments\n* `2`: Mail\n* `3`: Mail and attachments",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "filter_attachment_filename_exclude": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_attachment_filename_include": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_body": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_from": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_subject": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_to": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "folder": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "maximum_age": {
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "order": {
+            "type": "integer"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "pdf_layout": {
+            "description": "* `0`: Setting of the installation\n* `1`: Text, then HTML\n* `2`: HTML, then text\n* `3`: HTML\n* `4`: Text",
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "type": "integer"
+          },
+          "set_permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "stop_processing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "account"
+        ],
+        "type": "object"
+      },
       "MergeDocumentsAsVersionsRequest": {
         "properties": {
           "documents": {
@@ -2751,6 +3429,80 @@
           "results": {
             "items": {
               "$ref": "#/components/schemas/Group"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedMailAccountList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/MailAccount"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
+      "PaginatedMailRuleList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/MailRule"
             },
             "type": "array"
           }
@@ -3512,6 +4264,294 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PatchedMailAccountRequest": {
+        "properties": {
+          "account_type": {
+            "description": "* `1`: IMAP\n* `2`: Gmail\n* `3`: Outlook",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "character_set": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "expiration": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "imap_port": {
+            "type": "integer"
+          },
+          "imap_security": {
+            "description": "* `1`: None\n* `2`: TLS\n* `3`: STARTTLS",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "imap_server": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "is_token": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "password": {
+            "description": "The password or the access token. With nothing but asterisks, the stored one stays. It is needed again after a change of `imap_server`, `imap_port` or `imap_security`.",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "set_permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "username": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PatchedMailRuleRequest": {
+        "properties": {
+          "account": {
+            "type": "integer"
+          },
+          "action": {
+            "description": "* `1`: Delete\n* `2`: Move to a folder\n* `3`: Mark as read\n* `4`: Flag\n* `5`: Add a keyword",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "type": "integer"
+          },
+          "action_parameter": {
+            "description": "The folder or the keyword. A request that sets `action` to 2 or 5 must have it. A keyword such as `apple:green` stands for a color of Apple Mail.",
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "assign_correspondent": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_correspondent_from": {
+            "description": "* `1`: None\n* `2`: Address of the sender\n* `3`: Name of the sender\n* `4`: The one in assign_correspondent",
+            "enum": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "type": "integer"
+          },
+          "assign_document_type": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "assign_owner_from_rule": {
+            "type": "boolean"
+          },
+          "assign_tags": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "assign_title_from": {
+            "description": "* `1`: Subject\n* `2`: Name of the file\n* `3`: None",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "attachment_type": {
+            "description": "* `1`: Attachments\n* `2`: Attachments and embedded files",
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "consumption_scope": {
+            "description": "* `1`: Attachments\n* `2`: Mail\n* `3`: Mail and attachments",
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "filter_attachment_filename_exclude": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_attachment_filename_include": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_body": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_from": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_subject": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "filter_to": {
+            "maxLength": 256,
+            "nullable": true,
+            "type": "string"
+          },
+          "folder": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "maximum_age": {
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "order": {
+            "type": "integer"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "pdf_layout": {
+            "description": "* `0`: Setting of the installation\n* `1`: Text, then HTML\n* `2`: HTML, then text\n* `3`: HTML\n* `4`: Text",
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "type": "integer"
+          },
+          "set_permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "stop_processing": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -11420,6 +12460,986 @@
         ],
         "tags": [
           "groups"
+        ]
+      }
+    },
+    "/api/mail_accounts/": {
+      "get": {
+        "operationId": "mail_accounts_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedMailAccountList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_accounts"
+        ]
+      },
+      "post": {
+        "operationId": "mail_accounts_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MailAccount"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_accounts"
+        ]
+      }
+    },
+    "/api/mail_accounts/{id}/": {
+      "delete": {
+        "operationId": "mail_accounts_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_accounts"
+        ]
+      },
+      "get": {
+        "operationId": "mail_accounts_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccount"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_accounts"
+        ]
+      },
+      "patch": {
+        "operationId": "mail_accounts_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedMailAccountRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedMailAccountRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedMailAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MailAccount"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_accounts"
+        ]
+      },
+      "put": {
+        "operationId": "mail_accounts_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/MailAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MailAccount"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_accounts"
+        ]
+      }
+    },
+    "/api/mail_rules/": {
+      "get": {
+        "operationId": "mail_rules_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedMailRuleList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_rules"
+        ]
+      },
+      "post": {
+        "operationId": "mail_rules_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailRuleRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/MailRuleRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/MailRuleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MailRule"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_rules"
+        ]
+      }
+    },
+    "/api/mail_rules/{id}/": {
+      "delete": {
+        "operationId": "mail_rules_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_rules"
+        ]
+      },
+      "get": {
+        "operationId": "mail_rules_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Shows `permissions` in place of `user_can_change`",
+            "in": "query",
+            "name": "full_perms",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Adds `user_access`. Only Depaper has it.",
+            "in": "query",
+            "name": "user_access",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailRule"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_rules"
+        ]
+      },
+      "patch": {
+        "operationId": "mail_rules_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedMailRuleRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedMailRuleRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedMailRuleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MailRule"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_rules"
+        ]
+      },
+      "put": {
+        "operationId": "mail_rules_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailRuleRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/MailRuleRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/MailRuleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MailRule"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "mail_rules"
         ]
       }
     },

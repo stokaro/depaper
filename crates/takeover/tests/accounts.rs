@@ -59,6 +59,9 @@ enum Form {
     Hash,
     /// A JSON value with the secret in it.
     Json,
+    /// A text with this length. The new row has a mark before it, so that the
+    /// next start of the server encrypts it.
+    InClear(usize),
 }
 
 const fn place(
@@ -104,14 +107,14 @@ const PLACES: [Place; 10] = [
         ("id", "password"),
         "depaper_mail_accounts",
         ("id", "password"),
-        Form::Text(64),
+        Form::InClear(64),
     ),
     place(
         "paperless_mail_mailaccount",
         ("id", "refresh_token"),
         "depaper_mail_accounts",
         ("id", "refresh_token"),
-        Form::Text(64),
+        Form::InClear(64),
     ),
     place(
         "socialaccount_socialaccount",
@@ -161,7 +164,7 @@ async fn add_secrets(old: &Installation) -> Vec<(&'static Place, String, String,
         for row in old.old_rows(id, &format!("{} ORDER BY 1", place.old)).await {
             let secret = random_password();
             let value = match place.form {
-                Form::Text(length) => secret[..length].to_owned(),
+                Form::Text(length) | Form::InClear(length) => secret[..length].to_owned(),
                 Form::Hash => format!("pbkdf2_sha256$1000000${secret}"),
                 Form::Json => json!({ "a": [secret], "ü": null }).to_string(),
             };
@@ -197,6 +200,7 @@ on_both_systems! {
                     let read = |text: &str| serde_json::from_str::<Value>(text).unwrap();
                     read(&found[0]) == read(value)
                 }
+                Form::InClear(_) => found == [format!("clear:{value}")],
                 _ => found == [value.as_str()],
             };
             // The message says only where the secret is.

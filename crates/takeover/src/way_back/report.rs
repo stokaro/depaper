@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use depaper_database::{DatabaseSettings, Snapshot, System, escaped};
+use depaper_database::{DatabaseSettings, Snapshot, System, counted, escaped};
 
 use super::LastLook;
 use super::hints::OldDocuments;
@@ -113,6 +113,16 @@ pub async fn report(places: &Places, is_taken_over: bool) -> Result<String, Erro
         let _ = writeln!(text, "{place} has no data of paperless-ngx.");
         return Ok(text);
     };
+    let accounts = "SELECT COUNT(*) FROM paperless_mail_mailaccount";
+    let accounts: Vec<(i64,)> = old.snapshot.all(accounts.into()).await?;
+    if let [(count @ 1..,)] = accounts[..] {
+        let _ = writeln!(
+            text,
+            "{place} still has the passwords of {} in clear text, and so does each backup of it. \
+             Depaper encrypts only its own copies.",
+            counted(count, "mail account")
+        );
+    }
     let versions = Version::read(&places.database, false).await?;
     let documents = OldDocuments::read(&mut old.snapshot, &versions, &last.takeover).await?;
     let gone = only_in_depaper(&places.database, &documents.gone).await?;

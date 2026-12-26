@@ -19,6 +19,7 @@ use tokio::time::{Instant, sleep};
 
 use crate::access::not_allowed;
 use crate::random::random_bytes;
+use crate::secret::Seal;
 use crate::sharing::{self, Allowed, Sharing, SharingDetails, SharingInput};
 use crate::tree::Tree;
 use crate::{Access, Action, Actor, Archive, Error, Kind, Problems, Right, reasons, workflow};
@@ -88,6 +89,9 @@ pub trait Object: Record + Sync + 'static {
 pub trait Editable: Object {
     /// The field and the message when a name or another unique value is taken.
     const TAKEN: (&'static str, Text);
+
+    /// The same for the change of an object.
+    const TAKEN_BY_CHANGE: (&'static str, Text) = Self::TAKEN;
 
     /// What an actor can set. A field with `None` keeps its value, and in a new
     /// object it gets the default.
@@ -173,9 +177,17 @@ pub struct Change<'a> {
     pub(crate) connection: &'a mut Connection,
     pub(crate) actor: &'a Actor,
     pub(crate) keeps_history: bool,
+    pub(crate) seal: Option<&'a Seal>,
     /// Whether a custom field can change the names of the files of a document
     /// without a storage path.
     pub(crate) has_fields_in_names: bool,
+}
+
+impl<'a> Change<'a> {
+    /// The key for the secrets of an account. A command can lack it.
+    pub(crate) fn seal(&self) -> Result<&'a Seal, Error> {
+        self.seal.ok_or(Error::NoSecretKey)
+    }
 }
 
 /// A value that a query reads, with the name of the field in `Object`.
@@ -655,7 +667,8 @@ impl<T: Editable> Opened<'_, T> {
             )
             .and_where(Expr::col(Alias::new("id")).eq(id))
             .take();
-        transaction.execute(&update).await.map_err(taken::<T>)?;
+        let updated = transaction.execute(&update).await;
+        updated.map_err(|error| taken_name(error, T::TAKEN_BY_CHANGE))?;
         let mut change = self.archive.change(&mut transaction, actor);
         new.save_parts(&mut change, id, Some(&old.object)).await?;
         if let Some(grants) = &sharing.grants {
@@ -1137,8 +1150,12 @@ async fn checked<T: Editable>(
 
 /// The answer to a value that another object has.
 pub(crate) fn taken<T: Editable>(error: depaper_database::Error) -> Error {
+    taken_name(error, T::TAKEN)
+}
+
+fn taken_name(error: depaper_database::Error, (field, message): (&'static str, Text)) -> Error {
     match error.is_unique_violation() {
-        true => Problems::one(T::TAKEN.0, T::TAKEN.1).into(),
+        true => Problems::one(field, message).into(),
         false => error.into(),
     }
 }

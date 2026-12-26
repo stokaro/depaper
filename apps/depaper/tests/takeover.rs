@@ -159,6 +159,40 @@ on_both_systems! {
         assert_eq!(change("PUT", 9, &amount), amount);
     }
 
+    /// `migrate` has no key, so the takeover copies the passwords in clear text.
+    async fn the_first_start_encrypts_the_passwords_of_mail_accounts(old: Installation) {
+        let (password, token) = (random_name(), random_name());
+        old.run_old(&format!(
+            "UPDATE paperless_mail_mailaccount SET password = '{password}', refresh_token = '{token}'"
+        )).await;
+        let before = old.old_content().await;
+        let output = program(&old, &["migrate"]).output().unwrap();
+        assert!(output.status.success(), "{}", log(&output));
+        let secrets = async || old.rows("password, refresh_token", "depaper_mail_accounts").await;
+        let copied = format!("clear:{password}|clear:{token}");
+        assert_eq!(secrets().await, [copied.clone(), copied]);
+
+        let mut server = serve(&old);
+        let (first, _) = server.read_until("the passwords of 2 mail accounts are encrypted now");
+        server.wait_for("listening on ");
+        for row in secrets().await {
+            let (password, token) = row.split_once('|').unwrap();
+            assert!(password.starts_with("sealed:1:") && token.starts_with("sealed:1:"), "{row}");
+        }
+        server.signal("-TERM");
+        assert!(server.wait_for_end().success());
+        let text = log(&output) + &first + &server.rest_of_log();
+        for secret in [&password, &token, "sealed:1:"] {
+            assert!(!text.contains(secret), "a secret is in the log");
+        }
+        assert!(old.old_content().await == before, "the old tables have changed");
+
+        // Another key: the server starts, and says what is lost.
+        let server = serve(&old);
+        server.wait_for("nobody can read the stored passwords of 2 mail accounts");
+        server.wait_for("listening on ");
+    }
+
     /// Whoever goes back to the reference signs in with the old password.
     async fn a_sign_in_renews_the_password_in_depaper_only(old: Installation) {
         let password = random_password();
@@ -319,6 +353,8 @@ fn is_known(path: &str) -> bool {
         "document_types",
         "documents",
         "groups",
+        "mail_accounts",
+        "mail_rules",
         "saved_views",
         "storage_paths",
         "tags",

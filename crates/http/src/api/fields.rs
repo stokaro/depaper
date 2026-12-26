@@ -371,6 +371,23 @@ impl Field<'_, '_> {
         })
     }
 
+    pub fn number_in(self, range: RangeInclusive<i32>) -> Option<i32> {
+        self.number(|number| match i32::try_from(number) {
+            Ok(number) if range.contains(&number) => Ok(number),
+            _ => {
+                let (first, last) = ((*range.start()).into(), (*range.end()).into());
+                Err(Text::NumberOutOfRange { first, last })
+            }
+        })
+    }
+
+    /// One of these numbers. Each has a name for the description.
+    pub fn one_of(self, numbers: &[(i32, &'static str)]) -> Option<i32> {
+        let choices = numbers.iter();
+        let choices = choices.map(|(number, name)| (i64::from(*number), *name, *number));
+        self.choice(&choices.collect::<Vec<_>>())
+    }
+
     /// A whole number of this range, or `null`. Unlike `or_null`, an empty text
     /// is wrong.
     pub fn number_or_null(self, range: RangeInclusive<i64>) -> Option<Option<i64>> {
@@ -433,6 +450,14 @@ impl Field<'_, '_> {
                 None => problem(Text::NoTime),
             }
         })
+    }
+
+    /// The same, or `null`. Unlike `or_null`, an empty text is wrong.
+    pub fn time_or_null(self) -> Option<Option<i64>> {
+        match self.is_empty_json_text() {
+            true => self.time().map(Some),
+            false => self.or_null(Self::time),
+        }
     }
 
     /// A day. A point in time also works, and its day in the time zone of the

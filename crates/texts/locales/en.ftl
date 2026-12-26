@@ -341,6 +341,14 @@ missing-permission = There is no permission "{ $permission }".
 missing-column = There is no column "{ $column }".
 too-many-columns = A saved view can have { $most } columns at most.
 
+## The API: mail accounts and mail rules
+
+mail-account-name-taken = Another mail account has this name.
+password-of-other-server = Enter the password again. The stored one counts only for the server, the port and the security that it was entered for.
+action-without-parameter = This action needs a value in the field action_parameter: the folder or the keyword.
+# $colors is a list of names in the request, such as `red, orange`.
+unknown-mail-color = Apple Mail does not have this color. It has: { $colors }
+
 ## The API: tags, correspondents, document types and storage paths
 
 name-taken = An object with this name and this owner exists already.
