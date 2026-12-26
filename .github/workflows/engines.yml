@@ -80,6 +80,7 @@ jobs:
           restore-keys: engines-${{ runner.arch }}-
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: rm -rf /usr/local/cargo/registry target/debug
+      - run: tools/fetch-dependencies.sh
       - run: tools/install-tesseract.sh /opt/tesseract
       - run: echo /opt/tesseract >> "$GITHUB_PATH"
       - run: cargo xtask ${{ matrix.command }}

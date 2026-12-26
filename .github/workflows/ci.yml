@@ -57,6 +57,10 @@ jobs:
       # would get its dependencies too.
       - if: env.WRITES_CACHE == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: rm -rf ~/.cargo/registry target/debug
+      # A download can stand still, and `cargo xtask` says nothing about downloads. So
+      # they have a step of their own, with a limit.
+      - &fetch
+        run: tools/fetch-dependencies.sh
       - run: tools/test-disks.sh mount
       - run: cargo xtask check --part rules ${{ matrix.tests }}
       # Without the tests, the dependencies have other features. The jobs that need
@@ -98,6 +102,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - *cache
+      - *fetch
       # Docker Hub sometimes answers with an error for a moment.
       - run: |
           for try in 1 2 3 4 5; do
@@ -125,6 +130,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - *cache
+      - *fetch
       # The cases import scans and PDF files.
       - run: sudo tools/retry-apt.sh tools/install-engine-packages.sh
       # Two pull requests can each pass, and make one more case pass together.
@@ -234,6 +240,7 @@ jobs:
       - if: steps.documents.outputs.cache-hit != 'true'
         run: |
           rustup toolchain install
+          tools/fetch-dependencies.sh
           cargo run --locked -p depaper-test-documents -- target/test-documents
       - run: image/test/run.sh depaper:test
 
@@ -311,6 +318,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - *cache
+      - *fetch
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
