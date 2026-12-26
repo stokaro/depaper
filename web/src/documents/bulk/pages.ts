@@ -59,6 +59,38 @@ export const notesFrom = (result: Record<string, unknown> | null | undefined): N
     : [],
 });
 
+/** The words of the server for a reason. */
+const reasonsInWords: Readonly<Record<string, string>> = {
+  'it needs a password': 'needs_password',
+  'the file is damaged': 'damaged',
+  'its file is missing on the server': 'file_missing',
+};
+
+/** What a turn could not do. */
+export interface Failures {
+  /** The other documents are turned. */
+  isPart: boolean;
+  failed: readonly Exception[];
+  /** The number of documents that the server has only counted. */
+  more: number;
+}
+
+/**
+ * The documents that failed are only in the sentence of the server about the end, also for a user who may not see
+ * tasks. From any other sentence comes nothing, and the user reads it as it is.
+ */
+export function failuresIn(error: string): Failures | undefined {
+  const sentence =
+    /^(Nothing|Only a part of the documents) was changed\. Depaper could not do this for: (.+?)(?: and (\d+) more)?\.$/;
+  const [, start, list = '', more = 0] = sentence.exec(error) ?? [];
+  const failed = [...list.matchAll(/(\d+) \(([^)]*)\)/g)].map(([, id, words = '']) => ({
+    id: Number(id),
+    reason: reasonsInWords[words] ?? '',
+  }));
+  if (!failed.length || failed.some(({ reason }) => !reason)) return undefined;
+  return { isPart: start !== 'Nothing', failed, more: Number(more) };
+}
+
 export type Titles = ReadonlyMap<number, string>;
 
 /** The documents of a message that have their names there. */
@@ -73,12 +105,13 @@ export function groupsOf(exceptions: readonly Exception[]): Map<string, number[]
   return groups;
 }
 
-export function listOf(ids: readonly number[], titles: Titles, text: Translate): string {
+/** `more` is the number of other documents that nobody can name. */
+export function listOf(ids: readonly number[], titles: Titles, text: Translate, more = 0): string {
   const names = ids
     .slice(0, mostNamed)
     .map((id) => titles.get(id) || text('untitled', { id: String(id) }))
     .join(', ');
-  const rest = ids.length - mostNamed;
+  const rest = Math.max(ids.length - mostNamed, 0) + more;
   return rest > 0 ? text('names-and-more', { names, count: rest }) : names;
 }
 

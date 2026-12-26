@@ -10,7 +10,7 @@ import type { Trash } from './trash.ts';
 type Schemas = components['schemas'];
 
 export interface Work {
-  /** Why nothing was changed. */
+  /** Why nothing was changed, or not everything. */
   error?: string;
   /** What else the task of the operation says. */
   result?: object;
@@ -28,6 +28,8 @@ interface Around {
 const pdf = 'application/pdf';
 /** A document with this title makes the whole operation fail. */
 const broken = 'Broken';
+/** The file of a document with this title has a password. */
+const locked = 'Locked';
 /** With this title, the import of the joined file is slow, so that a test can change something meanwhile. */
 const slow = 'Slow';
 
@@ -52,13 +54,17 @@ export function addVersion(document: Document, type: string, hasArchive: boolean
 
 /** The documents whose pages can be in a new file, and the reason for each other one. */
 function sortOut(found: readonly Document[], takesArchive: boolean) {
-  const canTakePart = ({ versions: [newest], mime_type }: Document) =>
-    (newest?.mime_type ?? mime_type) === pdf || (takesArchive && newest?.has_archive_version === true);
+  const canTakePart = ({ versions: [newest], mime_type, title }: Document) =>
+    title !== locked &&
+    ((newest?.mime_type ?? mime_type) === pdf || (takesArchive && newest?.has_archive_version === true));
   const left = found.filter((document) => !canTakePart(document));
   return {
     parts: found.filter(canTakePart),
     result: {
-      left_out: left.map(({ id }) => ({ document_id: id, reason: 'not_a_pdf' })),
+      left_out: left.map(({ id, title }) => ({
+        document_id: id,
+        reason: title === locked ? 'needs_password' : 'not_a_pdf',
+      })),
       without_bookmarks: [],
     },
   };
@@ -80,7 +86,13 @@ export function turn(found: Document[], { imports, reader, tell }: Around): Work
       return {};
     });
   }
-  return { result };
+  // Only for a turn, a file with a password is a failure. The sentence names it, and the result does not.
+  const closed = found.filter(({ title }) => title === locked).map(({ id }) => id);
+  if (!closed.length) return { result };
+  const start = parts.length ? 'Only a part of the documents was changed.' : 'Nothing was changed.';
+  const names = closed.map((id) => `${id} (it needs a password)`).join(', ');
+  const others = result.left_out.filter(({ document_id }) => !closed.includes(document_id));
+  return { error: `${start} Depaper could not do this for: ${names}.`, result: { left_out: others } };
 }
 
 export function join(

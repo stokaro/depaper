@@ -425,6 +425,9 @@ export interface Messages {
   'turn-done': { count: number };
   'join-done': { count: number };
   'pages-nothing': undefined;
+  'turn-ended': undefined;
+  'join-ended': undefined;
+  'turn-partly': { names: string | number };
   'turn-failed': { count: number };
   'join-failed': { count: number };
   'turn-unanswered': { count: number };
@@ -435,6 +438,7 @@ export interface Messages {
   'pages-needs-password': { names: string | number };
   'pages-file-missing': { names: string | number };
   'pages-damaged': { names: string | number };
+  'pages-unsure': undefined;
   'pages-without-bookmarks': { names: string | number };
   'selection-clear': undefined;
   'section-details': undefined;

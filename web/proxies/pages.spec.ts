@@ -116,3 +116,48 @@ test('who does not own a document joins it, but the old ones stay', async ({ pag
     .poll(async () => (await archive.list('documents', 'page_size=50')).length, { timeout: 30_000 })
     .toBe(3);
 });
+
+test.describe('a file with a password', () => {
+  const importThree = async (archive: Archive, mark: string) => [
+    await archive.import(`one-${mark}.pdf`, createPdf(`One ${mark}`, 'Anna', 1)),
+    await archive.import(`two-${mark}.pdf`, createPdf(`Two ${mark}`, 'Anna', 1)),
+    await archive.import(`locked-${mark}.pdf`, createPdf(`Locked ${mark}`, 'Anna', 1, { phrase: mark })),
+  ];
+  const merged = async (archive: Archive, ids: readonly number[]) =>
+    (await archive.list('documents', 'page_size=50')).filter(({ id }: { id: number }) => !ids.includes(id));
+
+  test('is not turned, and the notice names it', async ({ page, request }) => {
+    const archive = await Archive.open(page, request, base);
+    const mark = randomBytes(4).toString('hex');
+    const ids = await importThree(archive, mark);
+    await choose(page, ids, /^Turn/);
+    await button(page, 'Turn right').click();
+    await button(page, 'Turn').click();
+    // The page finds the document in the sentence of the server. If the sentence changes, this test fails.
+    const partly = notice(
+      page,
+      new RegExp(`^Not all documents were turned.*could not turn: \\W*locked-${mark}`),
+    );
+    await partly.getByText('Details').click();
+    await expect(partly).toContainText(new RegExp(`Left out, protected with a password: \\W*locked-${mark}`));
+    for (const [id, versions] of [
+      [ids[0], 2],
+      [ids[2], 1],
+    ] as const)
+      await expect
+        .poll(async () => (await archive.read(id as number)).versions.length, { timeout: 30_000 })
+        .toBe(versions);
+  });
+
+  test('is never counted for a user who may not see tasks', async ({ page, request }) => {
+    const archive = await Archive.open(page, request, base, [], ['view_paperlesstask']);
+    const ids = await importThree(archive, randomBytes(4).toString('hex'));
+    await choose(page, ids, /^Join/);
+    await joining(page).getByRole('button', { name: 'Join', exact: true }).click();
+    const end = notice(page, /has the pages of|The server has finished joining/);
+    await expect(end).toHaveText(/^The server has finished joining\. .*before you delete the old ones/);
+    await expect.poll(async () => (await merged(archive, ids)).length, { timeout: 30_000 }).toBe(1);
+    const [joined] = await merged(archive, ids);
+    expect(joined.page_count).toBe(2);
+  });
+});

@@ -582,6 +582,9 @@ join-done =
        *[other] Die neue Datei hat die Seiten von { $count } Dokumenten. Das Archiv nimmt sie gerade auf.
     }
 pages-nothing = Es gibt keine neue Datei, weil keines der Dokumente dabei sein konnte.
+turn-ended = Der Server ist mit dem Drehen fertig. Bitte sehen Sie sich die Dokumente an, denn einige können ausgelassen worden sein.
+join-ended = Der Server ist mit dem Zusammenfügen fertig. Bitte sehen Sie sich das neue Dokument an, bevor Sie die alten löschen, denn einige können ausgelassen worden sein.
+turn-partly = Nicht alle Dokumente wurden gedreht. Depaper konnte diese nicht drehen: { $names }
 turn-failed =
     { $count ->
         [one] Das Drehen der Seiten von { $count } Dokument ist fehlgeschlagen.
@@ -608,6 +611,7 @@ pages-not-a-pdf = Ausgelassen, keine PDF-Datei: { $names }
 pages-needs-password = Ausgelassen, mit einem Passwort geschützt: { $names }
 pages-file-missing = Ausgelassen, die Datei fehlt auf dem Server: { $names }
 pages-damaged = Ausgelassen, die Datei ist beschädigt: { $names }
+pages-unsure = Es können noch mehr Dokumente ausgelassen worden sein.
 pages-without-bookmarks = In der neuen Datei fehlen die Lesezeichen von: { $names }
 selection-clear = Auswahl aufheben
 

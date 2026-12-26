@@ -33,6 +33,7 @@ const box = (page: Page, name: RegExp) => joining(page).getByRole('checkbox', { 
 /** React Aria draws a label over the box. */
 const tick = (page: Page, name: RegExp) => box(page, name).press('Space');
 const removal = /^Move the old documents to the trash/;
+const all = ['view_document', 'change_document', 'add_document', 'delete_document', 'view_paperlesstask'];
 
 const stored = async (page: Page, id: number): Promise<Document> =>
   (await page.request.get(`api/documents/${id}/`)).json();
@@ -147,6 +148,108 @@ test('a file that is no PDF is left out, and the notice says which', async ({ pa
   const done = notice(page, /pages of \W*1\W* document are turned/);
   await done.getByText('Details').click();
   await expect(done).toContainText('Left out, not a PDF file: \u2068Shopping list\u2069');
+});
+
+test.describe('when a file has a password', () => {
+  const unsure = {
+    turn: /^The server has finished turning\. .*may have been left out\.$/,
+    join: /^The server has finished joining\. .*before you delete the old ones.*may have been left out\.$/,
+  };
+  const counted = /has the pages of|are turned\. The archive/;
+  const words = (page: Page, text: RegExp) => notice(page, counted).or(notice(page, text));
+
+  test.beforeEach(({ page }) => patch(page, third, { title: 'Locked' }));
+
+  const turnAll = async (page: Page, ids: readonly number[]) => {
+    await select(page, ids);
+    await open.turn(page);
+    await press(turning(page), 'Turn right');
+    await press(turning(page), 'Turn');
+  };
+  const joinAll = async (page: Page) => {
+    await select(page, [first, second, third]);
+    await open.join(page);
+    await press(joining(page), 'Join');
+  };
+
+  test('the notice about a turn names it, and says that the others are turned', async ({ page }) => {
+    await patch(page, second, { title: 'Shopping list' });
+    await newVersion(page, second, 'list.txt', 'text/plain');
+    await turnAll(page, [first, second, third]);
+    const partly = notice(
+      page,
+      /^Not all documents were turned\. Depaper could not turn: \W*Locked, Shopping list/,
+    );
+    await partly.getByText('Details').click();
+    await expect(partly).toContainText('Left out, protected with a password: \u2068Locked\u2069');
+    await expect(partly).toContainText('Left out, not a PDF file: \u2068Shopping list\u2069');
+    // The sentence of the server is always English, and has only numbers.
+    await expect(partly).not.toContainText(/needs a password|More documents/);
+    await expect.poll(async () => (await stored(page, first)).versions.length).toBe(2);
+  });
+
+  test('a turn of this file alone has failed, and the reason is there', async ({ page }) => {
+    await turnAll(page, [third]);
+    const failed = notice(page, /^Turning the pages of \W*1\W* document has failed/);
+    await failed.getByText('Details').click();
+    await expect(failed).toContainText('Left out, protected with a password: \u2068Locked\u2069');
+  });
+
+  test.describe('and the user may not see tasks', () => {
+    test.beforeEach(({ page }) =>
+      asUser(page, { permissions: all.filter((right) => right !== 'view_paperlesstask') }),
+    );
+
+    test('no notice says that all documents are in the new file', async ({ page }) => {
+      await joinAll(page);
+      await expect(words(page, unsure.join)).toHaveText(unsure.join);
+      await page.getByRole('button', { name: /^Notifications/ }).click();
+      await expect(page.getByRole('dialog', { name: 'Notifications' })).toContainText(
+        'may have been left out',
+      );
+    });
+
+    test('no notice says that all documents are turned', async ({ page }) => {
+      // A text file is no failure for the server, so its sentence does not name it.
+      await newVersion(page, second, 'list.txt', 'text/plain');
+      await turnAll(page, [first, second]);
+      await expect(words(page, unsure.turn)).toHaveText(unsure.turn);
+      await turnAll(page, [first, second, third]);
+      const partly = notice(
+        page,
+        /^Not all documents were turned\. Depaper could not turn: \W*Locked\W*Details/,
+      );
+      await partly.getByText('Details').click();
+      await expect(partly).toContainText('More documents may have been left out.');
+    });
+  });
+
+  test.describe('and the question about the task fails', () => {
+    test.use({ expectedMessages: [/status of 502/] });
+
+    test('Depaper asks again, and then the notice has the right number', async ({ page }) => {
+      let failures = 2;
+      await page.route('**/api/tasks/?task_id=*', (route) => {
+        failures -= 1;
+        return failures < 0 ? route.continue() : route.fulfill({ status: 502, body: 'Bad gateway' });
+      });
+      await joinAll(page);
+      const done = notice(page, /has the pages of \W*2\W* documents/);
+      await expect(done.or(notice(page, unsure.join))).toContainText(/has the pages of \W*2\W* documents/, {
+        timeout: 15_000,
+      });
+      await done.getByText('Details').click();
+      await expect(done).toContainText('Left out, protected with a password: \u2068Locked\u2069');
+    });
+
+    test('without an answer for a long time, the notice has no number', async ({ page }) => {
+      await page.route('**/api/tasks/?task_id=*', (route) =>
+        route.fulfill({ status: 502, body: 'Bad gateway' }),
+      );
+      await joinAll(page);
+      await expect(words(page, unsure.join)).toHaveText(unsure.join, { timeout: 30_000 });
+    });
+  });
 });
 
 test.describe('when the server refuses', () => {
@@ -385,7 +488,6 @@ test('a file that is no PDF takes part only with its archive version', async ({ 
   expect(sent[0]?.archive_fallback).toBe(true);
 });
 
-const all = ['view_document', 'change_document', 'add_document', 'delete_document', 'view_paperlesstask'];
 const shared = { view: { users: [1], groups: [] }, change: { users: [1], groups: [] } };
 
 test.describe('for documents of somebody else', () => {

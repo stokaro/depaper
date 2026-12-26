@@ -690,7 +690,11 @@ join-done =
        *[other] The new file has the pages of { $count } documents. The archive is adding it.
     }
 pages-nothing = There is no new file, because none of the documents could take part.
-# The server says in the details whether a part was changed.
+# The server has finished, but Depaper does not know whether it has left documents out.
+turn-ended = The server has finished turning. Look at the documents, because some of them may have been left out.
+join-ended = The server has finished joining. Look at the new document before you delete the old ones, because some of them may have been left out.
+# The other documents are turned. $names has the titles, and the details have the reasons.
+turn-partly = Not all documents were turned. Depaper could not turn: { $names }
 turn-failed =
     { $count ->
         [one] Turning the pages of { $count } document has failed.
@@ -719,6 +723,7 @@ pages-not-a-pdf = Left out, not a PDF file: { $names }
 pages-needs-password = Left out, protected with a password: { $names }
 pages-file-missing = Left out, the file is missing on the server: { $names }
 pages-damaged = Left out, the file is damaged: { $names }
+pages-unsure = More documents may have been left out.
 pages-without-bookmarks = The new file does not have the bookmarks of: { $names }
 # A button with only a sign
 selection-clear = Remove the selection
