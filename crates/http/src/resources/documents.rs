@@ -175,7 +175,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 18] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 20] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -202,11 +202,11 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 18] {
     let metadata = metadata::endpoint();
     let notes = notes::endpoint();
     let history = history::endpoint();
-    let bulk = bulk::endpoint();
+    let [bulk, delete, reprocess] = bulk::endpoints();
     let [rotate, edit, unlock, merge, join] = pages::endpoints();
     [
         list, one, next, root, download, preview, thumbnail, counts, version, metadata, notes,
-        history, bulk, rotate, edit, unlock, merge, join,
+        history, bulk, delete, reprocess, rotate, edit, unlock, merge, join,
     ]
 }
 

@@ -16,6 +16,7 @@ use crate::Error;
 pub const FILES: &str = "depaper_document_files";
 pub const IDENTITIES: &str = "depaper_file_identities";
 pub const MOVES: &str = "depaper_unfinished_moves";
+pub const REMOVALS: &str = "depaper_unfinished_removals";
 
 /// A file of a document or a version. Each of them can get lost alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -181,6 +182,43 @@ pub struct Stored {
     pub old_names: Vec<OldName>,
     /// The files that Depaper gave other names when it was stopped.
     pub on_the_way: Vec<OnTheWay>,
+    /// The new thumbnail of a version that was read again when Depaper was stopped.
+    pub coming_thumbnail: Option<ComingThumbnail>,
+}
+
+/// A thumbnail that is perhaps at its place already, in the form of the table
+/// [`REMOVALS`]. The server tells the database about it when it has started.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComingThumbnail {
+    pub identity: String,
+    pub checksum: String,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct RemovalNote {
+    renewal: Option<Renewal>,
+}
+
+#[derive(Deserialize)]
+struct Renewal {
+    thumbnail: Option<ComingThumbnail>,
+}
+
+impl ComingThumbnail {
+    async fn read(connection: &mut Connection, ids: &[i64]) -> Result<HashMap<i64, Self>, Error> {
+        let notes = Query::select()
+            .columns(["file_id", "note"].map(Alias::new))
+            .from(Alias::new(REMOVALS))
+            .and_where(Expr::col(Alias::new("file_id")).is_in(ids.iter().copied()))
+            .take();
+        let notes: Vec<(i64, String)> = connection.fetch_all(&notes).await?;
+        let notes = notes.into_iter().filter_map(|(id, note)| {
+            let note: RemovalNote = serde_json::from_str(&note).ok()?;
+            Some((id, note.renewal?.thumbnail?))
+        });
+        Ok(notes.collect())
+    }
 }
 
 /// A file that is getting another name, in the form of the table [`MOVES`].
@@ -298,6 +336,7 @@ impl Stored {
         let rows: Vec<StoredRow> = connection.fetch_all(&query).await?;
         let documents: Vec<_> = rows.iter().map(|row| row.version.document_id).collect();
         let others = OtherNames::read(connection, &documents).await?;
+        let mut coming = ComingThumbnail::read(connection, ids).await?;
         let stored = rows.into_iter().map(|row| {
             let identities = [row.original, row.archive, row.thumbnail];
             let id = row.version.id;
@@ -317,6 +356,7 @@ impl Stored {
                 old_paths: [row.old_original_path, row.old_archive_path],
                 old_names: old_names.cloned().collect(),
                 on_the_way: on_the_way.cloned().collect(),
+                coming_thumbnail: coming.remove(&id),
             };
             (stored.version.id, stored)
         });

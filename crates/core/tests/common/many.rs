@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use depaper_core::{
-    Actor, BulkEdit, BulkInput, DocumentSelection, Error, FileNames, ImportSettings, Imports,
-    Trigger, User, UserInput, VersionMerge,
+    Actor, BulkAction, BulkEdit, BulkInput, DocumentSelection, Error, FileNames, ImportSettings,
+    Imports, Trigger, User, UserInput, VersionMerge,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_processing::{Processing, Programs, ThumbnailSettings};
@@ -40,8 +40,7 @@ pub async fn change_documents(
 ) -> Result<Result<(), String>, Error> {
     let edit = BulkEdit {
         method: "test",
-        input: input.clone(),
-        expected_count: None,
+        action: BulkAction::Change(Box::new(input.clone())),
         trigger: Trigger::ApiUpload,
     };
     let selection = DocumentSelection::Ids(documents.into());

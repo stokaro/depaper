@@ -5,7 +5,7 @@ Every new document comes into the archive in the same way, whatever brings its f
 ## What an import does
 
 1. The source gives the file and what it knows about the document. The server checks both, writes a task and answers.
-2. The queue takes the oldest task and starts the import, one after the other.
+2. The queue takes the oldest task and starts the import, one after the other. A [new reading of a document](documents.md#reading-a-document-again) comes after all imports.
 3. The import calculates the checksum of the file, and looks for documents with the same one.
 4. It finds the type from the content. The name of the file matters only for a PDF whose first bytes are damaged, and for a [text that looks like something else](#texts).
 5. It reads the text, and makes the archive file and the thumbnail. [document-engines.md](decisions/document-engines.md) has the details.

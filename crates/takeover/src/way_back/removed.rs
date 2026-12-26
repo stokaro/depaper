@@ -12,12 +12,10 @@ use depaper_storage::{
 use futures_util::TryStreamExt;
 use serde_json::Value;
 
-use super::versions::{FILES, MOVES, OldName, Part, Stored, Version};
+use super::versions::{FILES, MOVES, OldName, Part, REMOVALS, Stored, Version};
 use super::{STEP, blocking};
 use crate::check::OldDatabase;
 use crate::{Error, Places};
-
-const REMOVALS: &str = "depaper_unfinished_removals";
 
 /// The names of the folders in a note.
 const FOLDERS: [(&str, Folder); 4] = [
@@ -93,7 +91,7 @@ pub async fn waiting_files(database: &DatabaseSettings, media: &Path) -> Result<
     }
     let sql = format!("SELECT file_id, note FROM {REMOVALS} ORDER BY file_id");
     let notes: Vec<(i64, String)> = snapshot.all(sql).await?;
-    let mut text = String::new();
+    let (mut removed, mut replaced) = (String::new(), String::new());
     for (id, note) in notes {
         let note: Value = serde_json::from_str(&note).unwrap_or_default();
         if note["waits"] != true {
@@ -105,17 +103,32 @@ pub async fn waiting_files(database: &DatabaseSettings, media: &Path) -> Result<
                 continue;
             };
             let path = media.join(folder.path()).join(path);
+            // A version that was read again has other files now.
+            let text = match note["renewal"].is_null() {
+                true => &mut removed,
+                false => &mut replaced,
+            };
             let _ = writeln!(text, "  {id}: {}", escaped(path.display()));
         }
     }
-    if text.is_empty() {
-        return Ok(text);
+    let mut text = String::new();
+    if !removed.is_empty() {
+        let _ = write!(
+            text,
+            "These documents and versions are removed for good, but the old database still names \
+             their files:\n{removed}Depaper deletes the files after the old data is gone. Until \
+             then, paperless-ngx can use them again.\n"
+        );
     }
-    Ok(format!(
-        "These documents and versions are removed for good, but the old database still names their \
-         files:\n{text}Depaper deletes the files after the old data is gone. Until then, \
-         paperless-ngx can use them again.\n"
-    ))
+    if !replaced.is_empty() {
+        let _ = write!(
+            text,
+            "Depaper has read these documents and versions again and made new files for them, but \
+             the old database still names the old ones:\n{replaced}Depaper deletes the old files \
+             after the old data is gone. Until then, paperless-ngx can use them again.\n"
+        );
+    }
+    Ok(text)
 }
 
 /// The part of the report about files with two names.

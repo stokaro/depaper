@@ -112,6 +112,9 @@ async fn other_names_and_wrong_options_change_nothing() {
         &["manage_superuser", "--bogus"],
         &["document_index", "reindex", "--bogus"],
         &["prune_audit_logs", "--bogus"],
+        &["document_archiver", "-d", "x"],
+        &["document_archiver", "--processes", "x"],
+        &["document_thumbnails", "-f"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));
         assert_eq!(code, Some(2), "{arguments:?} {text}");
@@ -131,6 +134,8 @@ async fn a_command_without_a_terminal_writes_plain_lines() {
         &["document_index", "reindex"],
         &["prune_audit_logs"],
         &["prune_audit_logs", "--no-progress-bar"],
+        &["document_archiver", "--no-progress-bar"],
+        &["document_thumbnails", "--processes", "1"],
         &["check"],
     ] {
         let (code, text) = output(&mut command(&test, arguments));

@@ -29,6 +29,7 @@ use crate::administrator::{FromSettings, NewPassword, NewSuperuser};
 use crate::consumption::Consumer;
 use crate::history::PruneHistory;
 use crate::imports::Engines;
+use crate::reader::{Archiver, Thumbnails};
 use crate::renamer::RenamerCommand;
 use crate::search::IndexCommand;
 
@@ -41,7 +42,7 @@ const COMMANDS: [Entry; 19] = [
     here::<IndexCommand>(),
     here::<RenamerCommand>(),
     missing("convert_mariadb_uuid", 67),
-    missing("document_archiver", 118),
+    here::<Archiver>(),
     here::<Consumer>(),
     missing("document_create_classifier", 104),
     missing("document_exporter", 142),
@@ -50,7 +51,7 @@ const COMMANDS: [Entry; 19] = [
     missing("document_llmindex", 211),
     missing("document_retagger", 192),
     missing("document_sanity_checker", 146),
-    missing("document_thumbnails", 118),
+    here::<Thumbnails>(),
     missing("invalidate_cachalot", 222),
     missing("mail_fetcher", 125),
     here::<PruneHistory>(),

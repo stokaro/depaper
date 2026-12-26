@@ -1,4 +1,4 @@
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, InsertStatement, LockType, Query};
 use depaper_database::{Connection, Error, folded};
 use serde_json::{Map, Value};
 use sqlx::FromRow;
@@ -8,8 +8,8 @@ use crate::{Kind, Status, Trigger, key, now};
 
 pub(crate) const TABLE: &str = "depaper_tasks";
 
-/// How often an import starts when the server ends during each attempt. A file
-/// can end the whole server, for example when the memory is used up.
+/// How often the work on a file starts when the server ends during each attempt. A
+/// file can end the whole server, for example when the memory is used up.
 pub const ATTEMPTS: i32 = 3;
 
 /// A task that waits for its turn.
@@ -36,17 +36,22 @@ pub struct Added {
 /// Writes the record. The task starts after the commit of the caller.
 pub async fn add(connection: &mut Connection, task: &NewTask) -> Result<Added, Error> {
     let input = Value::Object(task.input.clone()).to_string();
-    let file_name = task.input.get("filename").and_then(Value::as_str);
-    let row = Row {
-        kind: task.kind.name(),
-        trigger: task.trigger.name(),
-        owner: task.owner,
-        input: &input,
-        file_name_fold: file_name.map(folded),
-        private_input: task.private_input.as_deref(),
-        attempt: 1,
-    };
-    row.write(connection).await
+    Row::new(task, &input).write(connection).await
+}
+
+/// How many records one statement writes. A database has a limit for the values.
+const ROWS_AT_ONCE: usize = 500;
+
+/// Writes many records at once. Nobody gets their numbers.
+pub async fn add_all(connection: &mut Connection, tasks: &[NewTask]) -> Result<(), Error> {
+    for tasks in tasks.chunks(ROWS_AT_ONCE) {
+        let inputs = tasks.iter().map(|task| Value::Object(task.input.clone()));
+        let inputs: Vec<_> = inputs.map(|input| input.to_string()).collect();
+        let rows = tasks.iter().zip(&inputs);
+        let insert = insert(rows.map(|(task, input)| Row::new(task, input).values().1));
+        connection.execute(&insert).await?;
+    }
+    Ok(())
 }
 
 /// The part of a record that no client sees. The end of a task takes it away,
@@ -105,29 +110,68 @@ struct Row<'a> {
     attempt: i32,
 }
 
-impl Row<'_> {
-    async fn write(self, connection: &mut Connection) -> Result<Added, Error> {
+const COLUMNS: [&str; 11] = [
+    "task_id",
+    "kind",
+    "trigger_source",
+    "status",
+    "created_at",
+    "input",
+    "file_name_fold",
+    "private_input",
+    "attempt",
+    "is_acknowledged",
+    "owner_id",
+];
+
+fn insert(rows: impl IntoIterator<Item = [Expr; COLUMNS.len()]>) -> InsertStatement {
+    let mut insert = Query::insert();
+    insert
+        .into_table(Alias::new(TABLE))
+        .columns(COLUMNS.map(Alias::new));
+    for row in rows {
+        insert.values_panic(row);
+    }
+    insert
+}
+
+impl<'a> Row<'a> {
+    /// The first try of a new task.
+    fn new(task: &'a NewTask, input: &'a str) -> Self {
+        let file_name = task.input.get("filename").and_then(Value::as_str);
+        Self {
+            kind: task.kind.name(),
+            trigger: task.trigger.name(),
+            owner: task.owner,
+            input,
+            file_name_fold: file_name.map(folded),
+            private_input: task.private_input.as_deref(),
+            attempt: 1,
+        }
+    }
+
+    /// The random number of the record, and its values in the order of [`COLUMNS`].
+    fn values(self) -> (String, [Expr; COLUMNS.len()]) {
         let task_id = Uuid::new_v4().to_string();
-        let values: [(&str, Expr); 11] = [
-            ("task_id", task_id.as_str().into()),
-            ("kind", self.kind.into()),
-            ("trigger_source", self.trigger.into()),
-            ("status", Status::Pending.name().into()),
-            ("created_at", now().into()),
-            ("input", self.input.into()),
-            ("file_name_fold", self.file_name_fold.into()),
-            ("private_input", self.private_input.into()),
-            ("attempt", self.attempt.into()),
-            ("is_acknowledged", false.into()),
-            ("owner_id", self.owner.into()),
+        let values = [
+            task_id.as_str().into(),
+            self.kind.into(),
+            self.trigger.into(),
+            Status::Pending.name().into(),
+            now().into(),
+            self.input.into(),
+            self.file_name_fold.into(),
+            self.private_input.into(),
+            self.attempt.into(),
+            false.into(),
+            self.owner.into(),
         ];
-        let (columns, values): (Vec<_>, Vec<_>) = values.into_iter().unzip();
-        let row = Query::insert()
-            .into_table(Alias::new(TABLE))
-            .columns(columns.into_iter().map(Alias::new))
-            .values_panic(values)
-            .take();
-        let id = connection.insert(&row).await?;
+        (task_id, values)
+    }
+
+    async fn write(self, connection: &mut Connection) -> Result<Added, Error> {
+        let (task_id, values) = self.values();
+        let id = connection.insert(&insert([values])).await?;
         Ok(Added { id, task_id })
     }
 }
@@ -174,7 +218,7 @@ impl Task {
     /// Whether the work starts again under a new record when something
     /// interrupts this task.
     pub fn starts_again(&self) -> bool {
-        self.kind == Kind::ConsumeFile && self.attempt < ATTEMPTS
+        self.kind.reads_file() && self.attempt < ATTEMPTS
     }
 
     /// Adds the same work under a new record, and gives it the key of the

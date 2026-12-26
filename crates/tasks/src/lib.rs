@@ -44,7 +44,8 @@ pub use outcome::{Cause, Failure, Outcome, Unfinished};
 pub use queue::{Bell, Limits, Patience, Queue, Running, Waiting, Work};
 pub use schedule::{Cron, NotASchedule, Schedule};
 pub use task::{
-    ATTEMPTS, Added, NewTask, Task, add, hold_private_input, private_input, write_private_input,
+    ATTEMPTS, Added, NewTask, Task, add, add_all, hold_private_input, private_input,
+    write_private_input,
 };
 
 /// Microseconds since 1970-01-01 UTC, as the database has them.

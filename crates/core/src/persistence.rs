@@ -83,6 +83,25 @@ pub(crate) enum GaveUp {
     Failed(Error),
 }
 
+/// Whoever waits for the database: a task of the queue, or a command.
+pub(crate) trait Waits {
+    /// Is ready when the work must end.
+    fn stopped(&self) -> impl Future<Output = ()> + Send;
+
+    /// For the log.
+    fn task_id(&self) -> Option<&str>;
+}
+
+impl Waits for Running {
+    fn stopped(&self) -> impl Future<Output = ()> + Send {
+        Self::stopped(self)
+    }
+
+    fn task_id(&self) -> Option<&str> {
+        Some(&self.task_id)
+    }
+}
+
 /// Runs a step of a task until it has a result.
 ///
 /// The queue does one task after the other. So a step that fails each time would
@@ -90,7 +109,7 @@ pub(crate) enum GaveUp {
 /// nobody else can work then either. `work` is for the log.
 pub(crate) async fn persist<T, F>(
     archive: &Archive,
-    task: &Running,
+    task: &impl Waits,
     work: &str,
     tries: Tries,
     step: impl Fn() -> F,
@@ -112,7 +131,7 @@ where
         };
         if pause == PAUSE && !std::mem::replace(&mut is_waiting, true) {
             tracing::warn!(
-                task = task.task_id,
+                task = task.task_id(),
                 work = %escaped(work),
                 "a task waits for the database: {}",
                 escaped(format!("{error:?}"))

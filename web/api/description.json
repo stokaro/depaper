@@ -1260,6 +1260,41 @@
         ],
         "type": "object"
       },
+      "DeleteDocumentsRequest": {
+        "properties": {
+          "all": {
+            "description": "With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs.",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "excluded_documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "expected_count": {
+            "description": "Only with `all`: the number of documents that the user has seen in the selection. If the selection has another number now, the answer is 409, and nothing changes. Only Depaper has it.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "description": "The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them.",
+            "type": "object"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "DeletedDocumentVersion": {
         "properties": {
           "current_version_id": {
@@ -4026,6 +4061,45 @@
         ],
         "type": "object"
       },
+      "ReprocessDocumentsRequest": {
+        "properties": {
+          "all": {
+            "description": "With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs.",
+            "type": "boolean"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "excluded_documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "expected_count": {
+            "description": "Only with `all`: the number of documents that the user has seen in the selection. If the selection has another number now, the answer is 409, and nothing changes. Only Depaper has it.",
+            "nullable": true,
+            "type": "integer"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "description": "The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them.",
+            "type": "object"
+          },
+          "from_webui": {
+            "description": "Whether a user has started this in the web interface. The record of the task shows it.",
+            "type": "boolean"
+          },
+          "remote_ocr": {
+            "description": "Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "RootDocument": {
         "properties": {
           "root_id": {
@@ -4059,6 +4133,11 @@
               "type": "integer"
             },
             "type": "array"
+          },
+          "expected_count": {
+            "description": "Only with `all`: the number of documents that the user has seen in the selection. If the selection has another number now, the answer is 409, and nothing changes. Only Depaper has it.",
+            "nullable": true,
+            "type": "integer"
           },
           "filters": {
             "additionalProperties": true,
@@ -8855,6 +8934,67 @@
         ]
       }
     },
+    "/api/documents/delete/": {
+      "post": {
+        "operationId": "documents_delete_delete_documents",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteDocumentsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/documents/edit_pdf/": {
       "post": {
         "operationId": "documents_edit_pdf_edit_pdf",
@@ -9170,6 +9310,67 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RemovePdfPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkEditStarted"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/reprocess/": {
+      "post": {
+        "operationId": "documents_reprocess_reprocess_documents",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReprocessDocumentsRequest"
               }
             }
           }

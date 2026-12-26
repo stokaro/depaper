@@ -411,6 +411,30 @@ on_both_systems! {
         assert_eq!(lost(&old).await, ["3|original"]);
     }
 
+    /// Depaper was stopped after it had read a document again: the new thumbnail is at
+    /// the place of the old one, and only the note says so.
+    async fn a_new_thumbnail_is_not_a_lost_one(old: Installation) {
+        add_other_files(&old).await;
+        correct_checksums(&old).await;
+        start(&old).await;
+        old.run_old("ALTER TABLE documents_document RENAME TO away").await;
+        old.test.run_sql("UPDATE depaper_document_files SET has_own_thumbnail = TRUE WHERE id = 1").await;
+        write(&file(&old, "depaper-thumbnails", "0000001.webp"), "the new page");
+        let checksum = checksum(&old, Folder::Thumbnails, "0000001.webp");
+        let note = format!(
+            r#"{{"files":[],"renewal":{{"thumbnail":{{"identity":"1","checksum":"{checksum}"}}}}}}"#
+        );
+        old.test.run_sql(&format!(
+            "INSERT INTO depaper_unfinished_removals (file_id, note) VALUES (1, '{note}')"
+        )).await;
+        start(&old).await;
+        assert_eq!(lost(&old).await, [""; 0]);
+        old.test.run_sql("DELETE FROM depaper_unfinished_removals").await;
+        old.test.run_sql("UPDATE depaper_installation SET old_installation_seen = ''").await;
+        start(&old).await;
+        assert_eq!(lost(&old).await, ["1|thumbnail"]);
+    }
+
     /// The file at the old place belongs to somebody else now.
     async fn a_place_with_another_document_is_not_used(old: Installation) {
         add_other_files(&old).await;
@@ -1047,7 +1071,17 @@ on_both_systems! {
                 assert!(text.contains(&line), "{text}");
             }
             assert!(!text.contains("Goes.pdf"), "{text}");
+            assert!(!text.contains("read these documents"), "{text}");
         }
+        // A document that is still there got a new archive file.
+        let note = r#"{"files":[{"folder":"archive","path":"Old.pdf"}],"waits":true,"renewal":{}}"#;
+        old.test.run_sql(&format!(
+            "INSERT INTO depaper_unfinished_removals (file_id, note) VALUES (1, '{note}')"
+        )).await;
+        let text = report(&old.places).await.unwrap();
+        let (removed, replaced) = text.split_once("Depaper has read these documents").unwrap();
+        assert!(removed.contains("Waits.pdf") && !removed.contains("Old.pdf"), "{text}");
+        assert!(replaced.contains(&format!("  1: {:?}\n", file(&old, "archive", "Old.pdf"))), "{text}");
     }
 
     /// The import was stopped before its files had their names, and v3.6.3 took

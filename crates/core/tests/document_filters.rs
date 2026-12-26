@@ -533,6 +533,7 @@ on_every_system! {
         let all = |excluded: &[i64]| DocumentSelection::Matching {
             filters: vec![Document::with_any(Related::Tag, vec![tag])],
             excluded: excluded.into(),
+            expected_count: None,
         };
         let tags = async |reader, selection| count(reader, selection).await.unwrap().tags;
         assert_eq!(tags(&as_anna, all(&[])).await, [(tag, 3), (secret, 3)].into());

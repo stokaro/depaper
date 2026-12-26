@@ -1,4 +1,4 @@
-//! The files of removed versions. The notes say which ones they are, see
+//! The files that have to go. The notes say which ones they are, see
 //! [`super::notes`].
 //!
 //! Everything here can run again after a crash at any place. Before the first
@@ -49,7 +49,7 @@ struct MediaFolder {
 
 /// What a run has seen until now.
 #[derive(Default)]
-struct Run {
+pub(super) struct Run {
     folder: MediaFolder,
     /// The versions whose files wait for the end of the old database, and whose
     /// notes have said so before.
@@ -65,7 +65,7 @@ struct Kept {
     /// Something else knows almost the same name, and the folder cannot say
     /// whether both are one file.
     in_doubt: HashSet<FilePlace>,
-    /// These versions are there again.
+    /// These versions are there, or there again.
     versions: BTreeSet<i64>,
 }
 
@@ -189,6 +189,7 @@ fn use_other_names(files: &mut [(NotedFile, Seen)]) {
 fn remove_all(
     lock: &MediaLock,
     trash: Option<&TrashFolder>,
+    owner: &str,
     files: Vec<NotedFile>,
 ) -> (Vec<NotedFile>, Vec<String>) {
     let (mut left, mut problems) = (Vec::new(), Vec::new());
@@ -205,8 +206,7 @@ fn remove_all(
         left.push(file);
         let Some(new_path) = new_path else {
             problems.push(format!(
-                "cannot delete {path} of a removed document, and the server tries it again: \
-                 {error}"
+                "cannot delete {path} of a {owner}, and the server tries it again: {error}"
             ));
             continue;
         };
@@ -309,8 +309,8 @@ impl Inner {
         let waiting = run.waiting.len();
         if waiting > 0 {
             tracing::info!(
-                "the files of {} that are gone wait, because the old database still names them; \
-                 `depaper old-database report` lists them",
+                "the files of {} that are gone or were read again wait, because the old database \
+                 still names them; `depaper old-database report` lists them",
                 counted(waiting, "version")
             );
         }
@@ -318,7 +318,7 @@ impl Inner {
     }
 
     /// Does what the notes of these versions say.
-    async fn follow_these(
+    pub(super) async fn follow_these(
         &self,
         lock: &Arc<MediaLock>,
         versions: &[i64],
@@ -328,6 +328,10 @@ impl Inner {
         // Another server can have done the work until now.
         let notes = notes::read(&mut connection, Some(versions)).await?;
         drop(connection);
+        // The old ones are in use until then.
+        let mut notes = self.place_thumbnails(lock, notes).await?;
+        // Only the trash knows where a removed original goes.
+        notes.retain(|note| note.renewal.is_some() || !self.only_renewals);
         let kept = self.kept(lock, &notes).await?;
         for note in notes {
             let (version, is_known) = (note.version, note.waits);
@@ -408,14 +412,15 @@ impl Inner {
     ) -> Result<bool, Error> {
         let media = &self.media;
         let files = std::mem::take(&mut note.files);
-        if kept.versions.contains(&note.version) {
+        let owner = note.owner();
+        if kept.versions.contains(&note.version) && note.renewal.is_none() {
             // Somebody has put an older database back, or has taken the old one
             // over again.
             tracing::warn!(
                 "the version {} was removed and is there again, so its files stay",
                 note.version
             );
-            return self.save(&note).await.map(|()| false);
+            return self.save(&note).await.map(|_| false);
         }
         let (waiting, files): (Vec<_>, Vec<_>) = files
             .into_iter()
@@ -423,8 +428,8 @@ impl Inner {
         if !waiting.is_empty() && !note.waits {
             for file in &waiting {
                 tracing::warn!(
-                    "{} belongs to a removed document, but the old database still names it, so it \
-                     stays until the old database is gone",
+                    "{} belongs to a {owner}, but the old database still names it, so it stays until \
+                     the old database is gone",
                     file.shown(media)
                 );
             }
@@ -479,9 +484,9 @@ impl Inner {
                 // soon, or it goes too.
                 Seen::Own(_) | Seen::Unknown(_) if kept.in_doubt.contains(&file.place()) => {
                     tracing::warn!(
-                        "{path} belongs to a removed document, but another document or import has \
-                         almost the same name, and perhaps the same file; so it stays, and the \
-                         server looks at it again"
+                        "{path} belongs to a {owner}, but another document or import has almost \
+                         the same name, and perhaps the same file; so it stays, and the server \
+                         looks at it again"
                     );
                     unknown.push(file);
                 }
@@ -494,23 +499,24 @@ impl Inner {
                     gone.push(file.place());
                 }
                 Seen::Missing => {
-                    tracing::warn!("{path} of a removed document was missing already");
+                    tracing::warn!("{path} of a {owner} was missing already");
                 }
                 Seen::Other => {
                     tracing::warn!(
-                        "{path} is not the file of the removed document, so it stays, and Depaper \
-                         does not look at it again"
+                        "{path} is not the file of the {owner}, so it stays, and Depaper does not \
+                         look at it again"
                     );
                 }
                 Seen::Unknown(error) => {
                     tracing::error!(
-                        "cannot look at {path} of a removed document, so it stays for now: {}",
+                        "cannot look at {path} of a {owner}, so it stays for now: {}",
                         reasons(&error)
                     );
                     unknown.push(file);
                 }
             }
         }
+        let mut frees_name = false;
         // The original goes first, or everything stays.
         let blocks = |file: &NotedFile| self.folder.is_some() && file.is_original();
         if unknown.iter().any(blocks) {
@@ -533,10 +539,17 @@ impl Inner {
         if !own.is_empty() {
             let left = note.files.len();
             note.files.extend(own);
-            self.save(&note).await?;
+            if !self.save(&note).await? {
+                // Somebody has removed the document meanwhile, and its note has
+                // these files too.
+                return Ok(false);
+            }
             let own = note.files.split_off(left);
+            frees_name |= own
+                .iter()
+                .any(|file| file.folder.folder() == Folder::ArchiveFiles);
             let (lock, trash) = (Arc::clone(lock), self.folder.clone());
-            let removed = blocking(move || remove_all(&lock, trash.as_ref(), own));
+            let removed = blocking(move || remove_all(&lock, trash.as_ref(), owner, own));
             let (left, problems) = removed.await;
             for problem in problems {
                 tracing::error!("{problem}");
@@ -544,6 +557,9 @@ impl Inner {
             note.files.extend(left);
         }
         self.save(&note).await?;
+        if frees_name && note.renewal.is_some() {
+            self.look_at_names(note.version).await?;
+        }
         Ok(waits)
     }
 
@@ -580,14 +596,19 @@ impl Inner {
         own
     }
 
-    async fn save(&self, note: &Note) -> Result<(), Error> {
+    /// False if the note is another one meanwhile. Then nothing is written.
+    async fn save(&self, note: &Note) -> Result<bool, Error> {
+        if note.renewal.is_some() {
+            return self.save_renewal(note).await;
+        }
         let mut connection = self.archive.database().writer().await?;
-        Ok(note.save(&mut connection).await?)
+        note.save(&mut connection).await?;
+        Ok(true)
     }
 
     /// The place of a volume that is not mounted looks as if all files were gone
     /// already. Then the notes must stay, or nobody removes the files later.
-    async fn check_mounted(&self) -> Result<(), Error> {
+    pub(super) async fn check_mounted(&self) -> Result<(), Error> {
         self.archive.check_media(&self.media).await?;
         let media = self.media.clone();
         // In an archive without documents, there is nothing to compare with. Then

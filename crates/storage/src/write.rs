@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::checksum::{CopyError, copy};
 use crate::marker::mark;
+use crate::names::{new_thumbnail_name, thumbnail_name};
 use crate::place::{OPEN_FILE, OPEN_FOLDER, Place};
 use crate::rename::{rename_new, sync_folder};
 use crate::{Error, Folder, MediaLock, Refusal, StoredFile, is_look_name};
@@ -185,6 +186,23 @@ impl MediaLock {
             Err(_) => to.remove_empty_folders(),
         }
         moved
+    }
+
+    /// Gives the file with the [`new_thumbnail_name`] of this version the place of
+    /// its thumbnail, whatever is there. Depaper replaces no other file. It can draw
+    /// a thumbnail again at any time.
+    ///
+    /// At each moment, a complete thumbnail is at the place. After an error or an
+    /// interruption, it is the old one or the new one.
+    pub fn replace_thumbnail(&self, id: i64) -> Result<(), Error> {
+        let root = self.media.folder(Folder::Thumbnails);
+        let (from, to) = (new_thumbnail_name(id), thumbnail_name(id));
+        let (from, to) = (Place::new(&root, &from)?, Place::new(&root, &to)?);
+        let folder = from.open_folder()?;
+        from.stat(&folder)?;
+        renameat(&folder, from.file, &folder, to.file)
+            .map_err(|errno| Error::at(to.path(), errno))?;
+        sync_folder(&folder).map_err(|source| Error::at(to.path(), source))
     }
 
     /// Deletes a file for good, and the folders that are empty then.

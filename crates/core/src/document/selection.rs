@@ -23,6 +23,8 @@ pub enum DocumentSelection {
     Matching {
         filters: Vec<Filter<Document>>,
         excluded: Vec<i64>,
+        /// How many documents the user has seen in the selection.
+        expected_count: Option<i64>,
     },
 }
 
@@ -49,14 +51,26 @@ impl DocumentSelection {
         are_slow(self.filters())
     }
 
-    /// The numbers of the selected documents.
+    /// The numbers of the selected documents. It is an error if the user has seen
+    /// another number of them.
     pub(crate) async fn ids(
         &self,
         connection: &mut Connection,
         actor: &Actor,
     ) -> Result<Vec<i64>, Error> {
         let rows = self.rows(connection, actor).await?;
-        ids::<Document>(connection, rows).await
+        let ids = ids::<Document>(connection, rows).await?;
+        if let Self::Matching {
+            expected_count: Some(expected),
+            ..
+        } = *self
+        {
+            let found = ids.len().cast_signed() as i64;
+            if expected != found {
+                return Err(Error::OtherCount { expected, found });
+            }
+        }
+        Ok(ids)
     }
 
     /// The rows of the selected documents, without any columns yet.
@@ -72,7 +86,9 @@ impl DocumentSelection {
                 check(connection, actor, ids).await?;
                 Ok(visible::<Document>(actor).and_where(is_one_of(ids)).take())
             }
-            Self::Matching { filters, excluded } => {
+            Self::Matching {
+                filters, excluded, ..
+            } => {
                 let mut rows = filtered(connection, actor, filters).await?;
                 if !excluded.is_empty() {
                     rows.and_where(is_one_of(excluded).not());

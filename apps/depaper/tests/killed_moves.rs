@@ -1,5 +1,5 @@
 //! A server that is killed again and again while the files of its documents get
-//! other names, and while it imports, changes and removes documents.
+//! other names, and while it imports, changes, removes and reads documents again.
 //!
 //! After each death, every version in the database has its files: at the paths
 //! in the database, or where a note says. Their content is the one of the
@@ -19,9 +19,9 @@ use std::time::{Duration, Instant};
 
 use common::{NewDocument, NewFile, Test, TestDatabase, named};
 use depaper_core::{
-    Actor, Archive, BulkEdit, BulkInput, Correspondent, Document, DocumentDetails, DocumentInput,
-    DocumentSelection, Error, FileNames, ImportTarget, Imports, Moves, SharingInput, Trash,
-    Trigger,
+    Actor, Archive, BulkAction, BulkEdit, BulkInput, Correspondent, Document, DocumentDetails,
+    DocumentInput, DocumentSelection, Error, FileNames, ImportTarget, Imports, Moves, SharingInput,
+    Trash, Trigger,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Database, System};
@@ -196,14 +196,24 @@ async fn change(archive: &Archive, server: &Value) {
             let new = server["correspondent"].as_i64().filter(|_| random(2) == 0);
             let edit = BulkEdit {
                 method: "set_correspondent",
-                input: BulkInput {
+                action: BulkAction::Change(Box::new(BulkInput {
                     correspondent_id: Some(new),
                     ..Default::default()
-                },
-                expected_count: None,
+                })),
                 trigger: Trigger::ApiUpload,
             };
             let selection = DocumentSelection::Ids(many);
+            is_fine(archive.start_bulk_edit(&user, &selection, &edit).await);
+        }
+        if random(20) == 0 {
+            // Only the imported ones have a content that somebody can read.
+            let last = ids.iter().rev().copied().take(3).collect();
+            let edit = BulkEdit {
+                method: "reprocess",
+                action: BulkAction::ReadAgain,
+                trigger: Trigger::ApiUpload,
+            };
+            let selection = DocumentSelection::Ids(last);
             is_fine(archive.start_bulk_edit(&user, &selection, &edit).await);
         }
     }

@@ -10,6 +10,7 @@ mod killed;
 mod page_edits;
 #[allow(dead_code)]
 mod program;
+mod renewals;
 mod signed;
 
 use std::fs;
@@ -66,6 +67,12 @@ fn programs() -> Programs {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_server_of_page_edits() {
     page_edits::kills::serve().await;
+}
+
+/// See `renewals::kills`.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_of_renewals() {
+    renewals::kills::serve().await;
 }
 
 /// The same with a search index. The task keeps the index up to date.

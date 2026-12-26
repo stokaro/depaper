@@ -143,6 +143,31 @@ A change writes many rows in parts, and PostgreSQL would plan the statements of 
 
 `change_all` ends with one call of `touch` for all documents that really changed. Whatever has to follow from a change of any document belongs there.
 
+`POST /api/documents/delete/` moves many documents to the [trash](trash.md) in the same way: a task does it, and it moves all or none. The user needs the right to delete each of them.
+
+### Reading a document again
+
+`POST /api/documents/reprocess/` reads documents again, for example after a change of the settings for OCR. The answer has the number of a task, and this task only adds one more for each document. So a document that nobody can read does not end the others, and a client sees the end of each one. The commands [`document_archiver` and `document_thumbnails`](commands.md) do the same work without a task.
+
+- **What changes:** the newest version gets another text, another thumbnail and another archive file. The number of pages is the one of the new reading. If the settings want no archive file, the old one stays. **The original never changes**, and the title, the tags and the time of the last change stay too.
+- **`remote_ocr` changes nothing yet.** Depaper has no other service that reads scans. With `true`, it reads the documents itself, and the log says so. [#200](https://github.com/stokaro/depaper/issues/200) will add the service.
+- **A text that somebody has corrected is lost to the reading, and not to the history.** The new text takes its place without a question, as in v3.6.3. The [history](#history) has an entry with the old and the new text, so nothing is gone for good. The entry has no user, because the task of a document belongs to nobody.
+- **Reading takes long, and nobody waits for it.** Others can change, move and delete the document meanwhile. The engines read a private copy. When they are done, Depaper looks again under the lock of the media folder: the document is not in the trash, the version is still the newest one, and its file is the one that was read. If not, the task fails, says why, and changes nothing.
+- **A failure leaves everything as it was.** The text, the archive file and the thumbnail change in one step or not at all. If only the picture of the first page fails, the old thumbnail stays.
+- **All other work goes first.** The queue starts a new reading only when nothing else waits. So an upload waits for the document that is being read at this moment, and not for the thousand behind it.
+- **An interruption is repeated.** If the server ends during a reading, the task starts again, up to three times like an import. An attempt counts only if it had its copy of the original. So if the media folder is on a share that hangs, you can stop and start Depaper as often as you want, and the document does not fail because of this. While the share hangs, the reading waits up to its [time limit](settings.md), and no import runs, because an import needs the media folder too. If the disk of the media folder is not mounted, each task fails with this reason and changes nothing, and a command ends. Start the operation again when the folder is back.
+
+`crates/core/src/renewal` has the work. `storing.rs` puts the files into their places in this order:
+
+1. A note in `depaper_unfinished_removals` says that the new files belong to nobody.
+2. The files get their names. The new archive file gets a free one, because the old one still has the best name. The new thumbnail waits under a name beside the old one, because a thumbnail has only one fixed name.
+3. One transaction writes the new text, the path of the archive file, the entry in the history and the end of the task. In the same transaction, the note changes: it has the old archive file and the new thumbnail now.
+4. The new thumbnail replaces the old one by a rename, the database learns about it, and the old archive file goes. After that, the archive file gets the name that it [should have](file-names.md).
+
+After an interruption, the next start does what the note says: before step 3 the new files go, and after it step 4 happens. Whoever asks for the thumbnail between the rename and the next transaction gets the new one, because the note names it. `apps/depaper/tests/renewals/kills.rs` kills a server at random moments and looks at every file.
+
+[Beside an old installation](trash.md#beside-an-old-installation), the files that the old database names stay until its data is gone.
+
 ### Changes of the pages
 
 `rotate/`, `edit_pdf/`, `remove_password/` and `merge/` make new PDF files of stored ones, and `merge_as_versions/` makes one document of several without a new file. All five are below `/api/documents/`, take only JSON, and answer like `bulk_edit/`: with the number of a task. `crates/core/src/pages.rs` has the operations, and `crates/processing/src/pages.rs` the calls of qpdf.

@@ -163,6 +163,113 @@ on_every_system! {
         check(&ada, ids[1], "Letter.txt", "Letter.txt");
     }
 
+    /// A client gets the text and the thumbnail at every moment.
+    async fn documents_are_read_again_beside_the_server(database: TestDatabase) {
+        let mut installation = Installation::new(&database.settings);
+        let server = installation.start();
+        let ada = installation.client(&server);
+        let mut ids = Vec::new();
+        for number in 0..4 {
+            let task = ada.upload(&format!("{number}.txt"), format!("the text {number}").as_bytes());
+            let record = ada.end_of(&task.unwrap(), SOON);
+            ids.push(record["related_document"].as_i64().unwrap());
+        }
+        let content = |ada: &Client, id: i64| {
+            ada.json(&format!("/api/documents/{id}/"), &[])["content"].clone()
+        };
+        let run = |arguments: &[&str]| {
+            let mut command = program(arguments[0], &database.settings);
+            for (name, value) in installation.command.get_envs() {
+                command.env(name, value.unwrap());
+            }
+            let output = command.args(&arguments[1..]).output().unwrap();
+            (output.status.code(), String::from_utf8(output.stderr).unwrap())
+        };
+        let thumb = format!("/api/documents/{}/thumb/", ids[0]);
+        let (_, picture) = ada.get(&thumb, &[]);
+        let is_over = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let readers: Vec<_> = (0..3).map(|_| {
+                scope.spawn(|| {
+                    let mut count = 0;
+                    while !is_over.load(Ordering::Relaxed) {
+                        assert_eq!(ada.get(&thumb, &[]), (200, picture.clone()));
+                        count += 1;
+                    }
+                    count
+                })
+            }).collect();
+            // A panic in here must not leave the readers alone.
+            struct End<'a>(&'a AtomicBool);
+            impl Drop for End<'_> {
+                fn drop(&mut self) {
+                    self.0.store(true, Ordering::Relaxed);
+                }
+            }
+            let end = End(&is_over);
+            let corrected = json!({ "content": "corrected" });
+            let first = ids[0].to_string();
+            for (arguments, count) in [
+                (&["document_thumbnails"][..], "4 documents were read again"),
+                (&["document_thumbnails", "-d", &first, "--processes", "1"], "1 document was"),
+                (&["document_thumbnails", "-d", "99999", "--no-progress-bar"], "0 documents were"),
+            ] {
+                ada.change(&format!("/api/documents/{first}/"), &corrected);
+                let (code, text) = run(arguments);
+                assert_eq!(code, Some(0), "{text}");
+                assert!(text.contains(count), "{text}");
+                assert_eq!(content(&ada, ids[0]), "corrected");
+            }
+            for arguments in [
+                &["document_archiver"][..],
+                &["document_archiver", "--overwrite", "--processes", "2"],
+                &["document_archiver", "-f", "-d", &first],
+            ] {
+                ada.change(&format!("/api/documents/{first}/"), &corrected);
+                let (code, text) = run(arguments);
+                assert_eq!(code, Some(0), "{text}");
+                assert_eq!(content(&ada, ids[0]), "the text 0");
+            }
+            drop(end);
+            let counts: Vec<i32> = readers.into_iter().map(|one| one.join().unwrap()).collect();
+            println!("{counts:?} pictures");
+        });
+
+        // One that nobody can read does not end the others.
+        let originals = installation.folder.path().join("media/documents/originals");
+        fs::remove_file(originals.join(format!("{:07}.txt", ids[1]))).unwrap();
+        let (code, text) = run(&["document_archiver"]);
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("3 documents were read again, and 1 stay as they were"), "{text}");
+        assert!(text.contains("The original is not at its place"), "{text}");
+        for arguments in [["--processes", "0"], ["--processes", "-1"]] {
+            for name in ["document_archiver", "document_thumbnails"] {
+                let (code, text) = run(&[&[name][..], &arguments].concat());
+                assert_eq!(code, Some(1), "{text}");
+                assert!(text.contains("needs a number from 1"), "{text}");
+            }
+        }
+
+        // The answer to an app of version 9 does not speak of a new document.
+        let request = json!({ "documents": [ids[0]] }).to_string();
+        let headers = [("Authorization", &*ada.token), ("Content-Type", "application/json")];
+        let line = "POST /api/documents/reprocess/";
+        let (status, answer) = exchange(&ada.address, line, &headers, request.as_bytes()).unwrap();
+        assert_eq!(status, 200, "{}", String::from_utf8_lossy(&answer));
+        let list = "/api/tasks/?task_name=reprocess_document";
+        let start = Instant::now();
+        loop {
+            let old = [installation::OLD];
+            let tasks = ada.json(list, &old);
+            if let Some(task) = tasks.as_array().unwrap().first() && task["status"] == "SUCCESS" {
+                assert_eq!((&task["type"], &task["result"]), (&json!("manual_task"), &Value::Null));
+                break;
+            }
+            assert!(start.elapsed() < SOON, "{tasks}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     async fn days_follow_the_time_zone_of_the_installation(database: TestDatabase) {
         // In this zone the day changes soon or a moment ago, so it is not the
         // day of UTC.

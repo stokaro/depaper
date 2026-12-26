@@ -1,4 +1,4 @@
-//! A change of many documents as a task. The request checks everything and
+//! An operation for many documents as a task. The request checks everything and
 //! writes the task, and the queue does the work later, with the rights of that
 //! moment.
 
@@ -7,20 +7,21 @@ use std::net::IpAddr;
 
 use depaper_database::{Connection, Meaning};
 use depaper_tasks::{
-    Cause, Failure, Kind as TaskKind, NewTask, Outcome, Running, Task, Trigger, add,
+    Cause, Failure, Kind as TaskKind, NewTask, Outcome, Running, Task, Trigger, add, add_all,
 };
 use depaper_texts::Language;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::DocumentSelection;
 use super::bulk::{self, BulkInput};
 use super::custom_field::{Linked, read_fields};
+use super::{DocumentSelection, move_into_trash};
 use crate::access::not_allowed;
+use crate::label::lock_these;
 use crate::live::Event;
 use crate::object::repeated;
 use crate::persistence::{GaveUp, Tries, persist};
-use crate::{Access, Action, Actor, Archive, BulkEnd, BulkOperation, Error, Kind, Right, reasons};
+use crate::{Access, Actor, Archive, BulkEnd, BulkOperation, Error, Kind, Right, reasons, renewal};
 
 /// The work is one transaction, and a refusal is about the documents or the
 /// rights. So a second try has the same answer.
@@ -38,10 +39,52 @@ pub struct BulkEdit {
     /// The name in the API. The record of the task has it, and the message at
     /// the end.
     pub method: &'static str,
-    pub input: BulkInput,
-    /// How many documents the user has seen in the selection.
-    pub expected_count: Option<i64>,
+    pub action: BulkAction,
     pub trigger: Trigger,
+}
+
+/// What happens to each of the documents.
+#[derive(Clone, Debug)]
+pub enum BulkAction {
+    Change(Box<BulkInput>),
+    /// All of them go to the trash.
+    Delete,
+    /// Each of them gets a task of its own, which reads it again.
+    ReadAgain,
+}
+
+/// The same in the record of a task. An older version has only written changes, so
+/// a record without this is one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Action {
+    #[default]
+    Change,
+    Delete,
+    ReadAgain,
+}
+
+impl Action {
+    fn is_change(&self) -> bool {
+        *self == Self::Change
+    }
+
+    /// The right that the user needs for each document. For a deletion, the one to
+    /// change documents is not enough, and the one to delete them neither.
+    fn access(self, input: &BulkInput) -> Access {
+        match self {
+            Self::Change => input.access(),
+            Self::Delete => Access::Delete,
+            Self::ReadAgain => Access::Change,
+        }
+    }
+
+    fn kind(self) -> TaskKind {
+        match self {
+            Self::Change | Self::ReadAgain => TaskKind::BulkUpdate,
+            Self::Delete => TaskKind::BulkDelete,
+        }
+    }
 }
 
 /// What the queue needs for the work. It is the part of the record that no
@@ -58,6 +101,8 @@ struct Assignment {
     /// The selection is fixed when the request arrives. A document that passes
     /// the filters later is not a part of it.
     documents: Vec<i64>,
+    #[serde(default, skip_serializing_if = "Action::is_change")]
+    action: Action,
     input: BulkInput,
 }
 
@@ -80,35 +125,46 @@ impl Archive {
         selection: &DocumentSelection,
         edit: &BulkEdit,
     ) -> Result<String, Error> {
-        actor.require(Right::To(Action::Change, Kind::Document))?;
+        actor.require(Right::To(crate::Action::Change, Kind::Document))?;
         let user = actor.user_id().ok_or_else(not_allowed)?;
-        let linked = bulk::linked_in(&edit.input);
+        let (action, input) = match &edit.action {
+            BulkAction::Change(input) => (Action::Change, BulkInput::clone(input)),
+            BulkAction::Delete => (Action::Delete, BulkInput::default()),
+            BulkAction::ReadAgain => (Action::ReadAgain, BulkInput::default()),
+        };
+        let linked = bulk::linked_in(&input);
         let documents = {
-            let (actor, selection, edit) = (actor.clone(), selection.clone(), edit.clone());
+            let (actor, selection, input) = (actor.clone(), selection.clone(), input.clone());
             self.read(selection.is_slow(), move |mut connection| async move {
-                let documents = selection.ids(&mut connection, &actor).await?;
-                let found = documents.len().cast_signed() as i64;
-                if let Some(expected) = edit.expected_count.filter(|expected| *expected != found) {
-                    return Err(Error::OtherCount { expected, found });
+                let connection = &mut connection;
+                let documents = selection.ids(connection, &actor).await?;
+                if action.is_change() {
+                    bulk::check_all(connection, &actor, &documents, &input, &linked).await?;
+                } else {
+                    let access = action.access(&input);
+                    let kind = Kind::Document;
+                    actor
+                        .require_all(connection, access, kind, &documents)
+                        .await?;
                 }
-                bulk::check_all(&mut connection, &actor, &documents, &edit.input, &linked).await?;
                 Ok(documents)
             })
             .await?
         };
-        let input = public_values(edit.method, documents.len());
+        let public_input = public_values(edit.method, documents.len());
         let assignment = Assignment {
             user,
             address: actor.address(),
             method: edit.method.into(),
             documents,
-            input: edit.input.clone(),
+            action,
+            input,
         };
         let task = NewTask {
-            kind: TaskKind::BulkUpdate,
+            kind: action.kind(),
             trigger: edit.trigger,
             owner: Some(user),
-            input,
+            input: public_input,
             private_input: Some(serde_json::to_string(&assignment).expect("it is JSON")),
         };
         let added = repeated(|| async {
@@ -154,6 +210,8 @@ pub(crate) async fn run(archive: &Archive, task: &Running) -> Result<Outcome, Fa
         Ok(Attempt::Done) => {
             archive.ring();
             archive.follow_names_later();
+            // A new reading is a task of its own.
+            archive.task_bell().ring();
             return Ok(outcome(&assignment));
         }
         // The answer to an earlier commit can be lost.
@@ -198,9 +256,28 @@ async fn attempt(
     let actor = actor.at(assignment.address);
     let mut change = archive.change(&mut transaction, &actor);
     let Assignment {
-        documents, input, ..
+        documents,
+        action,
+        input,
+        ..
     } = assignment;
-    bulk::change_all(&mut change, documents, input, linked).await?;
+    match action {
+        Action::Change => bulk::change_all(&mut change, documents, input, linked).await?,
+        Action::Delete | Action::ReadAgain => {
+            let connection = &mut *change.connection;
+            lock_these(connection, documents).await?;
+            let access = action.access(input);
+            let kind = Kind::Document;
+            actor
+                .require_all(connection, access, kind, documents)
+                .await?;
+            if *action == Action::Delete {
+                move_into_trash(connection, documents).await?;
+            } else {
+                read_again(connection, documents).await?;
+            }
+        }
+    }
     message(task, assignment.user, &assignment.method, BulkEnd::Success)
         .write(&mut transaction)
         .await?;
@@ -212,6 +289,14 @@ async fn attempt(
         Err(depaper_tasks::Error::Lost) => Ok(Attempt::Lost),
         Err(depaper_tasks::Error::Database(error)) => Err(error.into()),
     }
+}
+
+/// Adds a task for each document, the oldest one first. They come together with the end
+/// of this one, so a stop loses none of them.
+async fn read_again(connection: &mut Connection, documents: &[i64]) -> Result<(), Error> {
+    let documents = BTreeSet::from_iter(documents.iter().copied());
+    let tasks: Vec<_> = documents.into_iter().map(renewal::new_task).collect();
+    Ok(add_all(connection, &tasks).await?)
 }
 
 pub(crate) async fn has_succeeded(archive: &Archive, task: &Running) -> bool {
@@ -312,6 +397,7 @@ async fn refused_edit(
     let Assignment {
         user,
         documents,
+        action,
         input,
         ..
     } = assignment;
@@ -322,7 +408,7 @@ async fn refused_edit(
         linked.by(&read_fields(&mut connection, &new).await?)
     };
     let documents = documents.iter().copied().collect();
-    let needed = [(input.access(), documents), (Access::Change, linked)];
+    let needed = [(action.access(input), documents), (Access::Change, linked)];
     refused(archive, *user, needed).await
 }
 
@@ -340,7 +426,7 @@ pub(crate) async fn refused(
         return Ok(Vec::new());
     };
     if actor
-        .require(Right::To(Action::Change, Kind::Document))
+        .require(Right::To(crate::Action::Change, Kind::Document))
         .is_err()
     {
         return Ok(vec![

@@ -10,22 +10,12 @@ use depaper_core::{
     PageRequest, Right, SourceMode, Trigger, Version, VersionMerge,
 };
 
-use super::bulk::StartedJson;
-use super::selection::SelectionRequest;
+use super::bulk::{StartedJson, trigger};
+use super::selection::TargetRequest;
 use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission};
 use crate::texts::Text;
 
 const OPERATIONS: &str = "operations";
-
-fn trigger(fields: &mut Fields<'_>) -> Trigger {
-    let about = "Whether a user has started this in the web interface. The record of the task \
-                 shows it.";
-    let is_from_web = fields.field("from_webui").about(about).boolean();
-    match is_from_web {
-        Some(true) => Trigger::WebUi,
-        _ => Trigger::ApiUpload,
-    }
-}
 
 fn source_mode(fields: &mut Fields<'_>) -> SourceMode {
     let about = "Which file is read. `latest_version`: the newest one of the document. \
@@ -75,7 +65,7 @@ fn quarter_turns(degrees: i64) -> Result<i32, Text> {
 }
 
 struct RotateRequest {
-    selection: SelectionRequest,
+    target: TargetRequest,
     degrees: i32,
     mode: SourceMode,
     trigger: Trigger,
@@ -94,7 +84,7 @@ impl Input for RotateRequest {
         let degrees = fields.field("degrees").required().about(about);
         Self {
             degrees: degrees.number(quarter_turns).unwrap_or_default(),
-            selection: SelectionRequest::read(fields),
+            target: TargetRequest::read(fields),
             mode: source_mode(fields),
             trigger: trigger(fields),
         }
@@ -295,7 +285,7 @@ async fn rotate(call: Call, body: Body<RotateRequest>) -> Result<Json<StartedJso
     let edit = PageEdit::Turn {
         degrees: request.degrees,
     };
-    let selection = request.selection.selection(&call).await?;
+    let selection = request.target.selection(&call).await?;
     start(&call, &selection, edit, request.mode, request.trigger).await
 }
 

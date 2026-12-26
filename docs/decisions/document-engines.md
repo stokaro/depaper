@@ -35,7 +35,7 @@ The rules for child processes are in the [server architecture](server-architectu
 | `picture` | file, kind, page, largest width and height | the picture, upright and on white, as WebP | #46 |
 | `languages`, `missing_languages` | | the languages with data, and those without | #43, #70 |
 
-`process` makes the decisions of #43 and #44 itself: whether text recognition runs, which text counts, and whether there is an archive file. So the import, the workflow of new processing (#118) and the tests all follow the same rules.
+`process` makes the decisions of #43 and #44 itself: whether text recognition runs, which text counts, and whether there is an archive file. So the import, a new reading of a stored document and the tests all follow the same rules.
 
 All calls block, so the server makes them on a thread for blocking work. One value of `Processing` serves the whole server, because its limits for simultaneous work hold for all calls together. A call can be canceled from another thread.
 

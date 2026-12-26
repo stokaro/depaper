@@ -14,7 +14,7 @@ use super::plan::{self, Candidate, Decision, Which, path_of, versions};
 use super::trouble::{Trouble, check_folder};
 use super::{Inner, Plan, Progress, Turn, Wish};
 use crate::document::holders::old_data;
-use crate::document::naming::{NewName, Taken, give_back};
+use crate::document::naming::{NewName, Taken, give_back, number_in_series};
 use crate::document::parts::FILES;
 use crate::document::stored::IDENTITIES;
 use crate::document::these;
@@ -452,6 +452,16 @@ pub(super) async fn lock_documents(
         .collect())
 }
 
+/// Whether an archive file only loses the number behind its name. The new archive file
+/// of a document that was read again has one for a moment, and nothing about the
+/// document has changed.
+fn loses_its_number(file: &NotedMove) -> bool {
+    const PDF: &str = ".pdf";
+    let base = file.to.strip_suffix(PDF);
+    let number = base.and_then(|base| number_in_series(&file.from, base, PDF));
+    file.part == Part::Archive && number.is_some_and(|number| number > 0)
+}
+
 /// Writes the results of a turn. A document that somebody has removed in the
 /// meantime has no row, and its files are in the note about the removal.
 async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Result<(), Error> {
@@ -464,7 +474,7 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
         let Some(&(modified, moved, before)) = there.get(document) else {
             continue;
         };
-        let mut is_moved = false;
+        let (mut is_moved, mut is_changed) = (false, false);
         for version in versions.get(document).into_iter().flatten() {
             let files = outcome.moved.iter();
             let files = files.filter(|(file, _)| {
@@ -472,6 +482,7 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
             });
             let files: Vec<_> = files.collect();
             is_moved |= !files.is_empty();
+            is_changed |= files.iter().any(|(file, _)| !loses_its_number(file));
             // Nobody looks at the names in the trash before a file comes back.
             let is_in_trash = outcome.is_in_trash || version.deleted_at.is_some();
             let has_old_name = match outcome.failed.contains(&version.id) {
@@ -485,7 +496,7 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
                 write_paths(connection, version.id, &files, has_old_name).await?;
             }
         }
-        if is_moved {
+        if is_changed {
             // Another move just before this one is not a change either.
             let before = before
                 .filter(|_| moved == Some(modified))
@@ -499,6 +510,8 @@ async fn commit(connection: &mut Connection, outcomes: &[(i64, Outcome)]) -> Res
                 .and_where(Expr::col(Alias::new("id")).eq(*document))
                 .take();
             connection.execute(&update).await?;
+        }
+        if is_moved {
             changed.push(*document);
         }
         let mut row = rows.remove(document).unwrap_or_default();

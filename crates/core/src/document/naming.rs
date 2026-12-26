@@ -456,9 +456,37 @@ impl Question<'_> {
     ) -> Result<Result<Names, NoName>, Error> {
         let mut series = vec![(Folder::Originals, extension)];
         series.extend(has_archive.then_some((Folder::ArchiveFiles, ".pdf")));
+        let names = self.free_in(database, base, &series).await?;
+        Ok(names.map(|names| {
+            let mut names = names.into_iter();
+            Names {
+                original: names.next().unwrap_or_default(),
+                archive: names.next(),
+            }
+        }))
+    }
+
+    /// The same for a new archive file of a version whose original is there.
+    pub async fn free_archive_name(
+        &self,
+        database: &Database,
+        base: &str,
+    ) -> Result<Result<String, NoName>, Error> {
+        let series = [(Folder::ArchiveFiles, ".pdf")];
+        let names = self.free_in(database, base, &series).await?;
+        Ok(names.map(|mut names| names.pop().unwrap_or_default()))
+    }
+
+    /// One name for each of these folders, with the extension there.
+    async fn free_in(
+        &self,
+        database: &Database,
+        base: &str,
+        series: &[(Folder, &str)],
+    ) -> Result<Result<Vec<String>, NoName>, Error> {
         let mut series: Vec<_> = series
-            .into_iter()
-            .map(|(folder, extension)| Series {
+            .iter()
+            .map(|&(folder, extension)| Series {
                 folder,
                 extension,
                 next: 0,
@@ -511,15 +539,11 @@ impl Question<'_> {
             }
             count = (count * 4).min(1000);
         }
-        let mut names = series.into_iter().map(|series| series.found);
-        let names = Names {
-            original: names.next().flatten().unwrap_or_default(),
-            archive: names.next().flatten(),
-        };
-        for name in [Some(&names.original), names.archive.as_ref()]
+        let names: Vec<_> = series
             .into_iter()
-            .flatten()
-        {
+            .filter_map(|series| series.found)
+            .collect();
+        for name in &names {
             if let Err(refusal) = check_length(name) {
                 return Ok(Err(refusal.into()));
             }
@@ -563,7 +587,7 @@ fn numbered(base: &str, number: u32, extension: &str) -> String {
 }
 
 /// The number of a name in the series `base`, `base_01`, `base_02` and so on.
-fn number_in_series(path: &str, base: &str, extension: &str) -> Option<u32> {
+pub(crate) fn number_in_series(path: &str, base: &str, extension: &str) -> Option<u32> {
     let rest = path.strip_prefix(base)?.strip_suffix(extension)?;
     if rest.is_empty() {
         return Some(0);

@@ -9,14 +9,15 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::live::{browser, reader};
-use common::{NewDocument, Test, TestDatabase, holders};
+use common::{NewDocument, NewFile, Test, TestDatabase, holders};
 use depaper_core::{
-    Actor, Archive, BulkEdit, BulkEnd, BulkInput, BulkOperation, Document, DocumentSelection,
-    Error, GrantsInput, HoldersInput, LiveMessage, Problems, Related, SharingDetails, SharingInput,
-    SharingWay, Trigger,
+    Actor, Archive, BulkAction, BulkEdit, BulkEnd, BulkInput, BulkOperation, Document,
+    DocumentSelection, Error, GrantsInput, HoldersInput, LiveMessage, Problems, Related,
+    SharingDetails, SharingInput, SharingWay, Trash, Trigger,
 };
 use depaper_database::sea_query::{Alias, Expr, Query};
 use depaper_database::{Database, System};
+use depaper_storage::MediaStore;
 use depaper_tasks::{Jobs, Limits, Patience};
 use importer::{Importer, Record, Working, open, programs, settings};
 use killed::{Server, read_database, server_settings, write_database};
@@ -35,8 +36,7 @@ const MANY: usize = 300;
 fn edit(method: &'static str, input: BulkInput) -> BulkEdit {
     BulkEdit {
         method,
-        input,
-        expected_count: None,
+        action: BulkAction::Change(Box::new(input)),
         trigger: Trigger::ApiUpload,
     }
 }
@@ -148,6 +148,70 @@ on_every_system! {
         working.stop().await;
     }
 
+    async fn many_documents_go_to_the_trash_in_one_step(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let all = [&EDITOR[..], &["delete_document"]].concat();
+        let mut anna = reader(test, "anna", &all).await;
+        let mut ben = reader(test, "ben", &EDITOR).await;
+        let mut ids = Vec::new();
+        for _ in 0..3 {
+            ids.push(owned(test, anna.user).await);
+        }
+        let version = NewFile::default().insert_version(&test.database, ids[1]).await;
+        share(test, ids[2], ben.user, false).await;
+        let delete = BulkEdit {
+            method: "delete",
+            action: BulkAction::Delete,
+            trigger: Trigger::WebUi,
+        };
+        // The rights count again when the work starts, and one document is not enough.
+        let task = start(test, anna.user, &ids, &delete).await.unwrap();
+        test.sql(&format!(
+            "UPDATE depaper_documents SET owner_id = {} WHERE id = {}", ben.user, ids[0]
+        )).await;
+        anna.heard(test).await;
+        ben.heard(test).await;
+        let working = importer.start().await;
+        let record = importer.end_of(&task).await;
+        let message = format!(
+            "Nothing was changed. You cannot see these documents anymore, or they are gone: {}.",
+            ids[0]
+        );
+        is_failure(&record, "PermissionDenied", &message);
+        assert_eq!(importer.document_ids().await, ids);
+        test.sql(&format!(
+            "UPDATE depaper_documents SET owner_id = {} WHERE id = {}", anna.user, ids[0]
+        )).await;
+        anna.heard(test).await;
+
+        let task = start(test, anna.user, &ids, &delete).await.unwrap();
+        let record = importer.end_of(&task).await;
+        assert_eq!(record.status, "success", "{record:?}");
+        assert_eq!(record.result, json!({ "document_count": 3, "operation": "delete" }));
+        assert_eq!(importer.document_ids().await, [0; 0]);
+        // Everybody hears of the documents that they could see, in one message.
+        let gone = |heard: Vec<LiveMessage>| {
+            let mut gone = Vec::new();
+            for message in heard {
+                if let LiveMessage::DocumentsDeleted(mut ids) = message {
+                    ids.sort_unstable();
+                    gone.push(ids);
+                }
+            }
+            gone
+        };
+        assert_eq!(gone(anna.heard(test).await), [ids.clone()]);
+        assert_eq!(gone(ben.heard(test).await), [[ids[2]]]);
+        let files = MediaStore::open(&importer.path("media")).unwrap();
+        let trash = Trash::new(test.archive.clone(), files, None, None);
+        // They come back with their versions.
+        trash.restore(&test.system, &ids).await.unwrap();
+        let versions = importer.document(&test.system, ids[1]).await.versions;
+        assert_eq!(versions.iter().map(|one| one.id).collect::<Vec<_>>(), [version, ids[1]]);
+        working.stop().await;
+    }
+
     async fn the_rights_count_when_the_work_starts(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let test = &importer.test;
@@ -226,20 +290,20 @@ on_every_system! {
         let two = NewDocument { tags: vec![old], ..Default::default() }.insert(&test.database).await;
         let hidden = NewDocument { tags: vec![old], owner: Some(test.user("ben", &[]).await.0), ..Default::default() };
         let hidden = hidden.insert(&test.database).await;
-        let selection = DocumentSelection::Matching {
+        let selection = |count| DocumentSelection::Matching {
             filters: vec![Document::with_any(Related::Tag, vec![old])],
             excluded: Vec::new(),
+            expected_count: Some(count),
         };
+        let edit = add_tag(new);
         for wrong in [1, 3] {
-            let edit = BulkEdit { expected_count: Some(wrong), ..add_tag(new) };
-            let result = test.archive.start_bulk_edit(&actor, &selection, &edit).await;
+            let result = test.archive.start_bulk_edit(&actor, &selection(wrong), &edit).await;
             assert!(
                 matches!(result, Err(Error::OtherCount { expected, found: 2 }) if expected == wrong),
                 "{result:?}"
             );
         }
-        let edit = BulkEdit { expected_count: Some(2), ..add_tag(new) };
-        let task = test.archive.start_bulk_edit(&actor, &selection, &edit).await.unwrap();
+        let task = test.archive.start_bulk_edit(&actor, &selection(2), &edit).await.unwrap();
         // One comes, and one goes.
         let late = NewDocument { tags: vec![old], ..Default::default() }.insert(&test.database).await;
         test.sql(&format!("DELETE FROM depaper_document_tags WHERE document_id = {two}")).await;

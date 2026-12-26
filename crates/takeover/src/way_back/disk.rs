@@ -209,6 +209,26 @@ impl Check {
                 other_name: None,
             };
         }
+        // Depaper was stopped after a new thumbnail got the place of the old one. The
+        // server tells the database about it when it has started.
+        let coming = self.stored.coming_thumbnail.as_ref();
+        let coming = coming.filter(|_| part == Part::Thumbnail).zip(own);
+        let is_there = coming.is_some_and(|(coming, own)| {
+            matches!(
+                Content::read(media, &self.stored, part, own),
+                Content::Read(identity, content)
+                    if identity.as_str() == coming.identity || content == coming.checksum
+            )
+        });
+        if is_there {
+            return Found::There {
+                moved_to: None,
+                identity: None,
+                checksum: None,
+                is_copy: false,
+                other_name: None,
+            };
+        }
         // paperless-ngx has deleted its file, and Depaper has noted one more name.
         let mut names = self.stored.old_names.iter();
         let name = names.find(|name| {

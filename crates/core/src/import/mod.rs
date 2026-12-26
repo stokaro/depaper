@@ -63,6 +63,7 @@ use shares::Shares;
 pub use target::ImportTarget;
 pub use values::ImportValues;
 pub(crate) use values::clean_name;
+pub(crate) use work::{about_pixels, is_about_the_name, outcome, read_file, tell_log};
 
 /// How many imports of one user can wait. Each has a file on the disk.
 pub const MOST_WAITING: i64 = 10_000;

@@ -52,7 +52,7 @@ impl Script {
 
 impl Work for Script {
     fn kinds(&self) -> &[Kind] {
-        &[Kind::ConsumeFile, Kind::BulkUpdate]
+        &[Kind::ReprocessDocument, Kind::ConsumeFile, Kind::BulkUpdate]
     }
 
     async fn run(&self, task: Running) -> Result<Outcome, Unfinished> {
@@ -384,6 +384,27 @@ on_every_system! {
         let journal = script.journal_with(8).await;
         let starts: Vec<_> = journal.iter().filter(|line| line.starts_with("start")).collect();
         assert_eq!(starts, ["start b 1", "start d 1", "start a 1", "start c 1"]);
+        server.stop().await;
+    }
+
+    /// There can be thousands of new readings, and an upload does not wait for them.
+    async fn a_new_reading_comes_after_all_other_work(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        for name in ["again 1", "again 2"] {
+            test.add_kind(Kind::ReprocessDocument, name, json!({})).await;
+        }
+        test.add_kind(Kind::BulkUpdate, "change", json!({})).await;
+        test.add("upload", json!({})).await;
+        // It comes after the other imports, and not after the readings.
+        let last = test.records().await[3].id;
+        test.add("upload 2", json!({})).await;
+        let script = Script::default();
+        script.waiting.lock().unwrap().last = vec![last];
+        let server = test.serve(&script, ONE).await;
+        let journal = script.journal_with(10).await;
+        let starts: Vec<_> = journal.iter().filter(|line| line.starts_with("start")).collect();
+        let expected = ["change", "upload 2", "upload", "again 1", "again 2"];
+        assert_eq!(starts, expected.map(|name| format!("start {name} 1")).each_ref());
         server.stop().await;
     }
 
