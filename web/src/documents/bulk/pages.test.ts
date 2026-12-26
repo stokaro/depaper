@@ -37,7 +37,8 @@ describe('the end of an operation', () => {
     expect(linesOfNotes(notesFrom(result), titles, text)).toEqual([
       'pages-needs-password Contract',
       'pages-not-a-pdf Notes, untitled 6',
-      'pages-without-bookmarks untitled 7',
+      // Nobody knows whether this one has a title.
+      'pages-without-bookmarks document-number 7',
     ]);
   });
 
@@ -61,7 +62,7 @@ describe('the end of an operation', () => {
     expect(failuresIn(`${some} ${start} ${list}.`)).toEqual({ isPart: true, failed, more: 0 });
     expect(failuresIn(`${none} ${start} ${list} and 12 more.`)).toEqual({ isPart: false, failed, more: 12 });
     expect(listOf([4, 15, 6], new Map([[4, 'Contract']]), text, 12)).toBe(
-      'names-and-more Contract, untitled 15, untitled 6 12',
+      'names-and-more Contract, document-number 15, document-number 6 12',
     );
   });
 

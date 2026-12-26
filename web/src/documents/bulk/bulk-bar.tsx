@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { Counts, CustomField, Document } from '../../api/client.ts';
+import { idsAtOnce } from '../../api/queries.ts';
 import { notify } from '../../notices/store.ts';
 import { may, type Right } from '../../pages/table.ts';
 import { ActionButton, IconButton, RefusableButton } from '../../parts/button.tsx';
@@ -33,7 +34,7 @@ import {
 } from './change.ts';
 import { mostTurned, type Titles } from './pages.ts';
 import { clickField, clickTag } from './plan.ts';
-import { selectionQuery } from './request.ts';
+import { selectionQuery, titlesOf } from './request.ts';
 import { newsFor, useSending } from './use-sending.ts';
 import { ValuesDialog } from './values-dialog.tsx';
 
@@ -206,8 +207,17 @@ export function BulkBar({
   const [titles, setTitles] = useState<Titles>(new Map());
   const begin = (next: Open) => {
     setOpen(next);
-    setTitles(new Map(documents.map(({ id, title }) => [id, title ?? ''])));
+    const onPage = new Map(documents.map(({ id, title }) => [id, title ?? '']));
+    setTitles(onPage);
     sending.begin(now);
+    // Nobody can ask for the title of a document that is gone. So this asks before, also for the other pages.
+    const others = chosen.isAll ? [] : [...chosen.ids].filter((id) => !onPage.has(id));
+    if (others.length && others.length <= idsAtOnce)
+      titlesOf(others).then(
+        (more) => setTitles((known) => new Map([...more, ...known])),
+        // Then the documents have their numbers.
+        () => {},
+      );
   };
   const effectIn = ({ kind, plan, items, counts }: Wish, selected: number) =>
     effectOf(kind, plan, items, counts, selected);

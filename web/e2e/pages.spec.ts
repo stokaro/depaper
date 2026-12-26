@@ -594,16 +594,50 @@ for (const [locale, words] of Object.entries({
       const dialog = page.getByRole('dialog');
       const warning = dialog.getByText(words.warning);
       const boxes = [words.archive, words.remove].map((name) => dialog.getByRole('checkbox', { name }));
-      // Only both together lose the original.
-      for (const one of boxes) {
-        await expect(warning).toHaveCount(0);
-        await one.press('Space');
-      }
-      await expect(warning).toBeVisible();
-      await boxes[0]?.press('Space');
+      const [archive, trash] = boxes;
+      // Only both together lose the original, and not the archive version or the trash alone.
+      await archive?.press('Space');
+      await expect(archive ?? dialog).toBeChecked();
       await expect(warning).toHaveCount(0);
+      await trash?.press('Space');
+      await expect(warning).toBeVisible();
+      await archive?.press('Space');
+      await expect(trash ?? dialog).toBeChecked();
+      await expect(warning).toHaveCount(0);
+      await expect(dialog.getByText(/\b0\b/)).toHaveCount(0);
     });
   });
+
+test.describe('a server that does not say which documents are in the list', () => {
+  test.use({ expectedMessages: [/Failed to load|Load failed|NetworkError|access control|aborted/i] });
+
+  test('changes nothing, and the dialog says so', async ({ page }) => {
+    // The page waits 20 seconds for the answer.
+    test.slow();
+    const sent = requestsTo(page, 'rotate');
+    await page.goto(listOf(sixty));
+    await expect(page.locator('[data-document]')).toHaveCount(50);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('a');
+    await expect(documentCount(page)).toHaveText(/60.*selected$/);
+    let isSilent = true;
+    await page.route(/\/api\/documents\/\?.*fields=id$/, async (route) => {
+      if (!isSilent) await route.continue();
+    });
+    await actions(page).click();
+    await inMenu(page, 'Turn').click();
+    await press(turning(page), 'Turn right');
+    await press(turning(page), 'Turn');
+    const words = turning(page).getByText(/Nothing has changed yet, because the server did not say in time/);
+    await expect(words).toBeVisible({ timeout: 40_000 });
+    await expect(turning(page)).not.toContainText('did not answer');
+    expect(sent).toEqual([]);
+    isSilent = false;
+    await press(turning(page), 'Turn');
+    await expect(notice(page, /pages of \W*60\W* documents are turned/)).toBeVisible();
+    expect(sent).toHaveLength(1);
+  });
+});
 
 test.describe('in a window of 320 pixels', () => {
   test.use({ viewport: { width: 320, height: 568 } });

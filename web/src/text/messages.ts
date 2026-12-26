@@ -28,6 +28,7 @@ export interface Messages {
   'tab-title': { page: string | number; archive: string | number };
   'to-dashboard': { archive: string | number };
   'loading': undefined;
+  'loading-long': undefined;
   'back-to-documents': undefined;
   'back-to-dashboard': undefined;
   'close': undefined;
@@ -233,6 +234,7 @@ export interface Messages {
   'column-modified': undefined;
   'column-score': undefined;
   'untitled': { id: string | number };
+  'document-number': { id: string | number };
   'no-documents': undefined;
   'no-documents-help': undefined;
   'no-matches': undefined;
@@ -372,10 +374,12 @@ export interface Messages {
   'bulk-other-tags': undefined;
   'bulk-other-tags-repeated': undefined;
   'bulk-tags-unknown': undefined;
+  'bulk-list-unknown': undefined;
   'bulk-other-number-repeated': { count: string | number };
   'bulk-closed-number': { count: string | number };
   'bulk-closed-tags': undefined;
   'bulk-closed-unknown': undefined;
+  'bulk-closed-list': undefined;
   'bulk-gone': { names: string | number };
   'bulk-no-right': undefined;
   'bulk-not-owner': undefined;

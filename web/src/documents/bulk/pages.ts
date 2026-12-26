@@ -86,11 +86,11 @@ export function groupsOf(exceptions: readonly Exception[]): Map<string, number[]
   return groups;
 }
 
-/** `more` is the number of other documents that nobody can name. */
+/** `more` is the number of other documents that nobody can name. One without an entry in `titles` can have a title. */
 export function listOf(ids: readonly number[], titles: Titles, text: Translate, more = 0): string {
   const names = ids
     .slice(0, mostNamed)
-    .map((id) => titles.get(id) || text('untitled', { id: String(id) }))
+    .map((id) => titles.get(id) || text(titles.has(id) ? 'untitled' : 'document-number', { id: String(id) }))
     .join(', ');
   const rest = Math.max(ids.length - mostNamed, 0) + more;
   return rest > 0 ? text('names-and-more', { names, count: rest }) : names;

@@ -141,6 +141,34 @@ test.describe('deleting', () => {
     await expect(page.getByText('You do not have the right to delete documents.')).toBeVisible();
   });
 
+  test.describe('that the server refuses', () => {
+    test.use({ expectedMessages: [/403/] });
+
+    test('has the reason in the dialog, and works when it is sent again', async ({ page }) => {
+      let isRefused = true;
+      await page.route('**/api/documents/delete/', async (route) => {
+        if (!isRefused) return route.continue();
+        isRefused = false;
+        await route.fulfill({ status: 403, json: { detail: 'Your rights do not allow this.' } });
+      });
+      await select(page, three);
+      await choose(page, 'Delete …');
+      await press(deleting(page), 'Move to the trash');
+      await expect(deleting(page)).toContainText('Your rights do not allow this.');
+      expect(await trash(page)).toEqual([]);
+      await press(deleting(page), 'Move to the trash');
+      await expect(notice(page, /3\W* documents are in the trash/)).toBeVisible();
+      expect(await trash(page)).toEqual(three);
+    });
+  });
+
+  test('of one document leaves the other one selected', async ({ page }) => {
+    await select(page, [first, second], three);
+    await page.request.delete(`api/documents/${second}/`);
+    await expect(documentCount(page)).toHaveText(/^\W*1\W.*selected$/);
+    await expect(page.locator(`[data-document="${first}"]`)).toHaveAttribute('aria-selected', 'true');
+  });
+
   test.describe('after a change of somebody else', () => {
     test.use({ expectedMessages: [/400|409/] });
 
@@ -158,6 +186,23 @@ test.describe('deleting', () => {
       await press(deleting(page), 'Move to the trash');
       await expect(notice(page, /2\W* documents are in the trash/)).toBeVisible();
       expect(await trash(page)).toEqual(three);
+    });
+
+    test('names a document of another page of the list too', async ({ page }) => {
+      await page.goto(listOf(sixty));
+      await expect(page.locator('[data-document]')).toHaveCount(50);
+      const [one = 0, two = 0] = await shownDocuments(page);
+      await patch(page, one, { title: 'Old invoice' });
+      for (const id of [one, two]) await page.locator(`[data-document="${id}"]`).click(free);
+      await page.getByRole('button', { name: 'Next page' }).first().click();
+      await expect(page.locator('[data-document]')).toHaveCount(10);
+      await expect(documentCount(page)).toHaveText(/2.*selected$/);
+      const titles = page.waitForResponse(/\/api\/documents\/\?.*fields=id%2Ctitle/);
+      await choose(page, 'Delete …');
+      await titles;
+      await page.request.delete(`api/documents/${one}/`);
+      await press(deleting(page), 'Move to the trash');
+      await expect(deleting(page)).toContainText(/Deleted or hidden from you: \W*Old invoice/);
     });
 
     test('asks again when the list has another document', async ({ page }) => {

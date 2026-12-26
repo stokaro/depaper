@@ -46,6 +46,8 @@ tab-title = { $page } – { $archive }
 # Link around the logo. $archive is the title of the installation.
 to-dashboard = { $archive }, to the dashboard
 loading = Loading
+# After some seconds, beside the text above or alone
+loading-long = The server needs longer than usual for this.
 back-to-documents = Back to the documents
 back-to-dashboard = Go to the dashboard
 close = Close
@@ -370,6 +372,8 @@ column-modified = Changed
 column-score = Relevance
 # Shown for a document that has no title.
 untitled = Untitled document { $id }
+# For a document whose title Depaper does not know
+document-number = Document { $id }
 no-documents = No documents yet.
 no-documents-help = Upload files with the button at the top, or drop them on this page.
 no-matches = No document matches these filters.
@@ -581,12 +585,14 @@ bulk-other-tags = Nothing has changed yet. In the meantime, somebody has moved, 
 # The same, after an attempt without an answer.
 bulk-other-tags-repeated = Somebody has moved, added or deleted a tag, so other tags change now. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
 bulk-tags-unknown = Nothing has changed yet, because the tags did not load. Without them, Depaper cannot say which ones change. Confirm once more to try again.
+bulk-list-unknown = Nothing has changed yet, because the server did not say in time which documents are in the list. Confirm once more to try again.
 # The selection has another number of documents, after an attempt without an answer.
 bulk-other-number-repeated = The selection now has another number of documents: { $count }. The server did not answer before, so it may have made the change already. Look at the list before you confirm once more.
 # The details of a notice, after "Nothing was changed". The user has closed the dialog before the answer came.
 bulk-closed-number = In the meantime, the selection has got another number of documents: { $count }.
 bulk-closed-tags = In the meantime, somebody has moved, added or deleted a tag, so other tags would change now.
 bulk-closed-unknown = The tags did not load, so Depaper cannot say which ones would change.
+bulk-closed-list = The server did not say in time which documents are in the list.
 # After one of the two sentences above. $names has titles of documents. The page cannot tell which of the two it is.
 bulk-gone = Deleted or hidden from you: { $names }.
 bulk-no-right = You may not change all of the selected documents.

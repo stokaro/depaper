@@ -84,3 +84,21 @@ test('who may not see tasks learns that the end is not known', async ({ page, re
   await expect(notice(page, /Depaper cannot say here when that is/)).toBeVisible();
   await expect.poll(async () => (await archive.read(id)).content, { timeout: 25_000 }).toBe(before);
 });
+
+test('the server goes on with the readings when the browser is closed', async ({ page, request }) => {
+  const archive = await Archive.open(page, request, base);
+  const mark = randomBytes(4).toString('hex');
+  const ids: number[] = [];
+  for (const name of ['one', 'two'])
+    ids.push(await archive.import(`${name}-${mark}.pdf`, createPdf(`${name} ${mark}`, 'Anna', 1)));
+  const before = await Promise.all(ids.map(async (id) => (await archive.read(id)).content));
+  for (const id of ids) await archive.change(id, { content: 'Corrected by hand' });
+  await chooseForAll(page, ids, /^Read again/);
+  const answer = page.waitForResponse(/\/api\/documents\/reprocess\/$/);
+  await press(page, 'Read again');
+  await answer;
+  await page.close();
+  await expect
+    .poll(() => Promise.all(ids.map(async (id) => (await archive.read(id)).content)), { timeout: 25_000 })
+    .toEqual(before);
+});

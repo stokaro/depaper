@@ -7,6 +7,7 @@ import {
   documentsOfServer,
   expect,
   muchLater,
+  ownArchive,
   ownDocument,
   ownTag,
   showAs,
@@ -584,4 +585,24 @@ test('titles of every kind fit into the list', async ({ page, request }) => {
       await staysInWidth(page);
     }
   }
+});
+
+test('a list that needs long says so, and the sentence goes away with the answer', async ({ page }) => {
+  await ownArchive(page);
+  let answer = () => {};
+  const isReady = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(/\/api\/documents\/\?.*page_size=50/, async (route) => {
+    await isReady;
+    await route.continue();
+  });
+  await page.goto('documents');
+  const words = page.getByText('The server needs longer than usual for this.');
+  await expect(documentCount(page)).toHaveText('Loading');
+  await expect(words).toHaveCount(0);
+  await expect(words).toBeVisible({ timeout: 20_000 });
+  answer();
+  await expect(page.locator('[data-document]').first()).toBeVisible();
+  await expect(words).toHaveCount(0);
 });

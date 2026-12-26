@@ -18,6 +18,7 @@ import { ActionButton } from '../parts/button.tsx';
 import { focusContent, useFocusStays } from '../parts/focus.ts';
 import { useIsHere } from '../parts/here.ts';
 import { LaterPart } from '../parts/later-part.tsx';
+import { useIsLong } from '../parts/loading.tsx';
 import { hasMouse } from '../parts/media.ts';
 import { EmptyState, Failure, Message, useFailureText } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
@@ -227,6 +228,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
   const isFiltered = Object.keys(filters).length > 0;
   const warning = warningOf(data);
   const isWaiting = list.isPending || list.isPlaceholderData || isBeyond;
+  const isLong = useIsLong(isWaiting);
   const { unknown, wrong } = unusedFilters(address);
   const pages = data ? Math.ceil(data.count / pageSize) : 0;
   const status = () => {
@@ -357,6 +359,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
         </div>
         {shown?.notes(names)}
         <GoneEntries place={place} filters={filters} names={names} />
+        {isLong && <Message kind="info">{text('loading-long')}</Message>}
         {unknown.length > 0 && (
           <Message kind="info">{text('unknown-filters', { names: unknown.join(', ') })}</Message>
         )}

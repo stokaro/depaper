@@ -12,7 +12,15 @@ import { hasOtherTags } from './change.ts';
 import { createOperations, failedTexts, lostTexts, type Sent, sentOf } from './ends.ts';
 import type { Operations } from './operations.ts';
 import { listOf, type Titles } from './pages.ts';
-import { type Again, lookAgain, type Started, startWork, type Target, type Work } from './request.ts';
+import {
+  type Again,
+  ListUnknown,
+  lookAgain,
+  type Started,
+  startWork,
+  type Target,
+  type Work,
+} from './request.ts';
 
 /** They go on while the user looks at another page. */
 let operations: Operations<Sent> | undefined;
@@ -30,6 +38,14 @@ interface Job {
   isRepeated: boolean;
 }
 
+/** A question that comes before the request had no answer, so nothing was sent. */
+const whyNotSent = (error: unknown) => {
+  if (error instanceof TagsUnknown)
+    return { here: 'bulk-tags-unknown', closed: 'bulk-closed-unknown' } as const;
+  if (error instanceof ListUnknown) return { here: 'bulk-list-unknown', closed: 'bulk-closed-list' } as const;
+  return undefined;
+};
+
 /** Why the user has to look at the question once more. */
 export interface News {
   text:
@@ -38,6 +54,7 @@ export interface News {
     | 'bulk-other-tags'
     | 'bulk-other-tags-repeated'
     | 'bulk-tags-unknown'
+    | 'bulk-list-unknown'
     | (typeof lostTexts)[Sent['kind']];
   /** The server did not answer. */
   isAlarm: boolean;
@@ -114,10 +131,12 @@ export function useSending(onStarted: () => void) {
       tell(job.isRepeated ? 'bulk-other-number-repeated' : 'bulk-other-number');
     },
     onError: (error, job) => {
-      if (error instanceof TagsUnknown) {
+      const before = whyNotSent(error);
+      if (before) {
         // Nobody may read that nothing has changed when an earlier attempt can have done it.
-        if (isHere(job)) return tell(job.isRepeated ? lostTexts.change : 'bulk-tags-unknown', true);
-        return tellFailure(job, app.language.current().text('bulk-closed-unknown'));
+        const { kind } = sentOf(job.work, 0);
+        if (isHere(job)) return tell(job.isRepeated ? lostTexts[kind] : before.here, true);
+        return tellFailure(job, app.language.current().text(before.closed));
       }
       const isUnknown = isAway(error);
       if (!isHere(job))
@@ -139,7 +158,7 @@ export function useSending(onStarted: () => void) {
     /** The documents that nobody can change any more. */
     gone: again?.gone,
     /** The news have a lost answer, and tags that did not load. */
-    error: isAway(sending.error) || sending.error instanceof TagsUnknown ? null : sending.error,
+    error: isAway(sending.error) || whyNotSent(sending.error) ? null : sending.error,
     isBusy: sending.isPending,
     /** A new dialog begins. */
     begin: (first: Target | undefined) => {

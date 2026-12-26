@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import { api, body, type Counts, type Document, RequestError, type Tag } from '../../api/client.ts';
+import { isAway } from '../../api/failure.ts';
 import { idsAtOnce, matchingIds } from '../../api/queries.ts';
 import { answerLimit } from '../../api/server-state.ts';
 import type { Filters } from '../list-address.ts';
@@ -159,6 +160,17 @@ async function newSelection(target: Target, error: unknown): Promise<Again> {
   return left;
 }
 
+/** The server did not say in time which documents are in the list. Nothing was sent. */
+export class ListUnknown extends Error {}
+
+async function wholeList(filters: Filters): Promise<number[]> {
+  try {
+    return await matchingIds(filters);
+  } catch (error) {
+    throw isAway(error) ? new ListUnknown() : error;
+  }
+}
+
 /**
  * The request names each document. So no other one can come in between, and the page knows later which ones they
  * were.
@@ -166,7 +178,7 @@ async function newSelection(target: Target, error: unknown): Promise<Again> {
 async function named(target: Target, start: (documents: number[]) => Promise<string>): Promise<Started> {
   const { chosen, filters, count } = target;
   const documents = chosen.isAll
-    ? (await matchingIds(filters)).filter((id) => !chosen.ids.has(id))
+    ? (await wholeList(filters)).filter((id) => !chosen.ids.has(id))
     : [...chosen.ids];
   if (documents.length !== count) return { count: documents.length };
   try {
