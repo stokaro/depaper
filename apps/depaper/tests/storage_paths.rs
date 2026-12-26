@@ -1,5 +1,6 @@
-//! `POST /api/storage_paths/test/` shows the name that a template gives, and
-//! tells a user nothing that they cannot see.
+//! Storage paths as a client changes them, and `POST /api/storage_paths/test/`:
+//! it shows the name that a template gives, and tells a user nothing that they
+//! cannot see. The tests are here, because a template needs the program.
 
 #[path = "../../../crates/http/tests/common/mod.rs"]
 mod common;
@@ -10,7 +11,14 @@ use common::{NewDocument, NewFile, Server, TestDatabase, grants};
 use depaper_database::System;
 use serde_json::{Value, json};
 
+const PATHS: &str = "/api/storage_paths/";
 const TEST: &str = "/api/storage_paths/test/";
+const EDITOR: [&str; 4] = [
+    "view_storagepath",
+    "add_storagepath",
+    "change_storagepath",
+    "delete_storagepath",
+];
 
 async fn server() -> Server {
     Server::new(TestDatabase::create(System::Sqlite).await).await
@@ -18,6 +26,214 @@ async fn server() -> Server {
 
 fn body(path: &str, document: i64) -> Value {
     json!({ "path": path, "document": document })
+}
+
+#[tokio::test]
+async fn a_storage_path_has_the_fields_of_the_contract() {
+    let server = server().await;
+    let anna = server.user("anna", &EDITOR).await;
+    let template = "{{ correspondent }}/{{ title }}";
+    let input = json!({ "name": " By sender ", "path": template });
+    let new = anna.create(PATHS, input).await;
+    let mut expected = json!({
+        "id": new["id"], "slug": "by-sender", "name": "By sender", "path": template,
+        "match": "", "matching_algorithm": 1, "is_insensitive": true,
+        "owner": anna.id, "user_can_change": true,
+    });
+    assert_eq!(new, expected);
+    expected["document_count"] = 0.into();
+    let one = format!("{PATHS}{}/", new["id"]);
+    assert_eq!(*anna.get(&one).await.ok(), expected);
+
+    // The older style becomes the current one, and a slash at the start stays.
+    for (path, stored) in [
+        ("{correspondent}/{title}", template),
+        (
+            "/{{ created_year }}/{title}",
+            "/{{ created_year }}/{{ title }}",
+        ),
+        // Nobody knows the fields of an installation here.
+        (
+            "{{ custom_fields['No such'].value }}/x",
+            "{{ custom_fields['No such'].value }}/x",
+        ),
+    ] {
+        let changed = anna.send("PATCH", &one, json!({ "path": path })).await;
+        assert_eq!(changed.ok()["path"], stored);
+        assert_eq!(anna.get(&one).await.ok()["path"], stored);
+    }
+    // Some documents get no name from these, and keep their default names.
+    for path in ["{% if title == 'x' %}x{% endif %}", "/", &"x/".repeat(600)] {
+        let changed = anna.send("PATCH", &one, json!({ "path": path })).await;
+        assert_eq!(changed.ok()["path"], path);
+    }
+    let last = anna.get(&one).await.ok()["path"].clone();
+    let long = "x".repeat(16_385);
+    for path in [
+        "",
+        " \n",
+        "{{ nope }}/x",
+        "../../x/{{ title }}",
+        "{{ title ",
+        "a/../b",
+        "..",
+        "{% if a %}",
+        "{{ title }}\0",
+        &long,
+    ] {
+        let input = json!({ "name": "Another", "path": path });
+        anna.send("POST", PATHS, input.clone())
+            .await
+            .wrong(&["path"]);
+        anna.send("PUT", &one, input).await.wrong(&["path"]);
+    }
+    anna.send("POST", PATHS, json!({}))
+        .await
+        .wrong(&["name", "path"]);
+    anna.send("PUT", &one, json!({ "name": "x" }))
+        .await
+        .wrong(&["path"]);
+    let same_name = json!({ "name": "By sender", "path": "x" });
+    anna.send("POST", PATHS, same_name).await.wrong(&["error"]);
+    let found = anna.get(PATHS).await;
+    assert_eq!(found.names(), ["By sender"]);
+    assert_eq!(found.results()[0]["path"], last);
+
+    assert_eq!(anna.delete(&one).await.status, 204);
+    anna.get(&one).await.refused(404);
+}
+
+/// v3.6.3 accepts some templates that Depaper refuses. A client sends all fields
+/// back.
+#[tokio::test]
+async fn an_old_template_does_not_stop_other_changes() {
+    let server = server().await;
+    let anna = server.user("anna", &EDITOR).await;
+    let new = anna
+        .create(PATHS, json!({ "name": "Old", "path": "x" }))
+        .await;
+    let one = format!("{PATHS}{}/", new["id"]);
+    let old = "UPDATE depaper_storage_paths SET path = '{{ nope }}/{title}'";
+    server.test.sql(old).await;
+    let input = json!({ "name": "New", "path": "{{ nope }}/{title}" });
+    let changed = anna.send("PUT", &one, input).await;
+    assert_eq!(changed.ok()["name"], "New");
+    assert_eq!(changed.ok()["path"], "{{ nope }}/{title}");
+    let input = json!({ "path": "{{ nope }}/{{ title }}" });
+    anna.send("PATCH", &one, input).await.wrong(&["path"]);
+}
+
+#[tokio::test]
+async fn a_user_changes_only_storage_paths_with_the_right_for_it() {
+    let server = server().await;
+    let anna = server.user("anna", &EDITOR).await;
+    let bert = server.user("bert", &EDITOR).await;
+    let reader = server.user("reader", &["view_storagepath"]).await;
+    let mut paths = Vec::new();
+    for name in ["Private", "Shown", "Shared"] {
+        let new = anna
+            .create(PATHS, json!({ "name": name, "path": name }))
+            .await;
+        paths.push((new["id"].clone(), format!("{PATHS}{}/", new["id"])));
+    }
+    for ((_, path), grants) in paths[1..]
+        .iter()
+        .zip([grants(&[bert.id], &[]), grants(&[bert.id], &[bert.id])])
+    {
+        let share = json!({ "set_permissions": grants });
+        anna.send("PATCH", path, share).await.ok();
+    }
+    assert_eq!(bert.get(PATHS).await.names(), ["Shared", "Shown"]);
+    // The answer does not depend on the template.
+    for template in ["{{ nope }}", "x"] {
+        let input = json!({ "path": template });
+        bert.send("PATCH", &paths[0].1, input.clone())
+            .await
+            .refused(404);
+        bert.send("PATCH", &paths[1].1, input.clone())
+            .await
+            .refused(403);
+        reader
+            .send("PATCH", &paths[1].1, input.clone())
+            .await
+            .refused(403);
+        let new = json!({ "name": "New", "path": template });
+        reader.send("POST", PATHS, new).await.refused(403);
+    }
+    bert.send("PATCH", &paths[2].1, json!({ "path": "y" }))
+        .await
+        .ok();
+
+    let ids: Vec<_> = paths.iter().map(|(id, _)| id.clone()).collect();
+    let delete = |ids: &[Value]| json!({ "objects": ids, "object_type": "storage_paths", "operation": "delete" });
+    const BULK: &str = "/api/bulk_edit_objects/";
+    bert.send("POST", BULK, delete(&ids))
+        .await
+        .wrong(&["non_field_errors"]);
+    bert.send("POST", BULK, delete(&ids[1..]))
+        .await
+        .refused(403);
+    assert_eq!(
+        anna.get(PATHS).await.names(),
+        ["Private", "Shared", "Shown"]
+    );
+    anna.send("POST", BULK, delete(&ids[..2])).await.ok();
+    assert_eq!(anna.get(PATHS).await.names(), ["Shared"]);
+}
+
+#[tokio::test]
+async fn templates_can_be_searched() {
+    let server = server().await;
+    let anna = server.user("anna", &EDITOR).await;
+    for (name, path) in [
+        ("One", "Archive/{{ title }}"),
+        ("Two", "100%/{{ created_year }}"),
+        ("Three", "Büro_1/{{ title }}"),
+    ] {
+        anna.create(PATHS, json!({ "name": name, "path": path }))
+            .await;
+    }
+    for (query, names) in [
+        ("path__icontains=TITLE", &["One", "Three"][..]),
+        ("path__istartswith=archive", &["One"]),
+        ("path__istartswith=title", &[]),
+        ("path__iendswith=YEAR%20%7D%7D", &["Two"]),
+        ("path__iexact=archive/%7B%7B%20TITLE%20%7D%7D", &["One"]),
+        ("path__iexact=archive", &[]),
+        ("path__icontains=0%25/", &["Two"]),
+        ("path__icontains=e%25", &[]),
+        ("path__icontains=o_1", &["Three"]),
+        ("path__icontains=B%C3%BCRO", &["Three"]),
+    ] {
+        let found = anna.get(&format!("{PATHS}?{query}")).await;
+        assert_eq!(found.names(), names, "{query}");
+    }
+    let found = anna.get(&format!("{PATHS}?ordering=-path")).await;
+    assert_eq!(found.names(), ["Three", "One", "Two"]);
+}
+
+/// The search index has no names, so nothing has to follow the change.
+#[tokio::test]
+async fn documents_are_found_by_the_new_name_at_once() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let shelf = json!({ "name": "Shelf", "path": "x" });
+    let shelf = admin.create(PATHS, shelf).await["id"].as_i64();
+    let document = NewDocument {
+        storage_path: shelf,
+        ..NewDocument::titled("Rent")
+    };
+    let id = document.insert(&server.test.database).await;
+    let found = async |name: &str| {
+        let query = format!("/api/documents/?query=path:{name}");
+        admin.get(&query).await.ids()
+    };
+    assert_eq!(found("shelf").await, [id]);
+    let one = format!("{PATHS}{}/", shelf.unwrap());
+    let attic = json!({ "name": "Attic" });
+    admin.send("PATCH", &one, attic).await.ok();
+    assert_eq!(found("attic").await, [id]);
+    assert_eq!(found("shelf").await, [0; 0]);
 }
 
 #[tokio::test]

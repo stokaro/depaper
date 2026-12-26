@@ -806,9 +806,7 @@ impl Imports {
     /// its extension. Nothing is stored or moved. The name can be empty, and
     /// there is none if the template has a mistake or leads out of the folder.
     ///
-    /// A record that the actor cannot see counts as missing. A user with more
-    /// requests waits for their first one, because a bad template takes time,
-    /// and all of them together have a few places. Imports need none of these.
+    /// A record that the actor cannot see counts as missing.
     pub async fn try_file_name(
         &self,
         actor: &Actor,
@@ -816,7 +814,7 @@ impl Imports {
         document: i64,
     ) -> Result<Option<String>, Error> {
         actor.require(Right::To(Action::View, Kind::Document))?;
-        let place = self.place_for_template(actor).await;
+        let place = self.archive().templates().place(actor).await?;
         let settings = self.settings();
         let (zone, this) = (&settings.time_zone, Template::This(template));
         let data = data(self.archive(), actor, zone, document, this).await;
@@ -833,12 +831,7 @@ impl Imports {
             version: None,
         };
         let extension = extension(&naming.values.mime_type, false);
-        let mut runner = Runner::new(self.processing().own_program().into());
-        let name = blocking(move || {
-            // The client can be gone, and the thread still works.
-            let _place = place;
-            naming.wanted(&mut runner)
-        });
+        let name = place.run(move |runner| naming.wanted(runner));
         match name.await {
             Ok(name) => Ok(name.map(|name| name + &extension)),
             Err(file_names::Error::Name(Refusal::Empty)) => Ok(Some(String::new())),

@@ -13,6 +13,7 @@ use crate::moves::Signal;
 use crate::object::Change;
 use crate::password::Passwords;
 use crate::search::SearchIndex;
+use crate::templates::Templates;
 use crate::{Actor, Error};
 
 /// How long the database may work on one statement of a list.
@@ -36,6 +37,7 @@ pub struct Archive {
     live: Live,
     tasks: Bell,
     moves: Signal,
+    templates: Templates,
 }
 
 impl Archive {
@@ -54,6 +56,7 @@ impl Archive {
             live: Live::default(),
             tasks: Bell::default(),
             moves: Signal::default(),
+            templates: Templates::default(),
         }
     }
 
@@ -193,6 +196,10 @@ impl Archive {
 
     pub(crate) fn moves(&self) -> &Signal {
         &self.moves
+    }
+
+    pub(crate) fn templates(&self) -> &Templates {
+        &self.templates
     }
 
     pub(crate) fn secret_key(&self) -> &hmac::Key {

@@ -262,6 +262,8 @@ name-taken = Ein Objekt mit diesem Namen und diesem Eigentümer gibt es schon.
 names-taken = Nach dieser Änderung hätte ein Eigentümer zwei Objekte mit demselben Namen. Es wurde nichts geändert.
 wrong-expression = Das ist kein regulärer Ausdruck, den Depaper verwenden kann: { $reason }
 wrong-color = Eine Farbe hat die Form #RRGGBB, zum Beispiel #a6cee3.
+wrong-template = Diese Vorlage kann nicht verwendet werden: { $reason }
+template-outside = Diese Vorlage führt aus dem Ordner der Dokumente hinaus.
 own-parent = Ein Schlagwort kann nicht unter sich selbst stehen.
 parent-below = Das übergeordnete Schlagwort steht unter diesem Schlagwort.
 too-many-levels = Schlagwörter können höchstens { $levels } Ebenen haben.
@@ -369,7 +371,6 @@ objects-or-all = Nennen Sie die Objekte in `objects`, oder setzen Sie `all` auf 
 objects-not-unique = Eines dieser Objekte gibt es nicht, oder es ist mehr als einmal in der Liste. Es wurde nichts geändert.
 filters-needed = `all` braucht auch die `filters`. Ein leeres Objekt findet alles.
 permissions-empty = `{ $name }` ist leer. Lassen Sie es weg, oder nennen Sie, wer die Objekte sehen oder ändern darf.
-storage-paths-stay = Depaper kann Speicherpfade noch nicht löschen.
 # The client has named everything that may go. `expected_ids` is the name of the field.
 more-than-expected = Es würde auch ein Objekt gelöscht, das nicht in `expected_ids` steht, zum Beispiel ein Schlagwort, das inzwischen unter einem von diesen liegt. Es wurde nichts gelöscht.
 # `delete` is the name of an operation.

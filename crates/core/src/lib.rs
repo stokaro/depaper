@@ -39,6 +39,7 @@ mod sign_in;
 mod storage_path;
 mod tag;
 mod task;
+mod templates;
 mod trash;
 mod tree;
 mod user;
@@ -100,7 +101,7 @@ pub use sharing::{
     SharingWay,
 };
 pub use sign_in::{PasswordCheck, PasswordOnly, same_account};
-pub use storage_path::StoragePath;
+pub use storage_path::{StoragePath, StoragePathInput};
 pub use tag::{Tag, TagInput};
 pub use task::{DuplicateOfTask, TaskCounts, TaskDetails, TaskRecord, TaskSummary, words};
 pub use time::{Date, Month};

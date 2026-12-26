@@ -164,11 +164,6 @@ async fn a_request_that_is_not_clear_changes_nothing() {
         .await
         .wrong(&["object_type", "operation"]);
 
-    // A storage path has files, and #98 moves them.
-    let admin = server.superuser("admin").await;
-    let path = json!({ "objects": [1], "object_type": "storage_paths", "operation": "delete" });
-    admin.send("POST", PATH, path).await.wrong(&["operation"]);
-
     let filtered = with(all, &json!({ "filters": { "name__iexact": "ONE" } }));
     anna.send("POST", PATH, filtered).await.ok();
     assert!(anna.get(TYPES).await.ids().is_empty());

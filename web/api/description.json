@@ -3444,6 +3444,87 @@
         },
         "type": "object"
       },
+      "PatchedStoragePathRequest": {
+        "properties": {
+          "is_insensitive": {
+            "type": "boolean"
+          },
+          "match": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "matching_algorithm": {
+            "description": "* `0`: None\n* `1`: Any word\n* `2`: All words\n* `3`: Exact text\n* `4`: Regular expression\n* `5`: Fuzzy\n* `6`: Automatic",
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "path": {
+            "description": "The template of the file name, below the folder of the documents.",
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "set_permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "PatchedTagRequest": {
         "properties": {
           "color": {
@@ -3849,6 +3930,7 @@
       "StoragePath": {
         "properties": {
           "document_count": {
+            "description": "Missing in the answer to a creation.",
             "format": "int64",
             "type": "integer"
           },
@@ -3969,8 +4051,92 @@
           "matching_algorithm",
           "is_insensitive",
           "path",
-          "document_count",
           "owner"
+        ],
+        "type": "object"
+      },
+      "StoragePathRequest": {
+        "properties": {
+          "is_insensitive": {
+            "type": "boolean"
+          },
+          "match": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "matching_algorithm": {
+            "description": "* `0`: None\n* `1`: Any word\n* `2`: All words\n* `3`: Exact text\n* `4`: Regular expression\n* `5`: Fuzzy\n* `6`: Automatic",
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "path": {
+            "description": "The template of the file name, below the folder of the documents.",
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "set_permissions": {
+            "properties": {
+              "change": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "view": {
+                "properties": {
+                  "groups": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  },
+                  "users": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "nullable": true,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "path",
+          "name"
         ],
         "type": "object"
       },
@@ -10644,6 +10810,38 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "The name begins with this text",
+            "in": "query",
+            "name": "path__istartswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name ends with this text",
+            "in": "query",
+            "name": "path__iendswith",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name contains this text",
+            "in": "query",
+            "name": "path__icontains",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name is this text",
+            "in": "query",
+            "name": "path__iexact",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10652,6 +10850,92 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedStoragePathList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "storage_paths"
+        ]
+      },
+      "post": {
+        "operationId": "storage_paths_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoragePathRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/StoragePathRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StoragePathRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StoragePath"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -10766,6 +11050,58 @@
       }
     },
     "/api/storage_paths/{id}/": {
+      "delete": {
+        "operationId": "storage_paths_destroy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "storage_paths"
+        ]
+      },
       "get": {
         "operationId": "storage_paths_retrieve",
         "parameters": [
@@ -10800,6 +11136,196 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StoragePath"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "storage_paths"
+        ]
+      },
+      "patch": {
+        "operationId": "storage_paths_partial_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedStoragePathRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedStoragePathRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedStoragePathRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StoragePath"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "storage_paths"
+        ]
+      },
+      "put": {
+        "operationId": "storage_paths_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoragePathRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/StoragePathRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StoragePathRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StoragePath"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "description": "For a user without the permission to view these objects",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },

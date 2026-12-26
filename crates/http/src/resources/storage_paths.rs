@@ -1,12 +1,20 @@
 use axum::Json;
-use depaper_core::{Action, Kind, Order, Right, StoragePath};
+use depaper_core::{Action, Kind, Order, Right, StoragePath, StoragePathInput};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::label::{LabelJson, NAME_FILTERS};
+use super::label::{self, LabelJson, NAME_FILTERS};
 use crate::api::{
-    Body, Call, Endpoint, Failure, Fields, Filters, Input, Permission, Resource, readable,
+    Body, Call, EditableResource, Endpoint, Failure, Fields, Filters, Input, Permission, Resource,
 };
+
+/// The parameters to search in the template.
+const PATH_FILTERS: [&str; 4] = [
+    "path__istartswith",
+    "path__iendswith",
+    "path__icontains",
+    "path__iexact",
+];
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "StoragePath")]
@@ -15,7 +23,10 @@ pub(crate) struct StoragePathJson {
     label: LabelJson,
     /// The template of the file name
     path: String,
-    document_count: i64,
+    /// Missing in the answer to a creation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "i64")]
+    document_count: Option<i64>,
 }
 
 /// The most characters of a template.
@@ -26,12 +37,10 @@ struct TemplateInput {
     document: i64,
 }
 
-/// `GET` for the storage paths, and the test of a template. A change of a path
-/// moves files, so it comes with #98.
-pub(super) fn endpoints() -> impl Iterator<Item = Endpoint<Call>> {
+/// The test of a template, before somebody saves it.
+pub(super) fn endpoint() -> Endpoint<Call> {
     let permission = Permission::Always(Right::To(Action::View, Kind::Document));
-    let test = Endpoint::new("storage_paths/test/", permission).post("create", test);
-    readable::<StoragePath>().into_iter().chain([test])
+    Endpoint::new("storage_paths/test/", permission).post("create", test)
 }
 
 /// The name that the first file of the document would get from the template. It
@@ -78,16 +87,29 @@ impl Resource for StoragePath {
     ];
     const DEFAULT_ORDER: &'static [Order<Self>] = &[Self::BY_NAME];
 
-    fn json(self, _: &Call) -> Result<StoragePathJson, Failure> {
+    fn json(self, call: &Call) -> Result<StoragePathJson, Failure> {
         Ok(StoragePathJson {
             label: self.label.into(),
             path: self.path,
-            document_count: self.document_count,
+            document_count: (!call.is_creation()).then_some(self.document_count),
         })
     }
 
     fn filters(filters: &mut Filters<'_, Self>) {
         filters.ids();
         filters.name(NAME_FILTERS, Self::with_name);
+        filters.name(PATH_FILTERS, Self::with_path);
+    }
+}
+
+impl EditableResource for StoragePath {
+    fn input(fields: &mut Fields<'_>) -> StoragePathInput {
+        let path = fields
+            .field("path")
+            .about("The template of the file name, below the folder of the documents.");
+        StoragePathInput {
+            path: path.required().text(LONGEST_TEMPLATE),
+            label: label::input(fields),
+        }
     }
 }

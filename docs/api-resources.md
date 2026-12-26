@@ -160,14 +160,14 @@ paperless-ngx does not have these. A client that does not know them gets the sam
 
 ## Many labels in one request
 
-`POST /api/bulk_edit_objects/` deletes many tags, correspondents or document types, or changes their owner and grants. Storage paths can change their grants here, and their deletion comes with [#98](https://github.com/stokaro/depaper/issues/98). `Archive::delete_labels` and `Archive::share_labels` in `crates/core/src/label/many.rs` have the rules:
+`POST /api/bulk_edit_objects/` deletes many tags, correspondents, document types or storage paths, or changes their owner and grants. `Archive::delete_labels` and `Archive::share_labels` in `crates/core/src/label/many.rs` have the rules:
 
 - **All or nothing.** One problem with one object, and nothing changes. An ID that the user cannot see gets the same answer as one that does not exist. v3.6.3 answers 403 for the first one and 400 for the second one.
 - **The rules of a single object.** Whoever can delete a label can also delete it together with others. So a right to delete from an old installation counts here too, and v3.6.3 ignores it for many objects. Only the owner and superusers change the grants, or everybody with the permission for the kind if there is no owner.
 - **The tags below a tag** go away with it. If one of them belongs to somebody else, the answer is 403, also when the user cannot see it. New grants go to the tags below only with `all`, as in v3.6.3.
 - **`all` with `filters`** leaves out the objects that the user may not delete or change. An object that somebody else has shared for changes is in the selection of `set_permissions`, and it leads to 403.
 - **`merge: true`** adds grants and removes none. The owner is only for objects without one. Two such requests at the same time both count.
-- **The documents** keep their file and all other values. They get an entry in the history and a mark for the search index, and workflows change as after the deletion of a single label. `modified` stays, and the live connection has no message.
+- **The documents** keep all other values, and their files get [new names](file-names.md#when-files-get-new-names) if the old ones had the label. They get an entry in the history and a mark for the search index, and workflows change as after the deletion of a single label. `modified` stays, and the live connection has no message.
 
 The request holds the labels, and a deletion also holds the documents that have them, until it is complete. A request that is refused holds no document: the server checks it once before it takes a lock, and once more after that. So its time does not tell of a hidden label, and nobody waits for it. Whoever changes one of these documents waits. A request for tags holds all tags. So whoever makes a new tag, or sets any tag on any document, waits too. With SQLite, every change waits, because it has one writer.
 

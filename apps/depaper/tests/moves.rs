@@ -20,8 +20,9 @@ use std::time::{Duration, Instant};
 use common::{NewDocument, NewFile, Test, TestDatabase, named};
 use depaper_core::{
     Actor, BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document,
-    DocumentDetails, DocumentInput, DocumentType, Error, FileCheck, FileNames, LabelSelection,
-    Moves, NotOpened, OldFiles, Renamed, SharingInput, StoredVersion, Tag, TagInput,
+    DocumentDetails, DocumentInput, DocumentType, Error, FileCheck, FileNames, LabelInput,
+    LabelSelection, Moves, NotOpened, OldFiles, Renamed, SharingInput, StoragePath,
+    StoragePathInput, StoredVersion, Tag, TagInput,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{PathColumn, System};
@@ -123,6 +124,26 @@ impl World {
         let sharing = SharingInput::default();
         let changed = document.change(&input, &sharing, details);
         Ok(changed.await?.shown().unwrap().object)
+    }
+
+    /// A storage path with this name, which many documents can get.
+    async fn storage_path(&self, name: &str, path: &str) -> i64 {
+        let input = StoragePathInput {
+            label: named(name),
+            path: Some(path.into()),
+        };
+        let created = self.test.create::<StoragePath>(input).await;
+        created.object.label.id
+    }
+
+    async fn put_into(&self, storage_path: i64, documents: &[i64]) {
+        for id in documents {
+            let input = DocumentInput {
+                storage_path_id: Some(Some(storage_path)),
+                ..Default::default()
+            };
+            self.change(*id, input).await.unwrap();
+        }
     }
 
     async fn rename(&self, id: i64, title: &str) -> Document {
@@ -527,6 +548,142 @@ on_every_system! {
         .await;
         world.right(one).await;
         assert_eq!(world.paths(other).await.0, "2.pdf");
+    }
+}
+
+on_every_system! {
+    async fn a_changed_storage_path_moves_all_its_documents(database: TestDatabase) {
+        let mut world = World::without_worker(database, FORMAT, None).await;
+        let archive = world.test.archive.clone();
+        let system = world.test.system.clone();
+        let shelf = world.storage_path("Shelf", "old/{{ title }}").await;
+        let attic = world.storage_path("Attic", "attic/{{ title }}").await;
+        let mut ids = Vec::new();
+        for number in 0..100 {
+            let new = NewDocument {
+                storage_path: Some(shelf),
+                ..NewDocument::titled(&format!("Rent {number}"))
+            };
+            ids.push(world.insert(&new, &format!("old/Rent {number}.pdf")).await);
+        }
+        let others = [world.add("One", "own/1.pdf").await, world.add("Two", "2.pdf").await];
+        world.put_into(attic, &others[..1]).await;
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        let trashed = ids.pop().unwrap();
+        archive.move_to_trash(&system, trashed).await.unwrap();
+        world.moves.rename_all(|_, _| ()).await.unwrap();
+        assert_eq!(world.open().await, 0);
+        let unchanged = [both("attic/One"), both("2024/none/Two")];
+        let time = world.modified_at(others[0]).await;
+
+        // Nothing here can change a name.
+        let rule = StoragePathInput {
+            label: LabelInput { match_text: Some("rent".into()), ..Default::default() },
+            path: Some("old/{{ title }}".into()),
+        };
+        world.test.change::<StoragePath>(shelf, rule).await;
+        assert_eq!(world.open().await, 0);
+
+        // The change and the marks are one transaction, and no server runs now.
+        let path = "{{ document.storage_path.name }}/{{ title }}";
+        let input = StoragePathInput { path: Some(path.into()), ..Default::default() };
+        world.test.change::<StoragePath>(shelf, input).await;
+        assert_eq!(world.open().await, 100);
+        assert_eq!(world.right(ids[0]).await, both("old/Rent 0"));
+        world.start();
+        until("all marks are gone", async || world.open().await == 0).await;
+        for (number, id) in ids.iter().enumerate() {
+            assert_eq!(world.right(*id).await, both(&format!("Shelf/Rent {number}")));
+        }
+
+        // The template has the name.
+        let input = StoragePathInput { label: named("Box"), ..Default::default() };
+        world.test.change::<StoragePath>(shelf, input).await;
+        until("the last file has the new name", async || {
+            world.paths(ids[98]).await == both("Box/Rent 98") && world.open().await == 0
+        })
+        .await;
+        for (number, id) in ids.iter().enumerate() {
+            assert_eq!(world.right(*id).await, both(&format!("Box/Rent {number}")));
+        }
+        for (id, paths) in others.iter().zip(&unchanged) {
+            assert_eq!(world.right(*id).await, *paths);
+        }
+        assert_eq!(world.modified_at(others[0]).await, time);
+        // A document in the trash keeps its name until it comes back.
+        assert_eq!(world.right(trashed).await, both("old/Rent 99"));
+        world.files.trash(&archive).restore(&system, &[trashed]).await.unwrap();
+        until("the file has the new name", async || {
+            world.paths(trashed).await == both("Box/Rent 99") && world.open().await == 0
+        })
+        .await;
+        world.right(trashed).await;
+    }
+
+    async fn files_move_after_storage_paths_are_deleted(database: TestDatabase) {
+        let world = World::new(database, FORMAT).await;
+        let (archive, system) = (&world.test.archive, &world.test.system);
+        let mut paths = Vec::new();
+        let mut ids = Vec::new();
+        for name in ["One", "Two", "Three"] {
+            let path = world.storage_path(name, &format!("{name}/{{{{ title }}}}")).await;
+            let id = world.add(name, &format!("{name}.pdf")).await;
+            world.put_into(path, &[id]).await;
+            assert_eq!(world.right(id).await, both(&format!("{name}/{name}")));
+            paths.push(path);
+            ids.push(id);
+        }
+        archive.delete::<StoragePath>(system, paths[0]).await.unwrap();
+        until("the file has its default name", async || {
+            world.paths(ids[0]).await == both("2024/none/One") && world.open().await == 0
+        })
+        .await;
+
+        // Somebody who may not delete one of them deletes none.
+        let (user, _) = world.test.user("ada", &["view_storagepath", "delete_storagepath"]).await;
+        let (other, _) = world.test.user("bert", &[]).await;
+        let mine = format!("UPDATE depaper_storage_paths SET owner_id = {user} WHERE id = {}", paths[1]);
+        let others = format!("UPDATE depaper_storage_paths SET owner_id = {other} WHERE id = {}", paths[2]);
+        world.test.sql(&mine).await;
+        world.test.sql(&others).await;
+        let both_of_them = LabelSelection::<StoragePath>::Ids(paths[1..].to_vec());
+        let user = world.test.actor(user).await;
+        let refused = archive.delete_labels(&user, &both_of_them, None).await;
+        assert!(refused.is_err());
+        assert_eq!(world.open().await, 0);
+        assert_eq!(world.right(ids[1]).await, both("Two/Two"));
+
+        archive.delete_labels(system, &both_of_them, None).await.unwrap();
+        until("all marks are gone", async || world.open().await == 0).await;
+        for (id, name) in ids.iter().zip(["One", "Two", "Three"]) {
+            assert_eq!(world.right(*id).await, both(&format!("2024/none/{name}")));
+        }
+    }
+
+    /// Each document gets the storage path before or after the change of the
+    /// template. If it is before, the change has to find it.
+    async fn a_document_gets_a_storage_path_while_the_template_changes(database: TestDatabase) {
+        let world = World::new(database, FORMAT).await;
+        let shelf = world.storage_path("Shelf", "0/{{ title }}").await;
+        let mut ids = Vec::new();
+        for number in 0..12 {
+            ids.push(world.add(&format!("Rent {number}"), &format!("{number}.pdf")).await);
+        }
+        for turn in 1..=4 {
+            let input = StoragePathInput {
+                path: Some(format!("{turn}/{{{{ title }}}}")),
+                ..Default::default()
+            };
+            let given = &ids[(turn - 1) * 3..turn * 3];
+            tokio::join!(
+                async { world.test.change::<StoragePath>(shelf, input).await },
+                world.put_into(shelf, given),
+            );
+        }
+        until("all marks are gone", async || world.open().await == 0).await;
+        for (number, id) in ids.iter().enumerate() {
+            assert_eq!(world.right(*id).await, both(&format!("4/Rent {number}")));
+        }
     }
 }
 

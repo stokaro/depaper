@@ -221,6 +221,7 @@ impl Editable for CustomField {
     /// rules, and clients send back what they received.
     async fn prepare(
         _: &Archive,
+        _: &Actor,
         old: Option<&Self>,
         input: &mut CustomFieldInput,
     ) -> Result<(), Error> {

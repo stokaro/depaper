@@ -10,7 +10,7 @@ The document then has the files `documents/originals/2024/Hollow Pine Energy/Inv
 
 The templates are those of paperless-ngx v3.6.3, and Depaper gives the same names, except for [a few cases](#differences-from-paperless-ngx). [Its documentation](https://docs.paperless-ngx.com/advanced_usage/#file-name-handling) has many examples.
 
-The files follow their document: [a change of the title](#when-files-get-new-names) gives them a new name. Storage paths can be read and tried, and changing them comes with [#98](https://github.com/stokaro/depaper/issues/98).
+The files follow their document: [a change of the title](#when-files-get-new-names) gives them a new name. Documents that need another place than the rest get [a storage path](#storage-paths).
 
 ## Which template counts
 
@@ -22,6 +22,14 @@ A new version of a document uses the values of the document, and `_v2`, `_v3` an
 
 The default name also comes in the place of a template that gives no name: because it has a mistake, uses an unknown variable, needs too much time, gives an empty text, leads out of the folder, or gives a name that is too long. The document is stored in any case, and the log says why its name is another one.
 
+## Storage paths
+
+A storage path is a template with a name, for example `{{ created_year }}/{{ correspondent }}/{{ title }}` with the name `Bills`. A document can have one, and then its files follow this template and not `PAPERLESS_FILENAME_FORMAT`.
+
+`POST /api/storage_paths/` creates one, with the fields `name` and `path`. The template is tried before it is saved, with an invented document that has a value for everything. The answer is 400 at the field `path` if the template is empty, has a mistake, uses an unknown variable, or leads out of the folder. A template can still give no name to some documents, for example `{% if correspondent == 'Bank' %}bank/{{ title }}{% endif %}`. They keep their default names. The names of custom fields are not checked, so look at the result with [a real document](#try-a-template) first. The older style `{title}` becomes `{{ title }}`. A slash at the beginning is allowed, and the files are still in the folder of the documents.
+
+After a takeover, a storage path can have a template that Depaper refuses. It stays, also if somebody changes the name of the storage path or its rule, and its documents have their default names.
+
 ## When files get new names
 
 Depaper looks at the names of the files of a document after
@@ -30,7 +38,8 @@ Depaper looks at the names of the files of a document after
 - a new version, or one that goes away
 - its return from the trash
 - a new label of a choice of a custom field, if the template has `custom_fields`
-- the deletion of a tag, a correspondent or a document type that it has
+- another template or another name of its storage path
+- the deletion of its storage path, or of a tag, a correspondent or a document type that it has
 
 The original and the archive file of all versions get their new names together. If one of them cannot, none does. The document gets a new modification time when its names have changed, and nothing happens if they have not.
 
@@ -39,6 +48,8 @@ These changes do not move files, as in v3.6.3. The next change of a document or 
 - a new name of a tag, a correspondent, a document type, a custom field or a user
 - the deletion of a custom field or a user
 - a new `PAPERLESS_FILENAME_FORMAT`
+
+A new template of a storage path moves the files of all its documents, one after the other. The answer does not wait for them, and a server that stops goes on with them at its next start. If only the rule or the owner of the storage path changes, no file moves.
 
 The deletion of a tag, a correspondent or a document type is different in v3.6.3: the files keep the name of the label until the next change of the document. In Depaper they move at once, in the background. Otherwise the path would still have the name of a label that is gone, and nobody would know anymore that this name was hidden from the owner of the document. One case is left: if a label is hidden from the owner, gets another name, and is shared with them after that, the path shows its earlier name until the next change of the document.
 
@@ -124,6 +135,8 @@ curl -H 'Authorization: Token <token>' -H 'Content-Type: application/json' \
 ```
 
 The answer is a text such as `"2024/Invoice.pdf"`. It is `null` if the template has a mistake or leads out of the folder, and `""` if it gives no name. The user needs the permission to view documents, and must be able to see this one. A correspondent, type, tag, storage path, owner or custom field that this user may not see counts as missing, so the name can be another one than the stored one. The preview does not look for a free name, and does not check the length.
+
+The dialog for a storage path in the web interface shows this name for a document that you choose there.
 
 The start of the server also tries `PAPERLESS_FILENAME_FORMAT`, and the log names a mistake.
 

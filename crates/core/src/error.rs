@@ -96,6 +96,9 @@ pub enum Error {
     #[error("cannot test the template for file names")]
     TemplateProcess(#[source] depaper_file_names::Error),
 
+    #[error("no program for the templates of file names is known here")]
+    NoTemplates,
+
     #[error(transparent)]
     Storage(#[from] depaper_storage::Error),
 

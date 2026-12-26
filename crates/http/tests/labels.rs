@@ -302,7 +302,7 @@ async fn hidden_tags_stop_a_deletion() {
     assert_eq!(admin.get(TAGS).await.json["count"], 0);
 }
 
-/// The checks of the task for reading storage paths. #98 adds the changes.
+/// The changes have their tests in `apps/depaper/tests/storage_paths.rs`.
 #[tokio::test]
 async fn storage_paths_can_be_read() {
     const PATHS: &str = "/api/storage_paths/";
@@ -365,13 +365,10 @@ async fn storage_paths_can_be_read() {
     anna.get(&format!("{PATHS}3/")).await.refused(404);
     bert.get(PATHS).await.refused(403);
     let one = format!("{PATHS}1/");
-    let admin = server.superuser("admin").await;
     let body = json!({ "name": "x", "path": "x" });
     for (user, method, path, status) in [
-        (&anna, "PATCH", one.as_str(), 405),
-        (&bert, "PATCH", &one, 403),
+        (&bert, "PATCH", one.as_str(), 403),
         (&anna, "POST", PATHS, 403),
-        (&admin, "POST", PATHS, 405),
     ] {
         let answer = user.send(method, path, body.clone()).await;
         answer.refused(status);

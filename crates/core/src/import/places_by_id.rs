@@ -7,13 +7,13 @@ use crate::Actor;
 
 /// Some places for each user or each document. A user with many requests waits
 /// for their own ones, and not everybody else.
-pub(super) struct PlacesById {
+pub(crate) struct PlacesById {
     count: usize,
     places: Mutex<HashMap<i64, Arc<Semaphore>>>,
 }
 
 impl PlacesById {
-    pub(super) fn new(count: usize) -> Self {
+    pub(crate) fn new(count: usize) -> Self {
         Self {
             count,
             places: Mutex::default(),
@@ -21,11 +21,11 @@ impl PlacesById {
     }
 
     /// Waits for a place of this user. The system needs none.
-    pub(super) async fn enter_as(&self, actor: &Actor) -> Option<OwnedSemaphorePermit> {
+    pub(crate) async fn enter_as(&self, actor: &Actor) -> Option<OwnedSemaphorePermit> {
         self.enter(actor.user_id()?).await
     }
 
-    pub(super) async fn enter(&self, id: i64) -> Option<OwnedSemaphorePermit> {
+    pub(crate) async fn enter(&self, id: i64) -> Option<OwnedSemaphorePermit> {
         let own = {
             let mut places = self.places.lock().unwrap_or_else(PoisonError::into_inner);
             // Who has a place or waits for one has a reference too.
