@@ -239,6 +239,14 @@ export const loadCustomFields = async (signal?: AbortSignal) =>
     ),
   );
 
+/** All saved views that the user can see, sorted by name. */
+export const viewsQuery = queryOptions({
+  queryKey: ['saved-views'],
+  queryFn: async () =>
+    byId(body(await api.GET('/api/saved_views/', { params: { query: { page_size: everything } } }))),
+  ...names,
+});
+
 export const customFieldsQuery = queryOptions({
   queryKey: ['custom-fields'],
   queryFn: () => loadCustomFields(),

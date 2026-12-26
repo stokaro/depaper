@@ -149,6 +149,7 @@ unsaved-title = Ohne Speichern verlassen?
 unsaved-reason = Diese Seite hat Eingaben, die nicht gespeichert sind. Sie gehen verloren, wenn Sie die Seite verlassen.
 unsaved-stay = Hier bleiben
 unsaved-leave = Verlassen und verwerfen
+unsaved-save = Speichern und verlassen
 signed-in-again = Sie sind wieder angemeldet.
 signed-in-unsaved = Sie sind wieder angemeldet. Ihre letzte Änderung wurde nicht gespeichert. Speichern Sie sie jetzt.
 title-signed-in = Sie sind angemeldet
@@ -170,8 +171,7 @@ planned-page = Diese Funktion hat Depaper noch nicht. Sie ist geplant.
 planned-page-data = Wenn Sie von paperless-ngx kommen, bleiben Ihre Daten dafür erhalten.
 planned-page-task = Zum Plan (Aufgabe { $number })
 open-documents = Dokumente öffnen
-dashboard-planned = Für diese Seite sind gespeicherte Ansichten und Statistiken geplant.
-saved-view-planned = Depaper kann gespeicherte Ansichten noch nicht zeigen. Das ist die Liste aller Dokumente.
+dashboard-planned = Für diese Seite sind die Dokumente der gespeicherten Ansichten und Statistiken geplant.
 unknown-filters = Depaper kennt diese Filter der Adresse nicht: { $names }. Die Liste zeigt die Dokumente ohne sie.
 wrong-filters = Depaper kann den Wert dieser Filter der Adresse nicht lesen: { $names }. Die Liste zeigt die Dokumente ohne sie.
 title-missing = Hier ist nichts
@@ -1441,3 +1441,141 @@ failure-busy = Der Server kann das gerade nicht tun. Versuchen Sie es gleich noc
 failure-full = Die Festplatte des Servers ist voll.
 failure-broken = Der Server hat ein Problem. Der Grund steht in seinem Protokoll.
 failure-here = Auf dieser Seite ist etwas schiefgegangen.
+
+## Saved views
+
+views = Ansichten
+views-changed = Gespeicherte Ansichten, diese ist geändert
+open-view = Ansicht öffnen
+all-saved-views = Alle gespeicherten Ansichten
+view-changed = Geändert
+view-save = Ansicht speichern
+view-save-as = Als neue Ansicht speichern …
+view-back-to-saved = Zurück zur gespeicherten Ansicht
+view-filters-back = Zurück zu den Filtern der Ansicht
+view-saved = Die Ansicht „{ $name }“ ist gespeichert.
+view-not-saved = Die Ansicht „{ $name }“ wurde nicht gespeichert.
+view-unanswered = Der Server hat nicht geantwortet. Depaper lädt die Ansicht „{ $name }“ noch einmal. Bitte sehen Sie nach, ob sie noch als geändert markiert ist.
+view-changed-meanwhile = Jemand anderes hat die Ansicht „{ $name }“ geändert. Es wurde nichts gespeichert. Vergleichen Sie Ihre Liste mit dem neuen Stand, und speichern Sie noch einmal, wenn Sie es weiterhin möchten.
+view-foreign = Sie dürfen diese Ansicht nicht ändern. Ihre Änderungen gelten nur für Sie, und Sie können sie als neue Ansicht speichern.
+view-leave = Die geänderte Ansicht „{ $name }“ verlassen?
+view-leave-reason = Die Liste zeigt etwas anderes als die gespeicherte Ansicht. Sie können sie speichern oder ohne Speichern verlassen.
+view-leave-foreign = Die Liste zeigt etwas anderes als die gespeicherte Ansicht, und Sie dürfen diese Ansicht nicht ändern. Um die Liste zu behalten, bleiben Sie hier und speichern Sie sie als neue Ansicht.
+view-leave-impossible = Die Liste hat einen Filter, den keine Ansicht behalten kann. Um die Ansicht zu speichern, bleiben Sie hier und lassen Sie diesen Filter zuerst weg.
+view-cannot-keep =
+    { $count ->
+        [one] Eine Ansicht kann diesen Filter nicht behalten. Ohne ihn würde sie mehr Dokumente zeigen.
+       *[other] Eine Ansicht kann diese Filter nicht behalten. Ohne sie würde sie mehr Dokumente zeigen.
+    }
+view-leave-out = Diesen Filter weglassen
+view-leave-out-of = Diesen Filter weglassen: { $name }
+view-unusable =
+    { $count ->
+        [one] Depaper kann eine Regel dieser Ansicht noch nicht verwenden. Die Liste kann mehr Dokumente zeigen, als die Ansicht meint. Die Regel bleibt in der Ansicht.
+       *[other] Depaper kann { $count } Regeln dieser Ansicht noch nicht verwenden. Die Liste kann mehr Dokumente zeigen, als die Ansicht meint. Die Regeln bleiben in der Ansicht.
+    }
+view-take-out = Diese Regel herausnehmen
+view-take-out-of = Diese Regel herausnehmen: { $name }
+view-rule-similar = Ähnlich wie das Dokument mit der ID { $id }
+view-rule-fields = Eine Abfrage eigener Felder
+view-rule-unknown = Regel mit der Nummer { $number }
+view-other-order = Depaper kennt die Reihenfolge dieser Ansicht noch nicht, deshalb stehen die neuesten Dokumente oben. Die Reihenfolge bleibt in der Ansicht, bis Sie eine andere wählen.
+view-gone-tag =
+    { $count ->
+        [one] Der Filter nennt ein Schlagwort, das gelöscht wurde oder das Sie nicht sehen dürfen.
+       *[other] Der Filter nennt { $count } Schlagwörter, die gelöscht wurden oder die Sie nicht sehen dürfen.
+    }
+view-gone-correspondent =
+    { $count ->
+        [one] Der Filter nennt einen Korrespondenten, der gelöscht wurde oder den Sie nicht sehen dürfen.
+       *[other] Der Filter nennt { $count } Korrespondenten, die gelöscht wurden oder die Sie nicht sehen dürfen.
+    }
+view-gone-type =
+    { $count ->
+        [one] Der Filter nennt einen Dokumenttyp, der gelöscht wurde oder den Sie nicht sehen dürfen.
+       *[other] Der Filter nennt { $count } Dokumenttypen, die gelöscht wurden oder die Sie nicht sehen dürfen.
+    }
+view-gone-path =
+    { $count ->
+        [one] Der Filter nennt einen Speicherpfad, der gelöscht wurde oder den Sie nicht sehen dürfen.
+       *[other] Der Filter nennt { $count } Speicherpfade, die gelöscht wurden oder die Sie nicht sehen dürfen.
+    }
+view-remove-gone =
+    { $count ->
+        [one] Aus dem Filter entfernen
+       *[other] Aus dem Filter entfernen
+    }
+view-remove-gone-of =
+    { $count ->
+        [one] Aus dem Filter entfernen: { $name }
+       *[other] Aus dem Filter entfernen: { $name }
+    }
+
+save-view-title = Liste als Ansicht speichern
+save-view-help = Eine Ansicht behält die Filter, die Reihenfolge, die Form und die sichtbaren Felder dieser Liste.
+view-in-sidebar = In der Seitenleiste zeigen
+view-on-dashboard = Auf der Übersicht zeigen
+view-shelf-not-saved = Sie dürfen keine Einstellungen speichern.
+view-created = Die Ansicht „{ $name }“ ist gespeichert.
+view-not-shown = Die Ansicht „{ $name }“ ist gespeichert, aber Depaper konnte sie nicht in die Seitenleiste oder auf die Übersicht legen.
+view-create-unanswered = Der Server hat nicht geantwortet. Sehen Sie im Menü „Ansichten“ nach, ob die neue Ansicht da ist, bevor Sie noch einmal speichern.
+
+picture = Bild
+picture-is = Bild: { $name }
+picture-archive = Schachtel
+picture-bank = Bank
+picture-basket = Korb
+picture-bell = Glocke
+picture-bookmark = Lesezeichen
+picture-boxes = Kisten
+picture-briefcase = Aktentasche
+picture-building = Gebäude
+picture-calculator = Taschenrechner
+picture-calendar = Kalender
+picture-camera = Kamera
+picture-card-checklist = Karte mit Häkchen
+picture-cash = Geld
+picture-chat-left-text = Sprechblase
+picture-check-circle = Häkchen im Kreis
+picture-clipboard = Klemmbrett
+picture-clock-history = Uhr
+picture-credit-card = Kreditkarte
+picture-download = Herunterladen
+picture-envelope = Brief
+picture-exclamation-triangle = Warnung
+picture-file-earmark = Leeres Blatt
+picture-file-earmark-check = Blatt mit Häkchen
+picture-file-earmark-lock = Blatt mit Schloss
+picture-file-earmark-medical = Blatt mit Kreuz
+picture-file-earmark-person = Blatt mit Person
+picture-file-earmark-spreadsheet = Blatt mit Tabelle
+picture-file-text = Blatt mit Text
+picture-files = Zwei Blätter
+picture-folder = Ordner
+picture-funnel = Trichter
+picture-gear = Zahnrad
+picture-globe2 = Globus
+picture-hash = Rautezeichen
+picture-heart = Herz
+picture-house = Haus
+picture-inbox = Posteingang
+picture-journals = Hefte
+picture-list-task = Liste
+picture-newspaper = Zeitung
+picture-paperclip = Büroklammer
+picture-people = Personen
+picture-person = Person
+picture-printer = Drucker
+picture-receipt = Kassenzettel
+picture-safe = Tresor
+picture-search = Lupe
+picture-send = Papierflieger
+picture-shop = Laden
+picture-stack = Stapel
+picture-stars = Sterne
+picture-tag = Anhänger
+picture-tags = Zwei Anhänger
+picture-telephone = Telefon
+picture-truck = Lastwagen
+picture-upc-scan = Strichcode
+picture-wallet2 = Geldbörse

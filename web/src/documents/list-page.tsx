@@ -1,6 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { type SyntheticEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import {
+  type ReactNode,
+  type SyntheticEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { RequestError } from '../api/client.ts';
 import { documentsQuery, matchingIds } from '../api/queries.ts';
 import { useKeys } from '../keys/use-keys.ts';
@@ -17,6 +25,10 @@ import { Pager } from '../parts/pager.tsx';
 import { tagsBelow } from '../parts/tag-tree.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
+import { GoneEntries } from '../views/gone-entries.tsx';
+import type { View } from '../views/state.ts';
+import { type ListPlace, usePlainPlace } from '../views/use-place.ts';
+import { ViewMenu } from '../views/view-menu.tsx';
 import type { BulkMenuName } from './bulk/change.ts';
 import { customKey } from './custom-fields.ts';
 import { useDisplay, useFields } from './display.ts';
@@ -56,7 +68,7 @@ import {
   withPage,
 } from './list-address.ts';
 import styles from './list-page.module.css';
-import { useNames } from './names.ts';
+import { type Names, useNames } from './names.ts';
 import { forgetOpened, lastOpened, noteScroll, restoreScroll } from './place.ts';
 import { isChosen } from './selection/selection.ts';
 import { useSelection } from './selection/use-selection.ts';
@@ -79,10 +91,28 @@ function documentOf({ target }: SyntheticEvent): number | undefined {
   return Number(target.closest('[data-document]')?.getAttribute('data-document')) || undefined;
 }
 
-export function DocumentListPage() {
+/** What the page of a saved view adds to the list. */
+export interface ListView {
+  view: View;
+  /** The list shows something else than what is saved. */
+  isChanged: boolean;
+  /** Goes back to the filters of the view. It is missing when the list has them. */
+  resetFilters: (() => void) | undefined;
+  /** Saves the list in this view. It is missing for a user who may not change the view. */
+  save: { run: () => void; isDisabled: boolean } | undefined;
+  /** What the user has to know, above the list. */
+  notes: (names: Names) => ReactNode;
+}
+
+/** The list without a saved view. */
+export function PlainListPage() {
+  return <DocumentListPage place={usePlainPlace()} />;
+}
+
+export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: ListView }) {
   const { text } = useLanguage();
-  const [address, setAddress] = useSearchParams();
-  const { search, state } = useLocation();
+  const { address, setAddress, list: search, path } = place;
+  const { state } = useLocation();
   const myself = useMyself();
   const navigate = useNavigate();
   const [display, changeDisplay] = useDisplay();
@@ -109,10 +139,10 @@ export function DocumentListPage() {
   // The plain list is the one without a saved view.
   const plain = searchText(withPage(address, 1));
   useEffect(() => {
-    if (!address.has('view') && display.list !== plain) changeDisplay({ list: plain });
-  }, [address, plain, display.list, changeDisplay]);
+    if (!shown && display.list !== plain) changeDisplay({ list: plain });
+  }, [shown, plain, display.list, changeDisplay]);
 
-  const isHere = useIsHere('/documents', false);
+  const isHere = useIsHere(path, false);
   const isBeyond = page > 1 && error instanceof RequestError && error.kind === 'missing';
   useEffect(() => {
     if (isBeyond && isHere()) setAddress((current) => withPage(current, 1), { replace: true });
@@ -159,7 +189,14 @@ export function DocumentListPage() {
     const replace = isTyping && removed.length > 0;
     setAddress((current) => withFilters(current, removed, set), { replace, flushSync: true });
   };
-  const removeAll = () => setAddress(withoutFilters);
+  /** In a view, this goes back to its own filters. Without them, it would show something else than its name says. */
+  const removeAll = shown
+    ? shown.resetFilters
+    : Object.keys(filters).length
+      ? () => setAddress(withoutFilters)
+      : undefined;
+  const removeAllText = text(shown ? 'view-filters-back' : 'remove-filters');
+  const title = shown?.view.name ?? text('title-documents');
   const goTo = (next: number) => setAddress((current) => withPage(current, next));
   const filterBy = (kind: OneOfField | 'tag', id: number) => {
     if (kind === 'tag') {
@@ -242,7 +279,7 @@ export function DocumentListPage() {
     {
       key: 'Escape',
       meaning: text('key-list-escape'),
-      run: () => (chosenCount ? selection.clear() : isFiltered && removeAll()),
+      run: () => (chosenCount ? selection.clear() : removeAll?.()),
     },
     { key: 'a', meaning: text('key-select-all'), run: selection.selectAll },
     { key: 'p', meaning: text('select-page'), run: selection.selectPage },
@@ -257,10 +294,11 @@ export function DocumentListPage() {
 
   return (
     <div className={styles.page}>
-      <PageTitle page={text('title-documents')} />
+      <PageTitle page={title} />
       <header className={styles.top}>
         <div className={styles.heading}>
-          <h1>{text('title-documents')}</h1>
+          <h1 dir="auto">{title}</h1>
+          {shown?.isChanged && <span className={styles.changed}>{text('view-changed')}</span>}
           {/* A screen reader waits with the number until it is the right one. */}
           <p role="status" aria-busy={!selection.isReady && !list.isError}>
             {status()}
@@ -282,6 +320,7 @@ export function DocumentListPage() {
             />
             <FormSwitch />
             <DisplayMenu />
+            <ViewMenu place={place} shown={shown} names={names} />
           </div>
         </div>
         <div className={styles.actions}>
@@ -293,6 +332,8 @@ export function DocumentListPage() {
               counts={data?.selection_data ?? undefined}
               onChange={changeFilters}
               onRemoveAll={removeAll}
+              removeAllText={removeAllText}
+              path={path}
               // Who comes with a key wants to go on with keys. In a field, they would only write.
               hasFocus={!returned && !state?.byKey && hasMouse()}
               openMenu={isBulk || openMenu === 'field' ? undefined : openMenu}
@@ -312,7 +353,8 @@ export function DocumentListPage() {
             />
           )}
         </div>
-        {address.has('view') && <Message kind="info">{text('saved-view-planned')}</Message>}
+        {shown?.notes(names)}
+        <GoneEntries place={place} filters={filters} names={names} />
         {unknown.length > 0 && (
           <Message kind="info">{text('unknown-filters', { names: unknown.join(', ') })}</Message>
         )}
@@ -357,11 +399,8 @@ export function DocumentListPage() {
       >
         {data && data.count === 0 && !isWaiting && (
           <EmptyState title={text(isFiltered ? 'no-matches' : 'no-documents')}>
-            {isFiltered ? (
-              <ActionButton onPress={removeAll}>{text('remove-filters')}</ActionButton>
-            ) : (
-              <p>{text('no-documents-help')}</p>
-            )}
+            {removeAll && <ActionButton onPress={removeAll}>{removeAllText}</ActionButton>}
+            {!isFiltered && <p>{text('no-documents-help')}</p>}
           </EmptyState>
         )}
         {data && data.count > 0 && (

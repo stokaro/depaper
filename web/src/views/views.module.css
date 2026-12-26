@@ -1,0 +1,109 @@
+.list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+/* The sign at the button of the menu, for a changed view. Its name says the same in words. */
+.mark {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--press);
+}
+
+.word {
+  white-space: nowrap;
+}
+
+/* The controls above the list keep one line on a small window. */
+@container (width < 48rem) {
+  .word {
+    display: none;
+  }
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.folded > summary {
+  width: fit-content;
+  min-height: 1.5rem;
+  color: var(--press);
+  cursor: pointer;
+}
+
+.folded > summary > span {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.folded[open] > summary {
+  margin-block-end: var(--space-3);
+}
+
+.pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.25rem, 1fr));
+  gap: var(--space-1);
+  max-height: 12rem;
+  overflow: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  outline: none;
+}
+
+.picture {
+  display: grid;
+  place-items: center;
+  min-height: 2.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  outline: none;
+  cursor: pointer;
+}
+
+.picture[data-hovered] {
+  background: var(--steel-deep);
+}
+
+/* The edge says it too, and not only the color. */
+.picture[data-selected] {
+  border-color: var(--press);
+  background: var(--manila-wash);
+}
+
+.picture[data-focus-visible] {
+  outline: var(--focus);
+  outline-offset: -2px;
+}
+
+.links {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links a {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  overflow-wrap: anywhere;
+}

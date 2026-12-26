@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { type LoaderFunctionArgs, replace } from 'react-router';
 import { api, body, RequestError } from '../api/client.ts';
 import type { FailureKind } from '../api/failure.ts';
-import { documentQuery } from '../api/queries.ts';
+import { documentQuery, viewsQuery } from '../api/queries.ts';
 import type { MessageId } from '../text/catalog.ts';
 
 /**
@@ -69,6 +69,31 @@ export async function findDocument(queries: QueryClient, { params, request }: Lo
     // The server answers 403 here for a document that exists and is hidden.
     if (isOneOf(error, 'missing', 'forbidden')) return gone();
     throw error;
+  }
+}
+
+/** An older address of a saved view, for example `/documents?view=5`. */
+export function leadToView({ request }: LoaderFunctionArgs) {
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get('view');
+  if (id === null) return null;
+  searchParams.delete('view');
+  const rest = searchParams.toString();
+  return replace(`/view/${encodeURIComponent(id)}${rest && `?${rest}`}`);
+}
+
+/** Nobody can tell a deleted view from one that is not shared with the user. */
+export async function findView(queries: QueryClient, { params }: LoaderFunctionArgs) {
+  const id = wholeNumber(params.id);
+  if (id === undefined) return missing();
+  if (queries.getQueryData(viewsQuery.queryKey)?.has(id)) return null;
+  try {
+    // Somebody can have shared the view a moment ago.
+    const views = await queries.fetchQuery({ ...viewsQuery, staleTime: 0 });
+    return views.has(id) ? null : missing();
+  } catch {
+    // The page itself says what has failed, and offers to try again.
+    return null;
   }
 }
 

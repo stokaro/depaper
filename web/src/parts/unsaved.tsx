@@ -1,12 +1,29 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { type BlockerFunction, useBlocker } from 'react-router';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type BlockerFunction, type Location, useBlocker } from 'react-router';
+import type { Translate } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { ActionButton } from './button.tsx';
 import { Dialog } from './dialog.tsx';
 import { isBelow } from './here.ts';
 
-/** The paths of the forms with entries that the server does not have. */
-const unsaved = new Set<{ path: string }>();
+/** Something with a question of its own, for example a changed view. */
+export interface Leaving {
+  /** In the language of the moment, because the question can be open while it changes. */
+  title: (text: Translate) => string;
+  reason: (text: Translate) => string;
+  /** Whether nothing gets lost on the way to this address. */
+  isKept: (to: Location) => boolean;
+  /** Tells whether it has worked. It is missing if the user may not save. */
+  save?: (() => Promise<boolean>) | undefined;
+}
+
+interface Unsaved {
+  path: string;
+  leaving?: { current: Leaving | undefined };
+}
+
+/** The forms with entries that the server does not have. */
+const unsaved = new Set<Unsaved>();
 
 /**
  * Asks before entries get lost, whatever way the user leaves: a link, the back button, a reload or a closed
@@ -16,14 +33,19 @@ const unsaved = new Set<{ path: string }>();
  * A form that leaves by itself, for example after a save, calls the returned function right before. The
  * entries of all other forms stay protected.
  */
-export function useUnsaved(isUnsaved: boolean, path: string): () => void {
-  const own = useRef<{ path: string }>(undefined);
+export function useUnsaved(isUnsaved: boolean, path: string, leaving?: Leaving): () => void {
+  const own = useRef<Unsaved>(undefined);
+  /** The state at the last render. A question can come long after the form has begun to wait. */
+  const latest = useRef(leaving);
+  useLayoutEffect(() => {
+    latest.current = leaving;
+  });
   const forget = useCallback(() => {
     if (own.current) unsaved.delete(own.current);
   }, []);
   useLayoutEffect(() => {
     if (!isUnsaved) return;
-    own.current = { path };
+    own.current = { path, leaving: latest };
     unsaved.add(own.current);
     return forget;
   }, [isUnsaved, path, forget]);
@@ -33,14 +55,27 @@ export function useUnsaved(isUnsaved: boolean, path: string): () => void {
 /** For the end of the whole interface, when it loads again for another user. */
 export const forgetUnsaved = (): void => unsaved.clear();
 
+/** What gets lost on the way to this address. */
+const lostAt = (to: Location): Unsaved[] =>
+  [...unsaved].filter(({ path, leaving }) => !isBelow(to.pathname, path) && !leaving?.current?.isKept(to));
+
 /** The question itself. The frame has it once for all forms. */
 export function UnsavedQuestion() {
   const { text } = useLanguage();
-  const wouldLose = useCallback<BlockerFunction>(
-    ({ nextLocation }) => [...unsaved].some(({ path }) => !isBelow(nextLocation.pathname, path)),
-    [],
-  );
-  const { state, proceed, reset } = useBlocker(wouldLose);
+  const wouldLose = useCallback<BlockerFunction>(({ nextLocation }) => lostAt(nextLocation).length > 0, []);
+  const { state, location, proceed, reset } = useBlocker(wouldLose);
+  const [isSaving, setSaving] = useState(false);
+  const lost = location ? lostAt(location) : [];
+  // Only one thing at a time has words of its own. For several, the common ones are right.
+  const own = lost.length === 1 ? lost[0]?.leaving?.current : undefined;
+  const saveAndLeave = async (save: () => Promise<boolean>) => {
+    setSaving(true);
+    const isSaved = await save();
+    setSaving(false);
+    // The page says why it has failed.
+    if (isSaved) proceed?.();
+    else reset?.();
+  };
 
   useEffect(() => {
     const ask = (event: BeforeUnloadEvent) => {
@@ -53,7 +88,7 @@ export function UnsavedQuestion() {
   return (
     <Dialog
       isAlert
-      title={text('unsaved-title')}
+      title={own ? own.title(text) : text('unsaved-title')}
       isOpen={state === 'blocked'}
       onClose={() => reset?.()}
       actions={
@@ -61,11 +96,18 @@ export function UnsavedQuestion() {
           <ActionButton main onPress={() => reset?.()}>
             {text('unsaved-stay')}
           </ActionButton>
-          <ActionButton onPress={() => proceed?.()}>{text('unsaved-leave')}</ActionButton>
+          {own?.save && (
+            <ActionButton isDisabled={isSaving} onPress={() => own.save && saveAndLeave(own.save)}>
+              {text(isSaving ? 'saving' : 'unsaved-save')}
+            </ActionButton>
+          )}
+          <ActionButton isDisabled={isSaving} onPress={() => proceed?.()}>
+            {text('unsaved-leave')}
+          </ActionButton>
         </>
       }
     >
-      <p>{text('unsaved-reason')}</p>
+      <p>{own ? own.reason(text) : text('unsaved-reason')}</p>
     </Dialog>
   );
 }
