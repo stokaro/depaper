@@ -334,7 +334,8 @@ on_every_system! {
                 break tasks;
             }
             assert!(start.elapsed() < SOON, "{:?}", fs::read_dir(&folder).unwrap().collect::<Vec<_>>());
-            sleep(Duration::from_millis(100));
+            // The answer has some hundred tasks, and the server has work to do.
+            sleep(Duration::from_secs(1));
         };
         let documents = ada.json("/api/documents/?page_size=100000", &[]);
         let documents = documents["results"].as_array().unwrap();

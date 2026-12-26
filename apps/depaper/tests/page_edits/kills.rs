@@ -316,11 +316,11 @@ on_every_system! {
         let disturbed = world.given.len();
         world.give().await;
         let server = start(&world.importer, &settings);
-        for _ in 0..900 {
+        for _ in 0..90 {
             if world.open_tasks().await == 0 {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
         }
         if world.open_tasks().await > 0 {
             panic!("no end: {:#?}", world.since(&world.given[disturbed].task).await);

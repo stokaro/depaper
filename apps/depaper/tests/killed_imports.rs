@@ -210,14 +210,15 @@ async fn check(importer: &Importer, given: &[Given], main: i64) -> BTreeMap<Stri
 
 /// Waits until the server has nothing to do.
 async fn wait_for_rest(importer: &Importer) -> Vec<(String, Record)> {
-    for _ in 0..600 {
+    for _ in 0..60 {
         let records = importer.records().await;
         let is_open =
             |(_, record): &(String, Record)| matches!(&*record.status, "pending" | "started");
         if !records.iter().any(is_open) {
             return records;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        // These are all records, and the server has work to do.
+        tokio::time::sleep(Duration::from_secs(1)).await;
     }
     panic!("the server does not come to an end");
 }
