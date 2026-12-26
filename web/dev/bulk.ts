@@ -4,11 +4,15 @@ import { randomUUID } from 'node:crypto';
 import type { components } from '../src/api/schema.ts';
 import type { Archive } from './archive.ts';
 import { accessOf, changeDocument, type Document, nobody } from './changes.ts';
+import type { Imports } from './imports.ts';
 import { filtered, selectionData } from './list.ts';
+import { join, turn, type Work } from './pages.ts';
+import type { Trash } from './trash.ts';
 
 type Schemas = components['schemas'];
 type Body = Schemas['BulkEditDocumentsRequest'];
 type Parameters = NonNullable<Body['parameters']>;
+type Selection = Omit<Body, 'method' | 'parameters'>;
 
 interface Reader {
   id: number;
@@ -21,6 +25,9 @@ const many = 100;
 
 const refused = (reason: string, status = 400) =>
   Response.json(status === 400 ? { non_field_errors: [reason] } : { detail: reason }, { status });
+
+const forbidden = () =>
+  refused('Your rights for one of these documents do not allow this. Nothing was changed.', 403);
 
 /** The change for one document, in the form that a change of a single document has. */
 function changeFor(document: Document, method: Body['method'], parameters: Parameters): object {
@@ -60,12 +67,15 @@ function changeFor(document: Document, method: Body['method'], parameters: Param
   }
 }
 
-export function createBulkChanges(archive: Archive) {
+export function createBulkChanges(archive: Archive, imports: Imports, trash: Trash) {
   const listeners = new Set<{ reader: number; send: (message: object) => void }>();
   const tasks = new Map<string, Partial<Schemas['Task']>>();
 
   /** The documents of the request, or the reason against it. */
-  const chosen = ({ all, documents, filters, excluded_documents, expected_count }: Body, reader: Reader) => {
+  const chosen = (
+    { all, documents, filters, excluded_documents, expected_count }: Selection,
+    reader: Reader,
+  ) => {
     const seen = archive.documents.filter((one) => accessOf(one, reader.id, reader.rights).view);
     if (!all) {
       const found = seen.filter(({ id }) => documents?.includes(id));
@@ -81,7 +91,57 @@ export function createBulkChanges(archive: Archive) {
       : found;
   };
 
+  const tellChanged = ({ id, modified }: Document) => {
+    for (const { send } of listeners) send({ type: 'document_updated', data: { document_id: id, modified } });
+  };
+
+  /** Does the work after the answer, and tells this user about its end. */
+  const run = (operation: string, count: number, reader: Reader, work: () => Work): Response => {
+    const task_id = randomUUID();
+    const task: Partial<Schemas['Task']> = { id: 5000 + tasks.size, task_id, status: 'pending' };
+    tasks.set(task_id, { ...task, input_data: {} });
+    const finish = () => {
+      const { error = '', result } = work();
+      const status = error ? 'failure' : 'success';
+      tasks.set(task_id, {
+        ...task,
+        status,
+        input_data: {},
+        result_data: { error_message: error, ...result },
+      });
+      const data = { task_id, status, operation, error };
+      for (const listener of listeners)
+        if (listener.reader === reader.id) listener.send({ type: 'bulk_operation_status', data });
+    };
+    setTimeout(finish, count > many ? pause.long : pause.usual);
+    return Response.json({ result: 'OK', task_id });
+  };
+
   return {
+    rotate(body: Schemas['RotateDocumentsRequest'], reader: Reader): Response {
+      const found = chosen(body as Selection, reader);
+      if (found instanceof Response) return found;
+      if (found.some((one) => !accessOf(one, reader.id, reader.rights).share)) return forbidden();
+      const work = () => turn(found, { archive, imports, trash, reader: reader.id, tell: tellChanged });
+      return run('rotate', found.length, reader, work);
+    },
+
+    merge(body: Schemas['MergeDocumentsRequest'], reader: Reader): Response {
+      const found = chosen(body as Selection, reader);
+      if (found instanceof Response) return found;
+      const mayAll = ({ id, rights }: Reader) =>
+        found.every((one) => {
+          const may = accessOf(one, id, rights);
+          return may.change && (!body.delete_originals || may.delete);
+        });
+      if (!mayAll(reader) || reader.rights?.includes('add_document') === false) return forbidden();
+      // The order of the request is the order of the pages.
+      const inOrder = body.documents.flatMap((id) => found.find((one) => one.id === id) ?? []);
+      const work = () =>
+        join(inOrder, body, { archive, imports, trash, reader: reader.id, tell: tellChanged });
+      return run('merge', found.length, reader, work);
+    },
+
     state(body: Body, reader: Reader): Response {
       const found = chosen(body, reader);
       return found instanceof Response ? found : Response.json(selectionData(archive, found));
@@ -92,27 +152,14 @@ export function createBulkChanges(archive: Archive) {
       if (found instanceof Response) return found;
       const { method, parameters = {} } = body;
       const right = method === 'set_permissions' ? 'share' : 'change';
-      if (found.some((one) => !accessOf(one, reader.id, reader.rights)[right]))
-        return refused('Your rights for one of these documents do not allow this. Nothing was changed.', 403);
-      const task_id = randomUUID();
-      const task: Partial<Schemas['Task']> = { id: 5000 + tasks.size, task_id, status: 'pending' };
-      tasks.set(task_id, { ...task, input_data: {} });
-      const finish = () => {
+      if (found.some((one) => !accessOf(one, reader.id, reader.rights)[right])) return forbidden();
+      return run(method, found.length, reader, () => {
         const problems = found.flatMap(
           (one) => changeDocument(archive, one, changeFor(one, method, parameters)) ?? [],
         );
-        const error = problems.length ? JSON.stringify(problems[0]) : '';
-        const status = error ? 'failure' : 'success';
-        tasks.set(task_id, { ...task, status, input_data: {}, result_data: { error_message: error } });
-        const data = { task_id, status, operation: method, error };
-        for (const listener of listeners) {
-          for (const { id, modified } of found)
-            listener.send({ type: 'document_updated', data: { document_id: id, modified } });
-          if (listener.reader === reader.id) listener.send({ type: 'bulk_operation_status', data });
-        }
-      };
-      setTimeout(finish, found.length > many ? pause.long : pause.usual);
-      return Response.json({ result: 'OK', task_id });
+        found.forEach(tellChanged);
+        return problems.length ? { error: JSON.stringify(problems[0]) } : {};
+      });
     },
 
     tasks(query: URLSearchParams): Partial<Schemas['Task']>[] {

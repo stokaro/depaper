@@ -1,0 +1,34 @@
+.choice {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: center;
+  /* Left stays left, also where the text runs from right to left. */
+  direction: ltr;
+}
+
+/* A square with room for both positions of the sheet. A narrow window needs room for the buttons too. */
+.place {
+  --side: min(12rem, calc(100vw - 13rem));
+  display: grid;
+  place-items: center;
+  width: var(--side);
+  height: var(--side);
+}
+
+.sheet {
+  display: grid;
+  place-items: center;
+  width: calc(var(--side) * 0.68);
+  height: calc(var(--side) * 0.96);
+  border: 1px solid var(--line);
+  background: var(--well);
+  color: var(--edge);
+  overflow: hidden;
+  transition: rotate var(--quick) ease-out;
+}
+
+.result {
+  font-weight: var(--weight-strong);
+  text-align: center;
+}

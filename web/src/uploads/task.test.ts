@@ -33,6 +33,13 @@ describe('a task of the server', () => {
     expect(missing).toEqual(['The comments are left out.']);
   });
 
+  it('names the old documents that are still there after a join', () => {
+    const originals_kept = [{ document_id: 3, reason: 'other_version' }, { reason: 'no_right' }, 'a'];
+    const result_data = { document_id: 7, originals_kept };
+    const { originals_kept: kept } = taskFrom(answer({ status: 'success', result_data })).result_data;
+    expect(kept).toEqual([{ id: 3, reason: 'other_version' }]);
+  });
+
   it('can be without a result, without a name, or have strange values', () => {
     const nothing = { duplicate_in_trash: false };
     expect(taskFrom(answer({ result_data: null })).result_data).toEqual(nothing);

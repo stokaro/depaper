@@ -1,5 +1,6 @@
 import type { Document } from '../api/client.ts';
 import { RequestError } from '../api/failure.ts';
+import { mostNamed } from './exceptions.ts';
 import type { Task } from './task.ts';
 
 /** Why there is no new document. */
@@ -41,6 +42,8 @@ export type Outcome =
       words?: string | undefined;
       /** What the document does not have from its file. */
       missing?: string[] | undefined;
+      /** The old documents that are still there beside this joined one. */
+      kept?: Kept | undefined;
     }
   | {
       kind: 'refused';
@@ -51,10 +54,26 @@ export type Outcome =
       document?: { id: number; title: string } | undefined;
     };
 
+export interface Kept {
+  count: number;
+  /** The first ones with their titles. A document that is gone has none. */
+  named: readonly { id: number; title: string; reason: string }[];
+}
+
 type ReadDocument = (id: number) => Promise<Document | undefined>;
 
 const short = (document: Document | undefined) =>
   document && { id: document.id, title: document.title ?? '' };
+
+async function keptOf(task: Task, readDocument: ReadDocument): Promise<Kept | undefined> {
+  const { originals_kept: kept } = task.result_data;
+  if (!kept) return undefined;
+  const named = kept.slice(0, mostNamed).map(async ({ id, reason }) => {
+    const document = await readDocument(id);
+    return { id, title: document?.title ?? '', reason };
+  });
+  return { count: kept.length, named: await Promise.all(named) };
+}
 
 /**
  * What came out of a finished task. The reason comes from the live connection
@@ -70,7 +89,8 @@ export async function outcomeOf(
     const document = document_id ? await readDocument(document_id) : undefined;
     const isCopy = !!document?.duplicate_documents?.length;
     const words = document_id ? undefined : reason;
-    return { kind: 'imported', document: short(document), isCopy, words, missing };
+    const kept = await keptOf(task, readDocument);
+    return { kind: 'imported', document: short(document), isCopy, words, missing, ...(kept && { kept }) };
   }
   if (!duplicate_of && heard) return { kind: 'refused', reason: heard };
   if (!duplicate_of) return { kind: 'refused', reason: 'said', words: error_message ?? reason };

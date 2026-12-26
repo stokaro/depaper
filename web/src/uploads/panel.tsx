@@ -10,7 +10,7 @@ import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import styles from './panel.module.css';
 import { isFinished, type Step, type Upload } from './store.ts';
-import { outcomeText, workText } from './text.ts';
+import { keptLines, outcomeText, workText } from './text.ts';
 
 const stepTexts = {
   queued: 'upload-step-queued',
@@ -36,6 +36,7 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
   const document = outcome?.document;
   const more = outcome && outcomeText(language, outcome);
   const missing = outcome?.kind === 'imported' && outcome.missing;
+  const kept = outcome?.kind === 'imported' && outcome.kept;
   return (
     <li className={styles.entry}>
       <UserText>{name}</UserText>
@@ -84,6 +85,16 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
                 <li key={part}>
                   <bdi>{part}</bdi>
                 </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {kept && (
+          <details className={styles.missing}>
+            <summary>{text('kept-title')}</summary>
+            <ul>
+              {keptLines(language, kept).map((line) => (
+                <li key={line}>{line}</li>
               ))}
             </ul>
           </details>

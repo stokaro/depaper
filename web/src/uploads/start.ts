@@ -8,7 +8,7 @@ import { currentMyself } from '../start/myself.ts';
 import { progressFrom } from './progress.ts';
 import { uploadServer } from './server.ts';
 import { type Upload, UploadStore } from './store.ts';
-import { outcomeText } from './text.ts';
+import { keptLines, outcomeText } from './text.ts';
 
 /**
  * Milliseconds between two questions without the live connection, while an import runs, and while only another
@@ -23,19 +23,35 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
   const { queries, preferences, language, myself, live } = app;
   let popups: number[] = [];
 
+  const linkTo = (document: { id: number; title: string } | undefined) =>
+    document && {
+      link: {
+        to: `/documents/${document.id}/details`,
+        text: document.title || language.current().text('untitled', { id: String(document.id) }),
+      },
+    };
+
   const onFinished = (upload: Upload) => {
     const { name, step, outcome } = upload;
     // The rights have changed, and the button must follow.
     if (outcome?.kind === 'refused' && outcome.reason === 'forbidden')
       queries.invalidateQueries(myselfQuery, { cancelRefetch: false });
     if (step === 'done') loadLists();
+    const kept = outcome?.kind === 'imported' ? outcome.kept : undefined;
+    if (kept)
+      // The user has the same pages twice, and wanted something else. So this is no matter of a preference.
+      return void notify({
+        kind: 'alarm',
+        text: language.current().text('kept-notice', { name }),
+        details: keptLines(language.current(), kept).join('\n'),
+        ...linkTo(outcome?.document),
+      });
     const isFailure = step === 'failed';
     const wants = isFailure ? 'notifications.consumer_failed' : 'notifications.consumer_success';
     if (step === 'handed-over' || !readPreference(preferences.current(), wants)) return;
     popups = popups.filter((time) => time > Date.now() - 10_000);
     const hasPopup = isFailure && popups.length < popupsInTenSeconds;
     if (hasPopup) popups.push(Date.now());
-    const document = outcome?.document;
     // Without an answer, nobody knows whether the server has added the file.
     const isLost = outcome?.kind === 'refused' && outcome.reason === 'lost';
     const failure = isLost ? 'upload-lost-notice' : 'upload-failed-notice';
@@ -44,12 +60,7 @@ export function startUploads(app: Omit<App, 'uploads'>, loadLists: () => void): 
         kind: isFailure ? 'alarm' : 'good',
         text: language.current().text(isFailure ? failure : 'upload-done-notice', { name }),
         details: outcome && outcomeText(language.current(), outcome),
-        ...(document && {
-          link: {
-            to: `/documents/${document.id}/details`,
-            text: document.title || language.current().text('untitled', { id: String(document.id) }),
-          },
-        }),
+        ...linkTo(outcome?.document),
       },
       // A failure stays in the panel. The bell has the results, which are no reason for a popup.
       { isKept: !isFailure, hasPopup },

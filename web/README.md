@@ -108,7 +108,14 @@ useKeys(text('title-documents'), [
 - **The answer only says that the work has begun.** `operations.ts` waits for the message `bulk_operation_status`, which can be faster than the answer. After half a second, a notification says that the server is at work, and the result takes its place. Without the live connection, it asks for the task. A user without the right to see tasks learns that the result is not known.
 - **The bar never gets a second line**, because the rows below would move. If the buttons do not fit, one button with a menu has all of them. The filters keep their place behind the bar, and nobody can reach them there.
 - **A button says why it does nothing.** `RefusableButton` can have the focus, and its reason belongs to its description. The page knows only the documents that it shows, so the server can still refuse a change, and the dialog has its reason then.
-- `bulk_edit.confirmation_dialogs` and `bulk_edit.apply_on_close` count for the menus. The dialog for the access always appears.
+- `bulk_edit.confirmation_dialogs` and `bulk_edit.apply_on_close` count for the menus. The dialogs of the menu "Actions" always appear.
+
+The menu "Actions" has the access, and the two operations that make new PDF files: `rotate/` and `merge/`. An action whose server part is not built is not in the menu: deleting, reading again and downloading follow with #94 and #95.
+
+- **An entry that cannot work has its reason above the entries**, before the user has chosen anything in a dialog. For example, the server makes at most 10,000 new files for one request.
+- **`rotate/` does not compare the number of documents yet.** So for a whole list, `turn()` in `request.ts` asks for the IDs, compares their number with the one that the user saw, and sends exactly these IDs.
+- **The end of the operation is not the end of the work.** The new files then wait for their import, and the list of the uploads shows them. What the operation left out is only in the result of its task, so `useSending()` asks for it. Old documents that stay after all are in the result of the last import, `originals_kept`, and the uploads tell about them with a notification. A user without the right to see tasks gets neither.
+- **The order of the selection is the order of the pages.** The selection keeps the order of the clicks, also when it is compared with a changed list. In the dialog, a row can be dragged, and it has two buttons for the keyboard.
 
 ### A new page
 

@@ -1,0 +1,422 @@
+import type { Locator, Page } from '@playwright/test';
+import type { components } from '../src/api/schema.ts';
+import {
+  asUser,
+  documentCount,
+  expect,
+  ownArchive,
+  shownDocuments,
+  test,
+  withoutLiveConnection,
+} from './test.ts';
+
+type Schemas = components['schemas'];
+type Document = Schemas['Document'];
+
+/** Documents without tags, values and an owner. */
+const [first, second, third] = [101, 102, 103];
+const listOf = (ids: readonly number[]) => `documents?id__in=${ids.join()}`;
+const sixty = Array.from({ length: 60 }, (_, index) => index + 1);
+/** A place in a row or a card where no control is. */
+const free = { position: { x: 3, y: 12 } };
+
+const bar = (page: Page) => page.getByRole('region', { name: 'Change the selected documents' });
+const actions = (page: Page) => bar(page).getByRole('button', { name: 'Actions', exact: true });
+const inMenu = (page: Page, name: string) => page.getByRole('menuitem', { name });
+const turning = (page: Page) => page.getByRole('dialog', { name: /^Turn the pages of/ });
+const joining = (page: Page) => page.getByRole('dialog', { name: /^Join/ });
+const press = (dialog: Locator, name: string) => dialog.getByRole('button', { name, exact: true }).click();
+const rows = (page: Page) => joining(page).getByRole('row');
+const notice = (page: Page, text: RegExp) => page.getByRole('alertdialog').filter({ hasText: text });
+const panel = (page: Page) => page.getByRole('region', { name: 'Import status' });
+const box = (page: Page, name: RegExp) => joining(page).getByRole('checkbox', { name });
+/** React Aria draws a label over the box. */
+const tick = (page: Page, name: RegExp) => box(page, name).press('Space');
+const removal = /^Move the old documents to the trash/;
+
+const stored = async (page: Page, id: number): Promise<Document> =>
+  (await page.request.get(`api/documents/${id}/`)).json();
+const patch = async (page: Page, id: number, data: object) =>
+  expect((await page.request.patch(`api/documents/${id}/`, { data })).ok()).toBe(true);
+/** Another file for the document. Its name says whether there is an archive version of it. */
+async function newVersion(page: Page, id: number, name: string, mimeType: string): Promise<void> {
+  const multipart = { document: { name, mimeType, buffer: Buffer.from('a') } };
+  expect((await page.request.post(`api/documents/${id}/update_version/`, { multipart })).ok()).toBe(true);
+}
+const trash = async (page: Page): Promise<number[]> => {
+  const { results } = await (await page.request.get('api/trash/?page_size=100')).json();
+  return results.map(({ id }: Document) => id);
+};
+const joined = async (page: Page): Promise<Document[]> => {
+  const { results } = await (await page.request.get('api/documents/?page_size=200')).json();
+  return results.filter(({ id }: Document) => id > 30_000);
+};
+
+/** The bodies of the requests to `rotate/` or `merge/`. */
+function requestsTo<Name extends 'rotate' | 'merge'>(page: Page, name: Name) {
+  type Body = Schemas[Name extends 'rotate' ? 'RotateDocumentsRequest' : 'MergeDocumentsRequest'];
+  const sent: Body[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith(`/api/documents/${name}/`)) sent.push(request.postDataJSON());
+  });
+  return sent;
+}
+
+/** Selects these documents one after the other. */
+async function select(page: Page, ids: readonly number[], list = ids): Promise<void> {
+  await page.goto(listOf(list));
+  for (const id of ids) await page.locator(`[data-document="${id}"]`).click(free);
+  await expect(documentCount(page)).toHaveText(new RegExp(`^\\W*${ids.length}\\W.*selected$`));
+}
+
+async function choose(page: Page, name: RegExp | string): Promise<void> {
+  await actions(page).click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
+const open = {
+  turn: (page: Page) => choose(page, /^Turn/),
+  join: (page: Page) => choose(page, /^Join/),
+};
+
+test.beforeEach(({ page }) => ownArchive(page));
+
+test('two of sixty documents are turned to the right, and stay selected', async ({ page }) => {
+  const sent = requestsTo(page, 'rotate');
+  await select(page, [2, 5], sixty.slice(0, 40));
+  await open.turn(page);
+  const dialog = turning(page);
+  const confirm = dialog.getByRole('button', { name: 'Turn', exact: true });
+  const picture = dialog.locator('img').locator('..');
+  await expect(dialog).toHaveAccessibleName(/\W2\W* documents\?$/);
+  await expect(dialog.getByRole('status')).toHaveText('Not turned yet');
+  await expect(confirm).toBeDisabled();
+  await press(dialog, 'Turn left');
+  await expect(dialog.getByRole('status')).toHaveText('Turned left by 90 degrees');
+  await expect(picture).toHaveCSS('rotate', '-90deg');
+  await press(dialog, 'Turn right');
+  // Back at the start, there is nothing to do.
+  await expect(confirm).toBeDisabled();
+  await press(dialog, 'Turn right');
+  await expect(dialog.getByRole('status')).toHaveText('Turned right by 90 degrees');
+  await expect(picture).toHaveCSS('rotate', '90deg');
+  expect(sent).toEqual([]);
+  await confirm.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(notice(page, /pages of \W*2\W* documents are turned/)).toBeVisible();
+  expect(sent).toEqual([{ documents: [2, 5], degrees: 90, from_webui: true }]);
+  await expect.poll(async () => (await stored(page, 2)).versions.length).toBe(2);
+  await expect(panel(page)).toContainText('2_rotated.pdf');
+  await expect(documentCount(page)).toHaveText(/^\W*2\W.*selected$/);
+});
+
+test('the whole list without one is turned, but only as many as the user has seen', async ({ page }) => {
+  // The list must not load again while the dialog is open.
+  await withoutLiveConnection(page);
+  for (const id of [first, second, third]) await patch(page, id, { tags: [4] });
+  const sent = requestsTo(page, 'rotate');
+  await page.goto('documents?tags__id__all=4');
+  await expect(page.locator('[data-document]')).not.toHaveCount(0);
+  const shown = await shownDocuments(page);
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^The whole list/ }).click();
+  await page.locator(`[data-document="${first}"]`).click(free);
+  await open.turn(page);
+  await press(turning(page), 'Turn right');
+  await press(turning(page), 'Turn right');
+  await patch(page, 104, { tags: [4] });
+  await press(turning(page), 'Turn');
+  await expect(turning(page).getByText(/^Nothing has changed yet/)).toContainText(String(shown.length));
+  expect(sent).toEqual([]);
+  // The choice is still there, and the new number is the question now.
+  await expect(turning(page)).toHaveAccessibleName(new RegExp(`\\W${shown.length}\\W* documents\\?$`));
+  await press(turning(page), 'Turn');
+  await expect(turning(page)).toHaveCount(0);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.degrees).toBe(180);
+  expect(sent[0]?.documents?.toSorted()).toEqual([...shown.filter((id) => id !== first), 104].toSorted());
+});
+
+test('a file that is no PDF is left out, and the notice says which', async ({ page }) => {
+  await patch(page, second, { title: 'Shopping list' });
+  await newVersion(page, second, 'list.txt', 'text/plain');
+  await select(page, [first, second]);
+  await open.turn(page);
+  await press(turning(page), 'Turn right');
+  await press(turning(page), 'Turn');
+  const done = notice(page, /pages of \W*1\W* document are turned/);
+  await done.getByText('Details').click();
+  await expect(done).toContainText('Left out, not a PDF file: \u2068Shopping list\u2069');
+});
+
+test.describe('when the server refuses', () => {
+  test.use({ expectedMessages: [/status of 400/] });
+
+  test('a refused request leaves the dialog open, and can be sent again', async ({ page }) => {
+    const sent = requestsTo(page, 'rotate');
+    await page.route(
+      '**/api/documents/rotate/',
+      (route) => route.fulfill({ status: 400, json: { non_field_errors: ['Too many files wait.'] } }),
+      { times: 1 },
+    );
+    await select(page, [first]);
+    await open.turn(page);
+    await press(turning(page), 'Turn left');
+    await press(turning(page), 'Turn');
+    await expect(turning(page).getByText('Too many files wait.')).toBeVisible();
+    await press(turning(page), 'Turn');
+    await expect(turning(page)).toHaveCount(0);
+    await expect(notice(page, /are turned/)).toBeVisible();
+    expect(sent.map(({ degrees }) => degrees)).toEqual([270, 270]);
+  });
+});
+
+test.describe('when the answer is lost', () => {
+  test.use({ expectedMessages: [/Failed to load|Failed to fetch|Load failed|NetworkError|access control/] });
+
+  test('the dialog says where to look, because a second try would do it twice', async ({ page }) => {
+    await page.route(/\/api\/documents\/(rotate|merge)\/$/, async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    await select(page, [first, second]);
+    await open.turn(page);
+    await press(turning(page), 'Turn right');
+    await press(turning(page), 'Turn');
+    await expect(turning(page)).toContainText('to see whether their pages are turned');
+    await expect(turning(page)).toBeFocused();
+    await press(turning(page), 'Cancel');
+    await open.join(page);
+    await press(joining(page), 'Join');
+    await expect(joining(page)).toContainText('to see whether there is a new document');
+    await press(joining(page), 'Cancel');
+    await expect.poll(async () => (await joined(page)).length).toBe(1);
+  });
+});
+
+/** Goes there as a user of the keyboard does. A dialog has fewer places than this. */
+async function tabTo(page: Page, target: Locator): Promise<void> {
+  for (let step = 0; step < 20; step += 1) {
+    await page.keyboard.press('Tab');
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+  }
+  throw new Error('Tab does not lead there');
+}
+
+test('two documents are joined with the keyboard only, in another order', async ({ page }) => {
+  await patch(page, first, { correspondent: 3, title: 'Cover' });
+  await patch(page, second, { title: 'Contract' });
+  const pagesOf = async (id: number) => (await stored(page, id)).page_count ?? 0;
+  const pages = (await pagesOf(first)) + (await pagesOf(second));
+  const sent = requestsTo(page, 'merge');
+  await select(page, [first, second]);
+  await actions(page).focus();
+  await page.keyboard.press('Enter');
+  await inMenu(page, 'Join').press('Enter');
+  await expect(rows(page)).toHaveText([/Cover/, /Contract/]);
+  await expect(joining(page)).toBeFocused();
+  const up = joining(page).getByRole('button', { name: /^Move \W*Contract\W* up$/ });
+  // Tab leads into the list and through the buttons of a row, and an arrow to the next row.
+  await page.keyboard.press('Tab');
+  await expect(rows(page).first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows(page).nth(1)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(up).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(rows(page)).toHaveText([/Contract/, /Cover/]);
+  await expect(joining(page).getByRole('status')).toHaveText(/Contract\W* is number \W*1\W* of \W*2\W* now/);
+  // The keyboard goes on where it was, also at the end of the way.
+  await expect(up).toBeFocused();
+  await expect(up).toBeDisabled();
+  await tabTo(page, joining(page).getByRole('button', { name: /Take the fields from$/ }));
+  await page.keyboard.press('Enter');
+  const cover = page.getByRole('option', { name: /Cover/ });
+  await expect(cover).toBeVisible();
+  await expect(async () => {
+    await page.keyboard.press('ArrowDown');
+    await expect(cover).toBeFocused({ timeout: 200 });
+  }).toPass();
+  await page.keyboard.press('Enter');
+  await expect(cover).toHaveCount(0);
+  await tabTo(page, joining(page).getByRole('button', { name: 'Join', exact: true }));
+  await page.keyboard.press('Enter');
+  await expect(joining(page)).toHaveCount(0);
+  await expect(notice(page, /has the pages of \W*2\W* documents/)).toBeVisible();
+  expect(sent).toEqual([
+    {
+      documents: [second, first],
+      metadata_document_id: first,
+      archive_fallback: false,
+      delete_originals: false,
+      from_webui: true,
+    },
+  ]);
+  await expect.poll(async () => (await joined(page)).length).toBe(1);
+  const [result] = await joined(page);
+  expect(result).toMatchObject({ title: 'Cover (merged)', correspondent: 3, page_count: pages });
+  // Both old documents are still there.
+  expect(await trash(page)).not.toContain(first);
+  expect((await stored(page, second)).deleted_at).toBeNull();
+});
+
+test('the order of the selection is the order of the pages, and a row can be dragged', async ({ page }) => {
+  for (const [id, title] of [
+    [first, 'One'],
+    [second, 'Two'],
+    [third, 'Three'],
+  ] as const)
+    await patch(page, id, { title });
+  const sent = requestsTo(page, 'merge');
+  await select(page, [third, first, second]);
+  await open.join(page);
+  await expect(rows(page)).toHaveText([/Three/, /One/, /Two/]);
+  // The whole row can be dragged. Its handle is a button for the keyboard and for screen readers.
+  // WebKit needs more than one step above the target.
+  const [from, to] = [await rows(page).first().boundingBox(), await rows(page).nth(2).boundingBox()];
+  if (!from || !to) throw new Error('The rows are not there');
+  await page.mouse.move(from.x + 12, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 10 });
+  // The line below the last row says where the drop goes.
+  await expect(async () => {
+    await page.mouse.move(to.x + 40, to.y + to.height - 4, { steps: 3 });
+    const line = joining(page).locator(`[data-key="${second}"] ~ [data-drop-target]`);
+    await expect(line).toBeAttached({ timeout: 200 });
+  }).toPass();
+  await page.mouse.up();
+  await expect(rows(page)).toHaveText([/One/, /Two/, /Three/]);
+  // After a drag, WebKit on Linux does not report the next press of the pointer. So the first click is no use.
+  await joining(page).getByRole('heading').click();
+  await press(joining(page), 'Join');
+  await expect(joining(page)).toHaveCount(0);
+  expect(sent[0]?.documents).toEqual([first, second, third]);
+  expect(sent[0]?.metadata_document_id).toBeNull();
+});
+
+test('documents of another page of the list are in the dialog too', async ({ page }) => {
+  await page.goto(listOf(sixty));
+  await expect(page.locator('[data-document]')).toHaveCount(50);
+  const [one] = await shownDocuments(page);
+  await page.locator(`[data-document="${one}"]`).click(free);
+  await page.getByRole('button', { name: 'Next page' }).first().click();
+  await expect(page.locator('[data-document]')).toHaveCount(10);
+  const [other] = await shownDocuments(page);
+  await page.locator(`[data-document="${other}"]`).click(free);
+  await open.join(page);
+  await expect(rows(page)).toHaveCount(2);
+});
+
+test('the old documents go to the trash, but not if the work fails', async ({ page }) => {
+  await patch(page, first, { title: 'Broken' });
+  await select(page, [first, second]);
+  await open.join(page);
+  await tick(page, removal);
+  await press(joining(page), 'Join');
+  const failed = notice(page, /^Joining \W*2\W* documents has failed\. The old ones stay\./);
+  await failed.getByText('Details').click();
+  await expect(failed).toContainText('The disk is full.');
+  await failed.getByRole('button', { name: 'Close' }).click();
+  expect(await trash(page)).not.toContain(first);
+  await patch(page, first, { title: 'Repaired' });
+  await open.join(page);
+  // Each dialog begins without it.
+  await expect(box(page, removal)).not.toBeChecked();
+  await tick(page, removal);
+  await press(joining(page), 'Join');
+  await expect.poll(() => trash(page)).toEqual(expect.arrayContaining([first, second]));
+  await expect(page.locator(`[data-document="${first}"]`)).toHaveCount(0);
+});
+
+test('old documents that stay after all have a notice with the reason', async ({ page }) => {
+  await patch(page, first, { title: 'Slow' });
+  await patch(page, second, { title: 'Letter' });
+  await select(page, [first, second]);
+  await open.join(page);
+  await tick(page, removal);
+  await press(joining(page), 'Join');
+  // The joined file is there, and the archive is still adding it.
+  await expect(notice(page, /has the pages of \W*2\W* documents/)).toBeVisible();
+  await newVersion(page, first, 'new.pdf', 'application/pdf');
+  const name = `slow_${first}_${second}_merged.pdf`;
+  const kept = notice(page, /is in the archive, but the old documents are still there too/);
+  await expect(kept).toContainText(name);
+  await kept.getByText('Details').click();
+  await expect(kept).toContainText(/Slow\W*: It has got another version in the meantime/);
+  await expect(kept).toContainText(/Letter\W*: It stays because another one/);
+  await panel(page).getByText('The old documents are still there').click();
+  await expect(panel(page)).toContainText(/Slow\W*: It has got another version/);
+  expect(await trash(page)).not.toContain(second);
+});
+
+test('a file that is no PDF takes part only with its archive version', async ({ page }) => {
+  await patch(page, first, { title: 'Memo' });
+  await newVersion(page, first, 'archived.txt', 'text/plain');
+  await newVersion(page, second, 'plain.txt', 'text/plain');
+  const sent = requestsTo(page, 'merge');
+  await select(page, [first, second, third]);
+  await open.join(page);
+  await expect(rows(page).nth(0)).toContainText('It is left out');
+  await expect(rows(page).nth(1)).toContainText('It is left out');
+  await expect(joining(page).getByText('Fewer than two of these documents can take part.')).toBeVisible();
+  const confirm = joining(page).getByRole('button', { name: 'Join', exact: true });
+  await expect(confirm).toBeDisabled();
+  await tick(page, /^Use the archive version/);
+  await expect(rows(page).nth(0)).toContainText('Takes part with its archive version');
+  await expect(rows(page).nth(1)).toContainText('It is left out');
+  await confirm.click();
+  await expect(notice(page, /has the pages of \W*2\W* documents/)).toBeVisible();
+  expect(sent[0]?.archive_fallback).toBe(true);
+});
+
+const all = ['view_document', 'change_document', 'add_document', 'delete_document', 'view_paperlesstask'];
+const shared = { view: { users: [1], groups: [] }, change: { users: [1], groups: [] } };
+
+test.describe('for documents of somebody else', () => {
+  test.use({ expectedMessages: [/status of 403/] });
+
+  test('the pages are not turned, and nothing is deleted', async ({ page }) => {
+    await patch(page, second, { owner: 2, set_permissions: shared });
+    await asUser(page, { permissions: all });
+    await select(page, [first, second]);
+    await actions(page).click();
+    await expect(page.getByText(/Only the owner can turn its pages/)).toBeVisible();
+    await expect(inMenu(page, 'Turn')).toHaveAttribute('aria-disabled', 'true');
+    await inMenu(page, 'Join').click();
+    await expect(box(page, removal)).toHaveAttribute('aria-readonly', 'true');
+    await expect(joining(page).getByText(/belongs to somebody else, so the old ones stay/)).toBeVisible();
+    const data = { documents: [first, second], delete_originals: true };
+    expect((await page.request.post('api/documents/merge/', { data })).status()).toBe(403);
+    // Without deleting, a shared right to change is enough.
+    await press(joining(page), 'Join');
+    await expect(notice(page, /has the pages of \W*2\W* documents/)).toBeVisible();
+  });
+});
+
+test('a join needs two documents, one by one, and the right to add', async ({ page }) => {
+  await select(page, [first], [first, second]);
+  await actions(page).click();
+  await expect(page.getByText('Select at least two documents to join them.')).toBeVisible();
+  await expect(inMenu(page, 'Join')).toHaveAttribute('aria-disabled', 'true');
+  await expect(inMenu(page, 'Turn')).not.toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^The whole list/ }).click();
+  await actions(page).click();
+  await expect(page.getByText(/^To join documents, select them one by one/)).toBeVisible();
+  await asUser(page, { permissions: all.filter((right) => right !== 'add_document') });
+  await select(page, [first, second]);
+  await actions(page).click();
+  await expect(page.getByText('You need the right to add documents to join some.')).toBeVisible();
+});
+
+test('more documents than the server takes at once are refused before the dialog', async ({ page }) => {
+  await page.context().clearCookies({ name: 'test_archive' });
+  await page.goto('documents');
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^The whole list/ }).click();
+  await actions(page).click();
+  await expect(page.getByText(/^Depaper can turn \W*10,000\W* documents at once/)).toBeVisible();
+  await expect(inMenu(page, 'Turn')).toHaveAttribute('aria-disabled', 'true');
+});

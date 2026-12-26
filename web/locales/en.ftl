@@ -300,6 +300,18 @@ upload-broken = The server had a problem with this file. Its log has the reason.
 upload-failed-notice = { $name } was not added.
 upload-lost-notice = The connection was lost while { $name } was sent.
 upload-done-notice = { $name } is in the archive.
+# Somebody has joined documents and wanted the old ones in the trash. $name is the name of the new file.
+kept-notice = { $name } is in the archive, but the old documents are still there too.
+kept-title = The old documents are still there
+# $name is the title of an old document.
+kept-other-version = { $name }: It has got another version in the meantime. The new document does not have it.
+kept-no-right = { $name }: You may not delete it any more.
+kept-other-document = { $name }: It stays because another one of the old documents has to stay.
+kept-more =
+    { $count ->
+        [one] { $count } more document
+       *[other] { $count } more documents
+    }
 
 ## Document list
 
@@ -596,6 +608,116 @@ bulk-unknown =
         [one] The server has the change of { $count } document. The list shows the new values when it is done.
        *[other] The server has the change of { $count } documents. The list shows the new values when it is done.
     }
+# The button of the menu with the next two actions.
+bulk-more = Actions
+turn = Turn the pages …
+join = Join …
+# $names has the titles of the first documents.
+names-and-more = { $names } and { $count } more
+turn-not-owner = One of the selected documents belongs to somebody else. Only the owner can turn its pages.
+# $count is the largest number.
+turn-too-many = Depaper can turn { $count } documents at once, and not more. Select fewer.
+turn-question =
+    { $count ->
+        [one] Turn the pages of { $count } document?
+       *[other] Turn the pages of { $count } documents?
+    }
+turn-confirm = Turn
+turn-left = Turn left
+turn-right = Turn right
+turn-none = Not turned yet
+turn-by-90 = Turned right by 90 degrees
+turn-by-180 = Turned by 180 degrees
+turn-by-270 = Turned left by 90 degrees
+turn-help = Only PDF files can be turned. Each document gets a new version of its file. The old version stays.
+join-may-not-add = You need the right to add documents to join some.
+join-whole-list = To join documents, select them one by one. For the whole list, the order of the pages is not known.
+join-too-few = Select at least two documents to join them.
+join-question =
+    { $count ->
+        [one] Join { $count } document?
+       *[other] Join { $count } documents?
+    }
+join-confirm = Join
+join-help = The archive gets a new document with the pages of these documents, in this order.
+join-order = Order of the pages
+# $title is the title of a document.
+join-drag = Move { $title }
+join-up = Move { $title } up
+join-down = Move { $title } down
+# For screen readers, after a document has moved.
+join-moved = { $title } is number { $position } of { $count } now.
+join-left-out = Not a PDF file. It is left out.
+join-with-archive = Takes part with its archive version.
+join-too-few-files = Fewer than two of these documents can take part.
+join-gone =
+    { $count ->
+        [one] { $count } selected document is not in the archive any more.
+       *[other] { $count } selected documents are not in the archive any more.
+    }
+join-like = Take the fields from
+join-like-none = No document
+join-like-one = { $position }. { $title }
+join-like-help = Without a document, the new one is treated like a new file.
+join-archive = Use the archive version of files that are not PDF
+join-archive-help = Without it, such files are left out.
+join-remove = Move the old documents to the trash
+join-remove-help = This happens after the new document is in the archive. What is left out stays.
+join-may-not-delete = You do not have the right to delete documents, so the old ones stay.
+join-not-owner = One of the documents belongs to somebody else, so the old ones stay.
+# Popups about the work of the server.
+turn-waiting =
+    { $count ->
+        [one] The server is turning the pages of { $count } document. You can go on working.
+       *[other] The server is turning the pages of { $count } documents. You can go on working.
+    }
+join-waiting =
+    { $count ->
+        [one] The server is joining { $count } document. You can go on working.
+       *[other] The server is joining { $count } documents. You can go on working.
+    }
+# The import of the new files comes after this. The list of the uploads shows it.
+turn-done =
+    { $count ->
+        [one] The pages of { $count } document are turned. The archive is adding the new file.
+       *[other] The pages of { $count } documents are turned. The archive is adding the new files.
+    }
+join-done =
+    { $count ->
+        [one] The new file has the pages of { $count } document. The archive is adding it.
+       *[other] The new file has the pages of { $count } documents. The archive is adding it.
+    }
+pages-nothing = There is no new file, because none of the documents could take part.
+# The server says in the details whether a part was changed.
+turn-failed =
+    { $count ->
+        [one] Turning the pages of { $count } document has failed.
+       *[other] Turning the pages of { $count } documents has failed.
+    }
+join-failed =
+    { $count ->
+        [one] Joining { $count } document has failed. The old ones stay.
+       *[other] Joining { $count } documents has failed. The old ones stay.
+    }
+turn-unanswered =
+    { $count ->
+        [one] The server did not answer. Look at the { $count } document to see whether its pages are turned.
+       *[other] The server did not answer. Look at the { $count } documents to see whether their pages are turned.
+    }
+join-unanswered = The server did not answer. Look at the list to see whether there is a new document.
+# Without the live connection, and without the right to see tasks.
+turn-unknown =
+    { $count ->
+        [one] The server is turning the pages of { $count } document. The document shows it when it is done.
+       *[other] The server is turning the pages of { $count } documents. The documents show it when it is done.
+    }
+join-unknown = The server is joining the documents. The new one is in the list when it is done.
+# Why documents were left out. $names has the titles.
+pages-not-a-pdf = Left out, not a PDF file: { $names }
+pages-needs-password = Left out, protected with a password: { $names }
+pages-file-missing = Left out, the file is missing on the server: { $names }
+pages-damaged = Left out, the file is damaged: { $names }
+pages-without-bookmarks = The new file does not have the bookmarks of: { $names }
 # A button with only a sign
 selection-clear = Remove the selection
 

@@ -181,7 +181,7 @@ export const unmarkedTexts = (page: Page, within = 'body'): Promise<string[]> =>
     const area = document.querySelector(selector) ?? document.body;
     // React Aria brings its own texts, and it does not know this language. The browser has a name for it.
     const ofReactAria =
-      /^(?:English \(Pseudo-Accents\)|Dismiss|Select|Suggestions|sortable column|Press Delete to remove tag\.|.* (?:options? available|selected)\.)$/;
+      /^(?:English \(Pseudo-Accents\)|Dismiss|Select|Suggestions|sortable column|Press Delete to remove tag\.|Press Enter to start dragging\.|.* (?:options? available|selected)\.)$/;
     const isForm = (text: string) => /^[YMD\W_~]+$/.test(text);
     const isPlain = (text: string) =>
       /[a-z]{3}/i.test(text) && !/[\u00c0-\u1fff]/.test(text) && !ofReactAria.test(text) && !isForm(text);

@@ -10,7 +10,8 @@ import { type App, useApp } from '../../start/app.tsx';
 import { currentMyself } from '../../start/myself.ts';
 import type { Change } from './change.ts';
 import { type End, Operations } from './operations.ts';
-import { type Again, lookAgain, startChange, type Target } from './request.ts';
+import { linesOfNotes, namedIn, notesFrom, type PageChange } from './pages.ts';
+import { type Again, startWork, type Target, titlesOf } from './request.ts';
 
 /** The answer about a task, if it is at its end. */
 async function askForEnd(task_id: string): Promise<End | undefined> {
@@ -20,35 +21,73 @@ async function askForEnd(task_id: string): Promise<End | undefined> {
   const [task] = 'results' in answer ? answer.results : [];
   if (!task || !['success', 'failure', 'revoked'].includes(task.status)) return undefined;
   const error = task.result_data?.error_message;
-  return { isDone: task.status === 'success', error: typeof error === 'string' ? error : '' };
+  return {
+    isDone: task.status === 'success',
+    error: typeof error === 'string' ? error : '',
+    notes: notesFrom(task.result_data),
+  };
 }
+
+type Work = Change | PageChange;
+
+/** What the notices about a change need. */
+interface Sent {
+  kind: 'change' | PageChange['kind'];
+  count: number;
+}
+
+const sentOf = (work: Work, count: number): Sent => ({
+  kind: work.kind === 'turn' || work.kind === 'join' ? work.kind : 'change',
+  count,
+});
+
+const waitingTexts = { change: 'bulk-waiting', turn: 'turn-waiting', join: 'join-waiting' } as const;
+const failedTexts = { change: 'bulk-failed', turn: 'turn-failed', join: 'join-failed' } as const;
+const lostTexts = { change: 'bulk-unanswered', turn: 'turn-unanswered', join: 'join-unanswered' } as const;
+const unknownTexts = { change: 'bulk-unknown', turn: 'turn-unknown', join: 'join-unknown' } as const;
 
 /** Milliseconds. Nobody tells about the end, so the list loads once more after a time. */
 const guess = 5000;
 
-function createOperations(app: App): Operations {
+function createOperations(app: App): Operations<Sent> {
   const { live, language, queries } = app;
   const loadLists = () => {
     queries.invalidateQueries({ queryKey: ['documents'] });
     queries.invalidateQueries({ queryKey: ['document'] });
   };
-  const operations = new Operations(() => ({
+  const asks = () => may(currentMyself(app), 'view_paperlesstask');
+  /** The new files are ready. The list of the uploads shows how the archive takes them in. */
+  const tellPages = async (kind: PageChange['kind'], count: number, end: End, taskId: string) => {
+    // Without an answer, the notice says less.
+    const { notes } = end.notes || !asks() ? end : ((await askForEnd(taskId).catch(() => undefined)) ?? end);
+    const { text } = language.current();
+    const titles = notes ? await titlesOf(namedIn(notes)).catch(() => new Map<number, string>()) : new Map();
+    const lines = notes ? linesOfNotes(notes, titles, text) : [];
+    const done = count - (notes?.leftOut.length ?? 0);
+    const details = [...(end.error ? [end.error] : []), ...lines].join('\n') || undefined;
+    if (!end.isDone) return notify({ kind: 'alarm', text: text(failedTexts[kind], { count }), details });
+    if (!done) return notify({ kind: 'alarm', text: text('pages-nothing'), details });
+    const words = text(kind === 'turn' ? 'turn-done' : 'join-done', { count: done });
+    return notify({ kind: done < count ? 'info' : 'good', text: words, details }, { isKept: true });
+  };
+  const operations = new Operations<Sent>(() => ({
     isLive: () => live.isOpen,
-    ask: may(currentMyself(app), 'view_paperlesstask') ? askForEnd : undefined,
-    tellWaiting: (count) =>
+    ask: asks() ? askForEnd : undefined,
+    tellWaiting: ({ kind, count }) =>
       notify(
-        { kind: 'info', text: language.current().text('bulk-waiting', { count }) },
+        { kind: 'info', text: language.current().text(waitingTexts[kind], { count }) },
         { isKept: false, stays: true },
       ),
-    tellEnd: (count, end) => {
+    tellEnd: ({ kind, count }, end, taskId) => {
       const { text } = language.current();
       if (!end) {
         setTimeout(loadLists, guess);
-        notify({ kind: 'info', text: text('bulk-unknown', { count }) });
+        notify({ kind: 'info', text: text(unknownTexts[kind], { count }) });
         return;
       }
       // With the live connection, the lists load anyway.
       if (!live.isOpen) loadLists();
+      if (kind !== 'change') return void tellPages(kind, count, end, taskId);
       notify(
         end.isDone
           ? { kind: 'good', text: text('bulk-done', { count }) }
@@ -65,20 +104,22 @@ function createOperations(app: App): Operations {
 }
 
 /** They go on while the user looks at another page. */
-let operations: Operations | undefined;
+let operations: Operations<Sent> | undefined;
 
 interface Job {
   /** The dialog that has sent it. */
   dialog: number;
   target: Target;
-  change: Change;
-  /** An earlier attempt got no answer, so the server can have made the change already. */
+  work: Work;
+  /** An earlier attempt got no answer, so the server can have done the work already. */
   isRepeated: boolean;
 }
 
 /** Why the user has to look at the question once more. */
 export interface News {
-  kind: 'other-number' | 'unanswered';
+  text: 'bulk-other-number' | 'bulk-other-number-repeated' | (typeof lostTexts)[Sent['kind']];
+  /** The server did not answer. */
+  isAlarm: boolean;
   /** It is another one each time. */
   turn: number;
 }
@@ -108,37 +149,37 @@ export function useSending(onStarted: () => void) {
   /** What the documents had when the number was another one. */
   const [again, setAgain] = useState<Again>();
   const [news, setNews] = useState<News>();
-  const tell = (kind: News['kind']) => setNews((before) => ({ kind, turn: (before?.turn ?? 0) + 1 }));
+  const tell = (text: News['text'], isAlarm = false) =>
+    setNews((before) => ({ text, isAlarm, turn: (before?.turn ?? 0) + 1 }));
   /** Whether an attempt of this dialog got no answer. */
   const [isRepeated, setRepeated] = useState(false);
   const isHere = (job: Job) => isOpen.current && dialog.current === job.dialog;
-  const tellFailure = ({ target: { count }, isRepeated }: Job, details: string, isUnknown = isRepeated) =>
+  const tellFailure = (
+    { target: { count }, work, isRepeated }: Job,
+    details: string,
+    isUnknown = isRepeated,
+  ) =>
     notify({
       kind: 'alarm',
-      text: app.language.current().text(isUnknown ? 'bulk-unanswered' : 'bulk-failed', { count }),
+      text: app.language
+        .current()
+        .text((isUnknown ? lostTexts : failedTexts)[sentOf(work, count).kind], { count }),
       ...(!isUnknown && { details }),
     });
   const sending = useMutation({
-    mutationFn: async ({ target, change }: Job) => {
-      try {
-        return { taskId: await startChange(target, change) };
-      } catch (error) {
-        if (!(error instanceof RequestError && error.status === 409)) throw error;
-        return { again: await lookAgain(target) };
-      }
-    },
-    onSuccess: ({ taskId, again: found }, job) => {
-      if (!found) {
-        running.start(taskId, job.target.count);
+    mutationFn: ({ target, work }: Job) => startWork(target, work),
+    onSuccess: (started, job) => {
+      if ('taskId' in started) {
+        running.start(started.taskId, sentOf(job.work, job.target.count));
         if (isHere(job)) onStarted();
         return;
       }
-      const { count } = found;
+      const { count } = started;
       queries.invalidateQueries({ queryKey: ['documents'] });
       if (!isHere(job)) return tellFailure(job, app.language.current().text('bulk-other-number', { count }));
       setTarget({ ...job.target, count });
-      setAgain(found);
-      tell('other-number');
+      setAgain(started);
+      tell(job.isRepeated ? 'bulk-other-number-repeated' : 'bulk-other-number');
     },
     onError: (error, job) => {
       const isUnknown = isAway(error);
@@ -146,7 +187,7 @@ export function useSending(onStarted: () => void) {
         return tellFailure(job, detailsOf(error) || failureText(error), isUnknown || job.isRepeated);
       if (!isUnknown) return;
       setRepeated(true);
-      tell('unanswered');
+      tell(lostTexts[sentOf(job.work, 0).kind], true);
     },
     onSettled: (_answer, _error, { dialog }) => {
       if (sender.current === dialog) sender.current = undefined;
@@ -157,7 +198,6 @@ export function useSending(onStarted: () => void) {
     setTarget,
     counts: again?.counts,
     news,
-    isRepeated,
     /** A lost answer is in the news. */
     error: isAway(sending.error) ? null : sending.error,
     isBusy: sending.isPending,
@@ -175,10 +215,10 @@ export function useSending(onStarted: () => void) {
       isOpen.current = false;
       setTarget(undefined);
     },
-    send: (change: Change, to: Target) => {
+    send: (work: Work, to: Target) => {
       if (sender.current === dialog.current) return;
       sender.current = dialog.current;
-      sending.mutate({ dialog: dialog.current, target: to, change, isRepeated });
+      sending.mutate({ dialog: dialog.current, target: to, work, isRepeated });
     },
   };
 }

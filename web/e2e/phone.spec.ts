@@ -110,6 +110,40 @@ test('selected documents are changed with taps', async ({ page }) => {
   }
 });
 
+test('selected documents are turned and joined with taps', async ({ page }) => {
+  await ownArchive(page);
+  await page.goto('documents?id__in=101,102,103');
+  for (const id of [101, 102]) {
+    await page.locator(`[data-document="${id}"]`).tap({ position: { x: 40, y: 60 } });
+  }
+  const actions = page.getByRole('region', { name: 'Change the selected documents' });
+  const openAction = async (name: string) => {
+    await actions.getByRole('button', { name: 'Change', exact: true }).tap();
+    await page.getByRole('menuitem', { name }).tap();
+  };
+  await openAction('Turn');
+  const turning = page.getByRole('dialog', { name: /^Turn the pages of/ });
+  await turning.getByRole('button', { name: 'Turn right' }).tap();
+  await expect(turning).toBeInViewport({ ratio: 1 });
+  await staysInWidth(page);
+  await turning.getByRole('button', { name: 'Turn', exact: true }).tap();
+  const turned = page.getByRole('alertdialog').filter({ hasText: /pages of \W*2\W* documents are turned/ });
+  await turned.getByRole('button', { name: 'Close' }).tap();
+
+  await openAction('Join');
+  const joining = page.getByRole('dialog', { name: /^Join/ });
+  const rows = joining.getByRole('row');
+  const before = await rows.first().textContent();
+  // A finger cannot drag a row while the list scrolls, so the buttons are the way.
+  await rows.first().getByRole('button', { name: /down$/ }).tap();
+  await expect(rows.nth(1)).toHaveText(before ?? '');
+  await expect(joining).toBeInViewport({ ratio: 1 });
+  await staysInWidth(page);
+  await joining.getByRole('button', { name: 'Join', exact: true }).tap();
+  const joined = page.getByRole('alertdialog').filter({ hasText: /has the pages of \W*2\W* documents/ });
+  await expect(joined).toBeInViewport({ ratio: 1 });
+});
+
 test('the save buttons stay in reach while the fields scroll', async ({ page }) => {
   await page.goto(`documents/${ownDocument(3)}/details`);
   const save = page.getByRole('button', { name: 'Save', exact: true });

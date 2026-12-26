@@ -1,10 +1,11 @@
 import { queryOptions } from '@tanstack/react-query';
-import { api, body, type Counts } from '../../api/client.ts';
-import { matchingIds } from '../../api/queries.ts';
+import { api, body, type Counts, type Document, RequestError } from '../../api/client.ts';
+import { idsAtOnce, matchingIds } from '../../api/queries.ts';
 import { answerLimit } from '../../api/server-state.ts';
 import type { Filters } from '../list-address.ts';
 import type { Chosen } from '../selection/selection.ts';
 import { bodyOf, type Change } from './change.ts';
+import type { PageChange, QuarterTurns, Titles } from './pages.ts';
 
 /** The documents of one change. A later click in the list does not change them. */
 export interface Target {
@@ -28,8 +29,38 @@ export const selectionQuery = (target: Omit<Target, 'count'>) =>
     queryFn: ({ signal }) => countsOf(target, signal),
   });
 
-/** Starts the work on the server, and returns the number of its task. */
-export async function startChange(target: Target, change: Change): Promise<string> {
+const chosenFields = [
+  'id',
+  'title',
+  'mime_type',
+  'archived_file_name',
+  'root_document',
+  'versions',
+  'owner',
+  'user_can_change',
+] as const;
+
+export type ChosenDocument = Pick<Document, (typeof chosenFields)[number]>;
+
+/** These documents with their files, also the ones of other pages. One that is gone is missing. */
+export const chosenQuery = (ids: readonly number[]) =>
+  queryOptions({
+    queryKey: ['documents', 'chosen', ids],
+    queryFn: async ({ signal }): Promise<ReadonlyMap<number, ChosenDocument>> => {
+      const parts = Array.from({ length: Math.ceil(ids.length / idsAtOnce) }, (_, index) =>
+        ids.slice(index * idsAtOnce, (index + 1) * idsAtOnce),
+      );
+      const ask = async (part: readonly number[]) => {
+        const query = { id__in: part.join(), page_size: idsAtOnce, fields: chosenFields.join() };
+        return body(await api.GET('/api/documents/', { params: { query }, signal })).results;
+      };
+      const documents = (await Promise.all(parts.map(ask))).flat();
+      return new Map(documents.map((document) => [document.id, document]));
+    },
+  });
+
+/** Starts the change on the server, and returns the number of its task. */
+async function startChange(target: Target, change: Change): Promise<string> {
   const { task_id } = body(
     await api.POST('/api/documents/bulk_edit/', {
       body: {
@@ -57,10 +88,74 @@ async function numberOf({ chosen: { isAll, ids }, filters }: Target): Promise<nu
 /** The selection as it is now: the number of documents, and what they have. */
 export interface Again {
   count: number;
-  counts: Counts;
+  /** Only for a change that has a question about them. */
+  counts?: Counts;
 }
 
-export async function lookAgain(target: Target): Promise<Again> {
+async function lookAgain(target: Target): Promise<Again> {
   const [count, counts] = await Promise.all([numberOf(target), countsOf(target, answerLimit())]);
   return { count, counts };
+}
+
+async function startTurn(documents: number[], degrees: QuarterTurns): Promise<string> {
+  const { task_id } = body(
+    await api.POST('/api/documents/rotate/', { body: { documents, degrees, from_webui: true } }),
+  );
+  return task_id;
+}
+
+async function startJoin({
+  order,
+  like,
+  takesArchive,
+  removesOld,
+}: Extract<PageChange, { kind: 'join' }>): Promise<string> {
+  const { task_id } = body(
+    await api.POST('/api/documents/merge/', {
+      body: {
+        documents: [...order],
+        metadata_document_id: like,
+        archive_fallback: takesArchive,
+        delete_originals: removesOld,
+        from_webui: true,
+      },
+    }),
+  );
+  return task_id;
+}
+
+/** The work has a task, or nothing has begun because the selection has another number of documents. */
+export type Started = { taskId: string } | Again;
+
+/**
+ * The server does not compare the number of documents for this operation. So the request names each one, and no
+ * other document can come in between.
+ */
+async function turn(target: Target, degrees: QuarterTurns): Promise<Started> {
+  const { chosen, filters, count } = target;
+  const documents = chosen.isAll
+    ? (await matchingIds(filters)).filter((id) => !chosen.ids.has(id))
+    : [...chosen.ids];
+  if (documents.length !== count) return { count: documents.length };
+  return { taskId: await startTurn(documents, degrees) };
+}
+
+/** Starts the work on the server, but only for as many documents as the user has seen. */
+export async function startWork(target: Target, work: Change | PageChange): Promise<Started> {
+  if (work.kind === 'turn') return turn(target, work.degrees);
+  if (work.kind === 'join') return { taskId: await startJoin(work) };
+  try {
+    return { taskId: await startChange(target, work) };
+  } catch (error) {
+    if (!(error instanceof RequestError && error.status === 409)) throw error;
+    return lookAgain(target);
+  }
+}
+
+/** The titles for a message. A document that is gone has none. */
+export async function titlesOf(ids: readonly number[]): Promise<Titles> {
+  if (!ids.length) return new Map();
+  const query = { id__in: ids.join(), fields: 'id,title', page_size: ids.length };
+  const { results } = body(await api.GET('/api/documents/', { params: { query }, signal: answerLimit() }));
+  return new Map(results.map(({ id, title }) => [id, title ?? '']));
 }

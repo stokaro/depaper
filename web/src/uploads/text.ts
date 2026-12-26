@@ -1,5 +1,5 @@
 import type { Language, MessageId } from '../text/catalog.ts';
-import type { Outcome, Reason } from './outcome.ts';
+import type { Kept, Outcome, Reason } from './outcome.ts';
 import type { Upload } from './store.ts';
 
 const reasons = {
@@ -41,6 +41,25 @@ export function workText({ text }: Pick<Language, 'text'>, { progress }: Upload)
   if (isStep(code)) return text(steps[code]);
   // The reason comes with the next answer of the server.
   return text(progress?.isEnd ? 'upload-step-failed' : 'upload-step-working');
+}
+
+const keptReasons = {
+  other_version: 'kept-other-version',
+  no_right: 'kept-no-right',
+} as const satisfies Record<string, MessageId>;
+
+/** Why each old document is still there, one sentence for each. */
+export function keptLines({ text }: Pick<Language, 'text'>, { count, named }: Kept): string[] {
+  const lines = named.map(({ id, title, reason }) =>
+    text(
+      Object.hasOwn(keptReasons, reason)
+        ? keptReasons[reason as keyof typeof keptReasons]
+        : 'kept-other-document',
+      { name: title || text('untitled', { id: String(id) }) },
+    ),
+  );
+  const rest = count - named.length;
+  return rest > 0 ? [...lines, text('kept-more', { count: rest })] : lines;
 }
 
 /** What came out, in one text. The words of the server are in English. */

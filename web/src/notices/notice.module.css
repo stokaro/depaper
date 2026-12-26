@@ -34,6 +34,8 @@
 }
 
 .text details p {
+  /* One line for each reason. */
+  white-space: pre-line;
   color: var(--ink-soft);
   font-size: var(--text-small);
 }

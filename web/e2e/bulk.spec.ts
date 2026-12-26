@@ -21,6 +21,11 @@ const sixty = Array.from({ length: 60 }, (_, index) => index + 1);
 
 const bar = (page: Page) => page.getByRole('region', { name: 'Change the selected documents' });
 const action = (page: Page, name: string) => bar(page).getByRole('button', { name, exact: true });
+const accessEntry = (page: Page) => page.getByRole('menuitem', { name: 'Owner and access' });
+async function openAccess(page: Page): Promise<void> {
+  await action(page, 'Actions').click();
+  await accessEntry(page).click();
+}
 const menu = (page: Page) => page.getByRole('dialog', { name: /^Change for the selected documents/ });
 const entry = (page: Page, name: string) => menu(page).getByRole('option', { name });
 const apply = (page: Page) => menu(page).getByRole('button', { name: 'Apply' });
@@ -320,7 +325,7 @@ test('the access is added to the present one, or takes its place', async ({ page
     .getByRole('group', { name: 'Who may see it' })
     .getByRole('combobox', { name: 'Users' });
   const share = async (user: string, isMerged: boolean) => {
-    await action(page, 'Owner and access').click();
+    await openAccess(page);
     await viewers.fill(user);
     await page.getByRole('option', { name: new RegExp(user) }).click();
     await page.keyboard.press('Escape');
@@ -358,7 +363,7 @@ test('who may not see the users and groups learns that all of them lose the acce
   });
   await asUser(page, { permissions: ['view_document', 'change_document', 'view_tag'] });
   const sent = await open(page, [101, 102]);
-  await action(page, 'Owner and access').click();
+  await openAccess(page);
   const access = page.getByRole('dialog', { name: /^Owner and access of/ });
   const lost = access.getByRole('alert').filter({ hasText: /^All users and groups .* now lose it/ });
   await expect(access).toContainText('The present ones keep their access.');
@@ -757,6 +762,19 @@ test.describe('a double click', () => {
     expect(sent).toHaveLength(1);
   });
 
+  test('on an action leaves its dialog open', async ({ page }) => {
+    await open(page, sixty);
+    await page.getByRole('button', { name: 'Actions', exact: true }).click();
+    await clickTwice(page, page.getByRole('menuitem', { name: 'Turn the pages' }), 90);
+    const turning = page.getByRole('dialog', { name: /^Turn the pages of/ });
+    await expect(turning.getByRole('button', { name: 'Turn right' })).toBeVisible();
+    // After the time of a double click, the same place counts again. It is beside the dialog, so it closes it.
+    await page.waitForTimeout(600);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(turning).toHaveCount(0);
+  });
+
   test('is over after a while, and the next click counts', async ({ page }) => {
     await open(page, sixty);
     await action(page, 'Tags').click();
@@ -804,18 +822,20 @@ test.describe('a refusal', () => {
     expect(sent).toHaveLength(1);
   });
 
-  test('that the page knows is on the button, and the menu does not open', async ({ page }) => {
+  test('that the page knows is in the menu, and the dialog does not open', async ({ page }) => {
     await patch(page, 102, { owner: 2, set_permissions: { view: { users: [1] }, change: { users: [1] } } });
     await asUser(page, { permissions: rights });
     await open(page, plain);
     // The tags can change, but only the owner shares a document.
-    const access = action(page, 'Owner and access');
-    await expect(access).toHaveAttribute('aria-disabled', 'true');
-    await expect(access).toHaveAccessibleDescription(/belongs to somebody else/);
-    // Playwright waits for a button that is not disabled.
-    await access.click({ force: true });
-    await expect(notice(page, /belongs to somebody else/)).toBeVisible();
+    await action(page, 'Actions').click();
+    await expect(
+      page.getByText(/belongs to somebody else. Only the owner can change its access/),
+    ).toBeVisible();
+    await expect(accessEntry(page)).toHaveAttribute('aria-disabled', 'true');
+    // Playwright waits for an entry that is not disabled.
+    await accessEntry(page).click({ force: true });
     await expect(page.getByRole('dialog', { name: /^Owner and access/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await action(page, 'Tags').click();
     await expect(menu(page)).toBeVisible();
     // The menus that need another right are not there.
