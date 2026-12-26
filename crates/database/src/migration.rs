@@ -3,7 +3,8 @@ use std::path::Path;
 
 use tempfile::TempDir;
 
-use crate::{Database, DatabaseSettings, Error, Ptah, System};
+use crate::ptah::RECORD_TABLE;
+use crate::{Database, DatabaseSettings, Error, Ptah, Snapshot, System};
 
 type Files = &'static [(&'static str, &'static str)];
 
@@ -22,16 +23,37 @@ pub async fn migrate(settings: &DatabaseSettings, ptah: &Ptah) -> Result<Databas
     Ok(database)
 }
 
-fn unpack(system: System) -> std::io::Result<TempDir> {
-    let files = match system {
+/// Whether the last start has applied all migrations of this version. Before the first
+/// start after an update, some are missing. On MariaDB, an interrupted start can have
+/// applied some statements of a migration. This changes nothing.
+pub async fn is_migrated(snapshot: &mut Snapshot) -> Result<bool, Error> {
+    let columns = snapshot.columns().await?;
+    if columns.iter().all(|(table, _)| table != RECORD_TABLE) {
+        return Ok(false);
+    }
+    let applied = format!("SELECT version FROM {RECORD_TABLE} WHERE state = 'applied'");
+    let applied: Vec<(i64,)> = snapshot.all(applied).await?;
+    let files = files(snapshot.system()).iter();
+    let mut versions = files.filter_map(|(name, _)| {
+        let name = name.strip_suffix(".up.sql")?;
+        name.split('_').next()?.parse().ok()
+    });
+    Ok(versions.all(|version| applied.contains(&(version,))))
+}
+
+fn files(system: System) -> Files {
+    match system {
         System::Sqlite => SQLITE,
         System::Postgres => POSTGRES,
         System::MariaDb => MARIADB,
-    };
+    }
+}
+
+fn unpack(system: System) -> std::io::Result<TempDir> {
     let directory = tempfile::Builder::new()
         .prefix("depaper-migrations-")
         .tempdir()?;
-    for (name, content) in files {
+    for (name, content) in files(system) {
         fs::write(Path::new(directory.path()).join(name), content)?;
     }
     Ok(directory)

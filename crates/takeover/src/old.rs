@@ -20,6 +20,9 @@ pub enum Kind {
     Time,
     /// Becomes the text of an IP address without a mask.
     Address,
+    /// A number of 128 bits. Two of them are the same only if both come from the
+    /// same database, because each system writes them in another way.
+    Uuid,
 }
 
 /// The expression that gives the column in the form that `Kind` describes.
@@ -28,7 +31,9 @@ pub fn expression(system: System, column: &str, kind: Kind) -> String {
     match (system, kind) {
         (System::Postgres, Kind::Int) => format!("{column}::bigint"),
         (System::Postgres, Kind::Float) => format!("{column}::float8"),
-        (System::Postgres, Kind::Text | Kind::Json | Kind::Date) => format!("{column}::text"),
+        (System::Postgres, Kind::Text | Kind::Json | Kind::Date | Kind::Uuid) => {
+            format!("{column}::text")
+        }
         (System::Postgres, Kind::Address) => format!("host({column})"),
         (System::Postgres, Kind::Time) => {
             format!("(extract(epoch FROM {column}) * 1000000)::bigint")
@@ -45,8 +50,20 @@ pub fn expression(system: System, column: &str, kind: Kind) -> String {
         (System::Sqlite, Kind::Float) => format!("CAST({column} AS REAL)"),
         (System::Sqlite, _) => format!("CAST({column} AS TEXT)"),
         (System::Postgres, Kind::Bool) => column,
-        // The takeover from MariaDB is issue #67. The check refuses it.
-        (System::MariaDb, _) => unreachable!("the check refuses MariaDB"),
+        (System::MariaDb, Kind::Int) => format!("CAST({column} AS SIGNED)"),
+        (System::MariaDb, Kind::Float) => format!("CAST({column} AS DOUBLE)"),
+        (System::MariaDb, Kind::Date) => format!("CAST({column} AS CHAR)"),
+        // This needs neither the time zone of the server nor its tables for time
+        // zones.
+        (System::MariaDb, Kind::Time) => {
+            format!("TIMESTAMPDIFF(MICROSECOND, '1970-01-01', {column})")
+        }
+        // The column is a text of 32 characters, or it has the type UUID, which
+        // shows hyphens. One database can have both.
+        (System::MariaDb, Kind::Uuid) => format!("REPLACE(CAST({column} AS CHAR), '-', '')"),
+        // A function gives NULL for a text that is larger than
+        // `max_allowed_packet`.
+        (System::MariaDb, Kind::Bool | Kind::Text | Kind::Json | Kind::Address) => column,
     }
 }
 
@@ -107,6 +124,9 @@ macro_rules! kind {
     (address) => {
         Kind::Address
     };
+    (uuid) => {
+        Kind::Uuid
+    };
 }
 
 macro_rules! value {
@@ -118,6 +138,7 @@ macro_rules! value {
     (json) => { String };
     (date) => { String };
     (address) => { String };
+    (uuid) => { String };
     ($kind:ident null) => { Option<value!($kind)> };
 }
 
@@ -191,7 +212,7 @@ tables! {
     // types read it, because the texts are large.
     Version = "documents_document" {
         id: int, root_document_id: int null, version_index: int null, deleted_at: time null,
-        transaction_id: text null,
+        transaction_id: uuid null,
     }
     Document = "documents_document" {
         id: int, title: text, created: date, modified: time, added: time, deleted_at: time null,
@@ -207,17 +228,17 @@ tables! {
     Barcode = "documents_documentbarcode" { document_id: int, page: int, value: text, format: text, }
     FieldValue = "documents_customfieldinstance" {
         id: int, document_id: int, field_id: int, created: time, deleted_at: time null,
-        transaction_id: text null, value_text: text null, value_long_text: text null, value_url: text null, value_date: date null,
+        transaction_id: uuid null, value_text: text null, value_long_text: text null, value_url: text null, value_date: date null,
         value_bool: bool null, value_int: int null, value_float: float null, value_monetary: text null,
         value_select: text null, value_document_ids: json null,
     }
     Note = "documents_note" {
         id: int, document_id: int null, user_id: int null, note: text, format: text, created: time,
-        deleted_at: time null, transaction_id: text null,
+        deleted_at: time null, transaction_id: uuid null,
     }
     ShareLink = "documents_sharelink" {
         id: int, document_id: int, owner_id: int null, slug: text, file_version: text, created: time,
-        expiration: time null, deleted_at: time null, transaction_id: text null,
+        expiration: time null, deleted_at: time null, transaction_id: uuid null,
     }
     Bundle = "documents_sharelinkbundle" {
         id: int, owner_id: int null, slug: text, file_version: text, created: time, expiration: time null,
@@ -288,7 +309,7 @@ tables! {
     }
     WorkflowRun = "documents_workflowrun" {
         id: int, workflow_id: int, document_id: int null, kind = "type": int null, run_at: time,
-        deleted_at: time null, transaction_id: text null,
+        deleted_at: time null, transaction_id: uuid null,
     }
 
     Task = "documents_paperlesstask" {

@@ -12,7 +12,7 @@ use crate::connection::settle_encryption;
 use crate::{DatabaseSettings, Error};
 
 /// The table where Ptah records the applied migrations.
-const RECORD_TABLE: &str = "depaper_schema_migrations";
+pub(crate) const RECORD_TABLE: &str = "depaper_schema_migrations";
 
 /// They change where the certificate authorities of the operating system are.
 /// The connections of Depaper itself follow them too.

@@ -49,6 +49,19 @@ On a disk that cannot give a file two names, such as exFAT and many network shar
 
 [The record about stored secrets](decisions/stored-secrets.md) has the reasons.
 
+## MariaDB
+
+Depaper takes over a database in MariaDB, and goes on in the same one. The old tables stay as they are.
+
+1. **Look at the version of the server.** `SELECT VERSION();` shows it. Depaper needs [MariaDB 10.11 or later](decisions/database.md#decision). It refuses MySQL and older versions of MariaDB, and nothing changes then. So update an older server first, and check that paperless-ngx works with it. `SELECT @@GLOBAL.sql_mode;` must not have `ANSI_QUOTES` or `NO_BACKSLASH_ESCAPES`: the server does not have them by default, and Depaper cannot make its tables with them. Take them out for the time with Depaper.
+2. **Look at the free space of the server.** Depaper cannot see it. In [our measurement](decisions/takeover.md#measurement), the new tables had 1.7 times the size of the old ones.
+3. **Do the steps under [Before you begin](#before-you-begin).** The copy of the database volume belongs to them.
+4. **Change the image of paperless-ngx to Depaper.** Keep `PAPERLESS_DBENGINE=mariadb`, the other settings of the database, and `PAPERLESS_SECRET_KEY`.
+5. **Start, and read the log.** If a long text stops the start, nothing has changed. Depaper needs about twice the size of the text of a document or of a custom field at once, and the setting `max_allowed_packet` of the server limits that. With the default of 16 MiB, this is a text of about 8 MB. The message names the documents, the fields and a value that is large enough. In a compose file, `command: --max-allowed-packet=64M` at the MariaDB service sets it. Start the server again and then Depaper.
+6. **Look for new names in the log.** Two objects can have one name in paperless-ngx, for example after you deleted a user who had a tag with the name of another one. Depaper gives the second one its number, for example `Same (11)`, and the log has the old and the new name. Give it another name, or delete it, if you do not need it. If a file name has the name of such an object, the file stays where it is. It gets the new name when its document changes, or with the command [`document_renamer`](file-names.md#all-documents-at-once).
+
+You need no tables for time zones, and you do not have to run `convert_mariadb_uuid`. If a start was interrupted, start again: Depaper begins the takeover again from the old tables.
+
 ## Versions
 
 Depaper takes over databases of paperless-ngx **v3.6.0 to v3.6.3**. With another version it changes nothing and says what it found. [This record](decisions/reference-versions.md) has the reasons.

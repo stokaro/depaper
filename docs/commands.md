@@ -39,6 +39,7 @@ Messages go to the standard error output, line by line and without control chara
 | `createsuperuser` | Creates a superuser. It asks for the name, the mail address and the password. |
 | `changepassword <user>` | Sets a new password for a user. |
 | `manage_superuser` | Creates the first administrator from the [settings](settings.md#first-administrator). |
+| `convert_mariadb_uuid` | Does nothing and ends with 0. Depaper reads both forms of a UUID in an [old database](decisions/takeover.md#mariadb), and its own tables have no column of this type. |
 | `document_archiver` | Reads the documents that have no archive file, or a lost one, [again](documents.md#reading-a-document-again): the text, the archive file and the thumbnail. `--overwrite` reads all documents, and `--document 15` only this one. |
 | `document_thumbnails` | Draws the thumbnails of all documents again, or of one with `--document 15`. The texts and the archive files stay. |
 | `document_consumer` | Gives the files of the [consumption folder](imports.md#the-consumption-folder) to the server, and goes on with new ones until you stop it. The server does this itself, unless `PAPERLESS_CONSUMER_DISABLE` is on. `document_consumer <folder>` does it with another folder. With `--oneshot`, it ends when the files that are there now are given to the server. A running server does the imports. |
@@ -63,7 +64,6 @@ Each of them prints the issue that brings it, does nothing else, and ends with t
 
 | Command | Issue |
 | --- | --- |
-| `convert_mariadb_uuid` | [#67](https://github.com/stokaro/depaper/issues/67) |
 | `document_create_classifier` | [#104](https://github.com/stokaro/depaper/issues/104) |
 | `document_exporter` | [#142](https://github.com/stokaro/depaper/issues/142) |
 | `document_fuzzy_match` | [#214](https://github.com/stokaro/depaper/issues/214) |

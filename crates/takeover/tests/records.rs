@@ -6,7 +6,7 @@ use common::{Installation, Log, random_password};
 use depaper_database::System;
 use serde_json::{Value, json};
 
-on_both_systems! {
+on_every_old_system! {
     async fn the_history_keeps_its_entries(old: Installation) {
         // One field has " : " in its name, another one has a new name, and one
         // value and one document are gone.
@@ -24,9 +24,11 @@ on_both_systems! {
                 \"objects\": [\"bank\", \"Gone\", \"Inbox\"]}}' WHERE id = 45",
         ).await;
         old.start().await.unwrap();
-        let time = match old.places.database.system() {
-            System::Sqlite => "CAST(strftime('%s',timestamp) AS INTEGER)",
-            _ => "floor(extract(epoch FROM timestamp))",
+        // The second one calculates with whole numbers.
+        let (time, over) = match old.places.database.system() {
+            System::Sqlite => ("CAST(strftime('%s',timestamp) AS INTEGER)", "/"),
+            System::Postgres => ("floor(extract(epoch FROM timestamp))", "/"),
+            System::MariaDb => ("TIMESTAMPDIFF(SECOND,'1970-01-01',timestamp)", "DIV"),
         };
         let same = old.old_rows(
             "id, CASE action WHEN 0 THEN 'create' WHEN 1 THEN 'update' ELSE 'delete' END, \
@@ -37,7 +39,7 @@ on_both_systems! {
         assert_eq!(old.rows("id, action, actor_id, object_id", entries).await, same);
         assert!(same.len() > 50);
         assert_eq!(
-            old.rows("id, recorded_at / 1000000", entries).await,
+            old.rows(&format!("id, recorded_at {over} 1000000"), entries).await,
             old.old_rows(&format!("id, {time}"), "auditlog_logentry ORDER BY id").await
         );
 
@@ -163,9 +165,14 @@ on_both_systems! {
         if old.places.database.system() == System::Postgres {
             old.run_old("ALTER TABLE paperless_applicationconfiguration ALTER user_args TYPE text").await;
         }
-        let check = old.places.database.system() == System::Sqlite;
-        old.run_old(&format!("{} UPDATE paperless_applicationconfiguration SET user_args = '{{broken'",
-            if check { "PRAGMA ignore_check_constraints = ON;" } else { "" })).await;
+        let without_checks = match old.places.database.system() {
+            System::Sqlite => "PRAGMA ignore_check_constraints = ON;",
+            System::Postgres => "",
+            System::MariaDb => "SET check_constraint_checks = 0;",
+        };
+        old.run_old(&format!(
+            "{without_checks} UPDATE paperless_applicationconfiguration SET user_args = '{{broken'"
+        )).await;
         let log = Log::start();
         old.start().await.unwrap();
         assert_eq!(log.lines("setting"), ["not taken over: the setting user_args, which is not JSON"]);

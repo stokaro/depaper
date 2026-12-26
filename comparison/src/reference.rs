@@ -201,8 +201,8 @@ impl Reference {
             ("REFERENCE_SCRIPT", suite.script.clone()),
         ];
         let mut files = vec![suite.directory.join("compose.yaml")];
-        if let Part::Takeover(System::Postgres) = part {
-            files.push(suite.directory.join("compose.postgres.yaml"));
+        if let Some(file) = part.compose_file() {
+            files.push(suite.directory.join(file));
             variables.push(("REFERENCE_DB_PORT", (part.port()? + 1).to_string()));
             let password = Uuid::new_v4().simple().to_string();
             variables.push(("REFERENCE_DB_PASSWORD", password));
@@ -333,9 +333,16 @@ impl Reference {
             found.map(|(_, value)| value.clone()).context("no variable")
         };
         let mut settings = vec![("PAPERLESS_SECRET_KEY", variable("REFERENCE_SECRET_KEY")?)];
-        if let Part::Takeover(System::Postgres) = part {
+        if let Part::Takeover(system @ (System::Postgres | System::MariaDb)) = part {
+            let engine = match system {
+                System::MariaDb => {
+                    self.forget_time_zones()?;
+                    "mariadb"
+                }
+                _ => "postgresql",
+            };
             settings.extend([
-                ("PAPERLESS_DBENGINE", "postgresql".into()),
+                ("PAPERLESS_DBENGINE", engine.into()),
                 ("PAPERLESS_DBHOST", "127.0.0.1".into()),
                 ("PAPERLESS_DBPORT", variable("REFERENCE_DB_PORT")?),
                 ("PAPERLESS_DBNAME", "paperless".into()),
@@ -354,6 +361,25 @@ impl Reference {
             names: server.names.clone(),
             clock: server.clock,
         })
+    }
+
+    /// The reference needs the tables for time zones of MariaDB, and many servers
+    /// do not have them. Depaper must give the same answers without them.
+    fn forget_time_zones(&self) -> Result<()> {
+        let tables = [
+            "",
+            "_leap_second",
+            "_name",
+            "_transition",
+            "_transition_type",
+        ];
+        let empty = tables.map(|table| format!("TRUNCATE mysql.time_zone{table};"));
+        let script = format!(
+            "MYSQL_PWD=\"$MARIADB_ROOT_PASSWORD\" mariadb --user=root --execute '{}'",
+            empty.concat()
+        );
+        let run = ["exec", "-T", "database", "sh", "-c", &script];
+        self.project.compose(&run).map(drop)
     }
 
     /// Leaves the containers for the next run.
@@ -404,6 +430,8 @@ pub enum Part {
 pub enum System {
     Sqlite,
     Postgres,
+    #[value(name = "mariadb")]
+    MariaDb,
 }
 
 impl Part {
@@ -412,6 +440,15 @@ impl Part {
             Self::Cases => "reference.json",
             Self::Corpus => "reference-corpus.json",
             Self::Takeover(_) => "reference-takeover.json",
+        }
+    }
+
+    /// What changes for the reference with a database server.
+    fn compose_file(self) -> Option<&'static str> {
+        match self {
+            Self::Takeover(System::Postgres) => Some("compose.postgres.yaml"),
+            Self::Takeover(System::MariaDb) => Some("compose.mariadb.yaml"),
+            Self::Cases | Self::Corpus | Self::Takeover(System::Sqlite) => None,
         }
     }
 

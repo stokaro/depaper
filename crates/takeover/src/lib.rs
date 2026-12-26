@@ -16,13 +16,13 @@ mod way_back;
 use std::path::PathBuf;
 
 use depaper_database::{
-    Attempt, Database, DatabaseSettings, Ptah, SetupLock, Snapshot, Takeover, migrate, register,
-    settle_encryption,
+    Attempt, Database, DatabaseSettings, Meaning, Ptah, SetupLock, Snapshot, System, Takeover,
+    is_migrated, migrate, register, settle_encryption,
 };
 
 use check::{OldDatabase, place, wait_until_stopped, wait_until_unused};
 pub use error::Error;
-use error::{IGNORE, TAKE_OVER};
+use error::{EMPTY_FILE, EMPTY_TABLES, HAS_DATA, IGNORE, TAKE_OVER, reasons};
 use portion::Writer;
 pub use way_back::named_files;
 
@@ -117,7 +117,7 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
         Archives::Own => None,
     };
     // Nothing has changed before this line.
-    let database = migrate(&places.database, ptah).await?;
+    let database = prepare_tables(&places.database, ptah).await?;
     lock.check().await?;
     let Some(mut old) = old else {
         register(&mut database.writer().await?, version).await?;
@@ -213,7 +213,7 @@ pub async fn ignore(places: &Places) -> Result<(), Error> {
     let places = &places.settled().await?;
     let _lock = SetupLock::acquire(&places.database).await?;
     let state = State::read(&places.database).await?;
-    state.can_decide()?;
+    state.can_decide(places)?;
     let database = Database::connect(&places.database).await?;
     if state.mark == Some(Takeover::Finished) {
         way_back::ignore_documents(places, &database).await?;
@@ -229,9 +229,11 @@ pub async fn ignore(places: &Places) -> Result<(), Error> {
 /// only the old database has. It changes nothing.
 pub async fn report(places: &Places) -> Result<String, Error> {
     let places = &places.settled().await?;
-    match State::read(&places.database).await?.mark {
+    let state = State::read(&places.database).await?;
+    match state.mark {
         None => Err(Error::NoTakeover),
         Some(Takeover::Started) => Err(Error::Unfinished),
+        Some(_) if !state.is_migrated => Err(state.not_ready(places)),
         Some(mark) => way_back::report(places, mark == Takeover::Finished).await,
     }
 }
@@ -251,7 +253,7 @@ pub async fn take_over(places: &Places, confirmed: Confirmed) -> Result<(), Erro
     let places = &places.settled().await?;
     let _lock = SetupLock::acquire(&places.database).await?;
     let state = State::read(&places.database).await?;
-    state.can_decide()?;
+    state.can_decide(places)?;
     wait_until_unused(places).await?;
     let Some(old) = OldDatabase::find(places).await? else {
         return Err(Error::NoOldDatabase {
@@ -276,9 +278,12 @@ pub async fn take_over(places: &Places, confirmed: Confirmed) -> Result<(), Erro
 }
 
 /// What earlier starts left in the tables of Depaper.
+#[derive(Default)]
 struct State {
     /// `None` if there is no row about the installation.
     mark: Option<Takeover>,
+    /// Whether the tables have the form that this version needs.
+    is_migrated: bool,
     /// The highest number that a document or a version ever had.
     last_document: i64,
     documents: i64,
@@ -290,26 +295,41 @@ struct State {
 
 impl State {
     /// Reads without changing or creating anything.
+    ///
+    /// This comes before the migrations. An older version has made the tables, or
+    /// an interrupted start: MariaDB keeps each statement of a migration alone. So
+    /// a table or a column can be missing here.
     async fn read(settings: &DatabaseSettings) -> Result<Self, Error> {
-        let mut state = Self {
-            mark: None,
-            last_document: 0,
-            documents: 0,
-            last_old: None,
-            added: 0,
-        };
         if let DatabaseSettings::Sqlite { file, .. } = settings
             && !files::exists(file).await?
         {
-            return Ok(state);
+            return Ok(Self::default());
         }
         let mut snapshot = Snapshot::open(settings).await?;
+        match Self::of(&mut snapshot).await {
+            Ok(state) => Ok(state),
+            Err(Error::Database(source)) if is_about_tables(&source) => Err(Error::OwnTables {
+                place: settings.to_string(),
+                advice: advice(settings).await,
+                reason: reasons(&source),
+            }),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn of(snapshot: &mut Snapshot) -> Result<Self, Error> {
+        // One migration adds these columns. A start writes the row only after all
+        // migrations, so nobody has written a mark if one of them is missing.
+        // Another column that is read here one day comes from a later migration.
+        // It needs a value for the case that it is missing, because the mark can be
+        // there already.
+        const MARK: [&str; 3] = ["takeover", "last_document_id", "takeover_last_document_id"];
+        let mut state = Self::default();
         let columns = snapshot.columns().await?;
         let has = |table: &str, name: &str| columns.iter().any(|(t, c)| t == table && c == name);
-        if has("depaper_installation", "takeover") {
-            let sql = "SELECT takeover, last_document_id, takeover_last_document_id \
-                       FROM depaper_installation";
-            let rows: Vec<(Option<String>, i64, Option<i64>)> = snapshot.all(sql.into()).await?;
+        if MARK.iter().all(|name| has("depaper_installation", name)) {
+            let sql = format!("SELECT {} FROM depaper_installation", MARK.join(", "));
+            let rows: Vec<(Option<String>, i64, Option<i64>)> = snapshot.all(sql).await?;
             if let Some((mark, last, last_of_takeover)) = rows.into_iter().next() {
                 state.mark = Some(Takeover::try_from(mark).map_err(Error::Mark)?);
                 state.last_document = last;
@@ -324,14 +344,77 @@ impl State {
                 state.added = snapshot.all::<(i64,)>(sql).await?[0].0;
             }
         }
+        state.is_migrated = is_migrated(snapshot).await?;
         Ok(state)
     }
 
-    fn can_decide(&self) -> Result<(), Error> {
+    fn can_decide(&self, places: &Places) -> Result<(), Error> {
         match self.mark {
             None => Err(Error::NothingToDecide),
             Some(Takeover::Started) => Err(Error::Unfinished),
+            Some(_) if !self.is_migrated => Err(self.not_ready(places)),
             Some(_) => Ok(()),
         }
+    }
+
+    fn not_ready(&self, places: &Places) -> Error {
+        Error::NotReady {
+            place: places.database.to_string(),
+        }
+    }
+}
+
+/// Whether the server has answered, and the tables are not as expected. The other
+/// errors have their own explanations.
+fn is_about_tables(error: &depaper_database::Error) -> bool {
+    matches!(error.meaning(), Meaning::Refusal) && !error.is_closed_file()
+}
+
+/// What a user can do if the tables of Depaper have a form that nobody expects.
+async fn advice(settings: &DatabaseSettings) -> &'static str {
+    // In doubt, the tables have something that nobody should remove.
+    if !matches!(is_empty(settings).await, Ok(true)) {
+        return HAS_DATA;
+    }
+    match settings {
+        DatabaseSettings::Sqlite { .. } => EMPTY_FILE,
+        DatabaseSettings::Postgres(_) | DatabaseSettings::MariaDb(_) => EMPTY_TABLES,
+    }
+}
+
+/// Whether Depaper has no users and no documents. So it is after a first start that did
+/// not end.
+async fn is_empty(settings: &DatabaseSettings) -> Result<bool, Error> {
+    // After an error, PostgreSQL answers nothing more in the same transaction.
+    let mut snapshot = Snapshot::open(settings).await?;
+    let columns = snapshot.columns().await?;
+    for table in ["depaper_users", "depaper_documents"] {
+        let exists = match snapshot.system() {
+            // The columns have only the tables that this user may read.
+            System::Postgres => {
+                let sql = format!("SELECT to_regclass('{table}') IS NOT NULL");
+                snapshot.all::<(bool,)>(sql).await?[0].0
+            }
+            System::Sqlite | System::MariaDb => columns.iter().any(|(name, _)| name == table),
+        };
+        if exists {
+            let sql = format!("SELECT count(*) FROM {table}");
+            if snapshot.all::<(i64,)>(sql).await?[0].0 > 0 {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Applies the migrations. If one fails, the reason alone helps nobody.
+async fn prepare_tables(settings: &DatabaseSettings, ptah: &Ptah) -> Result<Database, Error> {
+    match migrate(settings, ptah).await {
+        Err(source @ depaper_database::Error::Migration { .. }) => Err(Error::Migration {
+            place: settings.to_string(),
+            advice: advice(settings).await,
+            reason: reasons(&source),
+        }),
+        result => Ok(result?),
     }
 }

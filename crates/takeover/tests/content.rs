@@ -7,6 +7,7 @@ use common::{Installation, Log, sorted};
 use depaper_database::System;
 
 /// PostgreSQL refuses such numbers in the old database, and SQLite takes them.
+/// MariaDB takes some of them, see `mariadb.rs`.
 #[tokio::test]
 async fn numbers_that_do_not_fit_become_the_nearest_ones() {
     const COLUMNS: [(&str, &str, &str); 17] = [
@@ -137,20 +138,22 @@ async fn a_page_size_that_is_too_large_becomes_the_largest_one() {
     assert!(lines.contains(what), "{lines}");
 }
 
-on_both_systems! {
+on_every_old_system! {
     async fn documents_keep_their_numbers_and_data(old: Installation) {
         old.start().await.unwrap();
         let columns = "id, title, title_fold, title_sort, created, archive_serial_number, \
                        correspondent_id, document_type_id, storage_path_id, owner_id";
         let documents = old.rows(columns, "depaper_documents ORDER BY id").await;
+        // Without a date in the text, a document has the day of its import.
+        let day = &old.old_rows("created", "documents_document WHERE id = 5").await[0];
         assert_eq!(documents, [
             "1|Kontoauszug März 2024|kontoauszug märz 2024|kontoauszug marz 2024|2024-03-31|41|1|2|-|2",
             "2|Picture|picture|picture|2023-05-05|-|-|-|1|3",
             "3|A text|a text|a text|1999-12-31|-|-|-|-|3",
             "4|Kontoauszug März|kontoauszug märz|kontoauszug marz|2024-04-30|-|-|-|-|2",
-            "5| by workflow| by workflow| by workflow|2026-12-22|-|1|1|1|3",
-            "6|In the trash|in the trash|in the trash|2026-12-22|77|-|-|-|2",
-            "11|Invoice 1|invoice 1|invoice 1|2026-12-22|-|2|2|-|2",
+            &format!("5| by workflow| by workflow| by workflow|{day}|-|1|1|1|3"),
+            &format!("6|In the trash|in the trash|in the trash|{day}|77|-|-|-|2"),
+            &format!("11|Invoice 1|invoice 1|invoice 1|{day}|-|2|2|-|2"),
         ]);
         let columns = "id, document_id, version_number, version_label, mime_type, original_name, \
                        original_name_fold, original_path, archive_path";
@@ -256,8 +259,8 @@ on_both_systems! {
         // The field is there and has no value.
         let empty = "depaper_custom_field_values WHERE document_id = 4 AND is_empty = CAST(1 AS ";
         let empty = match old.places.database.system() {
-            depaper_database::System::Sqlite => format!("{empty}INTEGER)"),
-            _ => format!("{empty}BOOLEAN)"),
+            depaper_database::System::Postgres => format!("{empty}BOOLEAN)"),
+            _ => format!("{empty}INTEGER)"),
         };
         assert_eq!(old.rows("field_id", &empty).await.len(), 9);
         let links = "depaper_document_links ORDER BY document_id, position";
@@ -509,8 +512,14 @@ on_both_systems! {
             depaper_database::System::Sqlite => {
                 "UPDATE sqlite_sequence SET seq = 500 WHERE name IN ('documents_document', 'documents_tag')"
             }
-            _ => "SELECT setval('public.documents_document_id_seq', 500), \
-                  setval('public.documents_tag_id_seq', 500)",
+            depaper_database::System::Postgres => {
+                "SELECT setval('public.documents_document_id_seq', 500), \
+                 setval('public.documents_tag_id_seq', 500)"
+            }
+            depaper_database::System::MariaDb => {
+                "ALTER TABLE documents_document AUTO_INCREMENT = 501; \
+                 ALTER TABLE documents_tag AUTO_INCREMENT = 501"
+            }
         }).await;
         old.start().await.unwrap();
         assert_eq!(old.rows("last_document_id", "depaper_installation").await, ["500"]);
@@ -531,9 +540,7 @@ on_both_systems! {
     async fn rows_that_refer_to_nothing_do_not_stop_the_takeover(old: Installation) {
         // Old installations on SQLite can have such rows. PostgreSQL prevents
         // them, so the test removes its rules first.
-        if old.places.database.system() == depaper_database::System::Postgres {
-            old.drop_foreign_keys().await;
-        }
+        old.drop_foreign_keys().await;
         old.run_old("DELETE FROM documents_document WHERE id IN (1, 2);
                      DELETE FROM documents_correspondent WHERE id = 2;
                      DELETE FROM documents_customfield WHERE id = 8;
@@ -584,10 +591,7 @@ on_both_systems! {
     }
 
     async fn the_log_names_everything_that_is_left_out(old: Installation) {
-        let postgres = old.places.database.system() == depaper_database::System::Postgres;
-        if postgres {
-            old.drop_foreign_keys().await;
-        }
+        old.drop_foreign_keys().await;
         let log = Log::start();
         old.start().await.unwrap();
         // The reference gives the inbox tag also to each version.
@@ -599,9 +603,7 @@ on_both_systems! {
         assert_eq!(log.lines("new with Depaper"), ["new with Depaper: the server can do more"]);
 
         let old = Installation::old(old.places.database.system()).await;
-        if postgres {
-            old.drop_foreign_keys().await;
-        }
+        old.drop_foreign_keys().await;
         old.run_old("
             INSERT INTO documents_document_tags (id, document_id, tag_id) VALUES (900, 8, 6), (901, 999, 1), (902, 3, 999);
             INSERT INTO documents_customfieldinstance (id, created, document_id, field_id, value_text)

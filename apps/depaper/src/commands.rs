@@ -27,6 +27,7 @@ use depaper_core::Archive;
 
 use crate::administrator::{FromSettings, NewPassword, NewSuperuser};
 use crate::consumption::Consumer;
+use crate::conversion::ConvertUuids;
 use crate::history::PruneHistory;
 use crate::imports::Engines;
 use crate::reader::{Archiver, Thumbnails};
@@ -41,7 +42,7 @@ const COMMANDS: [Entry; 19] = [
     here::<FromSettings>(),
     here::<IndexCommand>(),
     here::<RenamerCommand>(),
-    missing("convert_mariadb_uuid", 67),
+    here::<ConvertUuids>(),
     here::<Archiver>(),
     here::<Consumer>(),
     missing("document_create_classifier", 104),

@@ -16,17 +16,22 @@ use std::path::{Path, PathBuf};
 use depaper_database::{Database, DatabaseSettings, Snapshot, System};
 use depaper_takeover::{Error, Places, check, prepare};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
-use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection, SqliteConnection};
+use sqlx::{
+    AssertSqlSafe, ConnectOptions, Connection, MySqlConnection, PgConnection, SqliteConnection,
+};
 
 #[allow(unused_imports, reason = "not every test file needs all")]
-pub use database::{TestDatabase, check_path_keys, ptah, ptah_program, random_password, reveals};
+pub use database::{
+    TestDatabase, check_path_keys, layout, ptah, ptah_program, random_password, reveals, run_ptah,
+};
 #[allow(unused_imports, reason = "not every test file needs it")]
 pub use log::Log;
 
 pub const POSTGRES: &str = include_str!("../data/postgres.sql");
 pub const SQLITE: &str = include_str!("../data/sqlite.sql");
+pub const MARIADB: &str = include_str!("../data/mariadb.sql");
 
-/// The originals of all documents and versions in the two old databases.
+/// The originals of all documents and versions in the old databases.
 pub const ORIGINALS: [&str; 10] = [
     "1999/A text.txt",
     "2024/Kontoauszug März 2024.pdf",
@@ -40,9 +45,9 @@ pub const ORIGINALS: [&str; 10] = [
     "archive/Äcme & Söhne/by workflow.txt",
 ];
 
-/// Runs a test on both systems of old installations.
+/// Runs a test on every system of old installations.
 #[macro_export]
-macro_rules! on_both_systems {
+macro_rules! on_every_old_system {
     ($($(#[$attribute:meta])* async fn $name:ident($installation:ident: Installation) $body:block)*) => {$(
         $(#[$attribute])*
         mod $name {
@@ -59,6 +64,12 @@ macro_rules! on_both_systems {
             #[ignore = "needs PostgreSQL, run `cargo xtask check --databases`"]
             async fn postgres() {
                 test(Installation::old(depaper_database::System::Postgres).await).await;
+            }
+
+            #[tokio::test]
+            #[ignore = "needs MariaDB, run `cargo xtask check --databases`"]
+            async fn mariadb() {
+                test(Installation::old(depaper_database::System::MariaDb).await).await;
             }
         }
     )*};
@@ -103,7 +114,8 @@ impl Installation {
         }
         self.run_old(match self.places.database.system() {
             System::Sqlite => SQLITE,
-            _ => POSTGRES,
+            System::Postgres => POSTGRES,
+            System::MariaDb => MARIADB,
         })
         .await;
     }
@@ -115,6 +127,15 @@ impl Installation {
 
     pub fn old_file(&self) -> PathBuf {
         self.places.data_directory.join("db.sqlite3")
+    }
+
+    /// A text for a statement. A backslash is special in a MariaDB text.
+    pub fn quoted(&self, text: &str) -> String {
+        let text = text.replace('\'', "''");
+        match self.places.database.system() {
+            System::MariaDb => format!("'{}'", text.replace('\\', r"\\")),
+            System::Sqlite | System::Postgres => format!("'{text}'"),
+        }
     }
 
     /// Runs SQL in the old database, as the user of the old installation.
@@ -143,13 +164,40 @@ impl Installation {
                     .unwrap();
                 connection.close().await.unwrap();
             }
-            DatabaseSettings::MariaDb(_) => unreachable!(),
+            DatabaseSettings::MariaDb(server) => {
+                let options = sqlx::mysql::MySqlConnectOptions::new()
+                    .host(&server.host)
+                    .port(server.port)
+                    .database(&server.name)
+                    .username(&server.user)
+                    .password(server.password.expose())
+                    .disable_statement_logging();
+                let mut connection = MySqlConnection::connect_with(&options).await.unwrap();
+                // The statements of the tests have the quotes and the types of the
+                // other systems.
+                let sql = sql.replace(" AS TEXT)", " AS CHAR)");
+                // The old data can have references to nothing, see
+                // `drop_foreign_keys`.
+                let sql = format!(
+                    "SET SESSION sql_mode = CONCAT(@@sql_mode, ',ANSI_QUOTES'), \
+                     foreign_key_checks = 0; {sql}"
+                );
+                sqlx::raw_sql(AssertSqlSafe(sql))
+                    .execute(&mut connection)
+                    .await
+                    .unwrap();
+                connection.close().await.unwrap();
+            }
         }
     }
 
     /// A database of paperless-ngx on SQLite can have rows that refer to nothing.
-    /// PostgreSQL prevents them, unless its rules are gone.
+    /// PostgreSQL prevents them, unless its rules are gone. On MariaDB, each
+    /// connection of `run_old` turns them off.
     pub async fn drop_foreign_keys(&self) {
+        if self.places.database.system() != System::Postgres {
+            return;
+        }
         self.run_old(
             "DO $$ DECLARE rule RECORD; BEGIN FOR rule IN SELECT conrelid::regclass AS name, \
              conname FROM pg_constraint WHERE contype = 'f' LOOP EXECUTE format( \
@@ -219,7 +267,10 @@ impl Installation {
                      WHEN 'false' THEN '0' ELSE CAST({column} AS TEXT) END, '-')"
                 ),
                 System::Sqlite => format!("COALESCE(CAST({column} AS TEXT), '-')"),
-                System::MariaDb => format!("COALESCE(CAST({column} AS CHAR), '-')"),
+                System::MariaDb => {
+                    let column = column.replace('"', "`");
+                    format!("COALESCE(CAST({column} AS CHAR), '-')")
+                }
             })
             .collect();
         let sql = match system {
@@ -273,7 +324,14 @@ impl Installation {
                 let rest = format!("sqlite_sequence WHERE name = '{table}'");
                 self.rows("seq", &rest).await
             }
-            _ => {
+            System::MariaDb => {
+                let rest = format!(
+                    "information_schema.tables WHERE table_schema = DATABASE() \
+                     AND table_name = '{table}'"
+                );
+                self.rows("auto_increment - 1", &rest).await
+            }
+            System::Postgres => {
                 let counter = format!("pg_get_serial_sequence('{table}', 'id')::regclass");
                 self.rows(
                     "last",
@@ -291,7 +349,12 @@ impl Installation {
             System::Sqlite => {
                 "sqlite_master WHERE sql LIKE '%AUTOINCREMENT%' AND name LIKE 'depaper_%'"
             }
-            _ => {
+            System::MariaDb => {
+                "(SELECT table_name AS name FROM information_schema.tables \
+                 WHERE table_schema = DATABASE() AND auto_increment IS NOT NULL \
+                 AND table_name LIKE 'depaper_%') AS tables"
+            }
+            System::Postgres => {
                 "(SELECT table_name AS name FROM information_schema.columns \
                  WHERE column_name = 'id' AND column_default LIKE 'nextval%' \
                  AND table_name LIKE 'depaper_%') AS tables"

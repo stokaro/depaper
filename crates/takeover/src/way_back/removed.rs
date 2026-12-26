@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use depaper_database::{Database, DatabaseSettings, Snapshot, System, escaped, folded_path};
+use depaper_database::{Database, DatabaseSettings, Snapshot, escaped, folded_path};
 use depaper_storage::{
     Extra, Folder, LOCK_LIMIT, MediaStore, NameRemoved, default_name, extension, thumbnail_name,
 };
@@ -37,10 +37,6 @@ pub async fn named_files(
         return Ok(Vec::new());
     };
     let old = &mut snapshot;
-    let (text, number) = match old.system() {
-        System::MariaDb => ("CHAR", "SIGNED"),
-        System::Sqlite | System::Postgres => ("TEXT", "BIGINT"),
-    };
     let wanted: HashSet<_> = files
         .iter()
         .map(|(folder, path)| (*folder, folded_path(path)))
@@ -56,19 +52,17 @@ pub async fn named_files(
         (Folder::ArchiveFiles, "archive_filename"),
     ] {
         let sql = format!(
-            "SELECT CAST({column} AS {text}) FROM documents_document WHERE {column} IS NOT NULL"
+            "SELECT CAST({column} AS TEXT) FROM documents_document WHERE {column} IS NOT NULL"
         );
         let mut paths = old.rows::<(String,)>(sql);
         while let Some((path,)) = paths.try_next().await? {
             add(folder, &path);
         }
     }
-    let sql = format!(
-        "SELECT CAST(id AS {number}), CAST(mime_type AS {text}), \
-         CAST(CASE WHEN filename IS NULL THEN 1 ELSE 0 END AS {number}) \
-         FROM documents_document"
-    );
-    let mut rows = old.rows::<(i64, String, i64)>(sql);
+    let sql = "SELECT CAST(id AS BIGINT), CAST(mime_type AS TEXT), \
+               CAST(CASE WHEN filename IS NULL THEN 1 ELSE 0 END AS BIGINT) \
+               FROM documents_document";
+    let mut rows = old.rows::<(i64, String, i64)>(sql.into());
     while let Some((id, media_type, has_default_name)) = rows.try_next().await? {
         add(Folder::OldThumbnails, &thumbnail_name(id));
         if has_default_name != 0 {

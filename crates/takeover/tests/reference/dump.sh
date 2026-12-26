@@ -1,8 +1,9 @@
 #!/bin/sh
-# Writes the test databases from two references that fill.py has filled.
+# Writes the test databases from three references that fill.py has filled.
 # README.md in this directory explains the steps.
 #
 #   dump.sh postgres > ../data/postgres.sql
+#   dump.sh mariadb  > ../data/mariadb.sql
 #   dump.sh sqlite   > ../data/sqlite.sql
 set -eu
 cd "$(dirname "$0")"
@@ -54,12 +55,12 @@ socialaccount_socialapp
 '
 
 # The secrets of the synthetic accounts, and texts that no test needs. Each
-# test writes its own random secrets. The statements run on both systems.
+# test writes its own random secrets. The statements run on all three systems.
 clean='
 UPDATE auth_permission SET name = $$$$;
 UPDATE auth_user SET password = $$removed$$ WHERE password LIKE $$pbkdf2%$$;
 UPDATE auth_user SET password = $$!$$ WHERE password LIKE $$!%$$;
-UPDATE authtoken_token SET key = $$removed $$ || user_id;
+UPDATE authtoken_token SET "key" = $$removed $$ || user_id;
 UPDATE mfa_authenticator SET data = $${"secret": "removed"}$$ WHERE type = $$totp$$;
 UPDATE mfa_authenticator SET data = $${"seed": "removed", "used_mask": 2}$$ WHERE type = $$recovery_codes$$;
 UPDATE paperless_mail_mailaccount SET password = $$removed$$;
@@ -82,6 +83,25 @@ postgres)
     docker compose exec -T postgres pg_dump --username=paperless --no-owner --no-privileges --inserts --no-comments "$@" |
         grep -v -e '^--' -e '^\\' -e '^$' -e '^SET .*timeout' -e '^SET default_table_access_method'
     ;;
+mariadb)
+    docker compose stop reference >&2
+    client() { docker compose exec -T -e MYSQL_PWD="$REFERENCE_PASSWORD" mariadb "$@" --user=paperless paperless; }
+    [ "$(echo "$failed" | client mariadb --skip-column-names)" = 0 ]
+    # The quotes and the operator of the statements above.
+    {
+        echo "SET sql_mode = 'ANSI_QUOTES,PIPES_AS_CONCAT';"
+        echo "$clean" | sed "s/[$][$]/'/g"
+    } | client mariadb >&2
+    client() { docker compose exec -T -e MYSQL_PWD="$REFERENCE_PASSWORD" mariadb "$@"; }
+    # The tables come in the order of their names, and one of them has a column that
+    # the server calculates.
+    echo "SET foreign_key_checks = 0, sql_mode = 'NO_AUTO_VALUE_ON_ZERO';"
+    # Without the triggers and the comments of the program. Its first line is only
+    # for its own client.
+    client mariadb-dump --user=paperless --no-tablespaces --compact --skip-triggers \
+        --skip-extended-insert --skip-no-autocommit paperless $tables |
+        grep -v -e '^/\*M\?!' -e '^SET @saved_cs_client' -e '^$'
+    ;;
 sqlite)
     docker compose stop reference >&2
     docker compose exec -T -e CLEAN="$clean" -e FAILED="$failed" -e TABLES="$tables" tools python -c '
@@ -102,7 +122,7 @@ print("\n".join(copy.iterdump()))
 '
     ;;
 *)
-    echo "usage: $0 postgres|sqlite" >&2
+    echo "usage: $0 postgres|mariadb|sqlite" >&2
     exit 2
     ;;
 esac

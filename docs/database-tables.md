@@ -196,8 +196,9 @@ The log has a line with the number of rows for each of these cases:
 - An OCR template with a version as its sample gets the document of this version. Its zones can lie on another picture then, so check them.
 - Tags that are above each other in a circle become tags at the top.
 - Saved views of one owner with the same name stay, and `name_copy` keeps them apart.
-- A number that needs more than 32 bits becomes the nearest possible one: the page size of a saved view, the port of a mail account, the order and the days of mail rules and workflows, and the sizes and places in OCR templates. Only an old SQLite database can have such numbers.
+- A number that needs more than 32 bits becomes the nearest possible one: the page size of a saved view, the port of a mail account, the order and the days of mail rules and workflows, and the sizes and places in OCR templates. Only an old database on SQLite or MariaDB can have such numbers.
 - The password and the refresh token of a mail account get the beginning `clear:`. The next start of the server [encrypts them](decisions/stored-secrets.md#secrets-in-clear-text-after-a-takeover).
+- Of two tags, correspondents, document types, storage paths, OCR templates or mail rules with one name and without an owner, only the first one keeps the name. The other ones get their number behind it. This happens [with MariaDB only](decisions/takeover.md#mariadb), and the log has the old and the new name of each one.
 - Share links, bundles, mail accounts, mail rules, records of mails and tasks whose owner does not exist belong to the first active superuser. A mail rule gets its number behind its name if the superuser has a rule with this name, and a second number if this name is taken too.
 
 A right to delete one single object stays as it is. Only the administration pages of paperless-ngx could give it, and neither the API nor the interface shows it. So the log names each of them, up to ten, with the user or the group and the object (#27).
