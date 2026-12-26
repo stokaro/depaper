@@ -2371,8 +2371,6 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "data-encoding",
- "depaper-core",
- "depaper-database",
  "depaper-test-documents",
  "hmac",
  "regex",

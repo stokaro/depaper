@@ -10,15 +10,18 @@ mod importer;
 use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::time::Duration;
+use std::pin::Pin;
+use std::time::{Duration, Instant};
 
 use common::{TestDatabase, named};
 use depaper_core::{
-    Actor, Correspondent, CustomField, CustomFieldInput, DataType, Date, FileNames, FilePlace,
-    ImportTarget, ImportValues, Month, OldFiles, Tag, TagInput,
+    Actor, Correspondent, CustomField, CustomFieldInput, DataType, Date, Document, DocumentDetails,
+    DocumentInput, DocumentType, FileNames, FilePlace, ImportTarget, ImportValues, Month, Moves,
+    OldFiles, SharingInput, StoragePath, StoragePathInput, Tag, TagInput,
 };
 use depaper_database::System;
-use depaper_database::sea_query::{Alias, Query};
+use depaper_database::sea_query::{Alias, Expr, Query};
+use depaper_file_names::Runner;
 use depaper_storage::{Folder, MediaStore};
 use importer::{Importer, Working, upload};
 use serde_json::json;
@@ -26,6 +29,9 @@ use serde_json::json;
 /// Needs more memory than a template can have, after a few steps.
 const TOO_LARGE: &str =
     "{% set x = 'a' * 10**6 %}{% set y = 'b' * 10**6 %}{{ x | replace('a', y) }}";
+
+/// A change of the archive that waits for its moment.
+type Change<'a> = Pin<Box<dyn Future<Output = ()> + 'a>>;
 
 fn rules(template: &str) -> FileNames {
     FileNames {
@@ -339,6 +345,126 @@ on_every_system! {
         assert!(days[0] < days[1], "{days:?}");
     }
 
+    /// The import has made the name already, and waits for the media folder. The
+    /// change cannot find the document yet.
+    async fn a_change_during_the_import_counts_for_the_new_document(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.names = rules("{{ correspondent }}/{{ document_type }}/{{ title }}");
+        let test = &importer.test;
+        let (archive, system) = (&test.archive, &test.system);
+        // Only a server can try a template.
+        let working = importer.start().await;
+        let bank = test.create::<Correspondent>(named("Bank")).await.object.label.id;
+        let bill = test.create::<DocumentType>(named("Bill")).await.object.label.id;
+        let path = |path: &str| StoragePathInput {
+            path: Some(path.into()),
+            ..Default::default()
+        };
+        let shelf = StoragePathInput {
+            label: named("Shelf"),
+            ..path("{{ document.storage_path.name }}/{{ title }}")
+        };
+        let shelf = test.create::<StoragePath>(shelf).await.object.label.id;
+        let of_bank = || ImportValues { correspondent_id: Some(bank), ..Default::default() };
+        let is_bill = || ImportValues { document_type_id: Some(bill), ..Default::default() };
+        let on_shelf = || ImportValues { storage_path_id: Some(shelf), ..Default::default() };
+        let changes: [(_, Change<'_>, _); 7] = [
+            (
+                of_bank(),
+                Box::pin(async { drop(test.change::<Correspondent>(bank, named("Savings")).await) }),
+                "Savings/none",
+            ),
+            (
+                of_bank(),
+                Box::pin(async { archive.delete::<Correspondent>(system, bank).await.unwrap() }),
+                "none/none",
+            ),
+            (
+                is_bill(),
+                Box::pin(async { drop(test.change::<DocumentType>(bill, named("Receipt")).await) }),
+                "none/Receipt",
+            ),
+            (
+                is_bill(),
+                Box::pin(async { archive.delete::<DocumentType>(system, bill).await.unwrap() }),
+                "none/none",
+            ),
+            (
+                on_shelf(),
+                Box::pin(async {
+                    let input = StoragePathInput { label: named("Attic"), path: None };
+                    drop(test.change::<StoragePath>(shelf, input).await);
+                }),
+                "Attic",
+            ),
+            (
+                on_shelf(),
+                Box::pin(async {
+                    drop(test.change::<StoragePath>(shelf, path("new/{{ title }}")).await);
+                }),
+                "new",
+            ),
+            (
+                on_shelf(),
+                Box::pin(async { archive.delete::<StoragePath>(system, shelf).await.unwrap() }),
+                "none/none",
+            ),
+        ];
+        let media = MediaStore::open(&importer.path("media")).unwrap();
+        let moves = Moves::new(working.imports.clone());
+        let worker = tokio::spawn(async move { moves.run().await });
+        let marks = "depaper_unfinished_moves WHERE mark IS NOT NULL";
+        for (number, (values, change, folder)) in (1..).zip(changes) {
+            assert!(importer.is_tidy().await);
+            let media = media.clone();
+            let lock = move || media.lock(Duration::from_secs(20)).unwrap();
+            let lock = tokio::task::spawn_blocking(lock).await.unwrap();
+            let task = send(&working, &format!("{number}.txt"), values).await;
+            let waits = format!("depaper_installation WHERE last_document_id = {number}");
+            test.wait_for(1, &waits).await;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            change.await;
+            drop(lock);
+            let id = number_of(&importer, &task).await;
+            test.wait_for(0, marks).await;
+            assert_eq!(name(&importer, id).await, format!("{folder}/{number}.txt"));
+        }
+        worker.abort();
+        working.stop().await;
+    }
+
+    /// The server looks at the names of each new document once more. If that changed
+    /// the document, a search right after an import would wait for the index again.
+    async fn the_look_at_the_names_after_an_import_is_no_change(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.names = rules("{{ created_year }}/{{ title }}");
+        let test = &importer.test;
+        let working = importer.start().await;
+        let id = add(&importer, &working, "a.txt", titled("Rent")).await;
+        let marks = "depaper_unfinished_moves WHERE mark IS NOT NULL";
+        test.wait_for(1, marks).await;
+        let state = async || {
+            let state = Query::select()
+                .column((Alias::new("depaper_documents"), Alias::new("modified_at")))
+                .column((Alias::new("depaper_search_stamps"), Alias::new("stamp")))
+                .from(Alias::new("depaper_documents"))
+                .from(Alias::new("depaper_search_stamps"))
+                .take();
+            let mut connection = test.database.connection().await.unwrap();
+            connection.fetch_all::<(i64, i64)>(&state).await.unwrap()
+        };
+        let before = state().await;
+        assert_eq!(before.len(), 1);
+
+        let moves = Moves::new(working.imports.clone());
+        let worker = tokio::spawn(async move { moves.run().await });
+        test.wait_for(0, marks).await;
+        assert_eq!(state().await, before);
+        assert_eq!(name(&importer, id).await, "2024/Rent.txt");
+        worker.abort();
+        working.stop().await;
+    }
+
     async fn missing_values_can_disappear(database: TestDatabase) {
         let mut importer = Importer::new(database).await;
         importer.settings.names = FileNames {
@@ -429,5 +555,81 @@ async fn an_import_does_not_wait_for_tested_templates() {
     for tested in tested {
         assert_eq!(tested.await.unwrap().unwrap(), None);
     }
+    working.stop().await;
+}
+
+/// Needs about a second for a document with "zebra" in its title, on any
+/// computer, and almost nothing for the others.
+fn slow_template() -> String {
+    let mut runner = Runner::new(env!("CARGO_BIN_EXE_depaper").into());
+    let mut count = 1000;
+    loop {
+        let slow = format!("range({count}) | unique | list | length");
+        let start = Instant::now();
+        runner.try_out(&format!("{{{{ {slow} }}}}")).unwrap();
+        if start.elapsed() > Duration::from_millis(800) {
+            return format!(
+                "{{% if 'zebra' in title %}}{{{{ {slow} }}}}{{% endif %}}{{{{ title }}}}"
+            );
+        }
+        count += count / 4;
+    }
+}
+
+/// The documents with the slow template need much longer than anybody waits.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_template_holds_up_no_other_document() {
+    const SLOW: usize = 14;
+    let mut importer = Importer::new(TestDatabase::create(System::Sqlite).await).await;
+    importer.settings.names = rules("{{ title }}");
+    let working = importer.start().await;
+    let test = &importer.test;
+    let path = |path: String| StoragePathInput {
+        label: named("Shelf"),
+        path: Some(path),
+    };
+    let shelf = test.create::<StoragePath>(path("{{ title }}".into())).await;
+    let shelf = shelf.object.label.id;
+    for number in 0..SLOW {
+        let values = ImportValues {
+            storage_path_id: Some(shelf),
+            ..titled(&format!("zebra {number}"))
+        };
+        add(&importer, &working, "a.txt", values).await;
+    }
+    let rent = add(&importer, &working, "a.txt", titled("Rent")).await;
+    let moves = Moves::new(working.imports.clone());
+    let worker = tokio::spawn(async move { moves.run().await });
+    let marks = "depaper_unfinished_moves WHERE mark IS NOT NULL";
+    test.wait_for(0, marks).await;
+
+    test.change::<StoragePath>(shelf, path(slow_template()))
+        .await;
+    let is_open = async || {
+        let left = Query::select()
+            .expr(Expr::cust(format!("(SELECT COUNT(*) FROM {marks})")))
+            .take();
+        let mut connection = test.database.connection().await.unwrap();
+        let (left,): (i64,) = connection.fetch_one(&left).await.unwrap();
+        assert!(left > 2, "the slow documents are done too early: {left}");
+    };
+    for title in ["Bill", "Letter", "Contract"] {
+        let document = test.archive.open::<Document>(&test.system, rent).await;
+        let input = DocumentInput {
+            title: Some(title.into()),
+            ..Default::default()
+        };
+        let sharing = SharingInput::default();
+        let details = (DocumentDetails::default(), false);
+        let changed = document.unwrap().change(&input, &sharing, details).await;
+        changed.unwrap();
+        assert_eq!(name(&importer, rent).await, format!("{title}.txt"));
+        is_open().await;
+    }
+    let new = add(&importer, &working, "a.txt", titled("New")).await;
+    test.wait_for(0, &format!("{marks} AND document_id = {new}"))
+        .await;
+    is_open().await;
+    worker.abort();
     working.stop().await;
 }

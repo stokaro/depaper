@@ -33,12 +33,16 @@ import {
   readLabel,
 } from './kinds.ts';
 
-/** Everything that the dialog can change. Only a tag has a color, a parent and the mark for the inbox. */
+/**
+ * Everything that the dialog can change. Only a tag has a color, a parent and the mark for the inbox, and only a
+ * storage path has a template in `path`.
+ */
 export interface LabelFields extends Matching, Sharing {
   name: string;
   color: string | Unclear;
   parent: number | null;
   is_inbox_tag: boolean;
+  path: string;
 }
 
 export type LabelField = keyof LabelFields;
@@ -51,6 +55,7 @@ const readFields = (label: Label): LabelFields => ({
   color: label.color ?? '',
   parent: label.parent ?? null,
   is_inbox_tag: label.is_inbox_tag === true,
+  path: label.path ?? '',
   matching_algorithm: label.matching_algorithm,
   match: label.match,
   is_insensitive: label.is_insensitive,
@@ -59,10 +64,12 @@ const readFields = (label: Label): LabelFields => ({
 
 /** The body of a request with only these fields. A color that is none never comes here. */
 export function writeFields(kind: LabelKind, fields: Partial<LabelFields>): LabelChange {
-  const { color, parent, is_inbox_tag, name, matching_algorithm, match, is_insensitive, ...sharing } = fields;
+  const { color, parent, is_inbox_tag, path, name, matching_algorithm, match, is_insensitive, ...sharing } =
+    fields;
   const own = { name: name?.trim(), matching_algorithm, match, is_insensitive };
   const ofTag = kind === 'tags' && { color: isUnclear(color) ? undefined : color, parent, is_inbox_tag };
-  const given = Object.entries({ ...own, ...ofTag }).filter(([, value]) => value !== undefined);
+  const ofPath = kind === 'storage_paths' && { path: path?.trim() };
+  const given = Object.entries({ ...own, ...ofTag, ...ofPath }).filter(([, value]) => value !== undefined);
   return { ...Object.fromEntries(given), ...writeSharing(sharing) } as LabelChange;
 }
 
@@ -83,11 +90,18 @@ export interface Saved {
 }
 
 /**
- * The server gets a typed name without the spaces around it. So a later comparison must not see them either. An
- * old name that has some stays as it is until the user changes it.
+ * The server gets a typed name or template without the spaces around it. So a later comparison must not see them
+ * either. An old one that has some stays as it is until the user changes it.
  */
 const withoutSpaces = (draft: Draft<LabelFields>): Draft<LabelFields> =>
-  draft.edits.name === undefined ? draft : edit(draft, 'name', draft.edits.name.trim());
+  (['name', 'path'] as const).reduce((next, field) => {
+    const typed = next.edits[field];
+    return typed === undefined ? next : edit(next, field, typed.trim());
+  }, draft);
+
+/** Without these, there is nothing to save. */
+export const isEmpty = (kind: LabelKind, { name, path }: Pick<LabelFields, 'name' | 'path'>): boolean =>
+  !name.trim() || (kind === 'storage_paths' && !path.trim());
 
 /** Somebody else has changed the same field. The user has to decide before anything can be saved. */
 export class Stop extends Error {}
@@ -128,6 +142,7 @@ export function useLabelForm({
           color: randomColor(),
           parent: null,
           is_inbox_tag: false,
+          path: '',
           ...newMatching,
           ...newObjectAccess(preferences.current(), user.id),
         })
@@ -289,7 +304,7 @@ export function useLabelForm({
       setTried(isIncomplete);
       const { draft: entries } = current.current;
       const entered = entries && withoutSpaces(entries);
-      if (isIncomplete || !entered || !shown(entered).name.trim() || isSending.current) return;
+      if (isIncomplete || !entered || isEmpty(kind, shown(entered)) || isSending.current) return;
       isSending.current = true;
       setDraft(entered);
       setMore(false);

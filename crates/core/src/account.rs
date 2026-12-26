@@ -114,7 +114,7 @@ impl Archive {
             password: Some(NewPassword::new(new.password)),
             ..Default::default()
         };
-        User::prepare(self, None, &mut input).await?;
+        User::prepare(self, &Actor::system(), None, &mut input).await?;
         repeated(|| self.try_to_sign_up(input.clone(), rules)).await
     }
 
@@ -345,7 +345,7 @@ impl Archive {
             password: Some(NewPassword::new(password)),
             ..Default::default()
         };
-        User::prepare(self, Some(&user), &mut input).await?;
+        User::prepare(self, &Actor::system(), Some(&user), &mut input).await?;
         let user = User::changed(Some(&user), input)?;
         let mut transaction = self.database().begin().await?;
         let lock = LockType::Update;

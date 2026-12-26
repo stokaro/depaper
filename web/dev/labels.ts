@@ -6,8 +6,9 @@ import { accessOf, nobody } from './changes.ts';
 
 type Schemas = components['schemas'];
 type Sharing = Schemas['TagRequest']['set_permissions'];
-/** One type for all kinds. The fields of a tag are missing in the others. */
-type Label = Schemas['Correspondent'] & Partial<Pick<Schemas['Tag'], 'color' | 'parent' | 'is_inbox_tag'>>;
+/** One type for all kinds. Only a tag has a color, and only a storage path has a template. */
+type Label = Schemas['Correspondent'] &
+  Partial<Pick<Schemas['Tag'], 'color' | 'parent' | 'is_inbox_tag'> & Pick<Schemas['StoragePath'], 'path'>>;
 type Change = Partial<Omit<Label, 'permissions'>> & { set_permissions?: Sharing };
 
 interface Reader {
@@ -31,6 +32,33 @@ const json = (body: unknown, status = 200): Response => Response.json(body, { st
 const missing = (): Response => json({ detail: 'Not found.' }, 404);
 const forbidden = (reason: string): Response => json({ detail: reason }, 403);
 const refused = (reason: string, field = 'non_field_errors'): Response => json({ [field]: [reason] }, 400);
+
+/** The file name that a document gets from a template. This knows a few fields, and no language around them. */
+function fileName(archive: Archive, template: string, document: Archive['documents'][number]): string | null {
+  const nameOf = (list: readonly { id: number; name: string }[], id: number | null) =>
+    list.find((one) => one.id === id)?.name ?? '-none-';
+  const fields: Record<string, string> = {
+    title: document.title,
+    created_year: document.created.slice(0, 4),
+    correspondent: nameOf(archive.correspondents, document.correspondent),
+    document_type: nameOf(archive.documentTypes, document.document_type),
+  };
+  let isWrong = false;
+  const name = template.replace(/{{ (\w+) }}/g, (_, field: string) => {
+    isWrong ||= !Object.hasOwn(fields, field);
+    return fields[field]?.replaceAll('/', '-') ?? '';
+  });
+  if (isWrong || /[{}]/.test(name) || name.split('/').includes('..')) return null;
+  return name && `${name}.pdf`;
+}
+
+/** `POST /api/storage_paths/test/` */
+async function tryTemplate(archive: Archive, request: Request): Promise<Response> {
+  const { path, document: id } = (await request.json()) as Schemas['StoragePathTestRequest'];
+  const document = archive.documents.find((one) => one.id === id);
+  if (!document) return refused('This object does not exist.', 'document');
+  return json(fileName(archive, path, document));
+}
 
 /** Everything that the lists of labels and their dialogs do. `answerList` cuts the result into pages. */
 export async function answerLabels(
@@ -78,6 +106,7 @@ export async function answerLabels(
     matching_algorithm: (one, other) => one.matching_algorithm - other.matching_algorithm,
     document_count: (one, other) => (counts.get(one.id) ?? 0) - (counts.get(other.id) ?? 0),
     color: (one, other) => compare(one.color ?? '', other.color ?? ''),
+    path: (one, other) => compare(one.path ?? '', other.path ?? ''),
     last_correspondence: (one, other) => compare(lastOf(one) ?? '', lastOf(other) ?? ''),
   };
   const sorted = (list: Label[]) => {
@@ -114,6 +143,12 @@ export async function answerLabels(
     }
     if (label.color !== undefined && !/^#[\da-f]{6}$/i.test(label.color))
       return refused('A color has the form #RRGGBB, for example #a6cee3.', 'color');
+    if (label.path !== undefined) {
+      const [document] = archive.documents;
+      if (!label.path.trim()) return refused('This field must not be empty.', 'path');
+      if (document && fileName(archive, label.path, document) === null)
+        return refused('This template has a mistake.', 'path');
+    }
     if (label.parent == null) return undefined;
     if (label.parent === label.id) return refused('A tag cannot be its own parent.', 'parent');
     if (below(label).some((one) => one.id === label.parent))
@@ -143,6 +178,7 @@ export async function answerLabels(
     }
   };
 
+  if (id === 'test' && kind === 'storage_paths') return tryTemplate(archive, request);
   if (!id && request.method === 'POST') {
     if (!mayDo('add')) return forbidden(`This needs the permission add_${right}.`);
     const first: Label = {
@@ -155,6 +191,7 @@ export async function answerLabels(
       owner: reader,
       user_can_change: true,
       ...(kind === 'tags' && { color: '#a6cee3', parent: null, is_inbox_tag: false, children: [] }),
+      ...(kind === 'storage_paths' && { path: '' }),
     };
     const label = changed(first, (await request.json()) as Change);
     const problem = problemOf(label);

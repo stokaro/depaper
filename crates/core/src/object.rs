@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use depaper_database::sea_query::extension::mysql::{IndexHintScope, MySqlSelectStatementExt};
 use depaper_database::sea_query::{
-    Alias, Condition, Expr, ExprTrait, LikeExpr, LockType, NullOrdering, Order as Direction, Query,
-    SelectStatement,
+    Alias, Condition, Expr, ExprTrait, Func, LikeExpr, LockType, NullOrdering, Order as Direction,
+    Query, SelectStatement,
 };
 use depaper_database::{Connection, FromRow, Record, System, folded};
 use depaper_texts::Text;
@@ -104,10 +104,11 @@ pub trait Editable: Object {
     /// example the hash of a password.
     fn prepare(
         archive: &Archive,
+        actor: &Actor,
         old: Option<&Self>,
         input: &mut Self::Input,
     ) -> impl Future<Output = Result<(), Error>> + Send {
-        let _ = (archive, old, input);
+        let _ = (archive, actor, old, input);
         async { Ok(()) }
     }
 
@@ -280,6 +281,13 @@ impl<T: Object> Filter<T> {
     pub(crate) fn text(column: &'static str, text: TextMatch) -> Self {
         Self::new(move |_, _| Condition::all().add(text.condition(T::KIND.column(column))))
     }
+
+    /// For a column without a folded one beside it. SQLite does not know upper
+    /// and lower case outside of ASCII, so there other letters are found only as
+    /// they are.
+    pub(crate) fn stored_text(column: &'static str, text: TextMatch) -> Self {
+        Self::new(move |_, _| text.stored_condition(&T::KIND.column(column)))
+    }
 }
 
 /// How a filter compares a text. Upper and lower case are the same.
@@ -299,15 +307,29 @@ impl TextMatch {
         text.chars().count() > Self::LONGEST
     }
 
-    pub(crate) fn condition(&self, column: Expr) -> Expr {
+    fn text(&self) -> &str {
         let (Self::Is(text) | Self::StartsWith(text) | Self::EndsWith(text) | Self::Contains(text)) =
             self;
+        text
+    }
+
+    pub(crate) fn condition(&self, column: Expr) -> Expr {
+        self.compared(column, folded(self.text()))
+    }
+
+    fn stored_condition(&self, column: &Expr) -> Condition {
+        let lower: Expr = Func::lower(column.clone()).into();
+        Condition::any()
+            .add(self.condition(lower))
+            .add(self.compared(column.clone(), self.text().into()))
+    }
+
+    fn compared(&self, column: Expr, text: String) -> Expr {
         // PostgreSQL cannot store the character 0, and refuses it in a query.
         // SQLite refuses very long patterns.
-        if text.contains('\0') || Self::is_too_long(text) {
+        if text.contains('\0') || Self::is_too_long(self.text()) {
             return Expr::val(1).eq(0);
         }
-        let text = folded(text);
         if let Self::Is(_) = self {
             return column.eq(text);
         }
@@ -488,7 +510,7 @@ impl Archive {
         sharing: SharingInput,
     ) -> Result<Written<T>, Error> {
         actor.require(Right::To(Action::Add, T::KIND))?;
-        T::prepare(self, None, &mut input).await?;
+        T::prepare(self, actor, None, &mut input).await?;
         repeated(|| self.try_to_create(actor, input.clone(), &sharing)).await
     }
 
@@ -597,7 +619,7 @@ impl<T: Editable> Opened<'_, T> {
         sharing: SharingInput,
         shown: SharingDetails,
     ) -> Result<Written<T>, Error> {
-        T::prepare(self.archive, Some(&self.old.object), &mut input).await?;
+        T::prepare(self.archive, self.actor, Some(&self.old.object), &mut input).await?;
         repeated(|| self.try_to_save(input.clone(), &sharing, shown)).await
     }
 

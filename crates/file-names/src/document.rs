@@ -172,6 +172,22 @@ impl Document {
         }
     }
 
+    /// The example with a text in each custom field that the template can name:
+    /// all its words, and all texts in quotes.
+    pub(crate) fn with_fields_of(template: &str) -> Self {
+        let words = template.split(|c: char| c != '_' && !c.is_alphanumeric());
+        let names = words.chain(template.split(['\'', '"']));
+        let custom_fields = names.map(|name| CustomField {
+            name: name.into(),
+            kind: "string".into(),
+            value: Some(CustomValue::Text("text".into())),
+        });
+        Self {
+            custom_fields: custom_fields.collect(),
+            ..Self::example()
+        }
+    }
+
     /// The names of the tags in their order: by the characters, so that it is
     /// the same with every database.
     fn tag_names(&self) -> Vec<&str> {

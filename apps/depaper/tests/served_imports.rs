@@ -24,6 +24,19 @@ use jiff::tz::TimeZone;
 use program::{exchange, failure, open, program, send_and_leave};
 use serde_json::{Value, json};
 
+/// The first list without a warning. On a busy computer the index can need more
+/// time than a search waits for it.
+fn search(client: &Client, query: &str) -> Value {
+    let start = Instant::now();
+    loop {
+        let list = client.json(&format!("/api/documents/?{query}"), &[]);
+        if list.get("search_warning").is_none_or(Value::is_null) {
+            return list;
+        }
+        assert!(start.elapsed() < SOON, "{list}");
+    }
+}
+
 on_every_system! {
     async fn a_client_follows_an_upload_to_the_document(database: TestDatabase) {
         let mut installation = Installation::new(&database.settings);
@@ -41,8 +54,7 @@ on_every_system! {
         assert_eq!(document["original_file_name"], "Rechnung März.txt");
         assert_eq!(document["duplicate_documents"], json!([]));
         // The search has it as soon as the task has its end.
-        let found = ada.json("/api/documents/?text=pelican", &[]);
-        assert_eq!(found["search_warning"], Value::Null);
+        let found = search(&ada, "text=pelican");
         assert_eq!((&found["count"], &found["results"][0]["id"]), (&json!(1), &json!(id)));
         let (status, picture) = ada.get(&format!("/api/documents/{id}/thumb/"), &[]);
         assert_eq!((status, &picture[..4], &picture[8..12]), (200, &b"RIFF"[..], &b"WEBP"[..]));
@@ -184,17 +196,7 @@ on_every_system! {
             assert!(time.starts_with(&today) && time.ends_with(&ending), "{time} on {today}{ending}");
         }
         assert_eq!(before["created"], today);
-        let count = |query: &str| {
-            let start = Instant::now();
-            loop {
-                let list = ada.json(&format!("/api/documents/?{query}"), &[]);
-                // On a busy computer the index can need more time.
-                if list.get("search_warning").is_none_or(Value::is_null) {
-                    return list["count"].as_i64().unwrap();
-                }
-                assert!(start.elapsed() < SOON, "{list}");
-            }
-        };
+        let count = |query: &str| search(&ada, query)["count"].as_i64().unwrap();
         let day_after = day.tomorrow().unwrap();
         assert_eq!(count(&format!("added__date__gte={today}&added__date__lt={day_after}")), 1);
         assert_eq!(count(&format!("added__date__lt={today}")), 0);

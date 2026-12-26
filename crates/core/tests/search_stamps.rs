@@ -19,7 +19,7 @@ use common::{NewDocument, NewFile, Test, TestDatabase, named, random_password};
 use depaper_core::{
     Actor, BulkInput, Correspondent, CustomField, CustomFieldInput, DataType, Document,
     DocumentInput, DocumentType, Editable, Group, GroupInput, LabelSelection, NewPassword,
-    NoteInput, SharingInput, Tag, TagInput, User, UserInput,
+    NoteInput, SharingInput, StoragePath, StoragePathInput, Tag, TagInput, User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Func, Order, Query};
@@ -512,6 +512,23 @@ async fn document(test: &Test, input: NewDocument, author: i64) -> i64 {
     id
 }
 
+/// A storage path without the trial of its template, which needs the server.
+async fn storage_path(test: &Test) -> i64 {
+    let row = [
+        ("id", 1.into()),
+        ("name", "Shelf".into()),
+        ("name_sort", "shelf".into()),
+        ("name_fold", "shelf".into()),
+        ("path", "{{ title }}".into()),
+        ("match_text", "".into()),
+        ("match_algorithm", 0.into()),
+        ("match_ignores_case", true.into()),
+    ];
+    let mut connection = test.database.connection().await.unwrap();
+    insert(&mut connection, "depaper_storage_paths", row).await;
+    1
+}
+
 #[tokio::test]
 async fn every_change_of_a_document_has_a_stamp() {
     let test = &Test::new(TestDatabase::create(System::Sqlite).await).await;
@@ -520,11 +537,13 @@ async fn every_change_of_a_document_has_a_stamp() {
     let bank = test.create::<Correspondent>(named("Bank")).await;
     let bank = bank.object.label.id;
     let invoice = test.document_type("Invoice", SharingInput::default()).await;
+    let shelf = storage_path(test).await;
     let parent = test.tag("Parent", None).await;
     let child = test.tag("Child", None).await;
     let one = NewDocument {
         correspondent: Some(bank),
         document_type: Some(invoice),
+        storage_path: Some(shelf),
         tags: vec![child],
         ..Default::default()
     };
@@ -599,6 +618,39 @@ async fn every_change_of_a_document_has_a_stamp() {
         (
             "Archive::delete DocumentType",
             delete::<DocumentType>(test, invoice),
+            first,
+        ),
+        // This program is no server, so nobody can try the template.
+        // `apps/depaper/tests/storage_paths.rs` creates storage paths.
+        (
+            "Archive::create StoragePath",
+            Box::pin(async {
+                let input = StoragePathInput {
+                    label: named("a"),
+                    path: Some("a".into()),
+                };
+                let (archive, sharing) = (&test.archive, SharingInput::default());
+                let created = archive.create::<StoragePath>(&test.system, input, sharing);
+                assert!(created.await.is_err());
+            }),
+            no_document,
+        ),
+        // The files move later, and that is another change.
+        (
+            "Opened::save StoragePath",
+            save::<StoragePath>(
+                test,
+                shelf,
+                StoragePathInput {
+                    label: label("b"),
+                    path: None,
+                },
+            ),
+            no_document,
+        ),
+        (
+            "Archive::delete StoragePath",
+            delete::<StoragePath>(test, shelf),
             first,
         ),
         (

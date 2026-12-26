@@ -214,7 +214,7 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 
 ### Tags, correspondents and document types
 
-`src/attributes/` has their lists and their dialog. `kinds.ts` is the only file with the requests, so a new kind such as the storage paths (#98) needs its entry there and in the tables of texts. `LabelDialog` creates or changes one label from any page, and knows nothing about it. It stays open if the user types something while it saves. After a new label, the next save then changes this label. So `onSaved` can run more than once. Load it with `LaterDialog`, as the fields of a document do.
+`src/attributes/` has their lists and their dialog. `kinds.ts` is the only file with the requests, so a new kind needs its entry there and in the tables of texts. A storage path has a template too, and `template-fields.tsx` asks the server for the name that it gives to a document. Only the server knows the language of the templates, so the interface checks nothing itself. `LabelDialog` creates or changes one label from any page, and knows nothing about it. It stays open if the user types something while it saves. After a new label, the next save then changes this label. So `onSaved` can run more than once. Load it with `LaterDialog`, as the fields of a document do.
 
 - **The server has no `unchanged_since` for labels.** The dialog reads the label again before it saves, sends only what the user has changed, and asks when somebody else has changed the same field. Between these two requests, a change of somebody else to the same field can still get lost.
 - **"Cancel" works while the server is busy.** The dialog goes, the field behind it stays as it is, and a notice says how the save has ended.

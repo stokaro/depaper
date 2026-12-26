@@ -3,7 +3,14 @@
 import type { LabelKind } from './kinds.ts';
 
 /** The names are the ones of the API. */
-const orderFields = ['name', 'matching_algorithm', 'document_count', 'color', 'last_correspondence'] as const;
+const orderFields = [
+  'name',
+  'matching_algorithm',
+  'document_count',
+  'color',
+  'last_correspondence',
+  'path',
+] as const;
 
 export type LabelOrderField = (typeof orderFields)[number];
 
@@ -16,6 +23,7 @@ export interface LabelOrder {
 const onlyFor: Partial<Record<LabelOrderField, LabelKind>> = {
   color: 'tags',
   last_correspondence: 'correspondents',
+  path: 'storage_paths',
 };
 
 export const orderText = ({ field, descending }: LabelOrder): string => `${descending ? '-' : ''}${field}`;

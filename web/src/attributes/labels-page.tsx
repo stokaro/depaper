@@ -38,7 +38,7 @@ import {
   withLabelOrder,
   withName,
 } from './address.ts';
-import { kinds, type LabelKind, labelsQuery, rightTo } from './kinds.ts';
+import { kinds, type LabelKind, labelsQuery, newTitles, rightTo } from './kinds.ts';
 import styles from './labels-page.module.css';
 import { alsoGone, type LabelRow, rowsOf } from './rows.ts';
 import { useDeletion } from './use-deletion.ts';
@@ -48,18 +48,14 @@ const titles = {
   tags: 'title-tags',
   correspondents: 'title-correspondents',
   document_types: 'title-document-types',
-} as const satisfies Record<LabelKind, string>;
-
-const newTitles = {
-  tags: 'new-tag',
-  correspondents: 'new-correspondent',
-  document_types: 'new-type',
+  storage_paths: 'title-storage-paths',
 } as const satisfies Record<LabelKind, string>;
 
 const addresses = {
   tags: '/attributes/tags',
   correspondents: '/attributes/correspondents',
   document_types: '/attributes/documenttypes',
+  storage_paths: '/attributes/storagepaths',
 } as const satisfies Record<LabelKind, string>;
 
 const loadLabelDialog = async () => (await import('./label-dialog.tsx')).LabelDialog;
@@ -463,6 +459,18 @@ function Entries({
     },
   ];
   if (!isPhone) {
+    if (kind === 'storage_paths')
+      columns.push({
+        id: 'path',
+        title: text('template'),
+        width: 'minmax(8rem, 1.5fr)',
+        cell: ({ label: { path } }) => (
+          <bdi className={styles.path} dir="ltr" translate="no" title={path}>
+            {path}
+          </bdi>
+        ),
+        isSortable: true,
+      });
     columns.push(
       {
         id: 'matching_algorithm',
@@ -556,7 +564,7 @@ function Asking({
           : text('labels-ask-many', { kind, count: rows.length })}
       </p>
       {lower > 0 && <p>{text('labels-ask-below', { count: lower })}</p>}
-      <p>{text('labels-ask-documents')}</p>
+      <p>{text(kind === 'storage_paths' ? 'paths-ask-documents' : 'labels-ask-documents')}</p>
     </RemovalQuestion>
   );
 }

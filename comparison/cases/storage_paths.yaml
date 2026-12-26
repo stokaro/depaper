@@ -139,3 +139,38 @@
     - {request: POST /api/storage_paths/, json: {name: new, path: ""}}
     - {request: POST /api/storage_paths/, json: {name: new, path: "{{ title"}}
     - {request: POST /api/storage_paths/, json: {name: new, path: "{old_style}/{title}"}}
+# Some documents get no name from a few of these templates.
+- case: new templates
+  version: 10
+  steps:
+    - {request: POST /api/storage_paths/, json: {name: New 1, path: "{% if title == 'No such' %}x{% endif %}"}, name: storage_path.new1, only: [path]}
+    - DELETE /api/storage_paths/{storage_path.new1}/
+    - {request: POST /api/storage_paths/, json: {name: New 2, path: "{{ title[1:0] }}"}, name: storage_path.new2, only: [path]}
+    - DELETE /api/storage_paths/{storage_path.new2}/
+    - {request: POST /api/storage_paths/, json: {name: New 3, path: "/"}, name: storage_path.new3, only: [path]}
+    - DELETE /api/storage_paths/{storage_path.new3}/
+    - {request: POST /api/storage_paths/, json: {name: New 4, path: "/{{ title }}"}, name: storage_path.new4, only: [path]}
+    - DELETE /api/storage_paths/{storage_path.new4}/
+    - {request: POST /api/storage_paths/, json: {name: New 5, path: "."}, name: storage_path.new5, only: [path]}
+    - DELETE /api/storage_paths/{storage_path.new5}/
+    - {request: POST /api/storage_paths/, json: {name: New 6, path: "a//b"}, name: storage_path.new6, only: [path]}
+    - DELETE /api/storage_paths/{storage_path.new6}/
+    - {request: POST /api/storage_paths/, json: {name: New 7, path: "{title}/{ asn }"}, name: storage_path.new7, only: [path]}
+    - DELETE /api/storage_paths/{storage_path.new7}/
+    - {request: POST /api/storage_paths/, json: {name: New 8, path: "  {{ title }}  "}, name: storage_path.new8, only: [path]}
+    - DELETE /api/storage_paths/{storage_path.new8}/
+    - {request: POST /api/storage_paths/, json: {name: New 9, path: "{{ custom_fields|get_cf_value('No such') }}/x"}, name: storage_path.new9, only: [path]}
+    - DELETE /api/storage_paths/{storage_path.new9}/
+    - {request: POST /api/storage_paths/, json: {name: New 10, path: "{{ document.storage_path.name }}/x"}, name: storage_path.new10, only: [path]}
+    - DELETE /api/storage_paths/{storage_path.new10}/
+- case: templates that are refused
+  version: 10
+  each:
+    - {request: POST /api/storage_paths/, json: {name: new, path: "{{ nope }}/x"}}
+    - {request: POST /api/storage_paths/, json: {name: new, path: "{{ document.nope }}/x"}}
+    - {request: POST /api/storage_paths/, json: {name: new, path: "../../x/{{ title }}"}}
+    - {request: POST /api/storage_paths/, json: {name: new, path: "a/../b"}}
+    - {request: POST /api/storage_paths/, json: {name: new, path: ".."}}
+    - {request: POST /api/storage_paths/, json: {name: new, path: "{% if title %}"}}
+    - {request: POST /api/storage_paths/, json: {name: new, path: "{{ 1/0 }}"}}
+    - {request: POST /api/storage_paths/, json: {name: new, path: "{{ title | nofilter }}"}}

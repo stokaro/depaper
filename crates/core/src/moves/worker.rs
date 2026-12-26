@@ -55,6 +55,7 @@ enum Work {
 /// Documents of one change.
 struct Request {
     documents: Vec<i64>,
+    /// Those with new names, perhaps because of another request.
     moved: Vec<i64>,
     taken: Taken,
     /// Gets the moved ones at the end.
@@ -154,28 +155,39 @@ impl Archive {
     /// Call it after the commit of a change that has marked these documents. It
     /// waits until their files have the right names, but not for long, and not
     /// at all for many documents. The result has the documents whose files have
-    /// moved in this time.
+    /// moved in this time. If somebody else has looked at the names since the
+    /// change, for example because of a second change, they count too.
     pub(crate) async fn follow_names(&self, documents: Vec<i64>) -> Vec<i64> {
         if documents.len() > MOST_AWAITED {
             self.follow_names_later();
             return Vec::new();
         }
-        let Some(worker) = self.moves().0.worker.get() else {
+        let Some(moved) = self.ask_for_names(documents) else {
             return Vec::new();
         };
-        let (done, wait) = oneshot::channel();
+        let moved = timeout(LONGEST_WAIT, moved).await;
+        moved.ok().and_then(Result::ok).unwrap_or_default()
+    }
+
+    /// The same for a new document or version, without a wait. A large change does
+    /// not hold it up, as it would with [`Self::follow_names_later`].
+    pub(crate) fn follow_names_of(&self, document: i64) {
+        drop(self.ask_for_names(vec![document]));
+    }
+
+    /// The result gets the moved documents. Without one, no worker is there, and
+    /// the marks stay.
+    fn ask_for_names(&self, documents: Vec<i64>) -> Option<oneshot::Receiver<Vec<i64>>> {
+        let worker = self.moves().0.worker.get()?;
+        let (done, moved) = oneshot::channel();
         let request = Request {
             documents,
             moved: Vec::new(),
             taken: Taken::new(),
             done: Some(done),
         };
-        if worker.send(Work::These(request)).is_err() {
-            // The server stops. The marks stay.
-            return Vec::new();
-        }
-        let moved = timeout(LONGEST_WAIT, wait).await;
-        moved.ok().and_then(Result::ok).unwrap_or_default()
+        // Otherwise the server stops.
+        worker.send(Work::These(request)).is_ok().then_some(moved)
     }
 
     /// The same for a change of any documents, without a wait.
@@ -400,6 +412,8 @@ impl Inner {
         let progress = self.work_on(&mut turn, &documents, Wish::Marked, taken);
         let progress = progress.await?;
         request.moved.extend(progress.moved);
+        request.moved.extend(progress.known);
+        request.documents.splice(..0, progress.left);
         request.documents.extend(progress.again);
         Ok(())
     }

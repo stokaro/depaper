@@ -38,5 +38,8 @@ export function takeServerNotice(): string | undefined {
 /** The documentation of Depaper for its users. It gets its own place with #65. */
 export const documentation = 'https://github.com/stokaro/depaper#readme';
 
+/** The language for the names of files, with everything that a template can use. */
+export const templateHelp = 'https://github.com/stokaro/depaper/blob/main/docs/file-names.md';
+
 /** The task that builds a planned function. */
 export const issueAddress = (number: number) => `https://github.com/stokaro/depaper/issues/${number}`;

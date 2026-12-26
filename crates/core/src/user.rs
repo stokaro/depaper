@@ -341,6 +341,7 @@ impl Editable for User {
 
     async fn prepare(
         archive: &Archive,
+        _: &Actor,
         old: Option<&Self>,
         input: &mut UserInput,
     ) -> Result<(), Error> {

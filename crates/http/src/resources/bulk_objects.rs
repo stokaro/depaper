@@ -100,9 +100,7 @@ async fn act(call: Call, body: Body<BulkObjectsInput>) -> Result<Json<ResultJson
         (LabelKind::DocumentTypes, Operation::Delete) => {
             delete::<DocumentType>(&call, input).await?
         }
-        (LabelKind::StoragePaths, Operation::Delete) => {
-            return Err(Failure::invalid("operation", Text::StoragePathsStay));
-        }
+        (LabelKind::StoragePaths, Operation::Delete) => delete::<StoragePath>(&call, input).await?,
         (LabelKind::Tags, Operation::Share) => share::<Tag>(&call, input).await?,
         (LabelKind::Correspondents, Operation::Share) => {
             share::<Correspondent>(&call, input).await?

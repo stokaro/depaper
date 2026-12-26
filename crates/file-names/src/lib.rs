@@ -90,10 +90,17 @@ pub fn text(template: &str, document: &Document) -> Result<String, Failure> {
 /// See [`Runner::try_out`].
 fn try_out(template: &str) -> Result<(), Error> {
     template::check(template)?;
-    if template.contains("custom_fields") {
-        return Ok(());
+    if !template.contains("custom_fields") {
+        return name(template, &Document::example(), false).map(drop);
     }
-    name(template, &Document::example(), false).map(drop)
+    // Nobody knows the fields and their types here, so a mistake can be the fault
+    // of the example. A way out of the folder is always one of the template.
+    for document in [Document::example(), Document::with_fields_of(template)] {
+        if let Err(error @ Error::Name(Refusal::Outside)) = name(template, &document, false) {
+            return Err(error);
+        }
+    }
+    Ok(())
 }
 
 /// See [`Runner::name`].

@@ -211,17 +211,29 @@ export function ChoiceField<Id extends string | number, Item extends Choice<Id> 
   isReadOnly = false,
   fullName,
   option,
+  search,
 }: ChoiceProps<Id | null, Item> & {
   /** What the search looks at, if it is more than the name. */
   fullName?: (item: Item) => string;
   /** How an entry of the list looks. */
   option?: (item: Item) => ReactNode;
+  /**
+   * Something else has searched, and `items` has the result. `isOld` is true until it fits to the text. The
+   * result can lack the chosen entry.
+   */
+  search?: { chosen: Item | undefined; isOld: boolean; nothing: string; below?: ReactNode };
 }) {
   const { text } = useLanguage();
   const field = useRef<HTMLDivElement>(null);
   const [asks, setAsks] = useState(false);
-  const chosen = items?.find(({ id }) => id === value);
-  const { settle, reason } = useTyped<Id, Item>({ items, typed, onTyped, onTake: onChange, fullName });
+  const chosen = search ? search.chosen : items?.find(({ id }) => id === value);
+  const { settle, reason } = useTyped<Id, Item>({
+    items: search?.isOld ? undefined : items,
+    typed,
+    onTyped,
+    onTake: onChange,
+    fullName: search ? undefined : fullName,
+  });
   const empty = () => {
     // The button goes away with the value.
     field.current?.querySelector('input')?.focus();
@@ -233,8 +245,8 @@ export function ChoiceField<Id extends string | number, Item extends Choice<Id> 
       <ComboBox
         ref={field}
         className={styles.field}
-        defaultItems={items ?? []}
-        defaultFilter={hasWords}
+        {...(search ? { items: items ?? [] } : { defaultItems: items ?? [] })}
+        defaultFilter={search ? () => true : hasWords}
         value={value}
         // React Aria also repeats the present value, for example when the user leaves the field.
         onChange={(key) => {
@@ -272,7 +284,9 @@ export function ChoiceField<Id extends string | number, Item extends Choice<Id> 
           )}
         </ChoiceInput>
         <Notes hint={hint} error={error ?? reason} />
-        <Choices<Item> fullName={fullName}>{option}</Choices>
+        <Choices<Item> fullName={fullName} nothing={search?.nothing} below={search?.below}>
+          {option}
+        </Choices>
       </ComboBox>
       <HiddenQuestion
         entry={label}

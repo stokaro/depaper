@@ -57,7 +57,7 @@ pub(crate) use made::{Made, MadeFile, values_like};
 pub(crate) use notes::{noted_places, write_unneeded};
 pub use place::FolderFile;
 use place::Place;
-use places_by_id::PlacesById;
+pub(crate) use places_by_id::PlacesById;
 use removals::{Removals, Superfluous};
 use shares::Shares;
 pub use target::ImportTarget;
@@ -78,13 +78,6 @@ const FILES_AT_ONCE: usize = 8;
 /// How many files of one user are searched for properties at the same time. The
 /// server has only a few places for all, see [`Processing::properties`].
 const PROPERTIES_OF_USER: usize = 1;
-
-/// How many templates for file names one user can test at the same time.
-const TEMPLATES_OF_USER: usize = 1;
-
-/// How many templates all users together can test at the same time. An import
-/// never waits for them.
-const TEMPLATES: usize = 2;
 
 /// How much of an incoming file is kept in memory before it goes to the disk.
 const BLOCK: usize = 1 << 20;
@@ -140,8 +133,6 @@ struct Inner {
     settings: ImportSettings,
     files: Semaphore,
     properties: PlacesById,
-    templates: PlacesById,
-    all_templates: Arc<Semaphore>,
     incoming: PlacesById,
     /// One place for each document that gets a new version, so that two versions
     /// do not plan the same number. The server imports one document at a time
@@ -181,6 +172,7 @@ impl Imports {
         settings: ImportSettings,
     ) -> Result<Self, Error> {
         let (superfluous, news) = unbounded_channel();
+        archive.templates().tell(processing.own_program().into());
         Ok(Self(Arc::new(Inner {
             archive,
             media,
@@ -189,8 +181,6 @@ impl Imports {
             settings,
             files: Semaphore::new(FILES_AT_ONCE),
             properties: PlacesById::new(PROPERTIES_OF_USER),
-            templates: PlacesById::new(TEMPLATES_OF_USER),
-            all_templates: Arc::new(Semaphore::new(TEMPLATES)),
             incoming: PlacesById::new(INCOMING_OF_USER),
             versions: PlacesById::new(1),
             tidying: Mutex::new(()),
@@ -460,13 +450,6 @@ impl Imports {
 
     pub(crate) async fn place_for_properties(&self, actor: &Actor) -> Option<OwnedSemaphorePermit> {
         self.0.properties.enter_as(actor).await
-    }
-
-    pub(crate) async fn place_for_template(&self, actor: &Actor) -> impl Send + 'static {
-        let own = self.0.templates.enter_as(actor).await;
-        // Nobody closes it.
-        let of_all = Arc::clone(&self.0.all_templates).acquire_owned().await;
-        (own, of_all)
     }
 
     /// How the next document is read, with the saved configuration.

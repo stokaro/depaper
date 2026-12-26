@@ -28,9 +28,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: [a-p, q-z]
+        tests: [a-k, l-z]
     env:
-      WRITES_CACHE: ${{ github.ref == 'refs/heads/main' && matrix.tests == 'q-z' }}
+      WRITES_CACHE: ${{ github.ref == 'refs/heads/main' && matrix.tests == 'l-z' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,7 +39,7 @@ jobs:
       - run: rustup toolchain install
       # GitHub keeps 10 GB of caches for all branches, which is enough for two
       # complete sets. So all jobs that compile tests or the server use one cache,
-      # and only `check (q-z)` on main writes it. It has no folder `git`: the
+      # and only `check (l-z)` on main writes it. It has no folder `git`: the
       # repository of ArcForge has 900 MB of pictures, and Cargo keeps them twice.
       # `registry/src` is not there either, because Cargo unpacks `registry/cache`
       # again. Neither of the two compiles anything again.
@@ -85,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: [a-p, q-z]
+        tests: [a-k, l-z]
         # The oldest and the newest supported versions.
         database:
           - { server: postgres, version: "14" }

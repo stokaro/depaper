@@ -14,7 +14,7 @@ use time::{Date, Month};
 use crate::client::{Body, Client, Part, multipart_body};
 use crate::recording::{checksum, write_json};
 use crate::rules::{self, RawAnswer, plain};
-use crate::run::{Host, Missing, Server};
+use crate::run::Server;
 
 /// The names of all cases of this part begin like this.
 pub const PREFIX: &str = "corpus/";
@@ -306,7 +306,8 @@ impl Corpus {
         api.wait_for("consume_file", self.documents.len())?;
         for (name, id) in api.documents()? {
             if let Some(note) = &self.documents[&name].note {
-                api.post(
+                api.send_json(
+                    "POST",
                     &format!("/api/documents/{id}/notes/"),
                     &json!({"note": note}),
                 )?;
@@ -449,7 +450,6 @@ pub fn names(answer: &str) -> Vec<&str> {
 /// Requests of the user `admin`.
 struct Api<'a> {
     client: &'a Client,
-    host: Option<&'a dyn Host>,
     headers: BTreeMap<String, String>,
 }
 
@@ -458,7 +458,6 @@ impl<'a> Api<'a> {
         let headers = [("Accept".into(), "application/json; version=10".into())].into();
         let mut api = Self {
             client: &server.client,
-            host: server.host.as_deref(),
             headers,
         };
         let user = json!({"username": "admin", "password": server.names.fill("{password.admin}")?});
@@ -490,28 +489,8 @@ impl<'a> Api<'a> {
         self.send(method, address, Some(body))
     }
 
-    /// Creates something. If Depaper has no such endpoint yet, `stand_in.rs`
-    /// does it.
-    fn post(&self, address: &str, object: &Value) -> Result<Value> {
-        let body = ("application/json".into(), object.to_string().into_bytes());
-        let headers = &self.headers;
-        let answer = self.client.send("POST", address, headers, Some(body))?;
-        if let (404 | 405, Some(host)) = (answer.status, self.host) {
-            let missing = Missing {
-                method: "POST",
-                address,
-                user: "admin",
-                body: object.clone(),
-            };
-            if let Some(answer) = host.stand_in(&missing)? {
-                return Ok(answer);
-            }
-        }
-        Self::content("POST", address, &answer)
-    }
-
     fn create(&mut self, kind: &str, object: &Value) -> Result<i64> {
-        let object = self.post(&format!("/api/{kind}/"), object)?;
+        let object = self.send_json("POST", &format!("/api/{kind}/"), object)?;
         object["id"].as_i64().context("the new object has no id")
     }
 

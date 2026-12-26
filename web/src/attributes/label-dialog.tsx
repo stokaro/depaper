@@ -28,12 +28,14 @@ import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { detailsOf, type LabelKind } from './kinds.ts';
 import styles from './label-dialog.module.css';
-import { type LabelField, type LabelForm, Stop, useLabelForm } from './use-label-form.ts';
+import { TemplateFields } from './template-fields.tsx';
+import { isEmpty, type LabelField, type LabelForm, Stop, useLabelForm } from './use-label-form.ts';
 
 const titles = {
   tags: { create: { title: 'new-tag' }, change: { title: 'edit-tag' } },
   correspondents: { create: { title: 'new-correspondent' }, change: { title: 'edit-correspondent' } },
   document_types: { create: { title: 'new-type' }, change: { title: 'edit-type' } },
+  storage_paths: { create: { title: 'new-path' }, change: { title: 'edit-path' } },
 } as const satisfies Record<LabelKind, unknown>;
 
 export interface LabelDialogProps {
@@ -51,7 +53,10 @@ export interface LabelDialogProps {
   onSaved?: (id: number) => void;
 }
 
-/** Creates or changes a tag, a correspondent or a document type. It knows nothing about the page behind it. */
+/**
+ * Creates or changes a tag, a correspondent, a document type or a storage path. It knows nothing about the page
+ * behind it.
+ */
 export function LabelDialog(props: LabelDialogProps) {
   // Each opening begins from new.
   return props.isOpen ? <OpenDialog {...props} /> : null;
@@ -104,8 +109,17 @@ function OpenDialog({ kind, label, suggested = '', onClose, onSaved }: LabelDial
     event.stopPropagation();
     form.save();
   };
-  const canSave = !!values?.name.trim() && !isSaving;
-  const shownFields = ['name', 'color', 'parent', 'is_inbox_tag', 'match', 'matching_algorithm', 'owner'];
+  const canSave = !!values && !isEmpty(kind, values) && !isSaving;
+  const shownFields = [
+    'name',
+    'path',
+    'color',
+    'parent',
+    'is_inbox_tag',
+    'match',
+    'matching_algorithm',
+    'owner',
+  ];
   const isAtField = Object.keys(reasons).some((field) => shownFields.includes(field));
   return (
     <Dialog
@@ -133,6 +147,14 @@ function OpenDialog({ kind, label, suggested = '', onClose, onSaved }: LabelDial
             autoFocus={isNew || hasMouse()}
           />
           {kind === 'tags' && <TagFields form={form} values={values} id={form.id} />}
+          {kind === 'storage_paths' && (
+            <TemplateFields
+              value={values.path}
+              onChange={(path) => form.change({ path })}
+              error={reasons.path}
+              hasDocuments={!isNew}
+            />
+          )}
           <MatchingFields
             value={values}
             onChange={(field, value) => form.change({ [field]: value } as Partial<Matching>)}
@@ -264,6 +286,7 @@ const fieldNames: Record<LabelField, MessageId> = {
   color: 'label-color',
   parent: 'label-parent',
   is_inbox_tag: 'label-inbox',
+  path: 'template',
   matching_algorithm: 'matching',
   match: 'matching-pattern',
   is_insensitive: 'matching-ignore-case',

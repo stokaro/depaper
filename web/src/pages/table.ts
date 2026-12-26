@@ -73,7 +73,7 @@ export const pages: MainPage[] = [
       { path: 'tags', name: 'title-tags', rights: ['view_tag'] },
       { path: 'correspondents', name: 'title-correspondents', rights: ['view_correspondent'] },
       { path: 'documenttypes', name: 'title-document-types', rights: ['view_documenttype'] },
-      { path: 'storagepaths', name: 'title-storage-paths', rights: ['view_storagepath'], planned: 98 },
+      { path: 'storagepaths', name: 'title-storage-paths', rights: ['view_storagepath'] },
       { path: 'customfields', name: 'title-custom-fields', rights: ['view_customfield'], planned: 166 },
     ],
   },

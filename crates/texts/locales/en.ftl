@@ -346,6 +346,9 @@ names-taken = After this change, one owner would have two objects with the same 
 # $reason comes from a library and is always English.
 wrong-expression = This is not a regular expression that Depaper can use: { $reason }
 wrong-color = A color has the form #RRGGBB, for example #a6cee3.
+# Templates decide where the files of documents are stored. $reason is always English.
+wrong-template = This template cannot be used: { $reason }
+template-outside = This template leads out of the folder of the documents.
 # Tags can be below other tags, like folders.
 own-parent = A tag cannot be its own parent.
 parent-below = The parent is below this tag.
@@ -481,7 +484,6 @@ objects-not-unique = One of these objects does not exist, or it is there more th
 filters-needed = `all` needs the `filters` too. An empty object finds everything.
 # `name` is the name of the field.
 permissions-empty = `{ $name }` is empty. Leave it out, or name who may see or change the objects.
-storage-paths-stay = Depaper cannot delete storage paths yet.
 # The client has named everything that may go. `expected_ids` is the name of the field.
 more-than-expected = The deletion would take an object that is not in `expected_ids`, for example a tag that came below one of these in the meantime. Nothing was deleted.
 # `delete` is the name of an operation.

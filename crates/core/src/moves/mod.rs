@@ -58,7 +58,8 @@ use trouble::{GivenUp, Trouble};
 use turn::Outcome;
 
 /// How long one turn may have the lock of the media folder. An import can store
-/// its files between two turns.
+/// its files between two turns. The templates of a turn have as much time before
+/// that.
 const TURN: Duration = Duration::from_millis(500);
 
 /// How many documents a turn has, until somebody knows how fast the disk is.
@@ -127,6 +128,10 @@ struct Progress {
     waiting: Vec<i64>,
     /// Something has changed while somebody looked. So look again.
     again: Vec<i64>,
+    /// These had no mark anymore, so somebody else has looked at them.
+    known: Vec<i64>,
+    /// The time of the turn was over before anybody looked at these.
+    left: Vec<i64>,
     /// The files of these documents have names with a number, because others
     /// have the lower ones. That can change. The highest number comes with each.
     numbered: Vec<(u32, i64)>,
@@ -189,7 +194,15 @@ impl Inner {
             rows = notes::read(&mut self.connection().await?, documents).await?;
         }
         let (mut done, mut open) = (Vec::new(), Vec::new());
-        for document in documents {
+        let start = Instant::now();
+        for (index, document) in documents.iter().enumerate() {
+            // A template can need seconds for each document. A small change of
+            // another user must not wait for all of them. A command has no other
+            // changes.
+            if wish == Wish::Marked && index > 0 && start.elapsed() > TURN {
+                progress.left.extend(&documents[index..]);
+                break;
+            }
             let row = rows.get(document);
             let mark = row.and_then(|row| row.mark);
             let is_wanted = match wish {
@@ -197,6 +210,9 @@ impl Inner {
                 Wish::Names | Wish::Numbers => true,
             };
             if !is_wanted || row.is_some_and(Row::stops_moves) {
+                if mark.is_none() {
+                    progress.known.push(*document);
+                }
                 continue;
             }
             let Some(plan) = self.plan(turn, *document, mark).await? else {

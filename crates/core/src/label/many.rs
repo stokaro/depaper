@@ -53,11 +53,10 @@ impl Archive {
         expected: Option<&[i64]>,
     ) -> Result<ManyChanged, Error> {
         const {
-            // The deletion of a storage path moves files, see #98.
             let kind = T::KIND;
             assert!(matches!(
                 kind,
-                Kind::Tag | Kind::Correspondent | Kind::DocumentType
+                Kind::Tag | Kind::Correspondent | Kind::DocumentType | Kind::StoragePath
             ));
         }
         self.require_for_labels(actor, Action::Delete, selection)

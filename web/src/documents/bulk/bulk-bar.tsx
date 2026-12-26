@@ -38,11 +38,12 @@ import { ValuesDialog } from './values-dialog.tsx';
 const loadLabelDialog = async () => (await import('../../attributes/label-dialog.tsx')).LabelDialog;
 const loadFieldDialog = async () => (await import('../create-field-dialog.tsx')).CreateFieldDialog;
 
-/** The kinds that a user can add here. Storage paths follow with #98. */
+/** The kinds that a user can add here, besides custom fields. */
 const creatable = {
   tag: { right: 'add_tag', labels: 'tags' },
   correspondent: { right: 'add_correspondent', labels: 'correspondents' },
   document_type: { right: 'add_documenttype', labels: 'document_types' },
+  storage_path: { right: 'add_storagepath', labels: 'storage_paths' },
 } as const;
 
 export interface BulkBarProps {

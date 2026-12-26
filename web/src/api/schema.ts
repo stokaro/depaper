@@ -522,7 +522,7 @@ export interface paths {
         };
         get: operations["storage_paths_list"];
         put?: never;
-        post?: never;
+        post: operations["storage_paths_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -553,12 +553,12 @@ export interface paths {
             cookie?: never;
         };
         get: operations["storage_paths_retrieve"];
-        put?: never;
+        put: operations["storage_paths_update"];
         post?: never;
-        delete?: never;
+        delete: operations["storage_paths_destroy"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["storage_paths_partial_update"];
         trace?: never;
     };
     "/api/tags/": {
@@ -1851,6 +1851,35 @@ export interface components {
             name?: string;
             permissions?: string[];
         };
+        PatchedStoragePathRequest: {
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: Any word
+             *     * `2`: All words
+             *     * `3`: Exact text
+             *     * `4`: Regular expression
+             *     * `5`: Fuzzy
+             *     * `6`: Automatic
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+            name?: string;
+            owner?: number | null;
+            /** @description The template of the file name, below the folder of the documents. */
+            path?: string;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+        };
         PatchedTagRequest: {
             color?: string;
             is_inbox_tag?: boolean;
@@ -2000,8 +2029,11 @@ export interface components {
             task_id: string;
         };
         StoragePath: {
-            /** Format: int64 */
-            document_count: number;
+            /**
+             * Format: int64
+             * @description Missing in the answer to a creation.
+             */
+            document_count?: number;
             /** Format: int64 */
             id: number;
             is_insensitive: boolean;
@@ -2033,6 +2065,35 @@ export interface components {
             };
             /** @description Missing with `full_perms` */
             user_can_change?: boolean;
+        };
+        StoragePathRequest: {
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: Any word
+             *     * `2`: All words
+             *     * `3`: Exact text
+             *     * `4`: Regular expression
+             *     * `5`: Fuzzy
+             *     * `6`: Automatic
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+            name: string;
+            owner?: number | null;
+            /** @description The template of the file name, below the folder of the documents. */
+            path: string;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
         };
         StoragePathTestRequest: {
             document: number;
@@ -5348,6 +5409,14 @@ export interface operations {
                 name__icontains?: string;
                 /** @description The name is this text */
                 name__iexact?: string;
+                /** @description The name begins with this text */
+                path__istartswith?: string;
+                /** @description The name ends with this text */
+                path__iendswith?: string;
+                /** @description The name contains this text */
+                path__icontains?: string;
+                /** @description The name is this text */
+                path__iexact?: string;
             };
             header?: never;
             path?: never;
@@ -5362,6 +5431,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedStoragePathList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    storage_paths_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StoragePathRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StoragePathRequest"];
+                "multipart/form-data": components["schemas"]["StoragePathRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoragePath"] | {
+                        id: number;
+                    };
                 };
             };
             /** @description The request has no success */
@@ -5451,6 +5566,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoragePath"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    storage_paths_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StoragePathRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StoragePathRequest"];
+                "multipart/form-data": components["schemas"]["StoragePathRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoragePath"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    storage_paths_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    storage_paths_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedStoragePathRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedStoragePathRequest"];
+                "multipart/form-data": components["schemas"]["PatchedStoragePathRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoragePath"] | {
+                        id: number;
+                    };
                 };
             };
             /** @description The request has no success */
