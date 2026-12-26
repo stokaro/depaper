@@ -128,8 +128,6 @@ struct Progress {
     waiting: Vec<i64>,
     /// Something has changed while somebody looked. So look again.
     again: Vec<i64>,
-    /// These had no mark anymore, so somebody else has looked at them.
-    known: Vec<i64>,
     /// The time of the turn was over before anybody looked at these.
     left: Vec<i64>,
     /// The files of these documents have names with a number, because others
@@ -210,9 +208,6 @@ impl Inner {
                 Wish::Names | Wish::Numbers => true,
             };
             if !is_wanted || row.is_some_and(Row::stops_moves) {
-                if mark.is_none() {
-                    progress.known.push(*document);
-                }
                 continue;
             }
             let Some(plan) = self.plan(turn, *document, mark).await? else {
