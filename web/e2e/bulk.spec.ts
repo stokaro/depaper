@@ -570,6 +570,31 @@ test.describe('the present state of the documents', () => {
     await expect(question(page, 3)).toContainText('Flat, Kitchen');
   });
 
+  test('has no tag below the removed one: the question names it all the same', async ({ page }) => {
+    const flat = await idOf(page, 'tags', 'Flat');
+    for (const id of plain) await patch(page, id, { tags: [flat] });
+    await open(page, plain);
+    await action(page, 'Tags').click();
+    await entry(page, 'Flat').click();
+    await apply(page).click();
+    await expect(question(page, 3)).toContainText('This tag is removed: \u2068Flat\u2069');
+    await expect(question(page, 3)).toContainText(
+      /one of the tags below, it goes away too: \W*Appliances, Kitchen/,
+    );
+    await expect(question(page, 3)).not.toContainText('may not see');
+  });
+
+  test('can have a tag that the user may not see, and the question says so', async ({ page }) => {
+    await asUser(page, { is_superuser: false });
+    const car = await idOf(page, 'tags', 'Car');
+    for (const id of plain) await patch(page, id, { tags: [car] });
+    await open(page, plain);
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    await apply(page).click();
+    await expect(question(page, 3)).toContainText('Tags below that you may not see go away too.');
+  });
+
   test('can make the change needless: then there is no question', async ({ page }) => {
     const car = await idOf(page, 'tags', 'Car');
     const sent = await open(page, plain);
@@ -674,27 +699,44 @@ test.describe('an answer that is lost', () => {
 });
 
 test.describe('a double click', () => {
-  /** Two clicks at the middle of a button, with this pause in milliseconds. */
+  /** The second press of two has the time that it should have, because a busy computer makes the pause longer. */
+  test.beforeEach(({ page }) =>
+    page.addInitScript(() => {
+      let first = 0;
+      const setTime = (event: Event) => {
+        const { pause } = document.documentElement.dataset;
+        if (pause && first) Object.defineProperty(event, 'timeStamp', { value: first + Number(pause) });
+        first = pause && !first ? event.timeStamp : 0;
+      };
+      addEventListener('pointerdown', setTime, { capture: true });
+    }),
+  );
+
+  /** Two clicks at the middle of a button, with this pause in milliseconds between them. */
   async function clickTwice(page: Page, button: Locator, pause: number): Promise<void> {
     const box = await button.boundingBox();
     if (!box) throw new Error('The button is not there');
+    await page.evaluate((pause) => {
+      document.documentElement.dataset.pause = String(pause);
+    }, pause);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.up();
-    await page.waitForTimeout(pause);
+    await page.waitForTimeout(Math.min(pause, 500));
     await page.mouse.down({ clickCount: 2 });
     await page.mouse.up({ clickCount: 2 });
+    await page.evaluate(() => {
+      delete document.documentElement.dataset.pause;
+    });
   }
 
-  for (const pause of [0, 90, 200])
+  for (const pause of [1, 90, 450])
     test(`with ${pause} milliseconds loses neither the choice nor the selection`, async ({ page }) => {
       const sent = await open(page, sixty);
       await action(page, 'Tags').click();
       await entry(page, 'Car').click();
       await clickTwice(page, apply(page), pause);
       await expect(question(page, 50)).toContainText('This tag is added: \u2068Car\u2069');
-      // The place is free again, and nothing is left over.
-      await expect(page.locator('body > [data-react-aria-top-layer][aria-hidden]')).toHaveCount(0);
       expect(sent).toEqual([]);
       await clickTwice(page, question(page, 50).getByRole('button', { name: 'Change' }), pause);
       await expect(done(page, 50)).toBeVisible();
@@ -713,6 +755,16 @@ test.describe('a double click', () => {
     await expect(done(page, 50)).toBeVisible();
     await expect(documentCount(page)).toHaveText(/50.*selected$/);
     expect(sent).toHaveLength(1);
+  });
+
+  test('is over after a while, and the next click counts', async ({ page }) => {
+    await open(page, sixty);
+    await action(page, 'Tags').click();
+    await entry(page, 'Car').click();
+    // The question is open, and the second click is beside it.
+    await clickTwice(page, apply(page), 60_000);
+    await expect(question(page, 50)).toHaveCount(0);
+    await expect(documentCount(page)).toHaveText(/50.*selected$/);
   });
 
   test('on "Cancel" keeps the selection', async ({ page }) => {

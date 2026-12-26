@@ -449,6 +449,12 @@ bulk-tags-removed =
         [one] Dieses Schlagwort fällt weg: { $names }
        *[other] Diese Schlagwörter fallen weg: { $names }
     }
+bulk-tags-below =
+    { $count ->
+        [one] Hat ein Dokument das Schlagwort darunter, fällt es auch weg: { $names }
+       *[other] Hat ein Dokument eines der Schlagwörter darunter, fällt es auch weg: { $names }
+    }
+bulk-tags-below-private = Auch Schlagwörter darunter, die Sie nicht sehen dürfen, fallen weg.
 bulk-fields-removed =
     { $count ->
         [one] Dieses eigene Feld fällt mit seinen Werten weg: { $names }

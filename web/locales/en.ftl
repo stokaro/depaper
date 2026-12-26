@@ -538,6 +538,13 @@ bulk-tags-removed =
         [one] This tag is removed: { $names }
        *[other] These tags are removed: { $names }
     }
+# None of the documents has these tags at the moment, but somebody else can add one in the meantime.
+bulk-tags-below =
+    { $count ->
+        [one] If a document has the tag below, it goes away too: { $names }
+       *[other] If a document has one of the tags below, it goes away too: { $names }
+    }
+bulk-tags-below-private = Tags below that you may not see go away too.
 bulk-fields-removed =
     { $count ->
         [one] This custom field is removed with its values: { $names }

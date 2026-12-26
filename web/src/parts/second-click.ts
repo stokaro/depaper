@@ -1,36 +1,49 @@
-import styles from './second-click.module.css';
-
 /** Milliseconds between the two clicks of a double click. Windows and macOS have the same time. */
 const time = 500;
-/** Milliseconds. After this time, the last click is not the reason for what happens now. */
-const longAgo = 2000;
+/** Pixels. A hand moves a little between the two clicks. */
+const reach = 12;
 
-let last: { x: number; y: number; at: number } | undefined;
-addEventListener(
-  'pointerdown',
-  ({ clientX: x, clientY: y, timeStamp: at }) => {
-    last = { x, y, at };
-  },
-  { capture: true, passive: true },
-);
+interface Place {
+  x: number;
+  y: number;
+}
+
+let last: (Place & { at: number }) | undefined;
+/** A press here that is older than this time belongs to the click before it. */
+let change: (Place & { until: number }) | undefined;
+/** The click that is going on is ignored. */
+let isIgnored = false;
+
+function press({ clientX: x, clientY: y, timeStamp: at }: PointerEvent): void {
+  isIgnored = !!change && at < change.until && Math.hypot(x - change.x, y - change.y) < reach;
+  if (isIgnored) return;
+  last = { x, y, at };
+  change = undefined;
+}
+
+function pass(event: MouseEvent): void {
+  if (event instanceof PointerEvent && event.type === 'pointerdown') press(event);
+  // The keyboard and programs click without a press before it. Such a click has no number.
+  if (!isIgnored || (event.type === 'click' && event.detail === 0)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}
+
+for (const name of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'] as const)
+  addEventListener(name, pass, { capture: true });
 
 /**
  * Call it when a click takes away what was under the pointer, for example when a dialog opens or closes. The
- * second click of a double click would hit what is there now, and nobody has meant that. So an invisible cover
- * takes it, and only at this place, for the time of a double click. The time begins when the change is on the
- * screen, because a busy page needs long for it, and the second click waits until then.
+ * second click of a double click would hit what is there now, and nobody has meant that. So it does nothing.
+ *
+ * The times are the ones of the events. A busy page gets the second click late, but the click still knows when
+ * it was made. One from before the change was on the screen cannot mean what is there now either.
  */
-export function coverSecondClick(): void {
-  if (!last || performance.now() - last.at > longAgo) return;
-  const cover = document.createElement('div');
-  cover.className = styles.cover ?? '';
-  cover.style.left = `${last.x}px`;
-  cover.style.top = `${last.y}px`;
-  // For React Aria, a click here is not a click beside the dialog, and it does not hide the cover.
-  cover.dataset.reactAriaTopLayer = 'true';
-  cover.setAttribute('aria-hidden', 'true');
-  // The focus stays where it is.
-  cover.addEventListener('mousedown', (event) => event.preventDefault());
-  document.body.append(cover);
-  requestAnimationFrame(() => setTimeout(() => cover.remove(), time));
+export function ignoreSecondClick(): void {
+  if (!last) return;
+  const own = { ...last, until: last.at + time };
+  change = own;
+  requestAnimationFrame(() => {
+    own.until = Math.max(own.until, performance.now());
+  });
 }

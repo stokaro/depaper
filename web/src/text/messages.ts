@@ -352,6 +352,8 @@ export interface Messages {
   'bulk-confirm': undefined;
   'bulk-tags-added': { count: number; names: string | number };
   'bulk-tags-removed': { count: number; names: string | number };
+  'bulk-tags-below': { count: number; names: string | number };
+  'bulk-tags-below-private': undefined;
   'bulk-fields-removed': { count: number; names: string | number };
   'bulk-value-new': { field: string | number; name: string | number };
   'bulk-value-none': { field: string | number };
