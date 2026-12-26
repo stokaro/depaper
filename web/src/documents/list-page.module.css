@@ -25,6 +25,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+.heading h1 {
+  overflow-wrap: anywhere;
+}
+
+/* The sign for a view that shows something else than what is saved. */
+.changed {
+  padding: 0.1rem var(--space-2);
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--radius-control);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
 .tools {
   display: flex;
   flex-wrap: wrap;

@@ -191,6 +191,8 @@ unsaved-title = Leave without saving?
 unsaved-reason = This page has entries that are not saved. They get lost when you leave.
 unsaved-stay = Stay here
 unsaved-leave = Leave and discard
+# Only for a changed view that the user may change.
+unsaved-save = Save and leave
 signed-in-again = You are signed in again.
 signed-in-unsaved = You are signed in again. Your last change was not saved. Save it now.
 title-signed-in = You are signed in
@@ -214,8 +216,7 @@ planned-page-data = If you came from paperless-ngx, your data for it is kept.
 # $number is the number of a task on GitHub.
 planned-page-task = See the plan (task { $number })
 open-documents = Open the documents
-dashboard-planned = Saved views and statistics are planned for this page.
-saved-view-planned = Depaper cannot show saved views yet. This is the list of all documents.
+dashboard-planned = The documents of the saved views and statistics are planned for this page.
 unknown-filters = Depaper does not know these filters of the address: { $names }. The list shows the documents without them.
 wrong-filters = Depaper cannot read the value of these filters of the address: { $names }. The list shows the documents without them.
 title-missing = Nothing is here
@@ -1651,3 +1652,151 @@ failure-busy = The server cannot do this now. Try again in a moment.
 failure-full = The disk of the server is full.
 failure-broken = The server has a problem. Its log has the reason.
 failure-here = Something went wrong on this page.
+
+## Saved views
+
+# The button of the menu above the list.
+views = Views
+# The same button, when the open view shows something else than what is saved.
+views-changed = Saved views, this one is changed
+open-view = Open a view
+all-saved-views = All saved views
+# A sign beside the name of a view that shows something else than what is saved.
+view-changed = Changed
+view-save = Save the view
+view-save-as = Save as a new view …
+view-back-to-saved = Back to the saved view
+# In the place of "Remove all filters", on the page of a view.
+view-filters-back = Back to the filters of the view
+view-saved = The view "{ $name }" is saved.
+view-not-saved = The view "{ $name }" was not saved.
+view-unanswered = The server did not answer. Depaper loads the view "{ $name }" again. Look whether it is still marked as changed.
+view-changed-meanwhile = Somebody else has changed the view "{ $name }". Nothing was saved. Compare your list with the new state, and save once more if you still want to.
+view-foreign = You may not change this view. Your changes are only for you, and you can save them as a new view.
+# Title of a question
+view-leave = Leave the changed view "{ $name }"?
+view-leave-reason = The list shows something else than the saved view. You can save it, or leave without saving.
+view-leave-foreign = The list shows something else than the saved view, and you may not change this view. To keep the list, stay here and save it as a new view.
+view-leave-impossible = The list has a filter that no view can keep. To save the view, stay here and leave this filter out first.
+# Filters from the address that no view can store. The list of them stands below.
+view-cannot-keep =
+    { $count ->
+        [one] A view cannot keep this filter. It would show more documents without it.
+       *[other] A view cannot keep these filters. It would show more documents without them.
+    }
+view-leave-out = Leave this filter out
+view-leave-out-of = Leave this filter out: { $name }
+# Rules of the view. The list of them stands below.
+view-unusable =
+    { $count ->
+        [one] Depaper cannot use one rule of this view yet. The list can show more documents than the view means. The rule stays in the view.
+       *[other] Depaper cannot use { $count } rules of this view yet. The list can show more documents than the view means. The rules stay in the view.
+    }
+view-take-out = Take this rule out
+view-take-out-of = Take this rule out: { $name }
+view-rule-similar = Similar to the document with the ID { $id }
+view-rule-fields = A query of custom fields
+view-rule-unknown = Rule with the number { $number }
+view-other-order = Depaper does not know the order of this view yet, so the newest documents come first. The order stays in the view until you choose another one.
+# The user cannot see which of the two it is, and Depaper does not know it.
+view-gone-tag =
+    { $count ->
+        [one] The filter names a tag that was deleted or that you may not see.
+       *[other] The filter names { $count } tags that were deleted or that you may not see.
+    }
+view-gone-correspondent =
+    { $count ->
+        [one] The filter names a correspondent that was deleted or that you may not see.
+       *[other] The filter names { $count } correspondents that were deleted or that you may not see.
+    }
+view-gone-type =
+    { $count ->
+        [one] The filter names a document type that was deleted or that you may not see.
+       *[other] The filter names { $count } document types that were deleted or that you may not see.
+    }
+view-gone-path =
+    { $count ->
+        [one] The filter names a storage path that was deleted or that you may not see.
+       *[other] The filter names { $count } storage paths that were deleted or that you may not see.
+    }
+view-remove-gone =
+    { $count ->
+        [one] Remove it from the filter
+       *[other] Remove them from the filter
+    }
+# The same for a screen reader. $name is for example "Tags".
+view-remove-gone-of =
+    { $count ->
+        [one] Remove it from the filter: { $name }
+       *[other] Remove them from the filter: { $name }
+    }
+
+save-view-title = Save the list as a view
+save-view-help = A view keeps the filters, the order, the form and the visible fields of this list.
+view-in-sidebar = Show it in the sidebar
+view-on-dashboard = Show it on the dashboard
+view-shelf-not-saved = You do not have the right to save settings.
+view-created = The view "{ $name }" is saved.
+view-not-shown = The view "{ $name }" is saved, but Depaper could not put it into the sidebar or on the dashboard.
+view-create-unanswered = The server did not answer. Look in the menu "Views" whether the new view is there before you save it once more.
+
+picture = Picture
+# $name is what the chosen picture shows, for example "Funnel". The picture stands behind it.
+picture-is = Picture: { $name }
+picture-archive = Box
+picture-bank = Bank
+picture-basket = Basket
+picture-bell = Bell
+picture-bookmark = Bookmark
+picture-boxes = Boxes
+picture-briefcase = Briefcase
+picture-building = Building
+picture-calculator = Calculator
+picture-calendar = Calendar
+picture-camera = Camera
+picture-card-checklist = Card with ticks
+picture-cash = Money
+picture-chat-left-text = Speech bubble
+picture-check-circle = Tick in a circle
+picture-clipboard = Clipboard
+picture-clock-history = Clock
+picture-credit-card = Credit card
+picture-download = Download
+picture-envelope = Letter
+picture-exclamation-triangle = Warning
+picture-file-earmark = Empty sheet
+picture-file-earmark-check = Sheet with a tick
+picture-file-earmark-lock = Sheet with a lock
+picture-file-earmark-medical = Sheet with a cross
+picture-file-earmark-person = Sheet with a person
+picture-file-earmark-spreadsheet = Sheet with a table
+picture-file-text = Sheet with text
+picture-files = Two sheets
+picture-folder = Folder
+picture-funnel = Funnel
+picture-gear = Gear
+picture-globe2 = Globe
+picture-hash = Number sign
+picture-heart = Heart
+picture-house = House
+picture-inbox = Inbox
+picture-journals = Notebooks
+picture-list-task = List
+picture-newspaper = Newspaper
+picture-paperclip = Paper clip
+picture-people = People
+picture-person = Person
+picture-printer = Printer
+picture-receipt = Receipt
+picture-safe = Safe
+picture-search = Magnifying glass
+picture-send = Paper plane
+picture-shop = Shop
+picture-stack = Stack
+picture-stars = Stars
+picture-tag = Tag
+picture-tags = Two tags
+picture-telephone = Telephone
+picture-truck = Truck
+picture-upc-scan = Bar code
+picture-wallet2 = Wallet

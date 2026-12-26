@@ -25,6 +25,10 @@
   cursor: pointer;
 }
 
+.item > svg {
+  flex-shrink: 0;
+}
+
 .item[data-focused] {
   outline: none;
   background: var(--press);

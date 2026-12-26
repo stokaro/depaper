@@ -7,7 +7,7 @@ import { notify } from '../notices/store.ts';
 import { Loading } from '../parts/loading.tsx';
 import type { App } from '../start/app.tsx';
 import { DashboardPage } from './dashboard-page.tsx';
-import { findDocument, findSerialNumber, type Gone } from './documents.ts';
+import { findDocument, findSerialNumber, findView, type Gone, leadToView } from './documents.ts';
 import { FailurePage } from './failure-page.tsx';
 import { MissingPage } from './missing-page.tsx';
 import { PlannedPage } from './planned-page.tsx';
@@ -42,7 +42,7 @@ const labels = (kind: LabelKind): RouteObject => ({
 const ready: Record<string, RouteObject> = {
   dashboard: { element: <DashboardPage /> },
   documents: {
-    lazy: async () => ({ Component: (await import('../documents/list-page.tsx')).DocumentListPage }),
+    lazy: async () => ({ Component: (await import('../documents/list-page.tsx')).PlainListPage }),
     shouldRevalidate: withoutFilters,
   },
   'attributes/tags': labels('tags'),
@@ -110,6 +110,7 @@ export function createRouter({ queries, myself: first, failure, language }: App)
     // One route for all parts, so that the form with its entries stays when another part opens.
     if (page.path === 'settings')
       return [{ ...pageRoute(page), path: 'settings/:section?', loader: settingsLoader(page) }];
+    if (page.path === 'documents') return [{ ...pageRoute(page), loader: guarded(page, leadToView) }];
     if (!page.parts) return [pageRoute(page)];
     const firstPart: Loader = ({ request }) => {
       const myself = queries.getQueryData(myselfQuery.queryKey) ?? first;
@@ -138,11 +139,16 @@ export function createRouter({ queries, myself: first, failure, language }: App)
     lazy: async () => ({ Component: (await import('../documents/document-page.tsx')).DocumentPage }),
     loader: guarded(view, (args) => findDocument(queries, args)),
   };
-  const savedView: Page & { planned: number } = {
+  const savedView: Page = {
     path: 'view',
     name: 'title-saved-view',
     rights: ['view_savedview'],
-    planned: 154,
+    alsoNeeds: 'view_document',
+  };
+  const viewRoute = {
+    lazy: async () => ({ Component: (await import('../views/view-page.tsx')).ViewPage }),
+    loader: guarded(savedView, (args) => findView(queries, args)),
+    shouldRevalidate: withoutFilters,
   };
 
   const older = Object.entries(olderAddresses).map(([path, target]) => ({
@@ -166,7 +172,7 @@ export function createRouter({ queries, myself: first, failure, language }: App)
               ...routes,
               { path: 'documents/:id/:section?', ...documentRoute },
               { path: 'asn/:number', loader: guarded(view, findSerialNumber), element: null },
-              pageRoute(savedView, 'view/:id'),
+              { path: 'view/:id', ...viewRoute },
               ...older,
               {
                 path: 'documentproperties/:section',

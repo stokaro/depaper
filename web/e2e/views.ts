@@ -988,13 +988,79 @@ const bulkViews: View[] = [
   },
 ];
 
+const rule = (rule_type: number, value: string) => ({ rule_type, value });
+
+/** Opens a view of an own archive, whose rules have everything that the page has to explain. */
+async function openView(page: Page): Promise<void> {
+  await ownArchive(page);
+  const filter_rules = [rule(6, '4'), rule(17, '999'), rule(26, '998'), rule(21, '12'), rule(42, '["x"]')];
+  const data = { name: 'Papers with a long name for the insurance', icon: 'receipt', filter_rules };
+  const { id } = await (await page.request.post('api/saved_views/', { data })).json();
+  const saved_views = { sidebar_views_visible_ids: [id], dashboard_views_visible_ids: [id] };
+  await page.request.post('api/ui_settings/', { data: { settings: { saved_views } } });
+  await page.goto(`view/${id}`);
+  await expect(page.getByText(/cannot use \W*2\W* rules/)).toBeVisible();
+  await expect(page.getByText('names a correspondent that was deleted')).toBeVisible();
+}
+
+const savedViews: View[] = [
+  {
+    name: 'a changed view with everything that it has to explain',
+    prepare: async (page) => {
+      await openView(page);
+      await page.goto(`${page.url()}?changed=1&tags__id__all=4,999&title__istartswith=Tax`);
+      await expect(page.getByText('A view cannot keep this filter.')).toBeVisible();
+    },
+  },
+  {
+    name: 'the open menu of the saved views',
+    accepted: behindOpenChoices,
+    prepare: async (page) => {
+      await openView(page);
+      await page.getByRole('radio', { name: 'Table' }).click();
+      await page.getByRole('button', { name: 'Saved views, this one is changed' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Papers of the house' })).toBeVisible();
+    },
+  },
+  {
+    name: 'the dashboard with a saved view',
+    prepare: async (page) => {
+      await openView(page);
+      await page.goto('dashboard');
+      await expect(page.getByRole('main').getByRole('link', { name: /^Papers with/ })).toBeVisible();
+    },
+  },
+  {
+    name: 'the open pictures and the access of a new view',
+    prepare: async (page) => {
+      await openView(page);
+      await page.getByRole('button', { name: 'Saved views', exact: true }).click();
+      await page.getByRole('menuitem', { name: /^Save as/ }).click();
+      const dialog = page.getByRole('dialog', { name: 'Save the list as a view' });
+      await dialog.getByText('Owner and access').click();
+      await dialog.getByText(/^Picture: /).click();
+      await expect(dialog.getByRole('option', { name: 'Receipt' })).toBeVisible();
+      await expect(dialog.getByRole('group', { name: 'Who may see it' })).toBeVisible();
+    },
+  },
+  {
+    name: 'the question before the user leaves a changed view',
+    prepare: async (page) => {
+      await openView(page);
+      await page.getByRole('radio', { name: 'Table' }).click();
+      await page.getByRole('link', { name: /, to the dashboard$/ }).click();
+      await expect(page.getByRole('button', { name: 'Save and leave' })).toBeVisible();
+    },
+  },
+];
+
 /** States of the pages that need more than an address. */
-export const views: View[] = [...documentViews, ...bulkViews, ...settingsViews, ...parts];
+export const views: View[] = [...documentViews, ...bulkViews, ...savedViews, ...settingsViews, ...parts];
 
 /** Files with a dialog of React Aria itself, for example in a popover, and the view that opens it. */
 export const popovers: Record<string, string> = {
   'documents/add-field-menu.tsx': 'a document with the list of other custom fields',
-  'documents/filters/entry-list.tsx': 'the open filter by tags',
+  'documents/filters/entry-popover.tsx': 'the open filter by tags',
   'documents/list/parts.tsx': 'the dates of a card',
   'frame/bell.tsx': 'the list of notifications',
   'frame/frame.tsx': 'the navigation with icons only, and the one of a phone',
@@ -1193,6 +1259,13 @@ export const dialogs: Record<string, DialogView> = {
       return page.getByRole('button', { name: 'Print' });
     },
     open: press,
+  },
+  'save-view-title': {
+    opener: async (page) => {
+      await openList(page);
+      return page.getByRole('main').getByRole('button', { name: 'Saved views' });
+    },
+    open: fromMenu('Save as a new view'),
   },
   'unsaved-title': {
     opener: async (page) => {

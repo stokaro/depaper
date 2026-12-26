@@ -55,9 +55,11 @@ interface TextFilterProps {
   onChange: (removed: string[], set: Filters, isTyping: boolean) => void;
   /** Lets the user type at once when the page opens. */
   hasFocus: boolean;
+  /** The address of the page with this list. */
+  path: string;
 }
 
-export function TextFilter({ filters, onChange, hasFocus }: TextFilterProps) {
+export function TextFilter({ filters, onChange, hasFocus, path }: TextFilterProps) {
   const { text } = useLanguage();
   const hintId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -84,7 +86,7 @@ export function TextFilter({ filters, onChange, hasFocus }: TextFilterProps) {
     setAsked(wanted);
     onChange(read?.names ?? [], set, isTyping);
   };
-  const isHere = useIsHere('/documents', false);
+  const isHere = useIsHere(path, false);
   // A document that the user has just opened comes before the text that was typed before.
   const sendLater = useEffectEvent(() => isHere() && send(choice, true));
   const isWaiting = choice.mode !== 'query' && !needsNoText(choice);

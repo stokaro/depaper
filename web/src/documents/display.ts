@@ -3,7 +3,7 @@
  * the plain list. The browser remembers it for each user and installation.
  */
 
-import { useMemo, useSyncExternalStore } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import { basePath } from '../address.ts';
 import { may, type Right } from '../pages/table.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
@@ -126,7 +126,18 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-export function useDisplay(): [Display, (changes: Partial<Display>) => void] {
+type ChangeDisplay = (changes: Partial<Display>) => void;
+
+/** The page of a saved view has a form and columns of its own. */
+export const DisplayContext = createContext<[Display, ChangeDisplay] | undefined>(undefined);
+
+/** The form and the columns of the list around this part. */
+export function useDisplay(): [Display, ChangeDisplay] {
+  const stored = useStoredDisplay();
+  return useContext(DisplayContext) ?? stored;
+}
+
+function useStoredDisplay(): [Display, ChangeDisplay] {
   const { user } = useMyself();
   const key = `depaper ${basePath} ${user.id} documents`;
   const display = useSyncExternalStore(subscribe, () => current(key));
@@ -134,7 +145,7 @@ export function useDisplay(): [Display, (changes: Partial<Display>) => void] {
 }
 
 /** The address of the plain list with the order and the filters of the last visit. */
-export const useListAddress = (): string => `/documents${useDisplay()[0].list}`;
+export const useListAddress = (): string => `/documents${useStoredDisplay()[0].list}`;
 
 /**
  * The fields that the user can choose, and the chosen ones among them. A custom field is visible only after
