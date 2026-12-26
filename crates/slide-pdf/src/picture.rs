@@ -10,7 +10,7 @@ use krilla::surface::Surface;
 use kurbo::{Affine, Rect};
 
 use crate::cover::{Covers, blank};
-use crate::photo::compressed;
+use crate::photo::{QUALITY, compressed};
 use crate::queue::Queue;
 
 /// Slides with the same layout have the same background, so it is compressed only
@@ -111,7 +111,7 @@ fn photo(points: &[u8], width: u32, height: u32) -> Option<Image> {
         .iter()
         .flat_map(|[red, green, blue, _]| [*red, *green, *blue]);
     let photo = RgbImage::from_raw(width, height, colors.collect())?;
-    Image::from_jpeg(compressed(&photo)?.into(), false).ok()
+    Image::from_jpeg(compressed(&photo, QUALITY)?.into(), false).ok()
 }
 
 /// The colors of DeckCraft are already darkened by what is transparent, and those

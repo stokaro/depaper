@@ -33,12 +33,7 @@ pub fn draw(
                 color,
                 even_odd,
             } => {
-                let rule = if even_odd {
-                    FillRule::EvenOdd
-                } else {
-                    FillRule::NonZero
-                };
-                area(surface, &path, color, 1.0, rule);
+                area(surface, &path, color, 1.0, rule(even_odd));
             }
             Step::Line {
                 path,
@@ -79,6 +74,7 @@ pub fn draw(
                 opacity,
                 is_own: _,
             } => {
+                let (outline, even_odd) = photo.outline(place, visible);
                 let part = Rect::new(
                     place.x0 + photo.part.x0 * place.width(),
                     place.y0 + photo.part.y0 * place.height(),
@@ -86,11 +82,11 @@ pub fn draw(
                     place.y0 + photo.part.y1 * place.height(),
                 );
                 let size = Size::from_wh(part.width() as f32, part.height() as f32);
-                let (Some(size), Some(clip)) = (size, path(&visible.to_path(0.1))) else {
+                let (Some(size), Some(clip)) = (size, path(&outline)) else {
                     continue;
                 };
                 surface.push_transform(&transform(by));
-                surface.push_clip_path(&clip, &FillRule::NonZero);
+                surface.push_clip_path(&clip, &rule(even_odd));
                 surface.push_opacity(share(opacity));
                 surface.push_transform(&transform(Affine::translate(part.origin().to_vec2())));
                 surface.draw_image(photo.image, size);
@@ -102,6 +98,14 @@ pub fn draw(
         }
     }
     Ok(())
+}
+
+fn rule(even_odd: bool) -> FillRule {
+    if even_odd {
+        FillRule::EvenOdd
+    } else {
+        FillRule::NonZero
+    }
 }
 
 /// Everything around a form, as far as a line of this width goes.

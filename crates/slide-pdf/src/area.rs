@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use deckcraft_model::{Presentation, Shape, ShapeKind, Slide};
+use deckcraft_model::{MediaId, Presentation, Shape, ShapeKind, Slide};
 use deckcraft_render::{Image, RenderOpts, SlidePart};
 use deckcraft_text::datetime::DateTime;
 
@@ -17,6 +17,14 @@ pub struct Area {
     /// Their texts in the list of DeckCraft.
     pub texts: Range<usize>,
     content: Content,
+    /// The photo is drawn later, in front of this area.
+    photo: Option<SmallPhoto>,
+}
+
+/// Takes the place of a photo where a person sees only its form, or an unclear part.
+pub struct SmallPhoto {
+    pub media: MediaId,
+    pub file: Arc<Vec<u8>>,
 }
 
 enum Shapes {
@@ -35,6 +43,7 @@ impl Area {
             shapes: Shapes::None,
             texts: 0..0,
             content: Content::default(),
+            photo: None,
         }
     }
 
@@ -47,6 +56,7 @@ impl Area {
                 words: true,
                 photo: false,
             },
+            photo: None,
         }
     }
 
@@ -56,12 +66,25 @@ impl Area {
             shapes: Shapes::These(vec![element.way]),
             texts: element.texts,
             content: Content::of(presentation, element.shape),
+            photo: None,
+        }
+    }
+
+    /// The shadow, the glow and the reflection of a photo.
+    pub fn behind(photo: SmallPhoto, element: &Element<'_>) -> Self {
+        Self {
+            sheet: element.sheet,
+            shapes: Shapes::These(vec![element.way.clone()]),
+            texts: element.texts.start..element.texts.start,
+            content: Content::default(),
+            photo: Some(photo),
         }
     }
 
     /// Whether the next shape in front of the others can be in the same picture.
     pub fn takes(&self, element: &Element<'_>) -> bool {
-        self.sheet == element.sheet && matches!(self.shapes, Shapes::These(_))
+        let is_open = matches!(self.shapes, Shapes::These(_)) && self.photo.is_none();
+        self.sheet == element.sheet && is_open
     }
 
     pub fn add(&mut self, presentation: &Presentation, element: Element<'_>) {
@@ -117,6 +140,12 @@ impl Area {
         };
         let mut presentation = presentation.clone();
         self.hide_others(&mut presentation, slide, ways);
+        if let Some(photo) = &self.photo {
+            let own = presentation.media.iter_mut();
+            for own in own.filter(|it| it.id == photo.media) {
+                own.data = Arc::clone(&photo.file);
+            }
+        }
         deckcraft_render::render_slide_part(&presentation, slide, part, &options)
     }
 

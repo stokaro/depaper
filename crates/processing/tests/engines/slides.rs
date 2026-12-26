@@ -916,6 +916,130 @@ fn the_transparent_part_of_a_picture_has_no_colors() {
     assert!(differences[1] <= MOST_WRONG, "{differences:?}");
 }
 
+const SHADOW: &str = "<a:outerShdw blurRad=\"60000\" dist=\"80000\" dir=\"2700000\">\
+                      <a:srgbClr val=\"000000\"><a:alpha val=\"60000\"/></a:srgbClr></a:outerShdw>";
+
+/// A photo in a shape.
+const FILL: &str =
+    "<a:blipFill><a:blip r:embed=\"rId9\"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>";
+
+fn effects(inside: &str) -> String {
+    format!("<a:effectLst>{inside}</a:effectLst>")
+}
+
+/// A gray photo of 800 x 600 points with a red part.
+fn photo_with_red(is_red: impl Fn(u32, u32) -> bool) -> Vec<u8> {
+    let photo = RgbImage::from_fn(800, 600, |x, y| {
+        let gray = 90 + ((x / 40 + y / 40) % 2) as u8 * 60;
+        Rgb(if is_red(x, y) { [230, 0, 0] } else { [gray; 3] })
+    });
+    let mut file = Cursor::new(Vec::new());
+    photo.write_to(&mut file, ImageFormat::Jpeg).unwrap();
+    file.into_inner()
+}
+
+/// The corner that the form cuts away must not be in the file, also not in the picture
+/// of a reflection.
+#[test]
+fn a_photo_with_another_form_or_a_shadow_stays_a_photo() {
+    // Yellow would be red where it is nearly transparent.
+    let glow = "<a:glow rad=\"150000\"><a:srgbClr val=\"0040FF\"><a:alpha val=\"60000\"/>\
+                </a:srgbClr></a:glow>";
+    let reflection = "<a:reflection blurRad=\"12700\" stA=\"50000\" endPos=\"75000\" \
+                      dist=\"60000\" dir=\"5400000\" sy=\"-100000\" algn=\"bl\"/>";
+    let all = [glow, SHADOW, reflection].concat();
+    let border = line(3.0, "FFFFFF", "");
+    let framed = [border.clone(), effects(SHADOW)].concat();
+    let free = "<a:custGeom><a:avLst/><a:pathLst><a:path w=\"100\" h=\"100\">\
+                <a:moveTo><a:pt x=\"20\" y=\"0\"/></a:moveTo><a:lnTo><a:pt x=\"100\" y=\"30\"/></a:lnTo>\
+                <a:lnTo><a:pt x=\"60\" y=\"100\"/></a:lnTo><a:lnTo><a:pt x=\"0\" y=\"40\"/></a:lnTo>\
+                <a:close/></a:path></a:pathLst></a:custGeom>";
+    let turned = "rot=\"900000\"";
+    let form = ["jpeg"].as_slice();
+    // The points and the transparent part of the picture behind the photo.
+    let effect = ["image", "image", "jpeg"].as_slice();
+    let photos = [
+        ("round", "roundRect", "", "", form),
+        ("ellipse", "ellipse", turned, &border, form),
+        ("free", free, "", "", form),
+        ("shadow", "roundRect", "", &effects(SHADOW), effect),
+        ("framed", "roundRect", turned, &framed, effect),
+        (
+            "mirrored",
+            "ellipse",
+            "flipH=\"1\"",
+            &effects(SHADOW),
+            effect,
+        ),
+        ("glow", "ellipse", "", &effects(glow), effect),
+        ("reflection", "roundRect", "", &effects(reflection), effect),
+        ("all", "roundRect", turned, &effects(&all), effect),
+        ("box", "rect", "", &effects(SHADOW), effect),
+        // A shape that is filled with a photo, as in OpenDocument files.
+        ("shape", "roundRect", "", &effects(SHADOW), effect),
+        ("shape-all", "roundRect", turned, &effects(&all), effect),
+        ("shape-ring", "donut", "", &effects(SHADOW), effect),
+    ];
+    for (name, form, turn, rest, kinds) in photos {
+        let place = [200, 40, 300, 225];
+        let own = if name.starts_with("shape") {
+            shape(21, place, turn, &format!("rect|{FILL}{rest}"), "")
+        } else {
+            picture(21, place, turn, "", rest)
+        };
+        let usual = "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>";
+        let own = if form.starts_with('<') {
+            own.replace(usual, form)
+        } else {
+            own.replace(usual, &usual.replace("rect", form))
+        };
+        let folder = folder(&format!("slides-form-pictures-{name}"));
+        let mut parts = talk(SECOND, &own);
+        let medium = parts.iter_mut().find(|(part, _)| part == OWN_PHOTO);
+        medium.unwrap().1 = photo_with_red(|x, y| x + y < 36);
+        let (office, content) = office(&format!("slides-form-{name}"), &parts);
+        let differences = largest_differences(&office.pdf, &content);
+        assert!(differences[1] <= MOST_WRONG, "{name}: {differences:?}");
+        let embedded = embedded(&office.pdf, "2");
+        let seen: Vec<_> = embedded.iter().map(|it| it.kind.as_str()).collect();
+        assert_eq!(seen, kinds, "{name}");
+        let red = red_points(&folder, &office.pdf);
+        assert_eq!(red > 0, name == "box", "{name}: {red}");
+    }
+}
+
+/// Somebody sees what is behind the hole of a ring. DeckCraft fills it for a photo, but
+/// not for a shape with a photo in it, so only that one is compared.
+#[test]
+fn a_photo_in_the_form_of_a_ring_has_a_hole() {
+    let place = [200, 40, 300, 225];
+    let photo = picture(21, place, "", "", "").replace("prst=\"rect\"", "prst=\"donut\"");
+    let shape = shape(21, place, "", &format!("donut|{FILL}"), "");
+    let middle = |pdf: &Path| {
+        let page = &pages(pdf)[1];
+        // In the size of 100 points for an inch.
+        page.points[152 * 100 / 72 * page.wide + 350 * 100 / 72]
+    };
+    let (plain, _) = office("slides-no-ring", &talk(SECOND, ""));
+    let behind = middle(&plain.pdf);
+    for (name, ring) in [("photo", photo), ("shape", shape)] {
+        let mut parts = talk(SECOND, &ring);
+        let medium = parts.iter_mut().find(|(part, _)| part == OWN_PHOTO);
+        medium.unwrap().1 = photo_with_red(|x, y| x.abs_diff(400) + y.abs_diff(300) < 60);
+        let folder = folder(&format!("slides-ring-pictures-{name}"));
+        let (office, content) = office(&format!("slides-ring-{name}"), &parts);
+        assert_eq!(embedded(&office.pdf, "2")[0].kind, "jpeg", "{name}");
+        assert_eq!(red_points(&folder, &office.pdf), 0, "{name}");
+        let seen = middle(&office.pdf);
+        let is_same = seen.iter().zip(behind).all(|(a, b)| (a - b).abs() < 2.0);
+        assert!(is_same, "{name}: {seen:?} and {behind:?}");
+        if name == "shape" {
+            let differences = largest_differences(&office.pdf, &content);
+            assert!(differences[1] <= MOST_WRONG, "{differences:?}");
+        }
+    }
+}
+
 struct Embedded {
     /// The width and the height.
     size: [String; 2],
@@ -949,8 +1073,13 @@ fn the_comparison_sees_that_the_point_of_a_bubble_is_elsewhere() {
     assert!(differences[1] <= MOST_WRONG, "{differences:?}");
 }
 
-/// A talk with so many slides, each with a photo behind a text.
-fn long_talk(slides: u32, photos: &[Vec<u8>], effect: &str) -> Vec<u8> {
+/// The photo behind the text of each slide of a long talk.
+fn behind(rest: &str) -> String {
+    picture(30, [0, 0, 720, 405], "", "", rest)
+}
+
+/// A talk with so many slides, each with this picture of another photo.
+fn long_talk(slides: u32, photos: &[Vec<u8>], picture: &str) -> Vec<u8> {
     let mut parts = talk(SECOND, "");
     let text = |name: &str| {
         let part = parts.iter().find(|(part, _)| part == name).unwrap();
@@ -959,10 +1088,7 @@ fn long_talk(slides: u32, photos: &[Vec<u8>], effect: &str) -> Vec<u8> {
     let slide = text(SECOND);
     let links = text("ppt/slides/_rels/slide2.xml.rels");
     let types = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
-    let photo = picture(30, [0, 0, 720, 405], "", "", "");
-    let blip = "<a:blip r:embed=\"rId9\"";
-    let photo = photo.replace(&format!("{blip}/>"), &format!("{blip}>{effect}</a:blip>"));
-    let slide = slide.replacen("<p:grpSpPr/>", &format!("<p:grpSpPr/>{photo}"), 1);
+    let slide = slide.replacen("<p:grpSpPr/>", &format!("<p:grpSpPr/>{picture}"), 1);
     for (number, photo) in photos.iter().enumerate() {
         parts.push((format!("ppt/media/large{number}.jpg"), photo.clone()));
     }
@@ -1013,7 +1139,7 @@ fn long_open_talk(slides: u32, photo: Vec<u8>) -> Vec<u8> {
 #[test]
 fn a_long_talk_has_its_photo_only_once() {
     let photo = photo(1920, 1080, 1);
-    let content = long_talk(200, std::slice::from_ref(&photo), "");
+    let content = long_talk(200, std::slice::from_ref(&photo), &behind(""));
     assert_long(
         &folder("slides-long"),
         ("talk.pptx", PPTX),
@@ -1039,12 +1165,39 @@ fn assert_long(folder: &Path, (name, media_type): (&str, &str), content: &[u8], 
 #[test]
 fn a_long_talk_with_other_photos_on_each_slide_is_imported() {
     let photos: Vec<_> = (0..60).map(|seed| photo(1920, 1080, seed)).collect();
-    let content = long_talk(60, &photos, "");
+    let content = long_talk(60, &photos, &behind(""));
     let office = convert_file(&folder("slides-photos"), "talk.pptx", PPTX, &content);
     assert_eq!(see(&office.pdf).pages.len(), 62);
     let size = std::fs::metadata(&office.pdf).unwrap().len();
     let all: usize = photos.iter().map(Vec::len).sum();
     assert!(size < all as u64 + 1_000_000, "{size} and {all}");
+}
+
+/// Photos with many details, because the converter keeps only 16 MB of those that
+/// another slide could have too. The first 20 come back at the end.
+#[test]
+fn a_long_talk_of_photos_with_a_shadow_is_imported() {
+    let photos = (0..40_u32).map(|seed| {
+        let photo = RgbImage::from_fn(1920, 1080, |x, y| {
+            let place = (y * 1920 + x + 1).wrapping_mul(2 * seed + 0x9e37_79b1);
+            Rgb([80 + (place >> 25) as u8, (x / 8) as u8, (y / 5) as u8])
+        });
+        let mut file = Cursor::new(Vec::new());
+        photo.write_to(&mut file, ImageFormat::Jpeg).unwrap();
+        file.into_inner()
+    });
+    let photos: Vec<_> = photos.collect();
+    let all: usize = photos.iter().map(Vec::len).sum();
+    assert!(all > 32 << 20, "{all}");
+    let picture = picture(30, [60, 40, 600, 320], "", "", &effects(SHADOW));
+    let picture = picture.replace("prst=\"rect\"", "prst=\"roundRect\"");
+    let file = folder("slides-shadows").join("talk.pptx");
+    std::fs::write(&file, long_talk(60, &photos, &picture)).unwrap();
+    let processing = processing(|_, limits| limits.memory = 500 << 20);
+    let office = processing.office(&file, PPTX, &Stop::default()).unwrap();
+    assert_eq!(see(&office.pdf).pages.len(), 62);
+    let size = std::fs::metadata(&office.pdf).unwrap().len() as usize;
+    assert!(size < all * 6 / 5, "{size} and {all}");
 }
 
 /// DeckCraft draws a photo without its colors. A picture without loss of each one
@@ -1053,7 +1206,10 @@ fn a_long_talk_with_other_photos_on_each_slide_is_imported() {
 fn a_long_talk_of_changed_photos_needs_little_memory() {
     let photos: Vec<_> = (0..20).map(|seed| photo(1920, 1080, seed)).collect();
     let file = folder("slides-pictures").join("talk.pptx");
-    std::fs::write(&file, long_talk(20, &photos, "<a:grayscl/>")).unwrap();
+    let blip = "<a:blip r:embed=\"rId9\"";
+    let gray = format!("{blip}><a:grayscl/></a:blip>");
+    let picture = behind("").replace(&format!("{blip}/>"), &gray);
+    std::fs::write(&file, long_talk(20, &photos, &picture)).unwrap();
     let processing = processing(|_, limits| limits.memory = 300 << 20);
     let office = processing.office(&file, PPTX, &Stop::default()).unwrap();
     assert_eq!(see(&office.pdf).pages.len(), 22);

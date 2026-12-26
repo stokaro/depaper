@@ -104,6 +104,8 @@ fn write(presentation: &Presentation, queue: Queue) -> Result<Vec<u8>> {
         }
         page.finish();
     }
+    // The photos are in the document already, and it is written as a second copy.
+    drop(pages);
     let written = document.finish();
     written.map_err(|error| Error::Write(format!("{error:?}")))
 }
@@ -320,7 +322,10 @@ impl Pages<'_> {
         }];
         for element in elements {
             let context = contexts.of(element.sheet);
-            let steps = plain.steps(context, &element, texts);
+            let (steps, behind) = plain.steps(context, &element, texts).unzip();
+            if let Some(photo) = behind.flatten() {
+                parts.push(Part::Picture(Area::behind(photo, &element)));
+            }
             match (steps, parts.last_mut()) {
                 (Some(steps), Some(Part::Plain(before))) => before.extend(steps),
                 (Some(steps), _) => parts.push(Part::Plain(steps)),

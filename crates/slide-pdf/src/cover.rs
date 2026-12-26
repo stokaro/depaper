@@ -97,12 +97,14 @@ impl Covers {
             }
             Step::Photo {
                 photo,
+                place,
                 visible,
                 by,
                 opacity,
                 ..
             } if photo.is_opaque && *opacity >= 1.0 => {
-                self.add_form(&(*by * visible.to_path(0.1)), false);
+                let (outline, even_odd) = photo.outline(*place, *visible);
+                self.add_form(&(*by * outline), even_odd);
             }
             _ => {}
         }
@@ -260,6 +262,37 @@ impl Hidden {
         let visible = [x0, y0, x1, y1].map(f64::to_bits);
         hasher.hash_one((&self.sums.sums, self.sums.width, place, visible))
     }
+}
+
+/// What is outside of a form. One point beside it stays, because a viewer mixes the
+/// colors of points that stand beside each other.
+pub struct Outside(Edges);
+
+impl Outside {
+    /// The form is in points of the picture.
+    pub fn of(form: &BezPath, even_odd: bool, height: usize) -> Self {
+        let margin = 1.0 + TOLERANCE;
+        Self(Edges::with_margin(form, even_odd, height, margin))
+    }
+
+    /// Adds the points of a row to those that are hidden already.
+    pub fn add_to(&self, y: usize, points: &mut [bool]) {
+        let is_seen = self.0.row(y, points.len(), true);
+        for (point, is_seen) in points.iter_mut().zip(is_seen) {
+            *point |= !is_seen;
+        }
+    }
+}
+
+/// Whether a form has a hole that the other rule would fill.
+pub fn has_holes(form: &BezPath) -> bool {
+    const SIDE: usize = 200;
+    let place = form.bounding_box();
+    let scale = SIDE as f64 / place.width().max(place.height()).max(1e-9);
+    let small = Affine::scale(scale) * Affine::translate(-place.origin().to_vec2());
+    let form = small * form.clone();
+    let [open, filled] = [true, false].map(|rule| Edges::of(&form, rule, SIDE));
+    (0..SIDE).any(|y| open.row(y, SIDE, false) != filled.row(y, SIDE, false))
 }
 
 /// Gives each hidden point the color of one beside them, so that a JPEG file has no
@@ -451,6 +484,10 @@ struct Edges {
 impl Edges {
     fn of(form: &BezPath, even_odd: bool, height: usize) -> Self {
         let margin = if has_curves(form) { TOLERANCE } else { EXACT };
+        Self::with_margin(form, even_odd, height, margin)
+    }
+
+    fn with_margin(form: &BezPath, even_odd: bool, height: usize, margin: f64) -> Self {
         let mut rows = vec![Vec::new(); height];
         for (from, to) in lines(form) {
             let (above, below, way) = if from.y < to.y {
@@ -694,6 +731,41 @@ mod tests {
         for path in [&path, &bent] {
             let mut covers = add(path, LineCap::Round, LineJoin::Round, None);
             assert_right(&mut covers, by, |it| far(path, it));
+        }
+    }
+
+    #[test]
+    fn a_form_with_a_hole_is_known() {
+        let ring = |inside: BezPath| {
+            let mut ring = Circle::new((50.0, 40.0), 30.0).to_path(0.01);
+            ring.extend(inside.iter());
+            ring
+        };
+        let small = Circle::new((50.0, 40.0), 15.0).to_path(0.01);
+        assert!(has_holes(&ring(small.clone())));
+        // Both rules leave this one open.
+        assert!(!has_holes(&ring(small.reverse_subpaths())));
+        assert!(!has_holes(&ring(BezPath::new())));
+        assert!(!has_holes(&BezPath::new()));
+    }
+
+    #[test]
+    fn what_is_outside_of_a_form_is_hidden() {
+        let mut ring = Circle::new((20.0, 15.0), 12.0).to_path(0.01);
+        ring.extend(Circle::new((20.0, 15.0), 6.0).to_path(0.01).iter());
+        for even_odd in [false, true] {
+            let outside = Outside::of(&ring, even_odd, 30);
+            for y in 0..30 {
+                let mut row = [false; 40];
+                outside.add_to(y, &mut row);
+                for (x, is_hidden) in row.into_iter().enumerate() {
+                    let far = (x as f64 + 0.5 - 20.0).hypot(y as f64 + 0.5 - 15.0);
+                    let is_seen = far < 12.8 && (far > 5.2 || !even_odd);
+                    assert!(!is_seen || !is_hidden, "{x} {y} is gone");
+                    let is_far = far > 16.0 || (far < 2.0 && even_odd);
+                    assert!(!is_far || is_hidden, "{x} {y} is there");
+                }
+            }
         }
     }
 
