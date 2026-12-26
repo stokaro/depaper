@@ -77,7 +77,8 @@ export async function matchingIds(
 ): Promise<number[]> {
   const ask = async (more?: { id__in: string }) => {
     const query = { ...filters, ...more, ...(ordering && { ordering }), page_size: everything, fields: 'id' };
-    const { results } = body(await api.GET('/api/documents/', { params: { query } }));
+    // Without an answer, the selection would never be ready again.
+    const { results } = body(await api.GET('/api/documents/', { params: { query }, signal: answerLimit() }));
     return results.map(({ id }) => id);
   };
   if (!among) return ask();

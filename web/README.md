@@ -184,6 +184,8 @@ Each input is a part of its own in `src/parts/`. It takes `label`, `value`, `onC
 | `busy`       | A question is asked again after the time in `Retry-After`, see below. The user can send a change again: with a 429, or a 503 with this header, the server has changed nothing.             |
 | `forbidden`  | The interface reads the rights again, so that a control that is not allowed goes away.                                                                                                     |
 
+**Silence is a failure too.** Each question gives up after a minute if no answer has begun, so nobody waits for ever, and the clock below hears of it. A question that is quick for the server, or that somebody waits for, has the shorter limit `answerLimit()`. A change has no limit, because nobody could say whether it still arrives.
+
 One address can fail while the others work, for example behind a proxy that limits the requests, or when the database has too much to do. `src/api/server-state.ts` has one clock for all questions that can succeed later: the ones without an answer, with a 429 and with any 5xx. Its pauses are 1, 2, 4, 8, 15 and then 25 seconds. If a failure has named a longer time in `Retry-After`, the next pause is as long, up to a minute. A pause gets its length when it begins, and nothing that fails meanwhile moves its end. **Do not repeat a request with a timer of your own, and do not take the answer of another address for a sign.** `subscribeToBack()` tells when to ask again, and a query needs nothing.
 
 When a query of the open page has failed with all its repeats, a message above the page says that a part does not load. It goes away with the answer, or when the open page does not need this query any more (`src/start/failing.ts`). A question without a query that repeats itself, like the one for the imports, says the same with `setFailing()`.
@@ -308,7 +310,7 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 - Until this answer comes, a new task can belong to the own file or to another program. The store shows it only after that. If it was too early, the answer brings both entries together.
 - After a restart of the server in the middle of an import, the task ends with `next_task_id`, and the entry follows the next task.
 - A question can fail at any moment, so each new task gets its entry before the next question.
-- A question that comes again and again has a time limit, `answerLimit()`. Without it, one request that never gets an answer would stop the list.
+- A question that comes again and again has the short time limit `answerLimit()`. With a longer one, a request that never gets an answer would hold the list up for a minute.
 
 ## How the server delivers the interface
 

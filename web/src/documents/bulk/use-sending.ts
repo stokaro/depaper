@@ -239,7 +239,7 @@ export function useSending(onStarted: () => void) {
       queries.invalidateQueries({ queryKey: ['documents'] });
       if (!isHere(job)) {
         const { text } = app.language.current();
-        return tellFailure(job, tags ? text('bulk-other-tags') : text('bulk-other-number', { count }));
+        return tellFailure(job, tags ? text('bulk-closed-tags') : text('bulk-closed-number', { count }));
       }
       setTarget({ ...job.target, count, ...(started.chosen && { chosen: started.chosen }) });
       setAgain((before) => ({ ...before, gone: undefined, ...started }));
@@ -250,7 +250,7 @@ export function useSending(onStarted: () => void) {
       if (error instanceof TagsUnknown) {
         // Nobody may read that nothing has changed when an earlier attempt can have done it.
         if (isHere(job)) return tell(job.isRepeated ? lostTexts.change : 'bulk-tags-unknown', true);
-        return tellFailure(job, app.language.current().text('bulk-tags-unknown'));
+        return tellFailure(job, app.language.current().text('bulk-closed-unknown'));
       }
       const isUnknown = isAway(error);
       if (!isHere(job))

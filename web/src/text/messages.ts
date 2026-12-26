@@ -373,6 +373,9 @@ export interface Messages {
   'bulk-other-tags-repeated': undefined;
   'bulk-tags-unknown': undefined;
   'bulk-other-number-repeated': { count: string | number };
+  'bulk-closed-number': { count: string | number };
+  'bulk-closed-tags': undefined;
+  'bulk-closed-unknown': undefined;
   'bulk-gone': { names: string | number };
   'bulk-no-right': undefined;
   'bulk-not-owner': undefined;
