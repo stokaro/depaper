@@ -390,6 +390,38 @@ on_every_system! {
         working.stop().await;
     }
 
+    /// The server looks at the names of each new document once more. If that changed
+    /// the document, a search right after an import would wait for the index again.
+    async fn the_look_at_the_names_after_an_import_is_no_change(database: TestDatabase) {
+        let mut importer = Importer::new(database).await;
+        importer.settings.names = rules("{{ created_year }}/{{ title }}");
+        let test = &importer.test;
+        let working = importer.start().await;
+        let id = add(&importer, &working, "a.txt", titled("Rent")).await;
+        let marks = "depaper_unfinished_moves WHERE mark IS NOT NULL";
+        test.wait_for(1, marks).await;
+        let state = async || {
+            let state = Query::select()
+                .column((Alias::new("depaper_documents"), Alias::new("modified_at")))
+                .column((Alias::new("depaper_search_stamps"), Alias::new("stamp")))
+                .from(Alias::new("depaper_documents"))
+                .from(Alias::new("depaper_search_stamps"))
+                .take();
+            let mut connection = test.database.connection().await.unwrap();
+            connection.fetch_all::<(i64, i64)>(&state).await.unwrap()
+        };
+        let before = state().await;
+        assert_eq!(before.len(), 1);
+
+        let moves = Moves::new(working.imports.clone());
+        let worker = tokio::spawn(async move { moves.run().await });
+        test.wait_for(0, marks).await;
+        assert_eq!(state().await, before);
+        assert_eq!(name(&importer, id).await, "2024/Rent.txt");
+        worker.abort();
+        working.stop().await;
+    }
+
     async fn missing_values_can_disappear(database: TestDatabase) {
         let mut importer = Importer::new(database).await;
         importer.settings.names = FileNames {
