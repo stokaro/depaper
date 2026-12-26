@@ -529,6 +529,70 @@ export interface paths {
         patch: operations["groups_partial_update"];
         trace?: never;
     };
+    "/api/mail_accounts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mail_accounts_list"];
+        put?: never;
+        post: operations["mail_accounts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mail_accounts/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mail_accounts_retrieve"];
+        put: operations["mail_accounts_update"];
+        post?: never;
+        delete: operations["mail_accounts_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["mail_accounts_partial_update"];
+        trace?: never;
+    };
+    "/api/mail_rules/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mail_rules_list"];
+        put?: never;
+        post: operations["mail_rules_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mail_rules/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mail_rules_retrieve"];
+        put: operations["mail_rules_update"];
+        post?: never;
+        delete: operations["mail_rules_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["mail_rules_partial_update"];
+        trace?: never;
+    };
     "/api/profile/totp/": {
         parameters: {
             query?: never;
@@ -1592,6 +1656,268 @@ export interface components {
             /** @description Empty without the permission to view users, except for your own changes */
             username: string;
         };
+        MailAccount: {
+            /**
+             * Format: int32
+             * @description 1 IMAP, 2 Gmail, 3 Outlook
+             */
+            account_type: number;
+            character_set: string;
+            /** @description When the access token ends */
+            expiration: string | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int32
+             * @description Only an account of an old installation can lack it.
+             */
+            imap_port: number | null;
+            /**
+             * Format: int32
+             * @description 1 no encryption, 2 TLS from the start, 3 STARTTLS
+             */
+            imap_security: number;
+            imap_server: string;
+            /** @description Whether the password is an access token */
+            is_token: boolean;
+            name: string;
+            owner: number | null;
+            /**
+             * @description Always the same ten asterisks. A client can send them back, and the stored
+             *     password stays.
+             */
+            password: string;
+            /** @description Only with `full_perms` */
+            permissions?: {
+                change: {
+                    groups: number[];
+                    users: number[];
+                };
+                view: {
+                    groups: number[];
+                    users: number[];
+                };
+            };
+            /** @description Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away. */
+            user_access?: {
+                change: boolean;
+                delete: boolean;
+                share: boolean;
+                view: boolean;
+            };
+            /** @description Missing with `full_perms` */
+            user_can_change?: boolean;
+            username: string;
+        };
+        MailAccountRequest: {
+            /**
+             * @description * `1`: IMAP
+             *     * `2`: Gmail
+             *     * `3`: Outlook
+             * @enum {integer}
+             */
+            account_type?: 1 | 2 | 3;
+            character_set?: string;
+            /** Format: date-time */
+            expiration?: string | null;
+            imap_port: number;
+            /**
+             * @description * `1`: None
+             *     * `2`: TLS
+             *     * `3`: STARTTLS
+             * @enum {integer}
+             */
+            imap_security?: 1 | 2 | 3;
+            imap_server: string;
+            is_token?: boolean;
+            name: string;
+            owner?: number | null;
+            /** @description The password or the access token. With nothing but asterisks, the stored one stays. It is needed again after a change of `imap_server`, `imap_port` or `imap_security`. */
+            password: string;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+            username: string;
+        };
+        MailRule: {
+            /**
+             * Format: int64
+             * @description The ID of the mail account
+             */
+            account: number;
+            /**
+             * Format: int32
+             * @description 1 delete, 2 move to a folder, 3 mark as read, 4 flag, 5 add a keyword
+             */
+            action: number;
+            /** @description The folder or the keyword for the actions 2 and 5 */
+            action_parameter: string | null;
+            /** Format: int64 */
+            assign_correspondent: number | null;
+            /**
+             * Format: int32
+             * @description 1 nothing, 2 the address of the sender, 3 the name of the sender, 4 the
+             *     one in `assign_correspondent`
+             */
+            assign_correspondent_from: number;
+            /** Format: int64 */
+            assign_document_type: number | null;
+            /** @description Whether the documents get the owner of the rule */
+            assign_owner_from_rule: boolean;
+            /** @description The IDs of tags */
+            assign_tags: number[];
+            /**
+             * Format: int32
+             * @description 1 the subject, 2 the name of the file, 3 nothing
+             */
+            assign_title_from: number;
+            /**
+             * Format: int32
+             * @description 1 attachments, 2 also files that are embedded in the text
+             */
+            attachment_type: number;
+            /**
+             * Format: int32
+             * @description 1 the attachments, 2 the whole mail, 3 both
+             */
+            consumption_scope: number;
+            enabled: boolean;
+            filter_attachment_filename_exclude: string | null;
+            /** @description Patterns with `*` and `?`, separated by commas */
+            filter_attachment_filename_include: string | null;
+            filter_body: string | null;
+            filter_from: string | null;
+            filter_subject: string | null;
+            filter_to: string | null;
+            folder: string;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int32
+             * @description Days. 0 stands for no limit.
+             */
+            maximum_age: number;
+            name: string;
+            /**
+             * Format: int32
+             * @description The rules of an account run in the order of this number.
+             */
+            order: number;
+            owner: number | null;
+            /**
+             * Format: int32
+             * @description 0 the setting of the installation, 1 text and then HTML, 2 HTML and then
+             *     text, 3 only HTML, 4 only text
+             */
+            pdf_layout: number;
+            /** @description Only with `full_perms` */
+            permissions?: {
+                change: {
+                    groups: number[];
+                    users: number[];
+                };
+                view: {
+                    groups: number[];
+                    users: number[];
+                };
+            };
+            /** @description Whether the other rules do not run after this one has found something */
+            stop_processing: boolean;
+            /** @description Only with the parameter `user_access`. What the user may do with this object: see it, change it, delete it, and give it another owner or share it. The rights for the kind count too. `view` is false only in the answer to a change that took the own access away. */
+            user_access?: {
+                change: boolean;
+                delete: boolean;
+                share: boolean;
+                view: boolean;
+            };
+            /** @description Missing with `full_perms` */
+            user_can_change?: boolean;
+        };
+        MailRuleRequest: {
+            account: number;
+            /**
+             * @description * `1`: Delete
+             *     * `2`: Move to a folder
+             *     * `3`: Mark as read
+             *     * `4`: Flag
+             *     * `5`: Add a keyword
+             * @enum {integer}
+             */
+            action?: 1 | 2 | 3 | 4 | 5;
+            /** @description The folder or the keyword. A request that sets `action` to 2 or 5 must have it. A keyword such as `apple:green` stands for a color of Apple Mail. */
+            action_parameter?: string | null;
+            assign_correspondent?: number | null;
+            /**
+             * @description * `1`: None
+             *     * `2`: Address of the sender
+             *     * `3`: Name of the sender
+             *     * `4`: The one in assign_correspondent
+             * @enum {integer}
+             */
+            assign_correspondent_from?: 1 | 2 | 3 | 4;
+            assign_document_type?: number | null;
+            assign_owner_from_rule?: boolean;
+            assign_tags?: number[];
+            /**
+             * @description * `1`: Subject
+             *     * `2`: Name of the file
+             *     * `3`: None
+             * @enum {integer}
+             */
+            assign_title_from?: 1 | 2 | 3;
+            /**
+             * @description * `1`: Attachments
+             *     * `2`: Attachments and embedded files
+             * @enum {integer}
+             */
+            attachment_type?: 1 | 2;
+            /**
+             * @description * `1`: Attachments
+             *     * `2`: Mail
+             *     * `3`: Mail and attachments
+             * @enum {integer}
+             */
+            consumption_scope?: 1 | 2 | 3;
+            enabled?: boolean;
+            filter_attachment_filename_exclude?: string | null;
+            filter_attachment_filename_include?: string | null;
+            filter_body?: string | null;
+            filter_from?: string | null;
+            filter_subject?: string | null;
+            filter_to?: string | null;
+            folder?: string;
+            maximum_age?: number;
+            name: string;
+            order?: number;
+            owner?: number | null;
+            /**
+             * @description * `0`: Setting of the installation
+             *     * `1`: Text, then HTML
+             *     * `2`: HTML, then text
+             *     * `3`: HTML
+             *     * `4`: Text
+             * @enum {integer}
+             */
+            pdf_layout?: 0 | 1 | 2 | 3 | 4;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+            stop_processing?: boolean;
+        };
         MergeDocumentsAsVersionsRequest: {
             documents: number[];
             /** @description Whether a user has started this in the web interface. The record of the task shows it. */
@@ -1729,6 +2055,26 @@ export interface components {
             /** Format: uri */
             previous: string | null;
             results: components["schemas"]["Group"][];
+        };
+        PaginatedMailAccountList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["MailAccount"][];
+        };
+        PaginatedMailRuleList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["MailRule"][];
         };
         PaginatedSavedViewList: {
             /** @description The IDs of all pages, in version 9 only */
@@ -1938,6 +2284,121 @@ export interface components {
         PatchedGroupRequest: {
             name?: string;
             permissions?: string[];
+        };
+        PatchedMailAccountRequest: {
+            /**
+             * @description * `1`: IMAP
+             *     * `2`: Gmail
+             *     * `3`: Outlook
+             * @enum {integer}
+             */
+            account_type?: 1 | 2 | 3;
+            character_set?: string;
+            /** Format: date-time */
+            expiration?: string | null;
+            imap_port?: number;
+            /**
+             * @description * `1`: None
+             *     * `2`: TLS
+             *     * `3`: STARTTLS
+             * @enum {integer}
+             */
+            imap_security?: 1 | 2 | 3;
+            imap_server?: string;
+            is_token?: boolean;
+            name?: string;
+            owner?: number | null;
+            /** @description The password or the access token. With nothing but asterisks, the stored one stays. It is needed again after a change of `imap_server`, `imap_port` or `imap_security`. */
+            password?: string;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+            username?: string;
+        };
+        PatchedMailRuleRequest: {
+            account?: number;
+            /**
+             * @description * `1`: Delete
+             *     * `2`: Move to a folder
+             *     * `3`: Mark as read
+             *     * `4`: Flag
+             *     * `5`: Add a keyword
+             * @enum {integer}
+             */
+            action?: 1 | 2 | 3 | 4 | 5;
+            /** @description The folder or the keyword. A request that sets `action` to 2 or 5 must have it. A keyword such as `apple:green` stands for a color of Apple Mail. */
+            action_parameter?: string | null;
+            assign_correspondent?: number | null;
+            /**
+             * @description * `1`: None
+             *     * `2`: Address of the sender
+             *     * `3`: Name of the sender
+             *     * `4`: The one in assign_correspondent
+             * @enum {integer}
+             */
+            assign_correspondent_from?: 1 | 2 | 3 | 4;
+            assign_document_type?: number | null;
+            assign_owner_from_rule?: boolean;
+            assign_tags?: number[];
+            /**
+             * @description * `1`: Subject
+             *     * `2`: Name of the file
+             *     * `3`: None
+             * @enum {integer}
+             */
+            assign_title_from?: 1 | 2 | 3;
+            /**
+             * @description * `1`: Attachments
+             *     * `2`: Attachments and embedded files
+             * @enum {integer}
+             */
+            attachment_type?: 1 | 2;
+            /**
+             * @description * `1`: Attachments
+             *     * `2`: Mail
+             *     * `3`: Mail and attachments
+             * @enum {integer}
+             */
+            consumption_scope?: 1 | 2 | 3;
+            enabled?: boolean;
+            filter_attachment_filename_exclude?: string | null;
+            filter_attachment_filename_include?: string | null;
+            filter_body?: string | null;
+            filter_from?: string | null;
+            filter_subject?: string | null;
+            filter_to?: string | null;
+            folder?: string;
+            maximum_age?: number;
+            name?: string;
+            order?: number;
+            owner?: number | null;
+            /**
+             * @description * `0`: Setting of the installation
+             *     * `1`: Text, then HTML
+             *     * `2`: HTML, then text
+             *     * `3`: HTML
+             *     * `4`: Text
+             * @enum {integer}
+             */
+            pdf_layout?: 0 | 1 | 2 | 3 | 4;
+            set_permissions?: {
+                change?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+                view?: {
+                    groups?: number[] | null;
+                    users?: number[] | null;
+                };
+            };
+            stop_processing?: boolean;
         };
         PatchedSavedViewRequest: {
             /** @description Names of columns, for example `title` and `custom_field_3` */
@@ -5659,6 +6120,550 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Group"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_accounts_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedMailAccountList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_accounts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MailAccountRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MailAccountRequest"];
+                "multipart/form-data": components["schemas"]["MailAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccount"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_accounts_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccount"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_accounts_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MailAccountRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MailAccountRequest"];
+                "multipart/form-data": components["schemas"]["MailAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccount"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_accounts_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_accounts_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedMailAccountRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedMailAccountRequest"];
+                "multipart/form-data": components["schemas"]["PatchedMailAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAccount"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_rules_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedMailRuleList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_rules_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MailRuleRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MailRuleRequest"];
+                "multipart/form-data": components["schemas"]["MailRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailRule"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_rules_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Shows `permissions` in place of `user_can_change` */
+                full_perms?: boolean;
+                /** @description Adds `user_access`. Only Depaper has it. */
+                user_access?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailRule"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_rules_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MailRuleRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MailRuleRequest"];
+                "multipart/form-data": components["schemas"]["MailRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailRule"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_rules_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    mail_rules_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedMailRuleRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedMailRuleRequest"];
+                "multipart/form-data": components["schemas"]["PatchedMailRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailRule"] | {
                         id: number;
                     };
                 };

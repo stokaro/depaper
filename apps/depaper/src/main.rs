@@ -393,6 +393,11 @@ async fn run(
     let archive = Archive::new(database)
         .with_history(settings.keeps_history)
         .with_search(search::index(settings));
+    // The server does not start without a key, and most commands need none.
+    let archive = match settings.secret_key() {
+        Ok(key) => archive.with_secret_key(key.expose()),
+        Err(_) => archive,
+    };
     match command {
         Command::Serve => {
             checks::history(settings).await?;
@@ -400,6 +405,7 @@ async fn run(
                 administrator::from_settings(&archive, &settings.administrator).await?;
             }
             administrator::explain_first_account(&archive).await?;
+            archive.seal_mail_accounts().await;
             let Parts { engines, web } = parts.expect("the server needs the installation");
             let engines = engines.expect("the checks found no error");
             let old_files = old_files(settings);

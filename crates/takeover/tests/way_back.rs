@@ -1056,6 +1056,7 @@ on_both_systems! {
         start(&old).await;
         let none = report(&old.places).await.unwrap();
         assert!(!none.contains("removed for good"), "{none}");
+        assert!(none.contains("the passwords of 2 mail accounts in clear text"), "{none}");
         let note = |waits: bool, name: &str| format!(
             r#"{{"files":[{{"folder":"originals","path":"{name}"}},{{"folder":"archive","path":"{name}"}}],"waits":{waits}}}"#
         );

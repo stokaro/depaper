@@ -37,7 +37,7 @@ struct Exception {
     is: fn(&Request) -> bool,
 }
 
-const EXCEPTIONS: [Exception; 4] = [
+const EXCEPTIONS: [Exception; 5] = [
     Exception {
         tells: "another user has an object with this name",
         because: "Somebody can create an object for another user, or give one away. One owner \
@@ -47,6 +47,12 @@ const EXCEPTIONS: [Exception; 4] = [
             let json = request.json.as_ref();
             json.is_some_and(|json| json["owner"] == OTHER)
         },
+    },
+    Exception {
+        tells: "another mail account has this name",
+        because: "The task asks for names that are unique in the whole installation (#119), like \
+                  v3.6.3. The answer tells nothing else about the other account.",
+        is: Request::has_name_of_hidden_account,
     },
     Exception {
         tells: "a user who shall be deleted owns objects, and how many of each kind",
@@ -140,7 +146,11 @@ async fn nobody_learns_anything_about_hidden_objects() {
     // Some of these change only one of the worlds, so they are the last ones.
     let mut told = Vec::new();
     let mut requests = requests(schema, &lists, &[], &accounts.reader.name);
-    requests.sort_by_key(|request| request.method != "GET");
+    // An account with a name that is free in one world gets the next ID there.
+    requests.sort_by_key(|request| {
+        let is_change = request.method != "GET";
+        (is_change, request.has_name_of_hidden_account())
+    });
     for request in requests {
         let Some(exception) = request.exception() else {
             continue;
@@ -293,6 +303,12 @@ impl Request {
             version: 10,
             json: None,
         }
+    }
+
+    fn has_name_of_hidden_account(&self) -> bool {
+        let name = self.json.as_ref().and_then(|json| json["name"].as_str());
+        self.path.starts_with("/api/mail_accounts/")
+            && name.is_some_and(|name| name.starts_with(WORD))
     }
 
     fn exception(&self) -> Option<&'static Exception> {

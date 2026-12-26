@@ -51,7 +51,7 @@ The last column has the main issues that build on the table.
 | `depaper_ocr_templates` | Templates that read zones of a page | #201 |
 | `depaper_ocr_zones` | Zones of a template | #201, #202 |
 | **Mail** | | |
-| `depaper_mail_accounts` | Mailboxes to import from | #119, #120, #205 |
+| `depaper_mail_accounts` | Mailboxes to import from, see [mail.md](mail.md) | #119, #120, #205 |
 | `depaper_mail_rules` | What to do with the mails of an account | #121 |
 | `depaper_mail_rule_tags` | Tags that a rule assigns | #121 |
 | `depaper_processed_mails` | Mails that a rule must not handle again | #122, #124 |
@@ -153,7 +153,7 @@ The price is space: the column is as large as the text itself.
 
 ## Columns with secrets
 
-These values must not appear in a log, an error or the history. #132 decides how the API treats them, and whether they are encrypted.
+These values must not appear in a log, an error or the history. [The record about stored secrets](decisions/stored-secrets.md) says how the API treats them, and which ones are encrypted. That is built for mail accounts, #127 brings it for workflows, and #426 is about the second factor and the configuration.
 
 | Table | Columns |
 | --- | --- |
@@ -197,6 +197,7 @@ The log has a line with the number of rows for each of these cases:
 - Tags that are above each other in a circle become tags at the top.
 - Saved views of one owner with the same name stay, and `name_copy` keeps them apart.
 - A number that needs more than 32 bits becomes the nearest possible one: the page size of a saved view, the port of a mail account, the order and the days of mail rules and workflows, and the sizes and places in OCR templates. Only an old SQLite database can have such numbers.
+- The password and the refresh token of a mail account get the beginning `clear:`. The next start of the server [encrypts them](decisions/stored-secrets.md#secrets-in-clear-text-after-a-takeover).
 - Share links, bundles, mail accounts, mail rules, records of mails and tasks whose owner does not exist belong to the first active superuser. A mail rule gets its number behind its name if the superuser has a rule with this name, and a second number if this name is taken too.
 
 A right to delete one single object stays as it is. Only the administration pages of paperless-ngx could give it, and neither the API nor the interface shows it. So the log names each of them, up to ten, with the user or the group and the object (#27).

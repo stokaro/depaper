@@ -4,7 +4,7 @@ Depaper reads the settings of paperless-ngx v3.6.3 under their existing names, w
 
 **Most settings have no effect yet, because Depaper is in early development.** The log of each start lists the ones that you have set and that this version does not use, see [messages at the start](#messages-at-the-start).
 
-One setting is required: `PAPERLESS_SECRET_KEY`. The server signs data with it that leaves the server. Use a long random text, for example the output of `openssl rand -hex 32`. `depaper migrate` only prepares the database and works without the key.
+One setting is required: `PAPERLESS_SECRET_KEY`. The server signs data with it that leaves the server, and encrypts the passwords of [mail accounts](mail.md#the-password) with it. Use a long random text, for example the output of `openssl rand -hex 32`, and keep a copy of it. `depaper migrate` only prepares the database and works without the key.
 
 ## Sources
 
@@ -267,7 +267,7 @@ Other services for the sign-in do not exist yet. Their addresses explain what to
 
 **Identity providers do not work yet** ([#77](https://github.com/stokaro/depaper/issues/77)). With `PAPERLESS_DISABLE_REGULAR_LOGIN=true` nobody can sign in with a browser until then. The same happens later when your provider does not work. Set it to `false` and start Depaper again.
 
-A new `PAPERLESS_SECRET_KEY` ends all sessions. Passwords and API tokens stay valid.
+A new `PAPERLESS_SECRET_KEY` ends all sessions. The passwords of users and the API tokens stay valid. The passwords of [mail accounts](mail.md#the-password) are lost, and somebody has to enter them again.
 
 Depaper writes the address of each failed attempt to the log. The line for a failed attempt is the same as in paperless-ngx, so a filter for the texts works with both. The time and the level before it have another form:
 
