@@ -1523,6 +1523,40 @@ async fn a_change_does_not_wait_long_for_the_folder() {
     world.right(id).await;
 }
 
+/// The server looks at the names once for both, and the second one finds nothing
+/// to do. Its client still gets the names.
+#[tokio::test]
+async fn two_changes_at_once_both_return_the_new_names() {
+    let world = World::new(sqlite().await, "{{ title }}").await;
+    let id = world.add("Rent", "Rent.pdf").await;
+    let lock = world.files.media.lock(Duration::from_secs(10)).unwrap();
+    let second = async {
+        until("the first change has a mark", async || {
+            world.open().await == 1
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        world.rename(id, "Two").await
+    };
+    let release = async {
+        let is_changed = "depaper_documents WHERE title = 'Two'";
+        until("the second change", async || {
+            count(&world, is_changed).await == 1
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        drop(lock);
+    };
+    let (first, second, ()) = tokio::join!(world.rename(id, "One"), second, release);
+    assert_eq!(world.right(id).await, both("Two"));
+    let now = world.modified_at(id).await;
+    for changed in [first, second] {
+        assert_eq!(changed.modified_at, now);
+        let file = changed.first_file().unwrap();
+        assert_eq!(file.archive_path.as_deref(), Some("Two.pdf"));
+    }
+}
+
 #[tokio::test]
 async fn a_file_of_the_old_database_keeps_its_name_too() {
     let old = OldDatabase::default();

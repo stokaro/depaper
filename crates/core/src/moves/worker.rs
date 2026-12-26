@@ -55,6 +55,7 @@ enum Work {
 /// Documents of one change.
 struct Request {
     documents: Vec<i64>,
+    /// Those with new names, perhaps because of another request.
     moved: Vec<i64>,
     taken: Taken,
     /// Gets the moved ones at the end.
@@ -154,7 +155,8 @@ impl Archive {
     /// Call it after the commit of a change that has marked these documents. It
     /// waits until their files have the right names, but not for long, and not
     /// at all for many documents. The result has the documents whose files have
-    /// moved in this time.
+    /// moved in this time. If somebody else has looked at the names since the
+    /// change, for example because of a second change, they count too.
     pub(crate) async fn follow_names(&self, documents: Vec<i64>) -> Vec<i64> {
         if documents.len() > MOST_AWAITED {
             self.follow_names_later();
@@ -410,6 +412,7 @@ impl Inner {
         let progress = self.work_on(&mut turn, &documents, Wish::Marked, taken);
         let progress = progress.await?;
         request.moved.extend(progress.moved);
+        request.moved.extend(progress.known);
         request.documents.splice(..0, progress.left);
         request.documents.extend(progress.again);
         Ok(())
