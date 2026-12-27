@@ -4,6 +4,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Query};
 use depaper_database::{Connection, FromRow, folded, sort_key};
 use depaper_texts::Text;
 
+use crate::account_log::{self, Did};
 use crate::group::{check_codes, codes, replace, require_added};
 use crate::object::Change;
 use crate::preferences::{self, Holder};
@@ -447,6 +448,15 @@ impl Editable for User {
             session::end_all(connection, id).await?;
         }
         Ok(())
+    }
+
+    fn tell(actor: &Actor, old: &Self, new: &Self) {
+        if new.new_password.is_some() {
+            account_log::tell(actor, &new.username, Did::SetPassword);
+        }
+        if new.email != old.email {
+            account_log::tell(actor, &new.username, Did::ChangeAddress);
+        }
     }
 
     async fn before_deletion(&self, change: &mut Change<'_>) -> Result<(), Error> {

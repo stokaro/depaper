@@ -450,6 +450,9 @@ wrong-app-secret = This is no secret for an authenticator app. Ask for a new one
 second-factor-protected = Only a superuser can turn off the second factor of another account.
 # The QR code for the app has the name in it.
 name-too-long-for-picture = Your user name is too long for a QR code.
+# A linked account is one at another service, with which the user can sign in.
+link-unknown = You have no linked account with this number.
+last-way-to-sign-in = You can sign in to your account only with this one. Set a password first.
 
 ## The API: custom fields
 

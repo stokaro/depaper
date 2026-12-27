@@ -7,6 +7,7 @@
 
 mod access;
 mod account;
+mod account_log;
 mod actor;
 mod administrator;
 mod archive;
@@ -34,6 +35,7 @@ mod password;
 mod pattern;
 mod persistence;
 mod preferences;
+mod profile;
 mod queue;
 mod random;
 mod renewal;
@@ -62,6 +64,7 @@ pub use account::{
     CONFIRMATION_LINK, Confirmation, NEW_PASSWORD_LINK, NewAccount, NewPasswordLink, Renewed,
     SignUp, SignUpRules,
 };
+pub use account_log::name_in_log;
 pub use actor::Actor;
 pub use administrator::{FirstAdministrator, NewAdministrator};
 pub use archive::Archive;
@@ -105,6 +108,7 @@ pub use pages::{
 };
 pub use password::problem as password_problem;
 pub use preferences::Appearance;
+pub use profile::{LinkedAccount, Profile, ProfileInput};
 pub use renewal::{ReadCounts, Renewals, Unread, WhatAgain};
 pub use right::{Action, Kind, Right};
 pub use saved_view::{FilterRule, SavedView, SavedViewInput};

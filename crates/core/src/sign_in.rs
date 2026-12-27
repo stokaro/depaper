@@ -231,7 +231,7 @@ impl Archive {
     }
 }
 
-async fn token(connection: &mut Connection, user: i64) -> Result<String, Error> {
+pub(crate) async fn token(connection: &mut Connection, user: i64) -> Result<String, Error> {
     let insert = Query::insert()
         .into_table(Alias::new("depaper_api_tokens"))
         .columns(["user_id", "token", "created_at"].map(Alias::new))

@@ -167,6 +167,9 @@ pub trait Editable: Object {
         async { Ok(()) }
     }
 
+    /// Tells the log about a change of an object, after it is written.
+    fn tell(_: &Actor, _old: &Self, _new: &Self) {}
+
     /// Prepares the deletion, where a foreign key does not do it.
     fn before_deletion(
         &self,
@@ -815,6 +818,7 @@ impl<T: Editable> Opened<'_, T> {
         };
         let written = written(&mut transaction, &reading, id).await?;
         transaction.commit().await?;
+        T::tell(actor, &old.object, &new);
         // A tag or a custom field can change documents.
         self.archive.ring();
         self.archive.follow_names_later();

@@ -258,7 +258,7 @@ On a slow line, a download goes on for as long as it takes, if 2 KB arrive in a 
 | `PAPERLESS_DISABLE_REGULAR_LOGIN` | `false` | With `true`, nobody can sign in with a password on the page. The API keeps passwords and tokens. |
 | `PAPERLESS_TOKEN_THROTTLE_RATE` | `5/min` | How many requests for a token one address may send |
 
-A user can protect the account with an authenticator app. The page for it is planned ([#176](https://github.com/stokaro/depaper/issues/176)). Until then, use the API: `GET /api/profile/totp/` answers with a new secret and a QR code, and `POST` to the same path with `secret` and the first `code` turns the protection on. The answer has ten recovery codes, and nobody can read them again later. `DELETE` turns the protection off. Apps and recovery codes of an existing installation of paperless-ngx keep working.
+A user can protect the [own account](profile.md) with an authenticator app. The page for it is planned ([#176](https://github.com/stokaro/depaper/issues/176)). Until then, use the API: `GET /api/profile/totp/` answers with a new secret and a QR code, and `POST` to the same path with `secret` and the first `code` turns the protection on. The answer has ten recovery codes, and nobody can read them again later. `DELETE` turns the protection off. Apps and recovery codes of an existing installation of paperless-ngx keep working.
 
 From then on, the sign-in asks for a code after the password, on a second page, within ten minutes. One of the recovery codes works there too, but not in the API. Each code works once. Basic authentication does not work for such an account. An app gets its token from `POST /api/token/` with the additional field `code`, and existing tokens keep working.
 

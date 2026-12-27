@@ -46,7 +46,7 @@ These sources stay the same, so other programs can look for them. All others can
 
 | Source | Messages |
 | --- | --- |
-| `paperless.auth` | failed sign-ins, with the address of the client. The published filters for fail2ban read them. |
+| `paperless.auth` | failed sign-ins, with the address of the client. The published filters for fail2ban read them. Also each new password, mail address and API token of an account, and each second factor that is turned off: who did it, for whom, and from which address. |
 | `paperless.consumer` | the consumption folder and the imports |
 | `paperless.mail` | the fetching of mail |
 | `paperless.tasks` | the queue |

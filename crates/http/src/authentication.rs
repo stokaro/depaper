@@ -6,7 +6,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use depaper_core::{Actor, PasswordCheck, PasswordOnly};
+use depaper_core::{Actor, PasswordCheck, PasswordOnly, name_in_log};
 use depaper_mail::is_public;
 
 use crate::State;
@@ -114,15 +114,7 @@ pub(crate) fn log_failure(name: &str, client: Client) {
 
 /// The published filters for fail2ban match this text to its end.
 fn failed_sign_in(name: &str, client: Client) -> String {
-    let name: String = name
-        .chars()
-        .take(150)
-        .map(|character| match character {
-            '`' | '\u{2028}' | '\u{2029}' => '_',
-            character if character.is_control() => '_',
-            character => character,
-        })
-        .collect();
+    let name = name_in_log(name);
     match client.address {
         Some(address) if is_public(address) => {
             format!("Login failed for user `{name}` from IP `{address}`.")

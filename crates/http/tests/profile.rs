@@ -1,0 +1,345 @@
+//! The own profile through the API: the checks of #79.
+
+mod common;
+#[path = "../../core/tests/common/log.rs"]
+mod log;
+
+use common::browser::{Browser, LOGIN};
+use common::{Answer, App, Server, TestDatabase, User, random_password};
+use depaper_database::System;
+use log::Log;
+use serde_json::{Value, json};
+
+const PROFILE: &str = "/api/profile/";
+const TOKEN: &str = "/api/profile/generate_auth_token/";
+const PROVIDERS: &str = "/api/profile/social_account_providers/";
+const UNLINK: &str = "/api/profile/disconnect_social_account/";
+const APP: &str = "/api/profile/totp/";
+
+async fn server() -> Server {
+    Server::new(TestDatabase::create(System::Sqlite).await).await
+}
+
+impl User<'_> {
+    async fn change(&self, json: Value) -> Answer {
+        self.send("PATCH", PROFILE, json).await
+    }
+}
+
+async fn status_with(server: &Server, token: &str) -> u16 {
+    let request = server.get(PROFILE);
+    let request = request.header("authorization", format!("Token {token}"));
+    request.send().await.status.as_u16()
+}
+
+#[tokio::test]
+async fn a_user_without_any_right_reads_and_changes_the_own_account() {
+    let server = server().await;
+    let anna = server.user("anna", &[]).await;
+    server.get(PROFILE).send().await.refused(401);
+    let changes =
+        json!({ "first_name": "Anna", "last_name": "Example", "email": "anna@example.org" });
+    let answer = anna.change(changes).await;
+    let expected = json!({
+        "email": "anna@example.org",
+        "password": "**********",
+        "first_name": "Anna",
+        "last_name": "Example",
+        "auth_token": anna.token,
+        "social_accounts": [],
+        "has_usable_password": true,
+        "is_mfa_enabled": false,
+    });
+    assert_eq!(answer.ok(), &expected);
+    // What a client got can go back, and nothing else changes.
+    assert_eq!(anna.change(expected.clone()).await.ok(), &expected);
+    let partly = anna.change(json!({ "first_name": "" })).await;
+    assert_eq!(
+        (&partly.json["first_name"], &partly.json["last_name"]),
+        (&json!(""), &json!("Example"))
+    );
+    assert_eq!(anna.get(PROFILE).await.ok(), &partly.json);
+    anna.send("PUT", PROFILE, json!({})).await.refused(405);
+    assert_eq!(anna.get(PROVIDERS).await.ok(), &json!([]));
+}
+
+#[tokio::test]
+async fn a_wrong_value_changes_nothing() {
+    let server = server().await;
+    let anna = server.user("anna", &[]).await;
+    let before = anna.get(PROFILE).await.json;
+    for (json, field) in [
+        (
+            json!({ "password": "short", "first_name": "x" }),
+            "password",
+        ),
+        (json!({ "email": "no address", "first_name": "x" }), "email"),
+        (
+            json!({ "first_name": "x".repeat(151), "last_name": "x" }),
+            "first_name",
+        ),
+        // The rules know the names after the change.
+        (
+            json!({ "password": "wintergarden", "last_name": "Wintergarden" }),
+            "password",
+        ),
+    ] {
+        let answer = anna.change(json).await;
+        assert_eq!(answer.status, 400);
+        assert!(answer.json[field].is_array(), "{}", answer.text);
+    }
+    assert_eq!(anna.get(PROFILE).await.json, before);
+    assert_eq!(status_with(&server, &anna.token).await, 200);
+}
+
+/// Nobody gets more rights here, or another name.
+#[tokio::test]
+async fn everything_else_of_the_account_stays() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let anna = server.user("anna", &["view_tag"]).await;
+    let account = format!("/api/users/{}/", anna.id);
+    let before = admin.get(&account).await.json;
+    let answer = anna.change(json!({
+        "username": "root", "is_superuser": true, "is_staff": true, "is_active": false,
+        "groups": [1], "user_permissions": ["view_user"], "is_mfa_enabled": true,
+        "has_usable_password": false, "auth_token": "x", "social_accounts": [{ "id": 1 }],
+    }));
+    let answer = answer.await;
+    assert_eq!(answer.ok()["auth_token"], anna.token);
+    assert_eq!(admin.get(&account).await.json, before);
+}
+
+#[tokio::test]
+async fn a_new_token_ends_the_old_one() {
+    let server = server().await;
+    let anna = server.user("anna", &["view_tag"]).await;
+    server.test.sql("DELETE FROM depaper_api_tokens").await;
+    let basic = async |method: &str, path: &str| {
+        let request = server
+            .request(method, path)
+            .basic(&anna.name, &anna.password);
+        request.send().await
+    };
+    assert_eq!(basic("GET", PROFILE).await.ok()["auth_token"], Value::Null);
+    let first = basic("POST", TOKEN).await;
+    let first = first.ok().as_str().unwrap();
+    assert_eq!(status_with(&server, first).await, 200);
+    assert_eq!(basic("GET", PROFILE).await.json["auth_token"], first);
+    let second = server
+        .request("POST", TOKEN)
+        .header("authorization", format!("Token {first}"))
+        .send()
+        .await;
+    let second = second.ok().as_str().unwrap();
+    assert_ne!(first, second);
+    assert_eq!(status_with(&server, first).await, 401);
+    assert_eq!(status_with(&server, second).await, 200);
+
+    // A client that does not need the token can leave it out.
+    let request = server.get("/api/profile/?fields=email,first_name");
+    let answer = request.basic(&anna.name, &anna.password).send().await;
+    assert_eq!(answer.ok(), &json!({ "email": "", "first_name": "" }));
+    let has_token = async |user: &User<'_>| {
+        let request = server.get("/api/profile/?fields=has_auth_token");
+        let answer = request.basic(&user.name, &user.password).send().await;
+        answer.ok().clone()
+    };
+    assert_eq!(has_token(&anna).await, json!({ "has_auth_token": true }));
+    server.test.sql("DELETE FROM depaper_api_tokens").await;
+    assert_eq!(has_token(&anna).await, json!({ "has_auth_token": false }));
+}
+
+#[tokio::test]
+async fn a_new_password_ends_all_sessions_and_keeps_the_token() {
+    let server = server().await;
+    let anna = server.user("anna", &[]).await;
+    let browsers = [Browser::new(&server), Browser::new(&server)];
+    for browser in &browsers {
+        browser.sign_in(LOGIN, &anna.name, &anna.password).await;
+        assert_eq!(browser.get(PROFILE).await.status, 200);
+    }
+    // Asterisks are what the server shows itself.
+    let send = async |password: &str| {
+        let request = browsers[0]
+            .request("PATCH", PROFILE)
+            .json(&json!({ "password": password }));
+        let token = browsers[0].cookie("csrftoken").unwrap_or_default();
+        browsers[0].send(request.header("x-csrftoken", token)).await
+    };
+    assert_eq!(send("**********").await.status, 200);
+    assert_eq!(browsers[1].get(PROFILE).await.status, 200);
+
+    let new = random_password();
+    let answer = send(&new).await;
+    assert_eq!(answer.ok()["password"], "**********");
+    assert!(!answer.text.contains(&new), "{}", answer.text);
+    for browser in &browsers {
+        assert_eq!(browser.get(PROFILE).await.status, 401);
+    }
+    assert_eq!(status_with(&server, &anna.token).await, 200);
+    let basic = async |password: &str| {
+        let request = server.get(PROFILE).basic(&anna.name, password);
+        request.send().await.status.as_u16()
+    };
+    assert_eq!((basic(&anna.password).await, basic(&new).await), (401, 200));
+}
+
+#[tokio::test]
+async fn the_profile_says_whether_an_app_is_on() {
+    let server = server().await;
+    let anna = server.user("anna", &[]).await;
+    let has_app = async || anna.get(PROFILE).await.ok()["is_mfa_enabled"].clone();
+    let secret = anna.get(APP).await.ok()["secret"].clone();
+    let code = App::with_secret(secret.as_str().unwrap()).code(0);
+    anna.send("POST", APP, json!({ "secret": secret, "code": code }))
+        .await
+        .ok();
+    assert_eq!(has_app().await, true);
+    anna.delete(APP).await.ok();
+    assert_eq!(has_app().await, false);
+}
+
+/// Until #77, the links come only from an old installation.
+#[tokio::test]
+async fn a_user_removes_only_the_own_links() {
+    let server = server().await;
+    let anna = server.user("anna", &[]).await;
+    let bert = server.user("bert", &[]).await;
+    let sql = async |statement: &str| server.test.sql(statement).await;
+    for (id, user, provider, details) in [
+        (
+            1,
+            anna.id,
+            "company",
+            r#"{"preferred_username": "anna.e", "email": "a@example.org"}"#,
+        ),
+        (
+            2,
+            anna.id,
+            "archive",
+            r#"{"userinfo": {"email": "a@example.org"}}"#,
+        ),
+        (3, anna.id, "other", "no JSON"),
+        (4, bert.id, "company", "{}"),
+    ] {
+        sql(&format!(
+            "INSERT INTO depaper_social_accounts (id, user_id, provider, provider_uid, details, linked_at) \
+             VALUES ({id}, {user}, '{provider}', 'number {id}', '{details}', 1)"
+        )).await;
+    }
+    let links = async |user: &User<'_>| user.get(PROFILE).await.ok()["social_accounts"].clone();
+    let all = json!([
+        { "id": 1, "provider": "company", "name": "anna.e" },
+        { "id": 2, "provider": "archive", "name": "a@example.org" },
+        { "id": 3, "provider": "other", "name": "number 3" },
+    ]);
+    assert_eq!(links(&anna).await, all);
+    for json in [
+        json!({ "id": 4 }),
+        json!({ "id": 4711 }),
+        json!({}),
+        json!({ "id": "x" }),
+    ] {
+        let answer = anna.send("POST", UNLINK, json).await;
+        assert_eq!(answer.status, 400);
+        assert!(answer.json["id"].is_array(), "{}", answer.text);
+    }
+    assert_eq!(
+        (links(&anna).await, links(&bert).await[0]["id"].clone()),
+        (all, json!(4))
+    );
+    assert_eq!(
+        anna.send("POST", UNLINK, json!({ "id": 2 })).await.ok(),
+        &json!(2)
+    );
+
+    // The last way to sign in stays.
+    sql(&format!(
+        "UPDATE depaper_users SET password_hash = '!abc' WHERE id = {}",
+        anna.id
+    ))
+    .await;
+    assert_eq!(anna.get(PROFILE).await.ok()["has_usable_password"], false);
+    assert_eq!(
+        anna.send("POST", UNLINK, json!({ "id": 1 })).await.ok(),
+        &json!(1)
+    );
+    let answer = anna.send("POST", UNLINK, json!({ "id": 3 })).await;
+    assert_eq!(answer.status, 400);
+    assert!(answer.text.contains("password"), "{}", answer.text);
+    assert_eq!(links(&anna).await.as_array().unwrap().len(), 1);
+    anna.change(json!({ "password": random_password() }))
+        .await
+        .ok();
+    assert_eq!(
+        anna.send("POST", UNLINK, json!({ "id": 3 })).await.ok(),
+        &json!(3)
+    );
+}
+
+/// Whoever finds an open browser can change the account. Then an administrator sees when it was,
+/// and from where.
+#[tokio::test]
+async fn the_log_has_each_change_that_opens_or_closes_an_account() {
+    let log = Log::start();
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let anna = server.user("anna", &[]).await;
+    let new = random_password();
+    let send = async |user: &User<'_>, method: &str, path: &str, json: &Value| {
+        let request = user.request(method, path).from("203.0.113.7").json(json);
+        request.send().await.ok().clone()
+    };
+    send(
+        &anna,
+        "PATCH",
+        PROFILE,
+        &json!({ "first_name": "Anna", "email": "" }),
+    )
+    .await;
+    assert_eq!(log.lines("anna"), [""; 0]);
+    send(
+        &anna,
+        "PATCH",
+        PROFILE,
+        &json!({ "email": "a@example.org", "password": new }),
+    )
+    .await;
+    let secret = send(&anna, "GET", APP, &json!({})).await["secret"].clone();
+    let turn_on = async || {
+        let code = App::with_secret(secret.as_str().unwrap()).code(0);
+        send(
+            &anna,
+            "POST",
+            APP,
+            &json!({ "secret": secret, "code": code }),
+        )
+        .await
+    };
+    turn_on().await;
+    send(&anna, "DELETE", APP, &json!({})).await;
+    send(
+        &admin,
+        "PATCH",
+        &format!("/api/users/{}/", anna.id),
+        &json!({ "password": random_password() }),
+    )
+    .await;
+    let token = send(&anna, "POST", TOKEN, &json!({})).await;
+    let from = "from `203.0.113.7`";
+    assert_eq!(
+        log.lines("anna"),
+        [
+            format!("`anna` has set a new password, {from}"),
+            format!("`anna` has changed the mail address, {from}"),
+            format!("`anna` has turned off the second factor, {from}"),
+            format!("`admin` has set a new password for `anna`, {from}"),
+            format!("`anna` has created a new API token, {from}"),
+        ]
+    );
+    let all = log.lines("").join("\n");
+    for secret in [&*new, token.as_str().unwrap(), &anna.token, "a@example.org"] {
+        assert!(!all.contains(secret), "{all}");
+    }
+}

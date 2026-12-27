@@ -1,0 +1,44 @@
+# The own account
+
+Each user can change the own name, mail address and password, see and renew the API token, and remove links to identity providers. This needs no permission, because all requests are about the user who sends them. The user name, the groups, the rights and the status need somebody who [manages accounts](api-resources.md).
+
+The page for it is planned ([#176](https://github.com/stokaro/depaper/issues/176)). Linking an account needs the sign-in through an identity provider ([#77](https://github.com/stokaro/depaper/issues/77)). Until then, only a takeover from paperless-ngx brings links along.
+
+## API
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/profile/` | The own account, see below |
+| `PATCH /api/profile/` | Changes `email`, `password`, `first_name` and `last_name`, and leaves out what is not in the request. All other fields are ignored. The answer is the account after the change. |
+| `POST /api/profile/generate_auth_token/` | A JSON text with a new API token. The old one is invalid at once. |
+| `GET`, `POST`, `DELETE /api/profile/totp/` | Begins the setup of an authenticator app, turns it on, and turns it off |
+| `GET /api/profile/social_account_providers/` | The identity providers that the user can link. The list is empty until #77. |
+| `POST /api/profile/disconnect_social_account/` with `{"id": 3}` | Removes a link and answers with its number |
+
+| Field | Meaning |
+| --- | --- |
+| `email`, `first_name`, `last_name` | They can be empty. |
+| `password` | Always `**********`. A new one follows the [rules for passwords](decisions/passwords.md). Only asterisks are no change. |
+| `auth_token` | The API token, or null if the user has none yet |
+| `social_accounts` | The links: `id`, `provider` with its name in the settings, and `name`, which is what the person is called there |
+| `has_usable_password` | False if nobody can sign in with a password. This is so for an account that an identity provider has created. |
+| `is_mfa_enabled` | Whether a sign-in needs a code of an app |
+
+`fields` chooses the fields of the answer, for example `/api/profile/?fields=email,first_name`. **Ask without `auth_token` if you do not need the token.** Then it is not in the answer. `has_auth_token` says whether there is one, and is in the answer only if `fields` names it.
+
+## What each change ends
+
+| Change | Sessions | API token |
+| --- | --- | --- |
+| New password | all end, also the one that has changed it | stays |
+| New API token | stay | the old one ends, and each app with it has to sign in again |
+| New mail address | stay | stays |
+
+- **Nobody asks for the present password.** The API has no field for it, so other clients could not send one. Whoever finds an open browser can change the account. So each of these changes is in the [log](logs.md), with the name of the user and the address of the visitor, and never with the password, the token or the mail address.
+- **The last way to sign in stays.** A user without a password cannot remove the only link. The answer is 400 and says to set a password first.
+
+## Differences from paperless-ngx v3.6.3
+
+- `fields` and `has_auth_token` are new.
+- The last link of a user without a password cannot be removed.
+- `disconnect_social_account` without a number, or with a wrong one, gives 400 with the reason as JSON.

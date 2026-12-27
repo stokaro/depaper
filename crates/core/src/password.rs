@@ -42,6 +42,11 @@ fn most_checks(processors: usize) -> usize {
     processors.div_ceil(2).min(4)
 }
 
+/// Whether somebody can sign in with a password at all.
+pub(crate) fn is_usable(stored: &str) -> bool {
+    !stored.is_empty() && !stored.starts_with('!')
+}
+
 /// The start of a password from an old installation.
 pub(crate) const OLD_FORM: &str = "pbkdf2_sha256$";
 
@@ -215,7 +220,7 @@ pub(crate) enum Check {
 /// these cost the same.
 fn check(password: &str, stored: &Stored) -> Result<Check, Error> {
     let text = stored.text.as_deref();
-    let text = text.filter(|text| !text.is_empty() && !text.starts_with('!'));
+    let text = text.filter(|text| is_usable(text));
     if let Some(old) = text.and_then(OldHash::read) {
         let is_right = old.matches(password);
         let new = Hash::of(password)?;
