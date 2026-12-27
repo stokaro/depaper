@@ -72,7 +72,9 @@ export async function readEnded(shown: Group | undefined, parameters: TaskParame
   const query: ListParameters = { ...listOf(parameters), status, ordering: '-date_done', page_size: 1 };
   const [last] = pageOf(body(await api.GET('/api/tasks/', { params: { query } }))).entries;
   if (!last) return { count: 0, failed: 0, filters: {} };
-  const until = last.date_done ? { date_done_before: last.date_done } : {};
+  // Tasks with an unknown end are the last ones, and pass each time. An old installation can have them. If there
+  // is no other one, the first moment of all keeps out what ends from now on.
+  const until = { date_done_before: last.date_done ?? '1970-01-01T00:00:00Z' };
   const counts = await readCounts({ ...listOf(parameters), ...until });
   const failed = shown === 'completed' ? 0 : counts.needs_attention;
   return {

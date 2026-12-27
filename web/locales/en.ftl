@@ -1452,8 +1452,8 @@ tasks-ask = Dismiss these entries?
 tasks-ask-confirm = Dismiss
 tasks-ask-count =
     { $count ->
-        [one] { $count } entry disappears from this page.
-       *[other] { $count } entries disappear from this page.
+        [one] { $count } entry disappears from this page, for all users.
+       *[other] { $count } entries disappear from this page, for all users.
     }
 tasks-ask-failed =
     { $count ->
