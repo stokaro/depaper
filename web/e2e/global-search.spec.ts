@@ -51,6 +51,52 @@ test('the top search waits for three letters and opens a result by keyboard', as
   await expect(page).toHaveURL(/\/paperless\/documents\/12\/details$/);
 });
 
+test.describe('without the script for its results', () => {
+  test.use({ expectedMessages: [/404|Failed to fetch|Load failed|error loading|Importing a module/] });
+
+  test('the top search says so, tries again, and still opens the list of the documents', async ({ page }) => {
+    await page.route(/\/api\/search\/\?/, (route) =>
+      route.fulfill({
+        json: { ...empty, total: 1, documents: [{ id: 12, title: 'Water bill', created: '2021-11-12' }] },
+      }),
+    );
+    await page.route('**/search-list*.js*', (route) => route.fulfill({ status: 404 }));
+    await page.goto('dashboard');
+    const field = page.getByRole('searchbox', { name: 'Search the archive' });
+    await field.fill('Water');
+    const again = page.getByRole('search').getByRole('button', { name: 'Try again' });
+    await expect(again).toBeVisible();
+    await page.unroute('**/search-list*.js*');
+    await again.click();
+    await expect(page.getByRole('link', { name: /^Water bill/ })).toBeVisible();
+    await field.fill('Water works');
+    await field.press('Enter');
+    await expect(page).toHaveURL(/\/documents\?text=Water\+works$/);
+  });
+});
+
+test('Escape in the editor of a result closes only the editor', async ({ page }) => {
+  await ownArchive(page);
+  await page.route(/\/api\/search\/\?/, async (route) => {
+    const group = await (await page.request.get('api/groups/1/')).json();
+    await route.fulfill({ json: { ...empty, total: 1, groups: [group] } });
+  });
+  await page.goto('dashboard');
+  const field = page.getByRole('searchbox', { name: 'Search the archive' });
+  await field.fill('Acc');
+  const result = page.getByRole('link', { name: /^Edit.*Accounting/ });
+  await result.click();
+  const dialog = page.getByRole('dialog', { name: 'Change the group' });
+  await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Accounting');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(result).toBeFocused();
+  await expect(field).toHaveValue('Acc');
+  await page.keyboard.press('Escape');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('');
+});
+
 test('picking a suggested word leaves the document list alone until Enter', async ({ page }) => {
   await page.route('**/api/search/autocomplete/?term=tun', (route) => route.fulfill({ json: ['tuning'] }));
   await page.goto('documents');

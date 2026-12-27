@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
-import { UploadIcon } from '../parts/icons.tsx';
+import { UploadIcon } from '../parts/start-icons.tsx';
 import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './drop-area.module.css';

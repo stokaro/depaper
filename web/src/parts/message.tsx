@@ -4,8 +4,8 @@ import { RequestError } from '../api/failure.ts';
 import type { MessageId, Translate } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
 import { ActionButton } from './button.tsx';
-import { AlarmIcon, CheckIcon, InfoIcon } from './icons.tsx';
 import styles from './message.module.css';
+import { AlarmIcon, CheckIcon, InfoIcon } from './start-icons.tsx';
 
 const icons = { good: CheckIcon, info: InfoIcon, alarm: AlarmIcon };
 

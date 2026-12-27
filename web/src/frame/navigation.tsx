@@ -11,7 +11,7 @@ import {
   pages,
 } from '../pages/table.ts';
 import { Hint } from '../parts/hint.tsx';
-import { DownIcon, EditIcon, NarrowIcon } from '../parts/icons.tsx';
+import { DownIcon, EditIcon, NarrowIcon } from '../parts/start-icons.tsx';
 import { useSaveOnTheSide } from '../preferences/save.ts';
 import { useApp, useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';

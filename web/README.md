@@ -458,7 +458,7 @@ At the start, `src/start/load.ts` asks the server who the user is, before anythi
 
 ## Size
 
-`pnpm build` fails when the interface becomes too large. A dialog loads with `LaterDialog`, a part of a page with `LaterPart`, and a page with `lazy` in the router. **Do not use `lazy` of React.** When its script does not load, everything up to the next error boundary goes away, with the entries of the user, and there is no second try. `pnpm check` refuses it. `LaterPart` shows a message in the place of the part, with a button to try again. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
+`pnpm build` fails when the interface becomes too large. A dialog loads with `LaterDialog`, a part of a page with `LaterPart`, and a page with `lazy` in the router. **Do not use `lazy` of React.** When its script does not load, everything up to the next error boundary goes away, with the entries of the user, and there is no second try. `pnpm check` refuses it. `LaterPart` shows a message in the place of the part, with a button to try again. The start has only the signs of `src/parts/start-icons.tsx` and the questions of `src/api/start-queries.ts`. New ones belong to `icons.tsx` and `queries.ts`, because a file as a whole belongs to the start or not. The limits and their reasons are at `sizeLimits` in `vite.config.ts`.
 
 ## Dependencies
 

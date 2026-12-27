@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { viewsQuery } from '../api/queries.ts';
+import { viewsQuery } from '../api/start-queries.ts';
 import { may } from '../pages/table.ts';
 import type { PreferenceChanges } from '../preferences/table.ts';
 import { useMyself, usePreference } from '../start/app.tsx';

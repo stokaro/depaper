@@ -1,8 +1,8 @@
 import { takeServerNotice } from '../address.ts';
 import { RequestError } from '../api/client.ts';
 import { canPass } from '../api/failure.ts';
-import { myselfQuery } from '../api/queries.ts';
 import { hasLostChange, serverState, setFailing, signedIn, subscribeToBack } from '../api/server-state.ts';
+import { myselfQuery } from '../api/start-queries.ts';
 import { notify } from '../notices/store.ts';
 import { forgetUnsaved } from '../parts/unsaved.tsx';
 import type { App } from './app.tsx';

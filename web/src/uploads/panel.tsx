@@ -111,7 +111,11 @@ const Entry = memo(function Entry({ upload }: { upload: Upload }) {
 });
 
 /** The files that were added, in the corner of every page. The button in the bar at the top opens it again. */
-export function UploadPanel({ onClose }: { onClose: () => void }) {
+export function UploadPanel({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  return isOpen ? <OpenPanel onClose={onClose} /> : null;
+}
+
+function OpenPanel({ onClose }: { onClose: () => void }) {
   const { text } = useLanguage();
   const { uploads } = useApp();
   const list = useSyncExternalStore(uploads.subscribe, uploads.current);

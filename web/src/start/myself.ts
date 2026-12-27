@@ -1,5 +1,5 @@
 import type { Myself } from '../api/client.ts';
-import { myselfQuery } from '../api/queries.ts';
+import { myselfQuery } from '../api/start-queries.ts';
 import type { App } from './app.tsx';
 
 /** The newest answer about the user, for code outside of React. */

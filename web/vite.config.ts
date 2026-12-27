@@ -142,7 +142,7 @@ function compressedFiles(): Plugin {
  * React, React Aria and the router are 180 KB of the start. The rest is the
  * frame around the pages, and everything that can appear on each of them. A new
  * page adds only its entry in the navigation and a few lines to it, because its
- * script and its texts load with the page. So the limit is close to the 218 KB
+ * script and its texts load with the page. So the limit is close to the 220 KB
  * that the start has now. The limit of a page is 105 KB and not 100, because it
  * includes its texts, up to 4 KB. They were a part of the start before.
  *
