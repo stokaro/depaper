@@ -177,6 +177,7 @@ pub fn web_folder(folder: &Path) -> WebFiles {
     write("assets/index-a1.js.gz", "the small copy");
     write("assets/pdf/6/openjpeg.wasm", "wasm");
     write("assets/pdf/6/LICENSE", "text");
+    write("assets/texts/6/de/start.json", "{}");
     write("licenses/font.txt", "text");
     WebFiles::open(folder).unwrap()
 }

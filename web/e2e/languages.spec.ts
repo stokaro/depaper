@@ -19,7 +19,7 @@ test.describe('in English', () => {
     page.on('request', (request) => requests.push(request.url()));
     await page.goto('documents');
     await expect(documentCount(page)).toHaveText(allDocuments);
-    expect(requests.filter((address) => /\/de-[^/]*\.js/.test(address))).toEqual([]);
+    expect(requests.filter((address) => address.includes('/de/'))).toEqual([]);
   });
 });
 

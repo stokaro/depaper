@@ -1,5 +1,5 @@
+import { english } from 'virtual:texts';
 import { FluentBundle, FluentNumber, FluentResource, type FluentVariable } from '@fluent/bundle';
-import english from '../../locales/en.ftl?raw';
 import { catalogFor, intlCodes, standardCode } from './languages.ts';
 import type { Messages } from './messages.ts';
 
@@ -11,6 +11,12 @@ export type Translate = <Id extends MessageId>(
   ...values: Messages[Id] extends undefined ? [] : [Messages[Id]]
 ) => string;
 
+/** Texts in the format of Fluent: those of a language, and the English ones that it does not have. */
+export interface Texts {
+  own: string;
+  english: string;
+}
+
 export interface Language {
   /** The wanted language, for example `vi-vn`. Dates and numbers follow it, also when the texts have another. */
   code: string;
@@ -20,6 +26,8 @@ export interface Language {
   /** The codes for the functions in `Intl` that write numbers and sort names. */
   formats: string[];
   text: Translate;
+  /** Adds the texts of a part before the part appears, so nothing has to render again. */
+  add: (texts: Texts) => void;
 }
 
 const rightToLeftScripts = new Set(['Arab', 'Hebr', 'Syrc', 'Thaa', 'Nkoo', 'Adlm']);
@@ -54,8 +62,10 @@ function bundle(code: string, source: string): FluentBundle {
  */
 export function createLanguage(code: string, source?: string, spoken = code): Language {
   const isEnglish = catalogFor(spoken, ['en']) !== undefined;
-  const locale = source || isEnglish ? standardCode(spoken) : 'en-US';
-  const bundles = [...(source ? [bundle(locale, source)] : []), bundle('en', english)];
+  const locale = source !== undefined || isEnglish ? standardCode(spoken) : 'en-US';
+  const own = source === undefined ? undefined : bundle(locale, source);
+  const fallback = bundle('en', english);
+  const bundles = own ? [own, fallback] : [fallback];
   const formats = intlCodes(code);
   const numbers = new Intl.NumberFormat(formats);
   return {
@@ -74,7 +84,13 @@ export function createLanguage(code: string, source?: string, spoken = code): La
         const pattern = candidate.getMessage(id)?.value;
         if (pattern) return candidate.formatPattern(pattern, shown);
       }
+      // The build finds the texts of each part. The tests fail when a message stands in the console.
+      console.error(`There is no text ${id}`);
       return id;
+    },
+    add: (texts) => {
+      own?.addResource(new FluentResource(texts.own));
+      fallback.addResource(new FluentResource(texts.english));
     },
   };
 }

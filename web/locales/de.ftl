@@ -191,6 +191,8 @@ title-missing = Hier ist nichts
 missing-page = Diese Adresse gibt es nicht, oder Sie dürfen nicht sehen, was dort ist.
 title-failed = Diese Seite lädt nicht
 dialog-failed = Dieser Dialog konnte nicht geladen werden. Prüfen Sie die Verbindung, und versuchen Sie es noch einmal.
+# After a change of the language. The page still has the old one.
+language-failed = Die neue Sprache konnte nicht geladen werden. Laden Sie die Seite neu, um es noch einmal zu versuchen.
 # In the place of a field, a calendar or a preview whose script did not load. The rest of the page still works.
 part-failed = Dieser Teil der Seite wurde nicht geladen. Wenn ein neuer Versuch nicht hilft, wurde Depaper vielleicht aktualisiert: Speichern Sie Ihre Änderungen, und öffnen Sie die Seite neu.
 failed-page = Die Verbindung ist unterbrochen, oder Depaper wurde inzwischen aktualisiert.

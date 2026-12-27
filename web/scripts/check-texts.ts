@@ -5,7 +5,7 @@
  */
 
 import { globSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   type CatalogName,
   type CatalogText,
@@ -15,6 +15,7 @@ import {
   translatedPercent,
 } from './catalog.ts';
 import { type Literal, literalsIn, parse } from './syntax.ts';
+import { namesIn } from './text-parts.ts';
 
 const placeholders = (text: CatalogText) => [...text.placeholders.keys()].sort().join(', ') || 'none';
 
@@ -79,9 +80,15 @@ export function check(): { problems: string[]; notes: string[] } {
     const english = catalogs.get('en');
     if (!english) throw new Error(`${folders[catalog]} has no English texts`);
     if (catalog === 'interface') {
-      for (const id of english.keys())
-        if (!code.some(({ content }) => content.includes(`'${id}'`)))
-          problems.push(`${catalog}, en.ftl: ${id} is not used`);
+      const names = new Set(english.keys());
+      const used = new Set<string>();
+      for (const { file, content } of code) {
+        const found = namesIn(parse(content, basename(file)), names);
+        for (const name of found.names) used.add(name);
+        // The build could not know which part needs the text.
+        for (const place of found.unclear) problems.push(`${file}:${place} is the name of no text`);
+      }
+      for (const id of names) if (!used.has(id)) problems.push(`${catalog}, en.ftl: ${id} is not used`);
     }
     for (const [language, texts] of catalogs) {
       if (language === 'en') continue;
