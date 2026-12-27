@@ -435,7 +435,7 @@ function Rules({ list, accounts }: { list: List<MailRule>; accounts: MailAccount
         }}
       >
         <p>{text('mail-turn-on-name', { name: daring.item?.name ?? '' })}</p>
-        {daring.item && <p>{accountOf(daring.item)}</p>}
+        {daring.item && <p dir="auto">{accountOf(daring.item)}</p>}
         <Message kind="alarm">{daring.item && emptyingWords(text, ruleFieldsOf(daring.item))}</Message>
         <p>{text('mail-turn-on-soon')}</p>
       </RemovalQuestion>

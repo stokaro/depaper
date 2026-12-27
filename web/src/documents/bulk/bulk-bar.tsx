@@ -203,7 +203,8 @@ export function BulkBar({
   const [open, setOpen] = useState<Open>();
   const opener = useRef<HTMLElement>(null);
   const close = () => {
-    ignoreSecondClick();
+    // The row underneath selects on pointerdown, before the browser gives us the click count.
+    ignoreSecondClick(1000);
     setOpen(undefined);
     sending.end();
   };
