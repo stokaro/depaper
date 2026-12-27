@@ -888,6 +888,7 @@ test('offers no tag below as the parent, and shows the names above', async ({ pa
   await parent.press('Enter');
   await expect(parent).toHaveAccessibleDescription(/This name is not in the list\.$/);
   await parent.press('Tab');
+  await expect(parent).toHaveAttribute('aria-expanded', 'false');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog.getByText(/^Nothing was saved\. Something in this form/)).toBeVisible();
 });

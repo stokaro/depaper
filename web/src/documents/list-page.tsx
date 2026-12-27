@@ -19,7 +19,7 @@ import { focusContent, useFocusStays } from '../parts/focus.ts';
 import { useIsHere } from '../parts/here.ts';
 import { LaterPart } from '../parts/later-part.tsx';
 import { useIsLong } from '../parts/loading.tsx';
-import { hasMouse } from '../parts/media.ts';
+import { hasMouse, useNarrow } from '../parts/media.ts';
 import { EmptyState, Failure, Message, useFailureText } from '../parts/message.tsx';
 import { PageTitle } from '../parts/page-title.tsx';
 import { Pager } from '../parts/pager.tsx';
@@ -326,6 +326,10 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
 
   // Many buttons above the list go away with their own click, for example the one that takes all filters away.
   const stays = useFocusStays();
+  // On a phone the pager takes another line. Keep it below the filters so a late
+  // page count cannot move a button away from a finger.
+  const isPhone = useNarrow('phone');
+  const pager = data && <Pager page={page} pages={pages} onPage={goTo} />;
   return (
     <div className={styles.page}>
       <PageTitle page={title} />
@@ -338,7 +342,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
             {status()}
           </p>
           <div className={styles.tools}>
-            {data && <Pager page={page} pages={pages} onPage={goTo} />}
+            {!isPhone && pager}
             <SortMenu
               shown={order ?? orderOfServer(filters)}
               hasRelevance={hasRelevance(filters)}
@@ -390,6 +394,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
             />
           )}
         </div>
+        {isPhone && pager}
         {shown?.notes(names)}
         {Object.keys(filters).length > 0 && (
           <LaterPart load={loadGoneEntries} waiting={null} place={place} filters={filters} names={names} />

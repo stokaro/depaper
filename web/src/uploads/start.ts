@@ -1,6 +1,6 @@
 import { canPass } from '../api/failure.ts';
-import { myselfQuery } from '../api/queries.ts';
 import { serverState, setFailing, subscribeToBack } from '../api/server-state.ts';
+import { myselfQuery } from '../api/start-queries.ts';
 import { notify } from '../notices/store.ts';
 import { may } from '../pages/table.ts';
 import { readPreference } from '../preferences/table.ts';

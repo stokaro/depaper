@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { taskCountsQuery } from '../api/queries.ts';
 import type { components } from '../api/schema.ts';
+import { taskCountsQuery } from '../api/start-queries.ts';
 import { useServerDay } from '../documents/server-day.ts';
 import { may } from '../pages/table.ts';
 import { useInSight } from '../parts/sight.ts';

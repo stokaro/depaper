@@ -1,7 +1,7 @@
 .panel {
   position: fixed;
   z-index: 5;
-  inset-block-end: var(--space-3);
+  inset-block-end: calc(var(--visible-end, 0px) + var(--space-3));
   inset-inline-end: var(--space-3);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;

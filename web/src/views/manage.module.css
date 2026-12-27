@@ -1,6 +1,6 @@
 .page {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   min-height: 0;
 }
@@ -169,21 +169,11 @@
   opacity: 0.5;
 }
 
-/* The buttons stay in reach while the cards scroll. */
-.end {
-  padding: var(--space-2) var(--space-3);
-  border-block-start: 1px solid var(--line);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
-}
-
-.end > * + .actions {
-  margin-block-start: var(--space-2);
 }
 
 .unseen {
@@ -197,7 +187,7 @@
 /* A window with little height has no room for a part that scrolls alone. So the whole page scrolls. */
 @media (height < 36rem) {
   .page {
-    grid-template-rows: auto auto;
+    grid-template-rows: auto;
     align-content: start;
   }
 

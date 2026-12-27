@@ -71,6 +71,14 @@ test('every older address leads to the new one', async ({ page }) => {
   }
 });
 
+// The keyboard on the screen makes the window smaller then. Safari does not know the word, and would write that down.
+test('the page asks for a smaller window where the browser can do it', async ({ page, browserName }) => {
+  await page.goto('dashboard');
+  await expect(page.getByRole('main')).toBeVisible();
+  const content = await page.locator('meta[name=viewport]').getAttribute('content');
+  expect(content?.includes('interactive-widget=resizes-content')).toBe(browserName !== 'webkit');
+});
+
 test('a page without its function says that it is planned', async ({ page }) => {
   await page.goto('workflows');
   await expect(page.getByText('Depaper does not have this function yet. It is planned.')).toBeVisible();

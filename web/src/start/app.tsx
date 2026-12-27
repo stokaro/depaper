@@ -2,7 +2,7 @@ import { type QueryClient, useQuery } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useSyncExternalStore } from 'react';
 import { pageAddress } from '../address.ts';
 import type { Myself, RequestError } from '../api/client.ts';
-import { myselfQuery } from '../api/queries.ts';
+import { myselfQuery } from '../api/start-queries.ts';
 import type { PreferenceStore } from '../preferences/store.ts';
 import { type Preference, type PreferenceValue, readPreference } from '../preferences/table.ts';
 import type { LanguageStore } from '../text/store.ts';

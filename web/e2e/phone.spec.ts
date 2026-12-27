@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { cutTexts, tooWide } from './rules.ts';
 import {
   allDocuments,
@@ -9,6 +9,7 @@ import {
   ownArchive,
   ownDocument,
   ownTrash,
+  showAs,
   shownDocuments,
   test,
 } from './test.ts';
@@ -37,6 +38,32 @@ test('the list has cards, sorts and opens a document with a tap', async ({ page,
     .tap();
   await expect(page).toHaveURL(/\/documents\/\d+\/details$/);
   await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible();
+});
+
+test('filter buttons stay under the finger when the pager arrives', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route('**/api/documents/?*', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto('documents');
+  const filters = page.getByRole('region', { name: 'Filters' });
+  const tags = filters.getByRole('button', { name: /^Tags/ });
+  const before = async () => {
+    await filters.getByRole('button', { name: 'More filters' }).tap();
+    await expect(tags).toBeVisible();
+    return tags.boundingBox();
+  };
+  const position = await before().finally(release);
+  const pager = page.getByRole('group', { name: 'Pages of the list', exact: true });
+  await expect(pager).toBeVisible();
+  await expect(tags).toBeVisible();
+  expect(await tags.boundingBox()).toEqual(position);
+  await pager.getByRole('button', { name: 'Next page' }).tap();
+  await expect(page).toHaveURL(/[?&]page=2\b/);
 });
 
 test('a filter is chosen with a tap', async ({ page }) => {
@@ -518,3 +545,234 @@ test.describe('in a window of 320 pixels', () => {
     expect(await tooWide(page)).toEqual([]);
   });
 });
+
+test.describe('while the keyboard is on the screen', () => {
+  /** A usual keyboard takes so much of the window. */
+  const free = 508;
+  const lastField = (page: Page) => page.getByRole('combobox', { name: 'Tags' });
+  /** Whether nothing covers the middle of it. */
+  const isFree = (page: Page, name: string, role: 'button' | 'combobox') =>
+    page.getByRole(role, { name, exact: true }).evaluate((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      const there = document.elementFromPoint(left + width / 2, top + height / 2);
+      return !!there && (element.contains(there) || there.contains(element));
+    });
+
+  /**
+   * The fields whose text is covered while they have the focus, one after the other. WebKit scrolls a moment later,
+   * and only until the line with the text is in sight, so a few pixels of the box can stay below the edge.
+   */
+  const coveredFields = (page: Page) =>
+    page.locator('main').evaluate(async (main) => {
+      const all = main.querySelectorAll<HTMLElement>(
+        'input:not([type=hidden], [type=checkbox], [type=radio], [type=file]), textarea',
+      );
+      const fields = [...all].filter((field) => field.checkVisibility());
+      const isFree = (field: HTMLElement) => {
+        const { left, top, width, height } = field.getBoundingClientRect();
+        return [-8, 8].every((away) => {
+          const there = document.elementFromPoint(left + width / 2, top + height / 2 + away);
+          return !!there && (field.contains(there) || there.contains(field));
+        });
+      };
+      const covered: string[] = [];
+      for (const field of fields) {
+        field.focus();
+        for (let frame = 0; frame < 60 && !isFree(field); frame++) await new Promise(requestAnimationFrame);
+        if (!isFree(field)) covered.push(field.outerHTML.slice(0, 120));
+      }
+      return fields.length ? covered : ['no field'];
+    });
+
+  test('the field and the button to save are free in a browser that makes the window smaller', async ({
+    page,
+  }) => {
+    await page.goto(`documents/${ownDocument(3)}/details`);
+    await lastField(page).focus();
+    await page.setViewportSize({ width: 390, height: free });
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => isFree(page, 'Tags', 'combobox')).toBe(true);
+    expect(await isFree(page, 'Save', 'button')).toBe(true);
+    // Safari does not use `scroll-margin` when the next field gets the focus.
+    expect(await coveredFields(page)).toEqual([]);
+  });
+
+  test.describe('after a refused save', () => {
+    test.use({ expectedMessages: [/403/] });
+
+    test('the reason and the button leave each field free', async ({ page }) => {
+      const id = ownDocument(3);
+      const reason =
+        'The server does not take this change, because a person with the right to do so has to look at it.';
+      await page.route(new RegExp(`/api/documents/${id}/(\\?.*)?$`), (route) =>
+        route.request().method() === 'PATCH'
+          ? route.fulfill({ status: 403, json: { detail: reason } })
+          : route.fallback(),
+      );
+      await page.setViewportSize({ width: 390, height: free });
+      await page.goto(`documents/${id}/details`);
+      await page.getByRole('textbox', { name: 'Title' }).fill('Another title');
+      const save = page.getByRole('button', { name: 'Save', exact: true });
+      await save.tap();
+      await expect(page.getByRole('alert').filter({ hasText: reason })).toBeVisible();
+      await expect(save).toBeInViewport({ ratio: 1 });
+      expect(await coveredFields(page)).toEqual([]);
+      // On its side, there is no room for the whole reason. It scrolls, and the button stays.
+      await page.setViewportSize({ width: 844, height: 190 });
+      await expect(save).toBeInViewport({ ratio: 1 });
+      expect(await coveredFields(page)).toEqual([]);
+    });
+  });
+
+  // A tablet and a phone on their side, and a phone with the settings.
+  for (const [width, height] of [
+    [1180, 400],
+    [844, 190],
+    [390, free],
+  ] as const)
+    test(`"Save" stays in a window of ${width} x ${height} pixels`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      for (const address of [`documents/${ownDocument(3)}/details`, 'settings', 'savedviews']) {
+        await page.goto(address);
+        const save = page.getByRole('button', { name: 'Save', exact: true });
+        await expect(save, address).toHaveCount(1);
+        await expect(save, address).toBeInViewport({ ratio: 1 });
+        if (address !== 'savedviews') expect(await coveredFields(page), address).toEqual([]);
+        await staysInWidth(page);
+      }
+    });
+
+  test('they are free in a browser that only covers the page', async ({ page }) => {
+    // Safari shows a part of the page then, and tells its place.
+    await page.addInitScript(() => {
+      const area = Object.assign(new EventTarget(), {
+        height: innerHeight,
+        offsetTop: 0,
+        scale: 1,
+        width: innerWidth,
+      });
+      Object.defineProperty(window, 'visualViewport', { value: area });
+      Object.assign(window, {
+        show: (values: object) => {
+          Object.assign(area, values);
+          area.dispatchEvent(new Event('resize'));
+        },
+      });
+    });
+    const show = (values: object) =>
+      page.evaluate((all) => (window as unknown as { show: (values: object) => void }).show(all), values);
+    await page.goto(`documents/${ownDocument(3)}/details`);
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await expect(save).toBeVisible();
+    const place = async () => Math.round((await save.boundingBox())?.y ?? 0);
+    const before = await place();
+    await lastField(page).focus();
+    await show({ height: free, offsetTop: 120 });
+    const frame = await page.locator('#root > div').boundingBox();
+    expect([frame?.y, frame?.height]).toEqual([120, free]);
+    const box = await save.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(120 + free);
+    await expect.poll(() => isFree(page, 'Tags', 'combobox')).toBe(true);
+    // A notice stands at the end of the free part too.
+    await page.getByRole('textbox', { name: 'Title' }).fill('Another title');
+    await page.getByRole('button', { name: 'Save and go to list' }).tap();
+    const notice = await page.getByRole('alertdialog').filter({ hasText: 'Saved' }).boundingBox();
+    expect((notice?.y ?? 0) + (notice?.height ?? 0)).toBeLessThanOrEqual(120 + free);
+    // The notice can come before the list.
+    await expect(page).toHaveURL(/\/documents$/);
+    await page.goBack();
+    await expect(save).toBeVisible();
+    // Two fingers make the page larger, and nothing in it moves for that.
+    await show({ height: 844, offsetTop: 0 });
+    expect(await place()).toBe(before);
+    await show({ height: 300, offsetTop: 200, scale: 2.8 });
+    expect(await place()).toBe(before);
+  });
+});
+
+test('no field makes an iPhone enlarge the page', async ({ page }) => {
+  for (const address of [
+    'documents',
+    `documents/${ownDocument(3)}/details`,
+    `documents/${ownDocument(3)}/notes`,
+    `documents/${ownDocument(3)}/preview`,
+    'tasks',
+    'settings',
+    'attributes/tags',
+  ]) {
+    await page.goto(address);
+    const fields = page
+      .locator('main')
+      .locator('input:not([type=checkbox], [type=radio], [type=file]), textarea');
+    // On a page with sections, the fields of another one can be there and hidden.
+    await expect(fields.locator('visible=true').first()).toBeVisible();
+    const small = await fields.evaluateAll((all) =>
+      all
+        .filter((one) => Number.parseFloat(getComputedStyle(one).fontSize) < 16)
+        .map((one) => one.outerHTML.slice(0, 120)),
+    );
+    expect(small, address).toEqual([]);
+  }
+});
+
+test('two small cards have room beside each other at 360 pixels', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await showAs(page, 'smallCards');
+  await page.goto('documents');
+  const card = (index: number) => page.locator('[data-document]').nth(index);
+  await expect(card(1)).toBeVisible();
+  expect((await card(0).boundingBox())?.y).toBe((await card(1).boundingBox())?.y);
+  await staysInWidth(page);
+});
+
+for (const [language, names] of [
+  ['en-us', ['Save', 'Save and go to list', 'Discard changes']],
+  ['de-de', ['Speichern', 'Speichern und zur Liste', 'Änderungen verwerfen']],
+] as const)
+  test(`the buttons to save need one line, ${language}`, async ({ page }) => {
+    await asUser(page, { settings: { language } });
+    await page.goto(`documents/${ownDocument(3)}/details`);
+    const places = [];
+    for (const name of names) {
+      const button = page.getByRole('button', { name, exact: true });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const box = await button.boundingBox();
+      places.push((box?.y ?? 0) + (box?.height ?? 0) / 2);
+    }
+    expect(Math.max(...places) - Math.min(...places)).toBeLessThan(2);
+  });
+
+test('a title in the trash has half of the smallest window', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await ownTrash(page, 3);
+  await page.goto('trash');
+  const row = page.getByRole('row', { name: /Old letter 1\b/ });
+  const title = row.getByRole('rowheader');
+  await expect(title).toBeVisible();
+  expect((await title.boundingBox())?.width).toBeGreaterThanOrEqual(160);
+  // The box for all rows and the title of the column stand in one line, right above the first row.
+  const middle = async (part: Locator) => {
+    const box = await part.boundingBox();
+    return (box?.y ?? 0) + (box?.height ?? 0) / 2;
+  };
+  const head = page.getByRole('columnheader', { name: 'Title' });
+  const all = page.getByRole('columnheader').first();
+  expect(Math.abs((await middle(head)) - (await middle(all)))).toBeLessThan(2);
+  expect((await row.boundingBox())?.y).toBeLessThan((await middle(head)) + 40);
+  await expect(row.getByRole('button', { name: /^Restore/ })).toBeVisible();
+  await staysInWidth(page);
+  expect(await cutTexts(page)).toEqual([]);
+});
+
+for (const width of [320, 390])
+  test(`the page is not wider than ${width} pixels with text of twice the size`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    for (const address of ['dashboard', 'documents', `documents/${ownDocument(3)}/details`]) {
+      await page.goto(address);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      await staysInWidth(page);
+    }
+  });

@@ -3,7 +3,7 @@ import { ProgressBar } from 'react-aria-components';
 import { Link } from 'react-router';
 import { ActionButton, IconButton } from '../parts/button.tsx';
 import { useFocusStays } from '../parts/focus.ts';
-import { AlarmIcon, CheckIcon, CrossIcon, DownIcon } from '../parts/icons.tsx';
+import { AlarmIcon, CheckIcon, CrossIcon, DownIcon } from '../parts/start-icons.tsx';
 import { UserText } from '../parts/user-text.tsx';
 import { useApp } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';

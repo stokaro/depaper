@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { Text, VisuallyHidden } from 'react-aria-components';
 import { Link } from 'react-router';
 import { ActionButton } from '../parts/button.tsx';
-import { AlarmIcon, CheckIcon, InfoIcon } from '../parts/icons.tsx';
+import { AlarmIcon, CheckIcon, InfoIcon } from '../parts/start-icons.tsx';
 import { useLanguage } from '../text/language.tsx';
 import styles from './notice.module.css';
 import type { Notice } from './store.ts';

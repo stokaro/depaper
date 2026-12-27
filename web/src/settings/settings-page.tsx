@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { isSettingsSection, type SettingsSection, settingsSections } from '../pages/settings.ts';
+import { AtEnd } from '../parts/at-end.tsx';
 import { ActionButton } from '../parts/button.tsx';
 import { Dialog } from '../parts/dialog.tsx';
 import { useFocusStays } from '../parts/focus.ts';
@@ -187,8 +188,7 @@ function SaveBar({ form, formId, ...messages }: SaveProps & { formId: string }) 
   const stays = useFocusStays();
   const isIdle = !form.isChanged || form.isSaving;
   return (
-    <footer {...stays} className={styles.end}>
-      <SaveMessages form={form} {...messages} />
+    <AtEnd stays={stays} messages={<SaveMessages form={form} {...messages} />}>
       <div className={styles.actions}>
         <ActionButton main type="submit" form={formId} isDisabled={isIdle || form.isReadOnly}>
           {text(form.isSaving ? 'saving' : 'save')}
@@ -200,7 +200,7 @@ function SaveBar({ form, formId, ...messages }: SaveProps & { formId: string }) 
           {form.saved && text('saved')}
         </p>
       </div>
-    </footer>
+    </AtEnd>
   );
 }
 

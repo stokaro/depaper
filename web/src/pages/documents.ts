@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { type LoaderFunctionArgs, replace } from 'react-router';
 import { api, body, RequestError } from '../api/client.ts';
 import type { FailureKind } from '../api/failure.ts';
-import { documentQuery, viewsQuery } from '../api/queries.ts';
+import { documentQuery, viewsQuery } from '../api/start-queries.ts';
 import type { MessageId } from '../text/catalog.ts';
 
 /**

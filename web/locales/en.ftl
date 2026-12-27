@@ -1030,6 +1030,10 @@ saved = Saved.
 # The first one opens the next document of the list. The last document has the second one.
 save-next = Save and open next
 save-close = Save and go to list
+# The same two buttons on a phone, right after "Save". Use the last words of the long texts, because a screen reader
+# reads those, and people who control the page with their voice say what they see.
+save-next-short = and open next
+save-close-short = and go to list
 discard = Discard changes
 # $title is the title of a document.
 saved-title = Saved: { $title }

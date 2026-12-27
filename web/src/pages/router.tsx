@@ -1,6 +1,6 @@
 import { createBrowserRouter, type LoaderFunctionArgs, type RouteObject, replace } from 'react-router';
 import { basePath } from '../address.ts';
-import { myselfQuery } from '../api/queries.ts';
+import { myselfQuery } from '../api/start-queries.ts';
 import type { LabelKind } from '../attributes/kinds.ts';
 import { Frame } from '../frame/frame.tsx';
 import { notify } from '../notices/store.ts';

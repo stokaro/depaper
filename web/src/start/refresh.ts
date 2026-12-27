@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Document } from '../api/client.ts';
 import type { LiveMessage } from '../api/live.ts';
-import { dashboard, documentQuery, statistics, tasks, trash } from '../api/queries.ts';
+import { dashboard, documentQuery, statistics, tasks, trash } from '../api/start-queries.ts';
 import { progressFrom } from '../uploads/progress.ts';
 import { numbersChanged, untilNumbers, viewNumbers } from '../views/use-numbers.ts';
 import type { Live } from './live.ts';
