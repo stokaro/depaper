@@ -23,15 +23,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "accesskit"
-version = "0.25.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e883d1d28c5fd5568c79ed2d2bd48d9f2fd3945c8974ed0f53690ceddb051be"
-dependencies = [
- "uuid",
-]
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -156,7 +147,7 @@ version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
 dependencies = [
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -167,7 +158,7 @@ checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -186,15 +177,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "arcforge-core"
-version = "0.2.0-dev"
-source = "git+https://github.com/stokaro/arcforge?rev=56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16#56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16"
+name = "arcforge-asar"
+version = "0.1.0"
+source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
 dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "arcforge-core"
+version = "0.4.0-dev"
+source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
+dependencies = [
+ "aes",
+ "arcforge-asar",
  "arcforge-lzma-rust2",
  "arcforge-platform-fs",
  "arcforge-quantum",
  "arcforge-rars",
- "arcforge-sevenz-rust2",
  "arcforge-sfx",
  "arcforge-zip",
  "brotli",
@@ -202,6 +204,7 @@ dependencies = [
  "cap-fs-ext",
  "cap-std",
  "caseless",
+ "cbc",
  "crc32fast",
  "deflate64",
  "delharc",
@@ -226,26 +229,29 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "sevenz-rust2",
  "sha1 0.11.0",
  "sha2 0.10.9",
  "sha3",
+ "twox-hash",
  "unicode-normalization",
  "zeroize",
+ "zlib-rs",
  "zstd-codec",
 ]
 
 [[package]]
 name = "arcforge-lzma-rust2"
-version = "0.26.0+arcforge"
-source = "git+https://github.com/stokaro/arcforge?rev=56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16#56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16"
+version = "0.27.0+arcforge"
+source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
 dependencies = [
  "sha2 0.11.3",
 ]
 
 [[package]]
 name = "arcforge-platform-fs"
-version = "0.2.0-dev"
-source = "git+https://github.com/stokaro/arcforge?rev=56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16#56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16"
+version = "0.4.0-dev"
+source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
 dependencies = [
  "async-io",
  "futures-lite",
@@ -262,13 +268,13 @@ dependencies = [
 
 [[package]]
 name = "arcforge-quantum"
-version = "0.2.0-dev"
-source = "git+https://github.com/stokaro/arcforge?rev=56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16#56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16"
+version = "0.4.0-dev"
+source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
 
 [[package]]
 name = "arcforge-rars"
-version = "0.13.3+arcforge"
-source = "git+https://github.com/stokaro/rars?rev=62dd0719afac1d5cbf7a18bc34e8bb6ccbfcdfe2#62dd0719afac1d5cbf7a18bc34e8bb6ccbfcdfe2"
+version = "0.13.6+arcforge"
+source = "git+https://github.com/stokaro/rars?rev=d3391c9110f228302deb443bf215e7f72c332134#d3391c9110f228302deb443bf215e7f72c332134"
 dependencies = [
  "aes",
  "aho-corasick",
@@ -291,41 +297,26 @@ dependencies = [
 
 [[package]]
 name = "arcforge-sdk"
-version = "0.2.0-dev"
-source = "git+https://github.com/stokaro/arcforge?rev=56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16#56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16"
+version = "0.4.0-dev"
+source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
 dependencies = [
  "arcforge-core",
  "serde_json",
 ]
 
 [[package]]
-name = "arcforge-sevenz-rust2"
-version = "0.27.0+arcforge"
-source = "git+https://github.com/stokaro/arcforge?rev=56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16#56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16"
-dependencies = [
- "aes",
- "arcforge-lzma-rust2",
- "cbc",
- "crc32fast",
- "getrandom 0.4.3",
- "js-sys",
- "sha2 0.11.3",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "arcforge-sfx"
-version = "0.2.0-dev"
-source = "git+https://github.com/stokaro/arcforge?rev=56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16#56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16"
+version = "0.4.0-dev"
+source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
 dependencies = [
- "arcforge-sevenz-rust2",
  "crc32fast",
+ "sevenz-rust2",
 ]
 
 [[package]]
 name = "arcforge-zip"
-version = "9.8.3+arcforge"
-source = "git+https://github.com/stokaro/arcforge?rev=56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16#56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16"
+version = "9.10.1+arcforge"
+source = "git+https://github.com/stokaro/arcforge?rev=e01829937bf9bb2c94f13518cdce9ce50e14b307#e01829937bf9bb2c94f13518cdce9ce50e14b307"
 dependencies = [
  "aes",
  "constant_time_eq 0.6.2",
@@ -409,44 +400,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "async-broadcast"
-version = "0.7.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "435a87a52755b8f27fcf321ac4f04b2802e337c8c4872923137471ec39c37532"
-dependencies = [
- "event-listener",
- "event-listener-strategy",
- "futures-core",
- "pin-project-lite",
-]
-
-[[package]]
-name = "async-channel"
-version = "2.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "924ed96dd52d1b75e9c1a3e6275715fd320f5f9439fb5a4a11fa51f4221158d2"
-dependencies = [
- "concurrent-queue",
- "event-listener-strategy",
- "futures-core",
- "pin-project-lite",
-]
-
-[[package]]
-name = "async-executor"
-version = "1.14.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f426a31126c735126297bc5ea7a521263c9faff4f63ca415267ee625651c4f37"
-dependencies = [
- "async-task",
- "concurrent-queue",
- "fastrand",
- "futures-lite",
- "pin-project-lite",
- "slab",
-]
-
-[[package]]
 name = "async-io"
 version = "2.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -463,70 +416,6 @@ dependencies = [
  "slab",
  "windows-sys 0.61.2",
 ]
-
-[[package]]
-name = "async-lock"
-version = "3.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0876700b0d007ad25d5508865a4259c3af9af6d296bf663a0d586d0bc3369f6f"
-dependencies = [
- "event-listener",
- "event-listener-strategy",
- "pin-project-lite",
-]
-
-[[package]]
-name = "async-process"
-version = "2.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d70bec07044e0c42fcd4189783da1f378c3664e63145570fe43599b76a7dfba"
-dependencies = [
- "async-channel",
- "async-io",
- "async-lock",
- "async-signal",
- "async-task",
- "blocking",
- "cfg-if",
- "event-listener",
- "futures-lite",
- "rustix",
-]
-
-[[package]]
-name = "async-recursion"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f8abc12baad266b1c8cec146854c195b5864b4221d4b2ca7296a7ae82d9e451"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "async-signal"
-version = "0.2.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "779776577c3b472c39320a898d999b19e3d31f416bfb5818df71c2f50dc5b17b"
-dependencies = [
- "async-io",
- "async-lock",
- "atomic-waker",
- "cfg-if",
- "futures-core",
- "futures-io",
- "rustix",
- "signal-hook-registry",
- "slab",
- "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "async-task"
-version = "4.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba73fde82d895a41b0f864a3657264424d9804474e343edc5ca2a4a804218736"
 
 [[package]]
 name = "async-trait"
@@ -725,19 +614,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "blocking"
-version = "1.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a70e4329df6cb94385eed412ec92375c3cdd8a6e502493d1229b6414e4036dfa"
-dependencies = [
- "async-channel",
- "async-task",
- "futures-io",
- "futures-lite",
- "piper",
-]
-
-[[package]]
 name = "bon"
 version = "3.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -842,16 +718,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f3a53fac24f34a81bc9954b5d6cfce0c21e18ec6959f44f56e8e90e4bb7c346c"
 dependencies = [
  "libbz2-rs-sys",
-]
-
-[[package]]
-name = "calendrical_calculations"
-version = "0.2.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5abbd6eeda6885048d357edc66748eea6e0268e3dd11f326fff5bd248d779c26"
-dependencies = [
- "core_maths",
- "displaydoc",
 ]
 
 [[package]]
@@ -971,9 +837,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
- "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -1032,15 +896,6 @@ name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
-
-[[package]]
-name = "cobs"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
-dependencies = [
- "thiserror 2.0.21",
-]
 
 [[package]]
 name = "color"
@@ -1169,45 +1024,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "craft"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
-dependencies = [
- "craft-behavior",
- "craft-font-catalog",
- "craft-host",
- "craft-i18n",
- "craft-keymap",
- "craft-text 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348)",
- "craft-theme",
- "toml",
-]
-
-[[package]]
 name = "craft-audio"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
 dependencies = [
  "craft-media",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "craft-behavior"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
-dependencies = [
- "accesskit",
- "bitflags",
- "craft-host",
- "craft-keymap",
- "craft-theme",
- "craft-tracked",
- "craft-ui-macros",
- "emath",
- "kurbo",
- "serde",
- "smallvec",
 ]
 
 [[package]]
@@ -1392,18 +1214,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "craft-host"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
-dependencies = [
- "bitflags",
- "craft-i18n",
- "serde",
- "toml",
- "web-time",
-]
-
-[[package]]
 name = "craft-html"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
@@ -1420,35 +1230,6 @@ dependencies = [
 name = "craft-html"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=d525cf04982a102cd219b437c96f4823b831d436#d525cf04982a102cd219b437c96f4823b831d436"
-
-[[package]]
-name = "craft-i18n"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
-dependencies = [
- "brotli",
- "brotli-decompressor 6.4.2",
- "chrono",
- "fixed_decimal",
- "icu_calendar",
- "icu_datetime",
- "icu_decimal",
- "icu_locale_core",
- "icu_locale_fallback",
- "icu_normalizer",
- "icu_plurals",
- "icu_properties",
- "icu_provider",
- "icu_provider_adapters",
- "icu_provider_blob",
- "icu_time",
- "log",
- "objc2-foundation",
- "sys-locale",
- "unicode-bidi",
- "windows-registry",
- "writeable",
-]
 
 [[package]]
 name = "craft-image-codecs"
@@ -1487,20 +1268,6 @@ version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
 dependencies = [
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "craft-keymap"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
-dependencies = [
- "craft-host",
- "craft-i18n",
- "craft-tracked",
- "craft-ui-macros",
- "craft-xml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348)",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -1738,16 +1505,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "craft-pdf"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
-dependencies = [
- "krilla",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "craft-pptx"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
@@ -1820,21 +1577,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "craft-theme"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
-dependencies = [
- "bitflags",
- "craft-tracked",
- "craft-ui-macros",
- "ecolor",
- "log",
- "serde",
- "serde_json",
- "smallvec",
-]
-
-[[package]]
 name = "craft-tiff"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
@@ -1842,22 +1584,6 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "tiff",
-]
-
-[[package]]
-name = "craft-tracked"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
-
-[[package]]
-name = "craft-ui-macros"
-version = "0.1.0"
-source = "git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348#c7f3ca30aba60683533097983e3a3a18eace6348"
-dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]
@@ -2190,20 +1916,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "deckcraft-fonts"
-version = "0.20.0"
-source = "git+https://github.com/storytold/deckcraft?rev=d188f9f875820488b7f6bf67b1f32e23b11fd184#d188f9f875820488b7f6bf67b1f32e23b11fd184"
-dependencies = [
- "craft",
- "epaint_default_fonts",
- "harfrust 0.13.3",
- "kurbo",
- "log",
- "skrifa 0.47.0",
- "unicode-bidi",
-]
-
-[[package]]
 name = "deckcraft-geom"
 version = "0.20.0"
 source = "git+https://github.com/storytold/deckcraft?rev=d188f9f875820488b7f6bf67b1f32e23b11fd184#d188f9f875820488b7f6bf67b1f32e23b11fd184"
@@ -2255,43 +1967,6 @@ dependencies = [
  "deckcraft-geom",
  "deckcraft-model",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "deckcraft-render"
-version = "0.20.0"
-source = "git+https://github.com/storytold/deckcraft?rev=d188f9f875820488b7f6bf67b1f32e23b11fd184#d188f9f875820488b7f6bf67b1f32e23b11fd184"
-dependencies = [
- "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348)",
- "deckcraft-anim",
- "deckcraft-color",
- "deckcraft-fonts",
- "deckcraft-geom",
- "deckcraft-model",
- "deckcraft-text",
- "image",
- "kurbo",
- "log",
- "skrifa 0.47.0",
- "vello_common",
- "vello_cpu",
-]
-
-[[package]]
-name = "deckcraft-text"
-version = "0.20.0"
-source = "git+https://github.com/storytold/deckcraft?rev=d188f9f875820488b7f6bf67b1f32e23b11fd184#d188f9f875820488b7f6bf67b1f32e23b11fd184"
-dependencies = [
- "chrono",
- "craft",
- "deckcraft-color",
- "deckcraft-fonts",
- "deckcraft-geom",
- "deckcraft-model",
- "image",
- "unicode-bidi",
- "unicode-linebreak",
- "unicode-segmentation",
 ]
 
 [[package]]
@@ -2621,98 +2296,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "depaper-odf-pages"
-version = "0.0.0"
-dependencies = [
- "craft-math 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "craft-odf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "craft-xml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "deckcraft-geom",
- "deckcraft-model",
- "deckcraft-render",
- "deckcraft-text",
- "image",
- "kurbo",
-]
-
-[[package]]
-name = "depaper-odf-sheets"
-version = "0.0.0"
-dependencies = [
- "craft-odf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "craft-xml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "deckcraft-model",
- "deckcraft-render",
- "depaper-odf-pages",
- "gridcraft-core",
- "gridcraft-engine",
- "gridcraft-model",
- "gridcraft-pdf",
- "image",
- "quick-xml 0.42.0",
-]
-
-[[package]]
 name = "depaper-office"
 version = "0.0.0"
 dependencies = [
  "arcforge-sdk",
- "base64 0.22.1",
- "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "craft-doc-binary",
- "craft-docx",
- "craft-html 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "craft-rtf",
- "craft-xlsx 0.1.0 (git+https://github.com/storytold/craft-libs?rev=d525cf04982a102cd219b437c96f4823b831d436)",
- "deckcraft-fonts",
- "deckcraft-model",
- "deckcraft-ppt",
- "deckcraft-pptx",
- "depaper-odf-pages",
- "depaper-odf-sheets",
- "depaper-old-sheets",
- "depaper-pdf-pictures",
- "depaper-slide-pdf",
  "depaper-test-documents",
- "encoding_rs",
- "gridcraft-core",
- "gridcraft-engine",
- "gridcraft-model",
- "gridcraft-pdf",
- "gridcraft-xlsx",
- "image",
  "jiff",
- "mail-parser",
- "quick-xml 0.42.0",
- "serde",
  "tempfile",
- "thiserror 2.0.21",
- "wordcraft-doc",
- "wordcraft-docbin",
- "wordcraft-docx",
- "wordcraft-fonts",
- "wordcraft-formats",
- "wordcraft-layout",
- "wordcraft-pdf",
-]
-
-[[package]]
-name = "depaper-old-sheets"
-version = "0.0.0"
-dependencies = [
- "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "depaper-test-documents",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "depaper-pdf-pictures"
-version = "0.0.0"
-dependencies = [
- "image",
- "krilla",
- "rayon",
+ "uturis-base",
+ "uturis-office",
 ]
 
 [[package]]
@@ -2723,12 +2315,9 @@ dependencies = [
  "aho-corasick",
  "base64 0.22.1",
  "craft-heif",
- "deckcraft-fonts",
  "deckcraft-pptx",
- "deckcraft-render",
  "depaper-child",
  "depaper-office",
- "depaper-slide-pdf",
  "depaper-test-documents",
  "fax 0.3.0",
  "flate2",
@@ -2750,7 +2339,10 @@ dependencies = [
  "tracing-subscriber",
  "unicode-normalization",
  "uturis-base",
+ "uturis-deckcraft-fonts",
+ "uturis-deckcraft-render",
  "uturis-picture",
+ "uturis-slide-pdf",
 ]
 
 [[package]]
@@ -2767,23 +2359,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "unicode-normalization",
-]
-
-[[package]]
-name = "depaper-slide-pdf"
-version = "0.0.0"
-dependencies = [
- "deckcraft-fonts",
- "deckcraft-geom",
- "deckcraft-model",
- "deckcraft-render",
- "deckcraft-text",
- "depaper-pdf-pictures",
- "image",
- "krilla",
- "kurbo",
- "skrifa 0.47.0",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2948,15 +2523,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
-name = "ecolor"
-version = "0.37.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31bcbef0d4263a63eb32c4834e5d711613035ce1333468e107d928923e21e6e2"
-dependencies = [
- "emath",
-]
-
-[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2980,24 +2546,6 @@ name = "email_address"
 version = "0.2.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ab6bbd053d3cdc62ba3de82aae11530a97bbd5b3a572fbdbcd0f0e545e3ff21"
-
-[[package]]
-name = "emath"
-version = "0.37.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e73ce90f54750be8672c02be0743fe47530e6f251e066f0ee2869b59eb297af5"
-
-[[package]]
-name = "embedded-io"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef1a6892d9eef45c8fa6b9e0086428a2cca8491aca8f787c534a3d6d0bcb3ced"
-
-[[package]]
-name = "embedded-io"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "encodify"
@@ -3045,7 +2593,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1027f7680c853e056ebcec683615fb6fbbc07dbaa13b4d5d9442b146ded4ecef"
 dependencies = [
  "enumflags2_derive",
- "serde",
 ]
 
 [[package]]
@@ -3058,10 +2605,6 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
-
-[[package]]
-name = "epaint_default_fonts"
-version = "0.37.0"
 
 [[package]]
 name = "equivalent"
@@ -3087,7 +2630,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3116,16 +2659,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2"
 dependencies = [
  "parking",
- "pin-project-lite",
-]
-
-[[package]]
-name = "event-listener-strategy"
-version = "0.5.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93"
-dependencies = [
- "event-listener",
  "pin-project-lite",
 ]
 
@@ -3263,17 +2796,6 @@ name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
-
-[[package]]
-name = "fixed_decimal"
-version = "0.7.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2214fb00f669ee96bee5bb29dfb1ddabe058b2bc426817efc79afa03c9bc55ae"
-dependencies = [
- "displaydoc",
- "smallvec",
- "writeable",
-]
 
 [[package]]
 name = "flate2"
@@ -3433,7 +2955,7 @@ checksum = "7faf4684e58845f735514afb09ff7404ab7c26faf9f4d84dbc783a691256ee07"
 dependencies = [
  "io-lifetimes 2.0.4",
  "rustix",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3693,38 +3215,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gridcraft-engine"
-version = "0.20.0"
-source = "git+https://github.com/storytold/gridcraft?rev=75bd528a468fd42a1ad2855fd82a1d691c35bcec#75bd528a468fd42a1ad2855fd82a1d691c35bcec"
-dependencies = [
- "cap-std",
- "craft-csv",
- "craft-gridcraft-format",
- "craft-html 0.1.0 (git+https://github.com/storytold/craft-libs?rev=d525cf04982a102cd219b437c96f4823b831d436)",
- "craft-pages",
- "encoding_rs",
- "getrandom 0.4.3",
- "gridcraft-calc",
- "gridcraft-chart",
- "gridcraft-core",
- "gridcraft-formula",
- "gridcraft-functions",
- "gridcraft-math",
- "gridcraft-model",
- "gridcraft-numfmt",
- "gridcraft-pdf",
- "gridcraft-xlsx",
- "image",
- "log",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "unicode-segmentation",
- "url",
- "web-time",
-]
-
-[[package]]
 name = "gridcraft-formula"
 version = "0.20.0"
 source = "git+https://github.com/storytold/gridcraft?rev=75bd528a468fd42a1ad2855fd82a1d691c35bcec#75bd528a468fd42a1ad2855fd82a1d691c35bcec"
@@ -3776,17 +3266,6 @@ version = "0.20.0"
 source = "git+https://github.com/storytold/gridcraft?rev=75bd528a468fd42a1ad2855fd82a1d691c35bcec#75bd528a468fd42a1ad2855fd82a1d691c35bcec"
 dependencies = [
  "gridcraft-core",
-]
-
-[[package]]
-name = "gridcraft-pdf"
-version = "0.20.0"
-dependencies = [
- "depaper-pdf-pictures",
- "image",
- "krilla",
- "unicode-bidi",
- "wordcraft-fonts",
 ]
 
 [[package]]
@@ -4126,21 +3605,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "icu_calendar"
-version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "58655df2f728e46e4eee80bddebefacf52ec3e77cdb925014b47c5a5905eb55c"
-dependencies = [
- "calendrical_calculations",
- "displaydoc",
- "icu_locale_core",
- "icu_provider",
- "serde",
- "tinystr",
- "zerovec",
-]
-
-[[package]]
 name = "icu_collections"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4155,47 +3619,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "icu_datetime"
-version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c44df99c4c5297b05653d1a1629f13bdc9fd4044acfbbaf30b15194a1eed4cd6"
-dependencies = [
- "displaydoc",
- "fixed_decimal",
- "icu_calendar",
- "icu_decimal",
- "icu_locale_core",
- "icu_pattern",
- "icu_plurals",
- "icu_provider",
- "icu_time",
- "potential_utf",
- "serde",
- "smallvec",
- "tinystr",
- "writeable",
- "zerotrie",
- "zerovec",
-]
-
-[[package]]
-name = "icu_decimal"
-version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9eb8f655bba2d0c0459e43a5b0e6cd3cd388109898fb3d85d048165e8b0abd08"
-dependencies = [
- "displaydoc",
- "fixed_decimal",
- "icu_locale_core",
- "icu_pattern",
- "icu_plurals",
- "icu_provider",
- "serde",
- "writeable",
- "zerovec",
-]
-
-[[package]]
 name = "icu_locale_core"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4203,31 +3626,10 @@ checksum = "d56e28588da92eee5c3201a6eff33fabdd49b62269c8938d4ff050ce4d900deb"
 dependencies = [
  "displaydoc",
  "litemap",
- "serde",
  "tinystr",
  "writeable",
  "zerovec",
 ]
-
-[[package]]
-name = "icu_locale_fallback"
-version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "251af8e57c9400e3eb58242fe5b8b1152b2a64fdf4cf632f923c38ccee6f2fa9"
-dependencies = [
- "icu_locale_core",
- "icu_locale_fallback_data",
- "icu_provider",
- "potential_utf",
- "tinystr",
- "zerovec",
-]
-
-[[package]]
-name = "icu_locale_fallback_data"
-version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "decf2a22ec8fa68f1a0c1129a3f8583f8f8bc24e8b9ccbe98ead99f62a4dc3a8"
 
 [[package]]
 name = "icu_normalizer"
@@ -4240,9 +3642,6 @@ dependencies = [
  "icu_properties",
  "icu_provider",
  "smallvec",
- "utf16_iter",
- "utf8_iter",
- "write16",
  "zerovec",
 ]
 
@@ -4251,32 +3650,6 @@ name = "icu_normalizer_data"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1563da1ed3e0b3bf3d74c9b85917ac9c56464d2f57242270c09c9e752f8021a0"
-
-[[package]]
-name = "icu_pattern"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bc43ce0e76ee8cb0482dc6e2dbb9b76278e8038f45daabf2a2877577e2ceb18f"
-dependencies = [
- "displaydoc",
- "either",
- "serde",
- "writeable",
- "zerovec",
-]
-
-[[package]]
-name = "icu_plurals"
-version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e475e6766ef87b1d3c1f97be6363995b0bfaeddbc789671615df598a97ff0593"
-dependencies = [
- "displaydoc",
- "fixed_decimal",
- "icu_provider",
- "serde",
- "zerovec",
-]
 
 [[package]]
 name = "icu_properties"
@@ -4307,52 +3680,9 @@ checksum = "d27bbb9d3abbefac45d55f647c9de1d44aafcd1186eb91879afef17c396c3e73"
 dependencies = [
  "displaydoc",
  "icu_locale_core",
- "postcard",
- "serde",
- "stable_deref_trait",
  "writeable",
  "yoke",
  "zerofrom",
- "zerotrie",
- "zerovec",
-]
-
-[[package]]
-name = "icu_provider_adapters"
-version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df887bc4f55dbc773c7c45a0c7dfa75be886f7b7812830a71ab7271cc1801820"
-dependencies = [
- "icu_locale_fallback",
- "icu_provider",
-]
-
-[[package]]
-name = "icu_provider_blob"
-version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5916b44fac319d3f58e4d8d805a627df19e27937b582cd99fcde3bb6b7ce1b0e"
-dependencies = [
- "icu_provider",
- "postcard",
- "serde",
- "writeable",
- "zerotrie",
- "zerovec",
-]
-
-[[package]]
-name = "icu_time"
-version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af37e1c3b9f3ab564b619fdf4b22de169f6381eb0f7048e3ca454290c438126b"
-dependencies = [
- "calendrical_calculations",
- "displaydoc",
- "icu_calendar",
- "icu_locale_core",
- "icu_provider",
- "serde",
  "zerotrie",
  "zerovec",
 ]
@@ -4482,7 +3812,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "174362052ac8354d7e0c8be593872c476f204f83e6c4987d9ba760a3d801de26"
 dependencies = [
  "io-lifetimes 3.0.1",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4610,33 +3940,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cb26cec98cce3a3d96cbb7bced3c4b16e3d13f27ec56dbd62cbc8f39cfb9d653"
 dependencies = [
  "cpufeatures 0.2.17",
-]
-
-[[package]]
-name = "krilla"
-version = "0.8.2"
-source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
-dependencies = [
- "base64 0.22.1",
- "bumpalo",
- "flate2",
- "float-cmp",
- "gif",
- "image-webp",
- "imagesize 0.14.0",
- "indexmap",
- "pdf-writer 0.15.0",
- "png",
- "rayon",
- "rustc-hash",
- "siphasher",
- "skrifa 0.42.1",
- "smallvec",
- "subsetter",
- "tiny-skia-path",
- "xmp-writer",
- "yoke",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -4793,9 +4096,6 @@ name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
-dependencies = [
- "serde_core",
-]
 
 [[package]]
 name = "lock_api"
@@ -5102,7 +4402,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5466,17 +4766,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
-name = "piper"
-version = "0.2.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c835479a4443ded371d6c535cbfd8d31ad92c5d23ae9770a61bc155e4992a3c1"
-dependencies = [
- "atomic-waker",
- "fastrand",
- "futures-io",
-]
-
-[[package]]
 name = "piston-float"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5540,25 +4829,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "postcard"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5431b3dcfdf6d1985c87d11f267a171c0dec0a8cd544c6727b747d36365f1fca"
-dependencies = [
- "cobs",
- "embedded-io 0.4.0",
- "embedded-io 0.6.1",
- "serde",
-]
-
-[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661"
 dependencies = [
- "serde_core",
- "writeable",
  "zerovec",
 ]
 
@@ -5591,15 +4866,6 @@ checksum = "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0"
 dependencies = [
  "proc-macro2",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "proc-macro-crate"
-version = "3.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e67ba7e9b2b56446f1d419b1d807906278ffa1a658a8a5d8a39dcb1f5a78614f"
-dependencies = [
- "toml_edit",
 ]
 
 [[package]]
@@ -6090,7 +5356,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6398,6 +5664,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "sevenz-rust2"
+version = "0.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "efc3f083f72b3e6eb599b32659a3fad0297d5b0eb36ba219c56c7143c3fc768d"
+dependencies = [
+ "aes",
+ "cbc",
+ "crc32fast",
+ "getrandom 0.4.3",
+ "js-sys",
+ "lzma-rust2",
+ "sha2 0.11.3",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -6896,18 +6178,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sys-locale"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
-dependencies = [
- "js-sys",
- "libc",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
 name = "tantivy"
 version = "0.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7071,7 +6341,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7292,18 +6562,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49"
 dependencies = [
  "serde_core",
-]
-
-[[package]]
-name = "toml_edit"
-version = "0.25.22+spec-1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
-dependencies = [
- "indexmap",
- "toml_datetime",
- "toml_parser",
- "winnow",
 ]
 
 [[package]]
@@ -7669,15 +6927,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "utf16_iter"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c7de35d9d8757dbc1f5125dc8b51438c68b4430546a735c3a9b91aaaaf9a18a"
-dependencies = [
- "utf_types",
-]
-
-[[package]]
 name = "utf16string"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7722,12 +6971,230 @@ checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 [[package]]
 name = "uturis-base"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=1d0c60c93c4e2da6953eb9c3a3038af279263d46#1d0c60c93c4e2da6953eb9c3a3038af279263d46"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+
+[[package]]
+name = "uturis-craft-pdf"
+version = "0.1.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "thiserror 2.0.21",
+ "uturis-krilla",
+]
+
+[[package]]
+name = "uturis-deckcraft-fonts"
+version = "0.20.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "craft-font-catalog",
+ "harfrust 0.13.3",
+ "kurbo",
+ "log",
+ "skrifa 0.47.0",
+ "unicode-bidi",
+ "uturis-last-font",
+]
+
+[[package]]
+name = "uturis-deckcraft-render"
+version = "0.20.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348)",
+ "deckcraft-anim",
+ "deckcraft-color",
+ "deckcraft-geom",
+ "deckcraft-model",
+ "image",
+ "kurbo",
+ "log",
+ "skrifa 0.47.0",
+ "uturis-deckcraft-fonts",
+ "uturis-deckcraft-text",
+ "vello_common",
+ "vello_cpu",
+]
+
+[[package]]
+name = "uturis-deckcraft-text"
+version = "0.20.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "chrono",
+ "craft-text 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c7f3ca30aba60683533097983e3a3a18eace6348)",
+ "deckcraft-color",
+ "deckcraft-geom",
+ "deckcraft-model",
+ "image",
+ "unicode-bidi",
+ "unicode-linebreak",
+ "unicode-segmentation",
+ "uturis-deckcraft-fonts",
+]
+
+[[package]]
+name = "uturis-gridcraft-engine"
+version = "0.20.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "cap-std",
+ "craft-csv",
+ "craft-gridcraft-format",
+ "craft-html 0.1.0 (git+https://github.com/storytold/craft-libs?rev=d525cf04982a102cd219b437c96f4823b831d436)",
+ "craft-pages",
+ "encoding_rs",
+ "getrandom 0.4.3",
+ "gridcraft-calc",
+ "gridcraft-chart",
+ "gridcraft-core",
+ "gridcraft-formula",
+ "gridcraft-functions",
+ "gridcraft-math",
+ "gridcraft-model",
+ "gridcraft-numfmt",
+ "gridcraft-xlsx",
+ "image",
+ "log",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
+ "url",
+ "uturis-sheet-pdf",
+ "web-time",
+]
+
+[[package]]
+name = "uturis-krilla"
+version = "0.8.2"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "base64 0.22.1",
+ "bumpalo",
+ "flate2",
+ "float-cmp",
+ "gif",
+ "image-webp",
+ "imagesize 0.14.0",
+ "indexmap",
+ "pdf-writer 0.15.0",
+ "png",
+ "rayon",
+ "rustc-hash",
+ "siphasher",
+ "skrifa 0.42.1",
+ "smallvec",
+ "subsetter",
+ "tiny-skia-path",
+ "xmp-writer",
+ "yoke",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "uturis-last-font"
+version = "0.0.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+
+[[package]]
+name = "uturis-odf-pages"
+version = "0.0.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "craft-math 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-odf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-xml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "deckcraft-geom",
+ "deckcraft-model",
+ "image",
+ "kurbo",
+ "uturis-deckcraft-render",
+ "uturis-deckcraft-text",
+]
+
+[[package]]
+name = "uturis-odf-sheets"
+version = "0.0.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "craft-odf 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-xml 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "deckcraft-model",
+ "gridcraft-core",
+ "gridcraft-model",
+ "image",
+ "quick-xml 0.42.0",
+ "uturis-deckcraft-render",
+ "uturis-gridcraft-engine",
+ "uturis-odf-pages",
+ "uturis-sheet-pdf",
+]
+
+[[package]]
+name = "uturis-office"
+version = "0.0.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "base64 0.22.1",
+ "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-html 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-rtf",
+ "craft-xlsx 0.1.0 (git+https://github.com/storytold/craft-libs?rev=d525cf04982a102cd219b437c96f4823b831d436)",
+ "deckcraft-model",
+ "deckcraft-ppt",
+ "deckcraft-pptx",
+ "encoding_rs",
+ "gridcraft-core",
+ "gridcraft-model",
+ "gridcraft-xlsx",
+ "image",
+ "jiff",
+ "mail-parser",
+ "quick-xml 0.42.0",
+ "serde",
+ "thiserror 2.0.21",
+ "uturis-base",
+ "uturis-deckcraft-fonts",
+ "uturis-gridcraft-engine",
+ "uturis-odf-pages",
+ "uturis-odf-sheets",
+ "uturis-old-sheets",
+ "uturis-pdf-pictures",
+ "uturis-sheet-pdf",
+ "uturis-slide-pdf",
+ "uturis-wordcraft-pdf",
+ "wordcraft-doc",
+ "wordcraft-docbin",
+ "wordcraft-docx",
+ "wordcraft-fonts",
+ "wordcraft-formats",
+ "wordcraft-layout",
+]
+
+[[package]]
+name = "uturis-old-sheets"
+version = "0.0.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "uturis-pdf-pictures"
+version = "0.0.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "image",
+ "rayon",
+]
 
 [[package]]
 name = "uturis-picture"
 version = "0.0.0"
-source = "git+https://github.com/stokaro/uturis?rev=1d0c60c93c4e2da6953eb9c3a3038af279263d46#1d0c60c93c4e2da6953eb9c3a3038af279263d46"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
 dependencies = [
  "fax 0.3.0",
  "flate2",
@@ -7741,6 +7208,55 @@ dependencies = [
  "uturis-base",
  "weezl",
  "zune-jpeg",
+]
+
+[[package]]
+name = "uturis-sheet-pdf"
+version = "0.0.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "image",
+ "unicode-bidi",
+ "uturis-krilla",
+ "uturis-pdf-pictures",
+ "wordcraft-fonts",
+]
+
+[[package]]
+name = "uturis-slide-pdf"
+version = "0.0.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "deckcraft-geom",
+ "deckcraft-model",
+ "image",
+ "kurbo",
+ "skrifa 0.47.0",
+ "thiserror 2.0.21",
+ "uturis-deckcraft-fonts",
+ "uturis-deckcraft-render",
+ "uturis-deckcraft-text",
+ "uturis-krilla",
+ "uturis-pdf-pictures",
+]
+
+[[package]]
+name = "uturis-wordcraft-pdf"
+version = "0.22.0"
+source = "git+https://github.com/stokaro/uturis?rev=43c79ba9d085da5e82a533bb6c03b73a1de2c26e#43c79ba9d085da5e82a533bb6c03b73a1de2c26e"
+dependencies = [
+ "chrono",
+ "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "image",
+ "js-sys",
+ "kurbo",
+ "log",
+ "thiserror 2.0.21",
+ "uturis-craft-pdf",
+ "wordcraft-doc",
+ "wordcraft-fonts",
+ "wordcraft-geom",
+ "wordcraft-layout",
 ]
 
 [[package]]
@@ -7948,7 +7464,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8200,7 +7716,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774"
 dependencies = [
  "bitflags",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8329,25 +7845,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wordcraft-pdf"
-version = "0.22.0"
-source = "git+https://github.com/storytold/wordcraft?rev=500d00048df5347924bb2d1c4c3221568e957bfc#500d00048df5347924bb2d1c4c3221568e957bfc"
-dependencies = [
- "chrono",
- "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
- "craft-pdf",
- "image",
- "js-sys",
- "kurbo",
- "log",
- "thiserror 2.0.21",
- "wordcraft-doc",
- "wordcraft-fonts",
- "wordcraft-geom",
- "wordcraft-layout",
-]
-
-[[package]]
 name = "write-fonts"
 version = "0.48.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8361,19 +7858,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "write16"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1890f4022759daae28ed4fe62859b1236caebfc61ede2f63ed4e695f3f6d936"
-
-[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
-dependencies = [
- "either",
-]
 
 [[package]]
 name = "wuff"
@@ -8471,63 +7959,53 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "5.19.0"
+version = "6.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907"
+checksum = "e4adc72f1c326825fe21d3f56b348c70f0c300910f33154204b9b661f0803142"
 dependencies = [
- "async-broadcast",
- "async-executor",
- "async-io",
- "async-lock",
- "async-process",
- "async-recursion",
- "async-task",
  "async-trait",
- "blocking",
- "enumflags2",
- "event-listener",
+ "bitflags",
+ "endi",
  "futures-core",
- "futures-lite",
  "hex",
  "libc",
  "ordered-stream",
- "rustix",
  "serde",
  "serde_repr",
- "tracing",
  "uds_windows",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "winnow",
  "zbus_macros",
- "zbus_names",
- "zvariant",
+ "zbus_utils",
+ "zcheapstr",
+ "zocket",
+ "zruntime",
 ]
 
 [[package]]
 name = "zbus_macros"
-version = "5.19.0"
+version = "6.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2990635d09ade6df1868f72f8cac69a876a90981e8bd3c40b1be413f8dc88f40"
+checksum = "20a1d9475002d1c9c4384c132dc115c530a26780472885d271202e1c7366e375"
 dependencies = [
- "proc-macro-crate",
  "proc-macro2",
  "quote",
  "syn 3.0.10",
- "zbus_names",
- "zvariant",
- "zvariant_utils",
+ "zbus_utils",
 ]
 
 [[package]]
-name = "zbus_names"
-version = "4.3.5"
+name = "zbus_utils"
+version = "6.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "812a12be4ead7a59e18ea8f047d08add0066b73bc62fc1467066a2472ae088dd"
+checksum = "7b180774785a9d3ae6695dbf0d0baac91eb4facef62f7be0007d3e3965d86fc6"
 dependencies = [
+ "proc-macro2",
+ "quote",
  "serde",
+ "syn 3.0.10",
  "winnow",
- "zvariant",
 ]
 
 [[package]]
@@ -8607,11 +8085,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4ea269c3bd32f0a32c321907a2ae912ba6f4649bb0fc764a15627e99a7095a3f"
 dependencies = [
  "displaydoc",
- "litemap",
- "serde_core",
  "yoke",
  "zerofrom",
- "zerovec",
 ]
 
 [[package]]
@@ -8670,6 +8145,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
+name = "zocket"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17f93525a9098423fbb5e6106aec63a65c00ef72ead7e25b8c494b68ba6ce66c"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "zopfli"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8679,6 +8164,19 @@ dependencies = [
  "crc32fast",
  "log",
  "simd-adler32",
+]
+
+[[package]]
+name = "zruntime"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "48c0667dd8e1db295f4b839a567215743351653ab1668026f47bf8ebc848eb23"
+dependencies = [
+ "futures-core",
+ "futures-io",
+ "libc",
+ "windows-sys 0.61.2",
+ "zocket",
 ]
 
 [[package]]
@@ -8718,45 +8216,4 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cba11ecd07cc23351500e840ae03841b7e4997923ec8e4832ee3ae199ea0b6b4"
 dependencies = [
  "zune-core",
-]
-
-[[package]]
-name = "zvariant"
-version = "5.15.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "80bf6d6cd6a4b601acb64cfb8284cdc643fcfa75ef26ae3c46ec8aa4e8a1fbb7"
-dependencies = [
- "endi",
- "enumflags2",
- "serde",
- "winnow",
- "zcheapstr",
- "zvariant_derive",
- "zvariant_utils",
-]
-
-[[package]]
-name = "zvariant_derive"
-version = "5.15.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef2672456ba1cb54b5eaec136e63135b3c7495fb938e53b28a62e633496d486d"
-dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
- "zvariant_utils",
-]
-
-[[package]]
-name = "zvariant_utils"
-version = "4.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bad0294361a320b694a328460dc73add56c306150f5cb6bfafc44446120008a3"
-dependencies = [
- "proc-macro2",
- "quote",
- "serde",
- "syn 3.0.10",
- "winnow",
 ]

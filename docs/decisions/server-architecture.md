@@ -57,10 +57,7 @@ What exists now: the server with its [settings](../settings.md), the three datab
 | `depaper-dates` | Finds the [printed date](../imports.md#the-date-on-the-paper) in a text, with the names of months in all languages. It knows no documents and no database | started |
 | `depaper-child` | Child processes with limits, for documents and for templates. It knows neither of them | started |
 | `depaper-processing` | OCR, conversion, thumbnails | started, see [document-engines.md](document-engines.md) |
-| `depaper-office` | Reads office files and draws their pages, see [office-files.md](office-files.md). It gets the content of a file and returns its type, or text, properties and a PDF. It knows no settings, no database and no server, and only `depaper-processing` uses it, in a child process | built for six types (#116) |
-| `depaper-slide-pdf` | Writes the pages of presentations, see [office-files.md](office-files.md#own-page-output-for-presentations). Only `depaper-office` uses it | started |
-| `depaper-pdf-pictures` | Photos and other pictures for the two crates that write PDF files, `depaper-slide-pdf` and `gridcraft-pdf`: a JPEG as it is, and few pictures in the memory at the same time. It knows no other crate of Depaper | started |
-| `gridcraft-pdf` (in `crates/sheet-pdf`), `epaint_default_fonts` (in `crates/last-font`) | They take the place of two crates that the libraries for office files use, see [office-files.md](office-files.md#changes-to-foreign-code) | started |
+| `depaper-office` | Connects the worker to Uturis and ArcForge and formats the list of losses. See [office-files.md](office-files.md). | built |
 | `depaper-search` | Full-text index and query language, see [search.md](../search.md). It knows no permissions and no database | started, without similar documents (#208) and completion of words (#137) |
 | `depaper-texts` | The texts that a person reads in an answer, in all languages, and the choice of the language | started, English and German |
 | `depaper-takeover` | Reads an existing database of the reference, see [takeover.md](takeover.md) | started |
