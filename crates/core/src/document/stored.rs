@@ -2,8 +2,11 @@
 //! a client.
 
 use std::fs::Metadata;
+use std::path::Path;
 
-use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Query};
+use depaper_database::sea_query::{
+    Alias, Condition, Expr, ExprTrait, LockType, OnConflict, Order, Query, SelectStatement,
+};
 use depaper_database::{Connection, FromRow};
 use depaper_storage::{
     Error as StorageError, Folder, Identity, LoadedFile, MediaStore, default_name, extension,
@@ -11,10 +14,12 @@ use depaper_storage::{
 };
 use depaper_texts::Text;
 
+use super::Document;
 use super::filter::Related;
 use super::holders::old_data;
 use super::parts::FILES;
 use crate::access::column;
+use crate::object::visible;
 use crate::trash::coming_thumbnail;
 use crate::{Access, Action, Actor, Archive, Date, Error, Kind, Right, moves};
 
@@ -81,7 +86,33 @@ pub struct StoredVersion {
     has_hidden_name: bool,
 }
 
+/// What must still match when an archive is ready to leave the server.
+/// The name can reveal a hidden label or correspondent even if the actor
+/// can still see the document itself.
+#[derive(Debug, PartialEq, Eq, FromRow)]
+pub struct DownloadVersion {
+    document_id: i64,
+    current_file_id: i64,
+    modified_at: i64,
+    moved_at: Option<i64>,
+    has_followed_path: bool,
+    has_hidden_name: bool,
+    correspondent_name: Option<String>,
+}
+
 impl StoredVersion {
+    pub fn for_download(&self) -> DownloadVersion {
+        DownloadVersion {
+            document_id: self.document_id,
+            current_file_id: self.id,
+            modified_at: self.modified_at,
+            moved_at: self.moved_at,
+            has_followed_path: self.has_followed_path,
+            has_hidden_name: self.has_hidden_name,
+            correspondent_name: self.correspondent_name.clone(),
+        }
+    }
+
     pub fn original(&self) -> Location {
         self.location(Folder::Originals, self.original_name())
     }
@@ -239,6 +270,16 @@ impl StoredVersion {
         self.has_hidden_name || self.has_followed_path
     }
 
+    /// The name for a client who saves the original or the archive file.
+    pub fn name_of(&self, folder: Folder) -> String {
+        let path = match folder {
+            Folder::ArchiveFiles => self.archive_name().unwrap_or_default(),
+            _ => self.original_name(),
+        };
+        let extension = Path::new(&path).extension().unwrap_or_default();
+        self.file_name(&extension.to_string_lossy())
+    }
+
     /// The name for a client who saves the file. The extension can be empty.
     pub fn file_name(&self, extension: &str) -> String {
         let correspondent = self.correspondent_name.as_deref();
@@ -383,6 +424,60 @@ impl Archive {
         one_stored(&mut connection, actor, this).await
     }
 
+    /// The newest version of a document. It is nothing if the document is gone, or if
+    /// the actor cannot see it.
+    pub async fn newest_version(
+        &self,
+        actor: &Actor,
+        document: i64,
+    ) -> Result<Option<StoredVersion>, Error> {
+        actor.require(Right::To(Action::View, Kind::Document))?;
+        let newest = visible::<Document>(actor)
+            .expr(Kind::Document.column("current_file_id"))
+            .and_where(Kind::Document.column("id").eq(document))
+            .take();
+        let newest = stored(actor, column(FILES, "id").in_subquery(newest));
+        let mut connection = self.database().connection().await?;
+        Ok(connection.fetch_optional(&newest).await?)
+    }
+
+    /// Recheck the packed versions in one query, in document order.
+    pub async fn check_download(
+        &self,
+        actor: &Actor,
+        packed: &[DownloadVersion],
+    ) -> Result<(), Error> {
+        let actor = self.renewed(actor).await?;
+        let kind = Kind::Document;
+        actor.require(Right::To(Action::View, kind))?;
+        let mut connection = self.database().connection().await?;
+        let ids: Vec<_> = packed.iter().map(|one| one.document_id).collect();
+        let wanted = connection.system().id_in_set(kind.column("id"), &ids);
+        let hidden = Expr::case(hidden_names(&actor), true).finally(false);
+        let current = visible::<Document>(&actor)
+            .inner_join(
+                Alias::new(FILES),
+                kind.column("current_file_id").eq(column(FILES, "id")),
+            )
+            .expr_as(kind.column("id"), Alias::new("document_id"))
+            .exprs(["current_file_id", "modified_at", "moved_at"].map(|name| kind.column(name)))
+            .expr(column(FILES, "has_followed_path"))
+            .expr_as(hidden, Alias::new("has_hidden_name"))
+            .expr_as(correspondent(&actor), Alias::new("correspondent_name"))
+            .and_where(column(FILES, "deleted_at").is_null())
+            .and_where(wanted)
+            .order_by_expr(kind.column("id"), Order::Asc)
+            .take();
+        let now: Vec<DownloadVersion> = connection.fetch_all(&current).await?;
+        if now.len() != packed.len() {
+            return Err(Error::Forbidden(Text::DocumentHidden));
+        }
+        if now != packed {
+            return Err(Error::ChangedMeanwhile);
+        }
+        Ok(())
+    }
+
     /// The same version as it is now, for whoever could see it a moment before.
     pub(crate) async fn stored_again(
         &self,
@@ -425,9 +520,9 @@ impl Archive {
         check: &FileCheck,
     ) -> Result<(), Error> {
         let part = part_in(folder);
-        let mut connection = self.database().writer().await?;
         match check {
             FileCheck::Copied(identity) => {
+                let mut connection = self.database().writer().await?;
                 let update = OnConflict::column(Alias::new("file_id"))
                     .update_column(Alias::new(part))
                     .to_owned();
@@ -440,8 +535,18 @@ impl Archive {
                 connection.execute(&note).await?;
             }
             FileCheck::Other if version.has_notes => {
+                // Two checks of the same version can start together. Keep the
+                // losses the other check recorded while this one read the file.
+                let mut transaction = self.database().begin().await?;
+                let row = Query::select()
+                    .from(Alias::new(FILES))
+                    .column(Alias::new("lost_files"))
+                    .and_where(Expr::col(Alias::new("id")).eq(version.id))
+                    .lock(LockType::Update)
+                    .take();
+                let (lost,): (Option<String>,) = transaction.fetch_one(&row).await?;
                 // Always in this order, as the start writes them.
-                let lost = version.lost_files.as_deref().unwrap_or_default();
+                let lost = lost.as_deref().unwrap_or_default();
                 let lost: Vec<_> = ["original", "archive", "thumbnail"]
                     .into_iter()
                     .filter(|name| *name == part || lost.split(',').any(|lost| lost == *name))
@@ -452,7 +557,8 @@ impl Archive {
                     .value(Alias::new("loss_is_known"), false)
                     .and_where(Expr::col(Alias::new("id")).eq(version.id))
                     .take();
-                connection.execute(&note).await?;
+                transaction.execute(&note).await?;
+                transaction.commit().await?;
             }
             FileCheck::Known | FileCheck::Other => {}
         }
@@ -465,6 +571,12 @@ pub(crate) async fn one_stored(
     actor: &Actor,
     this: Expr,
 ) -> Result<StoredVersion, Error> {
+    let found = connection.fetch_optional(&stored(actor, this)).await?;
+    found.ok_or(Error::NotFound)
+}
+
+/// The versions for which `this` is true.
+fn stored(actor: &Actor, this: Expr) -> SelectStatement {
     let documents = Alias::new(Kind::Document.place().table);
     let mut found = Query::select()
         .from(Alias::new(FILES))
@@ -506,7 +618,18 @@ pub(crate) async fn one_stored(
         .exprs(
             ["modified_at", "moved_at", "created", "title"].map(|name| Kind::Document.column(name)),
         );
-    let correspondent = actor
+    let correspondent = correspondent(actor);
+    let has_hidden_name = Expr::case(hidden_names(actor), true).finally(false);
+    let has_notes = Expr::case(Expr::exists(old_data()), true).finally(false);
+    found
+        .expr_as(has_notes, Alias::new("has_notes"))
+        .expr_as(correspondent, Alias::new("correspondent_name"))
+        .expr_as(has_hidden_name, Alias::new("has_hidden_name"));
+    found
+}
+
+fn correspondent(actor: &Actor) -> SelectStatement {
+    actor
         .visible(Kind::Correspondent)
         .expr(Kind::Correspondent.column("name"))
         .and_where(
@@ -514,13 +637,5 @@ pub(crate) async fn one_stored(
                 .column("id")
                 .eq(Kind::Document.column("correspondent_id")),
         )
-        .take();
-    let has_hidden_name = Expr::case(hidden_names(actor), true).finally(false);
-    let has_notes = Expr::case(Expr::exists(old_data()), true).finally(false);
-    found
-        .expr_as(has_notes, Alias::new("has_notes"))
-        .expr_as(correspondent, Alias::new("correspondent_name"))
-        .expr_as(has_hidden_name, Alias::new("has_hidden_name"));
-    let found = connection.fetch_optional(&found).await?;
-    found.ok_or(Error::NotFound)
+        .take()
 }

@@ -750,12 +750,36 @@ bulk-unknown =
     }
 # The button of the menu with the next two actions.
 bulk-more = Actions
+download-selected = Download …
 turn = Turn the pages …
 join = Join …
 read-again = Read again …
 delete-selected = Delete …
 # $names has the titles of the first documents.
 names-and-more = { $names } and { $count } more
+zip-question =
+    { $count ->
+        [one] Download { $count } document?
+       *[other] Download { $count } documents?
+    }
+# missing-files.txt is the name of a file, and stays as it is.
+zip-help = The files come as one ZIP file. If the server cannot read one of them, missing-files.txt in it says which one.
+# The label of a list with the next three entries.
+zip-files = Files
+zip-archive = Archive versions
+zip-originals = Originals
+zip-both = Archive versions and originals
+zip-archive-help = Of a document without an archive version, the original comes.
+zip-folders = Use the folders and names of the archive
+zip-folders-help = Without this, the name of each file has the date, the correspondent and the title.
+zip-confirm = Download
+# In a popup, after the button. Nobody knows here when the file is complete.
+zip-started =
+    { $count ->
+        [one] Your browser gets { $count } document as a ZIP file, and shows how far it is.
+       *[other] Your browser gets { $count } documents as one ZIP file, and shows how far it is.
+    }
+zip-failed = The download did not begin.
 turn-not-owner = One of the selected documents belongs to somebody else. Only the owner can turn its pages.
 # $count is the largest number.
 turn-too-many = Depaper can turn { $count } documents at once, and not more. Select fewer.

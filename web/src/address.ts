@@ -26,6 +26,15 @@ export function readCookie(name: string): string | undefined {
   return cookie?.slice(start.length);
 }
 
+/** The server clears this marker as soon as the browser can save the attachment. */
+export function markDownload(id: string, waiting: boolean): void {
+  const name = `${cookiePrefix()}depaper_download_${id}`;
+  const value = waiting ? '1' : '; Max-Age=0';
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  // biome-ignore lint/suspicious/noDocumentCookie: the other way needs a page with HTTPS
+  document.cookie = `${name}=${value}; Path=/; SameSite=Lax${secure}`;
+}
+
 export function apiAddress(path: `/api/${string}`): string {
   return `${basePath.replace(/\/$/, '')}${path}`;
 }

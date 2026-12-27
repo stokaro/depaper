@@ -18,6 +18,42 @@ use crate::texts::Text;
 pub(crate) const TOKEN_CHALLENGE: &str = "Token";
 const PASSWORD_CHALLENGE: &str = "Basic realm=\"api\"";
 
+/// What a request says about its user.
+enum Credential {
+    /// The value behind `Basic`, not decoded yet.
+    Password(String),
+    Token(String),
+    /// The cookie of a session, or nothing.
+    Session,
+}
+
+impl Credential {
+    fn of(headers: &HeaderMap) -> Self {
+        // Several headers are one with a comma, as in RFC 9110. No credential has a
+        // comma, so together they are wrong. It must not depend on their order who
+        // sends the request.
+        let headers = headers.get_all(AUTHORIZATION).iter();
+        let header = headers.map(HeaderValue::as_bytes).collect::<Vec<_>>();
+        let header = header.join(&b","[..]);
+        // A character that is not possible becomes another one. So the credential
+        // stays, and is wrong.
+        let credential = String::from_utf8_lossy(&header);
+        let credential = credential.trim();
+        let (scheme, value) = credential
+            .split_once(|character: char| character.is_ascii_whitespace())
+            .unwrap_or((credential, ""));
+        let value = value.trim().to_owned();
+        if scheme.eq_ignore_ascii_case("basic") {
+            Self::Password(value)
+        } else if scheme.eq_ignore_ascii_case("token") {
+            Self::Token(value)
+        } else {
+            // Any other scheme counts as no credential.
+            Self::Session
+        }
+    }
+}
+
 /// The actor of a request, or nothing if the request has no credential. The
 /// first kind of credential decides, and a wrong one is an error.
 pub(crate) async fn actor(
@@ -25,28 +61,10 @@ pub(crate) async fn actor(
     request: &Parts,
     visit: &Visit,
 ) -> Result<Option<Actor>, Failure> {
-    // Several headers are one with a comma, as in RFC 9110. No credential has a
-    // comma, so together they are wrong. It must not depend on their order who
-    // sends the request.
-    let headers = request.headers.get_all(AUTHORIZATION).iter();
-    let header = headers.map(HeaderValue::as_bytes).collect::<Vec<_>>();
-    let header = header.join(&b","[..]);
-    // A character that is not possible becomes another one. So the credential
-    // stays, and is wrong.
-    let credential = String::from_utf8_lossy(&header);
-    let credential = credential.trim();
-    let (scheme, value) = credential
-        .split_once(|character: char| character.is_ascii_whitespace())
-        .unwrap_or((credential, ""));
-    // Any other scheme counts as no credential.
-    if scheme.eq_ignore_ascii_case("basic") {
-        by_password(state, value.trim(), visit.client)
-            .await
-            .map(Some)
-    } else if scheme.eq_ignore_ascii_case("token") {
-        by_token(state, value.trim()).await.map(Some)
-    } else {
-        by_session(state, request, visit).await
+    match Credential::of(&request.headers) {
+        Credential::Password(value) => by_password(state, &value, visit.client).await.map(Some),
+        Credential::Token(value) => by_token(state, &value).await.map(Some),
+        Credential::Session => by_session(state, request, visit).await,
     }
 }
 
@@ -160,7 +178,9 @@ async fn by_session(
     };
     let is_safe = [Method::GET, Method::HEAD, Method::OPTIONS].contains(&request.method);
     if !is_safe {
-        check_origin(state, headers, visit, None)
+        let field = request.extensions.get::<FormToken>();
+        let field = field.map(|FormToken(token)| token.as_str());
+        check_origin(state, headers, visit, field)
             .map_err(|reason| Failure::Refused(StatusCode::FORBIDDEN, reason.detail()))?;
     }
     Ok(Some(actor))
@@ -173,6 +193,26 @@ pub(crate) async fn session(state: &State, headers: &HeaderMap) -> Result<Option
         Some(key) => Ok(state.archive.by_session(key).await?),
         None => Ok(None),
     }
+}
+
+const CSRF_HEADER: &str = "x-csrftoken";
+
+/// The field with the CSRF token in a form.
+pub(crate) const TOKEN_FIELD: &str = "csrfmiddlewaretoken";
+
+/// The CSRF token of a form for the API. A page can send a form without a script, for
+/// example so that the browser itself saves the answer, and it has no own headers then.
+#[derive(Clone)]
+pub(crate) struct FormToken(pub String);
+
+/// Whether the token can only be in the content of this request.
+pub(crate) async fn needs_field(state: &State, request: &Parts) -> bool {
+    let headers = &request.headers;
+    !request.method.is_safe()
+        && !headers.contains_key(CSRF_HEADER)
+        && matches!(Credential::of(headers), Credential::Session)
+        // Nobody reads the content of a stranger.
+        && matches!(session(state, headers).await, Ok(Some(_)))
 }
 
 /// Why a change does not come from a page of this server.
@@ -209,7 +249,7 @@ pub(crate) fn check_origin(
         state.addresses.log_refused_origin(origin, visit);
         return Err(Untrusted::Origin);
     }
-    let header = headers.get("x-csrftoken");
+    let header = headers.get(CSRF_HEADER);
     let header = header.and_then(|given| given.to_str().ok());
     match state.cookies.csrf_token(headers) {
         Some(expected) if [header, field].contains(&Some(expected)) => Ok(()),

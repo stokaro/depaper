@@ -640,6 +640,55 @@
         ],
         "type": "object"
       },
+      "BulkDownloadRequest": {
+        "properties": {
+          "all": {
+            "description": "With `true`, all documents that pass the `filters` are selected, except the `excluded_documents`. Otherwise `documents` has the IDs.",
+            "type": "boolean"
+          },
+          "compression": {
+            "description": "How the files are packed. Few programs outside of 7-Zip and Python read `bzip2` and `lzma`. `none` if it is missing.",
+            "enum": [
+              "none",
+              "deflated",
+              "bzip2",
+              "lzma"
+            ],
+            "type": "string"
+          },
+          "content": {
+            "description": "`archive`: the archive file of each document, or the original if there is none. `originals`: the original. `both`: all of them, in the folders `archive` and `originals`. `archive` if it is missing.",
+            "enum": [
+              "archive",
+              "originals",
+              "both"
+            ],
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "excluded_documents": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "description": "The parameters of the list of documents. `all` needs them, and an empty object finds all documents. With a search, send the `ordering` of the list too. Without it, or with an order by `score`, the weak documents that such a list leaves out are not selected. A list with another order shows them.",
+            "type": "object"
+          },
+          "follow_formatting": {
+            "description": "Names the files like the ones in the media folder, with their subfolders",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "BulkEditDocumentsRequest": {
         "properties": {
           "all": {
@@ -13197,6 +13246,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedDocumentList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/bulk_download/": {
+      "post": {
+        "operationId": "documents_bulk_download_bulk_download",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDownloadRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDownloadRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkDownloadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
                 }
               }
             },

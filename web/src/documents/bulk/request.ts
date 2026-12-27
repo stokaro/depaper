@@ -26,7 +26,8 @@ export interface Target {
 
 type Choice = Pick<Target, 'chosen' | 'filters'>;
 
-const documentsOf = ({ chosen: { isAll, ids }, filters }: Choice) =>
+/** The fields of a request that name the documents. */
+export const documentsOf = ({ chosen: { isAll, ids }, filters }: Choice) =>
   isAll ? { all: true, filters, excluded_documents: [...ids] } : { documents: [...ids] };
 
 /** How many of these documents have each tag, each correspondent, and so on. */

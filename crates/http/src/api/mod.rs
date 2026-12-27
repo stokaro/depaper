@@ -40,7 +40,7 @@ pub(crate) use failure::Failure;
 pub(crate) use fields::{Fields, Kind as FieldKind, is_mail_address};
 pub(crate) use file::{
     Conditional, Content, FileAnswer, StoredFile, Use, Validators, blocking, disposition, encoded,
-    mark_of,
+    mark_of, read_file,
 };
 pub(crate) use filters::{
     Filters, MomentNames, Parameter, filter_text, moment_names, names, read_strictly,

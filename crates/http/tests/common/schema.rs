@@ -31,8 +31,10 @@ pub fn compare(schema: &Value, method: &Method, path: &str, is_partial: bool, an
         !described.is_null(),
         "{method} {path} has no description for {status}"
     );
-    if !described["content"]["*/*"].is_null() {
-        // A file of any type.
+    let zip = "application/zip";
+    let is_zip = answer.header("content-type") == zip && !described["content"][zip].is_null();
+    if is_zip || !described["content"]["*/*"].is_null() {
+        // A file.
         return;
     }
     let is_plain = answer.header("content-type").starts_with("text/plain");

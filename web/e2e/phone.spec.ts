@@ -160,7 +160,7 @@ test('selected documents are changed with taps', async ({ page }) => {
   }
 });
 
-test('selected documents are turned and joined with taps', async ({ page }) => {
+test('selected documents are downloaded, turned and joined with taps', async ({ page }) => {
   await ownArchive(page);
   await page.goto('documents?id__in=101,102,103');
   for (const id of [101, 102]) {
@@ -171,6 +171,14 @@ test('selected documents are turned and joined with taps', async ({ page }) => {
     await actions.getByRole('button', { name: 'Change', exact: true }).tap();
     await page.getByRole('menuitem', { name }).tap();
   };
+  await openAction('Download');
+  const downloading = page.getByRole('dialog', { name: /^Download/ });
+  await expect(downloading).toBeInViewport({ ratio: 1 });
+  await staysInWidth(page);
+  const file = page.waitForEvent('download');
+  await downloading.getByRole('button', { name: 'Download' }).tap();
+  expect((await file).suggestedFilename()).toBe('documents.zip');
+
   await openAction('Turn');
   const turning = page.getByRole('dialog', { name: /^Turn the pages of/ });
   await turning.getByRole('button', { name: 'Turn right' }).tap();

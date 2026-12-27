@@ -103,19 +103,30 @@ impl DocumentSelection {
 
 /// Nobody learns here that a document exists which they cannot see.
 async fn check(connection: &mut Connection, actor: &Actor, ids: &[i64]) -> Result<(), Error> {
-    let system = connection.system();
-    let mut different = ids.to_vec();
-    different.sort_unstable();
-    different.dedup();
-    let rows = visible::<Document>(actor)
-        .expr_as(Kind::Document.column("id").count(), Alias::new("count"))
-        .and_where(system.id_in_set(Kind::Document.column("id"), &different))
-        .take();
-    let (seen,): (i64,) = connection.fetch_one(&rows).await?;
-    match seen == ids.len().cast_signed() as i64 {
+    let seen = count_of(connection, visible::<Document>(actor), ids).await?;
+    match seen == ids.len() {
         true => Ok(()),
         false => Err(Problems::one("documents", Text::DocumentsNotUnique).into()),
     }
+}
+
+/// How many of the rows are one of these documents.
+async fn count_of(
+    connection: &mut Connection,
+    mut rows: SelectStatement,
+    ids: &[i64],
+) -> Result<usize, Error> {
+    let mut different = ids.to_vec();
+    different.sort_unstable();
+    different.dedup();
+    let is_one_of = connection
+        .system()
+        .id_in_set(Kind::Document.column("id"), &different);
+    let rows = rows
+        .expr_as(Kind::Document.column("id").count(), Alias::new("count"))
+        .and_where(is_one_of);
+    let (count,): (i64,) = connection.fetch_one(rows).await?;
+    Ok(usize::try_from(count).unwrap_or(0))
 }
 
 impl Archive {
@@ -132,6 +143,31 @@ impl Archive {
         self.read_within(limit, selection.is_slow(), |mut connection| async move {
             let rows = selection.rows(&mut connection, &actor).await?;
             object::count::<Document>(&mut connection, rows).await
+        })
+        .await
+    }
+
+    /// The numbers of the documents that the actor wants to have as files, in
+    /// their order. As for the files of one document, a hidden one is
+    /// `Forbidden`.
+    pub async fn documents_for_download(
+        &self,
+        actor: &Actor,
+        selection: &DocumentSelection,
+    ) -> Result<Vec<i64>, Error> {
+        actor.require(Right::To(Action::View, Kind::Document))?;
+        let (actor, selection) = (actor.clone(), selection.clone());
+        self.read(selection.is_slow(), |mut connection| async move {
+            if let DocumentSelection::Ids(ids) = &selection {
+                let all = count_of(&mut connection, existing::<Document>(), ids).await?;
+                let seen = count_of(&mut connection, visible::<Document>(&actor), ids).await?;
+                if seen < all && all == ids.len() {
+                    return Err(Error::Forbidden(Text::DocumentHidden));
+                }
+            }
+            let mut ids = selection.ids(&mut connection, &actor).await?;
+            ids.sort_unstable();
+            Ok(ids)
         })
         .await
     }

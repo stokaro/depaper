@@ -13,7 +13,7 @@ import { useIsLong } from '../../parts/loading.tsx';
 import { Action, MenuOf } from '../../parts/menu.tsx';
 import { type QuestionNews, RemovalQuestion } from '../../parts/removal-question.tsx';
 import { ignoreSecondClick } from '../../parts/second-click.ts';
-import { useMyself, usePreference } from '../../start/app.tsx';
+import { useApp, useMyself, usePreference } from '../../start/app.tsx';
 import { useLanguage } from '../../text/language.tsx';
 import type { Filters } from '../list-address.ts';
 import type { Names } from '../names.ts';
@@ -34,6 +34,7 @@ import {
   noPlan,
   type Plan,
 } from './change.ts';
+import { saveFiles } from './download.ts';
 import { mostTurned, type Titles } from './pages.ts';
 import { clickField, clickTag } from './plan.ts';
 import { selectionQuery, titlesOf, wholeListQuery } from './request.ts';
@@ -45,6 +46,7 @@ const loadFieldDialog = async () => (await import('../../custom-fields/field-dia
 const loadTurnDialog = async () => (await import('./turn-dialog.tsx')).TurnDialog;
 const loadJoinDialog = async () => (await import('./join-dialog.tsx')).JoinDialog;
 const loadReadQuestion = async () => (await import('./read-question.tsx')).ReadQuestion;
+const loadDownloadDialog = async () => (await import('./download-dialog.tsx')).DownloadDialog;
 const loadDeleteQuestion = async () => (await import('./delete-question.tsx')).DeleteQuestion;
 
 /** The kinds that a user can add here, besides custom fields. */
@@ -82,6 +84,7 @@ interface Wish {
 }
 
 const actionTexts = {
+  download: 'download-selected',
   access: 'access',
   turn: 'turn',
   join: 'join',
@@ -89,7 +92,7 @@ const actionTexts = {
   delete: 'delete-selected',
 } as const;
 
-/** The actions of the last menu. The others follow with #433. */
+/** The actions of the last menu. "Run a workflow" and "read zones" follow with #433. */
 type PageAction = keyof typeof actionTexts;
 
 /** What stands above the page. Without a question, a dialog for a wish appears only if something goes wrong. */
@@ -136,6 +139,7 @@ export function BulkBar({
   onAnswer,
 }: BulkBarProps) {
   const { text, formats } = useLanguage();
+  const { language } = useApp();
   const myself = useMyself();
   const asksFirst = usePreference('bulk_edit.confirmation_dialogs');
   const appliesOnClose = usePreference('bulk_edit.apply_on_close');
@@ -172,14 +176,17 @@ export function BulkBar({
     if (!may(myself, 'delete_document')) return text('delete-may-not');
     return hasForeign ? text('delete-not-owner') : undefined;
   };
+  const canChange = may(myself, 'change_document');
   const refusals: Record<PageAction, string | undefined> = {
+    // Whoever can see a document can have its files.
+    download: isOld && chosen.isAll ? text('bulk-old-day') : undefined,
     access: refusal ?? (hasForeign ? text('bulk-not-owner') : undefined),
     turn: refusal ?? (hasForeign ? text('turn-not-owner') : tooMany),
     join: refusal ?? whyNoJoin(),
     read: refusal,
     delete: refusal ?? whyNoDeletion(),
   };
-  const pageActions = Object.keys(refusals) as PageAction[];
+  const pageActions = (Object.keys(refusals) as PageAction[]).filter((id) => canChange || id === 'download');
 
   const [plan, setPlan] = useState<Plan>(noPlan);
   const [creating, setCreating] = useState<{ kind: BulkMenuName; name: string }>();
@@ -215,7 +222,9 @@ export function BulkBar({
   if (open && !target && now) sending.setTarget(now);
   /** The question is about the documents that are in the list now, and not about their number. */
   const isListing =
-    !!target?.chosen.isAll && !target.ids && (open?.type === 'wish' ? open.isShown : open !== undefined);
+    !!target?.chosen.isAll &&
+    !target.ids &&
+    (open?.type === 'wish' ? open.isShown : open !== undefined && open.type !== 'download');
   const listed = useQuery({
     ...wholeListQuery(target ?? { chosen: { isAll: false, ids: new Set() }, filters: {}, count: 0 }),
     enabled: isListing,
@@ -324,14 +333,16 @@ export function BulkBar({
     if (openMenu) refuseMenu();
   }, [openMenu]);
 
-  const menus = (Object.keys(kinds) as BulkMenuName[]).filter((id) => may(myself, kinds[id].right as Right));
+  const menus = (Object.keys(kinds) as BulkMenuName[]).filter(
+    (id) => canChange && may(myself, kinds[id].right as Right),
+  );
   const openPages = (type: PageAction) => {
     ignoreSecondClick();
     opener.current = buttons.current.pages ?? buttons.current.all ?? null;
     begin({ type });
   };
   /** Above the entries, because an entry that does nothing cannot say why. */
-  const reasons = [...new Set(Object.values(refusals))].map(
+  const reasons = [...new Set(pageActions.map((id) => refusals[id]))].map(
     (reason) =>
       reason && (
         <p key={reason} className={styles.reason}>
@@ -408,7 +419,7 @@ export function BulkBar({
       : 'tags';
 
   return (
-    <section ref={bar} className={styles.bar} aria-label={text('bulk-actions')}>
+    <section ref={bar} className={styles.bar} aria-label={text(canChange ? 'bulk-actions' : 'bulk-more')}>
       {fits ? (
         <>
           {menus.map((id) => (
@@ -454,7 +465,7 @@ export function BulkBar({
                 buttons.current.all = button;
               }}
             >
-              {text('bulk-confirm')}
+              {text(canChange ? 'bulk-confirm' : 'bulk-more')}
               <DownIcon />
             </ActionButton>
           }
@@ -551,6 +562,25 @@ export function BulkBar({
         >
           {lines}
         </ValuesDialog>
+      )}
+      {open?.type === 'download' && (
+        <LaterDialog
+          load={loadDownloadDialog}
+          count={count}
+          isReady={isReady}
+          refusal={refusals.download}
+          isOpen
+          onSend={(download) => {
+            const begun = notify({ kind: 'info', text: text('zip-started', { count }) });
+            saveFiles({ chosen, filters }, download, (details) => {
+              begun();
+              notify({ kind: 'alarm', text: language.current().text('zip-failed'), details });
+            });
+            close();
+          }}
+          onClose={close}
+          onFocusLost={focusOpener}
+        />
       )}
       {open?.type === 'turn' && (
         <LaterDialog

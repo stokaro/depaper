@@ -619,11 +619,32 @@ bulk-unknown =
        *[other] Der Server hat die Änderung an { $count } Dokumenten. Die Liste zeigt die neuen Werte, sobald er fertig ist.
     }
 bulk-more = Aktionen
+download-selected = Herunterladen …
 turn = Seiten drehen …
 join = Zusammenfügen …
 read-again = Neu einlesen …
 delete-selected = Löschen …
 names-and-more = { $names } und { $count } weitere
+zip-question =
+    { $count ->
+        [one] { $count } Dokument herunterladen?
+       *[other] { $count } Dokumente herunterladen?
+    }
+zip-help = Die Dateien kommen als eine ZIP-Datei. Wenn der Server eine davon nicht lesen kann, steht in missing-files.txt darin, welche es ist.
+zip-files = Dateien
+zip-archive = Archivversionen
+zip-originals = Originale
+zip-both = Archivversionen und Originale
+zip-archive-help = Bei einem Dokument ohne Archivversion kommt das Original.
+zip-folders = Ordner und Namen des Archivs verwenden
+zip-folders-help = Ohne das hat der Name jeder Datei das Datum, den Korrespondenten und den Titel.
+zip-confirm = Herunterladen
+zip-started =
+    { $count ->
+        [one] Ihr Browser bekommt { $count } Dokument als ZIP-Datei und zeigt, wie weit er ist.
+       *[other] Ihr Browser bekommt { $count } Dokumente als eine ZIP-Datei und zeigt, wie weit er ist.
+    }
+zip-failed = Das Herunterladen hat nicht begonnen.
 turn-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann seine Seiten drehen.
 turn-too-many = Depaper kann höchstens { $count } Dokumente auf einmal drehen. Bitte wählen Sie weniger aus.
 turn-question =

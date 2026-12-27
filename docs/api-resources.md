@@ -11,7 +11,7 @@ The rules are in `crates/core`, and it knows nothing about HTTP. `crates/http` t
 - Each function takes the acting user (`Actor`). The server itself is `Actor::system()`.
 - The global permission of the kind is checked first, and then the rights for the single object. The method of the request selects the permission.
 - The rule for single objects is a part of each query. So a list, its count, its pages, `all` and a single object always agree. You name this rule, see below.
-- An object that the user cannot see gives the same answer as a missing one, for each method. The contract has one exception: `root/`, `download/`, `preview/` and `thumb/` below a document answer 403 for a hidden one.
+- An object that the user cannot see gives the same answer as a missing one, for each method. The contract has one exception: `root/`, `download/`, `preview/` and `thumb/` below a document, and `bulk_download/`, answer 403 for a hidden one.
 - `owner`, `set_permissions`, `permissions`, `user_can_change` and `full_perms` work for each kind with the rule `Owner`. So do the unique names of an owner.
 - A change locks the row and repeats all checks in its transaction. A refused request changes nothing. A transaction that the database stopped because of another one runs again.
 - Rows that exist for nobody, such as documents in the trash, are missing everywhere. `Kind::exists` has the condition.
@@ -20,6 +20,7 @@ The rules are in `crates/core`, and it knows nothing about HTTP. `crates/http` t
 **HTTP**, from `crates/http/src/api`:
 
 - The order of the checks: unknown path, version and format, credential, CSRF token, global permission, method, object, content.
+- The CSRF token of a session is in the header `X-CSRFToken`. A page that sends a form without a script has it in the field `csrfmiddlewaretoken`. This works for each path with `application/x-www-form-urlencoded`, and the server compares both in the same way with the cookie.
 - The versions 9 and 10, the version headers, `Allow`, and JSON for every error.
 - Pages with links, `page_size`, `ordering`, and the filters that you name.
 - JSON, forms and forms in several parts. All wrong fields come in one answer. Unknown and read-only fields are ignored.

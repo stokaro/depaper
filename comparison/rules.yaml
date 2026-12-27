@@ -435,6 +435,7 @@ fields:
   - {on: "GET /api/documents/{id}/metadata/", field: archive_media_filename, file: document}
   - {on: "GET /api/documents/{id}/thumb/", field: file, is: picture}
   - {on: /api/ocr_templates/document-page-image/, field: file, is: picture}
+  - {on: POST /api/documents/bulk_download/, field: file, keys: document}
   - {on: files media/documents/thumbnails, field: "*", is: picture}
   - {on: files export, field: $, keys: slug}
   - {on: files export, field: "*", is: picture}

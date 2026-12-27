@@ -237,6 +237,13 @@ function createOne(archive: Archive): Api {
     }
     if (id === 'selection_data') return bulk.state(await request.json(), { id: reader, rights });
     if (id === 'bulk_edit') return bulk.start(await request.json(), { id: reader, rights });
+    if (id === 'bulk_download') {
+      const answer = bulk.download(await request.formData(), { id: reader, rights });
+      const key = url.searchParams.get('download_id');
+      if (answer.ok && key && /^[0-9a-f]{32}$/.test(key))
+        answer.headers.append('Set-Cookie', `depaper_download_${key}=; Max-Age=0; Path=/; SameSite=Lax`);
+      return answer;
+    }
     if (id === 'rotate') return bulk.rotate(await request.json(), { id: reader, rights });
     if (id === 'delete') return bulk.delete(await request.json(), { id: reader, rights });
     if (id === 'reprocess') return bulk.reprocess(await request.json(), { id: reader, rights });
