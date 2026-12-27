@@ -305,10 +305,11 @@ impl Editable for Workflow {
     }
 }
 
-fn sees(actor: &Actor, part: Kind) -> bool {
-    [Kind::Workflow, part]
-        .into_iter()
-        .any(|kind| actor.may(Right::To(Action::View, kind)))
+/// Whether the actor may see a trigger or an action. A workflow shows its own ones, and only
+/// the path of the parts shows those without a workflow.
+fn sees(actor: &Actor, part: Kind, workflow: Option<i64>) -> bool {
+    let views = |kind| actor.may(Right::To(Action::View, kind));
+    views(part) || workflow.is_some() && views(Kind::Workflow)
 }
 
 /// Looks up the ID of a trigger that the workflow does not have. In a new workflow it can
@@ -330,7 +331,7 @@ async fn find_trigger(
     }
     match WorkflowTrigger::one(connection, id).await? {
         Some(found) if found.workflow_id.is_none() || old.is_none() => {
-            if !sees(actor, Kind::WorkflowTrigger) {
+            if !sees(actor, Kind::WorkflowTrigger, found.workflow_id) {
                 return Ok(false);
             }
             input.model = Model::Like(Box::new(found.into_model()));
@@ -361,7 +362,7 @@ async fn find_action(
     }
     let found = WorkflowAction::one(connection, id).await?;
     let found = found.filter(|found| found.workflow_id.is_none());
-    let Some(found) = found.filter(|_| sees(actor, Kind::WorkflowAction)) else {
+    let Some(found) = found.filter(|_| sees(actor, Kind::WorkflowAction, None)) else {
         return Ok(false);
     };
     // Its passwords are sealed for its own ID. Unreadable ones cannot come along.

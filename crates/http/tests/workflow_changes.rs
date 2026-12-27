@@ -48,6 +48,70 @@ fn wrong(answer: &Answer) -> Vec<String> {
     found.into_iter().collect()
 }
 
+#[tokio::test]
+async fn a_value_for_a_field_can_be_empty() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    with_objects(&admin).await;
+    let fields: Vec<_> = (1..=9).collect();
+    for value in [json!(""), Value::Null] {
+        let values: serde_json::Map<_, _> = fields
+            .iter()
+            .map(|id| (id.to_string(), value.clone()))
+            .collect();
+        let action = json!({"assign_custom_fields": fields, "assign_custom_fields_values": values});
+        let created = admin.create(ACTIONS, action.clone()).await;
+        assert_eq!(
+            created["assign_custom_fields_values"],
+            action["assign_custom_fields_values"]
+        );
+    }
+}
+
+/// A value for a field that the action does not assign yet is only kept.
+#[tokio::test]
+async fn a_value_is_checked_when_its_field_is_assigned() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    with_objects(&admin).await;
+    let values = json!({"2": "no number"});
+    let action = json!({"assign_custom_fields": [], "assign_custom_fields_values": values});
+    let action = path(ACTIONS, &admin.create(ACTIONS, action).await);
+    let assigned = json!({"assign_custom_fields": [2]});
+    let answer = admin.send("PATCH", &action, assigned).await;
+    assert_eq!(wrong(&answer), ["assign_custom_fields_values"]);
+    let assigned = json!({"assign_custom_fields": [2], "assign_custom_fields_values": {"2": 5}});
+    admin.send("PATCH", &action, assigned).await.ok();
+}
+
+/// Only the path of the parts shows one without a workflow.
+#[tokio::test]
+async fn nobody_gets_a_hidden_part_through_a_workflow() {
+    let server = server().await;
+    let admin = server.superuser("admin").await;
+    let secret = random_password();
+    let action = json!({"type": 5, "passwords": [secret]});
+    let action = admin.create(ACTIONS, action).await["id"].clone();
+    let trigger = json!({"type": 2, "filter_filename": "x*"});
+    let trigger = admin.create(TRIGGERS, trigger).await["id"].clone();
+    let body = json!({"name": "Of Bert", "triggers": [], "actions": []});
+    let workflow = path(WORKFLOWS, &admin.create(WORKFLOWS, body).await);
+    let rights = ["view_workflow", "change_workflow"];
+    let bert = server.user("bert", &rights).await;
+    for (list, id) in [("actions", &action), ("triggers", &trigger)] {
+        let answer = bert
+            .send("PATCH", &workflow, json!({list: [{"id": id}]}))
+            .await;
+        assert_eq!(wrong(&answer), [format!("{list}.0.id")]);
+    }
+    let all = [&rights[..], &["view_workflowaction"]].concat();
+    let carl = server.user("carl", &all).await;
+    let answer = carl
+        .send("PATCH", &workflow, json!({"actions": [{"id": action}]}))
+        .await;
+    assert_eq!(answer.ok()["actions"][0]["passwords"], json!([secret]));
+}
+
 /// Everything that the recorded requests name, with the same IDs as there.
 async fn with_objects(admin: &User<'_>) {
     admin.create("/api/tags/", json!({"name": "A"})).await;

@@ -434,14 +434,18 @@ impl WorkflowAction {
             .check(connection, actor, before, &Self::REFERENCES);
         let mut problems = checked.await?;
         // A value that does not fit would stop the workflow at each document. Only the
-        // assigned fields use theirs.
-        let before = old.map(Self::custom_field_values).unwrap_or_default();
+        // assigned fields use theirs, so a value counts as an old one only if its field was
+        // assigned before.
+        let assigned = |action: &Self| action.references.all(Self::ASSIGNED_FIELDS);
+        let assigned_before = old.map(assigned).unwrap_or_default();
+        let values_before = old.map(Self::custom_field_values).unwrap_or_default();
         let values = self.custom_field_values();
-        let assigned = self.references.all(Self::ASSIGNED_FIELDS);
-        for (id, field) in read_fields(connection, &assigned).await? {
+        for (id, field) in read_fields(connection, &assigned(self)).await? {
             let name = id.to_string();
-            let value = values.get(&name);
-            let value = value.filter(|value| before.get(&name) != Some(value));
+            let is_old =
+                assigned_before.contains(&id) && values_before.get(&name) == values.get(&name);
+            // An empty text stands for no value, as in v3.6.3.
+            let value = values.get(&name).filter(|value| !is_old && **value != "");
             if let Some(Err(message)) = value.map(|value| field.read(value)) {
                 problems.add(Self::FIELD_VALUES, message);
             }
@@ -480,10 +484,12 @@ impl WorkflowWebhook {
             return Err(Text::WrongParams);
         }
         // The headers of another address do not count here.
-        let stored = same.map(|old| old.headers.clone()).unwrap_or_default();
-        let headers = match input.headers.is_stored {
-            true => stored,
-            false => stored.headers(input.headers.value)?,
+        let stored = same.map(|old| old.headers.clone());
+        // Another request can have changed the address since the look at the stored values.
+        // Then the ones of this request are entered again, and asterisks are refused.
+        let headers = match stored {
+            Some(stored) if input.headers.is_stored => stored,
+            stored => stored.unwrap_or_default().headers(input.headers.value)?,
         };
         Ok(Self {
             id: old.map_or(0, |old| old.id),

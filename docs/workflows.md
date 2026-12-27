@@ -44,7 +44,7 @@ Depaper refuses more, where a workflow could never work:
 | Value | Rule |
 | --- | --- |
 | `match` with `matching_algorithm` 4 | a regular expression that Depaper can search for |
-| `assign_custom_fields_values` | an object with the IDs of custom fields. The values of the assigned fields must fit their types. |
+| `assign_custom_fields_values` | an object with the IDs of custom fields. The values of the assigned fields must fit their types. An empty text and `null` stand for no value. |
 | `params` | an object, and each value is a text, a number, `true` or `false` |
 | `headers` | an object with names and values that a web request can have |
 | `passwords` | a list of texts |

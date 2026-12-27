@@ -182,6 +182,44 @@ on_every_system! {
         assert_eq!(secrets(&test, &read(&test, created.id).await), values);
     }
 
+    /// One request sends back what it has read. Before it is saved, another one changes the
+    /// address of the webhook and with it the headers.
+    async fn a_late_request_loses_no_header(database: TestDatabase) {
+        let test = with_key(database).await;
+        let [password, header, other] = [(); 3].map(|()| random_password());
+        for is_masked in [false, true] {
+            let created: Workflow = create(&test, WorkflowInput {
+                name: Some(format!("Masked {is_masked}")),
+                triggers: Some(Vec::new()),
+                actions: Some(with_secrets(&password, &header).into()),
+                ..WorkflowInput::default()
+            }).await;
+            let webhook = |url: &str, header: &str| {
+                let [_, mut input] = with_secrets(&password, header);
+                input.id = Some(created.actions[1].id);
+                input.webhook.as_mut().unwrap().url = url.into();
+                WorkflowInput { actions: Some(vec![input]), ..WorkflowInput::default() }
+            };
+            let late = test.archive.open::<Workflow>(&test.system, created.id).await.unwrap();
+            let elsewhere = webhook("https://b.example.org/", &other);
+            change::<Workflow>(&test, created.id, elsewhere).await.unwrap();
+            let sent = if is_masked { Secret::MASK } else { &header };
+            let saved = late.save(webhook(URL, sent), SharingInput::default(), Default::default());
+            let saved = saved.await;
+            let now = read(&test, created.id).await;
+            let action = &now.actions[0];
+            let headers = test.archive.action_secrets(&test.system, action).headers;
+            let url = &action.webhook.as_ref().unwrap().url;
+            if is_masked {
+                assert!(matches!(saved, Err(Error::Invalid(_))), "{saved:?}");
+                assert_eq!((url.as_str(), headers), ("https://b.example.org/", json!({ "X-Key": other })));
+            } else {
+                saved.unwrap();
+                assert_eq!((url.as_str(), headers), (URL, json!({ "X-Key": header })));
+            }
+        }
+    }
+
     /// Remote OCR needs a trigger for the beginning of an import. One request takes this
     /// trigger away through its own path, and another one adds the action.
     async fn two_changes_cannot_break_a_rule_together(database: TestDatabase) {
