@@ -1,7 +1,7 @@
 //! The check of all files in the media folder. Disks fail, and people change files by hand,
 //! and nobody notices it before somebody needs the document.
 //!
-//! It reads and repairs nothing. It can take hours, and everybody else goes on meanwhile:
+//! It never repairs or deletes a file. It can take hours, and everybody else goes on meanwhile:
 //! documents come, go, and get other names. So the check takes no lock and works in two
 //! steps:
 //!
@@ -22,13 +22,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-use depaper_storage::MediaStore;
+use depaper_storage::{Folder, MediaStore};
 
 pub use self::report::{DamagedDocument, Level, OtherProblem, Problem, SanityCounts, SanityReport};
 use self::strays::Names;
 use self::versions::Doubt;
 use crate::import::blocking;
-use crate::{Archive, Error, OldFiles};
+use crate::{Archive, Error, OldFiles, moves};
 
 /// Checks the files of an archive.
 #[derive(Clone, Debug)]
@@ -92,6 +92,41 @@ impl Sanity {
         self
     }
 
+    /// An import needs an original at its recorded path. A read-only check can also
+    /// recognize this archive by a thumbnail, an archive file or a file in a move.
+    async fn check_media(&self) -> Result<(), Error> {
+        let Some(path) = self.archive.missing_media(&self.media).await? else {
+            return Ok(());
+        };
+        if path == self.media.folder(Folder::Originals) {
+            return Err(Error::MediaMissing { path });
+        }
+        let has_one = |places: Vec<crate::FilePlace>| {
+            let media = self.media.clone();
+            blocking(move || {
+                places
+                    .into_iter()
+                    .any(|(folder, name)| media.open_file(folder, &name).is_ok())
+            })
+        };
+        let mut last = 0;
+        loop {
+            let rows = self.versions_after(last).await?;
+            let Some(row) = rows.last() else { break };
+            last = row.id;
+            if has_one(rows.iter().flat_map(versions::Row::places).collect()).await {
+                return Ok(());
+            }
+        }
+        let mut connection = self.archive.database().connection().await?;
+        let moving = moves::all_places(&mut connection).await?;
+        drop(connection);
+        if has_one(moving).await {
+            return Ok(());
+        }
+        Err(Error::MediaMissing { path })
+    }
+
     /// Checks everything. `progress` gets the number of the versions that are done, and of
     /// all. The work ends soon after somebody drops the future.
     ///
@@ -100,7 +135,7 @@ impl Sanity {
     /// Only if the check itself is not possible: the media folder is not there, or goes away
     /// before the end, or the database does not answer.
     pub async fn check(&self, progress: impl Fn(usize, usize)) -> Result<SanityReport, Error> {
-        self.archive.check_media(&self.media).await?;
+        self.check_media().await?;
         let interest = Interest::new();
         let mut names = Names::default();
         let mut report = SanityReport::default();
@@ -127,7 +162,7 @@ impl Sanity {
         report.checked = checked.len();
 
         let strays = self.walk(names, &interest).await?;
-        self.archive.check_media(&self.media).await?;
+        self.check_media().await?;
         let mut documents = BTreeMap::new();
         for doubt in doubts {
             let Some((row, problems)) = self.look_again(doubt, &interest).await? else {
@@ -148,7 +183,7 @@ impl Sanity {
         report.documents = documents.into_values().collect();
         report.others = self.still_stray(strays).await?;
         // A disk that has gone away meanwhile is one problem, and not one for each file.
-        self.archive.check_media(&self.media).await?;
+        self.check_media().await?;
         report.sort();
         Ok(report)
     }

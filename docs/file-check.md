@@ -23,9 +23,11 @@ warning      (global)        this file belongs to nothing: /usr/src/paperless/me
 1 document has errors, 0 documents have warnings, 1 document has information, and there is 1 global warning; 200 documents checked.
 ```
 
-The log has at most 1,000 problems of one run, and at most 100 documents without a text. The command shows all.
+The log lists up to 1,000 errors and warnings per run, plus up to 100 documents without text. The command shows all.
 
 If the check itself is not possible, for example because the disk with the media folder is not mounted, the task fails, and the exit code of the command is 1.
+
+If the originals folder exists but all originals are missing, the check looks for another known file, such as a thumbnail or an archive file. If it finds one, it reports the missing originals. If it finds none, it reports the missing disk.
 
 ## What it finds
 

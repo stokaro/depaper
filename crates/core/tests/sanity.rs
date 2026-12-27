@@ -271,6 +271,53 @@ on_every_system! {
     }
 }
 
+#[tokio::test]
+async fn the_only_original_can_be_missing() {
+    let archive = Archive::new().await;
+    archive.document("Rent").await;
+    let files = &archive.files;
+    let original = files.path(Folder::Originals, "Rent.pdf");
+    fs::remove_file(&original).unwrap();
+    assert_eq!(
+        archive.problems().await,
+        ["error #1 Rent: the original is missing: originals/Rent.pdf"]
+    );
+    // The guard for imports must still refuse this folder.
+    assert!(
+        archive
+            .test
+            .archive
+            .check_media(&files.media)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn the_only_original_can_be_on_its_way() {
+    let archive = Archive::new().await;
+    let id = archive.document("Rent").await;
+    let files = &archive.files;
+    let identity = files
+        .media
+        .read_identity(Folder::Originals, "Rent.pdf")
+        .unwrap()
+        .0;
+    let note = json!({ "files": [{
+        "version": id, "part": "original", "from": "Rent.pdf", "to": "Lease.pdf",
+        "identity": identity.as_str(),
+    }] });
+    archive.test.sql(&format!(
+        "INSERT INTO depaper_unfinished_moves (document_id, waits, note) VALUES ({id}, FALSE, '{note}')"
+    )).await;
+    fs::rename(
+        files.path(Folder::Originals, "Rent.pdf"),
+        files.path(Folder::Originals, "Lease.pdf"),
+    )
+    .unwrap();
+    assert!(archive.problems().await.is_empty());
+}
+
 /// Without the disk, each file would be missing.
 #[tokio::test]
 async fn a_disk_that_goes_away_is_one_problem() {
