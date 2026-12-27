@@ -54,6 +54,17 @@ test('the top search waits for three letters and opens a result by keyboard', as
 test.describe('without the script for its results', () => {
   test.use({ expectedMessages: [/404|Failed to fetch|Load failed|error loading|Importing a module/] });
 
+  test('a direct link to an editor shows the failure and lets the user try again', async ({ page }) => {
+    await ownArchive(page);
+    await page.route('**/search-list*.js*', (route) => route.fulfill({ status: 404 }));
+    await page.goto('dashboard?edit-search-result=groups:1');
+    const again = page.getByRole('search').getByRole('button', { name: 'Try again' });
+    await expect(again).toBeInViewport();
+    await page.unroute('**/search-list*.js*');
+    await again.click();
+    await expect(page.getByRole('dialog', { name: 'Change the group' })).toBeVisible();
+  });
+
   test('the top search says so, tries again, and still opens the list of the documents', async ({ page }) => {
     await page.route(/\/api\/search\/\?/, (route) =>
       route.fulfill({

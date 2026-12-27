@@ -153,7 +153,14 @@ export function SearchList({
         {date && <time dateTime={date}>{formats.day(date)}</time>}
       </>
     );
-    const shared = { 'data-result': '', ...(secondary && { 'data-secondary': '' }) };
+    const shared = {
+      'data-result': '',
+      ...(secondary && { 'data-secondary': '' }),
+      // WebKit can blur the field and remove the result between the press and the click.
+      onMouseDown: (event: MouseEvent<HTMLAnchorElement>) => {
+        if (event.button === 0) event.preventDefault();
+      },
+    };
     if ('to' in action)
       return (
         <Link {...shared} to={action.to} onClick={(event) => !modified(event) && dismiss()}>

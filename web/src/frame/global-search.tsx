@@ -183,7 +183,7 @@ export function GlobalSearch({ focusSearch }: { focusSearch: Ref<() => void> }) 
               </div>
             )
           }
-          failedClass={isOpen ? styles.results : styles.unseen}
+          failedClass={styles.results}
           id={listId}
           typed={typed}
           isOpen={isOpen}
