@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use depaper_storage::is_remote;
 use rustix::fs::inotify::{self, CreateFlags, ReadFlags, Reader, WatchFlags};
 use rustix::io::Errno;
 use tokio::io::Interest;
@@ -186,28 +187,7 @@ impl Plan {
     }
 }
 
-/// Whether the folder is on a network share, or on a file system that a program
-/// provides. Then the system does not see what others change there.
+/// Whether others can change something in the folder without a notification.
 pub(crate) fn is_silent(folder: &Path) -> bool {
-    const SILENT: [u32; 9] = [
-        0x6969,      // NFS
-        0x517b,      // SMB
-        0xff53_4d42, // CIFS
-        0xfe53_4d42, // SMB2
-        0x0102_1997, // 9P
-        0x00c3_6400, // Ceph
-        0x5346_414f, // AFS
-        0x786f_4256, // shared folders of VirtualBox
-        0x6573_5546, // FUSE, with the shared folders of Docker Desktop
-    ];
-    let Ok(system) = File::open(folder).and_then(|folder| Ok(rustix::fs::fstatfs(folder)?)) else {
-        return false;
-    };
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::unnecessary_cast,
-        reason = "the number has 32 bits, in a type that depends on the machine"
-    )]
-    SILENT.contains(&(system.f_type as u32))
+    File::open(folder).is_ok_and(is_remote)
 }

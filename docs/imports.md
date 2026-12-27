@@ -185,6 +185,7 @@ A file becomes a document when all of this is true:
 - Nothing hides it: a pattern or a folder name of the settings, or one of the names that systems and sync tools use for themselves. These are the files `.DS_Store`, `desktop.ini`, `Thumbs.db` and everything that begins with `._`, and the folders `.stfolder`, `.stversions`, `.localized`, `@eaDir`, `.Spotlight-V100`, `.Trashes` and `__MACOSX`.
 - It is a regular file. Depaper follows no links there, because a link could lead to any file that the server can read. The log names each link once. The folder itself can be a link.
 - It is not empty, and nobody has changed it for the time of `PAPERLESS_CONSUMER_STABILITY_DELAY`, 5 seconds by default. Each write starts this time again. This also holds for files that are there when the server starts.
+- If it is a PDF file or a picture, its end is there. [Without an end](#a-file-without-an-end), it waits until nobody has changed it for five minutes.
 
 The document has no owner, so everybody with the permission to view documents sees it. Its task has the source `folder_consume`.
 
@@ -227,7 +228,7 @@ Depaper also leaves out each folder with the file `media.lock` or `.depaper-arch
 
 1. Give the scanner a user that may write to the folder and to nothing else, for example over SMB, FTP or SFTP.
 2. The user of the server needs the right to read the files and to delete them. For the second one, it needs the right to write to the *folder*. In the container, this is the user 1000, or the one in `USERMAP_UID`. A start as root corrects the owners of files that are there already.
-3. If the scanner makes long pauses between two pages, set `PAPERLESS_CONSUMER_STABILITY_DELAY` to more seconds than its longest pause. Otherwise the first pages become a document, and what the scanner writes after that into the same open file is lost. A scanner that writes to a name like `scan.tmp` and renames the file at the end needs no longer time.
+3. If the scanner makes long pauses between two pages, set `PAPERLESS_CONSUMER_STABILITY_DELAY` to more seconds than its longest pause. Depaper notices when a file [has no end yet](#a-file-without-an-end), and waits. But a scanner that adds the pages to a TIFF file one by one makes a whole file with each page. If its pause is longer than the delay, the first pages become a document, and what the scanner writes after that into the same open file is lost. A scanner that writes to a name like `scan.tmp` and renames the file at the end needs no longer time.
 4. The scanner can use the same name each time. If it replaces a file that still waits for its import, only the new content becomes a document. A name with a number or with the time is safer.
 5. To sort documents by folders, turn on `PAPERLESS_CONSUMER_RECURSIVE` and `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`. A file in `Bills/2024` gets the tags `Bills` and `2024`. A tag with this name is used in upper or lower case, first one without an owner. If there is none, Depaper creates one without an owner. The folders stay when they are empty. If a folder has a name that no tag can have, for example with more than 128 characters, the document comes without this tag, and the log says so.
 
@@ -266,6 +267,20 @@ A process of its own asks the folder at the start. After a good answer, the serv
 - A start with a setting in a [secret file](settings.md#secret-files) that only root can read. The other process cannot read it, so the server asks the folder again itself.
 
 This is only for the consumption folder. Without an answer from the media folder or the data folder, Depaper does not start.
+
+### A file without an end
+
+A scanner can make a pause in the middle of a file, or lose its connection. The first half of a PDF file or of a picture can look like a document of its own. So when nobody has changed a file for the seconds in `PAPERLESS_CONSUMER_STABILITY_DELAY`, Depaper first looks for its end. If the end is missing, the file waits, and the log says so.
+
+- When somebody writes to the file, the delay begins again, and then Depaper looks for the end once more.
+- After five minutes without a change, the file is imported as it is. If a part of a picture is missing, the [task says so](#what-an-import-does).
+- The five minutes begin when Depaper sees the file with this size and this time first. A file on a local disk that nobody has changed for so long before the server starts does not wait again. The clock of a network share can be wrong, so there it waits again after each start.
+
+This is about PDF files and pictures in the formats PNG, JPEG, TIFF, GIF, BMP and WebP. Half an office file or half a HEIC picture is no document, so its import fails, and Depaper tries it again when it changes. Nobody can see the end of a text, a table in CSV or a mail.
+
+Some good files seem to have no end, and are imported five minutes later. Such a file has more than 4 KB of something else behind its end. Many phones write a short film behind a JPEG picture. Depaper knows this form, and does not wait. A phone with another form makes each of its pictures wait.
+
+Uploads and the attachments of mails do not wait, because they have an end by themselves.
 
 ### When Depaper deletes a file
 

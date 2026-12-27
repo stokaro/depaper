@@ -5,13 +5,16 @@
 //! was tried already, until the file is gone. The name alone decides nothing: a
 //! scanner can use `scan.pdf` for each paper.
 
+use std::fs::File;
 use std::io::{self, ErrorKind};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query, Value};
 use depaper_database::{Connection, FromRow};
-use depaper_processing::type_of_name;
-use depaper_storage::{Identity, SourceFolder, invented_name, removal_identity};
+use depaper_processing::{lacks_end, type_of_name};
+use depaper_storage::{Identity, SourceFolder, invented_name, is_remote, removal_identity};
 use depaper_tasks::Trigger;
 
 use super::area::{Sum, checksum};
@@ -35,7 +38,15 @@ pub enum Offered {
     Known(Known),
     /// It has changed at this moment, or it is not there.
     HasChanged,
+    /// It ends in the middle, as if somebody still writes it. Offer it again after this
+    /// time if nobody has changed it.
+    WithoutEnd(Duration),
 }
+
+/// How long nobody may change a file without an end before its import. A scanner can make a
+/// pause between two pages, and after the import, what it writes into the same open file
+/// is lost.
+const LONGEST_PAUSE: Duration = Duration::from_mins(5);
 
 /// How the import of a file has ended that is still there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,7 +175,8 @@ impl FolderFiles {
     /// it already. The caller has seen that nobody writes to it.
     ///
     /// `is_first` says that this watcher has not offered the file before. Then a
-    /// file whose import has failed is tried once more. `values` is only called
+    /// file whose import has failed is tried once more. `still` is the time for which
+    /// the caller has seen the file without a change. `values` is only called
     /// for a file that gets an import, and an error there means that the file has
     /// to wait.
     ///
@@ -174,6 +186,7 @@ impl FolderFiles {
         file: &FolderFile,
         values: impl FnOnce() -> V,
         is_first: bool,
+        still: Duration,
     ) -> Result<Offered, Error>
     where
         V: Future<Output = Result<ImportValues, Error>>,
@@ -188,9 +201,9 @@ impl FolderFiles {
             Step::Compare(state, before) => Some((state, before)),
             Step::Take => None,
         };
-        match (open(file.clone(), known.is_some()).await, known) {
+        match (open(file.clone(), known.is_some(), still).await, known) {
             (Now::Other, _) => return Ok(Offered::HasChanged),
-            (Now::Same(Some(now)), Some((state, before))) if now == before => {
+            (Now::Same(Some(now), _), Some((state, before))) if now == before => {
                 // Somebody has only touched it.
                 self.note_identity(row.as_ref(), &file.identity).await?;
                 return Ok(match state {
@@ -198,8 +211,9 @@ impl FolderFiles {
                     State::Ended(end) => Offered::Known(end),
                 });
             }
+            (Now::Same(_, Some(wait)), _) => return Ok(Offered::WithoutEnd(wait)),
             // The import says in its task why nobody can read the file.
-            (Now::Same(_) | Now::Unreadable, _) => {}
+            (Now::Same(_, None) | Now::Unreadable, _) => {}
         }
         let hidden = match &row {
             Some(row) => hidden_name(file, row).await,
@@ -337,8 +351,9 @@ impl FolderFiles {
 
 /// What is at the place of a file now.
 enum Now {
-    /// The file that the caller saw, with its checksum if somebody needs it.
-    Same(Option<String>),
+    /// The file that the caller saw, with its checksum if somebody needs it, and with the
+    /// time that it has to wait for its end.
+    Same(Option<String>, Option<Duration>),
     /// Another one, or none.
     Other,
     Unreadable,
@@ -362,21 +377,43 @@ async fn hidden_name(file: &FolderFile, row: &Row) -> io::Result<Option<PathBuf>
 
 /// Opens the file, because many shares tell the news about a file only then.
 /// Before, they can show the size and the time of some seconds ago.
-async fn open(file: FolderFile, needs_checksum: bool) -> Now {
+async fn open(file: FolderFile, needs_checksum: bool, still: Duration) -> Now {
     let look = move || {
         let (folder, name) = SourceFolder::of_file(&file.folder, &file.name)?;
         let mut content = folder.open_file(name)?;
         let checksum = needs_checksum.then(|| checksum(&mut content, || false));
         let checksum = checksum.transpose()?;
+        let still = still.max(unchanged_for(&content, SystemTime::now())?);
+        let left = LONGEST_PAUSE
+            .checked_sub(still)
+            .filter(|left| !left.is_zero());
+        let wait = match left {
+            Some(left) if lacks_end(&mut content)? => Some(left),
+            _ => None,
+        };
         let is_same = Identity::of(&content.metadata()?) == file.identity;
-        Ok::<_, io::Error>(is_same.then_some(checksum))
+        Ok::<_, io::Error>(is_same.then_some((checksum, wait)))
     };
     match blocking(look).await {
-        Ok(Some(checksum)) => Now::Same(checksum),
+        Ok(Some((checksum, wait))) => Now::Same(checksum, wait),
         Ok(None) => Now::Other,
         Err(error) if error.kind() == ErrorKind::NotFound => Now::Other,
         Err(_) => Now::Unreadable,
     }
+}
+
+/// How long ago somebody changed the file, by the clock of this computer. So a file that
+/// was there before the server need not wait again. A share has a clock of its own, which
+/// can be wrong, so there the answer is zero.
+fn unchanged_for(file: &File, now: SystemTime) -> io::Result<Duration> {
+    if is_remote(file) {
+        return Ok(Duration::ZERO);
+    }
+    let metadata = file.metadata()?;
+    // No program can set this time, unlike the one of the last change of the content.
+    let changed = Duration::from_secs(metadata.ctime().try_into().unwrap_or(0));
+    let now = now.duration_since(UNIX_EPOCH);
+    Ok(now.unwrap_or_default().saturating_sub(changed))
 }
 
 /// No system has a unique index for a long text, so the row has the checksum of
@@ -662,6 +699,20 @@ mod tests {
             checksum: checksum.map(Into::into),
             state: state.word().into(),
         }
+    }
+
+    #[test]
+    fn a_file_that_is_old_already_does_not_wait() {
+        let mut file = tempfile::tempfile().unwrap();
+        io::Write::write_all(&mut file, b"half a file").unwrap();
+        // No program can give a file this time, so it is not the one that a copy keeps.
+        file.set_modified(UNIX_EPOCH).unwrap();
+        let hour = Duration::from_hours(1);
+        let now = SystemTime::now();
+        assert!(unchanged_for(&file, now).unwrap() < Duration::from_mins(1));
+        assert!(unchanged_for(&file, now + hour).unwrap() >= hour);
+        // The clock of the computer was wrong.
+        assert_eq!(unchanged_for(&file, now - hour).unwrap(), Duration::ZERO);
     }
 
     #[test]

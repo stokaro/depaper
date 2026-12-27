@@ -373,11 +373,15 @@ pub async fn upload(
     imports.add(actor, import).await
 }
 
+/// So long, nobody has changed a file. Then it is imported also without an end.
+pub const STILL: Duration = Duration::from_mins(5);
+
 /// As the consumption folder does it.
 pub async fn consume(imports: &Imports, path: &Path) -> String {
     let (files, file) = (imports.folder_files(), folder_file(path));
     let no_values = || async { Ok(ImportValues::default()) };
-    match files.offer(&file, no_values, true).await.unwrap() {
+    let offered = files.offer(&file, no_values, true, STILL);
+    match offered.await.unwrap() {
         Offered::Taken(task) => task,
         other => panic!("{path:?}: {other:?}"),
     }
