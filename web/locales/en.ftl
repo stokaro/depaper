@@ -1618,6 +1618,22 @@ task-number = ID of the task
 task-input = Input
 task-result = Result
 
+## Log files
+
+# How many lines the page shows, as a choice of numbers
+logs-limit = Lines
+# A box. Without it, the page stays as it is.
+logs-live = Load new lines every five seconds
+# The name of the area with the lines, for a screen reader. $name is the name of a file, such as mail.log.
+logs-lines = Lines of { $name }
+# A button that appears when somebody has scrolled up
+logs-to-end = Go to the newest line
+# Between two lines, when the page does not know what came between them, for example because the server has begun a new file
+logs-gap = Some lines may be missing here.
+logs-file-empty = This file is empty.
+logs-none = This log has no lines yet.
+logs-none-help = The server creates its file with the first message.
+
 ## Trash
 
 # Below the heading. $days is the setting of the server.

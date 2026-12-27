@@ -875,6 +875,14 @@ export interface Messages {
   'task-number': undefined;
   'task-input': undefined;
   'task-result': undefined;
+  'logs-limit': undefined;
+  'logs-live': undefined;
+  'logs-lines': { name: string | number };
+  'logs-to-end': undefined;
+  'logs-gap': undefined;
+  'logs-file-empty': undefined;
+  'logs-none': undefined;
+  'logs-none-help': undefined;
   'trash-help': { days: number };
   'trash-help-off': undefined;
   'trash-read-only': undefined;

@@ -447,7 +447,7 @@ fn a_hostile_file_of_opendocument_ends_only_its_own_call() {
     let folder = folder("hostile-open");
     let traps = traps().into_iter();
     let traps = traps.map(|(name, kind, file)| (name.into(), kind, file));
-    let (good, _) = check(&folder, traps.collect());
+    let good = check(&folder, traps.collect());
     // What is left out has a line, so that nobody takes the PDF for complete.
     for (name, line) in [
         ("open-wide-picture", "Pictures"),

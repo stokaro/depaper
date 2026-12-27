@@ -15878,11 +15878,12 @@
         "operationId": "logs_retrieve",
         "parameters": [
           {
+            "description": "The name of a log, for example `paperless`",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "type": "integer"
+              "type": "string"
             }
           },
           {

@@ -15,6 +15,7 @@ import { createImports } from './imports.ts';
 import { answerLabels, changeMany, isLabelKind } from './labels.ts';
 import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
+import { linesOf, logNames } from './logs.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
 import { statisticsOf } from './statistics.ts';
@@ -191,6 +192,11 @@ function createOne(archive: Archive): Api {
         return json(tasks.dismiss((await request.json()) as object, imports.tasks(new URLSearchParams())));
       }
       return listAnswer(tasks.find(query, started), url);
+    }
+    if (resource === 'logs') {
+      if (!id) return json(logNames());
+      const lines = linesOf(id, url.searchParams.get('limit'));
+      return lines ? json(lines) : missing();
     }
     if (resource === 'trash') {
       const reader = rightsOf(request);
