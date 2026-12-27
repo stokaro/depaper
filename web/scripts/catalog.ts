@@ -110,9 +110,11 @@ export function translatedPercent(
 }
 
 /** The texts that users see. Comments are for translators, and an old translation is not shown. */
-export function shownTexts(source: string, name: string): string {
+export function shownMessages(source: string, name: string): Message[] {
   const messages = readEntries(source, name).filter(isMessage);
   const shown = messages.filter((message) => !isOld(message));
   for (const message of shown) message.comment = null;
-  return serialize(new Resource(shown), {});
+  return shown;
 }
+
+export const write = (messages: Message[]): string => serialize(new Resource(messages), {});

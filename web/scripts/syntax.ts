@@ -32,6 +32,40 @@ export function nodesOf(node: Node): Node[] {
   return [...node.childrenIter()].flatMap((child) => [child, ...nodesOf(child)]);
 }
 
+/** The line of a node with its source, for a message. */
+export const placeIn = (file: SourceFile, node: Node): string =>
+  `${file.text.slice(0, node.getStart()).split('\n').length}: ${node.getText()}`;
+
+/** The value of a literal in quotes. */
+const quoted = (node: Node | undefined): string[] =>
+  node && isStringLiteralLikeNode(node) ? [node.text] : [];
+
+/** What a file loads together with itself. The names of types are gone when a browser runs the code. */
+export const importsIn = (file: SourceFile): string[] =>
+  [...file.statements].flatMap((node) => {
+    if (!isImportDeclaration(node) && !isExportDeclaration(node)) return [];
+    return /^(?:import|export)\s+type\s/.test(node.getText()) ? [] : quoted(node.moduleSpecifier);
+  });
+
+export interface LaterImport {
+  path: string;
+  start: number;
+  end: number;
+}
+
+/** What a file loads later, with `import()`. */
+export const laterImportsIn = (file: SourceFile): LaterImport[] =>
+  file.text.includes('import(')
+    ? nodesOf(file).flatMap((node) => {
+        if (!isCallExpression(node) || node.expression.getText() !== 'import') return [];
+        return quoted(node.arguments[0]).map((path) => ({
+          path,
+          start: node.getStart(),
+          end: node.getEnd(),
+        }));
+      })
+    : [];
+
 /** Where a literal stands. A comparison, an import or a type is no place for a text. */
 export type Place = { kind: 'attribute' | 'property'; name: string } | { kind: 'child' | 'other' };
 

@@ -1,12 +1,13 @@
-declare module 'virtual:test-languages' {
-  const catalogs: Record<string, string>;
-  export default catalogs;
-}
-
-declare module 'virtual:language-states' {
+/** What the build makes of the files in locales/, see vite.config.ts. */
+declare module 'virtual:texts' {
+  /** The English texts of the start, in the format of Fluent. */
+  export const english: string;
+  /** The languages with a catalog. A release does not have the test languages. */
+  export const catalogs: readonly string[];
   /** For each catalog, how many percent of the texts are translated. */
-  const states: Record<string, number>;
-  export default states;
+  export const states: Readonly<Record<string, number>>;
+  /** Stands in the address of the texts, because browsers keep them for a year. */
+  export const version: string;
 }
 
 interface ImportMetaEnv {

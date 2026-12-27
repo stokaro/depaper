@@ -154,6 +154,7 @@ export interface Messages {
   'missing-page': undefined;
   'title-failed': undefined;
   'dialog-failed': undefined;
+  'language-failed': undefined;
   'part-failed': undefined;
   'failed-page': undefined;
   'load-again': undefined;

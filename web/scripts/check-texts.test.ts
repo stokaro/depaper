@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readCatalog, shownTexts, translatedPercent } from './catalog.ts';
+import { readCatalog, shownMessages, translatedPercent, write } from './catalog.ts';
 import { compareCatalogs, textsInCode } from './check-texts.ts';
 import { confirmText, markOld, missingTexts } from './texts.ts';
 
@@ -63,7 +63,7 @@ describe('a text with a new meaning', () => {
 
   it('has an old translation, and nobody sees it', () => {
     expect(marked).toBe('# Ein Knopf.\nremove = { $name } entfernen\n# OLD: Save\nsave = Sichern\n');
-    expect(shownTexts(marked, 'de')).toBe('remove = { $name } entfernen\n');
+    expect(write(shownMessages(marked, 'de'))).toBe('remove = { $name } entfernen\n');
     expect(translatedPercent(english, readCatalog(marked, 'de'))).toBe(50);
   });
 

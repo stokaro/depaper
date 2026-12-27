@@ -3,6 +3,9 @@ import { defineConfig, devices } from '@playwright/test';
 /** Another number lets two working copies run their tests at the same time. */
 const port = Number(process.env.DEPAPER_E2E_PORT ?? 4321);
 
+/** A new file runs in all three browsers. These have their own project, or the same result in each browser. */
+const inOneBrowser = /(accessibility|languages|phone|session)\.spec/;
+
 /**
  * The tests run against the built interface, below a path prefix and with the
  * content security policy of dev/server.ts.
@@ -25,22 +28,19 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testMatch:
-        /(desktop|list|filters|document|entries|values|access|frame|preferences|settings|formats|selection|keys|server|upload|choices|preview|native-viewer|trash|labels|sections|languages|session|bulk|pages|saved-views|manage-views|delete-and-read|dates|custom-fields|sidebar|tasks|numbers)\.spec/,
+      testIgnore: /(accessibility|phone)\.spec/,
       use: { ...devices['Desktop Chrome'] },
     },
     // The rules of docs/accessibility.md for each page and each dialog. CI has a job of its own for them.
     { name: 'accessibility', testMatch: /accessibility\.spec/, use: { ...devices['Desktop Chrome'] } },
     {
       name: 'firefox',
-      testMatch:
-        /(desktop|list|filters|document|entries|values|access|frame|preferences|settings|formats|selection|keys|server|upload|choices|preview|native-viewer|trash|labels|sections|bulk|pages|saved-views|manage-views|delete-and-read|dates|custom-fields|sidebar|tasks|numbers)\.spec/,
+      testIgnore: inOneBrowser,
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
-      testMatch:
-        /(desktop|list|filters|document|entries|values|access|frame|preferences|settings|formats|selection|keys|server|upload|choices|preview|native-viewer|trash|labels|sections|bulk|pages|saved-views|manage-views|delete-and-read|dates|custom-fields|sidebar|tasks|numbers)\.spec/,
+      testIgnore: inOneBrowser,
       use: { ...devices['Desktop Safari'] },
     },
     {

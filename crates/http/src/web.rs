@@ -337,6 +337,7 @@ fn content_type(name: &str) -> &'static str {
     match ending.to_ascii_lowercase().as_str() {
         "css" => "text/css; charset=utf-8",
         "js" | "mjs" => "text/javascript; charset=utf-8",
+        "json" => "application/json",
         "md" | "txt" => "text/plain; charset=utf-8",
         "wasm" => "application/wasm",
         "woff2" => "font/woff2",

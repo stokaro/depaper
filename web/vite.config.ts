@@ -1,5 +1,5 @@
 import { createReadStream, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname, join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
@@ -7,10 +7,15 @@ import { defineConfig } from 'vitest/config';
 import { createApi, sentHeaders } from './dev/api.ts';
 import { addLiveConnection } from './dev/live.ts';
 import { createTestLanguages } from './dev/test-languages.ts';
-import { readCatalogs, shownTexts, translatedPercent } from './scripts/catalog.ts';
+import { folders, languagesIn, readCatalogs, readSource, translatedPercent } from './scripts/catalog.ts';
 import { findCopyleft } from './scripts/check-licenses.ts';
+import { type CutTexts, cutTexts, findParts, partOf, waitForTexts } from './scripts/text-parts.ts';
 
 const packages = join(import.meta.dirname, 'node_modules');
+const sourceFolder = join(import.meta.dirname, 'src');
+/** The place of a file below src/. For a package, it begins with two dots. */
+const placeOf = (id: string) => relative(sourceFolder, id.split('?')[0] ?? '').replaceAll(sep, '/');
+const textFolder = 'assets/texts/';
 
 /** The version is in the path, because browsers keep the files below assets/ for a year. */
 const pdfVersion = JSON.parse(readFileSync(join(packages, 'pdfjs-dist/package.json'), 'utf8')).version;
@@ -134,15 +139,19 @@ function compressedFiles(): Plugin {
  * little more than a second, and each further page takes half a second at most.
  * Only the preview and printing may be larger, because PDF.js alone has 270 KB.
  *
- * React, React Aria and the router are 180 KB of the start. The English texts of
- * all pages are 20 KB, and they grow with each page. A page that comes
- * too close to its limit has to load a part of itself later, for example a
- * dialog. Raise a limit only with a reason in this comment.
+ * React, React Aria and the router are 180 KB of the start. The rest is the
+ * frame around the pages, and everything that can appear on each of them. A new
+ * page adds only its entry in the navigation and a few lines to it, because its
+ * script and its texts load with the page. So the limit is close to the 218 KB
+ * that the start has now. The limit of a page is 105 KB and not 100, because it
+ * includes its texts, up to 4 KB. They were a part of the start before.
  *
- * The build for the browser tests is not measured. Its start has the test
- * languages too, 14 KB that no release contains.
+ * A page that comes too close to its limit has to load a part of itself later,
+ * for example a dialog. Raise a limit only with a reason in this comment.
+ *
+ * The build for the browser tests is not measured.
  */
-const sizeLimits = { start: 240, page: 100, preview: 320 };
+const sizeLimits = { start: 225, page: 105, preview: 320 };
 
 /** Stops the build when the interface becomes too large to load quickly. */
 function sizeLimit(): Plugin {
@@ -152,7 +161,7 @@ function sizeLimit(): Plugin {
       const chunks = new Map(
         Object.values(bundle).flatMap((file) => (file.type === 'chunk' ? [[file.fileName, file]] : [])),
       );
-      const isScript = (name: string) => name.endsWith('.js') || name.endsWith('.css');
+      const isScript = (name: string) => /\.(?:js|css|json)$/.test(name);
       const size = (names: Iterable<string>) => {
         const files = [...names].flatMap((name) => bundle[name] ?? []).filter((f) => isScript(f.fileName));
         const bytes = files.map((file) => gzipSync(file.type === 'chunk' ? file.code : file.source).length);
@@ -178,7 +187,13 @@ function sizeLimit(): Plugin {
       report('The start of the interface', start, sizeLimits.start);
       for (const chunk of chunks.values()) {
         if (!chunk.isDynamicEntry) continue;
-        const more = [...needs(chunk.fileName)].filter((name) => !start.has(name));
+        // The browser loads the texts in one language, so the largest file counts.
+        const ending = `/${partOf(placeOf(chunk.facadeModuleId ?? ''))}.json`;
+        const [texts] = Object.values(bundle)
+          .flatMap((file) => (file.type === 'asset' && file.fileName.endsWith(ending) ? [file] : []))
+          .sort((one, other) => other.source.length - one.source.length);
+        const scripts = [...needs(chunk.fileName)].filter((name) => !start.has(name));
+        const more = [...scripts, ...(texts ? [texts.fileName] : [])];
         const hasPdf = ['pdf-viewer', 'print-pages'].includes(chunk.name);
         const limit = hasPdf ? sizeLimits.preview : sizeLimits.page;
         report(chunk.name, more, limit);
@@ -187,17 +202,88 @@ function sizeLimit(): Plugin {
   };
 }
 
-/** The comments in the text catalogs are for translators, and nobody shall see an old translation. */
-function shownCatalogs(): Plugin {
+/**
+ * The texts of the interface. Translators have one file for each language, and the build cuts it into the texts
+ * of the start and those of each part that loads later, see scripts/text-parts.ts. The comments are for
+ * translators, and nobody shall see an old translation, so the build leaves both out.
+ *
+ * While developing, all texts belong to the start. The test languages exist there and in the build for the
+ * browser tests, never in a release.
+ */
+function interfaceTexts(mode: string): Plugin {
+  const name = 'virtual:texts';
+  let isBuild = false;
+  /** A build reads the files once. */
+  let texts: CutTexts | undefined;
+  const read = () => {
+    if (isBuild && texts) return texts;
+    const sources = new Map(
+      languagesIn(folders.interface).map((language) => [language, readSource(folders.interface, language)]),
+    );
+    if (mode !== 'production') {
+      const test = createTestLanguages(sources.get('en') ?? '');
+      for (const [language, source] of Object.entries(test)) sources.set(language, source);
+    }
+    texts = cutTexts(sources, isBuild ? findParts : undefined);
+    return texts;
+  };
   return {
     name: 'depaper-texts',
     enforce: 'pre',
-    async load(id) {
-      const [file = '', query] = id.split('?');
-      if (!file.endsWith('.ftl') || query !== 'raw') return null;
-      this.addWatchFile(file);
-      const texts = shownTexts(readFileSync(file, 'utf8'), file);
-      return { code: `export default ${JSON.stringify(texts)}`, map: null };
+    configResolved: ({ command }) => {
+      isBuild = command === 'build';
+    },
+    buildStart: () => {
+      texts = undefined;
+    },
+    resolveId: (id) => (id === name ? `\0${name}` : null),
+    load(id) {
+      if (id !== `\0${name}`) return null;
+      for (const language of languagesIn(folders.interface))
+        this.addWatchFile(join(folders.interface, `${language}.ftl`));
+      const { english: start, languages, version } = read();
+      const catalogs = readCatalogs();
+      const english = catalogs.get('en') ?? new Map();
+      const states = [...catalogs].map(([language, found]) => [language, translatedPercent(english, found)]);
+      const values = {
+        english: start,
+        catalogs: languages,
+        states: Object.fromEntries(states),
+        version,
+      };
+      return Object.entries(values)
+        .map(([key, value]) => `export const ${key} = ${JSON.stringify(value)};`)
+        .join('\n');
+    },
+    transform(code, id) {
+      const file = placeOf(id);
+      if (!isBuild || file.startsWith('..') || !code.includes('import(')) return null;
+      const changed = waitForTexts(code, file, read().parts);
+      return changed === undefined ? null : { code: changed, map: null };
+    },
+    generateBundle(_, bundle) {
+      // A release does not have the page with all common parts.
+      const ships = new Set(
+        Object.values(bundle).flatMap((file) =>
+          file.type === 'chunk' ? file.moduleIds.map((id) => partOf(placeOf(id))) : [],
+        ),
+      );
+      const { files, version } = read();
+      for (const { language, part, source } of files)
+        if (part === 'start' || ships.has(part))
+          this.emitFile({
+            type: 'asset',
+            fileName: `${textFolder}${version}/${language}/${part}.json`,
+            source,
+          });
+    },
+    configureServer(server) {
+      server.middlewares.use(`/${textFolder}`, (request, response, next) => {
+        const [, language, part] = /^\/[^/]+\/([^/]+)\/(.+)\.json$/.exec(request.url ?? '') ?? [];
+        const found = read().files.find((file) => file.language === language && file.part === part);
+        if (!found) return next();
+        response.setHeader('Content-Type', 'application/json').end(found.source);
+      });
     },
   };
 }
@@ -219,36 +305,6 @@ function libraryTexts(): Plugin {
       )?.[1];
       // React Aria takes English for a language that it does not have.
       return !language || used.has(language) ? null : `export { default } from './en-US.mjs';`;
-    },
-  };
-}
-
-/** How many percent of the texts each language has, so that the interface can name the incomplete ones. */
-function languageStates(): Plugin {
-  const name = 'virtual:language-states';
-  return {
-    name: 'depaper-language-states',
-    resolveId: (id) => (id === name ? `\0${name}` : null),
-    load(id) {
-      if (id !== `\0${name}`) return null;
-      const catalogs = readCatalogs();
-      const english = catalogs.get('en') ?? new Map();
-      const states = [...catalogs].map(([language, texts]) => [language, translatedPercent(english, texts)]);
-      return `export default ${JSON.stringify(Object.fromEntries(states))}`;
-    },
-  };
-}
-
-/** The test languages exist while developing and in the build for the browser tests, never in a release. */
-function testLanguages(enabled: boolean): Plugin {
-  const name = 'virtual:test-languages';
-  return {
-    name: 'depaper-test-languages',
-    resolveId: (id) => (id === name ? `\0${name}` : null),
-    load(id) {
-      if (id !== `\0${name}`) return null;
-      const english = readFileSync(join(import.meta.dirname, 'locales/en.ftl'), 'utf8');
-      return `export default ${JSON.stringify(enabled ? createTestLanguages(english) : {})}`;
     },
   };
 }
@@ -283,15 +339,13 @@ export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [
     react(),
+    interfaceTexts(mode),
     pdfFiles(),
     assetLicenses(),
     permissiveFiles(),
     compressedFiles(),
     mode === 'production' && sizeLimit(),
-    shownCatalogs(),
-    languageStates(),
     libraryTexts(),
-    testLanguages(mode !== 'production'),
     syntheticApi(),
   ],
   server: { host: '127.0.0.1' },

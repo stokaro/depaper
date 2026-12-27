@@ -4,10 +4,10 @@ import { api, body, type Myself, RequestError } from '../api/client.ts';
 import { isTemporary } from '../api/failure.ts';
 import { myselfQuery } from '../api/queries.ts';
 import { isShortFailure, report, whenBack } from '../api/server-state.ts';
+import { notify } from '../notices/store.ts';
 import { PreferenceStore } from '../preferences/store.ts';
 import { readPreference } from '../preferences/table.ts';
-import { loadLanguage } from '../text/load.ts';
-import { LanguageStore } from '../text/store.ts';
+import { startLanguage } from '../text/load.ts';
 import { currentWork } from '../trash/work.ts';
 import type { App } from './app.tsx';
 
@@ -115,13 +115,14 @@ export async function loadApp(queries: QueryClient): Promise<Omit<App, 'live' | 
     browser: navigator.languages,
   });
   let wished = wishes();
-  const first = await loadLanguage({ ...wished, chosen: VITE_LANGUAGE ?? wished.chosen });
-  const language = new LanguageStore(first, loadLanguage);
+  const language = await startLanguage({ ...wished, chosen: VITE_LANGUAGE ?? wished.chosen });
   preferences.subscribe(() => {
     const next = wishes();
     if (next.chosen === wished.chosen && next.cookie === wished.cookie) return;
     wished = next;
-    void language.change(next);
+    language.change(next).catch(() => {
+      if (next === wished) notify({ kind: 'alarm', text: language.current().text('language-failed') });
+    });
   });
   return { myself, failure, preferences, language, queries };
 }
