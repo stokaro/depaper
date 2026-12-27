@@ -64,8 +64,10 @@ export const uploadServer = (owner: number): UploadServer => ({
   },
   readTask: async (task_id) =>
     tasksOf(body(await api.GET('/api/tasks/', { params: { query: { task_id } }, signal: answerLimit() })))[0],
-  readDocument: async (id) => {
-    const answer = await api.GET('/api/documents/{id}/', { params: { path: { id } }, signal: answerLimit() });
-    return [403, 404].includes(answer.response.status) ? undefined : body(answer);
+  readDocuments: async (ids) => {
+    const query = { id__in: ids.join(','), page_size: ids.length, fields: 'id,title,duplicate_documents' };
+    const answer = await api.GET('/api/documents/', { params: { query }, signal: answerLimit() });
+    if ([403, 404].includes(answer.response.status)) return new Map();
+    return new Map(body(answer).results.map((document) => [document.id, document]));
   },
 });

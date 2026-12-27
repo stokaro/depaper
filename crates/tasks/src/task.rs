@@ -1,10 +1,12 @@
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, InsertStatement, LockType, Query};
+use depaper_database::sea_query::{
+    Alias, Condition, Expr, ExprTrait, InsertStatement, LockType, Query,
+};
 use depaper_database::{Connection, Error, folded};
 use serde_json::{Map, Value};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::{Kind, Status, Trigger, key, now};
+use crate::{Kind, Outcome, Status, Trigger, key, now};
 
 pub(crate) const TABLE: &str = "depaper_tasks";
 
@@ -52,6 +54,26 @@ pub async fn add_all(connection: &mut Connection, tasks: &[NewTask]) -> Result<(
         connection.execute(&insert).await?;
     }
     Ok(())
+}
+
+/// Ends the matching tasks that have not been claimed. The caller handles any
+/// application-specific consequences in the same transaction.
+pub async fn revoke_pending(
+    connection: &mut Connection,
+    tasks: Condition,
+    reason: &str,
+) -> Result<u64, Error> {
+    crate::claim::line_up(connection).await?;
+    let update = Query::update()
+        .table(Alias::new(TABLE))
+        .value(Alias::new("status"), Status::Revoked.name())
+        .value(Alias::new("finished_at"), now())
+        .value(Alias::new("private_input"), None::<String>)
+        .values(Outcome::default().with("reason", reason).columns())
+        .and_where(Expr::col(Alias::new("status")).eq(Status::Pending.name()))
+        .cond_where(tasks)
+        .take();
+    connection.execute(&update).await
 }
 
 /// The part of a record that no client sees. The end of a task takes it away,

@@ -12,6 +12,7 @@ mod notes;
 mod removal;
 mod renewed;
 mod stuck;
+pub(crate) mod task;
 
 use std::path::PathBuf;
 use std::pin::Pin;

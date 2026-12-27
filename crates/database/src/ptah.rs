@@ -4,6 +4,7 @@ use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
+use std::time::Duration;
 
 use serde::Deserialize;
 use tokio::process::Command;
@@ -163,7 +164,20 @@ impl Ptah {
             .current_dir(directory)
             .stdin(Stdio::null())
             .kill_on_drop(true);
-        command.output().await.map_err(|source| Error::PtahMissing {
+        let output = command.output();
+        tokio::pin!(output);
+        let output = tokio::select! {
+            biased;
+            result = &mut output => result,
+            () = tokio::time::sleep(Duration::from_secs(3)) => {
+                tracing::info!(
+                    system = %settings.system(),
+                    "waiting for the database migration; an earlier migration may still hold the lock. No action is needed"
+                );
+                output.await
+            }
+        };
+        output.map_err(|source| Error::PtahMissing {
             program: self.program.clone(),
             version: Self::VERSION,
             source,

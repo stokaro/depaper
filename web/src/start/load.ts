@@ -8,7 +8,7 @@ import { PreferenceStore } from '../preferences/store.ts';
 import { readPreference } from '../preferences/table.ts';
 import { loadLanguage } from '../text/load.ts';
 import { LanguageStore } from '../text/store.ts';
-import { currentWork } from '../trash/work.ts';
+import { hasUnsentWork } from '../trash/work.ts';
 import type { App } from './app.tsx';
 
 /** The user while the server has not said who it is. Nothing is allowed. */
@@ -103,8 +103,7 @@ export async function loadApp(queries: QueryClient): Promise<Omit<App, 'live' | 
     lock,
   );
   window.addEventListener('beforeunload', (event) => preferences.hasUnsent() && event.preventDefault());
-  // The trash works in portions, and the rest of them would stay as it is.
-  window.addEventListener('beforeunload', (event) => currentWork() && event.preventDefault());
+  window.addEventListener('beforeunload', (event) => hasUnsentWork() && event.preventDefault());
   // VITE_LANGUAGE is for the work on the interface, see README.md.
   const { VITE_LANGUAGE } = import.meta.env;
   const wishes = () => ({

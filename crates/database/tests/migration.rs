@@ -538,7 +538,7 @@ async fn ptah_waits_for_another_writer_of_a_sqlite_file() {
     };
     assert!(ptah.migrate(&impatient, &model).await.is_err());
     let (outcome, ()) = tokio::join!(ptah.migrate(&test.settings, &model), async {
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        tokio::time::sleep(Duration::from_secs(4)).await;
         writer.close().await.unwrap();
     });
     assert_eq!(outcome.unwrap(), Outcome::Applied);

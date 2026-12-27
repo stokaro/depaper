@@ -128,6 +128,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::appearance",
     "Archive::by_session",
     "Archive::by_token",
+    "Archive::cancel_tasks",
     "Archive::check_code",
     "Archive::check_media",
     "Archive::check_notes",
@@ -273,6 +274,8 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Trash::count_old",
     "Trash::finish",
     "Trash::list",
+    "Trash::restore_status",
+    "Trash::start_restore",
     "Tree::read",
     "Turns::take",
 ];

@@ -99,6 +99,11 @@ pub(super) async fn complete(
     let mut fields = custom_fields(connection, &ids).await?;
     let names = correspondents(connection, reading.actor, documents).await?;
     let details = &reading.details;
+    let mut copies = if details.duplicates && !ids.is_empty() {
+        duplicates(connection, reading.actor, &ids).await?
+    } else {
+        BTreeMap::new()
+    };
     let mut files = Vec::new();
     for document in &mut *documents {
         let id = document.id;
@@ -121,7 +126,7 @@ pub(super) async fn complete(
         document.page_count = version.and_then(|version| version.page_count);
         files.push(file);
         if details.duplicates {
-            document.duplicates = duplicates(connection, reading.actor, id).await?;
+            document.duplicates = copies.remove(&id).unwrap_or_default();
         }
     }
     let mut texts = texts(connection, details.text, &files).await?;
@@ -500,26 +505,46 @@ pub(super) fn can_be_found(reader: &Actor) -> Condition {
 async fn duplicates(
     connection: &mut Connection,
     reader: &Actor,
-    document: i64,
-) -> Result<Vec<Duplicate>, Error> {
+    ids: &[i64],
+) -> Result<BTreeMap<i64, Vec<Duplicate>>, Error> {
+    #[derive(FromRow)]
+    struct Pair {
+        source_id: i64,
+        #[sqlx(flatten)]
+        copy: Duplicate,
+    }
+    const SOURCE: &str = "source_file";
     let documents = Kind::Document.place().table;
-    let checksum = Query::select()
-        .column(Alias::new("checksum"))
-        .from(Alias::new(FILES))
-        .and_where(Expr::col(Alias::new("id")).eq(document))
-        .take();
     let duplicates = Query::select()
         .exprs(["id", "title", "deleted_at"].map(|name| Kind::Document.column(name)))
+        .expr_as(column(SOURCE, "id"), Alias::new("source_id"))
         .from(Alias::new(documents))
         .inner_join(
             Alias::new(FILES),
             column(FILES, "id").equals((Alias::new(documents), Alias::new("id"))),
         )
-        .and_where(column(FILES, "checksum").in_subquery(checksum))
-        .and_where(Kind::Document.column("id").ne(document))
+        .join_as(
+            depaper_database::sea_query::JoinType::InnerJoin,
+            Alias::new(FILES),
+            Alias::new(SOURCE),
+            column(FILES, "checksum").equals((Alias::new(SOURCE), Alias::new("checksum"))),
+        )
+        .and_where(connection.system().id_in_set(column(SOURCE, "id"), ids))
+        .and_where(
+            Kind::Document
+                .column("id")
+                .not_equals((Alias::new(SOURCE), Alias::new("id"))),
+        )
         .cond_where(can_be_found(reader))
         .order_by_expr(Kind::Document.column("created"), Order::Desc)
         .order_by_expr(Kind::Document.column("id"), Order::Asc)
         .take();
-    Ok(connection.fetch_all(&duplicates).await?)
+    let mut by_document = BTreeMap::<i64, Vec<Duplicate>>::new();
+    for pair in connection.fetch_all::<Pair>(&duplicates).await? {
+        by_document
+            .entry(pair.source_id)
+            .or_default()
+            .push(pair.copy);
+    }
+    Ok(by_document)
 }

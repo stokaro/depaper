@@ -332,7 +332,7 @@ test.describe('deleting', () => {
         answer = resolve;
       });
       const sent: number[][] = [];
-      await page.route('**/api/trash/', async (route) => {
+      await page.route('**/api/trash/restore/', async (route) => {
         sent.push(route.request().postDataJSON().documents);
         await isFree;
         await route.continue();
@@ -341,9 +341,9 @@ test.describe('deleting', () => {
       const entry = (text: RegExp) =>
         page.getByRole('dialog', { name: 'Notifications' }).getByRole('listitem').filter({ hasText: text });
       await press(entry(/^In the trash: \W*Contract/), 'Undo');
-      await expect(entry(/Depaper is bringing \W*1\W* document back/)).toBeVisible();
-      await press(entry(/^In the trash: \W*Receipt/), 'Undo');
       await expect(entry(/The trash is still busy/)).toBeVisible();
+      await press(entry(/^In the trash: \W*Receipt/), 'Undo');
+      await expect(entry(/The trash is still busy/)).toHaveCount(2);
       expect(sent).toEqual([[first]]);
       answer();
       await expect(entry(/^Restored: \W*Contract/)).toBeVisible();
@@ -351,7 +351,7 @@ test.describe('deleting', () => {
         'href',
         new RegExp(`/documents/${second}/details$`),
       );
-      await expect(entry(/still busy|is bringing/)).toHaveCount(0);
+      await expect(entry(/still busy|is restoring/)).toHaveCount(0);
       expect(sent).toEqual([[first], [second]]);
       expect(await trash(page)).toEqual([]);
     });

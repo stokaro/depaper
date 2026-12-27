@@ -429,13 +429,16 @@ impl OpenFile<'_> {
     pub fn text_on_paper(&self, page: usize) -> Result<String> {
         let frame = self.frame(page)?;
         let (width, height) = frame.size();
-        let is_on_paper = |letter: &Letter| {
-            let (x, y) = (letter.left + letter.right, letter.top + letter.bottom);
-            (0.0..=2.0 * width).contains(&x) && (0.0..=2.0 * height).contains(&y)
-        };
         let mut lines = self.lines(page, frame)?;
-        for word in lines.iter_mut().flatten() {
-            word.retain(is_on_paper);
+        for line in &mut lines {
+            line.retain(|word| {
+                word.iter().any(|letter| {
+                    letter.left < width
+                        && letter.right > 0.0
+                        && letter.top < height
+                        && letter.bottom > 0.0
+                })
+            });
         }
         Ok(text_of(&lines, Layer::All))
     }

@@ -15,7 +15,7 @@ use depaper_core::{
     DocumentSelection, Error, GrantsInput, HoldersInput, LiveMessage, Problems, Related,
     SharingDetails, SharingInput, SharingWay, Trash, Trigger,
 };
-use depaper_database::sea_query::{Alias, Expr, Query};
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Database, System};
 use depaper_storage::MediaStore;
 use depaper_tasks::{Jobs, Limits, Patience};
@@ -98,6 +98,59 @@ fn is_failure(record: &Record, error_type: &str, message: &str) {
 }
 
 on_every_system! {
+    async fn restoring_many_documents_survives_the_request_and_skips_an_entry(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let (user, _) = test.user("restorer", &["view_document", "delete_document"]).await;
+        let actor = test.actor(user).await;
+        let archive = &test.archive;
+        let trash = Trash::new(archive.clone(), MediaStore::open(&importer.path("media")).unwrap(), None, None);
+        let mut ids = Vec::new();
+        for _ in 0..1000 {
+            let id = owned(test, user).await;
+            ids.push(id);
+        }
+        // Put the fixture in the trash at once so the test measures the restore.
+        test.sql("UPDATE depaper_documents SET deleted_at = 1767225600000000").await;
+        let task = trash.start_restore(&actor, &ids).await.unwrap();
+        trash.restore(&actor, &ids[..1]).await.unwrap();
+        let working = importer.start().await;
+        let end = importer.end_of(&task.task_id).await;
+        assert_eq!(end.status, "success", "{end:?}");
+        assert_eq!(end.result, json!({
+            "document_count": 999,
+            "left_out": [{"id": ids[0], "reason": "no_longer_in_trash"}],
+        }));
+        let mut connection = test.database.connection().await.unwrap();
+        let left: (i64,) = connection.fetch_one(&Query::select().expr(Expr::cust("COUNT(*)"))
+            .from(Alias::new("depaper_documents")).and_where(Expr::col(Alias::new("deleted_at")).is_not_null()).take()).await.unwrap();
+        assert_eq!(left.0, 0);
+        drop(connection);
+        working.stop().await;
+    }
+
+    async fn a_queued_restore_needs_the_current_right_to_delete(database: TestDatabase) {
+        let importer = Importer::new(database).await;
+        let test = &importer.test;
+        let archive = &test.archive;
+        let trash = Trash::new(archive.clone(), MediaStore::open(&importer.path("media")).unwrap(), None, None);
+        let (user, _) = test.user("restorer", &["view_document", "delete_document"]).await;
+        let id = owned(test, user).await;
+        let actor = test.actor(user).await;
+        archive.move_to_trash(&actor, id).await.unwrap();
+        let task = trash.start_restore(&actor, &[id]).await.unwrap();
+        test.change::<depaper_core::User>(user, depaper_core::UserInput {
+            permissions: Some(vec!["view_document".into()]),
+            ..Default::default()
+        }).await;
+        let working = importer.start().await;
+        let end = importer.end_of(&task.task_id).await;
+        assert_eq!(end.status, "failure", "{end:?}");
+        assert_eq!(end.result["error_type"], "PermissionDenied");
+        assert!(matches!(archive.get::<Document>(&test.system, id, false).await, Err(Error::NotFound)));
+        working.stop().await;
+    }
+
     async fn a_task_changes_all_documents_and_tells_its_user(database: TestDatabase) {
         let importer = Importer::new(database).await;
         let test = &importer.test;

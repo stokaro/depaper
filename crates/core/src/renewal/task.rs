@@ -34,9 +34,8 @@ fn assignment(task: &Task) -> Option<Assignment> {
     serde_json::from_str(task.private_input.as_deref()?).ok()
 }
 
-/// The task for one document. Nobody owns it, as in an installation of the
-/// reference: the task of the request belongs to the user.
-pub(crate) fn new_task(document: i64) -> NewTask {
+/// A reading that the user who requested it can take back while it waits.
+pub(crate) fn new_task(document: i64, user: i64) -> NewTask {
     let assignment = Assignment {
         document,
         read_by: None,
@@ -44,7 +43,7 @@ pub(crate) fn new_task(document: i64) -> NewTask {
     NewTask {
         kind: Kind::ReprocessDocument,
         trigger: Trigger::Manual,
-        owner: None,
+        owner: Some(user),
         input: Map::new(),
         private_input: Some(assignment.to_json()),
     }

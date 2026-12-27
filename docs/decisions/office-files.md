@@ -518,6 +518,8 @@ A page never looks exactly as in Word, and LibreOffice does not either. The test
 
 For a comparison with LibreOffice, two more numbers help: the share of words on the same page, and the median distance of the first letters. For the letter in `docx` they are 100% and 2.2 points, for the talk in `pptx` 100% and 2.7 points, and for the table in `xlsx` 90% and 14 points. They are not a part of the tests, because LibreOffice is not Word.
 
+A conventional single-disk office ZIP can have up to 1 MiB of padding after its end record. Depaper verifies the directory boundary, checks the resulting private copy with ArcForge, and gives that copy to the readers for recognition, properties and conversion. The original stays byte-for-byte as uploaded. An ambiguous boundary refuses the file.
+
 ## Files made to break the converter
 
 26 invented files have one trap each: a bomb, entities that grow, an external picture, a field that starts a program, deep nesting, a cell at the last row, a formula of itself, and others. All of them end only their own call, within the limits for time and memory, and no secret of another file gets into the result. Another test changes the invented files at random. 2,000 of them were converted for this record: 1,784 became a PDF, the others were refused with a reason, and none crashed.

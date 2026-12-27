@@ -897,6 +897,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tasks_cancel_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/run/": {
         parameters: {
             query?: never;
@@ -987,6 +1003,38 @@ export interface paths {
         get: operations["trash_list"];
         put?: never;
         post: operations["trash_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trash/restore/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["trash_restore_start_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trash/restore/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["trash_restore_restore_status"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1412,6 +1460,21 @@ export interface components {
             result: string;
             /** @description The task that does the work. It is over when the task is */
             task_id: string;
+        };
+        CancelTasksRequest: {
+            /** @description Cancel all pending readings */
+            all?: boolean;
+            /** @description Superusers can include tasks owned by other users */
+            everyone?: boolean;
+            /** @description IDs of pending readings or page operations */
+            tasks?: number[];
+        };
+        CancelledTasks: {
+            /**
+             * Format: uint64
+             * @description The number that were still waiting and are now revoked.
+             */
+            cancelled: number;
         };
         Correspondent: {
             /**
@@ -3001,6 +3064,15 @@ export interface components {
             /** @description Whether a service outside of this server reads the scans. Depaper has none yet, so its own engine does the work, and the log says so. */
             remote_ocr?: boolean;
         };
+        RestoreFromTrashRequest: {
+            documents: number[];
+        };
+        RestoreStatus: {
+            result: {
+                [key: string]: unknown;
+            };
+            status: string;
+        };
         RootDocument: {
             /** Format: int64 */
             root_id: number;
@@ -3257,6 +3329,11 @@ export interface components {
         };
         StartTaskRequest: {
             task_type: string;
+        };
+        StartedRestore: {
+            /** Format: int64 */
+            id: number;
+            task_id: string;
         };
         StartedTask: {
             /** @description The number of the new task */
@@ -8823,7 +8900,7 @@ export interface operations {
                 /** @description The number from an upload */
                 task_id?: string;
                 /** @description What the task does */
-                task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
+                task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_restore" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
                 /** @description What started the task */
                 trigger_source?: ("api_upload" | "email_consume" | "folder_consume" | "manual" | "scheduled" | "system" | "web_ui")[];
                 /** @description Whether a user has seen the result */
@@ -8966,6 +9043,50 @@ export interface operations {
             };
         };
     };
+    tasks_cancel_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelTasksRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["CancelTasksRequest"];
+                "multipart/form-data": components["schemas"]["CancelTasksRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelledTasks"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     tasks_run_run: {
         parameters: {
             query?: never;
@@ -9016,7 +9137,7 @@ export interface operations {
                 /** @description The number from an upload */
                 task_id?: string;
                 /** @description What the task does */
-                task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
+                task_type?: ("apply_ai_suggestions" | "build_share_link" | "bulk_delete" | "bulk_restore" | "bulk_update" | "check_workflows" | "consume_file" | "empty_trash" | "index_optimize" | "llm_index" | "mail_fetch" | "reprocess_document" | "sanity_check" | "train_classifier")[];
                 /** @description What started the task */
                 trigger_source?: ("api_upload" | "email_consume" | "folder_consume" | "manual" | "scheduled" | "system" | "web_ui")[];
                 /** @description Whether a user has seen the result */
@@ -9275,6 +9396,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrashResult"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    trash_restore_start_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RestoreFromTrashRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RestoreFromTrashRequest"];
+                "multipart/form-data": components["schemas"]["RestoreFromTrashRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedRestore"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    trash_restore_restore_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreStatus"];
                 };
             };
             /** @description The request has no success */

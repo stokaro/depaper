@@ -302,6 +302,7 @@ fn a_contract_has_the_same_numbers_in_each_format() {
     };
     let office = convert_file(&folder, "contract.docx", DOCX, &pack(&contract::docx()));
     assert_eq!(office.missing, []);
+    assert_eq!(words(&office.text), expected.join(" "));
     assert_eq!(words(&see(&office.pdf).text), expected.join(" "));
     let places = starts(&office.pdf);
     for program in [Program::Word, Program::LibreOffice, Program::WordPad] {
@@ -314,6 +315,87 @@ fn a_contract_has_the_same_numbers_in_each_format() {
         let found = starts(&office.pdf);
         let mut pairs = places.iter().zip(&found);
         assert_eq!(pairs.find(|(expected, found)| expected != found), None);
+    }
+}
+
+#[test]
+fn extra_bytes_do_not_change_an_office_document() {
+    let folder = folder("office-trailers");
+    let files = [
+        ("letter.docx", DOCX, office::docx()),
+        ("table.xlsx", XLSX, office::xlsx()),
+        ("talk.pptx", PPTX, office::pptx()),
+    ];
+    for (name, media_type, document) in files {
+        let zipped = pack(&document.parts);
+        let original = convert_file(&folder, name, media_type, &zipped);
+        let drawn = see(&original.pdf).text;
+        let file = folder.join(name);
+        let properties = || {
+            PROCESSING
+                .properties(
+                    &[(file.clone(), media_type.into())],
+                    &TimeZone::UTC,
+                    &Stop::default(),
+                )
+                .unwrap()
+                .pop()
+                .unwrap()
+                .unwrap()
+        };
+        let expected = properties();
+        for extra in [vec![b'\n'], vec![0; 512], vec![0; 70_000]] {
+            let with_extra = [zipped.as_slice(), &extra].concat();
+            let found = convert_file(&folder, name, media_type, &with_extra);
+            assert_eq!(found.text, original.text, "{name}");
+            assert_eq!(found.created, original.created, "{name}");
+            assert_eq!(found.missing, original.missing, "{name}");
+            assert_eq!(see(&found.pdf).text, drawn, "{name}");
+            assert_eq!(properties(), expected);
+            assert_eq!(std::fs::read(&file).unwrap(), with_extra);
+        }
+        convert_file(
+            &folder,
+            "download",
+            media_type,
+            &[zipped.as_slice(), b"\n"].concat(),
+        );
+    }
+}
+
+#[test]
+fn a_slide_reports_words_that_run_off_the_page() {
+    let folder = folder("long-slide-line");
+    let names = (0..60).map(|i| format!("word{i:02}")).collect::<Vec<_>>();
+    for wrap in ["none", "square"] {
+        let mut parts = office::pptx().parts;
+        let slide = "ppt/slides/slide1.xml";
+        change(
+            &mut parts,
+            slide,
+            "<a:bodyPr/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"2000\"/><a:t>Boxword",
+            &format!(
+                "<a:bodyPr wrap=\"{wrap}\"/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1000\"/><a:t>{}",
+                names.join(" ")
+            ),
+        );
+        let office = convert_file(&folder, "line.pptx", PPTX, &pack(&parts));
+        for word in &names {
+            assert!(office.text.contains(word), "{word}: {}", office.text);
+        }
+        let missing: Vec<_> = office
+            .missing
+            .iter()
+            .filter_map(|line| match line {
+                Missing::WordsOnlyInText(words) => Some(words),
+                _ => None,
+            })
+            .collect();
+        if wrap == "none" {
+            assert!(missing.iter().any(|words| words.count > 10), "{missing:?}");
+        } else {
+            assert!(missing.is_empty(), "{missing:?}");
+        }
     }
 }
 

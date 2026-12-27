@@ -6,6 +6,7 @@ export const taskTypes = [
   'mail_fetch',
   'bulk_update',
   'bulk_delete',
+  'bulk_restore',
   'reprocess_document',
   'apply_ai_suggestions',
   'build_share_link',

@@ -202,7 +202,7 @@ on_every_system! {
         assert_eq!(record.result, json!({ "document_count": 2, "operation": "reprocess" }));
         for (record, id) in ends(&importer, &tasks).await.into_iter().zip([first, second]) {
             assert_eq!((record.status.as_str(), record.trigger.as_str()), ("success", "manual"));
-            assert_eq!((record.owner, record.private_input), (None, None));
+            assert_eq!((record.owner, record.private_input), (Some(anna.user), None));
             assert_eq!(record.result, json!({ "document_id": id }));
         }
 

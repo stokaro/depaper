@@ -7,6 +7,7 @@ export interface TrashWork {
   /** What the server has confirmed. */
   done: number;
   total: number;
+  submitted?: boolean;
 }
 
 /**
@@ -55,5 +56,12 @@ export async function runWork(action: TrashAction, ids: readonly number[], send:
 export const tellWork = (done: number): void => {
   if (work) set({ ...work, done });
 };
+
+/** Once the server accepts a restore, it can finish without this tab. */
+export const submittedWork = (): void => {
+  if (work?.action === 'restore') set({ ...work, submitted: true });
+};
+
+export const hasUnsentWork = (): boolean => work !== undefined && !work.submitted;
 
 export const endWork = (): void => set(undefined);

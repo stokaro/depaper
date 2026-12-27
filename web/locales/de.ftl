@@ -941,8 +941,8 @@ undo-waiting =
     }
 undo-progress =
     { $count ->
-        [one] Depaper holt { $count } Dokument zurück. Wenn Sie diesen Tab schließen, bleibt es vielleicht im Papierkorb.
-       *[other] Depaper holt Dokumente zurück: { $done } von { $count } sind fertig. Sie können weiterarbeiten. Wenn Sie diesen Tab schließen, bleiben die anderen im Papierkorb.
+        [one] Depaper stellt { $count } Dokument wieder her.
+       *[other] Depaper stellt { $count } Dokumente wieder her. Das geht weiter, wenn Sie diesen Tab schließen.
     }
 undo-some =
     { $count ->
@@ -950,9 +950,6 @@ undo-some =
        *[other] { $count } Dokumente sind wieder da. Nicht mehr im Papierkorb: { $gone }.
     }
 undo-none = Keines dieser Dokumente ist noch im Papierkorb.
-undo-partly = { $done } von { $total } Dokumenten sind wieder da. Die anderen sind noch im Papierkorb.
-undo-failed = Es wurde nichts wiederhergestellt. Die Dokumente sind noch im Papierkorb.
-undo-unanswered = Der Server hat nicht geantwortet. Soweit Depaper weiß, sind { $done } von { $total } Dokumenten wieder da. Der Papierkorb zeigt die anderen.
 delete-failed =
     { $count ->
         [one] { $count } Dokument konnte nicht gelöscht werden. Es wurde nichts gelöscht.
@@ -1278,6 +1275,7 @@ task-type =
         [mail_fetch] Abruf von E-Mails
         [bulk_update] Änderung von Dokumenten
         [bulk_delete] Löschen von Dokumenten
+        [bulk_restore] Wiederherstellung aus dem Papierkorb
         [reprocess_document] Neues Lesen eines Dokuments
         [apply_ai_suggestions] Vorschläge des Sprachmodells
         [build_share_link] Dateien für einen Freigabelink
@@ -1430,7 +1428,6 @@ trash-deleted-versions =
        *[other] { $count } Versionen endgültig gelöscht
     }
 trash-less-deleted = { $done } von { $total } Dokumenten endgültig gelöscht. Die anderen waren nicht mehr im Papierkorb.
-trash-restore-changed = Nichts wurde wiederhergestellt, weil sich der Papierkorb inzwischen geändert hat. Sehen Sie sich die Liste noch einmal an.
 trash-delete-changed =
     { $done ->
         [0] Nichts wurde gelöscht, weil sich der Papierkorb inzwischen geändert hat. Sehen Sie sich die Liste noch einmal an.

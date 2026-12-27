@@ -5,6 +5,7 @@ import { viewsQuery } from '../api/queries.ts';
 import { DisplayContext } from '../documents/display.ts';
 import { pageFrom, searchText, withPage } from '../documents/list-address.ts';
 import { DocumentListPage } from '../documents/list-page.tsx';
+import { LaterPart } from '../parts/later-part.tsx';
 import { Loading } from '../parts/loading.tsx';
 import { Failure } from '../parts/message.tsx';
 import { Page } from '../parts/page.tsx';
@@ -22,7 +23,8 @@ import {
 } from './state.ts';
 import type { ListPlace } from './use-place.ts';
 import { useNoSave, useSaveView, useUnsavedView } from './use-save-view.ts';
-import { ViewNotes } from './view-notes.tsx';
+
+const loadNotes = async () => (await import('./view-notes.tsx')).ViewNotes;
 
 /** The document list with the filters, the order and the form of a saved view. */
 export function ViewPage() {
@@ -81,7 +83,16 @@ function ViewList({ view }: { view: View }) {
             ? () => setAddress((current) => withSavedFilters(current, view))
             : undefined,
           save: saveInView,
-          notes: (names) => <ViewNotes place={place} names={names} view={view} save={saveInView} />,
+          notes: (names) => (
+            <LaterPart
+              load={loadNotes}
+              waiting={null}
+              place={place}
+              names={names}
+              view={view}
+              save={saveInView}
+            />
+          ),
         }}
       />
     </DisplayContext>

@@ -3,15 +3,16 @@
 
 mod numbers;
 
-use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
+use depaper_database::sea_query::{Alias, Asterisk, Condition, Expr, ExprTrait, LockType, Query};
 use depaper_database::{Connection, FromRow};
-use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Trigger};
+use depaper_tasks::{Kind as TaskKind, Status as TaskStatus, Task, Trigger, revoke_pending};
 use depaper_texts::Text;
 use serde_json::{Map, Value};
 
-use crate::access::column;
+use crate::access::{column, not_allowed};
 use crate::import::missing_texts;
-use crate::object::{Reading, filtered};
+use crate::object::{Reading, filtered, repeated};
+use crate::pages;
 use crate::{
     Access, Action, Actor, Archive, Column, Error, Filter, Kind, Object, Order, Problems, Right,
     TextMatch,
@@ -436,6 +437,68 @@ pub enum SeenTasks<'a> {
 }
 
 impl Archive {
+    /// Takes back pending readings and explicitly selected page operations.
+    /// A superuser can include tasks of other users in the same request.
+    pub async fn cancel_tasks(
+        &self,
+        actor: &Actor,
+        ids: Option<&[i64]>,
+        everyone: bool,
+    ) -> Result<u64, Error> {
+        for action in [Action::View, Action::Change] {
+            actor.require(Right::To(action, Kind::Task))?;
+        }
+        if actor.user_id().is_none() || (everyone && !actor.is_superuser()) {
+            return Err(not_allowed());
+        }
+        let count = repeated(|| async {
+            let mut transaction = self.database().begin().await?;
+            let table = || Alias::new(Kind::Task.place().table);
+            let column = |name| Kind::Task.column(name);
+            let mut selected = Condition::all();
+            if !everyone {
+                selected = selected.add(is_own(actor));
+            }
+            if let Some(ids) = ids {
+                selected = selected.add(transaction.system().id_in_set(column("id"), ids));
+            }
+            let reason = "This task was cancelled before it started.";
+            let readings = selected
+                .clone()
+                .add(column("kind").eq(TaskKind::ReprocessDocument.name()));
+            let mut count = revoke_pending(&mut transaction, readings, reason).await?;
+            if ids.is_some() {
+                let waiting = Query::select()
+                    .column(Asterisk)
+                    .from(table())
+                    .cond_where(selected.clone())
+                    .and_where(column("status").eq(TaskStatus::Pending.name()))
+                    .and_where(column("kind").eq(TaskKind::BulkUpdate.name()))
+                    .lock(LockType::Update)
+                    .take();
+                let tasks: Vec<Task> = transaction.fetch_all(&waiting).await?;
+                for task in tasks {
+                    if let Some(assignment) = pages::Assignment::of(&task) {
+                        let one = Condition::all().add(column("id").eq(task.id));
+                        let changed = revoke_pending(&mut transaction, one, reason).await?;
+                        if changed != 0 {
+                            pages::failed(&mut transaction, &task, &assignment, reason).await?;
+                            count += changed;
+                        }
+                    }
+                }
+            }
+            transaction.commit().await?;
+            Ok::<_, Error>(count)
+        })
+        .await?;
+        if count != 0 {
+            self.ring();
+            self.task_bell().ring();
+        }
+        Ok(count)
+    }
+
     /// Notes that a user has seen the results of these tasks. Returns how many
     /// they are.
     pub async fn acknowledge_tasks(

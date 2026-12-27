@@ -162,9 +162,9 @@ struct SummaryJson {
 
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "StartedTask")]
-struct StartedJson {
+pub(super) struct StartedJson {
     /// The number of the new task
-    task_id: String,
+    pub(super) task_id: String,
 }
 
 /// Version 10 and version 9 have the same tasks here.
@@ -189,7 +189,7 @@ const MOST_ACTIVE: u64 = 50;
 /// The longest period of a summary.
 const MOST_DAYS: i64 = 365;
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 7] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 8] {
     let right = |action| Permission::Always(Right::To(action, Kind::Task));
     let list = Endpoint::new("tasks/", right(Action::View))
         .get("list", list)
@@ -215,7 +215,8 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 7] {
             format!("How far back the tasks go, from 1 to {MOST_DAYS} days. The default is 30"),
         )]);
     let run = Endpoint::new("tasks/run/", right(Action::View)).post("run", run);
-    [list, one, acknowledge, active, counts, summary, run]
+    let cancel = Endpoint::new("tasks/cancel/", right(Action::Change)).post("cancel", cancel);
+    [list, one, acknowledge, active, counts, summary, run, cancel]
 }
 
 const OLD_DETAILS: TaskDetails = TaskDetails { duplicates: true };
@@ -361,6 +362,62 @@ impl Input for Job {
     fn read(fields: &mut Fields<'_>) -> Self {
         Self {
             task_type: fields.field("task_type").required().text(50),
+        }
+    }
+}
+
+async fn cancel(call: Call, body: Body<Cancel>) -> Result<Json<CancelledJson>, Failure> {
+    let Cancel {
+        tasks,
+        all,
+        everyone,
+    } = body.read(&call.request).await?;
+    if tasks.is_some() == (all == Some(true)) {
+        return Err(Failure::invalid("non_field_errors", Text::TasksOrAll));
+    }
+    let archive = &call.request.state.archive;
+    let cancelled = archive
+        .cancel_tasks(&call.actor, tasks.as_deref(), everyone == Some(true))
+        .await?;
+    Ok(Json(CancelledJson { cancelled }))
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "CancelledTasks")]
+struct CancelledJson {
+    /// The number that were still waiting and are now revoked.
+    cancelled: u64,
+}
+
+struct Cancel {
+    tasks: Option<Vec<i64>>,
+    all: Option<bool>,
+    everyone: Option<bool>,
+}
+
+impl Input for Cancel {
+    fn name() -> String {
+        "CancelTasks".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        let tasks = fields
+            .field("tasks")
+            .about("IDs of pending readings or page operations")
+            .ids();
+        let all = fields
+            .field("all")
+            .about("Cancel all pending readings")
+            .boolean();
+        let everyone = fields
+            .field("everyone")
+            .about("Superusers can include tasks owned by other users")
+            .boolean();
+        fields.refuse_others();
+        Self {
+            tasks,
+            all,
+            everyone,
         }
     }
 }

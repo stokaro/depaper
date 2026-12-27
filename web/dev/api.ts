@@ -188,9 +188,15 @@ function createOne(archive: Archive): Api {
       return listAnswer(tasks.find(query, started), url);
     }
     if (resource === 'trash') {
-      const { id, rights } = rightsOf(request);
-      if (request.method !== 'POST') return listAnswer(trash.list(id, rights, url.searchParams), url);
-      return trash.change(id, rights, (await request.json()) as object);
+      const reader = rightsOf(request);
+      if (id === 'restore') {
+        if (request.method === 'POST')
+          return trash.startRestore(reader.id, reader.rights, (await request.json()) as object);
+        return trash.restoreStatus(reader.id, Number(action));
+      }
+      if (request.method !== 'POST')
+        return listAnswer(trash.list(reader.id, reader.rights, url.searchParams), url);
+      return trash.change(reader.id, reader.rights, (await request.json()) as object);
     }
     if (resource !== 'documents') return missing();
     if (id === 'post_document') {

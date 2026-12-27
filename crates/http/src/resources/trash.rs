@@ -5,6 +5,7 @@ use axum::Json;
 use depaper_core::{Action, Document, Kind, Right, TrashOrder, TrashSelection};
 use schemars::JsonSchema;
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use crate::api::{
     Body, Call, Endpoint, Failure, Fields, Input, PageOf, Parameter, Permission, Resource, Target,
@@ -49,6 +50,77 @@ pub(super) fn endpoint() -> Endpoint<Call> {
         .get("list", list)
         .parameters(parameters)
         .post("create", act)
+}
+
+pub(super) fn restore_endpoints() -> [Endpoint<Call>; 2] {
+    let delete = Permission::Always(Right::To(Action::Delete, Kind::Document));
+    let start = Endpoint::new("trash/restore/", delete).post("start_restore", start_restore);
+    let status = Endpoint::new("trash/restore/{id}/", Permission::SignedIn)
+        .get("restore_status", restore_status);
+    [start, status]
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "StartedRestore")]
+struct StartedRestore {
+    id: i64,
+    task_id: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[schemars(rename = "RestoreStatus")]
+struct RestoreStatus {
+    status: &'static str,
+    result: Map<String, Value>,
+}
+
+struct RestoreInput(Vec<i64>);
+
+impl Input for RestoreInput {
+    fn name() -> String {
+        "RestoreFromTrash".into()
+    }
+
+    fn read(fields: &mut Fields<'_>) -> Self {
+        let ids = fields
+            .field("documents")
+            .required()
+            .ids()
+            .unwrap_or_default();
+        fields.refuse_others();
+        Self(ids)
+    }
+}
+
+async fn start_restore(
+    call: Call,
+    body: Body<RestoreInput>,
+) -> Result<Json<StartedRestore>, Failure> {
+    let RestoreInput(ids) = body.read(&call.request).await?;
+    let added = call
+        .request
+        .state
+        .trash
+        .start_restore(&call.actor, &ids)
+        .await?;
+    Ok(Json(StartedRestore {
+        id: added.id,
+        task_id: added.task_id,
+    }))
+}
+
+async fn restore_status(call: Call) -> Result<Json<RestoreStatus>, Failure> {
+    let id = call.request.id()?;
+    let (status, result) = call
+        .request
+        .state
+        .trash
+        .restore_status(&call.actor, id)
+        .await?;
+    Ok(Json(RestoreStatus {
+        status: status.name(),
+        result,
+    }))
 }
 
 async fn list(call: Call) -> Result<Json<PageOf<Document>>, Failure> {

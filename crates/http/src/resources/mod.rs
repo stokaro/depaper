@@ -39,6 +39,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
     let endpoints = documents::endpoints().into_iter();
     endpoints
         .chain(tasks::endpoints())
+        .chain(trash::restore_endpoints())
         .chain(readable::<Workflow>())
         .chain(readable::<WorkflowTrigger>())
         .chain(readable::<WorkflowAction>())

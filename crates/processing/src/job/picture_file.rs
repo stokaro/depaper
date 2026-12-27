@@ -365,6 +365,11 @@ pub fn preview(
     if index >= file.frame_count(&rules) {
         return Err(FileError::NoSuchPage { page: index + 1 }.into());
     }
+    if let Content::Other(file) = &mut file.content
+        && matches!(file.format(), Format::Jpeg | Format::Png | Format::Tiff)
+    {
+        return small_frame(file, index, size, &rules);
+    }
     let Picture { pixels, dpi } = file.frame(index, &rules)?.picture;
     let image = match pixels {
         Pixels::Gray(image) => DynamicImage::from(image),
@@ -378,6 +383,45 @@ pub fn preview(
     let pixels = match small {
         DynamicImage::ImageLuma8(image) => Pixels::Gray(image),
         other => Pixels::Rgb(other.into_rgb8()),
+    };
+    Ok(Picture { pixels, dpi })
+}
+
+fn small_frame(
+    file: &mut uturis_picture::PictureFile<File>,
+    index: usize,
+    bounds: (u32, u32),
+    rules: &Rules,
+) -> Result<Picture> {
+    let index = u32::try_from(index).unwrap_or(u32::MAX);
+    let stop = Stop::new();
+    let info = file.info(index, &stop).map_err(picture_error)?;
+    rules.check(info.width, info.height)?;
+    if info.channels == Channels::Cmyk
+        && !matches!(&info.profile, Some(Profile::Icc(data)) if profile::fits(data, 4))
+    {
+        return Err(FileError::ColorsNotKnown.into());
+    }
+    let own = info
+        .upright_resolution()
+        .and_then(|own| usable((own.x, own.y)));
+    let (page, dpi) = on_square_paper(info.upright_size(), own, rules, &mut Vec::new());
+    let scale = (f64::from(bounds.0.max(1)) / f64::from(page.0))
+        .min(f64::from(bounds.1.max(1)) / f64::from(page.1))
+        .min(1.0);
+    let side = |length| (f64::from(length) * scale).round().max(1.0) as u32;
+    let (width, height) = (side(page.0), side(page.1));
+    let request = Request::within(width.max(height))
+        .of_frame(index)
+        .with_gaps();
+    let small = file.decode(&request, &stop).map_err(picture_error)?;
+    add_gaps(&small.not_shown, info.height, &mut Vec::new())?;
+    let is_gray = info.channels == Channels::Gray;
+    let pixels = on_paper(small.width, small.height, small.pixels, is_gray)
+        .ok_or_else(|| unreadable("it is not complete"))?;
+    let pixels = match pixels {
+        Pixels::Gray(image) => Pixels::Gray(image::imageops::thumbnail(&image, width, height)),
+        Pixels::Rgb(image) => Pixels::Rgb(image::imageops::thumbnail(&image, width, height)),
     };
     Ok(Picture { pixels, dpi })
 }
@@ -414,10 +458,30 @@ fn head_channels(frame: &Frame) -> u8 {
 }
 
 fn frame(pixels: Pixels, own: Option<(f32, f32)>, rules: &Rules, mut notes: Vec<String>) -> Frame {
-    let mut size = match &pixels {
+    let size = match &pixels {
         Pixels::Gray(image) => image.dimensions(),
         Pixels::Rgb(image) => image.dimensions(),
     };
+    let (size, dpi) = on_square_paper(size, own, rules, &mut notes);
+    let pixels = match pixels {
+        Pixels::Gray(image) => Pixels::Gray(stretched(image, size)),
+        Pixels::Rgb(image) => Pixels::Rgb(stretched(image, size)),
+    };
+    Frame {
+        picture: Picture { pixels, dpi },
+        profile: None,
+        jpeg: None,
+        notes,
+        is_damaged: false,
+    }
+}
+
+fn on_square_paper(
+    mut size: (u32, u32),
+    own: Option<(f32, f32)>,
+    rules: &Rules,
+    notes: &mut Vec<String>,
+) -> ((u32, u32), f32) {
     let set = rules.dpi.map(|dpi| (dpi, dpi));
     let without_own = set.unwrap_or_else(|| {
         let dpi = size.0 as f32 / PAGE_WIDTH;
@@ -455,17 +519,7 @@ fn frame(pixels: Pixels, own: Option<(f32, f32)>, rules: &Rules, mut notes: Vec<
             "it has {dpi:.0} dpi, so its page is small and its text can be missing"
         ));
     }
-    let pixels = match pixels {
-        Pixels::Gray(image) => Pixels::Gray(stretched(image, size)),
-        Pixels::Rgb(image) => Pixels::Rgb(stretched(image, size)),
-    };
-    Frame {
-        picture: Picture { pixels, dpi },
-        profile: None,
-        jpeg: None,
-        notes,
-        is_damaged: false,
-    }
+    (size, dpi)
 }
 
 /// Makes one side of a picture longer. The library can do this too, but it needs

@@ -346,6 +346,34 @@ on_every_system! {
         dora.get("/api/tasks/3/").await.refused(403);
     }
 
+    async fn cancellation_is_limited_to_waiting_readings_and_their_owners(database: TestDatabase) {
+        let server = Server::new(database).await;
+        let ada = server.user("ada", &READER).await;
+        let bert = server.user("bert", &READER).await;
+        for (id, owner, kind, status) in [
+                (1, ada.id, "reprocess_document", "pending"),
+                (2, ada.id, "reprocess_document", "started"),
+                (3, bert.id, "reprocess_document", "pending"),
+                (4, ada.id, "consume_file", "pending"),
+        ] {
+            Row { owner: Some(owner), kind, status, ..Default::default() }.insert(&server, id).await;
+        }
+        let path = "/api/tasks/cancel/";
+        {
+            let answer = ada.send("POST", path, json!({"tasks": [3, 4]})).await;
+            assert_eq!(*answer.ok(), json!({"cancelled": 0}));
+            ada.send("POST", path, json!({"all": true, "everyone": true})).await.refused(403);
+            let answer = ada.send("POST", path, json!({"all": true})).await;
+            assert_eq!(*answer.ok(), json!({"cancelled": 1}));
+        }
+        let admin = server.superuser("admin").await;
+        assert_eq!(ids(&admin, "?status=revoked").await, [1]);
+        assert_eq!(ids(&admin, "?status=started").await, [2]);
+        let answer = admin.send("POST", path, json!({"all": true, "everyone": true})).await;
+        assert_eq!(*answer.ok(), json!({"cancelled": 1}));
+        assert_eq!(ids(&admin, "?status=pending").await, [4]);
+    }
+
     /// A person agrees to dismiss what a list shows. Everything else stays, also what ends
     /// after that.
     async fn only_the_tasks_of_the_filters_are_acknowledged(database: TestDatabase) {

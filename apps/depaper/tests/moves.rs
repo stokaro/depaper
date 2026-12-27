@@ -769,15 +769,20 @@ async fn a_folder_that_nobody_can_lock_only_lets_the_moves_wait() {
     let _ = fs::remove_file(&lock);
     fs::create_dir(&lock).unwrap();
     let start = Instant::now();
+    let reason = "the files of changed documents keep their names for now";
     for id in [one, other] {
+        let before = log.lines(reason).len();
         world.rename(id, &format!("New {id}")).await;
         assert_eq!(world.right(id).await.0, format!("{id}.pdf"));
+        assert!(
+            log.lines(reason).len() > before,
+            "rename {id}: {:?}",
+            log.lines("")
+        );
     }
     // Nobody waits for something that does not come.
     assert!(start.elapsed() < Duration::from_secs(4));
     assert_eq!(world.open().await, 2);
-    let reason = "the files of changed documents keep their names for now";
-    assert_eq!(log.lines(reason).len(), 2, "{:?}", log.lines(""));
 
     // The first success brings the others along.
     fs::remove_dir(&lock).unwrap();
