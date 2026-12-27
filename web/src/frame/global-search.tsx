@@ -50,7 +50,7 @@ export function GlobalSearch({ focusSearch }: { focusSearch: Ref<() => void> }) 
   const client = useQueryClient();
   const typed = value.trim();
   const isReady = [...typed].length >= 3;
-  const isOpen = focused && isReady && !edit;
+  const isOpen = (focused || edit !== undefined) && isReady;
   const isShown = isOpen && typed === settled;
   const canList = may(myself, 'view_document');
   const list = `/documents?${new URLSearchParams({ [more === 'advanced' ? 'query' : 'text']: typed })}`;
@@ -76,6 +76,7 @@ export function GlobalSearch({ focusSearch }: { focusSearch: Ref<() => void> }) 
   const openEditor = (event: MouseEvent<HTMLAnchorElement>, target: EditTarget) => {
     if (modified(event) || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    event.currentTarget.focus();
     setEdit(target);
   };
 
@@ -225,6 +226,8 @@ export function GlobalSearch({ focusSearch }: { focusSearch: Ref<() => void> }) 
     );
   };
   const closeEditor = () => {
+    // Keep the result in the page while the dialog restores focus to its link.
+    if (edit) setFocused(true);
     setEdit(undefined);
     if (linkedEdit) {
       setLinkDismissed(true);
@@ -236,7 +239,7 @@ export function GlobalSearch({ focusSearch }: { focusSearch: Ref<() => void> }) 
       );
     }
     void client.invalidateQueries({ queryKey: ['global-search'] });
-    requestAnimationFrame(() => input.current?.focus());
+    if (!edit) requestAnimationFrame(() => input.current?.focus());
   };
 
   return (
