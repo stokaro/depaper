@@ -44,6 +44,7 @@ Messages go to the standard error output, line by line and without control chara
 | `document_thumbnails` | Draws the thumbnails of all documents again, or of one with `--document 15`. The texts and the archive files stay. |
 | `document_consumer` | Gives the files of the [consumption folder](imports.md#the-consumption-folder) to the server, and goes on with new ones until you stop it. The server does this itself, unless `PAPERLESS_CONSUMER_DISABLE` is on. `document_consumer <folder>` does it with another folder. With `--oneshot`, it ends when the files that are there now are given to the server. A running server does the imports. |
 | `document_create_classifier` | Learns which labels new documents need, see [automatic-matching.md](automatic-matching.md). The server does this by itself. The command prints what is left and how long it took. It ends with 0 if there was nothing to learn, and with 1 if no document is without an inbox tag. It needs the `PAPERLESS_SECRET_KEY` of the server. |
+| `document_exporter <folder>` | Writes all documents and all data into a folder, as a [backup](export.md). |
 | `document_index reindex` | Builds the [search index](search.md) again. |
 | `document_renamer` | Gives the files of all documents the names that they should have, see [file-names.md](file-names.md#all-documents-at-once). |
 | `document_index optimize` | Does nothing and ends with 0, because the index needs no such care. It exists for old cron jobs. |
@@ -66,7 +67,6 @@ Each of them prints the issue that brings it, does nothing else, and ends with t
 
 | Command | Issue |
 | --- | --- |
-| `document_exporter` | [#142](https://github.com/stokaro/depaper/issues/142) |
 | `document_fuzzy_match` | [#214](https://github.com/stokaro/depaper/issues/214) |
 | `document_importer` | [#144](https://github.com/stokaro/depaper/issues/144) |
 | `document_llmindex` | [#211](https://github.com/stokaro/depaper/issues/211) |

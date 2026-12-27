@@ -305,7 +305,7 @@ docker compose exec webserver python3 manage.py document_index reindex
 docker compose run --rm webserver manage_superuser
 ```
 
-They run as the user of the container, in `/usr/src/paperless/src`, with the settings of the server. [commands.md](commands.md) has the list. Depaper does not have all of them yet. A missing one, such as `document_exporter`, prints the issue that brings it, and the exit code is not zero. So a backup script notices it.
+They run as the user of the container, in `/usr/src/paperless/src`, with the settings of the server. [commands.md](commands.md) has the list. Depaper does not have all of them yet. A missing one, such as `document_importer`, prints the issue that brings it, and the exit code is not zero. So a backup script notices it.
 
 `docker compose exec webserver depaper check` looks for mistakes in the installation and changes nothing. `docker compose run --rm webserver depaper check` does the same before the first start: it creates no folder and changes no owner. It does not report what the next start repairs, such as a missing folder or a wrong owner.
 

@@ -2261,6 +2261,33 @@
   depaper: "application/json"
   issue: 98
   reason: A template with a mistake has the answer null, as JSON. The reference sends an answer without a content.
+- case: exports/records*
+  field: 'body["auditlog.logentry"].fields.actor_email'
+  reference: "null, text"
+  depaper: "null"
+  issue: 143
+  reason: Depaper does not keep the mail address that a user had at the time of a change. The API of the reference does not show it either.
+- case: exports/records*
+  field: body.*.record.depaper
+  depaper: object
+  issue: 143
+  reason: The key `depaper` of a record has what the fields of the reference cannot say. docs/export.md names the values.
+- case: exports/records*
+  field: 'body["paperless.applicationconfiguration"].fields.app_logo'
+  reference: text
+  depaper: "null"
+  issue: 143
+  reason: Without a logo, the value in an export is null, as in the API. The reference writes an empty text.
+- case: exports/records*
+  field: 'body["depaper.installation"]'
+  depaper: {fields: {format: number, last_document_id: number, version: text}, record: {pk: number}}
+  issue: 143
+  reason: The first record says that Depaper wrote the export. The reference refuses a type that it does not know, so it cannot take such an export for its own.
+- case: exports/records of each document
+  field: 'body["depaper.documentmanifest"]'
+  depaper: {fields: {file: text, sha256: text}, record: {pk: number}}
+  issue: 143
+  reason: With one JSON file for each document, the main one names them all with their checksums. So nobody takes the file of an older export for a part of this one.
 - case: file-names/title with the mark of a missing value
   field: body
   reference: "anoneb/none.txt"

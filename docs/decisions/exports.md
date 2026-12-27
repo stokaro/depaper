@@ -4,7 +4,7 @@ Issue: [#145](https://github.com/stokaro/depaper/issues/145). Date: 2026-12-24.
 
 Approval: the owner decided this on 2026-12-24. An unchanged paperless-ngx v3.6.3 does not have to import an export of Depaper. The issue recommended option A.
 
-Nothing on this page is built yet. The export is planned with [#142](https://github.com/stokaro/depaper/issues/142) and [#143](https://github.com/stokaro/depaper/issues/143), the import with [#144](https://github.com/stokaro/depaper/issues/144).
+The export into a folder is built, see [export.md](../export.md). A ZIP file ([#142](https://github.com/stokaro/depaper/issues/142)), the encryption of secrets ([#213](https://github.com/stokaro/depaper/issues/213)) and the import ([#144](https://github.com/stokaro/depaper/issues/144)) are planned.
 
 ## Decision
 
