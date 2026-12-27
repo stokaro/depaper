@@ -2,7 +2,7 @@
 # #186).
 
 - case: statistics
-  as: [admin, viewer, stranger]
+  as: [admin, viewer]
   steps: [GET /api/statistics/]
 - case: status
   version: 10

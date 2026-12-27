@@ -2465,3 +2465,8 @@
   depaper: application/json
   issue: 127
   reason: The triggers and actions of a workflow go away together with it. In the reference, they stay without a workflow until somebody saves another one.
+- case: system/statistics
+  field: body.character_count_is_complete
+  depaper: true
+  issue: 493
+  reason: Only Depaper has this field. It is false for some minutes after an update, while the server counts the texts of an older version.
