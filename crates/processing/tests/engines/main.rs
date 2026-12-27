@@ -22,4 +22,7 @@ mod slides;
 mod table_photos;
 mod tables;
 mod text;
+#[path = "../../../child/tests/common/threads.rs"]
+#[cfg(target_os = "linux")]
+mod threads;
 mod word;

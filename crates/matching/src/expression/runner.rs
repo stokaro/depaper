@@ -229,7 +229,7 @@ fn watch() {
 /// The whole work of the child process. `arguments` are those behind [`TASK`]. The
 /// program calls this function before it reads settings or opens files.
 pub fn child_process(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
-    let watcher = std::thread::spawn(watch);
+    let mut watcher = None;
     let mut text = String::new();
     work(arguments, move |question| match question.split_first() {
         Some((&TEXT, content)) => {
@@ -237,6 +237,8 @@ pub fn child_process(arguments: impl IntoIterator<Item = OsString>) -> ExitCode 
             Vec::new()
         }
         Some((&EXPRESSION, question)) => {
+            // The process has given up its rights now, and this thread gets none.
+            let watcher = watcher.get_or_insert_with(|| std::thread::spawn(watch));
             let begin = used();
             let result = serde_json::from_slice::<(Expression, u64)>(question)
                 .map_err(|error| NoAnswer::Stopped(error.to_string()))

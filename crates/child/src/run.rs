@@ -15,6 +15,7 @@ use rustix::process::{
 use serde::{Deserialize, Serialize};
 
 use crate::rights::variables;
+use crate::start::start;
 use crate::{CHILD_PROCESS, Error, LIMITED, OUT_OF_MEMORY, Result, Stop, limited};
 
 /// The most output that is read. The list of words of a page has less than one
@@ -119,7 +120,7 @@ pub fn run(call: Call<'_>, stop: &Stop) -> Result<Ended> {
     if call.leads_group {
         command.process_group(0);
     }
-    let mut child = command.spawn().map_err(|error| {
+    let mut child = start(command).map_err(|error| {
         let reason = error.to_string();
         Error::NotStarted {
             program: name.into(),

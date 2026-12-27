@@ -3,10 +3,14 @@
 
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::time::Duration;
 
 use depaper_processing::{Error, InstallationError, Preview, Processing, Programs, Source, Stop};
 
-use crate::common::{PROCESSING, always, folder, processing, sample, settings};
+use crate::common::{PROCESSING, always, folder, process, processing, sample, settings};
+#[cfg(target_os = "linux")]
+use crate::threads;
 
 /// A script in the place of a program. `REAL` is the real one.
 pub fn stand_in(folder: &Path, name: &str, real: &Path, script: &str) -> PathBuf {
@@ -50,11 +54,69 @@ exit $code"#;
     }
 }
 
+/// The libraries start threads of their own. All of them begin after the process has given up
+/// its rights.
+#[cfg(target_os = "linux")]
+#[test]
+fn no_thread_of_a_program_keeps_more_rights_than_the_others() {
+    let work = std::thread::spawn(|| {
+        for name in ["scan-gray.pdf", "text.pdf", "scan-black-white.pdf"] {
+            process(name, always);
+        }
+    });
+    let mut most = 0;
+    while !work.is_finished() {
+        most = most.max(threads::check_threads_of_child_processes());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    work.join().unwrap();
+    assert!(most > 1, "no process had a second thread");
+}
+
+/// The server gives the filter to its child processes. One that gets nothing takes it
+/// itself.
+#[test]
+fn a_process_that_somebody_else_starts_gives_up_its_rights_too() {
+    let left = PROCESSING.rights_left(&[]).unwrap();
+    let folder = folder("alone");
+    let foreign = std::env::temp_dir().canonicalize().unwrap();
+    let ended = std::process::Command::new(env!("CARGO_BIN_EXE_depaper-processing"))
+        .args(["child-process", "rights"])
+        .arg(foreign)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    let word = |is_left| if is_left { "allowed" } else { "refused" };
+    let said = String::from_utf8(ended.stdout).unwrap();
+    assert_eq!(
+        said.trim(),
+        format!("{} {}", word(left.network), word(left.files))
+    );
+}
+
+/// The rights are for places. If the documents are at the same place as a program, nothing
+/// keeps them apart.
+#[test]
+fn a_folder_with_documents_at_the_place_of_a_program_is_named() {
+    let folder = folder("shared");
+    let [shared, apart] = ["programs", "documents"].map(|name| folder.join(name));
+    let inside = shared.join("documents");
+    for folder in [&inside, &apart] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let processing = processing(|programs, _| programs.others = vec![shared]);
+    let rights = processing.rights_left(&[&inside, &apart]).unwrap();
+    // Without Landlock, all folders are open.
+    if !rights.files {
+        assert_eq!(rights.folders, [inside]);
+    }
+}
+
 /// A fault in a library can do what its process can do. This program tries it before its
 /// work, and fails if something works.
 #[test]
 fn a_program_of_a_document_reaches_nothing_else() {
-    if PROCESSING.rights_left().unwrap().files {
+    if PROCESSING.rights_left(&[]).unwrap().files {
         eprintln!("this system does not protect files, so there is nothing to test");
         return;
     }
@@ -226,7 +288,11 @@ fn each_program_that_may_not_use_a_file_says_so() {
     // Tesseract has the same exit code for a picture without a readable text.
     let script = r#"shift; exec "$REAL" /nowhere/page.pgm "$@""#;
     let tesseract = stand_in(&folder, "tesseract", &programs.tesseract, script);
-    let processing = processing(|programs, _| programs.tesseract = tesseract);
+    let processing = processing(|all, _| {
+        all.tesseract = tesseract;
+        // It can be at a place where nobody expects programs.
+        all.others = vec![programs.tesseract.clone()];
+    });
     let file = &sample("photo-profile.jpg").file;
     let result = processing.process(file, Source::Picture, &settings(always), &stop);
     let (program, reason) = refusal(result, "tesseract");

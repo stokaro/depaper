@@ -290,6 +290,8 @@ documents are imported, but with less protection: a fault in a library that read
 
 `docker compose exec webserver depaper check` says the same. `cat /sys/kernel/security/lsm` on the host shows whether `landlock` is on.
 
+Without a container, keep the documents and the data of Depaper away from the folders of programs, such as `/usr/lib` and `/usr/share`. A process that reads a document can read all files there. The log names such a folder at the start. The programs that Depaper uses, such as Tesseract, can be anywhere, but the libraries that they load have to be in one of the usual folders.
+
 Fonts and languages can be at another place, with a link to them in the usual folder. Depaper looks for these links at its start, so restart it after you add one.
 
 ## Commands

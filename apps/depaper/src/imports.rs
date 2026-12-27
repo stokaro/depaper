@@ -20,31 +20,49 @@ pub struct Engines {
 }
 
 /// What the system does not take away from the process that reads the file of a stranger.
-/// Imports work without it.
-fn unprotected(processing: &Processing) -> Option<String> {
+/// Imports work without it. No program needs what is in the `closed` folders.
+fn unprotected(processing: &Processing, closed: &[&Path]) -> Vec<String> {
     if !cfg!(target_os = "linux") {
-        return None;
+        return Vec::new();
     }
-    let left = match processing.rights_left() {
-        Ok(rights) => match (rights.files, rights.network) {
-            (false, false) => return None,
-            (false, true) => "open connections, because the kernel does not know seccomp filters",
-            (true, false) => {
-                "read other files of this user, because Landlock is missing or turned off in the \
-                 kernel, or the container does not allow it"
-            }
-            (true, true) => {
-                "open connections and read other files of this user, because the kernel or the \
-                 container does not allow Landlock and seccomp filters"
-            }
-        },
+    let rights = match processing.rights_left(closed) {
+        Ok(rights) => rights,
         // Each import would fail with this reason.
-        Err(error) => return Some(format!("documents cannot be read safely: {error}")),
+        Err(error) => return vec![format!("documents cannot be read safely: {error}")],
     };
-    Some(format!(
-        "documents are imported, but with less protection: a fault in a library that reads them \
-         could {left}"
-    ))
+    let mut left = Vec::new();
+    match (rights.files, rights.network) {
+        (false, false) => {}
+        (false, true) => left.push(
+            "open connections, because the kernel does not know seccomp filters, or the \
+             container does not allow them"
+                .to_owned(),
+        ),
+        (true, false) => left.push(
+            "read other files of this user, because Landlock is missing or turned off in the \
+             kernel, or the container does not allow it"
+                .to_owned(),
+        ),
+        (true, true) => left.push(
+            "open connections and read other files of this user, because the kernel or the \
+             container does not allow Landlock and seccomp filters"
+                .to_owned(),
+        ),
+    }
+    if !rights.files && !rights.folders.is_empty() {
+        left.push(format!(
+            "read all files in {:?}, because programs or their data are at the same place. Move \
+             the documents and the data of Depaper to another folder",
+            rights.folders
+        ));
+    }
+    let left = left.into_iter().map(|left| {
+        format!(
+            "documents are imported, but with less protection: a fault in a library that reads \
+             them could {left}"
+        )
+    });
+    left.collect()
 }
 
 /// Checks what the import of documents needs. The result is nothing if no
@@ -82,7 +100,8 @@ pub fn check(
         let problem = || format!("cannot use the languages in {added:?}");
         findings.keep(result.with_context(problem));
     }
-    findings.warnings.extend(unprotected(&processing));
+    let closed = [&*settings.directories.data, &*settings.directories.media];
+    findings.warnings.extend(unprotected(&processing, &closed));
     if has_recognition {
         let languages = arguments.apply(&reading).languages;
         match processing.missing_languages(&languages, &Stop::default()) {

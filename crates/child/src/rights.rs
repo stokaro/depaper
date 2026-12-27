@@ -15,6 +15,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
+use crate::start::start;
 use crate::{CHILD_PROCESS, RIGHTS};
 
 /// The variables with the paths that a program may read begin like this. Arguments would
@@ -22,10 +23,12 @@ use crate::{CHILD_PROCESS, RIGHTS};
 const READ: &str = "DEPAPER_READ_";
 
 /// What a child process can still do after it has given up its rights.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rights {
     /// It reads files that it does not need.
     pub files: bool,
+    /// It reads these folders, although others are closed. They are at a place with programs.
+    pub folders: Vec<PathBuf>,
     /// It opens connections.
     pub network: bool,
 }
@@ -45,46 +48,71 @@ pub(crate) fn own_variables() -> Vec<(OsString, PathBuf)> {
 }
 
 /// Asks a child process what it can do after it has given up its rights. `folder` is empty,
-/// and `foreign` is a file in another one.
+/// `foreign` is a file in another one, and `closed` are folders that no program needs. A
+/// program may read what is in `read`.
 ///
 /// # Errors
 ///
 /// If the process does not start or gives no answer.
-pub fn rights_left(own: &Path, folder: &Path, foreign: &Path) -> io::Result<Rights> {
+pub fn rights_left(
+    own: &Path,
+    folder: &Path,
+    foreign: &Path,
+    closed: &[&Path],
+    read: &[PathBuf],
+) -> io::Result<Rights> {
     let mut command = Command::new(own);
     command
         .args([CHILD_PROCESS, RIGHTS])
         .arg(foreign)
+        .args(closed)
         .env_clear()
+        .envs(variables(read))
         .current_dir(folder)
         .stdin(Stdio::null());
-    let ended = command.output()?;
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let ended = start(command)?.wait_with_output()?;
     let said = String::from_utf8_lossy(&ended.stdout);
-    let mut words = said.split_whitespace().map(|word| word == "allowed");
-    match (ended.status.success(), words.next(), words.next()) {
-        (true, Some(files), Some(network)) => Ok(Rights { files, network }),
+    let words: Vec<_> = said
+        .split_whitespace()
+        .map(|word| word == ALLOWED)
+        .collect();
+    match &*words {
+        [network, files, folders @ ..]
+            if ended.status.success() && folders.len() == closed.len() =>
+        {
+            let folders = closed.iter().zip(folders).filter(|(_, is_open)| **is_open);
+            Ok(Rights {
+                files: *files,
+                folders: folders.map(|(folder, _)| folder.to_path_buf()).collect(),
+                network: *network,
+            })
+        }
         _ => Err(io::Error::other(
             String::from_utf8_lossy(&ended.stderr).into_owned(),
         )),
     }
 }
 
+const ALLOWED: &str = "allowed";
+
 /// The work of a child process with the task [`RIGHTS`]: it gives up its rights, and says
-/// what it cannot do any more.
-pub fn try_rights(mut arguments: impl Iterator<Item = OsString>) -> ExitCode {
-    let Some(foreign) = arguments.next() else {
-        eprintln!("the file for the test is missing");
-        return ExitCode::from(2);
-    };
-    let given_up = std::env::current_dir().and_then(|folder| give_up(Some(&folder), &[]));
+/// for the network and for each path whether it can still use it.
+pub fn try_rights(foreign: impl Iterator<Item = OsString>) -> ExitCode {
+    let read: Vec<_> = own_variables().into_iter().map(|(_, path)| path).collect();
+    let given_up = std::env::current_dir().and_then(|folder| give_up(Some(&folder), &read));
     if let Err(error) = given_up {
         eprintln!("{error}");
         return ExitCode::FAILURE;
     }
-    let word = |is_refused| if is_refused { "refused" } else { "allowed" };
-    let files = std::fs::File::open(foreign).is_err();
-    let network = std::net::UdpSocket::bind("127.0.0.1:0").is_err();
-    println!("{} {}", word(files), word(network));
+    let network = std::net::UdpSocket::bind("127.0.0.1:0").is_ok();
+    // A folder can be opened too, and this needs the right to list it.
+    let files = foreign.map(|path| std::fs::File::open(path).is_ok());
+    let words = std::iter::once(network).chain(files);
+    let words: Vec<_> = words
+        .map(|is_open| if is_open { ALLOWED } else { "refused" })
+        .collect();
+    println!("{}", words.join(" "));
     ExitCode::SUCCESS
 }
 
@@ -98,7 +126,10 @@ pub fn try_rights(mut arguments: impl Iterator<Item = OsString>) -> ExitCode {
 #[cfg(target_os = "linux")]
 pub(crate) fn give_up(folder: Option<&Path>, read: &[PathBuf]) -> io::Result<()> {
     linux::give_up_files(landlock::ABI::V10, folder, read).map_err(io::Error::other)?;
-    linux::refuse_calls()
+    match refuses_calls() {
+        true => Ok(()),
+        false => refuse_calls(),
+    }
 }
 
 /// Only Linux has these parts, and other systems are for development.
@@ -106,6 +137,20 @@ pub(crate) fn give_up(folder: Option<&Path>, read: &[PathBuf]) -> io::Result<()>
 #[allow(clippy::unnecessary_wraps, reason = "as on Linux")]
 pub(crate) fn give_up(_: Option<&Path>, _: &[PathBuf]) -> io::Result<()> {
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{refuse_calls, refuses_calls};
+
+#[cfg(not(target_os = "linux"))]
+#[allow(clippy::unnecessary_wraps, reason = "as on Linux")]
+pub(crate) fn refuse_calls() -> io::Result<()> {
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn refuses_calls() -> bool {
+    false
 }
 
 #[cfg(target_os = "linux")]
@@ -118,9 +163,15 @@ mod linux {
         ABI, Access, AccessFs, AccessNet, BitFlags, RestrictionStatus, Ruleset, RulesetAttr,
         RulesetCreatedAttr, RulesetError, Scope, path_beneath_rules,
     };
-    use seccompiler::{BpfProgram, SeccompAction, SeccompFilter, TargetArch};
+    use rustix::io::Errno;
+    use rustix::process::{Resource, getpid, getrlimit, prlimit};
+    use seccompiler::{
+        BackendError, BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition,
+        SeccompFilter, SeccompRule, TargetArch,
+    };
 
-    /// Programs and libraries. `/usr` as a whole has the documents of the image.
+    /// Programs and libraries. `/usr` as a whole has the documents of the image, and an
+    /// installation without a container can have its documents below `/opt`.
     const PROGRAMS: &[&str] = &[
         "/bin",
         "/gnu/store",
@@ -128,7 +179,6 @@ mod linux {
         "/lib32",
         "/lib64",
         "/nix/store",
-        "/opt",
         "/sbin",
         "/usr/bin",
         "/usr/lib",
@@ -216,8 +266,11 @@ mod linux {
     }
 
     /// Calls that no program for documents needs. The first ones reach other computers and
-    /// processes. The others change a file by its path, and Landlock does not ask for a
-    /// right then, or only on a newer kernel.
+    /// processes, or make memory that stays after the end of the process. The next ones
+    /// take time away from another process of this user. The others change a file by its path, or change what everybody may do with it.
+    /// For that, the right to read it is enough, so a program could close the original for
+    /// the server. Landlock does not ask for a right for these calls, or only on a newer
+    /// kernel.
     ///
     /// The other way, a list of what is allowed, would break with the next version of a
     /// library.
@@ -229,19 +282,32 @@ mod linux {
         const FCHMODAT2: i64 = 452;
         let calls = vec![
             libc::SYS_socket,
+            libc::SYS_socketpair,
             libc::SYS_io_uring_setup,
             libc::SYS_ptrace,
             libc::SYS_process_vm_readv,
             libc::SYS_process_vm_writev,
             libc::SYS_pidfd_getfd,
+            libc::SYS_shmget,
+            libc::SYS_msgget,
+            libc::SYS_semget,
+            libc::SYS_mq_open,
+            libc::SYS_sched_setaffinity,
+            libc::SYS_sched_setattr,
+            libc::SYS_sched_setparam,
+            libc::SYS_sched_setscheduler,
+            libc::SYS_ioprio_set,
             libc::SYS_truncate,
             libc::SYS_fchmodat,
+            libc::SYS_fchown,
             libc::SYS_fchownat,
             libc::SYS_utimensat,
             libc::SYS_setxattr,
             libc::SYS_lsetxattr,
+            libc::SYS_fsetxattr,
             libc::SYS_removexattr,
             libc::SYS_lremovexattr,
+            libc::SYS_fremovexattr,
             FCHMODAT2,
             SETXATTRAT,
             REMOVEXATTRAT,
@@ -249,8 +315,9 @@ mod linux {
         ];
         #[cfg(target_arch = "x86_64")]
         let calls = {
-            /// The same calls for programs with short addresses.
-            const X32: i64 = 0x4000_0000;
+            /// `ptrace`, `process_vm_readv` and `process_vm_writev` have other numbers for
+            /// programs with short addresses.
+            const OTHERS: [i64; 3] = [X32 | 521, X32 | 539, X32 | 540];
             let old = [
                 libc::SYS_chmod,
                 libc::SYS_chown,
@@ -260,31 +327,110 @@ mod linux {
                 libc::SYS_futimesat,
             ];
             let calls = calls.into_iter().chain(old);
-            calls.flat_map(|call| [call, call | X32]).collect()
+            let calls = calls.flat_map(|call| [call, call | X32]);
+            calls.chain(OTHERS).collect()
         };
         calls
     }
 
+    /// The same calls for programs with short addresses. Not all kernels have them.
+    #[cfg(target_arch = "x86_64")]
+    const X32: i64 = 0x4000_0000;
+
+    /// Calls that are refused if this argument, named by its position, is not this value.
+    fn refused_unless() -> Vec<(i64, u8, u64)> {
+        let calls = vec![
+            // A process sets its own limits and its own priority. 0 is itself, and for the
+            // priority, the first 0 is `PRIO_PROCESS` and not all processes of a user.
+            (libc::SYS_prlimit64, 0, 0),
+            (libc::SYS_setpriority, 0, 0),
+            (libc::SYS_setpriority, 1, 0),
+            (libc::SYS_fchmod, 1, OWN_FOLDER),
+        ];
+        #[cfg(target_arch = "x86_64")]
+        let calls = {
+            let calls = calls.into_iter();
+            let both = |(call, place, value)| [(call, place, value), (call | X32, place, value)];
+            calls.flat_map(both).collect()
+        };
+        calls
+    }
+
+    /// The mode of the folders that ArcForge makes for its work. It makes them with this
+    /// mode, and then sets it once more.
+    const OWN_FOLDER: u64 = 0o700;
+
+    fn argument(
+        place: u8,
+        operator: SeccompCmpOp,
+        value: u64,
+    ) -> Result<SeccompRule, BackendError> {
+        let length = SeccompCmpArgLen::Dword;
+        SeccompRule::new(vec![SeccompCondition::new(place, length, operator, value)?])
+    }
+
+    /// Everything else is allowed.
+    fn filter(
+        calls: BTreeMap<i64, Vec<SeccompRule>>,
+        error: u32,
+        processor: TargetArch,
+    ) -> Result<BpfProgram, BackendError> {
+        let answer = SeccompAction::Errno(error);
+        SeccompFilter::new(calls, SeccompAction::Allow, answer, processor)?.try_into()
+    }
+
+    /// The first program answers that a call has worked, and nothing happens. The second one
+    /// refuses calls.
+    fn filters(processor: TargetArch) -> Result<[BpfProgram; 2], BackendError> {
+        let sets_same_mode = vec![argument(1, SeccompCmpOp::Eq, OWN_FOLDER)?];
+        let done = BTreeMap::from([
+            #[cfg(target_arch = "x86_64")]
+            (libc::SYS_fchmod | X32, sets_same_mode.clone()),
+            (libc::SYS_fchmod, sets_same_mode),
+        ]);
+        // Without a rule, a call is refused with all arguments. One rule of several is enough.
+        let calls = refused().into_iter().map(|call| (call, Vec::new()));
+        let mut calls: BTreeMap<_, _> = calls.collect();
+        for (call, place, value) in refused_unless() {
+            let differs = argument(place, SeccompCmpOp::Ne, value)?;
+            calls.entry(call).or_default().push(differs);
+        }
+        Ok([
+            filter(done, 0, processor)?,
+            filter(calls, libc::EPERM.cast_unsigned(), processor)?,
+        ])
+    }
+
+    /// Whether this thread has the filter already, from the thread or the process that
+    /// started it.
+    pub fn refuses_calls() -> bool {
+        let limits = getrlimit(Resource::Core);
+        // This sets what is there already. The filter does not know that the number of this
+        // process is not another process.
+        prlimit(Some(getpid()), Resource::Core, limits) == Err(Errno::PERM)
+    }
+
+    /// The filter holds for this thread, and for every thread and process that it starts.
     pub fn refuse_calls() -> io::Result<()> {
         // The library has rules for the usual processors only.
         let Ok(processor) = TargetArch::try_from(std::env::consts::ARCH) else {
             return Ok(());
         };
-        let calls = refused().into_iter().map(|call| (call, Vec::new()));
-        let answer = SeccompAction::Errno(libc::EPERM.cast_unsigned());
-        let calls: BTreeMap<_, _> = calls.collect();
-        let filter = SeccompFilter::new(calls, SeccompAction::Allow, answer, processor);
-        let program = filter.and_then(BpfProgram::try_from);
-        let applied = seccompiler::apply_filter(&program.map_err(io::Error::other)?);
-        match applied {
-            // The kernel has no such filters.
-            Err(seccompiler::Error::Seccomp(error))
-                if matches!(error.raw_os_error(), Some(libc::ENOSYS | libc::EINVAL)) =>
-            {
-                Ok(())
+        for program in filters(processor).map_err(io::Error::other)? {
+            match seccompiler::apply_filter(&program) {
+                // The kernel has no such filters, or the container does not allow them.
+                Err(seccompiler::Error::Seccomp(error))
+                    if matches!(
+                        error.raw_os_error(),
+                        Some(libc::ENOSYS | libc::EINVAL | libc::EPERM | libc::EACCES)
+                    ) =>
+                {
+                    return Ok(());
+                }
+                applied => applied.map_err(io::Error::other)?,
             }
-            applied => applied.map_err(io::Error::other),
         }
+        Ok(())
     }
 }
 
@@ -293,11 +439,12 @@ mod tests {
     use std::fs;
     use std::io::ErrorKind::PermissionDenied;
     use std::net::{TcpListener, TcpStream, UdpSocket};
-    use std::os::unix::fs::{PermissionsExt, chown, symlink};
-    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::os::unix::fs::{PermissionsExt, chown, fchown, symlink};
+    use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
     use std::time::SystemTime;
 
     use landlock::{ABI, RulesetStatus};
+    use rustix::process::Resource;
 
     use super::*;
 
@@ -410,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn a_process_opens_no_connection_and_changes_no_file_by_its_path() {
+    fn a_process_opens_no_connection_and_changes_nothing_of_others() {
         let place = Place::new();
         let own = place.path("own/a");
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -435,9 +582,36 @@ mod tests {
             // The program knows the file that it has opened.
             let file = fs::File::options().write(true).open(&own).unwrap();
             file.set_len(1).unwrap();
-            file.set_permissions(PermissionsExt::from_mode(0o600))
-                .unwrap();
             refused("time", file.set_modified(SystemTime::UNIX_EPOCH));
+            // For these, it is enough to read a file.
+            let document = fs::File::open(place.path("document/a")).unwrap();
+            let mode = || document.metadata().unwrap().permissions().mode();
+            let before = mode();
+            for mode in [0, 0o600, 0o644, 0o777] {
+                let mode = PermissionsExt::from_mode(mode);
+                refused("rights of a document", document.set_permissions(mode));
+            }
+            // This one says that it has worked, for the folders of ArcForge.
+            let of_folder = PermissionsExt::from_mode(0o700);
+            document.set_permissions(of_folder).unwrap();
+            assert_eq!(mode(), before);
+            refused("owner of a document", fchown(&document, Some(1), None));
+            refused("a pair of sockets", UnixDatagram::pair().map(drop));
+            // Its own limits are its own business, and the ones of the server are not.
+            let limits = || rustix::process::getrlimit(Resource::Nofile);
+            rustix::process::setrlimit(Resource::Nofile, limits()).unwrap();
+            let server = rustix::process::getppid();
+            let limits = rustix::process::prlimit(server, Resource::Nofile, limits());
+            refused("limits of the server", limits.map(drop).map_err(Into::into));
+            let priority = rustix::process::setpriority_process(server, 19);
+            refused("priority of the server", priority.map_err(Into::into));
+            // All processes of this user, also the ones that nobody has named.
+            let priority = rustix::process::setpriority_user(rustix::process::Uid::ROOT, 19);
+            refused("priority of a user", priority.map_err(Into::into));
+            rustix::process::setpriority_process(None, 19).unwrap();
+            // This memory would stay after the end of the program.
+            let memory = Command::new("ipcmk").args(["-M", "1"]).output().unwrap();
+            assert!(!memory.status.success(), "{memory:?}");
             // A program after this one has no more rights.
             let line = "chmod 777 \"$0\" 2>&1; echo \"$?\"";
             let ended = Command::new("sh")

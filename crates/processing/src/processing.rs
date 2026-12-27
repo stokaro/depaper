@@ -992,12 +992,13 @@ impl Processing {
         self.places.get_or_init(|| self.programs.places())
     }
 
-    /// What a child process can still do on this system, beside its work.
+    /// What a child process can still do on this system, beside its work. `closed` are the
+    /// folders with the documents and the data of the server.
     ///
     /// # Errors
     ///
     /// The child process does not start, or cannot do it for another reason.
-    pub fn rights_left(&self) -> Result<Rights> {
+    pub fn rights_left(&self, closed: &[&Path]) -> Result<Rights> {
         let (folder, other) = (self.folder()?, self.folder()?);
         let foreign = other.path().join("foreign");
         std::fs::write(&foreign, "")?;
@@ -1005,6 +1006,8 @@ impl Processing {
             &self.programs.own,
             folder.path(),
             &foreign,
+            closed,
+            self.places(),
         )?)
     }
 
