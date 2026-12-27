@@ -3,7 +3,7 @@
 mod common;
 
 use common::{TestDatabase, prepare, ptah};
-use depaper_database::{Database, Presence, System};
+use depaper_database::{Database, Presence, Purpose, System};
 use uuid::Uuid;
 
 /// Ends the connections of all processes, or removes their lock files.
@@ -44,22 +44,26 @@ on_every_system! {
         let other = Database::connect(&raw.settings).await.unwrap();
         let (end, ended) = tokio::sync::oneshot::channel();
         let first = tokio::spawn(async move {
-            Presence::alone(&database, 1, async { ended.await.unwrap() }).await.unwrap()
+            Presence::alone(&database, Purpose(1, 2), async { ended.await.unwrap() }).await.unwrap()
         });
         // Until the first one works.
         let start = std::time::Instant::now();
-        while Presence::alone(&other, 1, async {}).await.unwrap().is_some() {
+        while Presence::alone(&other, Purpose(1, 2), async {}).await.unwrap().is_some() {
             assert!(start.elapsed() < std::time::Duration::from_secs(30));
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
         // It has to say more than once that it is there.
         tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-        assert_eq!(Presence::alone(&other, 1, async { 7 }).await.unwrap(), None);
-        assert_eq!(Presence::alone(&other, 2, async { 7 }).await.unwrap(), Some(7));
+        assert_eq!(Presence::alone(&other, Purpose(1, 2), async { 7 }).await.unwrap(), None);
+        assert!(Presence::is_in_work(&other, Purpose(1, 2)).await.unwrap());
+        for free in [Purpose(2, 2), Purpose(1, 3), Purpose(1, 0), Purpose(3, 0)] {
+            assert!(!Presence::is_in_work(&other, free).await.unwrap(), "{free:?}");
+            assert_eq!(Presence::alone(&other, free, async { 7 }).await.unwrap(), Some(7));
+        }
         end.send(3).unwrap();
         assert_eq!(first.await.unwrap(), Some(3));
         // A server can need a moment until it sees the end of a connection.
-        while Presence::alone(&other, 1, async {}).await.unwrap().is_none() {
+        while Presence::alone(&other, Purpose(1, 2), async {}).await.unwrap().is_none() {
             assert!(start.elapsed() < std::time::Duration::from_secs(60));
         }
     }

@@ -126,6 +126,8 @@ PAPERLESS_DB_OPTIONS=sslmode=verify-full,sslrootcert=/certs/ca.crt,pool.max_size
 | `connect_timeout` | PostgreSQL, MariaDB | `PAPERLESS_DB_TIMEOUT` | Seconds until an attempt to connect ends, 10 by default |
 | `timeout` | SQLite | `PAPERLESS_DB_TIMEOUT` | Seconds that a change waits for another one, 30 by default |
 
+- While the server works with mails, it opens up to three connections more than `pool.max_size`. They hold the locks for a fetch, for the next step with a large mailbox, and for the actions of the mail rules, so that two servers do not do the same.
+- **A proxy such as PgBouncer must give Depaper whole sessions**, so its `pool_mode` must be `session`. The locks of Depaper belong to a session. With another session for each transaction, they would mean nothing, and two servers could do the same task. This follows from how the locks work. Nobody has tested it.
 - An option wins over the older variable. The older variables still work, and the log asks you to replace each of them.
 - An option that Depaper does not know has no effect, and the log names it. The log also says which part of the text has no `=`.
 - When the database does not get on with its work, requests get the status 503. The log names the reason at most once in a minute, in a line with "the status 503 because of the database":

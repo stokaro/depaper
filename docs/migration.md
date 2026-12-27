@@ -12,7 +12,7 @@
 2. Stop its containers.
 3. Copy the volumes with the data folder, the media folder and the database. This is the way back to exactly this moment.
 
-**A trial with a copy still uses your real mailbox.** The copy has your mail accounts and their rules. Depaper would take the new mails ten minutes after the start at the latest, and delete, move or mark them on the mail server as the rules say. Then your paperless-ngx never gets them. Set `PAPERLESS_EMAIL_TASK_CRON=disable` for the trial. `depaper migrate` and the first start say in a warning how many accounts the server is going to read, and each later start says it too.
+**A trial with a copy still uses your real mailbox.** The copy has your mail accounts and their rules. Depaper would take the new mails ten minutes after the start at the latest, and delete, move or mark them on the mail server as the rules say. Then your paperless-ngx never gets them. Set `PAPERLESS_EMAIL_TASK_CRON=disable` for the trial, and start no fetch by hand in the copy. If you want to try a rule there, give the account in the copy another mailbox first. `depaper migrate` and the first start say in a warning how many accounts the server is going to read, and each later start says it too.
 
 If you have start scripts in `/custom-cont-init.d`, try them with an empty archive before you change the image. The image of Depaper has another `bash`, and no `apt-get`. [Own scripts](image.md#own-scripts) has the command, and the list of differences. If a script does not work, or if you do not want to look for differences, take [the image on Debian](image.md#the-image-on-debian) for the switch.
 

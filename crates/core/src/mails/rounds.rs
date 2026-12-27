@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
-use depaper_database::{Presence, escaped};
+use depaper_database::{Presence, Purpose, escaped};
 use depaper_tasks::{Kind as TaskKind, NewTask, Schedule, Trigger, add, is_new_job};
 use depaper_texts::Text;
 use serde_json::json;
@@ -15,9 +15,16 @@ use super::row::WORK;
 use super::{Fetch, Mailroom};
 use crate::{Access, Action, Actor, Archive, Error, Kind, Right, counted, reasons};
 
-/// Only one process does each of these at a moment.
-const FETCH: u8 = 1;
-const ACTIONS: u8 = 2;
+/// Only one process does each of these at a moment. A run is what the schedule, a request
+/// or the command starts.
+const RUN: Purpose = Purpose(1, 0);
+const ACTIONS: Purpose = Purpose(2, 0);
+
+/// The next step with a large mailbox, for one account. It is no run, so that it does not
+/// keep the other accounts from their turn.
+const fn step_of(account: i64) -> Purpose {
+    Purpose(3, account)
+}
 
 /// How often the server looks for mails whose files are all in the archive.
 const LOOK: Duration = Duration::from_secs(10);
@@ -40,29 +47,38 @@ pub struct Round {
 }
 
 impl Mailroom {
-    /// Takes the new mails of these accounts, or of all, one after the other. A problem
-    /// with one does not stop the others. The result is nothing if another fetch works
-    /// at this moment. Then this one does nothing.
+    /// Takes the new mails of these accounts, or of all, one after the other. Before it,
+    /// each account gets the actions that wait since earlier. A problem with one account
+    /// does not stop the others. The result is nothing if another run works at this
+    /// moment. Then this one does nothing.
     ///
     /// # Errors
     ///
     /// The database does not answer.
     pub async fn fetch_accounts(&self, accounts: Option<&[i64]>) -> Result<Option<Round>, Error> {
         let database = self.archive().database();
-        let round = Presence::alone(database, FETCH, self.round(accounts));
+        let round = Presence::alone(database, RUN, self.round(accounts));
         round.await?.transpose()
     }
 
-    async fn round(&self, accounts: Option<&[i64]>) -> Result<Round, Error> {
+    async fn round(&self, only: Option<&[i64]>) -> Result<Round, Error> {
+        let mut due = self.accounts_with_actions(0).await?;
+        due.retain(|(account, _)| only.is_none_or(|only| only.contains(account)));
+        self.act_for(due, &mut HashMap::new()).await?;
+
         let mut round = Round::default();
-        for (account, name) in self.accounts(accounts).await? {
-            let fetch = match self.fetch(account).await {
+        for (account, name) in self.accounts(only).await? {
+            let step = step_of(account);
+            if Presence::is_in_work(self.archive().database(), step).await? {
+                round.open.push(name);
+                continue;
+            }
+            let fetch = match self.fetch_and_say(account, &name).await {
                 Ok(fetch) => fetch,
                 // Somebody has deleted it in this moment.
                 Err(Error::NotFound) => continue,
                 Err(error) => return Err(error),
             };
-            say(&name, &fetch);
             round.mails += fetch.mails;
             round.files += fetch.files;
             if !fetch.problems.is_empty() {
@@ -73,6 +89,12 @@ impl Mailroom {
             }
         }
         Ok(round)
+    }
+
+    async fn fetch_and_say(&self, account: i64, name: &str) -> Result<Fetch, Error> {
+        let fetch = self.fetch(account).await?;
+        say(name, &fetch);
+        Ok(fetch)
     }
 
     async fn accounts(&self, only: Option<&[i64]>) -> Result<Vec<(i64, String)>, Error> {
@@ -92,24 +114,40 @@ impl Mailroom {
     /// Does what follows a fetch, as long as the server runs: the actions of the rules,
     /// each one soon after the last import of its mail, and the other mails of an account
     /// with many of them.
-    pub async fn follow_up(self) {
+    ///
+    /// An account gets its actions only if one of its mails with a higher number than
+    /// `after` is ready for it, see [`Mailroom::newest_mail`].
+    pub async fn follow_up(self, after: i64) {
+        // A slow mailbox must not hold up the actions.
+        tokio::join!(self.keep_acting(after), self.keep_going_on());
+    }
+
+    async fn keep_acting(&self, after: i64) {
         let mut pauses = HashMap::new();
         let mut is_failing = false;
         loop {
             tokio::time::sleep(LOOK).await;
-            let done = async {
-                self.act_for_all(&mut pauses).await?;
-                self.go_on().await
-            };
-            match done.await {
-                Ok(()) => is_failing = false,
-                Err(error) => {
-                    if !std::mem::replace(&mut is_failing, true) {
-                        let reasons = reasons(&error);
-                        tracing::error!("cannot go on with the mails: {reasons}");
-                    }
-                }
-            }
+            let done = self.act_if_due(after, &mut pauses).await;
+            is_failing = say_first("do the actions of the mail rules", done, is_failing);
+        }
+    }
+
+    async fn act_if_due(
+        &self,
+        after: i64,
+        pauses: &mut HashMap<i64, Instant>,
+    ) -> Result<(), Error> {
+        pauses.retain(|_, end| *end > Instant::now());
+        let mut accounts = self.accounts_with_actions(after).await?;
+        accounts.retain(|(account, _)| !pauses.contains_key(account));
+        self.act_for(accounts, pauses).await
+    }
+
+    async fn keep_going_on(&self) {
+        let mut is_failing = false;
+        loop {
+            tokio::time::sleep(LOOK).await;
+            is_failing = say_first("go on with the mails", self.go_on().await, is_failing);
         }
     }
 
@@ -118,17 +156,44 @@ impl Mailroom {
     async fn go_on(&self) -> Result<(), Error> {
         let open: Vec<_> = self.open().keys().copied().collect();
         for account in open {
+            let Some((_, name)) = self.accounts(Some(&[account])).await?.pop() else {
+                // Somebody has deleted it.
+                self.open().remove(&account);
+                continue;
+            };
             if self.has_room(account, 2).await? {
-                self.fetch_accounts(Some(&[account])).await?;
+                let step = self.fetch_and_say(account, &name);
+                let database = self.archive().database();
+                match Presence::alone(database, step_of(account), step).await? {
+                    Some(Err(Error::NotFound)) | None => {}
+                    Some(fetch) => _ = fetch?,
+                }
             }
         }
         Ok(())
     }
 
-    async fn act_for_all(&self, pauses: &mut HashMap<i64, Instant>) -> Result<(), Error> {
-        pauses.retain(|_, end| *end > Instant::now());
-        let mut accounts = self.accounts_with_actions().await?;
-        accounts.retain(|(account, _)| !pauses.contains_key(account));
+    /// The number of the newest mail that waits for its imports or its action. The next
+    /// ones have higher numbers.
+    ///
+    /// Without a schedule, the server opens no mailbox by itself. The database can be a
+    /// copy, and then its old mails belong to the real installation. Only a mail that is
+    /// newer than the start shows that somebody fetches the mails of the account here.
+    pub async fn newest_mail(&self) -> Result<i64, Error> {
+        let newest = Query::select()
+            .expr(Expr::col(Alias::new("id")).max())
+            .from(Alias::new(WORK))
+            .take();
+        let mut connection = self.archive().database().connection().await?;
+        let (newest,): (Option<i64>,) = connection.fetch_one(&newest).await?;
+        Ok(newest.unwrap_or_default())
+    }
+
+    async fn act_for(
+        &self,
+        accounts: Vec<(i64, String)>,
+        pauses: &mut HashMap<i64, Instant>,
+    ) -> Result<(), Error> {
         if accounts.is_empty() {
             return Ok(());
         }
@@ -154,16 +219,18 @@ impl Mailroom {
             Ok(())
         };
         let done = Presence::alone(self.archive().database(), ACTIONS, work);
-        // Another server does the same now.
+        // Somebody else does the same now.
         done.await?.unwrap_or(Ok(()))
     }
 
-    async fn accounts_with_actions(&self) -> Result<Vec<(i64, String)>, Error> {
+    /// The accounts with an action that is due for a newer mail than this one.
+    async fn accounts_with_actions(&self, after: i64) -> Result<Vec<(i64, String)>, Error> {
         let column = |name| Expr::col(Alias::new(name));
         let rules = Query::select()
             .column(Alias::new("rule_id"))
             .from(Alias::new(WORK))
             .and_where(column("due_since").is_not_null())
+            .and_where(column("id").gt(after))
             .take();
         let accounts = Query::select()
             .column(Alias::new("account_id"))
@@ -179,6 +246,17 @@ impl Mailroom {
         let mut connection = self.archive().database().connection().await?;
         Ok(connection.fetch_all(&accounts).await?)
     }
+}
+
+/// Writes a problem to the log if the last try had none. Returns whether there is one.
+fn say_first(what: &str, done: Result<(), Error>, was_failing: bool) -> bool {
+    let Err(error) = done else {
+        return false;
+    };
+    if !was_failing {
+        tracing::error!("cannot {what}: {}", reasons(&error));
+    }
+    true
 }
 
 fn say(account: &str, fetch: &Fetch) {

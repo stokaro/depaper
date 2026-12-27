@@ -254,6 +254,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Mailroom::fetch",
     "Mailroom::fetch_accounts",
     "Mailroom::follow_up",
+    "Mailroom::newest_mail",
     "Match::is_still_there",
     "Match::step",
     "Moves::rename_all",

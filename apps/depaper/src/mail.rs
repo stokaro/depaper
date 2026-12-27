@@ -27,6 +27,25 @@ pub async fn schedule(settings: &Settings, archive: &Archive) -> anyhow::Result<
     }
 }
 
+/// Does what follows the fetches, as long as the server runs. Without a schedule, it leaves
+/// the mails alone that were there at the start, because the database can be a copy.
+pub async fn follow_up(
+    schedule: &Schedule,
+    room: Mailroom,
+) -> anyhow::Result<impl Future<Output = ()> + use<>> {
+    let after = match schedule {
+        Schedule::Disabled => room.newest_mail().await?,
+        Schedule::At(_) => 0,
+    };
+    if after > 0 {
+        tracing::info!(
+            "PAPERLESS_EMAIL_TASK_CRON is disable, so mails from before this start stay as they \
+             are on the mail server until somebody fetches the mails of their account"
+        );
+    }
+    Ok(room.follow_up(after))
+}
+
 /// Says how many mailboxes the schedule reads. An installation that is only a copy, for
 /// a trial, would take the mails away from the real one. Before the first run it is a
 /// warning, because nobody can take the first mails back.
@@ -89,8 +108,9 @@ fn outcome(round: Round) -> Outcome {
         ("failed_accounts", round.failed),
         ("accounts_with_more_mails", round.open),
     ] {
+        // Everybody can see the tasks of the schedule. The names are only in the log.
         if !accounts.is_empty() {
-            outcome = outcome.with(name, accounts);
+            outcome = outcome.with(name, accounts.len());
         }
     }
     outcome

@@ -212,8 +212,15 @@ async fn the_command_goes_on_after_an_account_with_a_problem() {
     {
         let server = world.installation.start();
         let ada = world.installation.client(&server);
-        world.account(&ada, "Wrong password", &random_password());
+        let wrong = world.account(&ada, "Wrong password", &random_password());
         world.account(&ada, "Box", &world.password);
+        // Others can see the tasks of the schedule, so there is no name.
+        process(&ada, &wrong);
+        until("the end of the task", SOON, || {
+            fetches(&ada).iter().any(|task| task["status"] == "success")
+        });
+        let result = json!({ "mail_count": 0, "file_count": 0, "failed_accounts": 1 });
+        assert_eq!(fetches(&ada)[0]["result_data"], result);
     }
     world.office.put("INBOX", &letter("Rent"));
     let (code, log) = world.run("mail_fetcher");
@@ -235,6 +242,16 @@ async fn the_command_goes_on_after_an_account_with_a_problem() {
     let server = world.installation.start();
     let ada = world.installation.client(&server);
     until("a document", SOON, || count(&ada) == 1);
+
+    // The mail is from before the start, and there is no schedule. So the database can be
+    // a copy, and the server leaves the mailbox alone until somebody fetches.
+    let connections = world.office.office().connections;
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    assert_eq!(world.office.office().connections, connections);
+    assert_eq!(world.office.letters("INBOX"), [(1, vec![])]);
+    world.run("mail_fetcher");
+    let seen = vec!["\\Seen".to_owned()];
+    assert_eq!(world.office.letters("INBOX"), [(1, seen)]);
 }
 
 /// A copy of an installation, for a trial, has the mail accounts of the real one.

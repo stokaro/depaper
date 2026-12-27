@@ -59,11 +59,12 @@ Both follow the [common rules](api-resources.md) for lists, owners, access and v
 
 - The server fetches the mails of all accounts every ten minutes. `PAPERLESS_EMAIL_TASK_CRON` has another [schedule](settings.md#regular-jobs), or `disable`.
 - The log of each start says how many accounts the schedule reads. **A copy of an installation reads the same mailboxes**, so turn the schedule off in a copy that you only try.
+- **With `disable`, the server opens no mailbox by itself.** It also leaves the mails alone whose action was still open at its start, because they can come from a copy. After a fetch by hand, it does the actions for the new mails. Each fetch by hand also does the actions of its accounts that are still open from earlier.
 - `POST /api/mail_accounts/{id}/process/` does it at once for one account, for example to try a new rule. The user needs the right to add mail accounts, and must be the owner of the account. An account without an owner is open to all of them. The right to change an account that somebody shares is not enough. The answer comes at once, and the result is in the list of tasks.
 - [`mail_fetcher`](commands.md) does it for all accounts.
 - Only one fetch runs at a time. A second one ends at once and says so. It is no error. If the server ends in the middle, the next fetch goes on, and nobody has to clean up.
-- The accounts come one after the other. If one has a problem, the log names it with the reason, the task has its name in `failed_accounts`, and the next one follows. An account without an enabled rule needs no connection.
-- **A mailbox with many mails comes in steps.** A fetch takes mails until 100 of the account, or 1 GiB, wait for their import. Then the next account has its turn, and the task has the name in `accounts_with_more_mails`. The server goes on by itself when half of them are imported. All steps count as one run, also after a start by hand. `mail_fetcher` ends after the first step.
+- The accounts come one after the other. If one has a problem, the log names it with the reason, and the next one follows. The task has only the number of these accounts in `failed_accounts`, because everybody can see the tasks of the schedule. An account without an enabled rule needs no connection.
+- **A mailbox with many mails comes in steps.** A fetch takes mails until 100 of the account, or 1 GiB, wait for their import. Then the next account has its turn, and the task counts this one in `accounts_with_more_mails`. The server goes on by itself when half of them are imported, and the other accounts keep their turns meanwhile. All steps count as one run, also after a start by hand. `mail_fetcher` ends after the first step.
 - A fetch runs beside the other tasks, so a long import does not stop the mail.
 
 ### Which mails

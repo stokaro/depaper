@@ -59,6 +59,25 @@ enum Holder {
     MariaDb(MySqlConnection),
 }
 
+/// A work that only one process of an installation does at a moment: its kind, and the
+/// ID of the object if each object has a work of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Purpose(pub u8, pub i64);
+
+impl Purpose {
+    /// Some databases have the locks of all installations in one place, so the number
+    /// of the installation is a part of it.
+    async fn id(self, database: &Database) -> Result<Uuid, Error> {
+        let installation = crate::installation(database).await?;
+        let id = installation.and_then(|found| Uuid::try_parse(&found.uuid).ok());
+        let (high, low) = id.unwrap_or_default().as_u64_pair();
+        // PostgreSQL gets only the high half. No table has so many rows that an ID
+        // reaches the last eight bits.
+        let own = u64::from(self.0) << 56 ^ self.1.cast_unsigned();
+        Ok(Uuid::from_u64_pair(high ^ own, low))
+    }
+}
+
 impl Presence {
     /// Chooses the number of this process and takes the lock.
     pub async fn announce(database: &Database) -> Result<Self, Error> {
@@ -89,23 +108,19 @@ impl Presence {
     }
 
     /// Does the work only if no other process of the installation does the same work
-    /// now. Otherwise the result is nothing. `purpose` tells apart what can happen at
-    /// the same time.
+    /// now. Otherwise the result is nothing.
     ///
     /// The lock saves work, and is no promise: a process that loses its connection to
-    /// the database goes on, and another one can begin.
+    /// the database goes on, and another one can begin. On a server, it needs a
+    /// connection of its own.
     pub async fn alone<T>(
         database: &Database,
-        purpose: u8,
+        purpose: Purpose,
         work: impl Future<Output = T>,
     ) -> Result<Option<T>, Error> {
-        let installation = crate::installation(database).await?;
-        let id = installation.and_then(|found| Uuid::try_parse(&found.uuid).ok());
-        let id = id.unwrap_or_default().as_u128();
         let mut presence = Self {
             database: database.clone(),
-            // Some databases have the locks of all installations in one place.
-            id: Uuid::from_u128(id ^ (u128::from(purpose) << 64)),
+            id: purpose.id(database).await?,
             holder: None,
         };
         // Another process can look at the lock file in this moment.
@@ -132,6 +147,12 @@ impl Presence {
                 }
             }
         }
+    }
+
+    /// Whether somebody does this work [alone](Self::alone) now.
+    pub async fn is_in_work(database: &Database, purpose: Purpose) -> Result<bool, Error> {
+        let id = purpose.id(database).await?;
+        Ok(!Self::is_gone(database, id).await?)
     }
 
     /// Says to the server that the process is there, and takes the lock again if

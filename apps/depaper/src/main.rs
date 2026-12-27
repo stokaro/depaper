@@ -453,8 +453,9 @@ async fn run(
             mail::announce(settings, imports.archive()).await?;
             let room = mail::room(settings, &imports);
             let schedule = mail::schedule(settings, imports.archive()).await?;
+            let follow_up = mail::follow_up(&schedule, room.clone()).await?;
             let jobs = jobs::jobs(settings, imports.archive(), &trash);
-            let jobs = mail::with_fetches(jobs, schedule, room.clone());
+            let jobs = mail::with_fetches(jobs, schedule, room);
             let kinds = jobs.kinds().collect();
             let queue = imports.queue(imports::limits(settings), jobs).await?;
             let watcher = consumption::watcher(settings, &imports)?;
@@ -495,7 +496,7 @@ async fn run(
                 renewals.run().await;
             });
             let moving = tokio::spawn(async move { moves.run().await });
-            let acting = tokio::spawn(room.follow_up());
+            let acting = tokio::spawn(follow_up);
             let mut watching = watcher.map(|watcher| tokio::spawn(watcher.run()));
             let mut away = None;
             let stop = async {
