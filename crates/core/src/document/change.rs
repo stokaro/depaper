@@ -707,6 +707,57 @@ async fn hold_places(
 }
 
 impl Archive {
+    /// Move the later documents of matching pairs to the trash only if
+    /// both sides of every pair are still current. Never remove the whole set.
+    pub async fn trash_compared(
+        &self,
+        actor: &Actor,
+        compared: &BTreeMap<i64, (i64, &str)>,
+        remove: &BTreeSet<i64>,
+    ) -> Result<bool, Error> {
+        if remove.is_empty()
+            || remove.len() >= compared.len()
+            || !remove.iter().all(|id| compared.contains_key(id))
+        {
+            return Ok(false);
+        }
+        let ids: Vec<_> = compared.keys().copied().collect();
+        let remove: Vec<_> = remove.iter().copied().collect();
+        let mut transaction = self.database().begin().await?;
+        let rows = Query::select()
+            .columns(["id", "modified_at", "current_file_id"].map(Alias::new))
+            .from(Alias::new(Kind::Document.place().table))
+            .and_where(Expr::col(Alias::new("deleted_at")).is_null())
+            .take();
+        let now: Vec<(i64, i64, i64)> = lock_rows(&mut transaction, &rows, &ids).await?;
+        if now.len() != compared.len() {
+            return Ok(false);
+        }
+        actor
+            .require_all(&mut transaction, Access::See, Kind::Document, &ids)
+            .await?;
+        // A new recognition can change the text without changing modified_at.
+        for batch in now.chunks(16) {
+            let files: Vec<_> = batch.iter().map(|row| row.2).collect();
+            let texts = parts::texts(&mut transaction, Text::All, &files).await?;
+            for &(id, modified, file) in batch {
+                let Some(content) = texts.get(&file) else {
+                    return Ok(false);
+                };
+                if compared.get(&id) != Some(&(modified, content.as_str())) {
+                    return Ok(false);
+                }
+            }
+        }
+        actor
+            .require_all(&mut transaction, Access::Delete, Kind::Document, &remove)
+            .await?;
+        move_into_trash(&mut transaction, &remove).await?;
+        transaction.commit().await?;
+        self.ring();
+        Ok(true)
+    }
+
     /// Moves a document with all its versions to the trash. Nothing else of it
     /// changes.
     pub async fn move_to_trash(&self, actor: &Actor, id: i64) -> Result<(), Error> {

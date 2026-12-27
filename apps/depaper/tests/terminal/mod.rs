@@ -35,8 +35,8 @@ impl Terminal {
         }
     }
 
-    /// Waits for a question, and answers it.
-    pub fn answer(&mut self, question: &str, answer: &str) {
+    /// Waits for a question while another client can change the archive.
+    pub fn wait_for(&mut self, question: &str) {
         let output = self.process.stdout.as_mut().unwrap();
         let mut byte = [0];
         let mut rest = String::new();
@@ -50,6 +50,11 @@ impl Terminal {
             rest.push(byte[0].into());
         }
         self.shown += &rest;
+    }
+
+    /// Waits for a question, and answers it.
+    pub fn answer(&mut self, question: &str, answer: &str) {
+        self.wait_for(question);
         // The program turns the echo off right after the question.
         std::thread::sleep(std::time::Duration::from_millis(300));
         let input = self.process.stdin.as_mut().unwrap();

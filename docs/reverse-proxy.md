@@ -110,6 +110,10 @@ Without `client_max_body_size`, nginx refuses each request of more than 1 MB wit
 
 The `map` stands outside of `server`. It belongs to the [live connection](live-connection.md), like the lines with `Upgrade` and `Connection`. Without them everything else works, but an open page hears of news later.
 
+The server builds the [ZIP file of selected documents](documents.md#the-files-of-many-documents) before it sends the response headers. For large selections, allow enough time for this step in the proxy.
+
+Keep the `X-Frame-Options: SAMEORIGIN` header from Depaper. The browser uses a frame on the same origin to show files and to start downloads of selected documents.
+
 Set `X-Forwarded-Host`, `X-Forwarded-Port` or the header of the client address in the same way if one of your settings uses it.
 
 For a path, use `location /paperless/`. The path stays in the request with `proxy_pass http://depaper:8000;`, and nginx removes it with `proxy_pass http://depaper:8000/;`. Both work.

@@ -109,6 +109,18 @@ async fn a_client_can_send_the_complete_object_back() {
         "remote_ocr_mode": "workflow_only",
     });
     let saved = change(&anna, values.clone()).await;
+    {
+        use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
+        let query = Query::select()
+            .column(Alias::new("value"))
+            .from(Alias::new("depaper_configuration"))
+            .and_where(Expr::col(Alias::new("name")).eq("llm_api_key"))
+            .take();
+        let mut db = server.test.database.connection().await.unwrap();
+        let (stored,): (String,) = db.fetch_one(&query).await.unwrap();
+        assert!(stored.starts_with("sealed:1:") && !stored.contains(&secret));
+    }
+    server.test.archive.seal_configuration().await.unwrap();
     for (name, value) in values.as_object().unwrap() {
         let expected = if name == "llm_api_key" {
             &json!(MASK)

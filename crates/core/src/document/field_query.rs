@@ -139,8 +139,37 @@ impl FieldQuery {
             ids.extend(named.into_iter().map(|(id,)| id));
         }
         let ids: Vec<_> = ids.into_iter().collect();
-        read_fields(connection, &ids).await
+        visible_fields(connection, reader, &ids).await
     }
+}
+
+/// A document reveals the IDs of its fields. A query must reveal no others.
+async fn visible_fields(
+    connection: &mut Connection,
+    reader: &Actor,
+    ids: &[i64],
+) -> Result<BTreeMap<i64, Definition>, Error> {
+    if sees_fields(reader) || ids.is_empty() {
+        return read_fields(connection, ids).await;
+    }
+    let documents = reader
+        .visible(Kind::Document)
+        .expr(Kind::Document.column("id"))
+        .take();
+    let used = Query::select()
+        .distinct()
+        .expr(column(VALUES, "field_id"))
+        .from(Alias::new(VALUES))
+        .and_where(
+            connection
+                .system()
+                .id_in_set(column(VALUES, "field_id"), ids),
+        )
+        .and_where(column(VALUES, "document_id").in_subquery(documents))
+        .take();
+    let visible: Vec<(i64,)> = connection.fetch_all(&used).await?;
+    let ids: Vec<_> = visible.into_iter().map(|(id,)| id).collect();
+    read_fields(connection, &ids).await
 }
 
 fn sees_fields(reader: &Actor) -> bool {
@@ -723,7 +752,7 @@ pub(super) async fn order_values(
     reader: &Actor,
     id: i64,
 ) -> Result<FieldValues, Error> {
-    let fields = read_fields(connection, &[id]).await?;
+    let fields = visible_fields(connection, reader, &[id]).await?;
     let Some(field) = fields.get(&id) else {
         let problem = access::unknown(Kind::CustomField, id);
         return Err(Problems::one("ordering", problem).into());

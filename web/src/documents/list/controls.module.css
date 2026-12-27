@@ -50,7 +50,7 @@
   font-size: 0.5rem;
 }
 
-@media (width < 48rem) {
+@container (width < 68rem) {
   .word {
     display: none;
   }

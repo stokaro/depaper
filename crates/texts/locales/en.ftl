@@ -579,6 +579,15 @@ too-many-for-mail = One mail can have { $most } documents at most.
 # The field is a list of mail addresses with commas between them.
 no-mail-addresses = “{ $address }” is not a mail address.
 too-many-mail-addresses = One mail can go to { $most } addresses at most.
+# Somebody wants the files of many documents as one ZIP file.
+no-stored-file = The server has none of the files of these documents. Its log has the reasons.
+too-many-downloads = You have { $most } downloads of many documents already. Wait for the end of one.
+downloads-busy = Too many downloads of many documents run at the moment. Try again later.
+download-failed = The server could not prepare the ZIP file. Its log has the reason.
+# The first line of a text in the ZIP file. The next one names each missing file.
+missing-files = The server could not read these files, so they are not in this ZIP file. Its log has the reasons.
+# $name is the name that the file would have in the ZIP file.
+missing-file = Document { $document }: { $name }
 # A browser asked for a part of a file, and the part begins after its end.
 file-part-outside =
     { $bytes ->

@@ -57,6 +57,7 @@ use connections::Connections;
 use cookies::Cookies;
 use limit::Limit;
 use requests::Requests;
+use resources::documents::bulk_download::Downloads;
 use resources::documents::files::from_old_address;
 use resources::mail_accounts::MailTests;
 pub use resources::status::InstallType;
@@ -101,6 +102,7 @@ pub struct Settings {
     pub trash: Option<Trash>,
     pub connections: depaper_config::Connections,
     pub log_folder: PathBuf,
+    pub scratch: PathBuf,
     pub installation: Installation,
 }
 
@@ -177,6 +179,7 @@ impl Settings {
             connections: settings.connections,
             log_folder: settings.log_files.folder.clone(),
             installation: Installation::new(settings),
+            scratch: settings.directories.scratch.clone(),
         })
     }
 }
@@ -206,6 +209,7 @@ pub(crate) struct State {
     mailboxes: Mailboxes,
     mail_tests: MailTests,
     watch: SystemWatch,
+    downloads: Downloads,
 }
 
 impl State {
@@ -320,6 +324,7 @@ fn state(imports: Imports, mut settings: Settings, requests: &Requests) -> Arc<S
         account_mail,
         mailboxes: settings.mailboxes.clone(),
         mail_tests: MailTests::new(),
+        downloads: Downloads::new(),
         trash: trash
             .unwrap_or_else(|| Trash::new(archive.clone(), imports.media().clone(), None, None)),
         addresses: Addresses::new(&settings.proxy),

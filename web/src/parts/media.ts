@@ -12,6 +12,8 @@ const limits = {
   tablet: window.matchMedia('(width < 64rem)'),
   /** Also a small laptop: next to the navigation, the fields and the preview have no room beside each other. */
   laptop: window.matchMedia('(width < 72rem)'),
+  /** The list has room for the filters in use and one button for the others. */
+  compactList: window.matchMedia('(width < 80rem)'),
 };
 
 /** True if the window has no more room than this device. */

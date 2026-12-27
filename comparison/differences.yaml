@@ -611,6 +611,45 @@
   depaper: "{document.one}"
   issue: 94
   reason: The task of a reading names its document. In the reference, nobody can see which document a failed task is about.
+- case: "documents-download/other requests: *\"content\":\"originals\"*"
+  field: status
+  reference: 415
+  depaper: 200
+  issue: 500
+  reason: The web interface sends a form, so that the browser saves the ZIP file without a script. The reference takes only JSON.
+- case: "documents-download/other requests: *\"content\":\"originals\"*"
+  field: body.detail
+  reference: <text>
+  issue: 500
+  reason: The web interface sends a form, so that the browser saves the ZIP file without a script. The reference takes only JSON.
+- case: "documents-download/other requests: *\"content\":\"originals\"*"
+  field: body.file
+  depaper: {2016-11-02 washing machine.txt: "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, stored"}
+  issue: 500
+  reason: The web interface sends a form, so that the browser saves the ZIP file without a script. The reference takes only JSON.
+- case: "documents-download/other requests: *\"content\":\"originals\"*"
+  field: headers.content-type
+  reference: application/json
+  depaper: application/zip
+  issue: 500
+  reason: The web interface sends a form, so that the browser saves the ZIP file without a script. The reference takes only JSON.
+- case: "documents-download/other requests: *\"content\":\"originals\"*"
+  field: headers.content-disposition
+  depaper: "attachment; filename=\"documents.zip\""
+  issue: 500
+  reason: The web interface sends a form, so that the browser saves the ZIP file without a script. The reference takes only JSON.
+- case: "documents-download/other requests: *as viewer"
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "documents-download/other requests: *as viewer"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
 - case: "documents-bulk/a tag of somebody else"
   field: status
   reference: 200

@@ -348,6 +348,71 @@ test.describe('a view of somebody else', () => {
   const permissions = ['view_document', 'view_savedview', 'change_savedview', 'delete_savedview'];
   const settings = ['view_uisettings', 'change_uisettings', 'add_uisettings'];
 
+  // A second session, in the same archive, with the rights of the owner.
+  const ownerChanges = async (page: Page, id: number, data: object) => {
+    const archive = (await page.context().cookies()).find(({ name }) => name === 'test_archive');
+    const headers = {
+      cookie: `test_archive=${archive?.value}; test_rights=2.view_savedview.change_savedview`,
+    };
+    expect((await page.request.patch(`api/saved_views/${id}/`, { data, headers })).ok()).toBe(true);
+  };
+
+  const access = (view: number[], change: number[]) => ({
+    view: { users: view, groups: [] },
+    change: { users: change, groups: [] },
+  });
+
+  test('says that a view is gone even after only its place changed', async ({ page }) => {
+    const id = await create(page, 'Bills', { owner: 2, set_permissions: access([1], []) });
+    const account = await asUser(page, { permissions: [...permissions, ...settings] });
+    await page.goto('savedviews');
+    await box(card(page, 'Bills'), 'on the dashboard').press('Space');
+    const data = { set_permissions: access([], []) };
+    await ownerChanges(page, id, data);
+    await save(page).click();
+    await expect(page.getByText(/Bills.*does not exist any more/)).toBeVisible();
+    await expect(saved(page)).toHaveCount(0);
+    expect(account.writes).toBe(0);
+  });
+
+  test('can discard one draft after losing the right to change it', async ({ page }) => {
+    const id = await create(page, 'Bills', { owner: 2, set_permissions: access([1], [1]) });
+    await asUser(page, { permissions: [...permissions, ...settings] });
+    await page.goto('savedviews');
+    const bills = card(page, 'Bills');
+    await nameIn(bills).fill('My bills');
+    const data = { set_permissions: access([1], []) };
+    await ownerChanges(page, id, data);
+    await save(page).click();
+    await expect(bills).toContainText('You may not change this view.');
+    await box(card(page, first), 'on the dashboard').press('Space');
+    await button(bills, 'Discard changes').click();
+    await expect(nameIn(bills)).toHaveValue('Bills');
+    await expect(box(card(page, first), 'on the dashboard')).toBeChecked();
+  });
+
+  test('asks before mixing the usual fields with another choice', async ({ page }) => {
+    const id = await create(page, 'Bills', {
+      owner: 2,
+      set_permissions: access([1], [1]),
+      display_mode: 'table',
+      display_fields: ['title', 'created'],
+    });
+    await asUser(page, { permissions: [...permissions, ...settings] });
+    await page.goto('savedviews');
+    const bills = card(page, 'Bills');
+    for (const name of ['Date', 'Title']) await group(bills, 'Shown').getByRole('option', { name }).click();
+    const data = { display_fields: ['title', 'created', 'owner'] };
+    await ownerChanges(page, id, data);
+    await save(page).click();
+    await expect(bills).toContainText(/Visible fields.*Owner/);
+    expect((await stored(page, id)).display_fields).toEqual(data.display_fields);
+    await button(bills, 'Keep my entry').click();
+    await save(page).click();
+    await expect(saved(page)).toBeVisible();
+    expect((await stored(page, id)).display_fields).toBeNull();
+  });
+
   test('has fixed fields, and only its places can change', async ({ page }) => {
     const shared = { view: { users: [1], groups: [] }, change: { users: [], groups: [] } };
     const id = await create(page, 'Bills', { owner: 2, set_permissions: shared });

@@ -1,6 +1,6 @@
 //! Finds the printed date in the text of a document.
 //!
-//! An import takes the first date, and a suggestion takes several ones. Both use
+//! An import chooses the date of the letter, and a suggestion takes several ones. Both use
 //! [`DateSearch::find`]. A document has dates that mean nothing, for example a birthday or
 //! the end of a contract, so [`Rules`] says which ones count.
 
@@ -160,13 +160,128 @@ impl DateSearch {
         std::iter::from_fn(move || {
             loop {
                 match scan.go_on() {
-                    Pause::Found(date) if self.counts(date, today) => return Some(date),
-                    Pause::Found(_) => {}
+                    Pause::Found(date, ..) if self.counts(date, today) => return Some(date),
+                    Pause::Found(..) => {}
                     Pause::Question if !is_over() => {}
                     Pause::Question | Pause::End => return None,
                 }
             }
         })
+    }
+
+    /// Prefer the heading among the first three usable dates. Leave the
+    /// order of suggestions and the interpretation of file names alone.
+    pub fn letter_date(&self, text: &str, today: Date, is_over: impl Fn() -> bool) -> Option<Date> {
+        let reading = scan::Reading {
+            order: self.order,
+            languages: &self.languages,
+        };
+        let mut scan = scan::Scan::new(text, reading);
+        let mut best = None;
+        let mut seen = 0;
+        let mut previous_end = 0;
+        while seen < 3 {
+            match scan.go_on() {
+                Pause::Found(date, start, end) => {
+                    let after = previous_end;
+                    previous_end = end;
+                    if !self.counts(date, today) {
+                        continue;
+                    }
+                    let rank = self.rank(text, after, start, end);
+                    if rank == 2 {
+                        return Some(date);
+                    }
+                    if best.is_none_or(|(old, _)| old < rank) {
+                        best = Some((rank, date));
+                    }
+                    seen += 1;
+                }
+                Pause::Question if !is_over() => {}
+                Pause::Question | Pause::End => break,
+            }
+        }
+        best.map(|(_, date)| date)
+    }
+
+    fn rank(&self, text: &str, after: usize, start: usize, end: usize) -> u8 {
+        // Only inspect the nearby words, even in a file with no line breaks.
+        let from = text.ceil_char_boundary(start.saturating_sub(160));
+        let before = text[from..start]
+            .rsplit(['\r', '\n'])
+            .next()
+            .unwrap_or_default();
+        // A label belongs to the date that follows it, even when two dates share a line.
+        let from = (start - before.len()).max(after.min(start));
+        let lower = text[from..start].to_lowercase();
+        let prefix = lower.trim_end_matches(|c: char| !c.is_alphabetic() && c != ',');
+        let mut known = false;
+        for code in &self.languages.codes {
+            let (label, other) = match code.as_str() {
+                "de" => (
+                    "datum",
+                    "geb geboren geburt geburtsdatum bestellung lieferung gesetz verordnung version kapitel gültig zahlbar",
+                ),
+                "en" => (
+                    "date",
+                    "birth birthday order delivery law act version chapter valid payment payable due",
+                ),
+                "fr" => (
+                    "date",
+                    "né née naissance commande livraison loi version chapitre validité paiement payer",
+                ),
+                "es" => (
+                    "fecha",
+                    "nacimiento pedido entrega ley versión capítulo validez pago",
+                ),
+                "it" => (
+                    "data",
+                    "nascita ordine consegna legge versione capitolo validità pagamento",
+                ),
+                "pt" => (
+                    "data",
+                    "nascimento pedido entrega lei versão capítulo validade pagamento",
+                ),
+                "nl" => (
+                    "datum",
+                    "geboorte bestelling levering wet versie hoofdstuk geldig betaling",
+                ),
+                "ru" => (
+                    "дата",
+                    "рождения заказа доставки закона версия глава оплаты",
+                ),
+                _ => continue,
+            };
+            known = true;
+            let words = prefix
+                .rsplit(|c: char| !c.is_alphabetic())
+                .filter(|w| !w.is_empty());
+            if words
+                .clone()
+                .take(6)
+                .any(|w| other.split_whitespace().any(|o| o == w))
+            {
+                return 0;
+            }
+            if words.clone().next() == Some(label) {
+                return 2;
+            }
+        }
+        if !known {
+            return 1;
+        }
+        let place = prefix.rsplit_once(',').is_some_and(|(city, article)| {
+            !city.is_empty()
+                && city
+                    .chars()
+                    .all(|c| c.is_alphabetic() || " -'.".contains(c))
+                && matches!(article.trim(), "" | "den" | "le" | "el" | "il")
+        });
+        let after = text[end..].trim_start_matches([' ', '\t']);
+        let alone = start < 1500
+            && before.trim().is_empty()
+            && (after.is_empty() || after.starts_with(['\n', '\r']));
+        if place || alone { 2 } else { 1 }
     }
 
     fn counts(&self, date: Date, today: Date) -> bool {

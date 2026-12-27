@@ -398,8 +398,8 @@ on_every_system! {
         };
         let opened = test.archive.open::<Document>(&as_anna, shared).await.unwrap();
         opened.change(&DocumentInput::default(), &sharing, Default::default()).await.unwrap();
-        assert_eq!(found(&test, Document::shared_by(anna)).await, [shared]);
-        assert_eq!(found(&test, Document::shared_by(bert)).await, [0; 0]);
+        assert_eq!(found(&test, Document::shared_by(vec![anna])).await, [shared]);
+        assert_eq!(found(&test, Document::shared_by(vec![bert])).await, [0; 0]);
     }
 
     async fn missing_values_are_always_last(test: TestDatabase) {

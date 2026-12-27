@@ -277,3 +277,123 @@ fn a_long_text_does_not_take_long() {
     let text = "word ".repeat(10_000) + "03.04.2021";
     assert_eq!(search.find(&text, TODAY, || true).next(), None);
 }
+
+#[test]
+fn the_date_of_a_letter_has_priority() {
+    let prefixes = [
+        ["", "", ""],
+        [
+            "Patientin: Kim Ahrend, geb. 14.09.1980",
+            "Patient: Kim Ahrend, date of birth 14/09/1980",
+            "Patiente : Kim Ahrend, née le 14/09/1980",
+        ],
+        [
+            "Ihre Bestellung vom 02.02.2024",
+            "Your order of 2 February 2024",
+            "Votre commande du 2 février 2024",
+        ],
+        [
+            "Hinweis nach Verordnung (EU) 2016/679 vom 27. April 2016",
+            "Notice under the Act of 27 April 2016",
+            "Avis selon la loi du 27 avril 2016",
+        ],
+        [
+            "Tel. 03.04.05 Fax 03.04.06",
+            "Phone 03.04.05 Fax 03.04.06",
+            "Tél. 03.20.12.10.11",
+        ],
+        [
+            "Formular Version 1.2.21",
+            "Form version 1.2.21",
+            "Formulaire version 1.2.21",
+        ],
+        [
+            "IBAN DE12 1003 0400 0512 1021 00, BLZ 100-20-30",
+            "Sort code 12-03-04, account 12345678",
+            "IBAN FR76 3000 4000 0312 3456 7890 143, RIB 12-03-04",
+        ],
+        [
+            "Größen 10/12/14, Preise 1.50 / 2.30 / 3.10",
+            "Sizes 10/12/14, prices 1.50 / 2.30 / 3.10",
+            "Tailles 10/12/14, prix 1.50 / 2.30 / 3.10",
+        ],
+        [
+            "Es gelten 2.1.10 und 3.4.12 der Bedingungen",
+            "Sections 2.1.10 and 3.4.12 of the terms apply",
+            "Les articles 2.1.10 et 3.4.12 s'appliquent",
+        ],
+        [
+            "Mo-Fr 08.30-12.00 Uhr, Do 14.00-18.30",
+            "Mon-Fri 08.30-12.00, Thu 14.00-18.30",
+            "Lu-Ve 08.30-12.00, Je 14.00-18.30",
+        ],
+        [
+            "Aktenzeichen 12/3/21",
+            "File no. 12/3/21",
+            "Dossier n° 12/3/21",
+        ],
+        [
+            "Gesendet von 10.12.10.11",
+            "Sent from 10.12.10.11",
+            "Envoyé depuis 10.12.10.11",
+        ],
+        [
+            "Zahlbar bis 15.01.27",
+            "Payable by 15/01/27",
+            "À payer avant le 15/01/27",
+        ],
+        [
+            "Rechnung RE-2023-10-5",
+            "Invoice INV-2023-10-5",
+            "Facture FA-2023-10-5",
+        ],
+        [
+            "Abrechnung Februar 2024",
+            "Statement for February 2024",
+            "Relevé de février 2024",
+        ],
+        [
+            "Zeitraum 01.02.24-29.02.24",
+            "Period 01/02/24-29/02/24",
+            "Période 01/02/24-29/02/24",
+        ],
+    ];
+    let dates = [
+        "Norderau, den 12.03.2024",
+        "Date: 12 March 2024",
+        "Norvallon, le 12 mars 2024",
+    ];
+    let mut correct = 0;
+    for (index, language) in ["de", "en", "fr"].into_iter().enumerate() {
+        let search = search("DMY", language);
+        for prefix in prefixes {
+            let text = format!(
+                "Example\nMain Street\n{}\n{}\nInvoice\nPay by 26.03.2024",
+                prefix[index], dates[index]
+            );
+            if search.letter_date(&text, TODAY, || false) == Some(date!(2024 - 03 - 12)) {
+                correct += 1;
+            }
+        }
+    }
+    assert!(correct >= 40, "{correct} of 48");
+    assert_eq!(
+        search("DMY", "en").letter_date("File 01.01.2020\n03.04.2021  ", TODAY, || false),
+        Some(date!(2021 - 04 - 03))
+    );
+    let search = search("DMY", "en");
+    assert_eq!(
+        search.letter_date("Order 03.04.2021, Date: 05.06.2022", TODAY, || false),
+        Some(date!(2022 - 06 - 05))
+    );
+    for text in [
+        "Order 03.04.2021, delivery 05.06.2022",
+        "Birthday 03.04.2021",
+        "03.04.2021 and 01.01.2020",
+    ] {
+        assert_eq!(
+            search.letter_date(text, TODAY, || false),
+            Some(date!(2021 - 04 - 03))
+        );
+    }
+}

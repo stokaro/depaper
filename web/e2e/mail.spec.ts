@@ -547,3 +547,34 @@ test.describe('without all rights', () => {
     await expect(page.locator('main').getByRole('button')).toHaveCount(0);
   });
 });
+
+for (const [width, height] of [
+  [320, 508],
+  [390, 508],
+  [844, 190],
+] as const) {
+  test(`a mail rule leaves each field and its buttons free at ${width} by ${height}`, async ({ page }) => {
+    await page.request.patch('api/mail_rules/1/', { data: { filter_from: null, action: 1 } });
+    await page.goto('mail');
+    await button(page, /^Edit \W*Invoices of the bank/).click();
+    await page.setViewportSize({ width, height });
+    const sheet = dialog(page);
+    const save = button(sheet, 'Save');
+    await expect(sheet.getByText(/this rule deletes every mail in the folder/)).toBeVisible();
+    const inputs = sheet.locator('input:visible:not([type="checkbox"])');
+    expect(await inputs.count()).toBeGreaterThanOrEqual(11);
+    for (const input of await inputs.all()) {
+      await input.focus();
+      await expect(input).toBeFocused();
+      await expect(input).toBeInViewport({ ratio: 0.99 });
+      expect(
+        await input.evaluate((field) => {
+          const { left, top, bottom, width } = field.getBoundingClientRect();
+          return [top + 3, bottom - 3].every((y) => document.elementFromPoint(left + width / 2, y) === field);
+        }),
+      ).toBe(true);
+      await expect(save).toBeInViewport({ ratio: 0.99 });
+      await expect(button(sheet, 'Cancel')).toBeInViewport({ ratio: 0.99 });
+    }
+  });
+}

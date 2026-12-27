@@ -117,6 +117,22 @@ For the download, the preview and the thumbnail, everything that sends a stored 
 
 `POST /api/documents/{id}/email/` does the same for one document, without the field `documents`. It exists for old clients.
 
+### The files of many documents
+
+`POST /api/documents/bulk_download/` sends the newest files of a [selection](#a-selection) as one ZIP file. `crates/http/src/resources/documents/bulk_download.rs` makes it with `ZipWriter` of ArcForge.
+
+- **The server finishes the ZIP file before it sends a byte.** It needs room for the whole file in `PAPERLESS_SCRATCH_DIR`. The open file has no name. Closing the response releases its space, even if the client leaves early.
+- **The server checks access to the whole selection twice**, before packing and again before sending. A hidden document gives 403. If a version or its name changes during packing, the server refuses the download with 409. The second check uses the IDs from the first check, even for a request with filters.
+- **The response includes the size of the file.** A client can tell if the transfer stops early. If the server cannot write the archive, the client gets an error instead of a partial file.
+- **A file that the server cannot open** does not end the download. `missing-files.txt` in the ZIP file has the ID of its document and its name, in the language of the user. If no file at all is there, the answer is 404. An empty selection gives an empty ZIP file. The report always has the name `missing-files.txt`. A document or folder with that name gets a number even if the report is empty.
+- Each name is there once. The next file with the same name gets `_01` before its extension. Names that differ only in their case count as the same, because Windows and macOS would write one file over the other.
+- `follow_formatting` takes the paths in the media folder, under the same rules as for a single file. A reader who may not see the path gets the usual name.
+- **Each name works on Windows too.** The characters `\ : * ? " < > |` become `-`. A run of periods becomes one period. A part never ends with a period or a space. Otherwise `Expand-Archive` there unpacks no file at all because of one name. A path that ZIP does not allow, for example with more than 64 folders in each other, becomes `document-15.pdf`.
+- **The browser saves the file.** The interface submits a form with a [CSRF token](api-resources.md#what-you-get-for-free) in a field. This keeps the ZIP file out of the memory of the page.
+- A user can have four downloads at once. The server allows 32 across all users. Further requests get 429 for the user limit and 503 for the server limit.
+
+`compression` defaults to `none`. Use `deflated` for a smaller file that most programs can open. Some programs cannot read `bzip2` or `lzma`, so only the API offers these methods.
+
 ### Versions
 
 A document can have several files, for example a scan and later a better scan. Each one is a version. `POST /api/documents/{id}/update_version/` adds one, `PATCH /api/documents/{id}/versions/{version_id}/` changes its label, and `DELETE` at the same address moves it to the [trash](trash.md). The API calls the first file the root version. It has the number of the document, stays as long as the document, and is never replaced.

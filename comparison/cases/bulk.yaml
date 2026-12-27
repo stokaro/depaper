@@ -183,3 +183,26 @@
     - {request: POST /api/documents/bulk_download/, json: {documents: [4711]}}
     - {request: POST /api/documents/bulk_download/, as: viewer, json: {documents: ["{document.payslip}"]}}
     - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}"], compression: rar}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}"], content: everything}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: []}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}", "{document.manual}"]}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}", "{document.manual}"], content: archive}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}", "{document.manual}"], content: both}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}", "{document.manual}"], compression: none}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}", "{document.manual}"], compression: deflated}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}", "{document.manual}"], compression: bzip2}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}", "{document.manual}"], compression: lzma}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}", "{document.manual}"], follow_formatting: true}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.contract}", "{document.manual}"], content: both, follow_formatting: true}}
+- case: download of files with the same name
+  version: 10
+  steps:
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: one.txt, pages: ["Bulk one"]}, title: Bulk, created: "2020-02-03"}, name: {task.one: $}}
+    - {request: "GET /api/tasks/?task_id={task.one}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.one: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/post_document/, multipart: {document: {file: two.txt, pages: ["Bulk two"]}, title: Bulk, created: "2020-02-03"}, name: {task.two: $}}
+    - {request: "GET /api/tasks/?task_id={task.two}", until: {"results[0].status": [success, failure]}, only: ["results[].status"], name: {document.two: "results[0].related_document_ids[0]"}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.one}", "{document.two}"]}}
+    - {request: POST /api/documents/bulk_download/, json: {documents: ["{document.two}", "{document.one}"]}}
+    - {request: "DELETE /api/documents/{document.one}/"}
+    - {request: "DELETE /api/documents/{document.two}/"}
+    - {request: POST /api/trash/, json: {documents: ["{document.one}", "{document.two}"], action: empty}}

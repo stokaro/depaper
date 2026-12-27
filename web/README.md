@@ -114,12 +114,14 @@ useKeys(text('title-documents'), [
 - **A button says why it does nothing.** `RefusableButton` can have the focus, and its reason belongs to its description. The page knows only the documents that it shows, so the server can still refuse a change, and the dialog has its reason then.
 - `bulk_edit.confirmation_dialogs` and `bulk_edit.apply_on_close` count for the menus. The dialogs of the menu "Actions" always appear.
 
-The menu "Actions" has the access, the two operations that make new PDF files (`rotate/` and `merge/`), reading again and deleting. An action whose server part is not built is not in the menu. The download, workflows and zones follow with #433.
+The menu "Actions" has the download, the access, the two operations that make new PDF files (`rotate/` and `merge/`), reading again and deleting. An action whose server part is not built is not in the menu. Workflows and zones follow with #433.
 
 - **An entry that cannot work has its reason above the entries**, before the user has chosen anything in a dialog. For example, the server makes at most 10,000 new files for one request.
 - **The end of the operation is not the end of the work.** The new files then wait for their import, and the list of the uploads shows them. What the operation left out is only in the result of its task, so `useSending()` asks for it. Old documents that stay after all are in the result of the last import, `originals_kept`, and the uploads tell about them with a notification. A user without the right to see tasks gets neither.
 - **A number in the last notification is a promise**, because a user can delete the old documents after it. So it is there only when the page knows what was left out. Without the result of the task, the notification has no number and asks the user to look at the new document first.
 - **What a turn could not do is only in a sentence of the server.** `failuresIn()` in `pages.ts` reads the numbers of the documents from it, so that the user sees titles and reasons in the right language. Any other sentence is shown as it is. A list in the result of the task would replace this (#407).
+- **The browser saves the files of a download, and no script does.** `download.ts` sends a form into a frame that nobody sees. A script would keep the whole ZIP file in the memory, and that can be some GB. A file does not appear in the frame, but an error does, and the page reads its reason there. An attachment gives the frame no load event. The page sets a marker cookie for a random `download_id`. The server clears it when the response starts, so the page can remove the frame even after a long pause in the background. The page cannot tell when the transfer finishes or which files the archive contains. So the dialog names `missing-files.txt`. The CSRF token is a field of the form, see [the server part](../docs/documents.md#the-files-of-many-documents).
+- **Without the right to change documents,** the bar has only the download.
 - **The order of the selection is the order of the pages.** The selection keeps the order of the clicks, also when it is compared with a changed list. In the dialog, a row can be dragged, and it has two buttons for the keyboard.
 - **A deletion turns "the whole list" into its documents**, right before the request. Otherwise a document that comes into the list later would be selected without a click, also after a lost answer or when only a part was deleted.
 - **"Undo" is `restore()` in `src/trash/undo.ts`.** The server refuses a whole portion because of one document that is not in the trash any more. So `bringBack()` looks again what is left after each failure, goes on with that, and says how many are back. The trash does one thing at a time, so a second "Undo" waits. After a second, a notification says how far it is. The work ends with the tab, so the browser asks before it closes. After that, "Restore all" in the trash is the way back. The server gets a task for this with #441.
@@ -171,7 +173,8 @@ Reading again has two ends. The task of the request only makes a task for each d
 1. Remove `planned` from the entry of the page.
 2. Add the page to `ready` in `src/pages/router.tsx`, with `lazy`, so that nobody loads it who does not open it. The name there is the whole address, for example `attributes/tags`. The interface does not start with a name that is wrong or missing.
 3. Begin the page with `Page` from `src/parts/page.tsx`. It sets the heading and the name of the browser tab.
-4. Run `pnpm e2e --project=accessibility -g <address>`. The page is there without more work. Add its other states and its dialogs to `e2e/views.ts`. A dialog that is missing there fails a test, also one of React Aria in a popover.
+4. Give the parts of a page to `Tabs` from `src/parts/tabs.tsx`, one link for each. On a phone, they stand in one line that scrolls sideways, and the open one is in sight.
+5. Run `pnpm e2e --project=accessibility -g <address>`. The page is there without more work. Add its other states and its dialogs to `e2e/views.ts`. A dialog that is missing there fails a test, also one of React Aria in a popover.
 
 ### A form
 
@@ -301,6 +304,7 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 `src/tasks/` has the page with the tasks. It asks again every five seconds, and a switch stops this.
 
 - **It is a list and no table,** because an entry can be opened, and a phone has no room for columns. `Entry` draws only when its task has changed. The open entries and the selected ones are kept by their IDs, so nothing closes when new tasks come.
+- **On a phone, the tasks come first.** The filters are behind a button that says how many are in use, and the orders for the selected tasks are in a menu. `orders` in `tasks-page.tsx` has them for the menu and for the buttons of a wider window.
 - **Nothing on the page is read out by itself.** A number that changes every five seconds would interrupt a screen reader. So the list has no `role="status"`.
 - **Only a task that has ended can be dismissed.** The failure of one that still runs would be hidden too.
 - **"Dismiss all" is about the tasks that had ended when the question opened.** `readEnded()` in `requests.ts` reads the end of the newest one, and counts all until then. The request has the same filters and the same time. So the server can hide 50,000 tasks without a list of their IDs, and a failure that came meanwhile stays.
@@ -376,7 +380,7 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 
 `src/viewer/` shows files. Other pages use three parts of it. Each one takes a document of the API, with its `versions`, and shows the newest file of it. `mime_type` and `archived_file_name` of a document belong to its first file, so nothing but `fileOf()` in `file.ts` reads them. The addresses name the version, and `file-parts.ts` compares the header `Depaper-File-Mark` of all parts, so a page never gets a mix of two files. The `ETag` is no use for that, because a new title changes it:
 
-- **`FilePreview`** is the large preview. It fills its place. `words` are marked in the file from the start. A new version opens at the page of the old one.
+- **`FilePreview`** is the large preview. It fills its place. On a phone, its controls have one line, and the field for the search comes with a tap. `words` are marked in the file from the start. A new version opens at the page of the old one.
 - **`PreviewControl`** is a sign for a row or a card. A click opens the file in a new tab. After half a second of rest, a small window shows the file. A row can have it without a cost, because nothing is loaded before that.
 - **`PrintButton`** opens the print dialog with the same file that the preview shows. It renders nothing for a file without a preview.
 

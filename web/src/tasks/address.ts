@@ -46,7 +46,10 @@ export function filtersFrom(address: URLSearchParams): TaskFilters {
   };
 }
 
-export const hasFilters = ({ type, source, text }: TaskFilters): boolean => !!(type || source || text);
+export const countOfFilters = ({ type, source, text }: TaskFilters): number =>
+  [type, source, text].filter(Boolean).length;
+
+export const hasFilters = (filters: TaskFilters): boolean => countOfFilters(filters) > 0;
 
 /** The parameter goes away, and the filter stays. Nothing for an address without it. */
 export function withoutTaskNumber(address: URLSearchParams): URLSearchParams | undefined {

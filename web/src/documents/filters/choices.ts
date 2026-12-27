@@ -11,6 +11,8 @@ import type { Filters } from '../list-address.ts';
 export interface Read<Choice> {
   choice: Choice;
   names: string[];
+  /** A conjunction that has to be shown separately. A new menu choice replaces both parts. */
+  replaced?: string[];
 }
 
 const ids = (value: string | undefined): number[] =>
@@ -31,9 +33,9 @@ export type OneOfField = 'correspondent' | 'document_type' | 'storage_path' | 'o
 
 export function readOneOf(filters: Filters, field: OneOfField): Read<OneOf> {
   const nothing = { ids: [], isEmpty: false, isNegated: false };
-  for (const name of [`${field}__id__in`, `${field}__id`]) {
-    if (name in filters) return { choice: { ...nothing, ids: ids(filters[name]) }, names: [name] };
-  }
+  const names = present(filters, [`${field}__id__in`, `${field}__id`]);
+  if (names.length > 1) return { choice: nothing, names: [], replaced: names };
+  if (names[0]) return { choice: { ...nothing, ids: ids(filters[names[0]]) }, names };
   const none = `${field}__id__none`;
   if (none in filters)
     return { choice: { ids: ids(filters[none]), isEmpty: false, isNegated: true }, names: [none] };

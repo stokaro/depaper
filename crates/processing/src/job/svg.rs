@@ -3,26 +3,19 @@
 //! ever gets the file: Depaper draws it here, with the limits for time and memory
 //! of this process, and keeps only the picture.
 
-use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
-
+use data_url::DataUrl;
 use image::{DynamicImage, RgbaImage};
-use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::roxmltree::{Document, Node, ParsingOptions};
-use resvg::usvg::{
-    self, FontdbResolver, ImageHrefResolver, ImageKind, Options, Resolvers, Tree, roxmltree,
-};
+use roxmltree::{Document, Node, ParsingOptions};
+use std::path::PathBuf;
+use uturis_base::{Limits, NotShown, Stop};
+use uturis_picture::{DrawRequest, Drawing, Fonts, UsualFont};
 
 use super::logo;
 use super::text_picture::BUILT_IN;
 use crate::error::{Error, FileError, Result};
 
 /// The pixels on the longest side of the picture.
-const LONGEST_SIDE: f32 = 2000.0;
-
-/// More levels are no drawing by a person or a program, and each level needs
-/// place on the stack.
-const DEEPEST: u32 = 200;
+const LONGEST_SIDE: u32 = 2000;
 
 const SVG: &str = "http://www.w3.org/2000/svg";
 const XHTML: &str = "http://www.w3.org/1999/xhtml";
@@ -50,60 +43,53 @@ pub fn draw(data: &[u8], pixels: Option<u64>, fonts: &[PathBuf]) -> Result<Dynam
         ..ParsingOptions::default()
     };
     let document = Document::parse_with_options(text, options).map_err(refused)?;
-    check(&document)?;
+    check(&document, pixels)?;
+    let fitted = fit_viewport(text, document.root_element());
+    let data = fitted.as_deref().map_or(data, str::as_bytes);
+    drop(document);
 
-    let options = Options {
-        max_depth: DEEPEST,
-        ..Options::default()
-    };
-    let folders = fonts.to_vec();
-    let fonts = FontdbResolver::new(move || load(&folders));
-    let problem = OnceLock::new();
-    let resolvers = Resolvers {
-        image_href: ImageHrefResolver {
-            resolve_data: Box::new(|_, data, _, _| match embedded(&data, pixels) {
-                Ok(picture) => Some(picture),
-                Err(error) => {
-                    problem.get_or_init(|| error);
-                    None
-                }
-            }),
-            // It would open files.
-            resolve_string: Box::new(|_, _, _| None),
-        },
-        font: &fonts,
-    };
-    let tree = Tree::from_xmltree(&document, &options, &resolvers);
-    drop(resolvers);
-    if let Some(error) = problem.into_inner() {
-        return Err(error);
+    let stop = Stop::new();
+    let drawing = Drawing::open(data, |_| load(fonts), &Limits::none(), &stop).map_err(refused)?;
+    if drawing
+        .not_shown()
+        .iter()
+        .any(|part| matches!(part, NotShown::Images { .. }))
+    {
+        return Err(refused("a picture inside the drawing cannot be read"));
     }
-    paint(&tree.map_err(|error| match error {
-        usvg::Error::ParsingFailed(roxmltree::Error::NodesLimitReached)
-        | usvg::Error::ElementsLimitReached => {
-            refused("it draws too many copies of its parts, or has too many levels")
-        }
-        usvg::Error::ParsingFailed(error) => refused(error),
-        error => refused(error),
-    })?)
+    let request = DrawRequest::with_longest_side(LONGEST_SIDE);
+    let picture = drawing.draw(&request, &stop).map_err(refused)?;
+    RgbaImage::from_raw(picture.width, picture.height, picture.pixels.into_rgba())
+        .map(DynamicImage::ImageRgba8)
+        .ok_or_else(|| refused("its size cannot be used"))
 }
 
-fn paint(tree: &Tree) -> Result<DynamicImage> {
-    let size = tree.size();
-    let scale = LONGEST_SIDE / size.width().max(size.height());
-    let pixels = |length: f32| (length * scale).round().clamp(1.0, LONGEST_SIDE) as u32;
-    let (width, height) = (pixels(size.width()), pixels(size.height()));
-    let strange = || refused("its size cannot be used");
-    let mut picture = Pixmap::new(width, height).ok_or_else(strange)?;
-    let transform = Transform::from_scale(scale, scale);
-    resvg::render(tree, transform, &mut picture.as_mut());
-    let image = RgbaImage::from_raw(width, height, picture.take_demultiplied());
-    Ok(DynamicImage::ImageRgba8(image.ok_or_else(strange)?))
+/// Keep the largest viewport Uturis accepts, so that a small absolute length
+/// still takes up very little space even when the file has no viewBox.
+fn fit_viewport(text: &str, root: Node) -> Option<String> {
+    let dimension = |name: &str| {
+        let attr = root.attribute_node(name)?;
+        let value = attr.value().parse::<f64>().ok()?;
+        (value.is_finite() && value > 0.0).then_some((attr.range_value(), value))
+    };
+    let (width, w) = dimension("width")?;
+    let (height, h) = dimension("height")?;
+    if w.max(h) <= 1e9 {
+        return None;
+    }
+    let scale = 1e9 / w.max(h);
+    let mut fitted = text.to_owned();
+    let mut sizes = [(width, w), (height, h)];
+    sizes.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
+    for (range, value) in sizes {
+        fitted.replace_range(range, &(value * scale).to_string());
+    }
+    Some(fitted)
 }
 
 /// Tells the user about content that Depaper would leave out. It protects
 /// nobody, because only the picture reaches a browser.
-fn check(document: &Document) -> Result<()> {
+fn check(document: &Document, pixels: Option<u64>) -> Result<()> {
     let root = document.root_element();
     if !root.has_tag_name((SVG, "svg")) {
         return Err(refused(format!(
@@ -115,13 +101,13 @@ fn check(document: &Document) -> Result<()> {
             return Err(refused("it uses a style sheet in another file"));
         }
         if node.is_element() {
-            check_element(node)?;
+            check_element(node, pixels)?;
         }
     }
     Ok(())
 }
 
-fn check_element(node: Node) -> Result<()> {
+fn check_element(node: Node, pixels: Option<u64>) -> Result<()> {
     let name = node.tag_name();
     match name.name() {
         "script" => return Err(refused("it has a script")),
@@ -143,6 +129,11 @@ fn check_element(node: Node) -> Result<()> {
         }
         if name == "href" {
             check_address(value)?;
+            if matches!(node.tag_name().name(), "image" | "feImage")
+                && !value.trim().starts_with('#')
+            {
+                embedded(value, pixels)?;
+            }
         } else if is_own {
             check_style(value)?;
         }
@@ -178,36 +169,40 @@ fn check_address(address: &str) -> Result<()> {
     }
 }
 
-/// A picture inside the drawing, in a form that the library can read.
-fn embedded(data: &[u8], pixels: Option<u64>) -> Result<ImageKind> {
-    let format = image::guess_format(data)
-        .map_err(|_| refused("it has a picture in it that is not a PNG, JPEG, GIF or WebP file"))?;
-    let picture = logo::decode(data, format, pixels)?;
-    Ok(ImageKind::PNG(Arc::new(logo::png(&picture)?)))
+/// Keep the same formats, size limit and error messages as for a separate logo.
+fn embedded(value: &str, pixels: Option<u64>) -> Result<()> {
+    let bad = || refused("it has a picture in it that is not a PNG, JPEG, GIF or WebP file");
+    let url = DataUrl::process(value).map_err(|_| bad())?;
+    let (data, _) = url.decode_to_vec().map_err(|_| bad())?;
+    let format = image::guess_format(&data).map_err(|_| bad())?;
+    logo::decode(&data, format, pixels)?;
+    Ok(())
 }
 
 /// The installed fonts, and the built-in one for a computer without fonts.
-fn load(folders: &[PathBuf]) -> fontdb::Database {
-    let mut fonts = fontdb::Database::new();
+fn load(folders: &[PathBuf]) -> Fonts {
+    let mut installed = fontdb::Database::new();
     for folder in folders {
-        fonts.load_fonts_dir(folder);
+        installed.load_fonts_dir(folder);
     }
-    fonts.load_font_data(BUILT_IN.to_vec());
-    for (free, names) in SAME_WIDTHS {
-        let is_free = |face: &&fontdb::FaceInfo| face.families.iter().any(|(name, _)| name == free);
-        let faces: Vec<_> = fonts.faces().filter(is_free).cloned().collect();
-        for (mut face, name) in faces
-            .iter()
-            .flat_map(|face| names.iter().map(|name| (face.clone(), *name)))
+    let mut fonts = Fonts::new();
+    let mut seen = std::collections::HashSet::new();
+    for face in installed.faces() {
+        if let fontdb::Source::File(path) = &face.source
+            && seen.insert(path)
         {
-            face.families = vec![(name.into(), fontdb::Language::English_UnitedStates)];
-            fonts.push_face_info(face);
+            fonts.add_file(path);
         }
     }
-    // The library takes this one also in place of a font that is missing.
-    fonts.set_serif_family("Liberation Serif");
-    fonts.set_sans_serif_family("Liberation Sans");
-    fonts.set_monospace_family("Liberation Mono");
+    fonts.add_bytes(BUILT_IN);
+    for (free, names) in SAME_WIDTHS {
+        for name in names {
+            fonts.add_name(*name, free);
+        }
+    }
+    fonts.set_usual(UsualFont::Serif, "Liberation Serif");
+    fonts.set_usual(UsualFont::SansSerif, "Liberation Sans");
+    fonts.set_usual(UsualFont::Monospace, "Liberation Mono");
     fonts
 }
 
@@ -265,6 +260,16 @@ mod tests {
         assert_eq!(picture.dimensions(), (2000, 1000));
         assert_eq!(*picture.get_pixel(10, 990), RED);
         assert_eq!(*picture.get_pixel(1990, 10), NOTHING);
+    }
+
+    #[test]
+    fn a_small_shape_stays_small_on_an_enormous_page() {
+        let file = format!(
+            r#"<svg xmlns="{SVG}" width="1e30" height="1e30">
+                <rect width="1000" height="1000"/>
+            </svg>"#
+        );
+        assert_eq!(*picture(&file).get_pixel(500, 500), NOTHING);
     }
 
     #[test]

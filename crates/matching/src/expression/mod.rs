@@ -130,7 +130,22 @@ impl Expression {
         // A wide expression can be too large where the exact one is not.
         let wide = self.wide.as_deref().filter(|_| needs_wide);
         let wide = wide.and_then(|wide| linear(wide).ok());
-        Ok(Ready { search, wide })
+        // Attach the starting position without cutting off the text
+        // before it. Lookbehind and the beginning of a line still need it.
+        let at_place = if wide.is_some() && self.engine == Engine::Steps {
+            fancy_regex::RegexBuilder::new(&format!(r"\G(?:{})", self.source))
+                .delegate_size_limit(SIZE)
+                .backtrack_limit(usize::MAX)
+                .build()
+                .ok()
+        } else {
+            None
+        };
+        Ok(Ready {
+            search,
+            wide,
+            at_place,
+        })
     }
 }
 
@@ -138,6 +153,7 @@ impl Expression {
 struct Ready {
     search: Search,
     wide: Option<meta::Regex>,
+    at_place: Option<fancy_regex::Regex>,
 }
 
 impl Ready {
@@ -145,6 +161,31 @@ impl Ready {
     fn is_in(&self, text: &str) -> Result<bool, NoAnswer> {
         match (&self.search, &self.wide) {
             (_, Some(wide)) if !wide.is_match(text) => Ok(false),
+            (Search::Steps(search), Some(wide)) if self.at_place.is_some() => {
+                let exact = self.at_place.as_ref().expect("checked above");
+                let mut from = 0;
+                let stopped = |error: fancy_regex::Error| NoAnswer::Stopped(error.to_string());
+                for _ in 0..MOST_PLACES {
+                    let Some(place) = wide.find(Input::new(text).range(from..)) else {
+                        return Ok(false);
+                    };
+                    if exact
+                        .find_from_pos(text, place.start())
+                        .map_err(stopped)?
+                        .is_some()
+                    {
+                        return Ok(true);
+                    }
+                    let Some(next) = text[place.start()..].chars().next() else {
+                        return Ok(false);
+                    };
+                    from = place.start() + next.len_utf8();
+                }
+                search
+                    .find_from_pos(text, from)
+                    .map(|found| found.is_some())
+                    .map_err(stopped)
+            }
             (Search::Linear(search), Some(wide)) => {
                 // Each place where the exact one finds something is one of the wide one.
                 let mut from = 0;

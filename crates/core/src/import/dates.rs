@@ -80,7 +80,12 @@ impl PrintedDates {
         stop: &Stop,
     ) -> Option<Date> {
         let start = Instant::now();
-        let date = self.all(file_name, text, today, stop).next();
+        let is_over = || stop.is_stopped() || start.elapsed() >= LONGEST_SEARCH;
+        let date = self
+            .in_file_name
+            .as_ref()
+            .and_then(|search| search.find(file_name, today, is_over).next())
+            .or_else(|| self.in_text.letter_date(text, today, is_over));
         if date.is_none() && start.elapsed() >= LONGEST_SEARCH {
             tracing::warn!(
                 "the search for a date in {} took too long, so the document gets the date of its \

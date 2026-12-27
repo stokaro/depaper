@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use resvg::usvg::roxmltree::{Document, Node, ParsingOptions};
+use roxmltree::{Document, Node, ParsingOptions};
 use serde::{Deserialize, Serialize};
 
 use super::context::Context;

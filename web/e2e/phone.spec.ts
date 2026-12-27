@@ -53,7 +53,7 @@ test('filter buttons stay under the finger when the pager arrives', async ({ pag
   const filters = page.getByRole('region', { name: 'Filters' });
   const tags = filters.getByRole('button', { name: /^Tags/ });
   const before = async () => {
-    await filters.getByRole('button', { name: 'More filters' }).tap();
+    await filters.getByRole('button', { name: /^Filters/ }).tap();
     await expect(tags).toBeVisible();
     return tags.boundingBox();
   };
@@ -66,10 +66,52 @@ test('filter buttons stay under the finger when the pager arrives', async ({ pag
   await expect(page).toHaveURL(/[?&]page=2\b/);
 });
 
-test('a filter is chosen with a tap', async ({ page }) => {
+test('a long list of tags scrolls inside the menu and a tap applies the last tag', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ownArchive(page);
+  let last = 0;
+  for (let number = 100; number < 300; number++) {
+    const data = { name: `Zzz ${number}` };
+    const response = await page.request.post('api/tags/', { data });
+    expect(response.ok()).toBe(true);
+    last = (await response.json()).id;
+  }
   await page.goto('documents');
   const filters = page.getByRole('region', { name: 'Filters' });
   await filters.getByRole('button', { name: 'More filters' }).tap();
+  await filters.getByRole('button', { name: /^Tags/ }).tap();
+  const menu = page.getByRole('dialog', { name: /Tags/ });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  const row = menu.getByRole('option').first();
+  await expect(row).toBeVisible();
+  await expect
+    .poll(() =>
+      row.evaluate((element) => {
+        for (let area = element.parentElement; area; area = area.parentElement) {
+          if (area.getAttribute('role') === 'dialog') break;
+          if (area.scrollHeight <= area.clientHeight) continue;
+          area.scrollTop = area.scrollHeight;
+          if (area.scrollTop > 0) return true;
+        }
+        return false;
+      }),
+    )
+    .toBe(true);
+  // The list estimates row heights until it has drawn the last entries.
+  const tag = menu.getByRole('option', { name: /Zzz 299/ });
+  await expect(tag).toBeAttached();
+  await tag.scrollIntoViewIfNeeded();
+  await expect(tag).toBeInViewport();
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await tag.tap();
+  await expect(page).toHaveURL(new RegExp(`[?&]tags__id__all=${last}$`));
+  await staysInWidth(page);
+});
+
+test('a filter is chosen with a tap', async ({ page }) => {
+  await page.goto('documents');
+  const filters = page.getByRole('region', { name: 'Filters' });
+  await filters.getByRole('button', { name: /^Filters/ }).tap();
   await filters.getByRole('button', { name: /^Tags/ }).tap();
   const menu = page.getByRole('dialog', { name: /Tags/ });
   await expect(menu).toBeInViewport({ ratio: 1 });
@@ -84,7 +126,7 @@ test('a filter is chosen with a tap', async ({ page }) => {
 test('a period and an owner are chosen with taps', async ({ page }) => {
   await page.goto('documents');
   const filters = page.getByRole('region', { name: 'Filters' });
-  await filters.getByRole('button', { name: 'More filters' }).tap();
+  await filters.getByRole('button', { name: /^Filters/ }).tap();
   await filters.getByRole('button', { name: /^Dates/ }).tap();
   const dates = page.getByRole('dialog', { name: /Dates/ });
   await expect(dates.getByRole('group', { name: 'Added' })).toBeVisible();
@@ -160,7 +202,7 @@ test('selected documents are changed with taps', async ({ page }) => {
   }
 });
 
-test('selected documents are turned and joined with taps', async ({ page }) => {
+test('selected documents are downloaded, turned and joined with taps', async ({ page }) => {
   await ownArchive(page);
   await page.goto('documents?id__in=101,102,103');
   for (const id of [101, 102]) {
@@ -171,6 +213,14 @@ test('selected documents are turned and joined with taps', async ({ page }) => {
     await actions.getByRole('button', { name: 'Change', exact: true }).tap();
     await page.getByRole('menuitem', { name }).tap();
   };
+  await openAction('Download');
+  const downloading = page.getByRole('dialog', { name: /^Download/ });
+  await expect(downloading).toBeInViewport({ ratio: 1 });
+  await staysInWidth(page);
+  const file = page.waitForEvent('download');
+  await downloading.getByRole('button', { name: 'Download' }).tap();
+  expect((await file).suggestedFilename()).toBe('documents.zip');
+
   await openAction('Turn');
   const turning = page.getByRole('dialog', { name: /^Turn the pages of/ });
   await turning.getByRole('button', { name: 'Turn right' }).tap();
@@ -452,6 +502,7 @@ test('a tap at the edge of a choice begins to type, although buttons are close t
 
 test('a task opens with a tap, and has the time and the reason only then', async ({ page }) => {
   await ownArchive(page);
+  await page.clock.install();
   await page.goto('tasks');
   const entry = page.locator('[data-task]').filter({ hasText: 'Bill of the garage.pdf' });
   await expect(entry).toContainText('Failed');
@@ -461,6 +512,8 @@ test('a task opens with a tap, and has the time and the reason only then', async
   await expect(entry).toContainText('The file is damaged');
   await expect(entry).toContainText('Added');
   await staysInWidth(page);
+  // A tap just as the other groups arrive is ignored to protect the entry that has moved.
+  await page.clock.runFor(500);
   await entry.getByRole('button', { name: /^Dismiss/ }).tap();
   await expect(entry).toHaveCount(0);
 });
@@ -701,6 +754,9 @@ test('no field makes an iPhone enlarge the page', async ({ page }) => {
     'attributes/tags',
   ]) {
     await page.goto(address);
+    // These two have their fields behind a button.
+    if (address.endsWith('preview')) await page.getByRole('button', { name: 'Find in the document' }).tap();
+    if (address === 'tasks') await page.getByRole('button', { name: /^Filters/ }).tap();
     const fields = page
       .locator('main')
       .locator('input:not([type=checkbox], [type=radio], [type=file]), textarea');
@@ -776,3 +832,250 @@ for (const width of [320, 390])
       await staysInWidth(page);
     }
   });
+
+test.describe('the content begins high', () => {
+  test.use({ viewport: { width: 390, height: 780 } });
+  const top = async (part: Locator) => Math.round((await part.boundingBox())?.y ?? 0);
+
+  test('the tasks, and their filters and actions are behind two buttons', async ({ page }) => {
+    await ownArchive(page);
+    await page.goto('tasks');
+    const first = page.locator('[data-task]').first();
+    await expect(first).toBeVisible();
+    expect(await top(first)).toBeLessThanOrEqual(330);
+    const filters = page.getByRole('button', { name: /^Filters/ });
+    await expect(filters).toHaveAttribute('aria-expanded', 'false');
+    await filters.tap();
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Rent');
+    await expect(page).toHaveURL(/text=Rent/);
+    await filters.tap();
+    await expect(filters).toHaveText(/Filters \(\W?1\W?\)/);
+    await expect(page.getByRole('searchbox', { name: 'Search', exact: true })).toHaveCount(0);
+    await expect(page.locator('[data-task]')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Actions' }).tap();
+    await page.getByRole('menuitem', { name: /^Select the shown ones/ }).tap();
+    await expect(page.locator('[data-task]').getByRole('checkbox')).toBeChecked();
+    await page.getByRole('button', { name: 'Actions' }).tap();
+    await page.getByRole('menuitem', { name: /^Dismiss the selected ones/ }).tap();
+    await expect(page.locator('[data-task]')).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: 'Keep the list up to date' })).toBeChecked();
+    await staysInWidth(page);
+  });
+
+  test('a document, with all its buttons in one line', async ({ page }) => {
+    await ownArchive(page);
+    await page.goto('documents?id__in=101,102,103');
+    await page
+      .locator('[data-document]')
+      .first()
+      .getByRole('link', { name: /^Open / })
+      .first()
+      .tap();
+    const title = page.locator('[data-field=title]');
+    await expect(title).toBeVisible();
+    await expect(page.getByText(/^\W?1\W? of \W?3\W?$/)).toBeVisible();
+    expect(await top(title)).toBeLessThanOrEqual(260);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 780 });
+      const places = [];
+      for (const name of [
+        'Print',
+        'Download',
+        'Owner and access',
+        'Actions',
+        'Back to the list',
+        'Next document',
+      ]) {
+        const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+        expect(box?.width, name).toBeGreaterThanOrEqual(24);
+        places.push((box?.y ?? 0) + (box?.height ?? 0) / 2);
+      }
+      expect(Math.max(...places) - Math.min(...places), `${width}`).toBeLessThan(2);
+      await staysInWidth(page);
+    }
+  });
+
+  test('the preview, and its search comes with a tap', async ({ page }) => {
+    await page.goto(`documents/${ownDocument(3)}/preview`);
+    const sheet = page.locator('.page').first();
+    await expect(sheet.locator('canvas')).toBeVisible();
+    expect(await top(sheet)).toBeLessThanOrEqual(330);
+    const tools = page.getByRole('toolbar');
+    await expect(tools.getByRole('searchbox')).toHaveCount(0);
+    await tools.getByRole('button', { name: 'Find in the document' }).tap();
+    await expect(tools.getByRole('searchbox')).toBeFocused();
+    await tools.getByRole('searchbox').fill('page');
+    await expect(tools.getByRole('button', { name: 'Next match' })).toBeVisible();
+    await staysInWidth(page);
+  });
+
+  test('the filter still applies after a quick tap to fold it', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('tasks');
+    const filters = page.getByRole('button', { name: /^Filters/ });
+    await filters.tap();
+    await page.clock.pauseAt(Date.now() + 1000);
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Rent');
+    await filters.tap();
+    await page.clock.resume();
+    await expect(page).toHaveURL(/text=Rent/);
+    await expect(page.locator('[data-task]')).toHaveCount(1);
+  });
+
+  test('the last section stays visible when its counts arrive', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 780 });
+    let release = () => {};
+    const wait = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route('**/api/tasks/status_counts/**', async (route) => {
+      await wait;
+      await route.continue();
+    });
+    await page.goto('tasks?show=completed');
+    const line = page.getByRole('navigation', { name: 'Tasks', exact: true });
+    const open = line.locator('[aria-current=page]');
+    await expect(open).toBeInViewport({ ratio: 1 }).finally(release);
+    await expect(open).toHaveText(/\d/);
+    await expect(open).toBeInViewport({ ratio: 1 });
+  });
+
+  test('the search of a PDF fits in German and can close again', async ({ browser }) => {
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 780 },
+      locale: 'de-DE',
+      hasTouch: true,
+    });
+    try {
+      await page.goto('documents/12/preview');
+      await expect(page.locator('.page canvas').first()).toBeVisible();
+      const tools = page.getByRole('toolbar');
+      const open = tools.getByRole('button', { name: 'Im Dokument suchen' });
+      await open.tap();
+      const search = tools.getByRole('searchbox');
+      await search.fill('page');
+      await expect(tools.getByRole('button', { name: 'Nächster Treffer' })).toBeInViewport({ ratio: 1 });
+      expect(await tools.evaluate((bar) => bar.scrollWidth <= bar.clientWidth)).toBe(true);
+      await search.press('Escape');
+      await expect(open).toBeFocused();
+      await open.tap();
+      await tools.getByRole('button', { name: 'Schließen' }).tap();
+      await expect(open).toBeVisible();
+      await staysInWidth(page);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('a new number in a section does not move the line back', async ({ page }) => {
+    let all = 100;
+    await page.clock.install();
+    await page.route('**/api/tasks/status_counts/**', async (route) => {
+      const response = await route.fetch();
+      all += 1;
+      await route.fulfill({ json: { ...(await response.json()), all } });
+    });
+    await page.goto('tasks');
+    const line = page.getByRole('navigation', { name: 'Tasks', exact: true });
+    const open = line.locator('[aria-current=page]');
+    await expect(open).toContainText('10');
+    const before = await open.textContent();
+    const place = await line.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+      return element.scrollLeft;
+    });
+    expect(place).toBeGreaterThan(20);
+    await page.clock.runFor(5000);
+    await expect(open).not.toHaveText(before ?? '');
+    expect(await line.evaluate((element) => element.scrollLeft)).toBe(place);
+  });
+
+  test('the sections have one line, and the open one is in sight', async ({ page }) => {
+    const isInSight = (link: Locator) =>
+      link.evaluate((element) => {
+        const { left, right } = element.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth;
+      });
+    for (const [address, label] of [
+      [`documents/${ownDocument(3)}`, 'Sections of the document'],
+      ['settings', 'Parts of the settings'],
+      ['attributes', 'Attributes'],
+    ] as const) {
+      await page.goto(`${address}${address.startsWith('documents') ? '/metadata' : ''}`);
+      const line = page.getByRole('navigation', { name: label });
+      await expect(line.getByRole('link').first()).toBeAttached();
+      expect((await line.boundingBox())?.height, address).toBeLessThan(70);
+      expect(await isInSight(line.locator('[aria-current=page]')), address).toBe(true);
+      // After a turn of the phone, even the last section must still be in sight.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect(line.getByRole('link').first()).toBeVisible();
+      await page.setViewportSize({ width: 320, height: 780 });
+      await expect.poll(() => isInSight(line.locator('[aria-current=page]')), address).toBe(true);
+      await page.setViewportSize({ width: 390, height: 780 });
+      // The keyboard brings each one into sight.
+      for (const link of await line.getByRole('link').all()) {
+        await link.focus();
+        await expect.poll(() => isInSight(link), address).toBe(true);
+      }
+      await staysInWidth(page);
+    }
+  });
+});
+
+test('the list starts near its controls, even with three filters', async ({ page }) => {
+  for (const search of ['', '?tags__id__all=8&correspondent__id__in=1&document_type__id__in=2']) {
+    await page.goto(`documents${search}`);
+    const first = page.locator('[data-document]').first();
+    await expect(first).toBeVisible();
+    expect((await first.boundingBox())?.y, search).toBeLessThanOrEqual(220);
+    await expect(
+      page.getByRole('button', { name: search ? /^Filters \(\W?3\W?\)/ : /^Filters$/ }),
+    ).toBeVisible();
+    await staysInWidth(page);
+  }
+});
+
+test('the search comes back with a movement up and stays for the keyboard', async ({ page }) => {
+  await page.goto('documents');
+  await expect(page.locator('[data-document]').first()).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Title and content' });
+  const main = page.getByRole('main');
+  const move = (distance: number) => main.evaluate((element, by) => element.scrollBy(0, by), distance);
+  await move(700);
+  await expect(search).not.toBeInViewport();
+  await move(-8);
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await search.focus();
+  await move(200);
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: /^Filters$/ }).tap();
+  await move(150);
+  await expect(page.getByRole('button', { name: /^Tags/ })).toBeInViewport({ ratio: 1 });
+});
+
+test('the number and the buttons stay in reach far down a German list', async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 780 },
+    locale: 'de-DE',
+    hasTouch: true,
+  });
+  try {
+    await page.goto('documents');
+    const card = page.locator('[data-document]').nth(15);
+    await card.tap({ position: { x: 40, y: 60 } });
+    const clear = page.getByRole('button', { name: 'Auswahl aufheben', exact: true });
+    const amount = page.getByText(/^(\W*)1\W* ausgewählt$/);
+    for (const distance of [0, 340, -80]) {
+      await page.getByRole('main').evaluate((element, by) => element.scrollBy(0, by), distance);
+      await expect(amount).toBeInViewport({ ratio: 1 });
+      await expect(clear).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: 'Ändern', exact: true })).toBeInViewport({ ratio: 1 });
+      await staysInWidth(page);
+    }
+    await clear.tap();
+    await expect(amount).toHaveCount(0);
+  } finally {
+    await page.close();
+  }
+});

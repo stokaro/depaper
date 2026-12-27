@@ -133,6 +133,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::cancel_tasks",
     "Archive::change_profile",
     "Archive::check_code",
+    "Archive::check_download",
     "Archive::check_media",
     "Archive::check_notes",
     "Archive::check_password",
@@ -154,6 +155,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::delete_share_link",
     "Archive::document_for_version",
     "Archive::document_of_file",
+    "Archive::documents_for_download",
     "Archive::end_second_step",
     "Archive::end_session",
     "Archive::existing_token",
@@ -175,6 +177,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::listen",
     "Archive::mail_login",
     "Archive::new_password_links",
+    "Archive::newest_version",
     "Archive::next_serial_number",
     "Archive::note_check",
     "Archive::notes",
@@ -192,10 +195,12 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Archive::remove_expired_sessions",
     "Archive::renew_password",
     "Archive::renew_token",
+    "Archive::renewed",
     "Archive::repair_search_index",
     "Archive::replace_password",
     "Archive::request_mail_fetch",
     "Archive::save_preferences",
+    "Archive::seal_configuration",
     "Archive::seal_mail_accounts",
     "Archive::seal_workflows",
     "Archive::search",
@@ -322,7 +327,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
 
 /// These work with every type that has `Editable`.
 const FOR_EACH_TYPE: [&str; 3] = ["Archive::create", "Opened::save", "Archive::delete"];
-const FOR_DOCUMENTS: [&str; 13] = [
+const FOR_DOCUMENTS: [&str; 14] = [
     "Imports::start_version_merge",
     "Archive::add_note",
     "Archive::delete_note",
@@ -333,6 +338,7 @@ const FOR_DOCUMENTS: [&str; 13] = [
     "Archive::label_version",
     "Archive::move_version_to_trash",
     "Archive::move_to_trash",
+    "Archive::trash_compared",
     "Trash::restore",
     "Trash::empty",
     "Trash::empty_old",
@@ -572,6 +578,16 @@ fn choices(name: &str, labels: &[(&str, &str)]) -> CustomFieldInput {
         extra_data: Some(data),
         ..Default::default()
     }
+}
+
+async fn compared_document(test: &Test, id: i64) -> Document {
+    use depaper_core::{DocumentDetails, SharingDetails};
+
+    let details = DocumentDetails::all();
+    let found = test
+        .archive
+        .get_details(&test.system, id, SharingDetails::GRANTS, details);
+    found.await.unwrap().object
 }
 
 /// A document with rows in more tables than a new one has.
@@ -1023,9 +1039,25 @@ async fn every_change_of_a_document_has_a_stamp() {
             first,
         ),
         (
+            "Archive::trash_compared",
+            Box::pin(async {
+                let a = compared_document(test, one).await;
+                let b = compared_document(test, other).await;
+                let compared = BTreeMap::from([
+                    (one, (a.modified_at, a.content.as_str())),
+                    (other, (b.modified_at, b.content.as_str())),
+                ]);
+                let remove = BTreeSet::from([one]);
+                let moved = test
+                    .archive
+                    .trash_compared(&test.system, &compared, &remove);
+                assert!(moved.await.unwrap());
+            }),
+            first,
+        ),
+        (
             "Trash::empty",
             Box::pin(async {
-                test.archive.move_to_trash(&test.system, one).await.unwrap();
                 trash.empty(&test.system, None).await.unwrap();
             }),
             first,

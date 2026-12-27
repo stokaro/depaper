@@ -8,6 +8,8 @@
 //! the message has the user, the request and both answers.
 
 mod common;
+#[path = "common/zip.rs"]
+mod zip;
 
 use std::{fmt, iter};
 
@@ -15,6 +17,7 @@ use common::worlds::{Accounts, HIDDEN, OTHER, REFERRED, VIEWED, VISIBLE, World};
 use common::{Answer, User, whole};
 use serde_json::{Map, Value, json};
 use url::form_urlencoded;
+use zip::files_in_zip;
 
 /// Resources that everybody with the global permission can see as a whole. The
 /// task of the resource must say so.
@@ -86,7 +89,8 @@ const EXCEPTIONS: [Exception; 6] = [
         tells: "a document or a version with this ID exists",
         because: "The task asks for 403 in place of 404 for the main document of a hidden file \
                   (#32), and the same for its versions (#87), notes (#88), history (#89) and share \
-                  links (#96), like v3.6.3. The answer does not have the ID of the document.",
+                  links (#96), and for a list of files (#95), like v3.6.3. The answer does not have \
+                  the ID of the document.",
         is: |request| {
             let files = ["/root/", "/download/", "/preview/", "/thumb/", "/metadata/"];
             let parts = [
@@ -97,7 +101,10 @@ const EXCEPTIONS: [Exception; 6] = [
                 "/share_links/",
             ];
             let mut names = files.iter().chain(&parts);
+            let has_list = |json: &Value| json["documents"].is_array();
             names.any(|name| request.path.contains(name))
+                || request.path.ends_with("/bulk_download/")
+                    && request.json.as_ref().is_some_and(has_list)
         },
     },
     Exception {
@@ -275,6 +282,10 @@ fn shown(answer: &Answer) -> Value {
         }
     }
     let mut content = match &answer.json {
+        // The files in it have the time when the test wrote them.
+        Value::Null if answer.header("content-type") == "application/zip" => {
+            json!(files_in_zip(&answer.content))
+        }
         Value::Null => answer.text.clone().into(),
         json => json.clone(),
     };
@@ -647,5 +658,62 @@ fn example(field: &Value, id: i64, text: &str) -> Value {
             Value::Object(fields.collect())
         }
         _ => text.into(),
+    }
+}
+
+#[tokio::test]
+async fn a_field_id_needs_a_visible_document_or_the_right_to_list_fields() {
+    use common::{NewDocument, Server, TestDatabase};
+    let server = Server::new(TestDatabase::create(depaper_database::System::Sqlite).await).await;
+    let admin = server.superuser("anna").await;
+    let reader = server.user("ben", &["view_document"]).await;
+    for (name, owner) in [("shown", reader.id), ("hidden", admin.id)] {
+        let field = admin
+            .create(
+                "/api/custom_fields/",
+                json!({"name": name, "data_type": "string"}),
+            )
+            .await;
+        let id = NewDocument {
+            owner: Some(owner),
+            ..NewDocument::default()
+        }
+        .insert(&server.test.database)
+        .await;
+        let body = json!({"custom_fields":[{"field":field["id"], "value":"test"}]});
+        admin
+            .send("PATCH", &format!("/api/documents/{id}/"), body)
+            .await
+            .ok();
+        for order in [false, true] {
+            let path = |id: &Value| {
+                let param = if order {
+                    format!("ordering=custom_field_{id}")
+                } else {
+                    form_urlencoded::Serializer::new(String::new())
+                        .append_pair(
+                            "custom_field_query",
+                            &json!([id, "exists", true]).to_string(),
+                        )
+                        .finish()
+                };
+                format!("/api/documents/?{param}")
+            };
+            let answer = reader.get(&path(&field["id"])).await;
+            if owner == reader.id {
+                answer.ok();
+            } else {
+                let missing = reader.get(&path(&json!(9999))).await;
+                assert_eq!(answer.status, 400);
+                assert_eq!(
+                    answer
+                        .json
+                        .to_string()
+                        .replace(&field["id"].to_string(), "9999"),
+                    missing.json.to_string()
+                );
+                admin.get(&path(&field["id"])).await.ok();
+            }
+        }
     }
 }

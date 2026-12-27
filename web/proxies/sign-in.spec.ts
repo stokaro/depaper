@@ -92,6 +92,23 @@ for (const { name, origin, path, prefix } of places) {
       }
       expect((await read(`${types}?page_size=1`)).next).toBe(`${types}?page=2&page_size=1`);
 
+      // A form of the interface has the token in a field, and the browser saves the answer.
+      const saving = page.waitForEvent('download');
+      const fields = { csrfmiddlewaretoken: token ?? '', all: 'true', filters: '{}' };
+      await page.evaluate(
+        ([address, values]) => {
+          const form = document.createElement('form');
+          Object.assign(form, { method: 'post', action: address });
+          for (const [name, value] of Object.entries(values))
+            form.append(Object.assign(document.createElement('input'), { name, value }));
+          document.body.append(form);
+          form.submit();
+          form.remove();
+        },
+        [`${base}/api/documents/bulk_download/`, fields] as const,
+      );
+      expect((await saving).suggestedFilename()).toBe('documents.zip');
+
       // The icon and each script came from the right place, and no policy was in the way.
       expect(await page.locator('base').getAttribute('href')).toBe(`${path}/`);
       expect(problems).toEqual([]);

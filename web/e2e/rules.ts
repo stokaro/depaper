@@ -143,17 +143,24 @@ export async function problems(page: Page, accepted: string[] = []): Promise<str
   ];
 }
 
-/** Parts that are wider than the window. A wide table scrolls in its own area. */
+/**
+ * Parts that are wider than the window. A wide table scrolls in its own area, and so does the line of sections on
+ * a phone. The line itself has to fit.
+ */
 export const tooWide = (page: Page): Promise<string[]> =>
-  evaluate(page, () =>
-    [document.documentElement, ...document.querySelectorAll('header, main, main *, [role=dialog] *')]
+  evaluate(page, () => {
+    const isInLine = (element: Element) => {
+      const line = element.parentElement?.closest('nav');
+      return line && /auto|scroll/.test(getComputedStyle(line).overflowX);
+    };
+    return [document.documentElement, ...document.querySelectorAll('header, main, main *, [role=dialog] *')]
       .filter((element) => {
         const { left, right, width } = element.getBoundingClientRect();
         return width > 0 && (right > innerWidth + 1 || left < -1);
       })
-      .filter((element) => !element.closest('table') && !isClipped(element))
-      .map((element) => element.outerHTML.slice(0, 140)),
-  );
+      .filter((element) => !element.closest('table') && !isClipped(element) && !isInLine(element))
+      .map((element) => element.outerHTML.slice(0, 140));
+  });
 
 /**
  * Texts of the interface that do not fit into their place, or into the place of a part around them. Only what

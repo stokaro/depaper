@@ -32,7 +32,8 @@ image = { version = "0.25.10", default-features = false, features = ["bmp", "gif
 jiff = { version = "1.0.3", default-features = false, features = ["serde", "std", "tzdb-bundle-always"] }
 pdfium-render = { version = "0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 read-fonts = { version = "0.47.0", features = ["agl", "type1"] }
-resvg = { version = "0.51.0", default-features = false, features = ["fontdb", "raster-images"] }
+roxmltree = "0.21.3"
+data-url = "0.3.2"
 rustix = { version = "1.1.6", features = ["fs", "param", "process"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
@@ -42,7 +43,7 @@ thiserror = "2.0.21"
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
 uturis-base = { git = "https://github.com/stokaro/uturis", rev = "374b7fdff605bf2178816fbfc81bf375a6bcc643" }
-uturis-picture = { git = "https://github.com/stokaro/uturis", rev = "374b7fdff605bf2178816fbfc81bf375a6bcc643" }
+uturis-picture = { features = ["svg"], git = "https://github.com/stokaro/uturis", rev = "374b7fdff605bf2178816fbfc81bf375a6bcc643" }
 
 [dev-dependencies]
 base64 = "0.22.1"

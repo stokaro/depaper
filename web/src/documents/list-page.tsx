@@ -291,7 +291,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
 
   const [openMenu, setOpenMenu] = useState<BulkMenuName>();
   const canChange = may(myself, 'change_document');
-  const isBulk = canChange && (chosenCount > 0 || isHeld);
+  const isBulk = chosenCount > 0 || isHeld;
   // What had the focus above the list is not there any more, for example the filter before the key for "all".
   useLayoutEffect(() => {
     if (isBulk && document.activeElement?.closest('[inert]')) focusContent();
@@ -302,6 +302,8 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
     right: Right,
     name: string,
   ) =>
+    // Without the right to change documents, the bar for selected ones has no menus.
+    (canChange || !isBulk) &&
     may(myself, right) && {
       key,
       meaning: text(canChange ? 'key-list-menu' : 'filter-of', { name }),
@@ -326,9 +328,8 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
 
   // Many buttons above the list go away with their own click, for example the one that takes all filters away.
   const stays = useFocusStays();
-  // On a phone the pager takes another line. Keep it below the filters so a late
-  // page count cannot move a button away from a finger.
   const isPhone = useNarrow('phone');
+  const bar = usePhoneBar(isPhone);
   const pager = data && <Pager page={page} pages={pages} onPage={goTo} />;
   return (
     <div className={styles.page}>
@@ -341,6 +342,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
           <p role="status" aria-busy={!selection.isReady && !list.isError}>
             {status()}
           </p>
+          {isPhone && pager}
           <div className={styles.tools}>
             {!isPhone && pager}
             <SortMenu
@@ -362,7 +364,7 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
             <ViewMenu place={place} shown={shown} names={names} />
           </div>
         </div>
-        <div className={styles.actions}>
+        <div ref={bar} className={styles.actions} data-selected={isBulk || undefined}>
           {/* The filters keep their place. Without it, the rows would move under the pointer. */}
           <div className={styles.filters} inert={isBulk}>
             <FilterBar
@@ -379,6 +381,11 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
               onOpenMenu={setOpenMenu}
             />
           </div>
+          {isPhone && isBulk && (
+            <span className={styles.number} aria-hidden="true">
+              {text('selection-count', { count: chosenCount })}
+            </span>
+          )}
           {isBulk && (
             <LaterPart
               load={loadBulkBar}
@@ -394,7 +401,6 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
             />
           )}
         </div>
-        {isPhone && pager}
         {shown?.notes(names)}
         {Object.keys(filters).length > 0 && (
           <LaterPart load={loadGoneEntries} waiting={null} place={place} filters={filters} names={names} />
@@ -477,4 +483,39 @@ export function DocumentListPage({ place, shown }: { place: ListPlace; shown?: L
       </div>
     </div>
   );
+}
+
+/** The page scrolls as a whole on a phone. Keep its controls in reach without taking room from the list. */
+function usePhoneBar(isPhone: boolean) {
+  const bar = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = bar.current;
+    const main = element?.closest('main');
+    if (!isPhone || !element || !main) return;
+    let last = main.scrollTop;
+    const move = () => {
+      const current = Math.max(0, main.scrollTop);
+      if (current === last) return;
+      const down = current > last && current > (element.previousElementSibling?.clientHeight ?? 0);
+      element.toggleAttribute('data-away', down);
+      last = current;
+    };
+    // A keyboard step back can scroll a link just to the top edge, behind the bar.
+    const reveal = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (!element.parentElement?.nextElementSibling?.contains(target)) return;
+      const edge = main.getBoundingClientRect().top + element.offsetHeight + 4;
+      const hidden = edge - target.getBoundingClientRect().top;
+      if (hidden > 0) main.scrollBy(0, -hidden);
+    };
+    main.addEventListener('scroll', move);
+    main.addEventListener('focusin', reveal);
+    return () => {
+      main.removeEventListener('scroll', move);
+      main.removeEventListener('focusin', reveal);
+      element.removeAttribute('data-away');
+    };
+  }, [isPhone]);
+  return bar;
 }

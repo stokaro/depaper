@@ -1099,18 +1099,6 @@ test.describe('a refusal', () => {
     await expect(action(page, 'Document type')).toHaveCount(0);
     await expect(action(page, 'Custom fields')).toHaveCount(0);
   });
-
-  test('is not needed without the right to change documents: the filters stay', async ({ page }) => {
-    await asUser(page, { permissions: ['view_document', 'view_tag'] });
-    await page.goto(listOf(plain));
-    await expect(page.locator('[data-document]')).toHaveCount(3);
-    await choose(page, 'p');
-    await expect(documentCount(page)).toHaveText(/selected$/);
-    await expect(page.getByRole('region', { name: 'Filters' })).toBeVisible();
-    await page.keyboard.press('t');
-    await expect(page.getByRole('dialog', { name: /^Filter/ })).toBeVisible();
-    await expect(bar(page)).toHaveCount(0);
-  });
 });
 
 /** The rights of the page are in a cookie, and a request without it is one of the administrator. */

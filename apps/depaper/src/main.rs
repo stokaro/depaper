@@ -7,6 +7,7 @@ mod consumption;
 mod container;
 mod conversion;
 mod export;
+mod fuzzy;
 mod health;
 mod history;
 mod imports;
@@ -441,6 +442,7 @@ async fn run(
                 administrator::from_settings(&archive, &settings.administrator).await?;
             }
             administrator::explain_first_account(&archive).await?;
+            archive.seal_configuration().await?;
             archive.seal_mail_accounts().await;
             archive.seal_workflows().await;
             checks::waiting_workflows(&archive).await?;

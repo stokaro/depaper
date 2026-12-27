@@ -13,7 +13,8 @@ import {
   SelectValue,
   Toolbar,
 } from 'react-aria-components';
-import { DownIcon, MinusIcon, PlusIcon, UpIcon } from '../parts/icons.tsx';
+import { CrossIcon, DownIcon, MinusIcon, PlusIcon, SearchIcon, UpIcon } from '../parts/icons.tsx';
+import { useNarrow } from '../parts/media.ts';
 import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { useFormats } from '../text/use-formats.ts';
@@ -111,6 +112,8 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
   }, [isOtherFile]);
 
   // The user has just typed the password for the printer.
+  const isPhone = useNarrow('phone');
+  const [isFinding, setFinding] = useState(false);
   const kept = useKeptPassword(id);
   const wasAskedHere = useRef(false);
   const answerHere = (password: string) => {
@@ -166,6 +169,13 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
     </div>
   );
   const isEmpty = !state.pages;
+  // On a phone, the page of the document needs the place more than the field for the search.
+  const showsFind = !isPhone || isFinding || !!(typed ?? words.join(' '));
+  const closeFind = () => {
+    setTyped('');
+    pdf.current?.find('', 'first');
+    setFinding(false);
+  };
   return (
     <>
       {!isSmall && (
@@ -183,7 +193,7 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
             <Input className={styles.number} />
             {state.pages > 0 && <span>{text('page-of', { count: state.pages })}</span>}
           </NumberField>
-          <Group className={styles.group} aria-label={text('zoom')}>
+          <Group className={`${styles.group} ${styles.sizes}`} aria-label={text('zoom')}>
             <Button className={styles.tool} aria-label={text('zoom-out')} onPress={() => step(-1)}>
               <MinusIcon />
             </Button>
@@ -203,39 +213,67 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
               <PlusIcon />
             </Button>
           </Group>
-          <SearchField
-            className={styles.group}
-            aria-label={text('find')}
-            value={typed ?? words.join(' ')}
-            onChange={(next) => {
-              setTyped(next);
-              pdf.current?.find(next, 'first');
-            }}
-            onSubmit={() => pdf.current?.find(query, 'next')}
-          >
-            <Input className={styles.search} placeholder={text('find')} />
-            {state.matches && (
-              <>
-                <span role="status">{text('find-result', state.matches)}</span>
-                <Button
-                  slot={null}
-                  className={styles.tool}
-                  aria-label={text('find-previous')}
-                  onPress={() => pdf.current?.find(query, 'previous')}
-                >
-                  <UpIcon />
+          {!showsFind && (
+            <Button
+              autoFocus={typed === ''}
+              className={styles.tool}
+              aria-label={text('find')}
+              onPress={() => setFinding(true)}
+            >
+              <SearchIcon />
+            </Button>
+          )}
+          {showsFind && (
+            <SearchField
+              className={`${styles.group} ${styles.find}`}
+              aria-label={text('find')}
+              // Only the button above opens it on a phone, so the keyboard is wanted.
+              autoFocus={isFinding}
+              value={typed ?? words.join(' ')}
+              onChange={(next) => {
+                setTyped(next);
+                pdf.current?.find(next, 'first');
+              }}
+              onSubmit={() => pdf.current?.find(query, 'next')}
+            >
+              <Input
+                className={styles.search}
+                placeholder={text('find')}
+                onKeyDownCapture={(event) => {
+                  if (!isPhone || event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  closeFind();
+                }}
+              />
+              {state.matches && (
+                <>
+                  <span role="status">{text('find-result', state.matches)}</span>
+                  <Button
+                    slot={null}
+                    className={styles.tool}
+                    aria-label={text('find-previous')}
+                    onPress={() => pdf.current?.find(query, 'previous')}
+                  >
+                    <UpIcon />
+                  </Button>
+                  <Button
+                    slot={null}
+                    className={styles.tool}
+                    aria-label={text('find-next')}
+                    onPress={() => pdf.current?.find(query, 'next')}
+                  >
+                    <DownIcon />
+                  </Button>
+                </>
+              )}
+              {isPhone && (
+                <Button slot={null} className={styles.tool} aria-label={text('close')} onPress={closeFind}>
+                  <CrossIcon />
                 </Button>
-                <Button
-                  slot={null}
-                  className={styles.tool}
-                  aria-label={text('find-next')}
-                  onPress={() => pdf.current?.find(query, 'next')}
-                >
-                  <DownIcon />
-                </Button>
-              </>
-            )}
-          </SearchField>
+              )}
+            </SearchField>
+          )}
         </Toolbar>
       )}
       {!isEmpty && failure}

@@ -12,7 +12,7 @@ use depaper_storage::Folder;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::files::{name_of, open};
+use super::files::open;
 use crate::api::{Body, Call, Endpoint, Failure, Fields, Input, Permission, blocking};
 use crate::texts::Text;
 
@@ -213,7 +213,7 @@ async fn attachments(
             megabytes: MOST_BYTES >> 20,
         };
         left = rest.ok_or_else(|| Failure::invalid(DOCUMENTS, too_large))?;
-        let name = free_name(name_of(version, &file), &names);
+        let name = free_name(version.name_of(folder), &names);
         names.push(name.to_lowercase());
         let media_type = match folder {
             Folder::ArchiveFiles => "application/pdf".to_owned(),

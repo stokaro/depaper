@@ -19,6 +19,11 @@ const open = async (page: Page, address = 'settings') => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
   await expect(page.locator('main form')).toBeVisible();
 };
+test('an old administration bookmark opens personal settings', async ({ page }) => {
+  await open(page, 'admin/');
+  await expect(page).toHaveURL(/\/settings\/?$/);
+});
+
 const pick = async (page: Page, field: string, option: string | RegExp) => {
   await page.getByRole('button', { name: new RegExp(`${field}$`) }).click();
   await page.getByRole('option', { name: option }).click();

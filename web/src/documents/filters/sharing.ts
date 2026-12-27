@@ -7,7 +7,7 @@ import type { Read } from './choices.ts';
  * - `all`: every document that the user can see
  * - `of`: the documents of these users
  * - `not-of`: the documents of everybody else. For the own ID, this is "shared with me"
- * - `shared-by`: the documents of this user that somebody else can see too
+ * - `shared-by`: the documents of these users that somebody else can see too
  * - `nobody`: the documents without an owner
  */
 export type SharingKind = 'all' | 'of' | 'not-of' | 'shared-by' | 'nobody';
@@ -39,6 +39,8 @@ function idsIn(value: string): number[] | undefined {
 
 export function readSharing(filters: Filters): Read<SharingChoice> {
   const { owner__isnull: isUnowned } = filters;
+  if (filters.owner__id && filters.owner__id__in)
+    return { choice: everything, names: [], replaced: ['owner__id__in', 'owner__id'] };
   for (const [name, kind] of Object.entries(kinds)) {
     const users = idsIn(filters[name] ?? '');
     if (!users?.length) continue;
@@ -61,7 +63,7 @@ export function writeSharing({ kind, users, hidesUnowned }: SharingChoice): Filt
   const [first] = users;
   if (kind === 'nobody') return { owner__isnull: '1' };
   if (kind === 'all' || first === undefined) return hidden;
-  if (kind === 'shared-by') return { shared_by__id: String(first) };
+  if (kind === 'shared-by') return { shared_by__id: users.join() };
   if (kind === 'not-of') return { owner__id__none: users.join(), ...hidden };
   return users.length === 1 ? { owner__id: String(first) } : { owner__id__in: users.join() };
 }

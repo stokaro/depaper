@@ -21,10 +21,12 @@ const placeNames = {
 /** Narrows the list. A choice that would find nothing is there, and nobody can take it. */
 export function TaskFilterFields({
   filters,
+  folded,
   pause,
   onChange,
 }: {
   filters: TaskFilters;
+  folded: boolean;
   /** Milliseconds until the numbers behind the choices load again, or false. */
   pause: number | false;
   onChange: (changes: Partial<TaskFilters>) => void;
@@ -32,7 +34,7 @@ export function TaskFilterFields({
   const language = useLanguage();
   const { text } = language;
   const [reset, setReset] = useState(0);
-  const again = { refetchInterval: pause };
+  const again = { enabled: !folded, refetchInterval: pause };
   // A menu counts with all other filters, but not with its own.
   const ofTypes = useQuery({ ...countsQuery(parametersOf({ ...filters, type: undefined })), ...again });
   const ofSources = useQuery({ ...countsQuery(parametersOf({ ...filters, source: undefined })), ...again });

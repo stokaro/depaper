@@ -353,12 +353,11 @@ impl Document {
         Filter::part_of_time(time.column(), part, value, offsets)
     }
 
-    /// Documents of this user that at least one other user or group can see
-    /// through a grant.
-    pub fn shared_by(user: i64) -> Filter<Self> {
-        Filter::new(move |_, _| {
+    /// Documents of any of these owners with a grant to another user or group.
+    pub fn shared_by(users: Vec<i64>) -> Filter<Self> {
+        Filter::new(move |_, system| {
             Condition::all()
-                .add(Related::Owner.id().eq(user))
+                .add(system.id_in_set(Related::Owner.id(), &users))
                 .add(sharing::is_shared(Kind::Document))
         })
     }

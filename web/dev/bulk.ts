@@ -155,6 +155,26 @@ export function createBulkChanges(archive: Archive, imports: Imports, trash: Tra
       return run('merge', found.length, reader, work);
     },
 
+    /** The test server sends a receipt for the form. Only the real server writes a ZIP file. */
+    download(form: FormData, reader: Reader): Response {
+      const wish = {
+        all: form.get('all') === 'true',
+        documents: form.getAll('documents').map(Number),
+        filters: JSON.parse(String(form.get('filters') ?? '{}')),
+        excluded_documents: form.getAll('excluded_documents').map(Number),
+      };
+      const found = chosen(wish, reader);
+      if (found instanceof Response) return found;
+      const ids = found.map(({ id }) => id);
+      const receipt = { ids, files: form.get('content'), folders: form.get('follow_formatting') === 'true' };
+      return new Response(JSON.stringify(receipt), {
+        headers: {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': 'attachment; filename="documents.zip"',
+        },
+      });
+    },
+
     delete(body: Schemas['DeleteDocumentsRequest'], reader: Reader): Response {
       const found = chosen(body as Selection, reader);
       if (found instanceof Response) return found;

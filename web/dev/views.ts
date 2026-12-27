@@ -46,11 +46,14 @@ export async function answerViews(
   const access = (view: View) => accessOf(view, reader, rights, 'savedview');
   const { searchParams: query } = new URL(request.url);
   const asks = (name: string) => query.get(name) === 'true';
-  const shown = ({ permissions = nobody, ...view }: View) => ({
-    ...view,
-    ...(asks('full_perms') ? { permissions } : { user_can_change: access(view).change }),
-    ...(asks('user_access') && { user_access: access(view) }),
-  });
+  const shown = (view: View) => {
+    const { permissions = nobody, ...rest } = view;
+    return {
+      ...rest,
+      ...(asks('full_perms') ? { permissions } : { user_can_change: access(view).change }),
+      ...(asks('user_access') && { user_access: access(view) }),
+    };
+  };
   const changed = (view: View, { set_permissions: shared, ...fields }: Change): View => ({
     ...view,
     ...(fields as Partial<View>),

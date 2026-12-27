@@ -10,6 +10,7 @@ it.each([
   ['owner__id__in=2,3', 'of', [2, 3], false],
   ['owner__id__none=2', 'not-of', [2], false],
   ['owner__id__none=2&owner__isnull=0', 'not-of', [2], true],
+  ['shared_by__id=2,3', 'shared-by', [2, 3], false],
   ['shared_by__id=2', 'shared-by', [2], false],
   ['owner__isnull=1', 'nobody', [], false],
   ['owner__isnull=0', 'all', [], true],
