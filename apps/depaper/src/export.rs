@@ -104,7 +104,7 @@ impl Exporter {
             bail!(
                 "Depaper cannot write a ZIP file yet, and nothing was written; {} is about it; \
                  without --zip, the export is a folder",
-                issue(142)
+                issue(534)
             );
         }
         Ok(())

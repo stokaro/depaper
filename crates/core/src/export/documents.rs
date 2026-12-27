@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::names::{Names, Stem};
 use super::record::{Field, Pair, Record, day, fields, optional_time, time};
-use super::{FileToCopy, Out, Records};
+use super::{FileToCopy, Out, Records, known};
 use crate::Error;
 use crate::document::stored::{file_name, is_lost};
 
@@ -329,6 +329,7 @@ impl Records<'_> {
                         path: Some(path),
                         name,
                         checksum: None,
+                        owner: bundle.id.to_string(),
                     })?;
                 } else {
                     let what = format!("the file of the share link bundle {}", bundle.id);
@@ -414,6 +415,7 @@ impl Out<'_> {
         };
         let names = self.names.document(&stem, &extension, &self.choices);
         let is_first = row.id == row.document_id;
+        let owner = known::document(row.id, &row.checksum, row.archive_checksum.as_deref());
         let lost = row.lost_files.unwrap_or_default();
         let place = |folder, path: String| (!is_lost(&lost, folder)).then_some(path);
         let mut files = vec![("__exported_file_name__", names.original.clone())];
@@ -423,6 +425,7 @@ impl Out<'_> {
             path: place(Folder::Originals, path.clone()),
             name: names.original,
             checksum: Some(row.checksum.clone()),
+            owner: owner.clone(),
         }];
         if !self.choices.no_thumbnail {
             files.push(("__exported_thumbnail_name__", names.thumbnail.clone()));
@@ -436,6 +439,7 @@ impl Out<'_> {
                 path: place(folder, depaper_storage::thumbnail_name(row.id)),
                 name: names.thumbnail,
                 checksum: None,
+                owner: owner.clone(),
             });
         }
         if let (Some(path), false) = (&row.archive_path, self.choices.no_archive) {
@@ -446,6 +450,7 @@ impl Out<'_> {
                 path: place(Folder::ArchiveFiles, path.clone()),
                 name: names.archive,
                 checksum: row.archive_checksum.clone(),
+                owner,
             });
         }
         let deletion = match row.deleted_at {

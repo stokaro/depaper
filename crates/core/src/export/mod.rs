@@ -14,6 +14,7 @@
 mod accounts;
 mod documents;
 mod files;
+mod known;
 mod labels;
 mod list;
 mod mail;
@@ -22,7 +23,7 @@ mod record;
 mod records;
 mod workflows;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, BufWriter};
 use std::path::{Path, PathBuf};
@@ -33,6 +34,7 @@ use depaper_storage::{
     Cleaned, EXPORT_WORK, ExportFile, ExportFolder, Folder, LOCK_LIMIT, MediaStore,
 };
 use futures_util::TryStreamExt;
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::import::blocking;
@@ -40,9 +42,10 @@ use crate::secret::{Place, Seal};
 use crate::{Archive, Error};
 use accounts::Numbers;
 use files::{Copier, Damaged};
+use known::{Known, is_manifest};
 use list::{List, Reader};
 use names::{MAIN_MANIFEST, METADATA, Names};
-use record::{Manifest, Record, fields, write_json};
+use record::{Manifest, OWN, Record, fields, write_json};
 
 /// The version of the format. A change that an old reader cannot understand needs a new one.
 const FORMAT: i64 = 1;
@@ -134,6 +137,8 @@ struct FileToCopy {
     name: String,
     /// SHA-256 of its content, if the database knows it.
     checksum: Option<String>,
+    /// Whose file it is, see [`Known`].
+    owner: String,
 }
 
 /// Reads the tables and writes the records.
@@ -288,9 +293,14 @@ impl Out<'_> {
 
     /// Something that can be missing without a loss of documents.
     fn tell_missing(&self, what: &str, folder: Folder, path: &str) {
-        let path = self.media.folder(folder).join(path);
+        let place = self.media.folder(folder);
+        // Whoever knows the name of a bundle can open its link.
+        let (path, reason) = match folder {
+            Folder::ShareLinkBundles => (place, "does not have it"),
+            _ => (place.join(path), "is missing"),
+        };
         tracing::warn!(
-            "{what} is not in the export, because {} is missing",
+            "{what} is not in the export, because {} {reason}",
             crate::escaped(path.display())
         );
     }
@@ -370,10 +380,20 @@ impl Archive {
             blocking(move || folder.seal(path, &file)).await?
         };
 
-        let last = read_metadata(&folder);
-        let mut copier = Copier::new(self, &media, Arc::clone(&folder), &choices, &last);
+        if folder.is_mixed() {
+            tracing::warn!(
+                "the last export has stopped in its last step, so {} can have files of two \
+                 exports; this one reads every file there, and repairs it",
+                crate::escaped(folder.path().display())
+            );
+        }
+        let last = {
+            let folder = Arc::clone(&folder);
+            blocking(move || Ok::<_, Error>(Last::read(&folder))).await?
+        };
+        let mut copier = Copier::new(self, &media, Arc::clone(&folder), &choices, last);
         copier.copy(list, show).await?;
-        let (done, damaged) = (copier.done, copier.damaged);
+        let (done, damaged, foreign) = (copier.done, copier.damaged, copier.foreign);
         drop(mark);
         Ok(PreparedExport {
             folder,
@@ -382,6 +402,7 @@ impl Archive {
             manifest,
             names,
             damaged,
+            foreign,
             exported: Exported {
                 documents,
                 copied: done.copied,
@@ -402,6 +423,8 @@ pub struct PreparedExport {
     manifest: ExportFile,
     names: Names,
     damaged: Vec<Damaged>,
+    /// Files in the target whose name has another owner now, and nobody has the right file.
+    foreign: Vec<String>,
     exported: Exported,
 }
 
@@ -416,6 +439,7 @@ impl PreparedExport {
             manifest,
             names,
             damaged,
+            foreign,
             mut exported,
         } = self;
         if exported.missing > 0 {
@@ -436,9 +460,12 @@ impl PreparedExport {
         }
         let metadata = json!({
             "version": version,
-            "depaper": {
+            OWN: {
                 "format": FORMAT,
                 "split_manifest": choices.split_manifest,
+                "data_only": choices.data_only,
+                "no_archive": choices.no_archive,
+                "no_thumbnail": choices.no_thumbnail,
                 "damaged": damaged,
             },
         });
@@ -455,6 +482,9 @@ impl PreparedExport {
                 }
             }
             folder.publish(last)?;
+            for name in foreign {
+                folder.remove(&name)?;
+            }
             match choices.delete {
                 true => folder.delete_others(&|name| names.has(name)),
                 false => Ok(Cleaned::default()),
@@ -481,23 +511,23 @@ fn prepare(target: &Path, deletes: bool) -> Result<ExportFolder, Error> {
     let has_export = |folder: &Path| {
         let has = |name: &str| folder.join(name).is_file();
         // An old release has another name for the metadata.
-        has(MAIN_MANIFEST) && (has(METADATA) || has("version.json"))
+        (has(METADATA) || has("version.json")) && is_manifest(&folder.join(MAIN_MANIFEST))
     };
     // This folder stays there after an export that was not complete.
     let had_work = target.join(EXPORT_WORK).is_dir();
     let folder = ExportFolder::open(target)?;
     if has_export(folder.path()) {
         folder.mark_as_export();
-    } else if deletes && !had_work {
-        let is_export = |name: &str| name.starts_with("export-") && name.ends_with(".zip");
-        if let Some(other) = folder.others(is_export)? {
-            // Nothing of this one may look like an export.
-            folder.mark_as_export();
-            return Err(Error::NotAnExport {
-                target: folder.path().into(),
-                other,
-            });
-        }
+    } else if deletes
+        && !had_work
+        && let Some(other) = folder.others()?
+    {
+        // Nothing of this one may look like an export.
+        folder.mark_as_export();
+        return Err(Error::NotAnExport {
+            target: folder.path().into(),
+            other,
+        });
     }
     if deletes {
         folder.refuse_archive()?;
@@ -505,8 +535,22 @@ fn prepare(target: &Path, deletes: bool) -> Result<ExportFolder, Error> {
     Ok(folder)
 }
 
-/// What the last export has said about itself. Without a readable file, it is nothing.
-fn read_metadata(folder: &ExportFolder) -> Value {
-    let text = std::fs::read(folder.path().join(METADATA)).unwrap_or_default();
-    serde_json::from_slice(&text).unwrap_or_default()
+/// What the last export says. Without readable files, it is nothing.
+struct Last {
+    /// The files that were damaged, by the number of the document and the kind.
+    damaged: HashSet<(i64, String)>,
+    known: Known,
+}
+
+impl Last {
+    fn read(folder: &ExportFolder) -> Self {
+        let text = std::fs::read(folder.path().join(METADATA)).unwrap_or_default();
+        let last: Value = serde_json::from_slice(&text).unwrap_or_default();
+        let damaged = Vec::<Damaged>::deserialize(&last[OWN]["damaged"]);
+        let damaged = damaged.unwrap_or_default().into_iter();
+        Self {
+            damaged: damaged.map(|file| (file.document, file.file)).collect(),
+            known: Known::read(folder, &last),
+        }
+    }
 }

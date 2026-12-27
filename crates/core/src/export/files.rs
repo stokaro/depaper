@@ -13,10 +13,9 @@ use depaper_storage::{
     Error as StorageError, ExportFile, ExportFolder, Folder, MediaStore, is_same_time,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use tokio::time::sleep;
 
-use super::{Choices, FileToCopy, Reader, at_target};
+use super::{Choices, FileToCopy, Last, Reader, at_target};
 use crate::access::column;
 use crate::document::parts::FILES;
 use crate::import::blocking;
@@ -52,10 +51,11 @@ pub(super) struct Copier<'a> {
     media: &'a MediaStore,
     folder: Arc<ExportFolder>,
     compares: bool,
-    /// The files that were damaged in the last export.
-    known: HashSet<(i64, String)>,
+    last: Last,
     pub done: Done,
     pub damaged: Vec<Damaged>,
+    /// See [`super::PreparedExport`].
+    pub foreign: Vec<String>,
 }
 
 /// What a look at one place has found.
@@ -103,15 +103,20 @@ impl FileToCopy {
         escaped(path.unwrap_or(folder).display())
     }
 
-    fn owner(&self) -> String {
-        match self.document {
-            Some(id) => format!("the {} file of the document {id}", part(self.folder)),
-            None => format!("the {}", part(self.folder)),
+    fn title(&self) -> String {
+        match (self.document, self.folder) {
+            (Some(id), _) => format!("the {} file of the document {id}", part(self.folder)),
+            (_, Folder::ShareLinkBundles) => {
+                format!("the file of the share link bundle {}", self.owner)
+            }
+            _ => format!("the {}", part(self.folder)),
         }
     }
 }
 
 /// Looks at one place, and copies the file from there if the target does not have it.
+///
+/// If the size and the time of the file there cannot be `believed`, its content decides.
 ///
 /// An error is one of the target. Nobody can go on with the export then.
 fn fetch(
@@ -119,7 +124,7 @@ fn fetch(
     target: &ExportFolder,
     file: &FileToCopy,
     path: &str,
-    compares: bool,
+    believed: bool,
 ) -> Result<Found, StorageError> {
     let source = media.open_file(file.folder, path);
     let source = source.and_then(|source| {
@@ -135,13 +140,12 @@ fn fetch(
     };
     let modified = metadata.modified().ok();
     if let Some(there) = target.look(&file.name)? {
-        let is_same = match &file.checksum {
-            Some(checksum) if compares => target.read(&file.name)?.sha256 == *checksum,
-            _ => {
-                let is_same_time = modified.is_some_and(|time| is_same_time(time, there.modified));
-                there.size == metadata.len() && is_same_time
-            }
-        };
+        let is_same = there.size == metadata.len()
+            && match &file.checksum {
+                _ if believed => modified.is_some_and(|time| is_same_time(time, there.modified)),
+                Some(checksum) => target.read(&file.name)?.sha256 == *checksum,
+                None => false,
+            };
         if is_same {
             return Ok(Found::Unchanged);
         }
@@ -159,24 +163,22 @@ fn fetch(
 }
 
 impl<'a> Copier<'a> {
-    /// `last` is what the last export has said about itself.
     pub fn new(
         archive: &'a Archive,
         media: &'a MediaStore,
         folder: Arc<ExportFolder>,
         choices: &Choices,
-        last: &Value,
+        last: Last,
     ) -> Self {
-        let damaged = Vec::<Damaged>::deserialize(&last["depaper"]["damaged"]);
-        let damaged = damaged.unwrap_or_default().into_iter();
         Self {
             archive,
             media,
             folder,
             compares: choices.compare_checksums,
-            known: damaged.map(|file| (file.document, file.file)).collect(),
+            last,
             done: Done::default(),
             damaged: Vec::new(),
+            foreign: Vec::new(),
         }
     }
 
@@ -199,8 +201,9 @@ impl<'a> Copier<'a> {
         // The size and the time say nothing about a file that was damaged before.
         let was_damaged = file
             .document
-            .is_some_and(|id| self.known.contains(&(id, part(file.folder).into())));
-        let compares = self.compares || was_damaged;
+            .is_some_and(|id| self.last.damaged.contains(&(id, part(file.folder).into())));
+        let compares = file.checksum.is_some() && (self.compares || was_damaged);
+        let believed = !compares && self.last.known.has(&file.name, &file.owner);
         let (mut other, mut reason) = (None, None);
         let mut paths: Vec<String> = file.path.iter().cloned().collect();
         let mut tried = HashSet::new();
@@ -209,7 +212,7 @@ impl<'a> Copier<'a> {
                 let found = {
                     let (media, folder) = (self.media.clone(), Arc::clone(&self.folder));
                     let (file, path) = (Arc::clone(&file), path.clone());
-                    blocking(move || fetch(&media, &folder, &file, &path, compares)).await?
+                    blocking(move || fetch(&media, &folder, &file, &path, believed)).await?
                 };
                 match found {
                     Found::Unchanged => {
@@ -261,13 +264,18 @@ impl<'a> Copier<'a> {
         other: Option<(ExportFile, String)>,
         reason: Option<StorageError>,
     ) -> Result<(), Error> {
-        let (owner, shown) = (file.owner(), file.shown(self.media));
+        let (title, shown) = (file.title(), file.shown(self.media));
         let reason = match &reason {
+            // Whoever knows the name of a bundle can open its link.
+            Some(_) if file.folder == Folder::ShareLinkBundles => "nobody can read it".into(),
             Some(error) => reasons(error),
             None => "Depaper has lost it before".into(),
         };
         if !file.is_needed() {
-            tracing::warn!("{owner} is not in the export: {reason}");
+            tracing::warn!("{title} is not in the export: {reason}");
+            if !self.last.known.has(&file.name, &file.owner) {
+                self.foreign.push(file.name.clone());
+            }
             return Ok(());
         }
         self.done.problems += 1;
@@ -278,14 +286,14 @@ impl<'a> Copier<'a> {
                 None => "is missing",
             };
             tracing::error!(
-                "{owner} {what} in the media folder; the export keeps the good copy {copy} of an \
+                "{title} {what} in the media folder; the export keeps the good copy {copy} of an \
                  earlier run, so copy it back to {shown}"
             );
             return Ok(());
         }
         let Some((new, sha256)) = other else {
             self.done.missing += 1;
-            tracing::error!("{owner} is missing: {reason}");
+            tracing::error!("{title} is missing: {reason}");
             // Perhaps the disk is away, and then all the others are missing too.
             if self.done.missing.is_power_of_two() {
                 self.archive.check_media(self.media).await?;
@@ -293,7 +301,7 @@ impl<'a> Copier<'a> {
             return Ok(());
         };
         tracing::error!(
-            "{owner} is damaged: {shown} does not have the content that the database knows; the \
+            "{title} is damaged: {shown} does not have the content that the database knows; the \
              export has it as it is, with a note; if an older backup has a good copy, bring it back"
         );
         self.damaged.push(Damaged {

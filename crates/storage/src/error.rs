@@ -35,6 +35,18 @@ pub enum Error {
     )]
     ArchiveInExport { path: PathBuf },
 
+    #[error(
+        "the last step of the export failed, so {} can have files of two exports now, and its \
+         manifest.json does not fit all of them; repair the reason, and run the export again, \
+         which compares every file then",
+        path.display()
+    )]
+    ExportMixed {
+        path: PathBuf,
+        #[source]
+        source: Box<Self>,
+    },
+
     #[error("the file name {name:?} below {} is refused: {reason}", folder.display())]
     NameRefused {
         folder: PathBuf,

@@ -17,8 +17,8 @@ docker compose exec webserver document_exporter ../export
 The [image](image.md) has a volume for this at `/usr/src/paperless/export`. Call it from cron every night. The server can run meanwhile, and nobody has to wait: imports, searches and changes go on.
 
 - **The export has the state of its start.** A document that arrives a moment later is in the next one.
-- **The next call only copies what is new.** It compares the size and the time of the last change. With `-c`, it reads the copies and compares their content, which finds a copy that is damaged.
-- **The last export stays until the new one is complete.** If the disk is full, if the computer stops, or if a file is missing, the folder still has the old `manifest.json` with all of its files. Only the last step replaces files, and it needs a moment. If the computer stops in just this moment, the folder can have files of both, and the next call repairs it.
+- **The next call only copies what is new.** It compares the size and the time of the last change. If a name belonged to another document in the last export, it compares the content. With `-c`, it reads the copies and compares their content, which finds a copy that is damaged.
+- **The last export stays until the new one is complete.** If the disk is full, if the computer stops, or if a file is missing, the folder still has the old `manifest.json` with all of its files. Only the last step replaces files, and it needs a moment. Before it, the export looks whether it can change all folders. If the computer stops in just this moment, or the disk has an error, the folder can have files of both. The next call finds that out, compares every file and repairs it.
 - **Files that nobody needs anymore stay**, for example those of a deleted document. With `-d`, they go. Read [Delete old files](#delete-old-files) first.
 
 Look at the exit code. Cron sends the messages of a command by mail, so send them to somebody who reads them.
@@ -37,7 +37,8 @@ Look at the exit code. Cron sends the messages of a command by mail, so send the
 | It is missing, but the folder has a good copy from an earlier export | It uses this copy and is complete. The message names the copy, and the exit code is 1. | Copy the file back to its place in the media folder. |
 | A file has another content than at its import | The export is complete. It has the file as it is, and `metadata.json` names it. The exit code is 1. A good copy from an earlier export stays. | Bring a good file back, from the export or from an older backup. |
 | A thumbnail is missing | The export is complete, with a line in the messages. The exit code is 0. | `document_thumbnails` draws it again. |
-| A password was encrypted with another `PAPERLESS_SECRET_KEY` | The export is complete without this password. The exit code is 1. | Call the command with the key of the server, or enter the password again. |
+| A password was encrypted with another `PAPERLESS_SECRET_KEY` | The export is complete without this password, which is `null` there. The exit code is 1. | Call the command with the key of the server, or enter the password again. |
+| The last step failed | The message says that the folder can have files of two exports. The exit code is 1. | Repair the reason, for example the rights of a folder, and call the command again soon. |
 
 The export finds a damaged original only when it reads the file: the first time, or after a change of its size or its time. A program that looks at all files is planned with [#146](https://github.com/stokaro/depaper/issues/146).
 
@@ -45,7 +46,7 @@ The export finds a damaged original only when it reads the file: the first time,
 
 **An export has passwords that everybody can read who gets its files:** those of mail accounts and workflows, keys for other services, and the secrets of authenticator apps. The passwords of users are only there as hashes. Encryption with `--passphrase` is planned with [#213](https://github.com/stokaro/depaper/issues/213), and until then this option is an error.
 
-So all files and folders of an export belong to the user of the server, and nobody else on this computer can read them. This does not help on a disk without rights, such as an SMB share, and not against somebody who gets the disk.
+So all files and folders of an export belong to the user of the server, and nobody else on this computer can read them. A file that another program has written with other rights keeps them until its content changes. The rights do not help on a disk that has none, such as an SMB share, and not against somebody who gets the disk.
 
 ## Delete old files
 
@@ -54,6 +55,10 @@ With `-d`, the export deletes everything in the folder that is not a part of it.
 - a folder with other files and without an export. Call it once without `-d`, or use an empty folder,
 - a folder that has the media folder, the data folder, the folder for new documents or the one for removed documents in it, or that is in one of them,
 - a folder that has the documents of any archive at any depth, for example through a mount.
+
+An export is a folder with a `metadata.json`, or the `version.json` of an old release, and a `manifest.json` that is a list of records. A ZIP file with an export does not count.
+
+The files of the documents go too if this export does not have them. So `--data-only` with `-d` deletes all of them, `-na` with `-d` the archive files, and `-nt` with `-d` the thumbnails.
 
 It never follows a link: only the link itself goes. It deletes nothing on another disk that is mounted in the folder. Files and folders that systems and sync tools make for themselves stay, such as `lost+found`, `.DS_Store`, `@eaDir` and `.stfolder`.
 
@@ -75,7 +80,7 @@ It never follows a link: only the link itself goes. It deletes nothing on anothe
 | `--batch-size <number>` | How many documents are read at once, 500 by default |
 | `--no-progress-bar` | Do not say how many files are done |
 
-`-z` and the options for a ZIP file are known, but they are an error until a later part of [#142](https://github.com/stokaro/depaper/issues/142) brings them.
+`-z` and the options for a ZIP file are known, but they are an error until [#534](https://github.com/stokaro/depaper/issues/534) brings them.
 
 ## Names
 
@@ -106,6 +111,9 @@ A name can change when documents come and go. `manifest.json` says which file be
   "depaper": {
     "format": 1,
     "split_manifest": false,
+    "data_only": false,
+    "no_archive": false,
+    "no_thumbnail": false,
     "damaged": [
       {
         "document": 15,
@@ -118,7 +126,7 @@ A name can change when documents come and go. `manifest.json` says which file be
 }
 ```
 
-An export without `depaper` is from paperless-ngx. `damaged` names the files whose content was not the one of the database, with the checksum that they have in the export.
+An export without `depaper` is from paperless-ngx. `split_manifest`, `data_only`, `no_archive` and `no_thumbnail` are the options of the call. With the last three, files are missing on purpose. With `data_only`, the records name files that this export did not write. `damaged` names the files whose content was not the one of the database, with the checksum that they have in the export.
 
 `manifest.json` is one array with a record for each object, such as
 
@@ -168,6 +176,8 @@ A test compares each field of an old installation with the export after the take
 
 **Files that move or go meanwhile.** The checksum in the database says which file is the right one. If the file is not at its old place anymore, the export asks the database for its new name. A shared lock on `documents/.depaper-archive` says that an export runs. Whoever deletes files of the media folder looks for this lock first, and leaves them if there is one: the files of documents that somebody removed from the trash, and archive files that were made again. Their [notes](database-tables.md) stay in the database, and the server looks every minute whether the export has ended. The lock ends with the process, also after a kill.
 
-**The last export stays.** The folder `.depaper-export` in the target has everything that is not in its place yet. A file with a new name goes to its place as soon as it is complete. A file that replaces another one waits. At the end, everything is written to the disk, all waiting files get their names, and then `metadata.json` and `manifest.json`. After a kill, the next export removes what is left. The folder also has the lock that keeps a second export away from the same target.
+**The last export stays.** The folder `.depaper-export` in the target has everything that is not in its place yet. A file with a new name goes to its place as soon as it is complete. A file that replaces another one waits. At the end, everything is written to the disk, all waiting files get their names, and then `metadata.json` and `manifest.json`. The file `mixed` in this folder exists only during this step. If the next export finds it, it does not believe the old manifest. After a kill, the next export also removes what is left. The folder also has the lock that keeps a second export away from the same target.
 
-**Memory.** One portion of documents is in the memory at a time, and the list of files is on the disk. For the names, 16 bytes for each file are enough.
+**Which copies are new.** The size and the time of a file say nothing if its name has another owner now, for example after somebody swapped two titles: two scans can have the same size and the same second. So the export reads the last `manifest.json` first. It believes the size and the time only if the name had the same document and the same checksums there, and compares the content otherwise. This is also so for the first export into a folder of paperless-ngx.
+
+**Memory.** One portion of documents is in the memory at a time, and the list of files is on the disk. The last manifest is read record by record. For the names, 16 bytes for each file are enough, once for the last export and once or twice for this one.

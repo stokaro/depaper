@@ -55,7 +55,7 @@ fn sum(name: &str) -> [u8; 16] {
     sum_of(&folded_path(name))
 }
 
-fn sum_of(text: &str) -> [u8; 16] {
+pub(super) fn sum_of(text: &str) -> [u8; 16] {
     let sum = digest(&SHA256, text.as_bytes());
     let (first, _) = sum.as_ref().split_first_chunk().expect("it has 32 bytes");
     *first

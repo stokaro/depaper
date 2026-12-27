@@ -9,9 +9,9 @@ mod files;
 mod killed;
 
 use std::collections::BTreeSet;
-use std::fs;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use common::{NewDocument, Test, TestDatabase};
 use depaper_core::{Archive, Export, ExportChoices};
@@ -96,6 +96,11 @@ fn titles(target: &Path) -> Option<BTreeSet<String>> {
                 return None;
             }
         }
+        let thumbnail = record["__exported_thumbnail_name__"].as_str().unwrap();
+        let thumbnail = fs::read_to_string(target.join(thumbnail)).unwrap();
+        if thumbnail != format!("Thumbnails of {}", record["pk"]) {
+            return None;
+        }
         titles.insert(format!("{} {}", record["pk"], record["fields"]["title"]));
     }
     Some(titles)
@@ -112,6 +117,16 @@ async fn kill_again_and_again(database: TestDatabase, is_split: bool) {
         files
             .give_content(&test.database, id, &format!("{id}.txt"), &content)
             .await;
+        // Neither the size nor the time of a file says which document it belongs to.
+        for (folder, name) in [
+            (Folder::Originals, format!("{id}.txt")),
+            (Folder::ArchiveFiles, format!("{id:07}.pdf")),
+            (Folder::Thumbnails, format!("{id:07}.webp")),
+        ] {
+            let file = File::options().write(true).open(files.path(folder, &name));
+            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+            file.unwrap().set_modified(time).unwrap();
+        }
         documents.push(id);
     }
     let settings = json!({

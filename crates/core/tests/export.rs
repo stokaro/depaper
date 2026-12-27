@@ -18,7 +18,9 @@ use std::pin::Pin;
 use std::time::{Duration, Instant, SystemTime};
 
 use common::{NewDocument, NewFile, Test, TestDatabase, random_password};
-use depaper_core::{Actor, Archive, Error, Export, ExportChoices, Exported};
+use depaper_core::{
+    Actor, Archive, Document, DocumentInput, Error, Export, ExportChoices, Exported, SharingInput,
+};
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Database, System};
 use depaper_storage::Folder;
@@ -240,7 +242,14 @@ on_every_system! {
         assert_eq!(records[3]["fields"]["version_index"], 1);
         assert_eq!(backup.json("metadata.json"), json!({
             "version": "9.8.7",
-            "depaper": { "format": 1, "split_manifest": false, "damaged": [] },
+            "depaper": {
+                "format": 1,
+                "split_manifest": false,
+                "data_only": false,
+                "no_archive": false,
+                "no_thumbnail": false,
+                "damaged": [],
+            },
         }));
         let manifest = backup.json("manifest.json");
         assert_eq!(manifest[0], json!({
@@ -398,10 +407,8 @@ async fn a_good_copy_in_the_export_stays() {
             ..Default::default()
         };
         let exported = backup.run(choices).await.unwrap();
-        // With the checksums, the copy in the export is right, and nobody reads the original.
-        let problems = if compare_checksums { 1 } else { 2 };
-        assert_eq!((exported.missing, exported.problems), (0, problems));
-        assert_eq!(log.lines("the good copy").len(), problems as usize);
+        assert_eq!((exported.missing, exported.problems), (0, 2));
+        assert_eq!(log.lines("the good copy").len(), 2);
         for (id, title) in [(gone, "Gone"), (damaged, "Damaged")] {
             assert_eq!(
                 backup.read(&format!("2024-03-31 {title}.pdf")),
@@ -595,6 +602,208 @@ async fn a_deletion_takes_everything_else_and_only_in_an_export() {
         "{error}"
     );
     assert!(backup.path("mount/documents/originals/1.pdf").exists());
+}
+
+/// Others have files with these names too.
+#[tokio::test]
+async fn a_name_alone_makes_no_export() {
+    let foreign = r#"{"name": "a web application", "icons": []}"#;
+    let old = r#"[{"model": "documents.tag", "pk": 1, "fields": {"name": "Bill"}}]"#;
+    for (files, content, is_export) in [
+        (&["export-bank.zip"][..], foreign, false),
+        (&["manifest.json", "metadata.json"], foreign, false),
+        (&["manifest.json", "version.json"], foreign, false),
+        (&["manifest.json"], old, false),
+        // Of an old release of paperless-ngx.
+        (&["manifest.json", "version.json"], old, true),
+    ] {
+        let backup = Backup::on_sqlite().await;
+        write(&backup.path("photos/1.jpg"), "a photo");
+        for file in files {
+            write(&backup.path(file), content);
+        }
+        let before = backup.names();
+        let result = backup.run(delete()).await;
+        assert_eq!(result.is_ok(), is_export, "{files:?}: {result:?}");
+        assert_eq!(backup.names() == before, !is_export, "{files:?}");
+        assert_eq!(backup.path("photos/1.jpg").exists(), !is_export);
+        assert!(!backup.path(".depaper-export").exists());
+    }
+}
+
+/// Two documents of the same scanner: their files have the same size and the same time.
+async fn two_scans(backup: &Backup) -> [i64; 2] {
+    let mut ids = [0; 2];
+    for (id, path) in ids.iter_mut().zip(["1.pdf", "2.pdf"]) {
+        *id = backup.document("Scan", path).await;
+        for (folder, name) in [
+            (Folder::Originals, path.to_owned()),
+            (Folder::ArchiveFiles, format!("{id:07}.pdf")),
+            (Folder::Thumbnails, format!("{id:07}.webp")),
+        ] {
+            let file = File::options()
+                .write(true)
+                .open(backup.files.path(folder, &name));
+            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+            file.unwrap().set_modified(time).unwrap();
+        }
+    }
+    ids
+}
+
+async fn swap_titles(backup: &Backup, [first, second]: [i64; 2]) {
+    for (id, title) in [(first, "Scan_01"), (second, "Scan")] {
+        let sql = format!("UPDATE depaper_documents SET title = '{title}' WHERE id = {id}");
+        backup.test.sql(&sql).await;
+    }
+}
+
+async fn remove(backup: &Backup, document: i64) {
+    let (archive, system) = (&backup.test.archive, &backup.test.system);
+    archive.move_to_trash(system, document).await.unwrap();
+    let trash = backup.files.trash(archive);
+    trash.empty(system, None).await.unwrap();
+    trash.finish().await;
+}
+
+impl Backup {
+    /// Each document of the manifest has its own three files, in these folders.
+    fn check_files(&self, folders: [&str; 3]) {
+        let mut records = self.records("documents.document");
+        for part in self.records("depaper.documentmanifest") {
+            let part = self.json(part["fields"]["file"].as_str().unwrap());
+            records.push(part[0].clone());
+        }
+        assert!(!records.is_empty());
+        let files = [
+            ("__exported_file_name__", "Originals"),
+            ("__exported_archive_name__", "ArchiveFiles"),
+            ("__exported_thumbnail_name__", "Thumbnails"),
+        ];
+        for record in records {
+            for ((key, kind), folder) in files.iter().zip(folders) {
+                let name = record[key].as_str().unwrap();
+                assert!(name.starts_with(folder), "{name}");
+                let expected = format!("{kind} of {}", record["pk"]);
+                assert_eq!(self.read(name), expected, "{name}");
+            }
+        }
+    }
+}
+
+/// The size and the time of a file say nothing if its name has another owner now.
+#[tokio::test]
+async fn a_name_can_go_to_another_document() {
+    for split_manifest in [false, true] {
+        let choices = || ExportChoices {
+            split_manifest,
+            ..Default::default()
+        };
+        let backup = Backup::on_sqlite().await;
+        let ids = two_scans(&backup).await;
+        backup.run_well(choices()).await;
+        backup.check_files([""; 3]);
+        assert_eq!(backup.run_well(choices()).await.unchanged, 6);
+
+        swap_titles(&backup, ids).await;
+        assert_eq!(backup.run_well(choices()).await.copied, 6);
+        backup.check_files([""; 3]);
+
+        // This one says whose the names are now, and does not write the files.
+        swap_titles(&backup, [ids[1], ids[0]]).await;
+        let only_data = ExportChoices {
+            data_only: true,
+            ..choices()
+        };
+        backup.run_well(only_data).await;
+        assert_eq!(backup.run_well(choices()).await.copied, 6);
+        backup.check_files([""; 3]);
+
+        remove(&backup, ids[1]).await;
+        let title = "UPDATE depaper_documents SET title = 'Scan'";
+        backup.test.sql(title).await;
+        let deletes = ExportChoices {
+            delete: true,
+            ..choices()
+        };
+        backup.run_well(deletes).await;
+        assert_eq!(backup.names().len(), 5 + usize::from(split_manifest));
+        backup.check_files([""; 3]);
+    }
+}
+
+#[tokio::test]
+async fn a_thumbnail_of_another_document_does_not_stay() {
+    let backup = Backup::on_sqlite().await;
+    let [first, second] = two_scans(&backup).await;
+    backup.run_well(ExportChoices::default()).await;
+    let thumbnail = |id| {
+        backup
+            .files
+            .path(Folder::Thumbnails, &format!("{id:07}.webp"))
+    };
+    // The copy of its own thumbnail is a good one.
+    fs::remove_file(thumbnail(first)).unwrap();
+    backup.run_well(ExportChoices::default()).await;
+    let name = "2024-03-31 Scan-thumbnail.webp";
+    assert_eq!(backup.read(name), format!("Thumbnails of {first}"));
+    remove(&backup, first).await;
+    fs::remove_file(thumbnail(second)).unwrap();
+    backup.run_well(ExportChoices::default()).await;
+    assert!(!backup.path(name).exists());
+}
+
+/// The manifest has the address of a bundle, and the log must not have it.
+#[tokio::test]
+async fn the_log_has_no_address_of_a_bundle() {
+    let backup = Backup::on_sqlite().await;
+    let mut slug = random_password();
+    slug.retain(|sign| sign.is_ascii_alphanumeric());
+    let sql = format!(
+        "INSERT INTO depaper_share_link_bundles \
+         (id, slug, file_version, created_at, status, file_path) \
+         VALUES (17, '{slug}', 'archive', 1, 'ready', '{slug}.zip')"
+    );
+    backup.test.sql(&sql).await;
+    let log = Log::start();
+    backup.run_well(ExportChoices::default()).await;
+    assert_eq!(log.lines("the share link bundle 17 is not in").len(), 1);
+    assert!(log.lines(&slug).is_empty());
+}
+
+/// The rights in the target were changed after the last export.
+#[tokio::test]
+async fn a_folder_that_cannot_change_keeps_the_last_export() {
+    let backup = Backup::on_sqlite().await;
+    let ids = two_scans(&backup).await;
+    let choices = || ExportChoices {
+        use_folder_prefix: true,
+        ..Default::default()
+    };
+    let folders = ["originals", "archive", "thumbnails"];
+    backup.run_well(choices()).await;
+    let content = || {
+        let names = backup.names().into_iter();
+        names
+            .map(|name| (backup.read(&name), name))
+            .collect::<Vec<_>>()
+    };
+    let before = content();
+    swap_titles(&backup, ids).await;
+    for folder in folders {
+        let allow = |mode| {
+            let mode = fs::Permissions::from_mode(mode);
+            fs::set_permissions(backup.path(folder), mode).unwrap();
+        };
+        allow(0o500);
+        let error = backup.run(choices()).await.unwrap_err().to_string();
+        allow(0o700);
+        let names_it = error.contains("no permission") && error.contains(folder);
+        assert!(names_it, "{error}");
+        assert!(content() == before, "{folder}");
+    }
+    backup.run_well(choices()).await;
+    backup.check_files(folders);
 }
 
 #[tokio::test]
@@ -811,6 +1020,50 @@ async fn the_files_of_a_removed_document_wait_for_the_end_of_an_export() {
     assert!(backup.files.path(Folder::Originals, "Other.pdf").exists());
 }
 
+/// The words can be in the records, in the history and in the files.
+#[tokio::test]
+async fn no_word_of_a_removed_document_is_in_an_export() {
+    let backup = Backup::on_sqlite().await;
+    let (database, system) = (&backup.test.database, &backup.test.system);
+    let words = ["Firstword", "Secondword"];
+    let mut document = NewDocument::titled("Rent");
+    document.file.text = words[0].into();
+    let id = document.insert(database).await;
+    let version = NewFile::default().insert_version(database, id).await;
+    for (id, word) in [id, version].into_iter().zip(words) {
+        let path = format!("{word}.pdf");
+        backup.files.give_content(database, id, &path, word).await;
+    }
+    // The text belongs to the newest version, and the history has it too.
+    let input = DocumentInput {
+        content: Some(words[1].into()),
+        ..Default::default()
+    };
+    let document = backup.test.archive.open::<Document>(system, id).await;
+    let sharing = SharingInput::default();
+    let changed = document
+        .unwrap()
+        .change(&input, &sharing, Default::default());
+    changed.await.unwrap();
+    backup.document("Other", "Other.pdf").await;
+    let found = || {
+        let names = backup.names().into_iter();
+        let all: String = names
+            .map(|name| name.clone() + &backup.read(&name))
+            .collect();
+        words.map(|word| all.contains(word))
+    };
+    backup.run_well(ExportChoices::default()).await;
+    assert_eq!(found(), [true, true]);
+
+    let trash = backup.files.trash(&backup.test.archive);
+    backup.test.archive.move_to_trash(system, id).await.unwrap();
+    trash.empty(system, None).await.unwrap();
+    trash.finish().await;
+    backup.run_well(delete()).await;
+    assert_eq!(found(), [false, false]);
+}
+
 /// A folder on one of the disks for tests.
 fn on_disk(name: &str) -> TempDir {
     let disk = std::env::temp_dir().join("depaper-test-disks").join(name);
@@ -862,8 +1115,9 @@ async fn a_full_disk_keeps_the_last_export() {
 #[tokio::test]
 #[ignore = "needs disks that ignore case, run `tools/test-disks.sh mount`"]
 async fn a_disk_that_changes_names_and_times_works_too() {
-    // The second one keeps only each second one of the seconds.
-    for disk in ["any-case/media", "no-links"] {
+    // The second one keeps only each second one of the seconds. On Linux, it takes two letters
+    // for the same only if they are in ASCII.
+    for (disk, title) in [("any-case/media", "BÜRO"), ("no-links", "BüRO")] {
         let mut backup = Backup::on_sqlite().await;
         backup.target = on_disk(disk);
         let first = backup.document("Büro", "1.pdf").await;
@@ -887,12 +1141,12 @@ async fn a_disk_that_changes_names_and_times_works_too() {
         backup
             .test
             .sql(&format!(
-                "UPDATE depaper_documents SET title = 'BÜRO' WHERE id = {first}"
+                "UPDATE depaper_documents SET title = '{title}' WHERE id = {first}"
             ))
             .await;
         let exported = backup.run_well(delete()).await;
         assert_eq!((exported.copied, exported.deleted), (0, 0), "{disk}");
-        for (id, stem) in [(first, "BÜRO"), (second, "büro_01")] {
+        for (id, stem) in [(first, title), (second, "büro_01")] {
             assert_eq!(
                 backup.read(&format!("2024-03-31 {stem}.pdf")),
                 format!("Originals of {id}")

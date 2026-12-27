@@ -81,6 +81,7 @@ mod tests {
             path: Some("2024/line\nbreak \"ü\".pdf".into()),
             name: "a.pdf".into(),
             checksum: None,
+            owner: "5".into(),
         });
         for file in &files {
             list.add(file).unwrap();

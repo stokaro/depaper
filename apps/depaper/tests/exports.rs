@@ -652,7 +652,7 @@ async fn a_wrong_call_changes_nothing() {
         (&["-z", "-cj"], 1, "--compare-json"),
         (&["--zip-compression", "stored"], 1, "need --zip"),
         (&["--zip-compression-level", "-3"], 1, "need --zip"),
-        (&["-z", "-zn", "backup"], 1, "issues/142"),
+        (&["-z", "-zn", "backup"], 1, "issues/534"),
         (&["--passphrase", "abc"], 1, "issues/213"),
         (&["--batch-size", "0"], 2, "--batch-size"),
         (&["--unknown"], 2, "--unknown"),
@@ -674,6 +674,8 @@ async fn a_wrong_call_changes_nothing() {
         let (code, log) = answer(backup.command(&arguments).output().unwrap());
         assert_eq!(code, Some(1), "{folder}: {log}");
         assert!(log.contains(reason), "{folder}: {log}");
+        let is_plain = |sign: char| !sign.is_control() || sign == '\n';
+        assert!(log.chars().all(is_plain), "{log:?}");
     }
     assert_eq!(files(), before);
     let help = backup.command(&["--help"]).output().unwrap();

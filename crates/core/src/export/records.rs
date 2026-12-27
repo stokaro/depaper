@@ -73,6 +73,7 @@ impl Records<'_> {
                     path: Some(path.into()),
                     name,
                     checksum: None,
+                    owner: "1".into(),
                 })?;
             } else {
                 self.out.tell_missing("the logo", Folder::Logo, path);
