@@ -13,6 +13,7 @@ use axum::http::header::{
 use axum::http::uri::PathAndQuery;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
+use depaper_core::Appearance;
 use depaper_storage::Folder;
 use serde_json::{Map, Value};
 
@@ -133,6 +134,12 @@ impl Web {
             let root = format!(r#"<html lang="en" data-theme="{mode}">"#);
             let scheme = format!(r#"<meta name="color-scheme" content="{mode}" />"#);
             page = page.replace(ROOT, &root).replace(COLOR_SCHEME, &scheme);
+            // One of the two colors for the bar of a phone counts now, whatever the system has.
+            for one in [Mode::Light, Mode::Dark].map(Mode::name) {
+                let counts = if one == mode { "all" } else { "not all" };
+                let of_system = format!(r#"media="(prefers-color-scheme: {one})""#);
+                page = page.replace(&of_system, &format!(r#"media="{counts}""#));
+            }
         }
         pages::html(StatusCode::OK, &content_policy(&nonce), page)
     }
@@ -358,34 +365,33 @@ pub(crate) async fn logo(state: &State, request: Request) -> Response {
         Ok(appearance) => appearance,
         Err(error) => return server_problem(state, headers, error.into()),
     };
+    match logo_file(state, &appearance).await {
+        Some(file) => file.answer(method, headers).into_response(),
+        None => missing(),
+    }
+}
+
+/// The file of the current logo, if it is there and is a picture.
+pub(crate) async fn logo_file(state: &State, appearance: &Appearance) -> Option<StoredFile> {
     // An administrator can write any path into the setting.
-    let path = state.logo(appearance.logo.as_deref());
-    let path = path.as_deref().unwrap_or_default();
-    let Some(name) = path.trim_start_matches('/').strip_prefix("logo/") else {
-        return missing();
-    };
-    let ending = name.rsplit_once('.').map(|(_, ending)| ending);
-    let Some(media_type) = ending.and_then(image_type) else {
-        return missing();
-    };
+    let path = state.logo(appearance.logo.as_deref())?;
+    let name = path.trim_start_matches('/').strip_prefix("logo/")?;
+    let media_type = image_type(name.rsplit_once('.')?.1)?;
     let (media, stored) = (state.media.clone(), name.to_owned());
     let opened = blocking(move || {
         let file = media.open_file(Folder::Logo, &stored).ok()?;
         let metadata = file.metadata().ok()?;
         Some((file, metadata))
     });
-    let Some((file, metadata)) = opened.await else {
-        return missing();
-    };
-    let file = StoredFile {
+    let (file, metadata) = opened.await?;
+    Some(StoredFile {
         mark: None,
         validators: Some(Validators::new(&mark_of("logo", &metadata), &metadata, 0)),
         content: Content::Open(file),
         metadata,
         media_type: media_type.into(),
         disposition: disposition(Use::Save, name),
-    };
-    file.answer(method, headers).into_response()
+    })
 }
 
 /// Browsers and other programs ask for this address without looking at a page.

@@ -71,7 +71,7 @@ The logo is a JPEG, PNG, GIF or SVG file. Depaper looks at the content and not a
 
 Depaper draws an SVG file itself, and stores a PNG file with 2,000 pixels on the longest side. So no browser ever loads the drawing, and the name of the logo ends with `.png`. A drawing with a script, an event handler, embedded HTML or a link to another file or server is refused, and so is one that needs more than 10 seconds or too much memory. If the server does not have the font of a text, the text gets another one. To keep its look, let the drawing program export the text as paths.
 
-The file is in the folder `logo` of the media folder. A new logo deletes the last one that Depaper stored. A logo from the takeover, and a file that another program has put there, stays. Without a saved logo, `PAPERLESS_APP_LOGO` can name a file in this folder, such as `/logo/company.svg`. Depaper does not check this file, and it does not follow links. Everybody who can reach the server can load the logo at `/logo/`, because the sign-in page shows it.
+The file is in the folder `logo` of the media folder. A new logo deletes the last one that Depaper stored. A logo from the takeover, and a file that another program has put there, stays. Without a saved logo, `PAPERLESS_APP_LOGO` can name a file in this folder, such as `/logo/company.svg`. Depaper does not check this file, and it does not follow links. If the file is not there, the title stands in its place. Everybody who can reach the server can load the logo at `/logo/`, because the sign-in page shows it.
 
 ## Values
 

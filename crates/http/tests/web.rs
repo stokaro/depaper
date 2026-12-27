@@ -438,6 +438,16 @@ async fn the_page_begins_in_the_mode_of_the_user() {
         assert!(page.text.contains(root), "{}", page.text);
         let scheme = format!(r#"<meta name="color-scheme" content="{scheme}" />"#);
         assert!(page.text.contains(&scheme), "{}", page.text);
+        // The bar of a phone has the same mode.
+        for (mode, color) in [("light", "#dfe5e9"), ("dark", "#12181c")] {
+            let media = match () {
+                () if scheme.contains("light dark") => format!("(prefers-color-scheme: {mode})"),
+                () if scheme.contains(mode) => "all".into(),
+                () => "not all".into(),
+            };
+            let bar = format!(r#"media="{media}" content="{color}""#);
+            assert!(page.text.contains(&bar), "{bar}: {}", page.text);
+        }
     }
 }
 

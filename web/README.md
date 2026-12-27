@@ -377,7 +377,7 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 - A missing file below `assets/` gets the status 404.
 - `<base href="/">` becomes the path prefix, for example `<base href="/paperless/">`.
 - `<meta property="csp-nonce" content="">` gets a new random nonce for each answer, and the content security policy gets the same one. React Aria needs it for one style element. The policy allows only frames with a file of the server itself. The viewer of the browser stands in one, if the user prefers it.
-- `<html lang="en">` and `<meta name="color-scheme" content="light dark" />` get the mode that the user has chosen, for example `data-theme="dark"`. So a dark interface does not begin with a white page. The server changes nothing if the user follows the system.
+- `<html lang="en">` and `<meta name="color-scheme" content="light dark" />` get the mode that the user has chosen, for example `data-theme="dark"`. So a dark interface does not begin with a white page. The two `theme-color` elements get another `media`, so that the bar of a phone has the same mode. The server changes nothing if the user follows the system.
 - `manifest.webmanifest` is for a phone or a computer that puts the interface on its home screen. The server writes it, because it has the title and the path prefix of the installation. It needs no session, so it says no more than the sign-in page. `pnpm icons` draws its pictures from `public/icon.svg`.
 - `<meta name="cookie-prefix" content="">` gets the value of `PAPERLESS_COOKIE_PREFIX`. `src/api/client.ts` needs it to find the CSRF token.
 - Browsers keep the files below `assets/` for a year, because their names change with their content. They never store `index.html`.

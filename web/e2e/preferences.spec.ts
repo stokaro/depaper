@@ -109,6 +109,8 @@ test('the bar of the browser has the mode that the user has chosen', async ({ pa
   await page.goto('dashboard');
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   expect(await barColor(page)).toBe('#12181c');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await barColor(page)).toBe('#12181c');
 });
 
 test('two tabs keep the changes of each other', async ({ context }) => {
