@@ -581,6 +581,12 @@
   depaper: "{document.one}"
   issue: 94
   reason: The task of a reading names its document. In the reference, nobody can see which document a failed task is about.
+- case: "documents-again/the text of the file replaces the one of a person"
+  field: body["results[].owner"][0]
+  reference: null
+  depaper: "{user.admin}"
+  issue: 422
+  reason: A queued reading records its requester so that the requester can cancel it before it starts.
 - case: "documents-again/the record of a reading in version 9"
   field: body["[0].related_document"][0]
   reference: null
