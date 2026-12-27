@@ -28,6 +28,10 @@ const FOR_EVERYBODY: [&str; 7] = [
     "/api/workflows/",
 ];
 
+/// Resources whose objects only the user who made them and superusers see. No grant
+/// changes that.
+const ONLY_FOR_THE_CREATOR: [&str; 1] = ["/api/share_links/"];
+
 /// Each answer has a new secret for the own account and nothing about objects, so
 /// two answers are never the same.
 const RANDOM: [&str; 1] = ["/api/profile/totp/"];
@@ -78,11 +82,17 @@ const EXCEPTIONS: [Exception; 5] = [
     Exception {
         tells: "a document or a version with this ID exists",
         because: "The task asks for 403 in place of 404 for the main document of a hidden file \
-                  (#32), and the same for its versions (#87), notes (#88) and history (#89), like \
-                  v3.6.3. The answer does not have the ID of the document.",
+                  (#32), and the same for its versions (#87), notes (#88), history (#89) and share \
+                  links (#96), like v3.6.3. The answer does not have the ID of the document.",
         is: |request| {
             let files = ["/root/", "/download/", "/preview/", "/thumb/", "/metadata/"];
-            let parts = ["/update_version/", "/versions/", "/notes/", "/history/"];
+            let parts = [
+                "/update_version/",
+                "/versions/",
+                "/notes/",
+                "/history/",
+                "/share_links/",
+            ];
             let mut names = files.iter().chain(&parts);
             names.any(|name| request.path.contains(name))
         },
@@ -197,7 +207,10 @@ async fn check_worlds(accounts: &Accounts<'_>, list: &str) {
     for clerk in &accounts.clerks {
         has_clerk |= clerk.get(&visible).await.status.is_success();
     }
-    assert!(has_clerk, "no clerk can see the object {visible}");
+    match ONLY_FOR_THE_CREATOR.contains(&list) {
+        true => assert!(!has_clerk, "a clerk can see the object {visible}"),
+        false => assert!(has_clerk, "no clerk can see the object {visible}"),
+    }
     if FOR_EVERYBODY.contains(&list) {
         return;
     }
@@ -221,7 +234,7 @@ fn lists(schema: &Value) -> Vec<String> {
 }
 
 /// What must be the same. The time of a new object is not, and neither is the
-/// random number of a new task.
+/// random number of a new task or the address of a new share link.
 fn shown(answer: &Answer) -> Value {
     fn without_new_values(value: &mut Value) {
         match value {
@@ -232,6 +245,12 @@ fn shown(answer: &Answer) -> Value {
                     && uuid::Uuid::parse_str(number).is_ok()
                 {
                     *number = "a random number".into();
+                }
+                // The address of a new share link.
+                if let Some(Value::String(slug)) = fields.get_mut("slug")
+                    && slug.len() == 50
+                {
+                    *slug = "a random address".into();
                 }
                 fields.values_mut().for_each(without_new_values);
             }

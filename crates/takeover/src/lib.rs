@@ -86,10 +86,17 @@ pub async fn has_history(places: &Places) -> Result<bool, Error> {
     Ok(!snapshot.all::<(i64,)>(first).await?.is_empty())
 }
 
+/// A database that the server can use.
+pub struct Prepared {
+    pub database: Database,
+    /// Whether this start has taken the data of an old installation over.
+    pub has_adopted: bool,
+}
+
 /// Brings the database to the state that the server needs. On an old
 /// installation, this takes the data over. The server may accept requests and
 /// start jobs only after it.
-pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Database, Error> {
+pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Prepared, Error> {
     // Without this folder, a first start would leave an empty archive, and the
     // next one would find the documents.
     if !files::is_directory(&places.media_directory).await? {
@@ -123,7 +130,10 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
         register(&mut database.writer().await?, version).await?;
         let is_taken_over = state.mark == Some(Takeover::Finished);
         way_back::look(places, &database, is_taken_over, is_beside_old_data).await?;
-        return Ok(database);
+        return Ok(Prepared {
+            database,
+            has_adopted: false,
+        });
     };
 
     tracing::info!(
@@ -147,7 +157,10 @@ pub async fn prepare(places: &Places, ptah: &Ptah, version: &str) -> Result<Data
     for news in &places.news {
         tracing::warn!("new with Depaper: {news}");
     }
-    Ok(database)
+    Ok(Prepared {
+        database,
+        has_adopted: true,
+    })
 }
 
 enum Archives {

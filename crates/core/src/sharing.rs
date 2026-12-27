@@ -471,7 +471,10 @@ pub(crate) async fn before_deletion_of_user(
     let mut objects = Vec::new();
     // Without a superuser, nobody can get the tasks.
     let tasks = superuser.is_none().then_some(Kind::Task);
-    for kind in Kind::with_owner().chain(tasks) {
+    // Nobody else can have a share link. It stops without its creator, and shows
+    // nothing to other users.
+    let kinds = Kind::with_owner().filter(|kind| !kind.needs_creator());
+    for kind in kinds.chain(tasks) {
         let count = Query::select()
             .expr(Expr::col(Alias::new("id")).count())
             .from(Alias::new(kind.place().table))

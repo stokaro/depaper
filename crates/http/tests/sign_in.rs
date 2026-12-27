@@ -576,7 +576,7 @@ async fn the_page_explains_where_a_visitor_comes_from() {
     assert!(fresh.text.contains("no account yet"), "{}", fresh.content());
     server.user("anna", &[]).await;
     for (query, text) in [
-        ("sharelink_notfound=1", "does not exist"),
+        ("sharelink_notfound=1", "is not valid"),
         ("sharelink_expired=1", "has expired"),
         ("loggedout=1", "signed out"),
     ] {

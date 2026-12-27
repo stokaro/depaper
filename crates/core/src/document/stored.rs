@@ -460,7 +460,7 @@ impl Archive {
     }
 }
 
-async fn one_stored(
+pub(crate) async fn one_stored(
     connection: &mut Connection,
     actor: &Actor,
     this: Expr,

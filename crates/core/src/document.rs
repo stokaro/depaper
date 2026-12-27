@@ -31,7 +31,7 @@ pub(crate) use change::{NumberProblem, move_into_trash, problem_of_number, these
 pub(crate) use facts::EndOfRequest;
 pub use facts::{Barcode, FileFacts};
 pub use field_query::{FieldQuery, QueryProblem};
-pub use filter::{Offsets, Related, TimeOf};
+pub use filter::{Related, TimeOf};
 pub use naming::FileNames;
 pub use note::{NoteFormat, NoteInput};
 pub use opening::{NotOpened, OpenedFile};

@@ -110,7 +110,7 @@ pub(crate) async fn require_for_this(
 
 /// The document of this file. Nobody else can change it until the end of the
 /// transaction, and the actor has the right for it.
-pub(super) async fn hold(
+pub(crate) async fn hold(
     connection: &mut Connection,
     actor: &Actor,
     access: Access,

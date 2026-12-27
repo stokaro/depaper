@@ -4,11 +4,10 @@
 //! nothing. The ID of a hidden object works, because the documents show it.
 
 use std::collections::BTreeSet;
-use std::ops::{Bound, RangeBounds};
+use std::ops::RangeBounds;
 
 use depaper_database::sea_query::{
-    Alias, CaseStatement, Condition, Expr, ExprTrait, Func, IntoTableRef, Query, SelectStatement,
-    TableRef,
+    Alias, Condition, Expr, ExprTrait, Func, IntoTableRef, Query, SelectStatement, TableRef,
 };
 use depaper_database::{Connection, DatePart, FromRow, System, folded};
 
@@ -16,7 +15,7 @@ use super::Document;
 use super::parts::{FIELDS, FILES, NOTES, TAGS, VALUES, can_be_found};
 use crate::access::column;
 use crate::custom_field::choices;
-use crate::object::{Filter, TextMatch};
+use crate::object::{Filter, Offsets, TextMatch, bounds, within};
 use crate::{Access, Action, Actor, Column, Date, Error, Kind, Right, sharing};
 
 const DOCUMENTS: &str = "depaper_documents";
@@ -39,11 +38,6 @@ pub enum TimeOf {
     Import,
     LastChange,
 }
-
-/// The difference of a time zone to UTC in seconds, and from which microsecond
-/// since 1970 on. The newest one is the first, and the last one also counts for
-/// all times before it.
-pub type Offsets = Vec<(i64, i32)>;
 
 impl Related {
     /// The table with the pairs, the column of the document in it, and the
@@ -163,31 +157,12 @@ fn named(reader: &Actor, related: Related, name: &TextMatch) -> Expr {
     related.any(related.id().in_subquery(visible))
 }
 
-fn within<V: Into<Expr> + Copy>(column: &Expr, range: &(Bound<V>, Bound<V>)) -> Condition {
-    let column = || column.clone();
-    let start = match range.0 {
-        Bound::Included(value) => Some(column().gte(value)),
-        Bound::Excluded(value) => Some(column().gt(value)),
-        Bound::Unbounded => None,
-    };
-    let end = match range.1 {
-        Bound::Included(value) => Some(column().lte(value)),
-        Bound::Excluded(value) => Some(column().lt(value)),
-        Bound::Unbounded => None,
-    };
-    Condition::all().add_option(start).add_option(end)
-}
-
-fn bounds<V: Copy>(range: &impl RangeBounds<V>) -> (Bound<V>, Bound<V>) {
-    (range.start_bound().cloned(), range.end_bound().cloned())
-}
-
 impl TimeOf {
-    fn column(self) -> Expr {
-        Kind::Document.column(match self {
+    fn column(self) -> &'static str {
+        match self {
             Self::Import => "added_at",
             Self::LastChange => "modified_at",
-        })
+        }
     }
 }
 
@@ -370,18 +345,12 @@ impl Document {
 
     /// By a point in time, in microseconds since 1970.
     pub fn at(time: TimeOf, range: impl RangeBounds<i64>) -> Filter<Self> {
-        let range = bounds(&range);
-        Filter::new(move |_, _| within(&time.column(), &range))
+        Filter::time(time.column(), range)
     }
 
-    /// By the month or the day of a point in time, in every year. The offsets
-    /// say which date it is in the time zone of the server.
+    /// By the month or the day of a point in time, see [`Filter::part_of_time`].
     pub fn at_part(time: TimeOf, part: DatePart, value: i64, offsets: Offsets) -> Filter<Self> {
-        Filter::new(move |_, system| {
-            let offset = local_offset(&time.column(), &offsets);
-            let date = system.date_of(time.column().add(offset));
-            Condition::all().add(system.date_part(part, date).eq(value))
-        })
+        Filter::part_of_time(time.column(), part, value, offsets)
     }
 
     /// Documents of this user that at least one other user or group can see
@@ -464,26 +433,6 @@ impl Document {
             Column::computed("note_count", note_count),
         ]
     }
-}
-
-/// The microseconds from UTC to the local time at this point in time.
-///
-/// All numbers are `i64`. PostgreSQL keeps the types of the first query with
-/// the same text, and refuses a later one with other types.
-fn local_offset(time: &Expr, offsets: &[(i64, i32)]) -> Expr {
-    let micros = |seconds: i32| Expr::val(i64::from(seconds) * 1_000_000);
-    let Some((&(_, last), newer)) = offsets.split_last() else {
-        return micros(0);
-    };
-    if newer.is_empty() {
-        return micros(last);
-    }
-    let cases = newer
-        .iter()
-        .fold(CaseStatement::new(), |cases, &(since, offset)| {
-            cases.case(time.clone().gte(since), micros(offset))
-        });
-    cases.finally(micros(last)).into()
 }
 
 /// The IDs of documents whose first file is also the first file of another
@@ -603,22 +552,7 @@ fn words(text: &str) -> BTreeSet<String> {
 
 #[cfg(test)]
 mod tests {
-    use depaper_database::sea_query::PostgresQueryBuilder;
-
     use super::*;
-
-    /// A connection to PostgreSQL uses a statement again by its text, with the
-    /// types of the first use.
-    #[test]
-    fn the_same_text_of_a_query_has_values_of_the_same_types() {
-        let query = |offsets| {
-            let offset = local_offset(&Expr::val(5_i64), offsets);
-            let (text, values) = Query::select().expr(offset).build(PostgresQueryBuilder);
-            let types: Vec<_> = values.iter().map(std::mem::discriminant).collect();
-            (text, types)
-        };
-        assert_eq!(query(&[]), query(&[(0, 3600)]));
-    }
 
     #[test]
     fn quotation_marks_keep_words_together() {

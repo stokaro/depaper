@@ -158,7 +158,9 @@ impl MetadataJson {
 /// the rest of the answer is still useful.
 async fn look(call: &Call, version: &mut StoredVersion, folder: Folder) -> Option<Seen> {
     // The log has the reason.
-    let opened = files::open(call, version, folder).await.ok()?;
+    let state = &call.request.state;
+    let opened = files::open(state, &call.actor, version, folder);
+    let opened = opened.await.ok()?;
     Some(Seen {
         folder,
         path: opened.path,

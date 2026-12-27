@@ -407,6 +407,18 @@ fn in_order(mut answer: Value) -> Value {
     answer
 }
 
+fn write_files(old: &Installation) {
+    for (name, content) in FILES {
+        fs::write(old.original(name), content).unwrap();
+    }
+    let archive = old.places.media_directory.join("documents/archive");
+    for (_, name, content) in ARCHIVE_FILES {
+        let path = archive.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+}
+
 /// Random letters and digits that need no quoting.
 fn random_name() -> String {
     random_password()[..32].to_owned()
@@ -482,6 +494,7 @@ fn is_known(path: &str) -> bool {
         "mail_accounts",
         "mail_rules",
         "saved_views",
+        "share_links",
         "storage_paths",
         "tags",
         "tasks",
@@ -491,7 +504,9 @@ fn is_known(path: &str) -> bool {
     ];
     let parts: Vec<_> = path.split('/').collect();
     match parts[..] {
-        ["", "api", "documents", _, part, ""] => ["history", "notes"].contains(&part),
+        ["", "api", "documents", _, part, ""] => {
+            ["history", "notes", "share_links"].contains(&part)
+        }
         ["", "api", resource, _] | ["", "api", resource, _, ""] => known.contains(&resource),
         _ => false,
     }
@@ -570,6 +585,7 @@ fn remove_additions(path: &str, content: &mut Value) {
         assert_eq!(own, env!("CARGO_PKG_VERSION"));
         assert_eq!(settings.remove("trash_cleanup_enabled").unwrap(), true);
         assert_eq!(settings.remove("time_zone").unwrap(), "UTC");
+        assert_eq!(settings.remove("public_address").unwrap(), Value::Null);
     }
     let documents = match content.get("results").is_some() {
         true => content["results"].as_array_mut().unwrap().iter_mut(),
@@ -694,15 +710,7 @@ fn found_by_search(address: &str, credential: &str) -> Value {
 #[tokio::test]
 async fn everybody_signs_in_and_gets_the_same_answers() {
     let old = Installation::old(System::Sqlite).await;
-    for (name, content) in FILES {
-        fs::write(old.original(name), content).unwrap();
-    }
-    let archive = old.places.media_directory.join("documents/archive");
-    for (_, name, content) in ARCHIVE_FILES {
-        let path = archive.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, content).unwrap();
-    }
+    write_files(&old);
     let mut credentials = Vec::new();
     for (name, id) in [("admin", 2), ("anna", 3), ("bert", 4)] {
         let (password, token) = give_credentials(&old, id).await;
@@ -755,6 +763,43 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);
     }
     assert!(compared >= 156, "{compared}");
+}
+
+/// Letters and mails have the addresses of these links.
+#[tokio::test]
+async fn an_old_share_link_works_as_long_as_its_creator_can_open_the_document() {
+    let old = Installation::old(System::Sqlite).await;
+    write_files(&old);
+    let (_, token) = give_credentials(&old, 2).await;
+    // The first link is from `admin`, and the second one from `anna`.
+    let deactivate = "UPDATE auth_user SET is_active = 0 WHERE id = 3";
+    old.run_old(deactivate).await;
+    let server = serve(&old);
+    server.wait_for("1 of 2 share links do not work, because the account of the creator");
+    let address = server.wait_for("listening on ");
+
+    let answers: BTreeMap<String, Value> = serde_json::from_str(ANSWERS).unwrap();
+    let visit = |id: i64| {
+        let link = &answers[&format!("admin /api/share_links/{id}/")]["body"];
+        let line = format!("GET /share/{}", link["slug"].as_str().unwrap());
+        exchange(&address, &line, &[], b"").unwrap()
+    };
+    let headers = [
+        ("Authorization", &*token),
+        ("Content-Type", "application/json"),
+    ];
+    let download = |path: &str| {
+        let line = format!("GET /api/documents/{path}");
+        exchange(&address, &line, &headers[..1], b"").unwrap()
+    };
+    let first = download("1/download/?original=true");
+    assert_eq!((first.0, visit(1)), (200, first));
+    assert_eq!(visit(2).0, 302);
+    let line = "PATCH /api/users/3/";
+    let active = exchange(&address, line, &headers, br#"{"is_active": true}"#).unwrap();
+    assert_eq!(active.0, 200);
+    let second = download("2/download/");
+    assert_eq!((second.0, visit(2)), (200, second));
 }
 
 /// The files of one document, as a client gets them. A refused one is its
