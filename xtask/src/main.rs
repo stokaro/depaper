@@ -151,7 +151,9 @@ fn test(root: &Path, half: Option<Half>, selection: &[&str]) -> Result<()> {
     let run = |targets: &[&str]| {
         // With `--package`, the dependencies would get other features, and the
         // two halves could not share the cache of CI.
-        let test = ["test", "--workspace", "--locked"];
+        // One run shows all failures. Otherwise the next one comes only after the
+        // first one is repaired, and an hour later in CI.
+        let test = ["test", "--workspace", "--locked", "--no-fail-fast"];
         cargo(root, &[&test, targets, &["--"], selection].concat())
     };
     let Some(half) = half else { return run(&[]) };
@@ -159,7 +161,8 @@ fn test(root: &Path, half: Option<Half>, selection: &[&str]) -> Result<()> {
     let mut targets: Vec<_> = programs.iter().flat_map(|name| ["--test", name]).collect();
     if half == Half::First {
         targets.extend(["--lib", "--bins"]);
-        run(&["--doc"])?;
+        let documentation = run(&["--doc"]);
+        return run(&targets).and(documentation);
     }
     run(&targets)
 }
