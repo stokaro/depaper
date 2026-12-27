@@ -335,7 +335,7 @@ A link in a mail starts with `PAPERLESS_URL`. Without it, Depaper uses the host 
 | `PAPERLESS_DATE_ORDER` | How to read a [date on the paper](imports.md#the-date-on-the-paper) such as `03/04/2021`: the letters `D`, `M` and `Y` in one order, `DMY` by default |
 | `PAPERLESS_FILENAME_DATE_ORDER` | The same for a date in the name of the file. Without it, Depaper does not look there. |
 | `PAPERLESS_DATE_PARSER_LANGUAGES` | The languages for the names of months, for example `en+de` or `en-AU+de`. Without it, the languages of `PAPERLESS_OCR_LANGUAGE` count, or all of them if none has names here. An unknown language stops the start. |
-| `PAPERLESS_IGNORE_DATES` | Dates that say nothing about a document, for example your birthday, with commas between them: `03.04.1980,1982-12-31`. They are in numbers and in the order of `PAPERLESS_DATE_ORDER`. |
+| `PAPERLESS_IGNORE_DATES` | Dates that say nothing about a document, for example your birthday, with commas between them: `03.04.1980,1982-12-31`. They have the forms and the order of the other dates, without a comma inside. Write the year with four digits: `01.02.63` is in 2063. |
 | `PAPERLESS_THUMBNAIL_FONT_NAME` | The font file for the thumbnails of texts. Depaper has a font of its own, and uses it with a warning if this file does not work. |
 | `DEPAPER_MAX_UPLOAD_SIZE` | The largest upload in MiB, for example `200`. By default, and with 0, there is no limit. Only Depaper has this setting. |
 

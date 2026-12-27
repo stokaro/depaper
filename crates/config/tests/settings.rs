@@ -920,6 +920,21 @@ fn the_dates_to_ignore_have_the_order_of_the_other_dates() {
         ["1973-01-02", "2019-12-31", "2021-03-04"]
     );
     assert_eq!(ignored("", ""), [""; 0]);
+    // The names of the months have the languages of the other dates.
+    assert_eq!(ignored("DMY", "3 April 2021"), ["2021-04-03"]);
+}
+
+#[test]
+fn a_short_year_of_the_future_in_the_dates_to_ignore_is_a_warning() {
+    let warnings = |text| load_text(&[("PAPERLESS_IGNORE_DATES", text)]).warnings;
+    let [warning] = &warnings("03.04.2021,01.02.63")[..] else {
+        panic!("not one warning");
+    };
+    assert!(
+        warning.contains("place 2") && warning.contains("2063"),
+        "{warning}"
+    );
+    assert_eq!(warnings("01.02.1963,01.02.2063"), [""; 0]);
 }
 
 #[test]

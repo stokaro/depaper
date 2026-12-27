@@ -695,13 +695,14 @@ impl Dates {
         let order = date_order(values, "PAPERLESS_DATE_ORDER", "DMY counts");
         let order = order.unwrap_or(DateOrder::DMY);
         let without = "no name of a file is searched for a date";
+        let languages = values
+            .get_filled("PAPERLESS_DATE_PARSER_LANGUAGES")
+            .unwrap_or_else(|| Languages::of_text_recognition(ocr_language));
         Self {
             order,
             order_in_file_names: date_order(values, "PAPERLESS_FILENAME_DATE_ORDER", without),
-            languages: values
-                .get_filled("PAPERLESS_DATE_PARSER_LANGUAGES")
-                .unwrap_or_else(|| Languages::of_text_recognition(ocr_language)),
-            ignored: ignored_dates(values, order),
+            ignored: ignored_dates(values, order, &languages),
+            languages,
         }
     }
 }
@@ -719,21 +720,30 @@ fn date_order(values: &mut Values, name: &'static str, without: &str) -> Option<
     order.ok()
 }
 
-fn ignored_dates(values: &mut Values, order: DateOrder) -> BTreeSet<Date> {
+fn ignored_dates(values: &mut Values, order: DateOrder, languages: &Languages) -> BTreeSet<Date> {
     const NAME: &str = "PAPERLESS_IGNORE_DATES";
     let text: String = values.get(NAME).unwrap_or_default();
+    let now = TimeZone::UTC.to_datetime(jiff::Timestamp::now());
+    let this_year = i32::from(now.year());
     let mut ignored = BTreeSet::new();
-    for (place, date) in (1..).zip(text.split(',')) {
-        if date.trim().is_empty() {
+    for (place, entry) in (1..).zip(text.split(',')) {
+        if entry.trim().is_empty() {
             continue;
         }
-        match depaper_dates::read(date, order) {
+        match depaper_dates::read(entry, order, languages) {
             Ok(date) => {
+                let year = date.year();
+                if year > this_year && !entry.contains(&year.to_string()) {
+                    values.warnings.push(format!(
+                        "the entry at place {place} in {NAME} is a day of the year {year}; for an \
+                         earlier one, write the year with four digits"
+                    ));
+                }
                 ignored.insert(date);
             }
             Err(error) => values.problems.push(format!(
-                "{NAME} has a wrong entry at place {place}: {error}; write the dates in numbers in \
-                 the order {order}, with commas between them, for example 03.04.2021,2019-12-31"
+                "{NAME} has a wrong entry at place {place}: {error}; write the dates in the order \
+                 {order}, with commas between them, for example 03.04.2021,2019-12-31"
             )),
         }
     }

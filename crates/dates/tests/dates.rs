@@ -165,7 +165,7 @@ fn the_name_of_a_month_has_a_language() {
         ("hu", &["2021. március 5."]),
         ("tr", &["5 Mart 2021", "5 MART 2021"]),
         ("el", &["5 Μαρτίου 2021"]),
-        ("vi", &["5 tháng 3, 2021"]),
+        ("vi", &["5 tháng 3, 2021", "ngày 5 tháng 3 năm 2021"]),
         ("gd", &["5 dhen Mhàrt 2021"]),
     ] {
         let own = search("DMY", language);
@@ -225,18 +225,20 @@ fn a_date_can_have_another_number_behind_another_sign() {
 
 #[test]
 fn a_single_date_can_be_in_the_future() {
+    let languages = Languages::of_codes("en").unwrap();
     let read = |text, order: &str| {
-        let date = depaper_dates::read(text, order.parse().unwrap());
+        let date = depaper_dates::read(text, order.parse().unwrap(), &languages);
         date.map(|date| date.to_string()).unwrap_or_default()
     };
     for (text, order, expected) in [
         ("03.04.2021", "DMY", "2021-04-03"),
         (" 03/04/2021 ", "MDY", "2021-03-04"),
+        ("3 April 2021", "DMY", "2021-04-03"),
         ("2031-04-03", "DMY", "2031-04-03"),
         ("01.02.63", "DMY", "2063-02-01"),
         ("31.02.2021", "DMY", ""),
         ("03.04.2021 and more", "DMY", ""),
-        ("3 April 2021", "DMY", ""),
+        ("3 avril 2021", "DMY", ""),
         ("", "DMY", ""),
     ] {
         assert_eq!(read(text, order), expected, "{text}");

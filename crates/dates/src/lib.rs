@@ -98,17 +98,13 @@ impl fmt::Display for DateOrder {
 #[error("this is not a date of the calendar")]
 pub struct NoDate;
 
-/// Reads a text that is a date in numbers and nothing else, for example `03.04.2021`.
+/// Reads a text that is a date and nothing else, for example `03.04.2021` or `3 April 2021`.
 ///
 /// # Errors
 ///
 /// The text is no such date.
-pub fn read(text: &str, order: DateOrder) -> Result<Date, NoDate> {
-    let languages = Languages::none();
-    let reading = scan::Reading {
-        order,
-        languages: &languages,
-    };
+pub fn read(text: &str, order: DateOrder, languages: &Languages) -> Result<Date, NoDate> {
+    let reading = scan::Reading { order, languages };
     reading.whole(text.trim()).ok_or(NoDate)
 }
 

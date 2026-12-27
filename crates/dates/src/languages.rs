@@ -106,8 +106,9 @@ const MORE_NAMES: &[(&str, &str, u8)] = &[
     ("en", "sept", 9),
 ];
 
-/// The CLDR writes `3 April 2021`, and many people write `3rd of April 2021`.
-const MORE_BETWEEN: &[(&str, &str)] = &[("en", "of")];
+/// The CLDR writes `3 April 2021` and `3 tháng 4, 2021`. Many people write `3rd of April
+/// 2021` and `ngày 3 tháng 4 năm 2021`.
+const MORE_BETWEEN: &[(&str, &str)] = &[("en", "of"), ("vi", "năm")];
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("there are no names of months for the language {0:?}")]
@@ -154,7 +155,7 @@ impl Languages {
         found.unwrap_or_else(|_| Self::none())
     }
 
-    pub(crate) fn none() -> Self {
+    fn none() -> Self {
         Self {
             months: BTreeMap::new(),
             between: BTreeSet::new(),
