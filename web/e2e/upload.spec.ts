@@ -87,6 +87,9 @@ test('of three files goes on when one is refused, and leads to the documents', a
   const list = page.getByRole('dialog', { name: 'Notifications' });
   await expect(list.getByRole('link', { name: 'two' })).toBeVisible();
   await expect(list.getByText(/program.bin.* was not added/)).toBeVisible();
+  await list.getByText('Details', { exact: true }).click();
+  await expect(list).toContainText('/paperless/api/documents/post_document/ 400');
+  await expect(list).toContainText('This type of file cannot be imported.');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Notifications' })).toBeVisible();
   await page.keyboard.press('Escape');

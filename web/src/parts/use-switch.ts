@@ -1,7 +1,6 @@
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { isAway } from '../api/failure.ts';
-import { detailsOf } from '../attributes/kinds.ts';
+import { isAway, requestDetails } from '../api/failure.ts';
 import { notify } from '../notices/store.ts';
 import { useApp } from '../start/app.tsx';
 import { useFailureText } from './message.tsx';
@@ -68,7 +67,7 @@ export function useSwitch({
         notify({
           kind: 'alarm',
           text: language.current().text(isUnknown ? 'label-save-open' : 'label-not-saved', { name }),
-          ...(!isUnknown && { details: detailsOf(error) || failureText(error) }),
+          ...(!isUnknown && { details: requestDetails(error, failureText(error)) }),
         });
         // After a refusal, the value of the list is still right.
         if (wishes.current.get(id) === sent)

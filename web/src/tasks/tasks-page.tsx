@@ -2,7 +2,7 @@ import { type QueryClient, useMutation, useQueries, useQuery, useQueryClient } f
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { RequestError } from '../api/client.ts';
-import { isAway } from '../api/failure.ts';
+import { isAway, requestDetails } from '../api/failure.ts';
 import { olderCopiesQuery } from '../api/queries.ts';
 import { pageFrom, withPage } from '../documents/list-address.ts';
 import { useKeys } from '../keys/use-keys.ts';
@@ -294,7 +294,7 @@ function useDismissal(queries: QueryClient) {
       notify({
         kind: 'alarm',
         text: text(isUnknown ? 'tasks-dismiss-open' : 'tasks-dismiss-failed'),
-        ...(!isUnknown && { details: Object.values(error.reasons).join(' ') || failureText(error) }),
+        ...(!isUnknown && { details: requestDetails(error, failureText(error)) }),
       });
     },
     onSettled: () => loadTasksAgain(queries),

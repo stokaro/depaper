@@ -106,10 +106,14 @@ export class UploadStore {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private hasNews = false;
   private readonly server: UploadServer;
-  private readonly onFinished: (upload: Upload) => void;
+  private readonly onFinished: (upload: Upload, error?: unknown) => void;
   private readonly maySeeTasks: () => boolean;
 
-  constructor(server: UploadServer, onFinished: (upload: Upload) => void, maySeeTasks: () => boolean) {
+  constructor(
+    server: UploadServer,
+    onFinished: (upload: Upload, error?: unknown) => void,
+    maySeeTasks: () => boolean,
+  ) {
     this.server = server;
     this.onFinished = onFinished;
     this.maySeeTasks = maySeeTasks;
@@ -340,15 +344,15 @@ export class UploadStore {
       this.change(entry, { step: 'queued', sent: 0 });
     } else {
       const canRepeat = isIncomplete(error) || (kind !== 'refused' && kind !== 'forbidden');
-      this.finish(entry, 'failed', refusalOf(error), canRepeat);
+      this.finish(entry, 'failed', refusalOf(error), canRepeat, error);
     }
   }
 
-  private finish(entry: Entry, step: Step, outcome?: Outcome, canRepeat = false): void {
+  private finish(entry: Entry, step: Step, outcome?: Outcome, canRepeat = false, error?: unknown): void {
     this.change(entry, { step, canRepeat: canRepeat && !!entry.file, ...(outcome && { outcome }) });
     // The browser may forget a large file now.
     if (!canRepeat) delete entry.file;
-    this.onFinished(entry.upload);
+    this.onFinished(entry.upload, error);
   }
 
   private entry(name: string, step: Step, rest: { file?: File }): Entry {
