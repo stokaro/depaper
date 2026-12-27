@@ -1177,6 +1177,7 @@ fn a_chart_that_reads_too_much_leaves_nothing_for_the_others() {
         r#"<table:table-row table:number-rows-repeated="150000""#,
         1,
     );
+    let rows = rows + &row(&[cell("", ""), number("2", "", "2")].concat());
     let columns = r#"<table:table-column table:number-columns-repeated="2"/>"#;
     let series = r#"<chart:series chart:values-cell-range-address="'My data'.A1:.B150000"/>"#;
     let chart = chart("", "'My data'.A1:.A2", "'My data'.A1:.A2", "");
