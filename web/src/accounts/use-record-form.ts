@@ -153,6 +153,8 @@ export function useRecordForm<Fields extends object, Stored extends { id: number
     onSettled: () => {
       isSending.current = false;
     },
+    // The entries can have a password, so they go with the dialog.
+    gcTime: 0,
   });
   const { error } = save;
   const lost = error instanceof Unanswered ? (error.sent as Draft<Fields>) : undefined;

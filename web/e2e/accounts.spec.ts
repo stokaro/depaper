@@ -152,6 +152,21 @@ test.describe('a user', () => {
     expect(Object.keys(sent[0] as object)).toEqual(['user_permissions']);
   });
 
+  test('gets all rights below a heading with one press', async ({ page }) => {
+    await edit(page, 'office');
+    await press(page, 'Sharing', 'All');
+    await expect(box(page, 'Sharing', 'All')).toBeChecked();
+    for (const type of ['Share links', 'Share links for several documents']) {
+      await expect(box(page, type, 'All')).toBeChecked();
+    }
+    await expect(box(page, 'Everything', 'All')).toHaveJSProperty('indeterminate', true);
+    await save(page);
+    await expect(dialog(page)).toHaveCount(0);
+    const { user_permissions: own } = await user(page, office);
+    const types = ['sharelink', 'sharelinkbundle'];
+    expect(own.filter((code) => types.some((type) => code.endsWith(`_${type}`)))).toHaveLength(8);
+  });
+
   test('sends nothing without a change', async ({ page }) => {
     const sent = sentChanges(page);
     await edit(page, 'bert');
@@ -233,6 +248,36 @@ test.describe('a user', () => {
     await expect(dialog(page)).toContainText('This is your own password');
     await save(page);
     await expect(page).toHaveURL(/\/accounts\/login\/\?next=%2F.*usersgroups$/);
+  });
+});
+
+test.describe('the own account', () => {
+  const warning = 'only somebody else can give them back';
+
+  test('warns a superuser who gives the rank away', async ({ page }) => {
+    await edit(page, 'anna');
+    await expect(dialog(page)).not.toContainText(warning);
+    const superuser = dialog(page).getByRole('checkbox', { name: 'Superuser' });
+    await superuser.press('Space');
+    await expect(dialog(page).getByRole('status').filter({ hasText: warning })).toBeInViewport();
+    await superuser.press('Space');
+    await expect(dialog(page)).not.toContainText(warning);
+  });
+
+  test('warns when rights go with a group or from the table', async ({ page }) => {
+    await change(page, `users/${bert}`, { user_permissions: manager });
+    await asUser(page, { id: bert, permissions: [...manager, 'view_tag'] });
+    await edit(page, 'bert');
+    await press(page, 'Users', 'Delete');
+    await expect(dialog(page)).toContainText(warning);
+    await press(page, 'Users', 'Delete');
+    await expect(dialog(page)).not.toContainText(warning);
+    await leaveGroup(page, 'Family');
+    await expect(dialog(page)).toContainText(warning);
+    await edit(page, 'office');
+    await press(page, 'Users', 'All');
+    await press(page, 'Users', 'All');
+    await expect(dialog(page)).not.toContainText(warning);
   });
 });
 
@@ -391,12 +436,14 @@ test('the keyboard reaches each box with the arrow keys, and Tab leaves the tabl
   for (let presses = 0; presses < 2; presses += 1) await page.keyboard.press('ArrowRight');
   await expect(box(page, 'Everything', 'All')).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(box(page, 'Documents and labels', 'All')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(box(page, 'Documents', 'All')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
-  await expect(box(page, 'Tags', 'Add')).toBeFocused();
+  await expect(box(page, 'Notes', 'Add')).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(box(page, 'Tags', 'Add')).toBeChecked();
+  await expect(box(page, 'Notes', 'Add')).toBeChecked();
   await page.keyboard.press('Tab');
   await expect(dialog(page).getByRole('grid').locator(':focus')).toHaveCount(0);
   await expect(dialog(page).locator(':focus')).toHaveCount(1);

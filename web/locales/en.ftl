@@ -2344,6 +2344,8 @@ user-first-name = First name
 user-last-name = Last name
 user-active = Active
 user-active-hint = An account that is not active stays with everything that belongs to it, but nobody can sign in to it.
+# Beside the button "Save", when somebody takes rights away from the own account
+own-rights-note = This is your own account. After saving, it has fewer rights, and only somebody else can give them back.
 own-inactive-note = This is your own account. After saving, you are signed out and cannot sign in again.
 user-staff = Administrator
 user-staff-hint = Sees the background tasks of all users and the log files. They have the names and titles of all documents, also of those that are not shared. The rights below stay as they are.
@@ -2372,6 +2374,12 @@ rights-unseen =
        *[other] { $count } more rights that are not in this table stay as they are.
     }
 rights-everything = Everything
+# Headings in the table. Each one also has a box that gives all rights below it.
+rights-documents = Documents and labels
+rights-sharing = Sharing
+rights-automation = Mail and automation
+rights-people = People
+rights-server = Server and interface
 # Headings of the columns
 right-type = For
 right-all = All

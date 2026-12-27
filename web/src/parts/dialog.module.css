@@ -76,6 +76,11 @@
   padding-block-start: var(--space-6);
 }
 
+/* A note above the buttons needs more room. */
+.wide .dialog:has(.actions [role="status"]) {
+  scroll-padding-block-end: calc(var(--control) + 9rem);
+}
+
 .wide .actions {
   position: sticky;
   z-index: 2;

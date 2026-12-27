@@ -85,6 +85,7 @@ export function AccountDialogFrame({
   fields,
   isIncomplete = false,
   refusal,
+  note,
   conflicts,
   onSubmit,
   onClose,
@@ -112,6 +113,8 @@ export function AccountDialogFrame({
   isIncomplete?: boolean;
   /** The user wanted to save such an entry. Another object for each try. */
   refusal?: object | undefined;
+  /** What the save would do. The form is long, so it stands beside the button. */
+  note?: string | undefined;
   conflicts: readonly { field: string; value: string }[];
   onSubmit: () => void;
   onClose: () => void;
@@ -135,6 +138,11 @@ export function AccountDialogFrame({
       onClose={onClose}
       actions={
         <>
+          {note && (
+            <div className={styles.note}>
+              <Message kind="info">{note}</Message>
+            </div>
+          )}
           <ActionButton main type="submit" form={formId} isDisabled={isEmpty || isSaving}>
             {text(isSaving ? 'saving' : isNew ? 'create' : 'save')}
           </ActionButton>

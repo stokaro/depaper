@@ -2047,6 +2047,7 @@ user-first-name = Vorname
 user-last-name = Nachname
 user-active = Aktiv
 user-active-hint = Ein Konto, das nicht aktiv ist, bleibt mit allem, was ihm gehört. Anmelden kann sich damit niemand.
+own-rights-note = Das ist Ihr eigenes Konto. Nach dem Speichern hat es weniger Rechte, und nur jemand anders kann sie zurückgeben.
 own-inactive-note = Das ist Ihr eigenes Konto. Nach dem Speichern sind Sie abgemeldet und können sich nicht wieder anmelden.
 user-staff = Administrator
 user-staff-hint = Sieht die Aufgaben aller Benutzer und die Protokolle des Servers. Darin stehen Namen und Titel aller Dokumente, auch wenn sie nicht freigegeben sind. Die Rechte unten bleiben, wie sie sind.
@@ -2070,6 +2071,11 @@ rights-unseen =
        *[other] { $count } weitere Rechte, die nicht in dieser Tabelle stehen, bleiben, wie sie sind.
     }
 rights-everything = Alles
+rights-documents = Dokumente und Merkmale
+rights-sharing = Freigabe
+rights-automation = E-Mail und Automatik
+rights-people = Personen
+rights-server = Server und Oberfläche
 right-type = Für
 right-all = Alle
 right-add = Anlegen

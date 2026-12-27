@@ -1,7 +1,18 @@
 import { expect, test } from 'vitest';
-import { codesOf, inheritedFrom, isLocked, pressed, type Rights, rightRows, stateOf } from './rights.ts';
+import {
+  codesOf,
+  inheritedFrom,
+  isLocked,
+  losesRights,
+  pressed,
+  type Rights,
+  rightSections,
+  rowsOf,
+  stateOf,
+} from './rights.ts';
 
-const rows = rightRows(true);
+const rowsWith = (hasHistory: boolean) => rowsOf(rightSections(hasHistory));
+const rows = rowsWith(true);
 const tags = ['add_tag', 'change_tag', 'delete_tag', 'view_tag'];
 const rights = (changes: Partial<Rights>): Rights => ({
   own: [],
@@ -11,16 +22,10 @@ const rights = (changes: Partial<Rights>): Rights => ({
   ...changes,
 });
 
-test('has a row for each type in the order of the contract, and the special ones only with View', () => {
+test('has a row for each type, and the special ones only with View', () => {
+  expect(new Set(rows.map(({ type }) => type)).size).toBe(23);
   expect(rows).toHaveLength(23);
-  expect(rows.slice(0, 5).map(({ type }) => type)).toEqual([
-    'document',
-    'tag',
-    'correspondent',
-    'documenttype',
-    'storagepath',
-  ]);
-  expect(rows[1]?.codes).toEqual({
+  expect(rows.find(({ type }) => type === 'tag')?.codes).toEqual({
     add: 'add_tag',
     change: 'change_tag',
     delete: 'delete_tag',
@@ -34,7 +39,7 @@ test('has a row for each type in the order of the contract, and the special ones
 });
 
 test('has no row for the history without one on the server', () => {
-  expect(rightRows(false).map(({ type }) => type)).not.toContain('logentry');
+  expect(rowsWith(false).map(({ type }) => type)).not.toContain('logentry');
 });
 
 test('turns a row on, and off again when all of it is on', () => {
@@ -48,7 +53,7 @@ test('turns a row on, and off again when all of it is on', () => {
 
 test('leaves rights alone that no box shows', () => {
   const own = ['view_session', 'view_logentry'];
-  const everything = codesOf(rightRows(false));
+  const everything = codesOf(rowsWith(false));
   const all = pressed(rights({ own }), everything);
   expect(all).toEqual(expect.arrayContaining(own));
   expect(pressed(rights({ own: all }), everything)).toEqual(own);
@@ -106,4 +111,17 @@ test('takes the stored rights for somebody who may not see the groups', () => {
       ['view_user', []],
     ]),
   );
+});
+
+test('knows when an account loses rights', () => {
+  const before = rights({ own: ['view_tag'], inherited: new Map([['view_note', ['Family']]]) });
+  expect(losesRights(before, before)).toBe(false);
+  expect(losesRights(before, rights({ own: ['view_tag', 'view_note', 'add_tag'] }))).toBe(false);
+  expect(losesRights(before, rights({ own: ['view_tag'] }))).toBe(true);
+  expect(losesRights(before, rights({ inherited: before.inherited }))).toBe(true);
+  expect(losesRights(before, rights({ isSuperuser: true }))).toBe(false);
+  // All rights one by one are still less than a superuser has.
+  const superuser = rights({ isSuperuser: true });
+  expect(losesRights(superuser, rights({ own: codesOf(rows) }))).toBe(true);
+  expect(losesRights({ ...superuser, own: ['view_tag'] }, superuser)).toBe(false);
 });

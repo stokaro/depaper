@@ -1299,6 +1299,7 @@ export interface Messages {
   'user-last-name': undefined;
   'user-active': undefined;
   'user-active-hint': undefined;
+  'own-rights-note': undefined;
   'own-inactive-note': undefined;
   'user-staff': undefined;
   'user-staff-hint': undefined;
@@ -1317,6 +1318,11 @@ export interface Messages {
   'rights-limited': undefined;
   'rights-unseen': { count: number };
   'rights-everything': undefined;
+  'rights-documents': undefined;
+  'rights-sharing': undefined;
+  'rights-automation': undefined;
+  'rights-people': undefined;
+  'rights-server': undefined;
   'right-type': undefined;
   'right-all': undefined;
   'right-add': undefined;

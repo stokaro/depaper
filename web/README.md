@@ -298,7 +298,7 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 
 - **The server decides.** The page locks what the server would refuse, but only the server knows everything, for example that somebody has more rights than the person who changes the password. Its reason then stands in the dialog.
 - **A save sends only what the user has changed.** It reads the account first, so a right that somebody else has just given stays. For a name that two people have changed, the dialog asks.
-- **`rights.ts` has the rows of the table** in the order of the API. A right of the server without a row is never lost: a press on "Everything" does not touch it, and the dialog says how many there are.
+- **`rights.ts` has the rows of the table** in groups that a person looks for, and not in the order of the API. A heading is a row like "Everything": it has a name and one box for all rights below it. A right of the server without a row is never lost: a press on "Everything" does not touch it, and the dialog says how many there are.
 - **Rights from groups follow the groups in the form**, and not the stored ones. Somebody who may not see the groups gets them from `inherited_permissions`.
 - **The table is one stop for the Tab key**, and the arrow keys go from box to box. The name of each box has its row and its column. On a phone, there are no columns, and each box has its word beside it.
 - **A new password ends all sessions of the account.** For the own account, the page leads to the sign-in. After a lost answer, nobody can read whether the server has the password, so the dialog sends it again.

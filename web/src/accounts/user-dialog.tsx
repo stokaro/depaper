@@ -25,7 +25,7 @@ import {
   turnOffSecondFactor,
   type User,
 } from './requests.ts';
-import { inheritedFrom, type Rights } from './rights.ts';
+import { inheritedFrom, losesRights, type Rights } from './rights.ts';
 import { RightsFields } from './rights-fields.tsx';
 import { type RecordKind, useRecordForm } from './use-record-form.ts';
 
@@ -137,17 +137,19 @@ function OpenDialog({ id, onClose }: AccountDialogProps) {
   /** Only a superuser can change these, and the server refuses it to everybody else. */
   const rank = { isReadOnly: !isSuperuser };
 
-  const rights: Rights | undefined = values && {
-    own: values.user_permissions,
+  const rightsOf = (fields: UserFields): Rights => ({
+    own: fields.user_permissions,
     inherited: inheritedFrom(
       seesGroups ? groups : null,
-      values.groups,
+      fields.groups,
       form.stored?.inherited_permissions ?? [],
     ),
-    isSuperuser: values.is_superuser,
+    isSuperuser: fields.is_superuser,
     mayGive: (code) =>
       isSuperuser || myself.permissions.includes(code) || !!draft?.stored.user_permissions.includes(code),
-  };
+  });
+  const rights = values && rightsOf(values);
+  const isLosing = isOwn && !!draft && !!rights && losesRights(rightsOf(draft.stored), rights);
   const textOf = (name: keyof UserFields): string => {
     const value = draft?.stored[name];
     if (typeof value === 'boolean') return text(value ? 'yes' : 'no');
@@ -166,6 +168,7 @@ function OpenDialog({ id, onClose }: AccountDialogProps) {
         if (!isIncomplete) form.save();
       }}
       onClose={onClose}
+      note={isLosing ? text('own-rights-note') : undefined}
       conflicts={form.conflicts.map((name) => ({ field: text(fieldNames[name]), value: textOf(name) }))}
     >
       {values && rights && (

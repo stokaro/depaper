@@ -52,6 +52,18 @@
   font-weight: 550;
 }
 
+/* The heading of the types below it. */
+.section {
+  background: var(--well);
+}
+
+.table .section .type {
+  padding-inline-start: var(--space-2);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-weight: 550;
+}
+
 .note,
 .source,
 .warning {
@@ -109,5 +121,16 @@
 
   .table .none {
     display: none;
+  }
+
+  /* The name and its box have one line. */
+  .table .section {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-block: 0;
+  }
+
+  .table .section .type {
+    grid-column: 1;
   }
 }

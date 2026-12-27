@@ -439,6 +439,16 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the own account of a superuser who gives the rank away',
+    prepare: async (page) => {
+      await ownArchive(page);
+      await page.goto('usersgroups');
+      await page.getByRole('button', { name: 'anna', exact: true }).click();
+      await page.getByRole('checkbox', { name: 'Superuser' }).press('Space');
+      await expect(page.getByText('only somebody else can give them back')).toBeVisible();
+    },
+  },
+  {
     name: 'the users for somebody with few rights',
     prepare: async (page) => {
       const permissions = ['view_uisettings', 'view_user', 'change_user', 'delete_user'];

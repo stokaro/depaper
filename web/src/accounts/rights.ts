@@ -7,47 +7,63 @@
 export const actions = ['add', 'change', 'delete', 'view'] as const;
 export type Action = (typeof actions)[number];
 
-const types = [
-  'document',
-  'tag',
-  'correspondent',
-  'documenttype',
-  'storagepath',
-  'savedview',
-  'paperlesstask',
-  'applicationconfiguration',
-  'uisettings',
-  'logentry',
-  'note',
-  'mailaccount',
-  'mailrule',
-  'user',
-  'group',
-  'sharelink',
-  'sharelinkbundle',
-  'customfield',
-  'workflow',
-  'ocrtemplate',
-  'processedmail',
-] as const;
-const onlyView = ['global_statistics', 'system_monitoring'] as const;
+/** What belongs together for a person who looks for a right. The API has another order. */
+const sections = {
+  documents: [
+    'document',
+    'note',
+    'logentry',
+    'tag',
+    'correspondent',
+    'documenttype',
+    'storagepath',
+    'customfield',
+    'savedview',
+  ],
+  sharing: ['sharelink', 'sharelinkbundle'],
+  automation: ['mailaccount', 'mailrule', 'processedmail', 'workflow', 'ocrtemplate'],
+  people: ['user', 'group'],
+  server: [
+    'uisettings',
+    'applicationconfiguration',
+    'paperlesstask',
+    'global_statistics',
+    'system_monitoring',
+  ],
+} as const;
+/** The server knows no other right for these. */
+const onlyView: readonly RightType[] = ['global_statistics', 'system_monitoring'];
 
-export type RightType = (typeof types)[number] | (typeof onlyView)[number];
+export type RightSection = keyof typeof sections;
+export type RightType = (typeof sections)[RightSection][number];
 
 export interface RightRow {
   type: RightType;
   codes: Partial<Record<Action, string>>;
 }
 
-/** Without the history on the server, nobody can see one, and the row would only raise questions. */
-export function rightRows(hasHistory: boolean): RightRow[] {
-  const all = types.map((type) => ({
-    type,
-    codes: Object.fromEntries(actions.map((action) => [action, `${action}_${type}`])),
-  }));
-  const single = onlyView.map((type) => ({ type, codes: { view: `view_${type}` } }));
-  return [...all, ...single].filter(({ type }) => hasHistory || type !== 'logentry');
+export interface SectionRows {
+  section: RightSection;
+  rows: RightRow[];
 }
+
+/** Without the history on the server, nobody can see one, and the row would only raise questions. */
+export function rightSections(hasHistory: boolean): SectionRows[] {
+  const codes = (type: RightType) =>
+    Object.fromEntries(
+      actions
+        .filter((action) => action === 'view' || !onlyView.includes(type))
+        .map((action) => [action, `${action}_${type}`]),
+    );
+  return (Object.keys(sections) as RightSection[]).map((section) => ({
+    section,
+    rows: sections[section]
+      .filter((type) => hasHistory || type !== 'logentry')
+      .map((type) => ({ type, codes: codes(type) })),
+  }));
+}
+
+export const rowsOf = (sections: readonly SectionRows[]): RightRow[] => sections.flatMap(({ rows }) => rows);
 
 export const codesOf = (rows: readonly RightRow[]): string[] =>
   rows.flatMap(({ codes }) => Object.values(codes));
@@ -69,6 +85,12 @@ export const isGranted = ({ own, inherited, isSuperuser }: Rights, code: string)
 /** A right that comes from somewhere else stays, and a right that the person lacks can only go away. */
 export const isLocked = (rights: Rights, code: string): boolean =>
   rights.isSuperuser || rights.inherited.has(code) || !(rights.own.includes(code) || rights.mayGive(code));
+
+/** Whether an account has fewer rights after a change of the form. */
+export function losesRights(before: Rights, after: Rights): boolean {
+  if (before.isSuperuser) return !after.isSuperuser;
+  return [...before.own, ...before.inherited.keys()].some((code) => !isGranted(after, code));
+}
 
 export type BoxState = 'all' | 'some' | 'none';
 

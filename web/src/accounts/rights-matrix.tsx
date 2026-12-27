@@ -12,11 +12,22 @@ import {
   isLocked,
   pressed,
   type RightRow,
+  type RightSection,
   type Rights,
   type RightType,
+  rowsOf,
+  type SectionRows,
   stateOf,
 } from './rights.ts';
 import styles from './rights-matrix.module.css';
+
+const sectionNames = {
+  documents: 'rights-documents',
+  sharing: 'rights-sharing',
+  automation: 'rights-automation',
+  people: 'rights-people',
+  server: 'rights-server',
+} as const satisfies Record<RightSection, PlainMessageId>;
 
 const names = {
   document: 'title-documents',
@@ -70,11 +81,11 @@ const actionNames = {
  * each type has its boxes below its name.
  */
 export function RightsMatrix({
-  rows,
+  sections,
   rights,
   onChange,
 }: {
-  rows: readonly RightRow[];
+  sections: readonly SectionRows[];
   rights: Rights;
   onChange: (own: string[]) => void;
 }) {
@@ -90,7 +101,16 @@ export function RightsMatrix({
       describedBy={note}
     />
   );
-  const everything = { key: 'everything', name: text('rights-everything'), codes: codesOf(rows) };
+  /** A row for many types, with one box. */
+  const wide = (key: string, name: string, rows: readonly RightRow[], look: string | undefined) => (
+    <Row key={key} id={key} className={look ?? ''} textValue={name}>
+      <Cell className={styles.type ?? ''}>{name}</Cell>
+      <Cell>{box(name, codesOf(rows), text('right-all'))}</Cell>
+      {actions.map((action) => (
+        <Cell key={action} className={styles.none ?? ''} />
+      ))}
+    </Row>
+  );
   return (
     <Table aria-label={text('rights')} className={styles.table ?? ''}>
       <TableHeader className={styles.head ?? ''}>
@@ -107,62 +127,59 @@ export function RightsMatrix({
         ))}
       </TableHeader>
       <TableBody>
-        <Row id={everything.key} className={styles.everything ?? ''} textValue={everything.name}>
-          <Cell className={styles.type ?? ''}>{everything.name}</Cell>
-          <Cell>{box(everything.name, everything.codes, text('right-all'))}</Cell>
-          {actions.map((action) => (
-            <Cell key={action} className={styles.none ?? ''} />
-          ))}
-        </Row>
-        {rows.map(({ type, codes }) => {
-          const name = text(names[type]);
-          const all = Object.values(codes);
-          const sources = [...new Set(all.flatMap((code) => rights.inherited.get(code) ?? []))];
-          const isInherited = !rights.isSuperuser && all.some((code) => rights.inherited.has(code));
-          const note = isInherited ? `${id}-${type}` : undefined;
-          const { [type]: explanation } = notes;
-          const { [type]: warning } = warnings;
-          return (
-            <Row key={type} id={type} textValue={name}>
-              <Cell className={styles.type ?? ''}>
-                <span className={styles.name}>{name}</span>
-                {explanation && <span className={styles.note}>{text(explanation)}</span>}
-                {warning && (
-                  <span className={styles.warning}>
-                    <AlarmIcon />
-                    <span>{text(warning)}</span>
-                  </span>
-                )}
-                {isInherited && (
-                  <span id={note} className={styles.source}>
-                    {sources.length
-                      ? text('right-from-groups', { count: sources.length, names: sources.join(', ') })
-                      : text('right-from-unseen-groups')}
-                  </span>
-                )}
-              </Cell>
-              <Cell className={all.length > 1 ? '' : (styles.none ?? '')}>
-                {all.length > 1 && box(name, all, text('right-all'), note)}
-              </Cell>
-              {actions.map((action) => {
-                const { [action]: code } = codes;
-                const isFromGroup = !!code && rights.inherited.has(code);
-                return (
-                  <Cell key={action} className={code ? '' : (styles.none ?? '')}>
-                    {code && box(name, [code], text(actionNames[action]), isFromGroup ? note : undefined)}
-                  </Cell>
-                );
-              })}
-            </Row>
-          );
-        })}
+        {wide('everything', text('rights-everything'), rowsOf(sections), styles.everything)}
+        {sections.flatMap(({ section, rows }) => [
+          wide(section, text(sectionNames[section]), rows, styles.section),
+          ...rows.map(({ type, codes }) => {
+            const name = text(names[type]);
+            const all = Object.values(codes);
+            const sources = [...new Set(all.flatMap((code) => rights.inherited.get(code) ?? []))];
+            const isInherited = !rights.isSuperuser && all.some((code) => rights.inherited.has(code));
+            const note = isInherited ? `${id}-${type}` : undefined;
+            const { [type]: explanation } = notes;
+            const { [type]: warning } = warnings;
+            return (
+              <Row key={type} id={type} textValue={name}>
+                <Cell className={styles.type ?? ''}>
+                  <span className={styles.name}>{name}</span>
+                  {explanation && <span className={styles.note}>{text(explanation)}</span>}
+                  {warning && (
+                    <span className={styles.warning}>
+                      <AlarmIcon />
+                      <span>{text(warning)}</span>
+                    </span>
+                  )}
+                  {isInherited && (
+                    <span id={note} className={styles.source}>
+                      {sources.length
+                        ? text('right-from-groups', { count: sources.length, names: sources.join(', ') })
+                        : text('right-from-unseen-groups')}
+                    </span>
+                  )}
+                </Cell>
+                <Cell className={all.length > 1 ? '' : (styles.none ?? '')}>
+                  {all.length > 1 && box(name, all, text('right-all'), note)}
+                </Cell>
+                {actions.map((action) => {
+                  const { [action]: code } = codes;
+                  const isFromGroup = !!code && rights.inherited.has(code);
+                  return (
+                    <Cell key={action} className={code ? '' : (styles.none ?? '')}>
+                      {code && box(name, [code], text(actionNames[action]), isFromGroup ? note : undefined)}
+                    </Cell>
+                  );
+                })}
+              </Row>
+            );
+          }),
+        ])}
       </TableBody>
     </Table>
   );
 }
 
 /** How many rights of the account the table does not show. They stay as they are. */
-export const unseenRights = (rows: readonly RightRow[], rights: Rights): number => {
-  const known = new Set(codesOf(rows));
+export const unseenRights = (sections: readonly SectionRows[], rights: Rights): number => {
+  const known = new Set(codesOf(rowsOf(sections)));
   return rights.own.filter((code) => !known.has(code) && isGranted(rights, code)).length;
 };
