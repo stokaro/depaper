@@ -269,11 +269,16 @@ fn add_gaps(not_shown: &[NotShown], height: u32, notes: &mut Vec<String>) -> Res
             } => (missing, *at_least, why, instead),
             // A page has 8 bits for each color.
             NotShown::Depth { .. }
-            // These are only in PDF files.
+            // PDF and SVG omissions do not indicate missing raster rows.
             | NotShown::Images { .. }
             | NotShown::Characters { .. }
             | NotShown::Fonts { .. }
-            | NotShown::Annotations { .. } => continue,
+            | NotShown::Annotations { .. }
+            | NotShown::Outside { .. }
+            | NotShown::Script
+            | NotShown::Movement
+            | NotShown::Html { .. }
+            | NotShown::Parts { .. } => continue,
         };
         let reason = match why {
             Gap::EndMissing => "the file ends too early",
@@ -1003,6 +1008,20 @@ mod tests {
         let same = same.filter(|(one, other)| one == other).count();
         let all = pixels(&whole).len();
         assert!(same > all * 9 / 10, "{same} of {all}: {:?}", frame.notes);
+    }
+
+    #[test]
+    fn omitted_drawing_features_are_not_damaged_rows() {
+        let omissions = [
+            NotShown::Outside { count: 1 },
+            NotShown::Script,
+            NotShown::Movement,
+            NotShown::Html { count: 1 },
+            NotShown::Parts { count: 1 },
+        ];
+        let mut notes = Vec::new();
+        assert!(!add_gaps(&omissions, 1, &mut notes).unwrap());
+        assert!(notes.is_empty());
     }
 
     /// Nobody knows how many rows of a damaged PNG are right, and only that some are not

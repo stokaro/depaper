@@ -2024,7 +2024,7 @@ pub(crate) fn tell_log(name: &str, processed: &Processed) {
         }
     }
     for part in &processed.missing {
-        let text = escaped(part);
+        let text = escaped(depaper_processing::LogLine(part));
         if part.is_loss() {
             tracing::warn!(%file, "{text}");
         } else {

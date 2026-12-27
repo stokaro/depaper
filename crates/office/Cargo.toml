@@ -9,46 +9,13 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "56fdbdc67c37fe1e2b25d2cb5584ffe7294c2d16" }
-base64 = "0.22.1"
-craft-cfb = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-craft-html = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-craft-metafile = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-craft-xlsx = { git = "https://github.com/storytold/craft-libs", rev = "d525cf04982a102cd219b437c96f4823b831d436" }
-depaper-old-sheets = { path = "../old-sheets" }
-depaper-pdf-pictures = { path = "../pdf-pictures" }
-depaper-slide-pdf = { path = "../slide-pdf" }
-deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
-deckcraft-model = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
-deckcraft-ppt = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
-deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "d188f9f875820488b7f6bf67b1f32e23b11fd184" }
-depaper-odf-pages = { path = "../odf-pages" }
-depaper-odf-sheets = { path = "../odf-sheets" }
-encoding_rs = "0.8.44"
-gridcraft-core = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
-gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
-gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
-gridcraft-pdf = { path = "../sheet-pdf" }
-gridcraft-xlsx = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
-image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
+arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "e01829937bf9bb2c94f13518cdce9ce50e14b307" }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
-mail-parser = { version = "1.0.6", features = ["full_encoding"] }
-quick-xml = "0.42.0"
-serde = { version = "1.0.228", features = ["derive"] }
 tempfile = "3.23.0"
-thiserror = "2.0.21"
-wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
-wordcraft-docbin = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
-wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
-wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
-wordcraft-formats = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
-wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
-wordcraft-pdf = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
+uturis-base = { git = "https://github.com/stokaro/uturis", rev = "43c79ba9d085da5e82a533bb6c03b73a1de2c26e" }
+uturis-office = { git = "https://github.com/stokaro/uturis", rev = "43c79ba9d085da5e82a533bb6c03b73a1de2c26e" }
 
 [dev-dependencies]
-craft-doc-binary = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-craft-docx = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
 depaper-test-documents = { path = "../test-documents" }
 
 [lints]
