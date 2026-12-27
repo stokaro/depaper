@@ -253,6 +253,53 @@ on_every_old_system! {
         }
     }
 
+    /// `answers.json` has what the old installation answered.
+    async fn workflows_have_the_same_answers(old: Installation) {
+        let answers = include_str!("../../../crates/takeover/tests/data/answers.json");
+        let answers: BTreeMap<String, Value> = serde_json::from_str(answers).unwrap();
+        // The test database has other secrets than the answers.
+        let secrets = |id: i64, place: &str| {
+            let action = &answers[&format!("admin /api/workflow_actions/{id}/")]["body"];
+            action.pointer(place).unwrap().to_string()
+        };
+        let (headers, passwords) = (secrets(4, "/webhook/headers"), secrets(5, "/passwords"));
+        old.run_old(&format!(
+            "UPDATE documents_workflowactionwebhook SET headers = '{headers}' WHERE id = 1;
+             UPDATE documents_workflowaction SET passwords = '{passwords}' WHERE id = 5"
+        )).await;
+        let mut users = BTreeMap::new();
+        for (id, name) in [(2, "admin"), (3, "anna"), (4, "bert")] {
+            let password = random_password();
+            let hash = old_hash(&password);
+            old.run_old(&format!("UPDATE auth_user SET password = '{hash}' WHERE id = {id} AND username = '{name}'")).await;
+            users.insert(name, basic(name, &password));
+        }
+        let server = serve(&old);
+        let (first, _) = server.read_until("the passwords and headers of 2 workflow actions are encrypted");
+        assert!(first.contains("workflows that are turned on: 1."), "{first}");
+        server.wait_for("workflows that are turned on: 1.");
+        let address = server.wait_for("listening on ");
+        let mut compared = 0;
+        for (request, expected) in &answers {
+            let (user, path) = request.split_once(' ').unwrap();
+            if !path.starts_with("/api/workflow") {
+                continue;
+            }
+            let (status, answer) = answer(&address, path, &users[user]);
+            assert_eq!(json!(status), expected["status"], "{request}");
+            if status == 200 {
+                assert_eq!(in_order(answer), in_order(expected["body"].clone()), "{request}");
+            }
+            compared += 1;
+        }
+        assert!(compared > 20, "{compared}");
+        for (table, column) in [("actions", "passwords"), ("webhooks", "headers")] {
+            let stored = old.rows(column, &format!("depaper_workflow_{table} WHERE {column} IS NOT NULL")).await;
+            let secret = &answers["admin /api/workflow_actions/5/"]["body"]["passwords"][0];
+            assert!(stored[0].contains("sealed:1:") && !stored[0].contains(secret.as_str().unwrap()));
+        }
+    }
+
     /// Whoever goes back to the reference signs in with the old password.
     async fn a_sign_in_renews_the_password_in_depaper_only(old: Installation) {
         let password = random_password();
@@ -340,6 +387,25 @@ const ARCHIVE_FILES: [(u8, &str, &[u8]); 2] = [
         b"archive file of the statement",
     ),
 ];
+
+/// The IDs in a field with several ones have no order.
+fn in_order(mut answer: Value) -> Value {
+    match &mut answer {
+        Value::Array(items) if items.iter().all(Value::is_i64) => {
+            items.sort_by_key(Value::as_i64);
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| *item = in_order(item.take())),
+        Value::Object(object) => {
+            object
+                .values_mut()
+                .for_each(|value| *value = in_order(value.take()));
+        }
+        _ => {}
+    }
+    answer
+}
 
 /// Random letters and digits that need no quoting.
 fn random_name() -> String {

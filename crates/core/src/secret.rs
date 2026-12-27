@@ -122,6 +122,21 @@ pub(crate) fn is_sealed(stored: &str) -> bool {
     stored.starts_with(SEALED)
 }
 
+/// Whether it is a sealed secret or one from a takeover. Another text was never one.
+pub(crate) fn is_marked(stored: &str) -> bool {
+    is_sealed(stored) || stored.starts_with(CLEAR)
+}
+
+/// The first names of a list for a line of the log.
+pub(crate) fn some_of(names: &[String]) -> String {
+    const NAMED: usize = 10;
+    let named = names[..names.len().min(NAMED)].join(", ");
+    match names.len() > NAMED {
+        true => format!("{named}, and others"),
+        false => named,
+    }
+}
+
 /// A secret that nobody has sealed yet.
 fn in_clear(stored: &str) -> Secret {
     Secret(stored.strip_prefix(CLEAR).unwrap_or(stored).to_owned())

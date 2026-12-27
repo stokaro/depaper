@@ -1055,6 +1055,7 @@ on_every_old_system! {
         let none = report(&old.places).await.unwrap();
         assert!(!none.contains("removed for good"), "{none}");
         assert!(none.contains("the passwords of 2 mail accounts in clear text"), "{none}");
+        assert!(none.contains("the passwords and headers of 2 workflow actions in clear"), "{none}");
         let note = |waits: bool, name: &str| format!(
             r#"{{"files":[{{"folder":"originals","path":"{name}"}},{{"folder":"archive","path":"{name}"}}],"waits":{waits}}}"#
         );

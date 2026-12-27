@@ -6,6 +6,8 @@
 
 ## Before you begin
 
+**Do your workflows set the owner or the rights of documents?** Then wait: [Depaper does not run workflows yet](#workflows), and new documents would be visible to more people than now.
+
 1. Wait until paperless-ngx has no running and no waiting task. The history of tasks and waiting uploads are not taken over.
 2. Stop its containers.
 3. Copy the volumes with the data folder, the media folder and the database. This is the way back to exactly this moment.
@@ -41,10 +43,17 @@ If you go back to paperless-ngx:
 
 On a disk that cannot give a file two names, such as exFAT and many network shares, Depaper moves no file from the takeover until the old data is gone. [file-names.md](file-names.md#beside-an-old-installation) has the details.
 
-## Passwords of mail accounts
+## Workflows
 
-- **Depaper encrypts them with `PAPERLESS_SECRET_KEY`.** So keep the key of paperless-ngx, and do not change it later without a reason. After a change, nobody can read these passwords, and you have to enter them again. The log names the accounts.
+**Your workflows come along, and Depaper does not run them yet** ([#128](https://github.com/stokaro/depaper/issues/128)). They stay turned on, and new documents get no tags, no owner and no rights from them. No workflow sends a mail or a webhook either. The log says how many of them wait. [workflows.md](workflows.md) has what works.
+
+**If your workflows set the owner or the rights of documents, wait with the change to Depaper until it runs them.** A file from the consumption folder has no owner, and then everybody with the right to view documents sees it. An upload belongs to the user who sent it, and nobody else gets a right for it. In paperless-ngx, your workflows change that for each new document, and in Depaper nothing does it yet.
+
+## Passwords of mail accounts and workflows
+
+- **Depaper encrypts them with `PAPERLESS_SECRET_KEY`.** This holds for the passwords of mail accounts, and for the passwords and the headers of webhooks in workflows. So keep the key of paperless-ngx, and do not change it later without a reason. After a change, nobody can read these values, and you have to enter them again. The log names the accounts and the workflows.
 - **The old data still has them in clear text**, and so does each backup of it. `depaper old-database report` says how many there are.
+- **Only users who may change workflows read the passwords and headers of a workflow.** A script with another account gets asterisks.
 - **A script that changes the server of an account needs the password.** A request that changes `imap_server`, `imap_port` or `imap_security` must also have the real password, not the asterisks of an answer. Otherwise the answer is 400.
 
 [The record about stored secrets](decisions/stored-secrets.md) has the reasons.

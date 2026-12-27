@@ -14,7 +14,7 @@ Depaper needs some secrets in clear text again: it signs in to a mail server wit
 | Who may read the passwords and the headers in the actions of a workflow? | Option C of the issue: whoever may change workflows gets the values. Everybody else gets ten asterisks for each of them. |
 | How are the secrets stored? | Option B: encrypted, with a key that comes from `PAPERLESS_SECRET_KEY`. |
 
-What is built: the first row, and the third one for mail accounts ([#119](https://github.com/stokaro/depaper/issues/119)). The workflows follow with [#127](https://github.com/stokaro/depaper/issues/127), and the test of a connection with [#120](https://github.com/stokaro/depaper/issues/120).
+What is built: the first row for a change of an account, the second row for reading, and the third row ([#119](https://github.com/stokaro/depaper/issues/119), [#443](https://github.com/stokaro/depaper/issues/443)). Changing workflows follows with [#127](https://github.com/stokaro/depaper/issues/127), and the test of a connection with [#120](https://github.com/stokaro/depaper/issues/120).
 
 ### A password belongs to its server
 
@@ -32,6 +32,8 @@ The refresh token of a mail provider goes away when the server changes, because 
 | B: nobody gets them | rejected | A script that reads a workflow and creates it on another server would lose them without a message. |
 | C: only who may change workflows gets them | chosen | Such a script normally has an account with all rights, so it keeps working. |
 
+Two rights lead to a change: `change_workflow`, and `change_workflowaction` for the path of a single action. Whoever has one of them could send a header to an own server, so both let a user read the values.
+
 ### The form in the database
 
 | Option | Result | Reason |
@@ -47,6 +49,7 @@ sealed:1:<Base64 of 12 random bytes, the encrypted secret and 16 bytes of a chec
 
 - **The algorithm** is AES-256-GCM of `ring`, which Depaper has already. The key comes from `PAPERLESS_SECRET_KEY` through HKDF with SHA-256, with a name of its own. So it is another key than the one that signs the sessions.
 - **The secret is bound to its place.** The table, the number of the account, the column, the server, the port and the security mode are a part of the checksum. Somebody who can write to the database, but does not have the key, cannot move a password to another account, and cannot send it to another server.
+- **In a workflow, each value is encrypted alone.** So the number of the passwords and the names of the headers stay readable without the key, for the asterisks and after a change of the key. A header is bound to its name and to the address of its webhook. The encrypted text is JSON, because a header can also be a number.
 - **The number after `sealed`** is for another form later.
 
 ## What this does not protect
@@ -59,14 +62,14 @@ sealed:1:<Base64 of 12 random bytes, the encrypted secret and 16 bytes of a chec
 ## The key
 
 - **No key, or the example `change-me`:** the server does not start, and the message says how to make a key. This was so before. The commands start without a key. None of them reads or writes a stored secret, and one that does so later must say that the key is missing.
-- **Another key:** nobody can read the stored passwords anymore. The server starts, all accounts and rules are there, and only the passwords are lost. The log of each start names the accounts, and somebody has to enter their passwords again. With the old key, the old passwords work again.
+- **Another key:** nobody can read the stored passwords anymore. The server starts, all accounts and rules are there, and only the passwords are lost. The log of each start names the accounts and the workflows, and somebody has to enter the values again. With the old key, the old passwords work again.
 - **Two servers** of one archive need the same key.
 
 There is no command that changes the key of all stored secrets. A mail password can be entered again, and an installation has few of them.
 
 ## Secrets in clear text after a takeover
 
-The takeover runs in `depaper migrate` too, and there it has no key. So it copies each secret with the beginning `clear:`. The next start of the server encrypts all secrets without the beginning `sealed:1:`, one account after the other, each in a transaction of its own. If that fails, the log says it, the server starts as usual and uses the secret, and the next start tries it again.
+The takeover runs in `depaper migrate` too, and there it has no key. So it copies each secret with the beginning `clear:`. The next start of the server encrypts all secrets without the beginning `sealed:1:`, one account and one action after the other, each in a transaction of its own. If that fails, the log says it, the server starts as usual and uses the secret, and the next start tries it again.
 
 The beginning `clear:` is always there. So a real password that begins like an encrypted one stays a password.
 

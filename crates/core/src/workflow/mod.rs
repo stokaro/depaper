@@ -1,0 +1,114 @@
+//! Workflows: at some events, they change documents that fit their filters. Depaper
+//! keeps them and does not run them yet (#128).
+
+mod action;
+mod deletion;
+mod references;
+mod secrets;
+mod trigger;
+
+use depaper_database::sea_query::{Alias, Condition, Expr, ExprTrait, Query};
+use depaper_database::{Connection, FromRow};
+
+use crate::{Action, Actor, Archive, Column, Error, Filter, Kind, Object, Order, Reading, Right};
+
+pub use action::{WorkflowAction, WorkflowEmail, WorkflowWebhook};
+pub(crate) use deletion::before_deletion;
+pub use references::References;
+pub use secrets::ActionSecrets;
+pub use trigger::WorkflowTrigger;
+
+/// Triggers, and what happens when one of them fits.
+///
+/// An old installation can have numbers and words outside of the limits of the API.
+/// The same holds for the triggers and the actions.
+#[derive(Clone, Debug, PartialEq, Eq, FromRow)]
+pub struct Workflow {
+    pub id: i64,
+    pub name: String,
+    /// The workflows run in the order of this number.
+    pub position: i32,
+    pub is_enabled: bool,
+    #[sqlx(skip)]
+    pub triggers: Vec<WorkflowTrigger>,
+    /// In the order in which they run.
+    #[sqlx(skip)]
+    pub actions: Vec<WorkflowAction>,
+}
+
+impl Workflow {
+    pub const BY_POSITION: Order<Self> = Order::by("position");
+
+    pub fn enabled(is_enabled: bool) -> Filter<Self> {
+        Filter::new(move |_, _| {
+            let enabled = Self::KIND.column("is_enabled").eq(is_enabled);
+            Condition::all().add(enabled)
+        })
+    }
+
+    /// The workflows with a trigger for this event.
+    pub fn with_trigger(kind: i64) -> Filter<Self> {
+        Filter::new(move |_, _| {
+            let triggers = Query::select()
+                .column(Alias::new("workflow_id"))
+                .from(Alias::new(Kind::WorkflowTrigger.place().table))
+                .and_where(Expr::col(Alias::new("kind")).eq(kind))
+                .and_where(Expr::col(Alias::new("workflow_id")).is_not_null())
+                .take();
+            Condition::all().add(Self::KIND.column("id").in_subquery(triggers))
+        })
+    }
+}
+
+impl Object for Workflow {
+    const KIND: Kind = Kind::Workflow;
+    type Details = ();
+
+    fn columns(_: &Actor) -> Vec<Column> {
+        ["id", "name", "position", "is_enabled"]
+            .map(|name| Column::stored(Self::KIND, name))
+            .into()
+    }
+
+    fn id(&self) -> i64 {
+        self.id
+    }
+
+    async fn complete(
+        connection: &mut Connection,
+        _: &Reading<'_, Self>,
+        workflows: &mut [Self],
+    ) -> Result<(), Error> {
+        let ids: Vec<_> = workflows.iter().map(|workflow| workflow.id).collect();
+        let mut triggers = WorkflowTrigger::of_workflows(connection, &ids).await?;
+        let mut actions = WorkflowAction::of_workflows(connection, &ids).await?;
+        for workflow in workflows {
+            workflow.triggers = triggers.remove(&workflow.id).unwrap_or_default();
+            workflow.actions = actions.remove(&workflow.id).unwrap_or_default();
+        }
+        Ok(())
+    }
+}
+
+/// Whether somebody may change what workflows do. The actions also have a path of
+/// their own, so both rights lead there.
+fn may_change_workflows(actor: &Actor) -> bool {
+    [Kind::Workflow, Kind::WorkflowAction]
+        .into_iter()
+        .any(|kind| actor.may(Right::To(Action::Change, kind)))
+}
+
+impl Archive {
+    /// How many workflows wait until Depaper can run them.
+    pub async fn enabled_workflows(&self) -> Result<i64, Error> {
+        let table = Kind::Workflow.place().table;
+        let count = Query::select()
+            .expr(Expr::col(Alias::new("id")).count())
+            .from(Alias::new(table))
+            .and_where(Expr::col(Alias::new("is_enabled")).eq(true))
+            .take();
+        let mut connection = self.database().connection().await?;
+        let (count,): (i64,) = connection.fetch_one(&count).await?;
+        Ok(count)
+    }
+}
