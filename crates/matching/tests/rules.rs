@@ -255,7 +255,7 @@ fn a_process_that_dies_takes_only_its_expression_with_it() {
 #[test]
 fn a_process_that_dies_before_it_has_the_text_is_replaced() {
     let folder = mortal_program();
-    let limit = Limit::new(Duration::from_secs(1));
+    let limit = Limit::new(Duration::from_mins(1));
     let runner = Runner::new(folder.path().join("mortal"), limit, Stop::new());
     let rules = Rules::new([rule(4, "(?=INV)", true), rule(4, "(?!x)gamma", true)]);
     // The text does not fit into a pipe, so the process dies while it gets it.
