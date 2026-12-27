@@ -113,7 +113,7 @@ mail-no-account =
     Wenn Sie das waren, versuchen Sie eine andere Adresse oder fragen Sie Ihren Administrator. Wenn nicht, können Sie diese E-Mail ignorieren.
 mail-confirm-subject = E-Mail-Adresse bestätigen
 mail-confirm =
-    Jemand hat sich in { $title } mit dieser E-Mail-Adresse registriert.
+    Jemand hat diese E-Mail-Adresse bei einem Konto in { $title } eingetragen.
 
     Wenn Sie das waren, öffnen Sie diesen Link, um die Adresse zu bestätigen:
 
@@ -350,6 +350,8 @@ second-factor-is-on = Dieses Konto hat schon eine Authenticator-App. Schalten Si
 wrong-app-secret = Das ist kein Schlüssel für eine Authenticator-App. Fordern Sie einen neuen an.
 second-factor-protected = Nur ein Superuser kann den zweiten Faktor eines anderen Kontos ausschalten.
 name-too-long-for-picture = Ihr Benutzername ist zu lang für einen QR-Code.
+link-unknown = Sie haben kein verknüpftes Konto mit dieser Nummer.
+last-way-to-sign-in = Nur damit können Sie sich anmelden. Legen Sie zuerst ein Passwort fest.
 
 ## The API: custom fields
 

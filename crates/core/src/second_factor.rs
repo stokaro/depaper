@@ -7,8 +7,9 @@ use depaper_texts::Text;
 use ring::hmac;
 use serde_json::{Value, json};
 
+use crate::account_log::{self, Did};
 use crate::random::{hexadecimal, random_bytes};
-use crate::session::lock_account;
+use crate::session::lock_own_account;
 use crate::{Actor, Archive, Error, Problems, now};
 
 const STEP_SECONDS: i64 = 30;
@@ -48,13 +49,9 @@ impl Archive {
         secret: &str,
         code: &str,
     ) -> Result<Option<Vec<String>>, Error> {
-        let user = actor.user_id().ok_or(Error::NotFound)?;
         let mut transaction = self.database().begin().await?;
         // Two requests at the same moment take turns.
-        let lock = LockType::Update;
-        if lock_account(&mut transaction, user, lock).await?.is_none() {
-            return Err(Error::NotFound);
-        }
+        let (user, _) = lock_own_account(&mut transaction, actor).await?;
         if is_required(&mut transaction, user).await? {
             return Err(Problems::one(Problems::WHOLE, Text::SecondFactorIsOn).into());
         }
@@ -96,7 +93,8 @@ impl Archive {
 
     /// Turns the second factor of the own account off, with its recovery codes.
     pub async fn turn_off_second_factor(&self, actor: &Actor) -> Result<(), Error> {
-        self.turn_off(actor.user_id().ok_or(Error::NotFound)?).await
+        let user = actor.user_id().ok_or(Error::NotFound)?;
+        self.turn_off(actor, user).await
     }
 
     /// Helps a user who has lost the phone. Whoever can do this needs only the
@@ -105,15 +103,26 @@ impl Archive {
         if !actor.is_superuser() {
             return Err(Error::Forbidden(Text::SecondFactorProtected));
         }
-        self.turn_off(user).await
+        self.turn_off(actor, user).await
     }
 
-    async fn turn_off(&self, user: i64) -> Result<(), Error> {
+    async fn turn_off(&self, actor: &Actor, user: i64) -> Result<(), Error> {
         let mut transaction = self.database().begin().await?;
+        if actor.user_id() == Some(user) {
+            lock_own_account(&mut transaction, actor).await?;
+        }
         let had_app = is_required(&mut transaction, user).await?;
         remove(&mut transaction, user).await?;
+        let name = Query::select()
+            .column(Alias::new("username"))
+            .from(Alias::new("depaper_users"))
+            .and_where(Expr::col(Alias::new("id")).eq(user))
+            .take();
+        let name: Option<(String,)> = transaction.fetch_optional(&name).await?;
         transaction.commit().await?;
-        had_app.then_some(()).ok_or(Error::NotFound)
+        let (name,) = name.filter(|_| had_app).ok_or(Error::NotFound)?;
+        account_log::tell(actor, &name, Did::TurnOffSecondFactor);
+        Ok(())
     }
 }
 

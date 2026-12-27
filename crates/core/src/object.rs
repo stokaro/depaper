@@ -167,6 +167,9 @@ pub trait Editable: Object {
         async { Ok(()) }
     }
 
+    /// Tells the log about a change of an object, after it is written.
+    fn tell(_: &Actor, _old: &Self, _new: &Self) {}
+
     /// Prepares the deletion, where a foreign key does not do it.
     fn before_deletion(
         &self,
@@ -766,33 +769,64 @@ impl<T: Editable> Opened<'_, T> {
         checks_grants: bool,
         check: &(impl Fn(&Found<T>) -> Result<(), Error> + Sync),
     ) -> Result<Written<T>, Error> {
-        let (actor, id) = (self.actor, self.old.object.id());
         let mut transaction = self.archive.database().begin().await?;
+        let write = self.write(
+            &mut transaction,
+            input,
+            sharing,
+            shown,
+            checks_grants,
+            check,
+        );
+        let (change, written) = write.await?;
+        transaction.commit().await?;
+        self.announce(&change);
+        Ok(written)
+    }
+
+    /// After a commit: tells the rest of the server and the log about the change.
+    pub(crate) fn announce(&self, (old, new): &(T, T)) {
+        T::tell(self.actor, old, new);
+        // A tag or a custom field can change documents.
+        self.archive.ring();
+        self.archive.follow_names_later();
+    }
+
+    /// Writes the change into a transaction of the caller. The result has the object before and
+    /// after it.
+    pub(crate) async fn write(
+        &self,
+        connection: &mut Connection,
+        input: T::Input,
+        sharing: &SharingInput,
+        shown: SharingDetails,
+        checks_grants: bool,
+        check: &(impl Fn(&Found<T>) -> Result<(), Error> + Sync),
+    ) -> Result<((T, T), Written<T>), Error> {
+        let (actor, id) = (self.actor, self.old.object.id());
         let writes = Some((&self.old.object, &input));
-        T::hold_documents(&mut transaction, id, writes).await?;
-        lock::<T>(&mut transaction, id).await?;
-        let mut old = to_change::<T>(&mut transaction, actor, id).await?;
+        T::hold_documents(connection, id, writes).await?;
+        lock::<T>(connection, id).await?;
+        let mut old = to_change::<T>(connection, actor, id).await?;
         if checks_grants {
-            require_access::<T>(&mut transaction, actor, Access::Share, id).await?;
+            require_access::<T>(connection, actor, Access::Share, id).await?;
             if let Some(kind) = T::KIND.place().grants()
                 && let Some(sharing) = &mut old.sharing
             {
-                sharing.grants = sharing::read(&mut transaction, kind, &[id])
-                    .await?
-                    .remove(&id);
+                sharing.grants = sharing::read(connection, kind, &[id]).await?.remove(&id);
             }
         }
         check(&old)?;
-        let new = checked::<T>(&mut transaction, Some(&old.object), input, sharing).await?;
+        let new = checked::<T>(connection, Some(&old.object), input, sharing).await?;
 
         let mut values = new.values();
         if let Some(old) = &old.sharing {
-            let owner = new_owner::<T>(&mut transaction, actor, id, old, sharing).await?;
+            let owner = new_owner::<T>(connection, actor, id, old, sharing).await?;
             if let Some(owner) = owner {
                 values.push(("owner_id", owner.into()));
             }
         }
-        T::check(&mut transaction, actor, Some(&old.object), Some(&new)).await?;
+        T::check(connection, actor, Some(&old.object), Some(&new)).await?;
         let update = Query::update()
             .table(Alias::new(T::KIND.place().table))
             .values(
@@ -802,23 +836,19 @@ impl<T: Editable> Opened<'_, T> {
             )
             .and_where(Expr::col(Alias::new("id")).eq(id))
             .take();
-        let updated = transaction.execute(&update).await;
+        let updated = connection.execute(&update).await;
         updated.map_err(|error| taken_name(error, T::TAKEN_BY_CHANGE))?;
-        let mut change = self.archive.change(&mut transaction, actor);
+        let mut change = self.archive.change(connection, actor);
         new.save_parts(&mut change, id, Some(&old.object)).await?;
         if let Some(grants) = &sharing.grants {
-            sharing::write(&mut transaction, T::KIND, id, grants).await?;
+            sharing::write(connection, T::KIND, id, grants).await?;
         }
         let reading = Reading {
             sharing: shown,
             ..plain(actor)
         };
-        let written = written(&mut transaction, &reading, id).await?;
-        transaction.commit().await?;
-        // A tag or a custom field can change documents.
-        self.archive.ring();
-        self.archive.follow_names_later();
-        Ok(written)
+        let written = written(connection, &reading, id).await?;
+        Ok(((old.object, new), written))
     }
 }
 

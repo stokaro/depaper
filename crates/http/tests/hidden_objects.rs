@@ -35,9 +35,9 @@ const ONLY_FOR_THE_CREATOR: [&str; 1] = ["/api/share_links/"];
 /// Lists without objects. Nobody owns a log, and only staff sees one.
 const NO_OBJECTS: [&str; 1] = ["/api/logs/"];
 
-/// Each answer has a new secret for the own account and nothing about objects, so
-/// two answers are never the same.
-const RANDOM: [&str; 1] = ["/api/profile/totp/"];
+/// Each answer has a secret of the own account and nothing about objects, so the
+/// answers for two readers are never the same.
+const RANDOM: [&str; 2] = ["/api/profile/", "/api/profile/totp/"];
 
 /// Something that a refused request tells about hidden objects on purpose. Name
 /// yours here only if v3.6.3 tells it too or the task asks for it, and if every

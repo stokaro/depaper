@@ -160,9 +160,10 @@ mail-no-account =
     Somebody entered this mail address to get a new password in { $title }. No active account there has this address.
 
     If this was you, try another address, or ask your administrator. If not, you can ignore this mail.
+# After signing up, and after a user has changed the address.
 mail-confirm-subject = Confirm your mail address
 mail-confirm =
-    Somebody signed up in { $title } with this mail address.
+    Somebody has given this mail address to an account in { $title }.
 
     If this was you, open this link to confirm the address:
 
@@ -450,6 +451,9 @@ wrong-app-secret = This is no secret for an authenticator app. Ask for a new one
 second-factor-protected = Only a superuser can turn off the second factor of another account.
 # The QR code for the app has the name in it.
 name-too-long-for-picture = Your user name is too long for a QR code.
+# A linked account is one at another service, with which the user can sign in.
+link-unknown = You have no linked account with this number.
+last-way-to-sign-in = You can sign in to your account only with this one. Set a password first.
 
 ## The API: custom fields
 

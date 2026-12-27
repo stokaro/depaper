@@ -9,7 +9,7 @@ use common::app::App;
 use common::{NewDocument, Test, TestDatabase, random_password};
 use depaper_core::{
     Actor, Archive, Confirmation, Error, NewAccount, NewPassword, NewPasswordLink, PasswordCheck,
-    SignUp, SignUpRules, User, UserInput,
+    ProfileInput, SignUp, SignUpRules, User, UserInput,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Expr, LockType, Query};
@@ -399,6 +399,89 @@ on_every_system! {
         assert!(test.archive.token_for(&actor).await.unwrap().is_none());
     }
 
+    /// An administrator helps, and a stranger with an open session has a request on its way.
+    async fn a_request_from_before_a_new_password_changes_nothing(database: TestDatabase) {
+        let test = Test::new(database).await;
+        let archive = &test.archive;
+        let (anna, _) = test.user("anna", &[]).await;
+        let token = archive.token_of(anna).await.unwrap();
+        let of_admin = random_password();
+        let password = Some(NewPassword::new(of_admin.clone()));
+        let new_password = UserInput { password, ..Default::default() };
+        let turned_off = UserInput { is_active: Some(false), ..Default::default() };
+        for help in [new_password, turned_off] {
+            let stranger = test.actor(anna).await;
+            test.change::<User>(anna, help).await;
+            let of_stranger = Some(NewPassword::new(random_password()));
+            for input in [
+                ProfileInput { password: of_stranger, ..Default::default() },
+                ProfileInput { email: Some("eve@example.org".into()), ..Default::default() },
+            ] {
+                let result = archive.change_profile(&stranger, input).await;
+                assert!(matches!(result, Err(Error::SignInEnded)), "{:?}", result.is_ok());
+            }
+            assert!(matches!(archive.renew_token(&stranger).await, Err(Error::SignInEnded)));
+            assert!(matches!(archive.unlink(&stranger, 1).await, Err(Error::SignInEnded)));
+            let result = archive.turn_on_second_factor(&stranger, "", "").await;
+            assert!(matches!(result, Err(Error::SignInEnded)));
+            let result = archive.turn_off_second_factor(&stranger).await;
+            assert!(matches!(result, Err(Error::SignInEnded)));
+        }
+        assert_eq!(archive.token_of(anna).await.unwrap(), token);
+        assert_eq!(user(&test, anna).await.email, "");
+        let active = UserInput { is_active: Some(true), ..Default::default() };
+        test.change::<User>(anna, active).await;
+        assert!(matches!(check(archive, "anna", &of_admin).await, PasswordCheck::Right(_)));
+    }
+
+    /// Somebody can write the address of another person into the own profile.
+    async fn an_address_that_a_user_chooses_only_matters_for_the_token(database: TestDatabase) {
+        let test = Test::new(database).await;
+        let archive = &test.archive;
+        let strict = archive.clone().with_confirmation(true);
+        let choose = async |id: i64, email: &str| {
+            let input = ProfileInput { email: Some(email.into()), ..Default::default() };
+            archive.change_profile(&test.actor(id).await, input).await.unwrap()
+        };
+        let (eve, password) = test.user("eve", &[]).await;
+        let Some(waiting) = choose(eve, "Anna@example.org").await else {
+            panic!("the address waits for nothing");
+        };
+        assert_eq!((&*waiting.username, &*waiting.email), ("eve", "Anna@example.org"));
+        // A typing mistake shuts nobody out.
+        assert!(matches!(check(&strict, "eve", &password).await, PasswordCheck::Right(_)));
+        choose(eve, "typo@example.org").await.unwrap();
+        choose(eve, "Anna@example.org").await.unwrap();
+        visitor(&test, "typo", "TYPO@example.org").await;
+        for is_still_valid in [false, true] {
+            let token = archive.token_of(eve).await.unwrap();
+            let link = link(&test, "anna@example.org").await;
+            archive.renew_password(&link, random_password()).await.unwrap().unwrap();
+            assert_eq!(archive.by_token(&token).await.unwrap().is_some(), is_still_valid);
+        }
+        // The link above has confirmed the address. The way back to it needs no other one.
+        assert!(archive.confirmation(&waiting.key).await.unwrap().is_none());
+        let other = choose(eve, "eve@example.org").await.unwrap();
+        let taken = archive.sign_up(new("second", "ANNA@example.org"), OPEN).await;
+        assert_eq!(fields(taken), ["email"]);
+        assert!(choose(eve, "anna@example.org").await.is_none());
+        assert!(choose(eve, "").await.is_none());
+        assert!(!archive.confirm_address(&other.key).await.unwrap());
+        let again = choose(eve, "eve@example.org").await.unwrap();
+        assert!(archive.confirm_address(&again.key).await.unwrap());
+
+        // An account that has never confirmed anything still has to.
+        let bob = new("bob", "bob@example.org");
+        let password = bob.password.clone();
+        let account = archive.sign_up(bob, OPEN).await.unwrap().unwrap();
+        let bob = account.actor.user_id().unwrap();
+        let waiting = choose(bob, "bert@example.org").await.unwrap();
+        assert!(matches!(check(&strict, "bob", &password).await, PasswordCheck::Unconfirmed(_)));
+        assert!(strict.confirm_address(&waiting.key).await.unwrap());
+        assert!(choose(bob, "robert@example.org").await.is_some());
+        assert!(matches!(check(&strict, "bob", &password).await, PasswordCheck::Right(_)));
+    }
+
     async fn somebody_who_signed_up_confirms_the_address(database: TestDatabase) {
         let test = Test::new(database).await;
         let archive = test.archive.clone().with_secret_key(&random_password());
@@ -412,7 +495,7 @@ on_every_system! {
         let anna = new("anna", "Anna@example.org");
         let password = anna.password.clone();
         let account = strict.sign_up(anna, OPEN).await.unwrap().unwrap();
-        let Some(Confirmation { username, email, key }) = account.confirmation else {
+        let Some(Confirmation { username, email, key, .. }) = account.confirmation else {
             panic!("the address waits for nothing");
         };
         assert_eq!((&*username, &*email), ("anna", "Anna@example.org"));
