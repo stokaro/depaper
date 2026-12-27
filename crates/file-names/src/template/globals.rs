@@ -15,20 +15,25 @@ use super::methods::pairs;
 use super::operators::{items, key, map_of};
 use super::{Function, failed, plain};
 
+const ALL: &[(&str, Function)] = &[
+    ("range", range),
+    ("dict", dict),
+    ("namespace", namespace),
+    ("cycler", cycler),
+    ("joiner", joiner),
+    ("=inner", |_, given| {
+        can_keep(None, &given[0])?;
+        Ok(given[0].clone())
+    }),
+];
+
+pub(super) fn is_known(name: &str) -> bool {
+    ALL.iter().any(|(known, _)| *known == name)
+}
+
 pub(super) fn add(engine: &mut Environment) {
-    let all: [(&'static str, Function); 6] = [
-        ("range", range),
-        ("dict", dict),
-        ("namespace", namespace),
-        ("cycler", cycler),
-        ("joiner", joiner),
-        ("=inner", |_, given| {
-            can_keep(None, &given[0])?;
-            Ok(given[0].clone())
-        }),
-    ];
-    for (name, function) in all {
-        engine.add_function(name, plain(function));
+    for (name, function) in ALL {
+        engine.add_function(*name, plain(*function));
     }
 }
 

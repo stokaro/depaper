@@ -25,9 +25,10 @@
 //!    templates that ask for too much.
 //! 4. Run `cargo xtask compare check`, which has the answers of the reference.
 
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use minijinja::machinery::{self, CodeGenerator, Span, ast::*};
+use minijinja::machinery::{self, CodeGenerator, Instruction, Span, ast::*};
 use minijinja::syntax::SyntaxConfig;
 use minijinja::{AutoEscape, Environment, Error, ErrorKind, UndefinedBehavior, Value};
 
@@ -37,8 +38,8 @@ use super::{filters, globals, operators, tests, text};
 /// time, so a template gives the same name on a busy computer.
 const FUEL: u64 = 500_000;
 
-/// The longest result, in bytes. It can have spaces and line breaks that the
-/// name does not have, but no name is as long as that.
+/// The longest result, in bytes. A name is always shorter, and a text for a mail or a
+/// webhook should be.
 const OUTPUT: usize = 64 * 1024;
 
 /// How deep macros and loops can call each other.
@@ -73,13 +74,41 @@ pub(super) fn run(source: &str, values: Value) -> Result<String, Error> {
     machinery::eval(&ENGINE, &instructions, values, &blocks, &mut output, none)?;
     match text.len() <= OUTPUT {
         true => Ok(text),
-        false => Err(refused("the text is too long for a name")),
+        false => Err(refused("the text is too long")),
     }
 }
 
 /// Checks only the syntax.
 pub(super) fn parse(source: &str) -> Result<(), Error> {
     statement(&machinery::parse(source, "template", syntax()?)?).map(drop)
+}
+
+/// The names in a template that nobody knows: variables, and then filters and tests. A
+/// template with one of them fails for each document, or for some.
+pub(super) fn unknown_names(
+    source: &str,
+    is_variable: impl Fn(&str) -> bool,
+) -> Result<BTreeSet<String>, Error> {
+    let tree = statement(&machinery::parse(source, "template", syntax()?)?)?;
+    let mut code = CodeGenerator::new("template", source);
+    code.compile_stmt(&tree);
+    let (instructions, _) = code.finish();
+    let steps = (0..).map_while(|index| instructions.get(index));
+    let unknown = steps.filter_map(|step| match step {
+        Instruction::ApplyFilter(name, ..) if !filters::is_known(name) => Some(*name),
+        Instruction::PerformTest(name, ..) if !tests::is_known(name) => Some(*name),
+        _ => None,
+    });
+    let mut unknown: BTreeSet<_> = unknown.map(str::to_owned).collect();
+
+    let mut engine = Environment::empty();
+    engine.set_syntax(syntax()?);
+    let variables = engine
+        .template_from_str(source)?
+        .undeclared_variables(false);
+    let variables = variables.into_iter();
+    unknown.extend(variables.filter(|name| !is_variable(name) && !globals::is_known(name)));
+    Ok(unknown)
 }
 
 fn syntax() -> Result<SyntaxConfig, Error> {

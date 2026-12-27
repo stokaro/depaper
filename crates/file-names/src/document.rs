@@ -47,7 +47,7 @@ pub struct Label {
     pub name: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CustomField {
     pub name: String,
     /// The name of the type, such as `monetary`.
@@ -56,7 +56,7 @@ pub struct CustomField {
     pub value: Option<CustomValue>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum CustomValue {
     Text(String),
     Date(civil::Date),
@@ -122,7 +122,7 @@ fn moment(time: jiff::Timestamp) -> Value {
 }
 
 /// `created`, `created_year` and so on.
-fn dates(names: [&'static str; 7], day: civil::Date) -> [(&'static str, Value); 7] {
+pub(crate) fn dates(names: [&'static str; 7], day: civil::Date) -> [(&'static str, Value); 7] {
     let month = month_name(day.month());
     let year = format!("{:04}", day.year());
     let [all, long, short, number, name, name_short, of_month] = names;
@@ -135,6 +135,28 @@ fn dates(names: [&'static str; 7], day: civil::Date) -> [(&'static str, Value); 
         (name_short, month[..3].into()),
         (of_month, format!("{:02}", day.day()).into()),
     ]
+}
+
+/// The variable `custom_fields`: a map with a type and a value for each name.
+pub(crate) fn fields_by_name(fields: &[CustomField]) -> Value {
+    let fields = fields.iter().map(|field| {
+        let value = match &field.value {
+            None => ().into(),
+            Some(CustomValue::Text(text)) => cleaned(text),
+            Some(CustomValue::Date(day)) => Date::Day(*day).into(),
+            Some(CustomValue::Boolean(value)) => (*value).into(),
+            Some(CustomValue::Integer(number)) => (*number).into(),
+            Some(CustomValue::Float(number)) => (*number).into(),
+            Some(CustomValue::Documents(documents)) => {
+                let documents = documents.iter().copied().map(Value::from);
+                documents.collect::<List>().into()
+            }
+        };
+        let parts = [("type", field.kind.as_str().into()), ("value", value)];
+        let parts: Map = parts.into_iter().collect();
+        (clean(&field.name).into_owned(), parts.into())
+    });
+    fields.collect::<Map>().into()
 }
 
 impl Document {
@@ -240,27 +262,6 @@ impl Document {
         .into()
     }
 
-    fn custom_fields(&self) -> Value {
-        let fields = self.custom_fields.iter().map(|field| {
-            let value = match &field.value {
-                None => ().into(),
-                Some(CustomValue::Text(text)) => cleaned(text),
-                Some(CustomValue::Date(day)) => Date::Day(*day).into(),
-                Some(CustomValue::Boolean(value)) => (*value).into(),
-                Some(CustomValue::Integer(number)) => (*number).into(),
-                Some(CustomValue::Float(number)) => (*number).into(),
-                Some(CustomValue::Documents(documents)) => {
-                    let documents = documents.iter().copied().map(Value::from);
-                    documents.collect::<List>().into()
-                }
-            };
-            let parts = [("type", field.kind.as_str().into()), ("value", value)];
-            let parts: Map = parts.into_iter().collect();
-            (clean(&field.name).into_owned(), parts.into())
-        });
-        fields.collect::<Map>().into()
-    }
-
     /// The variables of the template.
     pub(crate) fn values(&self) -> Value {
         let tags = self.tag_names();
@@ -289,7 +290,7 @@ impl Document {
             ),
             ("original_name", original.map_or_else(missing, text_of_user)),
             ("doc_pk", format!("{:07}", self.id).into()),
-            ("custom_fields", self.custom_fields()),
+            ("custom_fields", fields_by_name(&self.custom_fields)),
             ("document", self.all()),
         ];
         all.extend(dates(

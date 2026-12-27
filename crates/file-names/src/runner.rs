@@ -22,7 +22,7 @@ use std::time::Duration;
 use depaper_child::{Error as ProcessError, Limits, Worker, work_with_stack};
 use serde::{Deserialize, Serialize};
 
-use crate::{Document, Error, Failure, name, needs_content, try_out};
+use crate::{Document, Error, Failure, Placeholders, name, needs_content, try_out, workflow};
 
 /// The task of the child process, see [`depaper_child::CHILD_PROCESS`].
 pub const TASK: &str = "file-names";
@@ -64,12 +64,23 @@ enum Question<'a> {
     TryOut {
         template: Cow<'a, str>,
     },
+    /// The next two are for workflows.
+    Text {
+        template: Cow<'a, str>,
+        placeholders: Cow<'a, Placeholders>,
+    },
+    Check {
+        template: Cow<'a, str>,
+    },
 }
 
 impl Question<'_> {
     fn template(&self) -> &str {
         match self {
-            Self::Name { template, .. } | Self::TryOut { template } => template,
+            Self::Name { template, .. }
+            | Self::TryOut { template }
+            | Self::Text { template, .. }
+            | Self::Check { template } => template,
         }
     }
 }
@@ -133,6 +144,32 @@ impl Runner {
         self.ask(&Question::TryOut { template }).map(drop)
     }
 
+    /// The text that a template of a workflow gives, for a title, a mail or a webhook. It
+    /// can be empty. A value that is put in is no template, whatever it looks like.
+    ///
+    /// # Errors
+    ///
+    /// If the template has a mistake or needs too much. [`Error::Process`] is the only one
+    /// that is not the fault of the template.
+    pub fn text(&mut self, template: &str, placeholders: &Placeholders) -> Result<String, Error> {
+        self.ask(&Question::Text {
+            template: template.into(),
+            placeholders: Cow::Borrowed(placeholders),
+        })
+    }
+
+    /// Looks for a mistake in a template of a workflow: in its form, or a name of a
+    /// variable, a filter or a test that does not exist. The template can still fail for a
+    /// document, for example without a custom field that it asks for.
+    ///
+    /// # Errors
+    ///
+    /// If the template has such a mistake, or if the process does not run.
+    pub fn check_text(&mut self, template: &str) -> Result<(), Error> {
+        let template = template.into();
+        self.ask(&Question::Check { template }).map(drop)
+    }
+
     fn ask(&mut self, question: &Question) -> Result<String, Error> {
         if question.template().len() > crate::template::SOURCE {
             return Err(Failure::too_long().into());
@@ -165,7 +202,7 @@ impl Runner {
             seconds: SECONDS,
             wait: WAIT,
         };
-        Worker::start(&self.own, TASK, "the process for file names", limits)
+        Worker::start(&self.own, TASK, "the process for templates", limits)
     }
 
     /// Reads the answer, and keeps the process for the next question.
@@ -207,7 +244,7 @@ impl Runner {
 
 fn unreadable(error: serde_json::Error) -> ProcessError {
     ProcessError::Answer {
-        program: "the process for file names".into(),
+        program: "the process for templates".into(),
         reason: error.to_string(),
     }
 }
@@ -226,6 +263,13 @@ fn answer(question: &[u8]) -> Vec<u8> {
             removes_missing,
         }) => name(&template, &document, removes_missing),
         Ok(Question::TryOut { template }) => try_out(&template).map(|()| String::new()),
+        Ok(Question::Text {
+            template,
+            placeholders,
+        }) => workflow::text(&template, &placeholders).map_err(Error::from),
+        Ok(Question::Check { template }) => workflow::check(&template)
+            .map(|()| String::new())
+            .map_err(Error::from),
         Err(error) => Err(Failure::new(format!("cannot read the question: {error}")).into()),
     };
     // A text and two kinds of reasons always have a form in JSON. An empty
