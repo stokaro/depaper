@@ -289,19 +289,21 @@ impl Mailroom {
     /// what happens in one can happen in all.
     async fn others(&self, account: i64, mail: &Due) -> Result<Vec<Other>, Error> {
         let column = |name| Expr::col(Alias::new(name));
-        let of_account = |name: &'static str| {
-            let value = Query::select()
-                .column(Alias::new(name))
+        let of_account = |value: Expr| {
+            let own = Query::select()
+                .expr(value.clone())
                 .from(Alias::new(Kind::MailAccount.place().table))
                 .and_where(column("id").eq(account))
                 .take();
-            column(name).in_subquery(value)
+            value.in_subquery(own)
         };
+        // The name of a computer has no upper and lower case, but the one of a user can.
+        let server = Expr::from(Func::lower(column("imap_server")));
         let accounts = Query::select()
             .column(Alias::new("id"))
             .from(Alias::new(Kind::MailAccount.place().table))
-            .and_where(of_account("imap_server"))
-            .and_where(of_account("username"))
+            .and_where(of_account(server))
+            .and_where(of_account(column("username")))
             .take();
         let rules = Query::select()
             .column(Alias::new("id"))
@@ -315,6 +317,8 @@ impl Mailroom {
                 .and(column("uid").eq(uid))
                 .and(column("uid_validity").eq(validity))
         };
+        // Another number in the same folder can be the same mail too: somebody has moved it
+        // away and back.
         let is_row = number(mail.uid.into(), mail.uid_validity.into())
             .or(column("letter_key").eq(mail.letter_key.as_str()));
         let rows = Query::select()

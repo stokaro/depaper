@@ -480,6 +480,37 @@ async fn a_mail_in_two_folders_needs_both() {
     }
 }
 
+/// Somebody has moved the mail away and back, so it has another number.
+#[tokio::test]
+async fn a_mail_that_comes_back_still_has_its_problem() {
+    let world = world().await;
+    let second = world.rule("Second", with_action(4)).await;
+    world.server.put("INBOX", &letter("Scan"));
+    world.fetch_all().await;
+    let lost = "UPDATE depaper_mails_in_work SET lost_files = '[\"b.txt\"]'";
+    world.sql(lost).await;
+    assert_eq!(world.act().await, ONE);
+    let off = MailRuleInput {
+        is_enabled: Some(false),
+        ..MailRuleInput::default()
+    };
+    world.change::<MailRule>(second, off).await;
+    world.rule("First", with_action(1)).await;
+    let inbox = "INBOX";
+    world
+        .server
+        .office()
+        .folders
+        .get_mut(inbox)
+        .unwrap()
+        .letters
+        .clear();
+    world.server.put("INBOX", &letter("Scan"));
+    world.server.put("INBOX", &letter("Other"));
+    assert_eq!(world.handle().await.done, 2);
+    assert_eq!(world.inbox(), [2]);
+}
+
 /// The last rule that wants a file of the mail decides when it can go.
 #[tokio::test]
 async fn a_mail_stays_until_the_other_rules_have_their_files() {
@@ -497,9 +528,11 @@ async fn a_mail_stays_until_the_other_rules_have_their_files() {
         world.server.put("INBOX", &mail("Two files", &files));
         world.fetch_all().await;
         // Another account can have the same mailbox.
+        let input = world.input();
         let second = MailAccountInput {
             name: Some("Second".into()),
-            ..world.input()
+            imap_server: input.imap_server.as_ref().map(|name| name.to_uppercase()),
+            ..input
         };
         let second = create::<MailAccount>(world.test(), second, None).await;
         let input = MailRuleInput {
