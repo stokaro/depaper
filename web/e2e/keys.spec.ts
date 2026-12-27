@@ -282,7 +282,7 @@ test('a document is saved from its field, and the next one opens', async ({ page
 
 test.describe('the list of keys', () => {
   test('opens and closes with its key, and is different on each page', async ({ page }) => {
-    const everywhere = ['H', 'D', 'S', '?'];
+    const everywhere = ['H', 'D', 'S', '/', '?'];
     await page.goto('dashboard');
     await expect(heading(page)).toHaveText('Dashboard');
     await page.keyboard.press('?');

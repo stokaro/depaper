@@ -18,7 +18,7 @@ test('the top search finds a visible tag, edits it and opens the filtered list',
   await expect(field).toBeFocused();
   await field.fill(name);
   await page.getByRole('link', { name: new RegExp(`Edit.*${name}`) }).click();
-  const dialog = page.getByRole('dialog', { name: 'Edit tag' });
+  const dialog = page.getByRole('dialog', { name: 'Edit the tag' });
   const entry = dialog.getByRole('textbox', { name: 'Name' });
   await entry.focus();
   await entry.fill(`${name} renamed`);

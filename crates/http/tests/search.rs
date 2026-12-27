@@ -526,7 +526,8 @@ async fn completion_counts_documents_and_omits_labels_the_reader_cannot_see() {
         let answer = reader
             .get(&format!("/api/search/autocomplete/?{query}"))
             .await;
-        answer.refused(400);
+        assert_eq!(answer.status.as_u16(), 400);
+        assert_eq!(answer.header("content-type"), "text/plain; charset=utf-8");
     }
     server
         .request("GET", "/api/search/?query=caf")
