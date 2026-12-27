@@ -9,6 +9,10 @@ export function pageAddress(path: string): string {
   return `${basePath.replace(/\/$/, '')}/${path}`;
 }
 
+/** The page of the server for the sign-in. It leads to `next` afterward, an address with its path below the server. */
+export const signInAddress = (next: string): string =>
+  pageAddress(`accounts/login/?next=${encodeURIComponent(next)}`);
+
 const cookiePrefix = () =>
   document.querySelector('meta[name="cookie-prefix"]')?.getAttribute('content') ?? '';
 

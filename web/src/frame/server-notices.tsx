@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { pageAddress } from '../address.ts';
+import { pageAddress, signInAddress } from '../address.ts';
 import {
   askNow,
   failingPart,
@@ -34,8 +34,6 @@ export function AwayNotice() {
     </div>
   );
 }
-
-const signInAddress = (next: string) => pageAddress(`accounts/login/?next=${encodeURIComponent(next)}`);
 
 /**
  * Appears when the session is over. The page behind it stays as it is, with

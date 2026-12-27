@@ -15,6 +15,8 @@ interface DialogProps {
   isForm?: boolean;
   /** For a question that must have an answer. Screen readers then read the text at once. */
   isAlert?: boolean;
+  /** For a dialog with a table. */
+  isWide?: boolean;
   /** Finds the next place for the focus when the control that has opened the dialog is gone. */
   onFocusLost?: (() => void) | undefined;
 }
@@ -86,6 +88,7 @@ export function Dialog({
   onClose,
   isForm,
   isAlert,
+  isWide = false,
   onFocusLost = focusContent,
 }: DialogProps) {
   const closesBeside = !!onClose && !isForm;
@@ -99,7 +102,7 @@ export function Dialog({
       isKeyboardDismissDisabled={!onClose}
       {...(closesBeside ? {} : focusBack)}
     >
-      <Modal className={styles.sheet}>
+      <Modal className={`${styles.sheet} ${isWide ? styles.wide : ''}`}>
         <AriaDialog className={styles.dialog} role={isAlert ? 'alertdialog' : 'dialog'}>
           <Heading slot="title" className={styles.title}>
             {title}

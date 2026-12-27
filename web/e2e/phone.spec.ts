@@ -438,6 +438,25 @@ test('a task opens with a tap, and has the time and the reason only then', async
   await expect(entry).toHaveCount(0);
 });
 
+test('a user gets rights with taps, and "Save" is always in sight', async ({ page }) => {
+  await ownArchive(page);
+  await page.goto('usersgroups');
+  await staysInWidth(page);
+  await page.getByRole('button', { name: 'bert', exact: true }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Change the user' });
+  const save = dialog.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeInViewport();
+  const row = dialog.getByRole('row', { name: /^\W*Notes/ });
+  await row.getByText('View', { exact: true }).tap();
+  await expect(row.getByRole('checkbox', { name: /View\W*$/ })).toBeChecked();
+  await staysInWidth(page);
+  await expect(save).toBeInViewport();
+  await save.tap();
+  await expect(dialog).toHaveCount(0);
+  const { user_permissions } = await (await page.request.get('api/users/2/')).json();
+  expect(user_permissions).toContain('view_note');
+});
+
 test.describe('in a window of 320 pixels', () => {
   test.use({ viewport: { width: 320, height: 640 }, locale: 'de-DE' });
 

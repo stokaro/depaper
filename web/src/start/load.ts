@@ -1,5 +1,5 @@
 import { MutationCache, type Query, QueryCache, QueryClient } from '@tanstack/react-query';
-import { pageAddress, readCookie } from '../address.ts';
+import { pageAddress, readCookie, signInAddress } from '../address.ts';
 import { api, body, type Myself, RequestError } from '../api/client.ts';
 import { isTemporary } from '../api/failure.ts';
 import { myselfQuery } from '../api/queries.ts';
@@ -67,7 +67,7 @@ export type TabMessage = 'preferences-changed' | 'signed-in';
 
 function leaveForSignIn(): Promise<never> {
   const here = `${location.pathname}${location.search}${location.hash}`;
-  location.replace(pageAddress(`accounts/login/?next=${encodeURIComponent(here)}`));
+  location.replace(signInAddress(here));
   return new Promise(() => {});
 }
 

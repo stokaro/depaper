@@ -29,8 +29,11 @@ describe('the search for dialogs', () => {
     expect(dialogsIn(code).titles).toEqual(['print']);
   });
 
-  it('finds a question that is built on it', () => {
-    const code = `import { RemovalQuestion } from '../parts/removal-question.tsx';\nconst a = <RemovalQuestion title={text('print')} />;`;
+  it.each([
+    ['RemovalQuestion', '../parts/removal-question.tsx'],
+    ['AccountDialogFrame', './dialog-frame.tsx'],
+  ])('finds a %s that is built on it', (name, file) => {
+    const code = `import { ${name} } from '${file}';\nconst a = <${name} title={text('print')} />;`;
     expect(dialogsIn(code).titles).toEqual(['print']);
   });
 
