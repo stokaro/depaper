@@ -99,8 +99,8 @@ For the download, the preview and the thumbnail, everything that sends a stored 
 
 | Field | Meaning |
 | --- | --- |
-| `documents` | The IDs, at least one |
-| `addresses` | The mail addresses, with commas between them. All of them get the same mail and see each other. |
+| `documents` | The IDs, at least one and 100 at most |
+| `addresses` | The mail addresses, with commas between them, 50 at most. All of them get the same mail and see each other. |
 | `subject` | Not empty. Line breaks become spaces. |
 | `message` | Not empty. It leaves as plain text, exactly as it is. |
 | `use_archive_version` | `true` by default. Then each document sends its archive file, or its original if it has none. With `false`, it is always the original. |
@@ -111,7 +111,9 @@ For the download, the preview and the thumbnail, everything that sends a stored 
 - The answer 200 comes when the mail server has taken the mail. That can take some time with large files. If the server refuses the mail, if there is none, or if a file is missing, the answer is 500, and the log has the reason. Nothing is sent then.
 - All files of one mail can have up to 100 MiB together. Most mail servers take much less.
 - **Whoever can see a document can send it, to any address.** There is no right of its own for it: the same user can download the document and send it in another way. The [history](#history) of each document says who has sent it, when, and to which addresses.
-- The mail server of the installation sees each document that leaves this way. The log has neither the subject nor the text of a mail.
+- **One user can send to 200 recipients in an hour, in all such mails together.** After that, the answer is 429, and `Retry-After` has the seconds until this mail can leave. So somebody with a stolen account cannot send masses of mails, and the provider does not block the address of the installation. An address counts again in each mail. A request with a mistake does not count.
+- The log has a line for each mail with the number of the user, of the documents and of the recipients. It has no address, no subject and no text of a mail.
+- The mail server of the installation sees each document that leaves this way.
 
 `POST /api/documents/{id}/email/` does the same for one document, without the field `documents`. It exists for old clients.
 

@@ -334,12 +334,15 @@ impl Field<'_, '_> {
     }
 
     /// Mail addresses with commas between them, at least one.
-    pub fn mail_addresses(self) -> Option<Vec<String>> {
+    pub fn mail_addresses(self, most: usize) -> Option<Vec<String>> {
         self.read(Kind::Text { longest: None }, |value| {
             let text = text(value)?;
             let addresses: Vec<_> = text.split(',').map(str::trim).collect();
             if text.trim().is_empty() {
                 return problem(Text::FieldEmpty);
+            }
+            if addresses.len() > most {
+                return problem(Text::TooManyMailAddresses { most });
             }
             match addresses.iter().find(|address| !is_mail_address(address)) {
                 Some(address) => problem(Text::NoMailAddresses {

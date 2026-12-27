@@ -571,8 +571,10 @@ mail-not-sent = The mail was not sent. The log of the server has the reason.
 # The files of the documents that somebody wants to send in one mail.
 mail-too-large = These documents are too large for a mail. All files together can have up to { $megabytes } MiB.
 no-documents = This must be a list with at least one document.
+too-many-for-mail = One mail can have { $most } documents at most.
 # The field is a list of mail addresses with commas between them.
 no-mail-addresses = “{ $address }” is not a mail address.
+too-many-mail-addresses = One mail can go to { $most } addresses at most.
 # A browser asked for a part of a file, and the part begins after its end.
 file-part-outside =
     { $bytes ->

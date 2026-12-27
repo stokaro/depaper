@@ -14,7 +14,7 @@ use depaper_mail::{Mail, Mailer};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::address::{Client, Visit};
-use crate::limit::{Limit, network};
+use crate::limit::{Attempt, Limit, network};
 use crate::new_password::link_address;
 use crate::sign_up::confirmation_address;
 use crate::texts::{self, Language, Text};
@@ -94,9 +94,17 @@ fn mailbox(address: &str) -> Option<String> {
 /// a link for a new password does not wait behind large files.
 const WITH_DOCUMENTS: usize = 2;
 
+/// To so many recipients can one user send documents. No person needs more, and somebody
+/// with a stolen account cannot send masses of mails in the name of the installation.
+const FROM_ONE_USER: Rate = Rate {
+    count: 200,
+    period: Duration::from_secs(60 * 60),
+};
+
 pub(crate) struct AccountMail {
     mailer: Mailer,
     with_documents: Arc<Semaphore>,
+    senders: Limit<Option<i64>>,
     new_passwords: Kind,
     confirmations: Kind,
     clients: Limit<Option<IpAddr>>,
@@ -126,6 +134,7 @@ impl AccountMail {
         Self {
             mailer,
             with_documents: Arc::new(Semaphore::new(WITH_DOCUMENTS)),
+            senders: Limit::new(FROM_ONE_USER),
             new_passwords: Kind::new(),
             confirmations: Kind::new(),
             clients: Limit::new(FROM_ONE_CLIENT),
@@ -136,6 +145,16 @@ impl AccountMail {
 
     pub fn mailer(&self) -> &Mailer {
         &self.mailer
+    }
+
+    /// Counts the recipients of a mail with documents. They leave the count if the mail does
+    /// not come to the mail server. The error says how long to wait.
+    pub fn count_recipients(
+        &self,
+        user: Option<i64>,
+        recipients: usize,
+    ) -> Result<Attempt<'_, Option<i64>>, Duration> {
+        self.senders.start_with(user, recipients)
     }
 
     /// Waits until another mail with documents can leave.

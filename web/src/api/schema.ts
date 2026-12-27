@@ -2084,7 +2084,7 @@ export interface components {
             update_document?: boolean;
         };
         EmailDocumentRequest: {
-            /** @description The mail addresses of all recipients, with commas between them. Everybody gets the same mail and sees the others */
+            /** @description The mail addresses of all recipients, 50 at most, with commas between them. Everybody gets the same mail and sees the others */
             addresses: string;
             message: string;
             subject: string;
@@ -2092,7 +2092,7 @@ export interface components {
             use_archive_version?: boolean;
         };
         EmailDocumentsRequest: {
-            /** @description The mail addresses of all recipients, with commas between them. Everybody gets the same mail and sees the others */
+            /** @description The mail addresses of all recipients, 50 at most, with commas between them. Everybody gets the same mail and sees the others */
             addresses: string;
             documents: number[];
             message: string;

@@ -445,7 +445,9 @@ mail-sent = Die E-Mail ist verschickt.
 mail-not-sent = Die E-Mail wurde nicht verschickt. Der Grund steht im Protokoll des Servers.
 mail-too-large = Diese Dokumente sind zu groß für eine E-Mail. Alle Dateien zusammen können bis zu { $megabytes } MiB haben.
 no-documents = Das muss eine Liste mit mindestens einem Dokument sein.
+too-many-for-mail = Eine E-Mail kann höchstens { $most } Dokumente haben.
 no-mail-addresses = „{ $address }“ ist keine E-Mail-Adresse.
+too-many-mail-addresses = Eine E-Mail kann an höchstens { $most } Adressen gehen.
 file-part-outside =
     { $bytes ->
         [one] Die Datei hat nur { $bytes } Byte.

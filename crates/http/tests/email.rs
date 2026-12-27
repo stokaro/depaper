@@ -230,10 +230,12 @@ async fn a_request_with_a_mistake_sends_nothing() {
         ("addresses", json!("")),
         ("addresses", json!("bad")),
         ("addresses", json!("ada@example.test,")),
+        ("addresses", json!(["ada@example.test"; 51].join(","))),
         ("addresses", Value::Null),
         ("subject", json!("  ")),
         ("message", json!("")),
         ("documents", json!([])),
+        ("documents", json!(vec![own; 101])),
         ("documents", json!([own, 4711])),
         ("documents", Value::Null),
     ] {
@@ -333,6 +335,54 @@ async fn the_history_knows_a_mail_whose_sender_is_gone() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(world.mails().len(), 1);
+}
+
+/// With a stolen account, nobody sends masses of mails.
+#[tokio::test]
+async fn one_user_has_so_many_recipients_in_an_hour() {
+    let log = Log::start();
+    let world = World::new().await;
+    let anna = world.server.user("anna", &["view_document"]).await;
+    let bert = world.server.user("bert", &["view_document"]).await;
+    let ids = [
+        world.document("Rent", None).await,
+        world.document("Tax", None).await,
+    ];
+    let many = with(
+        mail(&ids),
+        "addresses",
+        json!(["ada@example.test"; 50].join(",")),
+    );
+    anna.send("POST", PATH, many).await.ok();
+    let line = &log.lines("a user sends documents by mail")[..];
+    let [line] = line else {
+        panic!("{line:?}");
+    };
+    let user = anna.id;
+    for text in [&*format!("user={user}"), "documents=2", "recipients=50"] {
+        assert!(line.contains(text), "{line}");
+    }
+    assert!(log.lines("ada@example.test").is_empty());
+
+    // What does not come to the mail server does not count.
+    let without = with(mail(&ids), "documents", json!([4711]));
+    anna.send("POST", PATH, without).await.wrong(&["documents"]);
+    let to = |count: usize| {
+        let addresses = vec!["ada@example.test"; count].join(",");
+        with(mail(&ids[..1]), "addresses", json!(addresses))
+    };
+    for count in [50, 50, 49] {
+        anna.send("POST", PATH, to(count)).await.ok();
+    }
+    // One place is left.
+    let answer = anna.send("POST", PATH, to(2)).await;
+    answer.refused(429);
+    let wait: u64 = answer.header("retry-after").parse().unwrap();
+    assert!((3000..=3600).contains(&wait), "{wait}");
+    anna.send("POST", PATH, to(1)).await.ok();
+    anna.send("POST", PATH, to(1)).await.refused(429);
+    assert_eq!(world.mails().len(), 5);
+    bert.send("POST", PATH, to(1)).await.ok();
 }
 
 #[tokio::test]

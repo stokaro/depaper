@@ -358,7 +358,9 @@ texts! {
     "mail-not-sent" => MailNotSent,
     "mail-too-large" => MailTooLarge { megabytes: u64 },
     "no-documents" => NoDocuments,
+    "too-many-for-mail" => TooManyForMail { most: usize },
     "no-mail-addresses" => NoMailAddresses { address: String },
+    "too-many-mail-addresses" => TooManyMailAddresses { most: usize },
 
     // Uploads.
     "one-file-only" => OneFileOnly,

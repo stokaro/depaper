@@ -22,6 +22,13 @@ const DOCUMENTS: &str = "documents";
 /// the mail leaves, and no usual mail server takes more.
 const MOST_BYTES: u64 = 100 << 20;
 
+/// So many documents are in one mail at most. All their files are open at the same time, and
+/// the system gives the server only so many.
+const MOST_DOCUMENTS: usize = 100;
+
+/// So many addresses are in one mail at most.
+const MOST_ADDRESSES: usize = 50;
+
 pub(super) fn endpoints() -> [Endpoint<Call>; 2] {
     let permission = Permission::Always(Right::To(Action::View, Kind::Document));
     [
@@ -41,12 +48,12 @@ struct Letter {
 
 impl Letter {
     fn read(fields: &mut Fields<'_>) -> Self {
-        let of_addresses = "The mail addresses of all recipients, with commas between them. \
-                            Everybody gets the same mail and sees the others";
+        let of_addresses = "The mail addresses of all recipients, 50 at most, with commas \
+                            between them. Everybody gets the same mail and sees the others";
         let of_archive = "Attaches the archive files. A document without one sends its original. \
                           The default is `true`";
         let addresses = fields.field("addresses").required().about(of_addresses);
-        let addresses = addresses.mail_addresses();
+        let addresses = addresses.mail_addresses(MOST_ADDRESSES);
         let subject = fields.field("subject").required().exact_text();
         let message = fields.field("message").required().exact_text();
         let wants_archive = fields.field("use_archive_version").about(of_archive);
@@ -103,6 +110,10 @@ async fn send(call: Call, body: Body<EmailRequest>) -> Result<Json<SentJson>, Fa
     if documents.is_empty() {
         return Err(Failure::invalid(DOCUMENTS, Text::NoDocuments));
     }
+    if documents.len() > MOST_DOCUMENTS {
+        let most = MOST_DOCUMENTS;
+        return Err(Failure::invalid(DOCUMENTS, Text::TooManyForMail { most }));
+    }
     deliver(&call, &documents, letter).await
 }
 
@@ -118,6 +129,12 @@ async fn deliver(
     letter: Letter,
 ) -> Result<Json<SentJson>, Failure> {
     let state = Arc::clone(&call.request.state);
+    let user = call.actor.user_id();
+    let recipients = letter.addresses.len();
+    let count = state.account_mail.count_recipients(user, recipients);
+    let count = count.map_err(|wait| Failure::TooMany {
+        wait: wait.as_secs().max(1),
+    })?;
     let versions = state.archive.versions_to_send(&call.actor, documents);
     let mut versions = versions.await?;
     // Before the files are in the memory. The mails of others wait here, and not their files.
@@ -129,6 +146,15 @@ async fn deliver(
         text: letter.message,
         attachments,
     };
+    // Also a mail that the mail server refuses counts.
+    count.end();
+    // Without the addresses. The history of each document has them.
+    tracing::info!(
+        user,
+        documents = documents.len(),
+        recipients,
+        "a user sends documents by mail"
+    );
     let actor = call.actor.clone();
     // If the client goes away now, the mail can still arrive. Then the history has to say it.
     let sending = tokio::spawn(async move {
