@@ -149,7 +149,13 @@ export function Frame() {
           }}
         />
       )}
-      <LaterDialog load={loadArrange} isOpen={isArranging} onClose={() => setIsArranging(false)} />
+      <LaterDialog
+        load={loadArrange}
+        isOpen={isArranging}
+        onClose={() => setIsArranging(false)}
+        // The menu gives the focus to its button in the next frame. On a slow phone, the dialog is there before.
+        onFocusLost={hasDrawer ? () => document.getElementById('menu-button')?.focus() : undefined}
+      />
       {isPanelOpen && hasUploads && <UploadPanel onClose={foldPanel} />}
       <LaterDialog load={loadKeyboard} isOpen={isKeyboardOpen} onClose={() => setIsKeyboardOpen(false)} />
       <DropArea />

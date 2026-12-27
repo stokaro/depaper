@@ -52,7 +52,8 @@ export function SearchFilter({
         clearTimeout(timer.current);
         // An empty field shows everything at once, also after Escape.
         if (!next) report(next);
-        else if (next.trim().length >= least) timer.current = setTimeout(() => report(next), patience);
+        // A text that is too short finds nothing itself, and the result of a longer one before it is wrong.
+        else timer.current = setTimeout(() => report(next.trim().length < least ? '' : next), patience);
       }}
       onSubmit={report}
     >

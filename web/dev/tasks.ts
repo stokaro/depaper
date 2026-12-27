@@ -136,7 +136,7 @@ function passes(task: Known, query: URLSearchParams): boolean {
     has('result', messageOf(task)) &&
     (!query.has('acknowledged') || String(task.acknowledged ?? false) === query.get('acknowledged')) &&
     (!query.has('is_complete') || String(!isOpen) === query.get('is_complete')) &&
-    (!until || (!isOpen && !!date_done && date_done <= until)) &&
+    (!until || (!isOpen && (!date_done || date_done <= until))) &&
     (!after || !date_created || date_created >= after)
   );
 }

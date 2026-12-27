@@ -114,6 +114,11 @@ test('a search counts for all groups, begins with three letters, and Escape ends
   await expect(tab(page, 'All')).toHaveText(/\W10\W/);
   await expect(tab(page, 'Needs attention')).toHaveText(/\W0\W/);
   await expect(page).toHaveURL(/text=scan(?:\+|%20)1/);
+  // Too short again, so the result of the longer text goes away.
+  await search(page).fill('sc');
+  await expect(tab(page, 'All')).toHaveText(/39/);
+  await search(page).fill('scan');
+  await expect(tab(page, 'All')).toHaveText(/\W31\W/);
   await search(page).press('Escape');
   await expect(tab(page, 'All')).toHaveText(/39/);
   await choose(page, 'Search in', 'Result');
@@ -176,6 +181,23 @@ test('"Dismiss all" takes only what the filters find, and what had ended before 
   await button(page, 'Remove all filters').click();
   await expect(shownIn(page, 'Needs attention')).toHaveCount(2);
   await expect(shownIn(page, 'Completed')).toHaveCount(1);
+});
+
+test('"Dismiss all" has a time also when nobody knows when the tasks have ended', async ({ page }) => {
+  await page.route(/\/api\/tasks\/\?.*page_size=1(?:&|$)/, async (route) => {
+    const answer = await (await route.fetch()).json();
+    for (const task of answer.results) task.date_done = null;
+    await route.fulfill({ json: answer });
+  });
+  const counted: (string | null)[] = [];
+  page.on('request', (request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    if (pathname.endsWith('/status_counts/') && searchParams.has('date_done_before'))
+      counted.push(searchParams.get('date_done_before'));
+  });
+  await page.goto('tasks');
+  await button(page, /^Dismiss all/).click();
+  await expect.poll(() => counted).toEqual(['1970-01-01T00:00:00Z']);
 });
 
 test('one entry goes at once, and several only after a question', async ({ page }) => {

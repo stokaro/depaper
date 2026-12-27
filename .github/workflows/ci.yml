@@ -278,8 +278,9 @@ jobs:
           - { part: chromium, browser: chromium, projects: --project=chromium }
           - { part: accessibility, browser: chromium, projects: --project=accessibility }
           - { part: firefox, browser: firefox, projects: --project=firefox }
+          - { part: webkit, browser: webkit, projects: --project=webkit }
           # The phone of the tests has this browser too.
-          - { part: webkit, browser: webkit, projects: --project=webkit --project=phone }
+          - { part: phone, browser: webkit, projects: --project=phone }
     defaults:
       run:
         working-directory: web

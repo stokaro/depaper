@@ -368,6 +368,7 @@ on_every_system! {
         }
         // An old installation can have a task that ended at an unknown time.
         server.test.sql("UPDATE depaper_tasks SET finished_at = NULL WHERE id = 1").await;
+        assert_eq!(ids(&ada, "?date_done_before=1970-01-01T00:00:00Z").await, [1]);
         // A client takes the end of the newest task for `date_done_before`.
         for (order, expected) in [("-date_done", [5, 2, 4, 1]), ("date_done", [2, 4, 5, 1])] {
             let query = format!("?is_complete=true&ordering={order}");

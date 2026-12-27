@@ -1247,8 +1247,8 @@ tasks-ask = Diese Einträge ausblenden?
 tasks-ask-confirm = Ausblenden
 tasks-ask-count =
     { $count ->
-        [one] { $count } Eintrag verschwindet von dieser Seite.
-       *[other] { $count } Einträge verschwinden von dieser Seite.
+        [one] { $count } Eintrag verschwindet von dieser Seite, für alle Benutzer.
+       *[other] { $count } Einträge verschwinden von dieser Seite, für alle Benutzer.
     }
 tasks-ask-failed =
     { $count ->
