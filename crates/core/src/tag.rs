@@ -8,6 +8,7 @@ use crate::document::touch;
 use crate::label::{Label, LabelInput};
 use crate::object::{self, Change, existing, read_rows, visible};
 use crate::tree::Tree;
+use crate::workflow::run::start_later;
 use crate::{
     Actor, Archive, Column, Editable, Error, Filter, Found, Kind, Object, Order, Problems, Reading,
     SharingInput, TextMatch, Written, history, label, search, sharing,
@@ -332,6 +333,7 @@ async fn add_to_documents(change: &mut Change<'_>, tag: i64, added: &[i64]) -> R
         let changes = history::tags(true, &[&added]);
         history::record_for_all(change, documents.clone(), &changes).await?;
         touch(change.connection, documents.clone()).await?;
+        start_later(change.connection, documents.clone()).await?;
         let rows = Query::select()
             .column(Alias::new("id"))
             .expr(Expr::val(added.id))

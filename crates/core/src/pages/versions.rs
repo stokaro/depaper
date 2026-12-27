@@ -18,7 +18,7 @@ use super::{SourceMode, follow};
 use crate::document::bulk_task::message;
 use crate::document::custom_field;
 use crate::document::parts::{FILES, NOTES};
-use crate::document::version::{choose_newest, finish};
+use crate::document::version::{choose_newest, finish, start_for};
 use crate::history;
 use crate::live::Event;
 use crate::object::Change;
@@ -219,7 +219,8 @@ async fn join(
         documents: audiences,
     };
     gone.write(connection).await?;
-    finish(change, (root, root), &changes).await
+    finish(change, (root, root), &changes).await?;
+    start_for(change, root).await
 }
 
 /// Ties the links to these documents to the files that they show now. Whoever has

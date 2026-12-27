@@ -4,7 +4,6 @@
 //! Their changes are a part of the document that the last transaction creates. So nobody sees
 //! a document before its workflows have given it its owner and its rights.
 
-use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Connection, escaped};
 use depaper_file_names::{Placeholders, Runner};
 use depaper_matching::Limit;
@@ -17,11 +16,13 @@ use super::place::Place;
 use super::work::{End, broken};
 use super::{ImportValues, Imports, blocking, progress};
 use crate::document::creation::{NewDocument, NewOwner, in_api_form, read_values};
-use crate::document::naming::placeholders;
+use crate::document::naming::{About, placeholders};
 use crate::live::Audience;
 use crate::matching::search;
-use crate::workflow::run::{Arrival, Event, Fitting, Outcome, Source, Subject, Workflows};
-use crate::{Error, Grants, Kind, reasons};
+use crate::workflow::run::{
+    Arrival, Event, Fitting, Outcome, Source, Subject, Workflows, last_text,
+};
+use crate::{Error, Grants, now, sharing};
 
 /// The most characters of a title that a workflow gives to a document.
 const LONGEST_TITLE: usize = 128;
@@ -109,7 +110,13 @@ impl Imports {
                 owner: started.owner.or(of_task),
                 ..Subject::default()
             };
-            placeholders(&mut connection, zone, &subject, name, None).await
+            let about = About {
+                name,
+                added_at: now(),
+                created_and_id: None,
+                stored_name: None,
+            };
+            placeholders(&mut connection, zone, &subject, &about).await
         });
         let titles = vec![(template.clone(), known.await?)];
         Ok(self.last_text(name, titles).await)
@@ -149,8 +156,13 @@ impl Imports {
             }
             let mut titles = Vec::new();
             for (template, subject) in &outcome.titles {
-                let about = Some((new.created, id));
-                let known = placeholders(&mut connection, zone, subject, file_name, about);
+                let about = About {
+                    name: file_name,
+                    added_at: now(),
+                    created_and_id: Some((new.created, id)),
+                    stored_name: None,
+                };
+                let known = placeholders(&mut connection, zone, subject, &about);
                 titles.push((template.clone(), known.await?));
             }
             Ok(Ok((subject, owner, outcome, titles)))
@@ -180,7 +192,7 @@ impl Imports {
     /// The database does not answer.
     pub async fn workflows_with_mistakes(&self) -> Result<Vec<String>, Error> {
         let mut names = Vec::new();
-        for event in [Event::DocumentAdded] {
+        for event in [Event::DocumentAdded, Event::DocumentUpdated] {
             let workflows = Workflows::read(&self.0.archive, event).await?;
             let (triggers, rules) = workflows.rules();
             if triggers.is_empty() {
@@ -192,6 +204,9 @@ impl Imports {
             let (answers, _) = blocking(work).await;
             names.extend(workflows.with_mistakes(&triggers, &answers));
         }
+        // One can have a trigger for each event.
+        names.sort();
+        names.dedup();
         Ok(names)
     }
 
@@ -230,22 +245,7 @@ impl Imports {
         }
         let program = self.0.processing.own_program().into();
         let name = name.to_owned();
-        let work = move || {
-            let mut runner = Runner::new(program);
-            let mut titles = titles.into_iter().rev();
-            titles.find_map(|(template, known)| match runner.text(&template, &known) {
-                Ok(text) => Some(text).filter(|text| !text.trim().is_empty()),
-                Err(error) => {
-                    tracing::error!(
-                        file = %escaped(&name),
-                        "the template {template:?} of a workflow gives no title: {}",
-                        reasons(&error)
-                    );
-                    None
-                }
-            })
-        };
-        blocking(work).await
+        blocking(move || last_text(&mut Runner::new(program), &name, titles)).await
     }
 
     /// From now on, the messages go to the people who will see the document.
@@ -364,7 +364,7 @@ async fn check_owner(
     let Some(owner) = subject.owner else {
         return Ok(Ok(()));
     };
-    if is_user(connection, owner).await? {
+    if sharing::is_user(connection, owner).await? {
         return Ok(Ok(()));
     }
     tracing::warn!("a workflow gives a new document to the user {owner}, who does not exist");
@@ -383,16 +383,6 @@ impl NoOwner {
                        owner, everybody could see the document.";
         broken(name, message)
     }
-}
-
-pub(super) async fn is_user(connection: &mut Connection, id: i64) -> Result<bool, Error> {
-    let user = Query::select()
-        .column(Alias::new("id"))
-        .from(Alias::new(Kind::User.place().table))
-        .and_where(Expr::col(Alias::new("id")).eq(id))
-        .take();
-    let user: Option<(i64,)> = connection.fetch_optional(&user).await?;
-    Ok(user.is_some())
 }
 
 #[cfg(test)]

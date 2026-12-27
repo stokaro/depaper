@@ -1569,6 +1569,42 @@ async fn a_change_does_not_wait_long_for_the_folder() {
     world.right(id).await;
 }
 
+/// A workflow can give the document to somebody else while the original request waits
+/// for a move. Its answer keeps the version that the editor saved.
+#[tokio::test]
+async fn a_move_does_not_show_a_later_private_change() {
+    let world = World::new(sqlite().await, "{{ title }}").await;
+    let test = &world.test;
+    let (anna, _) = test
+        .user("anna", &["view_document", "change_document"])
+        .await;
+    let (ben, _) = test.user("ben", &[]).await;
+    let mut rent = NewDocument::titled("Rent");
+    rent.owner = Some(anna);
+    let id = world.insert(&rent, "Rent.pdf").await;
+    let actor = test.actor(anna).await;
+    let document = test.archive.open::<Document>(&actor, id).await.unwrap();
+    let input = DocumentInput {
+        title: Some("Lease".into()),
+        ..Default::default()
+    };
+    let lock = world.files.media.lock(Duration::from_secs(10)).unwrap();
+    let other = async {
+        until("the move is pending", async || world.open().await == 1).await;
+        // The second change commits before the worker can finish the move.
+        test.sql(&format!(
+            "UPDATE depaper_documents SET owner_id = {ben}, title = 'Private', \
+             modified_at = modified_at + 1 WHERE id = {id}"
+        ))
+        .await;
+        drop(lock);
+    };
+    let details = (DocumentDetails::all(), false);
+    let sharing = SharingInput::default();
+    let (saved, ()) = tokio::join!(document.change(&input, &sharing, details), other);
+    assert_eq!(saved.unwrap().shown().unwrap().object.title, "Lease");
+}
+
 /// The server looks at the names once for both, and the second one finds nothing
 /// to do. Its client still gets the names.
 #[tokio::test]
@@ -2028,8 +2064,14 @@ async fn an_old_name_in_doubt_stays_known() {
     let id = stopped_at(&world, Stop::Final).await;
     let database = &world.test.database;
     let other = NewDocument::titled("Other").insert(database).await;
+    // On a case-insensitive disk A.pdf is still a hard link to New.pdf.
+    // Give the other document its own file without overwriting the first one.
+    let alternate = world.files.path(Folder::Originals, "2023/A.pdf");
+    if alternate.exists() {
+        fs::remove_file(&alternate).unwrap();
+    }
     world.files.give(database, other, "2023/A.pdf").await;
-    fs::remove_file(world.files.path(Folder::Originals, "2023/A.pdf")).unwrap();
+    fs::remove_file(alternate).unwrap();
     // On a disk that does not tell them apart, this was the old name too.
     let old = world.files.path(Folder::Originals, "2023/a.pdf");
     if !old.exists() {

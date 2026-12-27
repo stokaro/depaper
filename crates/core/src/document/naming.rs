@@ -342,15 +342,30 @@ struct Seen {
     custom_fields: Vec<CustomField>,
 }
 
-/// What the templates of workflows see of a new document. `created` is not known at the start
-/// of an import, and `id` neither.
+/// What a template of a workflow can know about a document beside its [`Subject`].
+pub(crate) struct About<'a> {
+    /// The name that the file had when it came.
+    pub name: &'a str,
+    pub added_at: i64,
+    /// Nobody knows them at the start of an import.
+    pub created_and_id: Option<(Date, i64)>,
+    /// The present name of the original in the media folder. A new document has none yet.
+    pub stored_name: Option<String>,
+}
+
+/// What the templates of workflows see of a document.
 pub(crate) async fn placeholders(
     connection: &mut Connection,
     time_zone: &TimeZone,
     subject: &Subject,
-    file_name: &str,
-    created_and_id: Option<(Date, i64)>,
+    about: &About<'_>,
 ) -> Result<Placeholders, Error> {
+    let About {
+        name: file_name,
+        added_at,
+        created_and_id,
+        ref stored_name,
+    } = *about;
     let ids: Vec<_> = subject.fields.iter().map(|(id, _)| *id).collect();
     let fields = read_fields(connection, &ids).await?;
     let related = Related {
@@ -363,7 +378,7 @@ pub(crate) async fn placeholders(
     };
     let names = seen(connection, &Actor::system(), related, &fields).await?;
     let name = |label: Option<Label>| label.map(|label| label.name).unwrap_or_default();
-    let added = moment(now());
+    let added = moment(added_at);
     let stem = stem(file_name);
     Ok(Placeholders {
         correspondent: name(names.correspondent),
@@ -373,11 +388,14 @@ pub(crate) async fn placeholders(
         added_offset: time_zone.to_offset(added).seconds(),
         created: created_and_id.map(|(created, _)| day(created)),
         original_filename: stem.into(),
-        // At the start, the file has no other name. Later, it does not have its name in the
-        // media folder yet.
-        filename: match created_and_id {
-            None => stem.into(),
-            Some(_) => String::new(),
+        // At the start of an import, the file has no other name.
+        filename: match (created_and_id, stored_name) {
+            (None, _) => stem.into(),
+            (Some(_), None) => String::new(),
+            (Some(_), Some(path)) => {
+                let name = path.rsplit('/').next().unwrap_or_default();
+                name.rsplit_once('.').map_or(name, |(stem, _)| stem).into()
+            }
         },
         custom_fields: names.custom_fields,
         // The title and the address are empty here, as in v3.6.3.

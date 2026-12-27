@@ -139,6 +139,7 @@ pub use workflow::{
     ActionSecrets, InputSecret, ReferenceField, ReferenceInput, References, Workflow,
     WorkflowAction, WorkflowActionInput, WorkflowEmail, WorkflowEmailInput, WorkflowInput,
     WorkflowTrigger, WorkflowTriggerInput, WorkflowWebhook, WorkflowWebhookInput,
+    run::WorkflowRuns,
 };
 
 /// Makes a text safe for a line of the log. The queue for background work needs
