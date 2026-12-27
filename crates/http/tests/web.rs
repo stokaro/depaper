@@ -122,6 +122,7 @@ async fn files_are_for_everybody() {
         (FILE, "text/javascript; charset=utf-8", long),
         ("/assets/pdf/6/openjpeg.wasm", "application/wasm", long),
         ("/assets/pdf/6/LICENSE", "application/octet-stream", long),
+        ("/assets/texts/6/de/start.json", "application/json", long),
         ("/licenses/font.txt", "text/plain; charset=utf-8", short),
         ("/icon.svg", "image/svg+xml", short),
         ("/icons/192.png", "image/png", short),

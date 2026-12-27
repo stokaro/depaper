@@ -147,6 +147,38 @@ fn a_title_with_a_mistake_is_found_before_it_is_used() {
             "{% if doc_id is nothing %}{% endif %}",
             "'nothing' is unknown",
         ),
+        (
+            "{% filter replace('a', nobody) %}x{% endfilter %}",
+            "'nobody' is unknown",
+        ),
+        (
+            "{% filter replace('a', nobody()) %}x{% endfilter %}",
+            "'nobody' is unknown",
+        ),
+        (
+            "{% set t | replace('a', nobody) %}x{% endset %}",
+            "'nobody' is unknown",
+        ),
+        ("{% set x = x %}{{ x }}", "'x' is unknown"),
+        ("{% set a, b = b, 2 %}", "'b' is unknown"),
+        ("{% set ns.x = 1 %}", "'ns' is unknown"),
+        ("{% for i in loop %}{% endfor %}", "'loop' is unknown"),
+        ("{% for i in [1] %}{% endfor %}{{ i }}", "'i' is unknown"),
+        ("{% with a = 1 %}{% endwith %}{{ a }}", "'a' is unknown"),
+        (
+            "{% macro m(n) %}{% set s = 1 %}{% endmacro %}{{ m(1) }}{{ n }}",
+            "'n' is unknown",
+        ),
+        (
+            "{% macro m() %}{{ kwargs }}{% endmacro %}",
+            "'kwargs' is unknown",
+        ),
+        (
+            "{% macro m() %}{{ x }}{% set x = 1 %}{% endmacro %}",
+            "'x' is unknown",
+        ),
+        ("{{ m() }}{% macro m() %}{% endmacro %}", "'m' is unknown"),
+        ("{{ caller() }}", "'caller' is unknown"),
         ("{{ correspondent", "unexpected end"),
         // Depaper refuses this at once, because it never works.
         ("{% include 'a' %}", "cannot use another one"),
@@ -163,6 +195,14 @@ fn a_title_with_a_mistake_is_found_before_it_is_used() {
         "{% set t %}{{ doc_id }}{% endset %}{% filter upper %}{{ t }}{% endfilter %}",
         "{% for a, b in [(1, 2)] if a is odd %}{{ a }}{{ b }}{% else %}{{ doc_id }}{% endfor %}",
         "{% block b %}{{ doc_id }}{% endblock %}",
+        "{% set w = 'b' %}{% filter replace('a', w) %}a{{ doc_id }}{% endfilter %}",
+        "{% for a in [1] %}{% for b in [2] %}{{ loop.index }}{{ a - b }}{% endfor %}{% endfor %}",
+        "{% macro m(n) %}{{ n }}{% if n %}{{ m(n - 1) }}{% endif %}{% endmacro %}{{ m(2) }}",
+        "{% macro m() %}{{ m2() }}{% endmacro %}{% macro m2() %}x{% endmacro %}{{ m() }}",
+        "{% macro m() %}{% if doc_id %}{{ x }}{% endif %}{% endmacro %}{% set x = 1 %}{{ m() }}",
+        "{% for a in [1] %}{% macro m() %}{{ x }}{% endmacro %}{% set x = a %}{{ m() }}{% endfor %}",
+        "{% for a in [[1], []] recursive %}{{ loop(a) if a is iterable }}{% endfor %}",
+        "{% if doc_id %}{% set x = 1 %}{% else %}{% set x = 2 %}{% endif %}{{ x }}",
     ] {
         runner.check_text(good).unwrap();
         runner.text(good, &full()).unwrap();

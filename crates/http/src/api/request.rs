@@ -10,6 +10,7 @@ use axum::http::{HeaderMap, Method};
 use depaper_core::Actor;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use serde_json::{Map, Value};
 
 use super::fields::{Description, Fields, time};
 use super::file::{FileAnswer, StoredFile, Validators};
@@ -216,6 +217,17 @@ impl<I: Input> Body<I> {
             require_json(&request.parts.headers, &self.content)?;
         }
         let values = Values::read(&request.parts.headers, self.content).await?;
+        read(&values, self.is_partial, request)
+    }
+
+    /// The same, but `change` sees the object of the client first.
+    pub async fn read_after(
+        self,
+        request: &ApiRequest,
+        change: impl FnOnce(&mut Map<String, Value>),
+    ) -> Result<I, Failure> {
+        let mut values = Values::read(&request.parts.headers, self.content).await?;
+        values.json_mut().map(change);
         read(&values, self.is_partial, request)
     }
 

@@ -6,7 +6,6 @@ A workflow changes documents by itself: at an event that one of its triggers nam
 
 These parts are planned:
 
-- to create, change and delete workflows ([#127](https://github.com/stokaro/depaper/issues/127)). Until then, every method except for `GET` answers 405.
 - to run them at the events of a document ([#128](https://github.com/stokaro/depaper/issues/128)), on a schedule and by hand ([#206](https://github.com/stokaro/depaper/issues/206))
 - the page for workflows in the web interface ([#168](https://github.com/stokaro/depaper/issues/168))
 
@@ -20,17 +19,52 @@ These parts are planned:
 - **Filters and actions have the IDs of tags, users and other objects, also of those that the reader may not see.** The names are not there. If an answer left such an ID out, a client that sends the workflow back would remove a filter that it does not know, and the workflow would act on more documents.
 - The IDs in a list such as `filter_has_tags` are in ascending order. The order has no meaning.
 
+## Changing them
+
+`POST`, `PUT`, `PATCH` and `DELETE` work on all three paths, as in paperless-ngx. A workflow comes with its triggers and actions, and everything is saved in one step or not at all.
+
+- **The lists in a request are complete.** An entry with the `id` of a trigger or an action changes it, one without an `id` adds a new one, and one that is missing goes away. A `PATCH` without a list leaves it alone.
+- **The actions run in the order of the list.** The triggers have no order.
+- **A field that is missing keeps its value**, also in an entry of a list. Only `email` and `webhook` are replaced as a whole: a webhook without `headers` has none afterward.
+- **An `id` of another workflow, or one that does not exist, gives 400.** paperless-ngx takes such a part into both workflows. In a new workflow, the entries become new triggers and actions, so a script can read a workflow and create it again with another name. If a trigger in this list has the `id` of an existing one, it also gets the filters that the request does not name.
+- A trigger or an action that was created alone comes into a workflow through its `id`. The workflow has a copy then, with an `id` of its own.
+- **With a workflow, its triggers and actions go away.** In paperless-ngx, they stay until somebody saves another workflow.
+
+### What is refused
+
+Depaper checks a workflow when somebody saves it, and not when a document arrives. The answer is 400, and it names the entry and the field. These are the rules of paperless-ngx:
+
+- A trigger for the beginning of an import needs a filter for the name or the path, or a mail rule. A request that says `"filter_mailrule": null` itself means every file from the sources. The web interface of paperless-ngx always says it.
+- An action needs what belongs to its type: a mail with a subject, a text and a recipient, a webhook with an address, at least one password, or the names of fields for suggestions.
+- Remote OCR needs a trigger for the beginning of an import, and suggestions need another one.
+- A title and a query for custom fields must have no mistake.
+
+Depaper refuses more, where a workflow could never work:
+
+| Value | Rule |
+| --- | --- |
+| `match` with `matching_algorithm` 4 | a regular expression that Depaper can search for |
+| `assign_custom_fields_values` | an object with the IDs of custom fields. The values of the assigned fields must fit their types. An empty text and `null` stand for no value. |
+| `params` | an object, and each value is a text, a number, `true` or `false` |
+| `headers` | an object with names and values that a web request can have, up to 8,000 characters for each header |
+| `passwords` | a list of texts |
+| numbers such as `order` and `schedule_offset_days` | up to 2,147,483,647 |
+
+**What was there before stays.** A workflow from an old installation can have a value that Depaper would refuse, or a filter with a tag that the user does not see. It can still be renamed, turned off and sent back as a whole. A field that comes back as it was read is not touched, also not the spaces around its text. Only a new mistake gives 400. `email` and `webhook` are replaced as a whole, so whoever changes a part of them needs right values in all of it.
+
 ## Passwords and headers
 
 An action can have passwords for protected files (`passwords`), and a webhook can have secrets in its `headers`.
 
 - **Only users who may change workflows read these values**, that is, users with the right `change_workflow` or `change_workflowaction`. Everybody else gets ten asterisks for each value. The number of the passwords and the names of the headers are visible.
 - **The database has them only encrypted**, with a key from `PAPERLESS_SECRET_KEY`. After a change of this key, nobody can read them, and everybody gets the asterisks. The log of the start names the workflows. [The record about stored secrets](decisions/stored-secrets.md) has the details and the limits.
+- **A client can send the asterisks back**, and the stored values stay. That works only for all values of a list together: among several passwords, nobody knows which one a new text replaces. So a list with asterisks and other texts gives 400, and so does one with another length.
+- **A header counts only for the address that it was entered for.** Whoever changes the address of a webhook must send the headers again, with their values. Otherwise somebody could send a key to an own server.
 - **Everything else is visible to everybody who sees the workflow**: the address of a webhook, its parameters and its body, and the recipients of a mail. So put a secret for a webhook into a header, and not into the address.
 
 ## Placeholders
 
-The title that an action assigns, the subject and the text of a mail, and the body and the values of the parameters of a webhook are templates: `{{ created_year }}-{{ created_month }} {{ correspondent }}`. **The server can check and fill these templates already, and nothing uses it before workflows can be saved ([#127](https://github.com/stokaro/depaper/issues/127)) and run ([#128](https://github.com/stokaro/depaper/issues/128)).** Everything else in an action, such as the recipients, the address and the headers, is plain text.
+The title that an action assigns, the subject and the text of a mail, and the body and the values of the parameters of a webhook are templates: `{{ created_year }}-{{ created_month }} {{ correspondent }}`. **The server checks a title when somebody saves it. It fills in the templates when workflows run ([#128](https://github.com/stokaro/depaper/issues/128)).** Everything else in an action, such as the recipients, the address and the headers, is plain text.
 
 The language is the one of the [names for files](file-names.md), with the same filters. The variables are others:
 
@@ -63,7 +97,12 @@ At the start of an import, the document does not exist yet:
 
 A title at a later event can use `doc_id`, but `doc_title` and `doc_url` are empty there, as in v3.6.3.
 
-Before a title is saved, the server looks for mistakes in its form and for names of variables and filters that do not exist. A title with a custom field is accepted, because each document has others. `{% include %}` and `{% import %}` are refused at once. v3.6.3 accepts them, and the title never works.
+Before a title is saved, the server looks for mistakes in its form and for names of variables and filters that do not exist. A title with a custom field is accepted, because each document has others.
+
+Depaper refuses a few titles that v3.6.3 saves:
+
+- **They never work, or fail as soon as the part with the mistake runs:** `{% include %}` and `{% import %}`, a test that does not exist, and a filter that does not exist inside of an `{% if %}`.
+- **Depaper does not have it:** `{% autoescape %}`, and `varargs` and `kwargs` in a macro.
 
 ## Who should have the right to change workflows
 

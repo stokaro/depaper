@@ -19,3 +19,7 @@
 ["{{ added | localize_date('x', 'zz') }}", true]
 ["{{ now() }}", false]
 ["{{ filename }}", true]
+["{% if unknown is defined %}a{% endif %}", false]
+["{{ unknown | default('a') }}", false]
+["{% if false %}{{ unknown }}{% endif %}", false]
+["{{ range(3) }}", true]

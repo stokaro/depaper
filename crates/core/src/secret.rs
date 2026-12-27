@@ -20,7 +20,7 @@ pub(crate) const SEALED: &str = "sealed:1:";
 /// What the takeover writes before a secret, because it has no key. So a password
 /// that itself begins like a sealed secret is still a password. The crate
 /// `depaper-takeover` has the same text.
-const CLEAR: &str = "clear:";
+pub(crate) const CLEAR: &str = "clear:";
 
 /// A secret in clear text. It must not get into a log, a message or an answer.
 #[derive(Clone, PartialEq, Eq)]

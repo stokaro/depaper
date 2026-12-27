@@ -286,11 +286,30 @@ impl Field<'_, '_> {
         self.read(Kind::Text { longest: None }, read)
     }
 
+    /// A text of any length that is not empty. Spaces around it do not count.
+    pub fn filled_text(self) -> Option<String> {
+        self.read(Kind::Text { longest: None }, |value| {
+            match text(value)?.trim() {
+                "" => problem(Text::FieldEmpty),
+                text => Ok(text.to_owned()),
+            }
+        })
+    }
+
     /// A text of any length, also an empty one. Spaces around it do not count.
     pub fn long_text(self) -> Option<String> {
         self.read(Kind::Text { longest: None }, |value| {
             Ok(text(value)?.trim().to_owned())
         })
+    }
+
+    /// The same, or `null`. Unlike `or_null`, an empty text of JSON is a value of its own.
+    pub fn long_text_or_null(mut self) -> Option<Option<String>> {
+        self.can_be_null = true;
+        match self.is_empty_json_text() {
+            true => self.long_text().map(Some),
+            false => self.or_null(Self::long_text),
+        }
     }
 
     /// The address of a mailbox, or nothing.
@@ -405,6 +424,28 @@ impl Field<'_, '_> {
             true => read(self).map(Some),
             false => self.or_null(read),
         }
+    }
+
+    /// A list of these numbers. A wrong one is a problem of the field, and not of its place.
+    pub fn some_of(self, numbers: &[(i32, &'static str)]) -> Option<Vec<i32>> {
+        let names = numbers
+            .iter()
+            .map(|(number, name)| ((*number).into(), *name));
+        let kind = Kind::List(Box::new(Kind::Choice(names.collect())));
+        self.read(kind, |value| {
+            let Value::Array(items) = value else {
+                return problem(Text::NoList);
+            };
+            let known = |item| {
+                let wanted = i32::try_from(integer(item)?).ok()?;
+                numbers.iter().find(|(number, _)| *number == wanted)
+            };
+            let found = items
+                .iter()
+                .map(|item| known(item).map(|(number, _)| *number));
+            let found: Option<Vec<_>> = found.collect();
+            found.map_or_else(|| problem(Text::NoChoice), Ok)
+        })
     }
 
     pub fn ids(self) -> Option<Vec<i64>> {

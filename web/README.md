@@ -52,6 +52,9 @@ const { day, time, number } = useFormats();
 
 **A text** has an entry in `locales/en.ftl` and a name for its meaning, not for its words. Write a comment above it when the place or a placeholder is not clear: translators see only this file. `pnpm generate` turns the file into types, so an unknown name or a missing value does not compile. `pnpm check` finds texts directly in the code, also a single word in a variable, entries that nobody uses, and wrong placeholders. The comments are not in the build.
 
+**The texts of a page load with the page.** The build cuts each catalog into the texts of the start and those of each file that somebody loads with `import()`, for example a page or a dialog. It finds them by itself: a file needs the texts that it names, and those of the files that it imports (`scripts/text-parts.ts`). The `import()` then waits for the script and for its texts. So a page never appears without its texts, and texts that do not arrive are the same failure as a script that does not arrive. `LaterPart`, `LaterDialog` and the router have the message for both. While developing, all texts are in the start.
+
+- Write the name of a text in quotes. ``text(`order-${direction}`)`` works too, because the build finds all names of this form. A name that only the browser can know does not pass `pnpm check`. The check does not see through a variable with a cast, such as `text(name as 'title-trash')`, so each value of this variable must stand in quotes in the code. An `import()` needs a fixed name for the same reason.
 - Never put a sentence together from parts. Another language has another order. Use one text with placeholders.
 - A text with a number gets the number itself, `{ count: 3 }`. Fluent then chooses the plural and writes the number in the way of the user.
 - A text from the server comes in the language of the user already, because the first answer of the server also sets the cookie with the language. Do not translate it again.
@@ -382,6 +385,7 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 - `<html lang="en">` and `<meta name="color-scheme" content="light dark" />` get the mode that the user has chosen, for example `data-theme="dark"`. So a dark interface does not begin with a white page. The two `theme-color` elements get another `media`, so that the bar of a phone has the same mode. The server changes nothing if the user follows the system.
 - `manifest.webmanifest` is for a phone or a computer that puts the interface on its home screen. The server writes it, because it has the title and the path prefix of the installation. It needs no session, so it says no more than the sign-in page. `pnpm icons` draws its pictures from `public/icon.svg`.
 - `<meta name="cookie-prefix" content="">` gets the value of `PAPERLESS_COOKIE_PREFIX`. `src/api/client.ts` needs it to find the CSRF token.
+- `assets/texts/<version>/<language>/<part>.json` has the texts of a part. The version is the same for all of them, and it changes with each change of a text.
 - Browsers keep the files below `assets/` for a year, because their names change with their content. They never store `index.html`.
 - `vite.config.ts` puts a copy in the format gzip next to each file that gets at least 1 KB smaller, for example `assets/index-a1.js.gz`. The server sends it to browsers that accept gzip. It compresses nothing itself: pages and answers of the API hold secrets, and their compressed size would tell something about them.
 - The folder has only files and folders. The server does not start with a link in it.

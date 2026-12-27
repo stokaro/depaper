@@ -369,6 +369,19 @@ mail-server-unwilling = The mail server does not accept the sign-in, and names a
 mail-server-needs-encryption = This mail server takes no password without encryption. Choose TLS or STARTTLS.
 mail-server-not-trusted = Depaper does not trust the certificate of this mail server. It can be out of date, for another name, or from an authority that Depaper does not know. An administrator can add the authority of your own server.
 action-without-parameter = This action needs a value in the field action_parameter: the folder or the keyword.
+workflow-name-taken = Another workflow has this name.
+consumption-without-filter = This trigger needs a filter for the name or the path of the file, or a mail rule.
+email-missing = This action needs a mail in "email", with a subject, a text and a recipient.
+webhook-missing = This action needs an address in "webhook".
+passwords-missing = This action needs a list with at least one password, and none of them can be empty.
+suggestion-fields-missing = This action needs at least one of these fields, and no others: { $fields }.
+suggestions-without-trigger = Suggestions of a language model need a trigger that is not the beginning of an import.
+ocr-without-trigger = This action needs a trigger for the beginning of an import.
+secrets-incomplete = Enter all of these values again. Asterisks only stand for the values that are stored, and headers only count for the address that they were entered for.
+wrong-headers = A header has a name without spaces, and a value without line breaks. Both together have up to 8,000 characters.
+wrong-params = The parameters are an object with names, and each value is a text, a number, true or false.
+wrong-web-address = Enter a complete address with http:// or https://.
+wrong-field-ids = The names in this object must be the IDs of custom fields.
 # $colors is a list of names in the request, such as `red, orange`.
 unknown-mail-color = Apple Mail does not have this color. It has: { $colors }
 

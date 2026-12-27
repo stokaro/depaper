@@ -625,18 +625,18 @@ const documentViews: View[] = [
     },
   },
   {
-    name: 'a long restore, with a notice that says how far it is',
+    name: 'a restore that continues on the server',
     prepare: async (page) => {
       await ownTrash(page, 450);
-      let requests = 0;
-      await page.route('**/api/trash/', async (route) => {
-        requests += 1;
-        if (requests === 1) await route.continue();
-      });
+      await page.route('**/api/trash/restore/*/', (route) =>
+        route.fulfill({ json: { status: 'pending', result: {} } }),
+      );
       await page.goto('trash');
       await page.getByRole('button', { name: 'Restore all' }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
-      await expect(page.getByRole('alertdialog')).toContainText(/200\W* of \W*450\W* are done/);
+      await expect(page.getByRole('alertdialog')).toContainText(
+        'The restore continues if you close this tab.',
+      );
     },
   },
   {

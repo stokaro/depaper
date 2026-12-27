@@ -1114,7 +1114,7 @@ export interface paths {
         };
         get: operations["workflow_actions_list"];
         put?: never;
-        post?: never;
+        post: operations["workflow_actions_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1129,12 +1129,12 @@ export interface paths {
             cookie?: never;
         };
         get: operations["workflow_actions_retrieve"];
-        put?: never;
+        put: operations["workflow_actions_update"];
         post?: never;
-        delete?: never;
+        delete: operations["workflow_actions_destroy"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["workflow_actions_partial_update"];
         trace?: never;
     };
     "/api/workflow_triggers/": {
@@ -1146,7 +1146,7 @@ export interface paths {
         };
         get: operations["workflow_triggers_list"];
         put?: never;
-        post?: never;
+        post: operations["workflow_triggers_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1161,12 +1161,12 @@ export interface paths {
             cookie?: never;
         };
         get: operations["workflow_triggers_retrieve"];
-        put?: never;
+        put: operations["workflow_triggers_update"];
         post?: never;
-        delete?: never;
+        delete: operations["workflow_triggers_destroy"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["workflow_triggers_partial_update"];
         trace?: never;
     };
     "/api/workflows/": {
@@ -1178,7 +1178,7 @@ export interface paths {
         };
         get: operations["workflows_list"];
         put?: never;
-        post?: never;
+        post: operations["workflows_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1193,12 +1193,12 @@ export interface paths {
             cookie?: never;
         };
         get: operations["workflows_retrieve"];
-        put?: never;
+        put: operations["workflows_update"];
         post?: never;
-        delete?: never;
+        delete: operations["workflows_destroy"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["workflows_partial_update"];
         trace?: never;
     };
 }
@@ -2979,6 +2979,249 @@ export interface components {
             user_permissions?: string[];
             username?: string;
         };
+        PatchedWorkflowActionRequest: {
+            ai_create_missing?: boolean;
+            ai_overwrite_existing?: boolean;
+            /** @description A list of names, such as `title` and `tags` */
+            ai_suggestion_fields?: unknown;
+            assign_change_groups?: number[];
+            assign_change_users?: number[];
+            assign_correspondent?: number | null;
+            assign_custom_fields?: number[];
+            /** @description An object. The ID of a custom field is the name of its value. */
+            assign_custom_fields_values?: unknown;
+            assign_document_type?: number | null;
+            assign_owner?: number | null;
+            assign_storage_path?: number | null;
+            assign_tags?: number[];
+            /** @description A template with placeholders */
+            assign_title?: string | null;
+            assign_view_groups?: number[];
+            assign_view_users?: number[];
+            /** @description Without it, a stored value stays. */
+            email?: {
+                body: string;
+                include_document?: boolean;
+                subject: string;
+                /** @description Addresses with commas between them */
+                to: string;
+            } | null;
+            /** @description A list of texts. Ten asterisks in each place stand for the stored passwords. */
+            passwords?: unknown;
+            remove_all_correspondents?: boolean;
+            remove_all_custom_fields?: boolean;
+            remove_all_document_types?: boolean;
+            remove_all_owners?: boolean;
+            remove_all_permissions?: boolean;
+            remove_all_storage_paths?: boolean;
+            remove_all_tags?: boolean;
+            remove_change_groups?: number[];
+            remove_change_users?: number[];
+            remove_correspondents?: number[];
+            remove_custom_fields?: number[];
+            remove_document_types?: number[];
+            remove_owners?: number[];
+            remove_storage_paths?: number[];
+            remove_tags?: number[];
+            remove_view_groups?: number[];
+            remove_view_users?: number[];
+            /**
+             * @description * `1`: Assign something
+             *     * `2`: Remove something
+             *     * `3`: Send a mail
+             *     * `4`: Send a web request
+             *     * `5`: Remove the password of a file
+             *     * `6`: Move the document to the trash
+             *     * `7`: Read the text with a service
+             *     * `8`: Apply suggestions of a language model
+             * @enum {integer}
+             */
+            type?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+            /** @description Without it, a stored value stays. */
+            webhook?: {
+                as_json?: boolean;
+                body?: string | null;
+                /** @description An object with names and values. Ten asterisks in each place stand for the stored values, as long as the address is the same. */
+                headers?: unknown;
+                include_document?: boolean;
+                /** @description An object with names and values */
+                params?: unknown;
+                url: string;
+                use_params?: boolean;
+            } | null;
+        };
+        PatchedWorkflowRequest: {
+            /** @description The complete list, in the order in which they run. The IDs count as for the triggers. In a new workflow, all actions are new. */
+            actions?: {
+                ai_create_missing?: boolean;
+                ai_overwrite_existing?: boolean;
+                /** @description A list of names, such as `title` and `tags` */
+                ai_suggestion_fields?: unknown;
+                assign_change_groups?: number[];
+                assign_change_users?: number[];
+                assign_correspondent?: number | null;
+                assign_custom_fields?: number[];
+                /** @description An object. The ID of a custom field is the name of its value. */
+                assign_custom_fields_values?: unknown;
+                assign_document_type?: number | null;
+                assign_owner?: number | null;
+                assign_storage_path?: number | null;
+                assign_tags?: number[];
+                /** @description A template with placeholders */
+                assign_title?: string | null;
+                assign_view_groups?: number[];
+                assign_view_users?: number[];
+                /** @description Without it, a stored value stays. */
+                email?: {
+                    body: string;
+                    include_document?: boolean;
+                    subject: string;
+                    /** @description Addresses with commas between them */
+                    to: string;
+                } | null;
+                id?: number | null;
+                /** @description A list of texts. Ten asterisks in each place stand for the stored passwords. */
+                passwords?: unknown;
+                remove_all_correspondents?: boolean;
+                remove_all_custom_fields?: boolean;
+                remove_all_document_types?: boolean;
+                remove_all_owners?: boolean;
+                remove_all_permissions?: boolean;
+                remove_all_storage_paths?: boolean;
+                remove_all_tags?: boolean;
+                remove_change_groups?: number[];
+                remove_change_users?: number[];
+                remove_correspondents?: number[];
+                remove_custom_fields?: number[];
+                remove_document_types?: number[];
+                remove_owners?: number[];
+                remove_storage_paths?: number[];
+                remove_tags?: number[];
+                remove_view_groups?: number[];
+                remove_view_users?: number[];
+                /**
+                 * @description * `1`: Assign something
+                 *     * `2`: Remove something
+                 *     * `3`: Send a mail
+                 *     * `4`: Send a web request
+                 *     * `5`: Remove the password of a file
+                 *     * `6`: Move the document to the trash
+                 *     * `7`: Read the text with a service
+                 *     * `8`: Apply suggestions of a language model
+                 * @enum {integer}
+                 */
+                type?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+                /** @description Without it, a stored value stays. */
+                webhook?: {
+                    as_json?: boolean;
+                    body?: string | null;
+                    /** @description An object with names and values. Ten asterisks in each place stand for the stored values, as long as the address is the same. */
+                    headers?: unknown;
+                    include_document?: boolean;
+                    /** @description An object with names and values */
+                    params?: unknown;
+                    url: string;
+                    use_params?: boolean;
+                } | null;
+            }[];
+            enabled?: boolean;
+            name?: string;
+            order?: number;
+            /** @description The complete list. An entry with the ID of a trigger changes it, one without an ID adds one, and a trigger that is not in the list goes away. */
+            triggers?: {
+                /** @description A query as JSON in a text, as in the list of documents */
+                filter_custom_field_query?: string | null;
+                filter_filename?: string | null;
+                filter_has_all_tags?: number[];
+                filter_has_any_correspondents?: number[];
+                filter_has_any_document_types?: number[];
+                filter_has_any_storage_paths?: number[];
+                filter_has_correspondent?: number | null;
+                filter_has_document_type?: number | null;
+                filter_has_not_correspondents?: number[];
+                filter_has_not_document_types?: number[];
+                filter_has_not_storage_paths?: number[];
+                filter_has_not_tags?: number[];
+                filter_has_storage_path?: number | null;
+                filter_has_tags?: number[];
+                filter_mailrule?: number | null;
+                filter_path?: string | null;
+                id?: number | null;
+                is_insensitive?: boolean;
+                match?: string;
+                /**
+                 * @description * `0`: None
+                 *     * `1`: One of the words
+                 *     * `2`: All words
+                 *     * `3`: The exact text
+                 *     * `4`: A regular expression
+                 *     * `5`: A similar text
+                 * @enum {integer}
+                 */
+                matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5;
+                schedule_date_custom_field?: number | null;
+                /** @enum {string} */
+                schedule_date_field?: "added" | "created" | "modified" | "custom_field";
+                schedule_is_recurring?: boolean;
+                schedule_offset_days?: number;
+                schedule_recurring_interval_days?: number;
+                /** @description An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3. */
+                sources?: (1 | 2 | 3 | 4)[];
+                /**
+                 * @description A new trigger needs it.
+                 * @enum {integer}
+                 */
+                type?: 1 | 2 | 3 | 4 | 5;
+            }[];
+        };
+        PatchedWorkflowTriggerRequest: {
+            /** @description A query as JSON in a text, as in the list of documents */
+            filter_custom_field_query?: string | null;
+            filter_filename?: string | null;
+            filter_has_all_tags?: number[];
+            filter_has_any_correspondents?: number[];
+            filter_has_any_document_types?: number[];
+            filter_has_any_storage_paths?: number[];
+            filter_has_correspondent?: number | null;
+            filter_has_document_type?: number | null;
+            filter_has_not_correspondents?: number[];
+            filter_has_not_document_types?: number[];
+            filter_has_not_storage_paths?: number[];
+            filter_has_not_tags?: number[];
+            filter_has_storage_path?: number | null;
+            filter_has_tags?: number[];
+            filter_mailrule?: number | null;
+            filter_path?: string | null;
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: One of the words
+             *     * `2`: All words
+             *     * `3`: The exact text
+             *     * `4`: A regular expression
+             *     * `5`: A similar text
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5;
+            schedule_date_custom_field?: number | null;
+            /** @enum {string} */
+            schedule_date_field?: "added" | "created" | "modified" | "custom_field";
+            schedule_is_recurring?: boolean;
+            schedule_offset_days?: number;
+            schedule_recurring_interval_days?: number;
+            /** @description An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3. */
+            sources?: (1 | 2 | 3 | 4)[];
+            /**
+             * @description * `1`: The import begins
+             *     * `2`: A document is new
+             *     * `3`: A document has changed
+             *     * `4`: At a time
+             *     * `5`: By hand
+             * @enum {integer}
+             */
+            type?: 1 | 2 | 3 | 4 | 5;
+        };
         PostDocumentRequest: {
             archive_serial_number?: number | null;
             correspondent?: number | null;
@@ -3831,6 +4074,77 @@ export interface components {
             type: number;
             webhook: components["schemas"]["WorkflowWebhook"] | (null);
         };
+        WorkflowActionRequest: {
+            ai_create_missing?: boolean;
+            ai_overwrite_existing?: boolean;
+            /** @description A list of names, such as `title` and `tags` */
+            ai_suggestion_fields?: unknown;
+            assign_change_groups?: number[];
+            assign_change_users?: number[];
+            assign_correspondent?: number | null;
+            assign_custom_fields?: number[];
+            /** @description An object. The ID of a custom field is the name of its value. */
+            assign_custom_fields_values?: unknown;
+            assign_document_type?: number | null;
+            assign_owner?: number | null;
+            assign_storage_path?: number | null;
+            assign_tags?: number[];
+            /** @description A template with placeholders */
+            assign_title?: string | null;
+            assign_view_groups?: number[];
+            assign_view_users?: number[];
+            /** @description Without it, a stored value stays. */
+            email?: {
+                body: string;
+                include_document?: boolean;
+                subject: string;
+                /** @description Addresses with commas between them */
+                to: string;
+            } | null;
+            /** @description A list of texts. Ten asterisks in each place stand for the stored passwords. */
+            passwords?: unknown;
+            remove_all_correspondents?: boolean;
+            remove_all_custom_fields?: boolean;
+            remove_all_document_types?: boolean;
+            remove_all_owners?: boolean;
+            remove_all_permissions?: boolean;
+            remove_all_storage_paths?: boolean;
+            remove_all_tags?: boolean;
+            remove_change_groups?: number[];
+            remove_change_users?: number[];
+            remove_correspondents?: number[];
+            remove_custom_fields?: number[];
+            remove_document_types?: number[];
+            remove_owners?: number[];
+            remove_storage_paths?: number[];
+            remove_tags?: number[];
+            remove_view_groups?: number[];
+            remove_view_users?: number[];
+            /**
+             * @description * `1`: Assign something
+             *     * `2`: Remove something
+             *     * `3`: Send a mail
+             *     * `4`: Send a web request
+             *     * `5`: Remove the password of a file
+             *     * `6`: Move the document to the trash
+             *     * `7`: Read the text with a service
+             *     * `8`: Apply suggestions of a language model
+             * @enum {integer}
+             */
+            type?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+            /** @description Without it, a stored value stays. */
+            webhook?: {
+                as_json?: boolean;
+                body?: string | null;
+                /** @description An object with names and values. Ten asterisks in each place stand for the stored values, as long as the address is the same. */
+                headers?: unknown;
+                include_document?: boolean;
+                /** @description An object with names and values */
+                params?: unknown;
+                url: string;
+                use_params?: boolean;
+            } | null;
+        };
         WorkflowEmail: {
             /** @description A template with placeholders */
             body: string;
@@ -3841,6 +4155,130 @@ export interface components {
             subject: string;
             /** @description Addresses with commas between them */
             to: string;
+        };
+        WorkflowRequest: {
+            /** @description The complete list, in the order in which they run. The IDs count as for the triggers. In a new workflow, all actions are new. */
+            actions: {
+                ai_create_missing?: boolean;
+                ai_overwrite_existing?: boolean;
+                /** @description A list of names, such as `title` and `tags` */
+                ai_suggestion_fields?: unknown;
+                assign_change_groups?: number[];
+                assign_change_users?: number[];
+                assign_correspondent?: number | null;
+                assign_custom_fields?: number[];
+                /** @description An object. The ID of a custom field is the name of its value. */
+                assign_custom_fields_values?: unknown;
+                assign_document_type?: number | null;
+                assign_owner?: number | null;
+                assign_storage_path?: number | null;
+                assign_tags?: number[];
+                /** @description A template with placeholders */
+                assign_title?: string | null;
+                assign_view_groups?: number[];
+                assign_view_users?: number[];
+                /** @description Without it, a stored value stays. */
+                email?: {
+                    body: string;
+                    include_document?: boolean;
+                    subject: string;
+                    /** @description Addresses with commas between them */
+                    to: string;
+                } | null;
+                id?: number | null;
+                /** @description A list of texts. Ten asterisks in each place stand for the stored passwords. */
+                passwords?: unknown;
+                remove_all_correspondents?: boolean;
+                remove_all_custom_fields?: boolean;
+                remove_all_document_types?: boolean;
+                remove_all_owners?: boolean;
+                remove_all_permissions?: boolean;
+                remove_all_storage_paths?: boolean;
+                remove_all_tags?: boolean;
+                remove_change_groups?: number[];
+                remove_change_users?: number[];
+                remove_correspondents?: number[];
+                remove_custom_fields?: number[];
+                remove_document_types?: number[];
+                remove_owners?: number[];
+                remove_storage_paths?: number[];
+                remove_tags?: number[];
+                remove_view_groups?: number[];
+                remove_view_users?: number[];
+                /**
+                 * @description * `1`: Assign something
+                 *     * `2`: Remove something
+                 *     * `3`: Send a mail
+                 *     * `4`: Send a web request
+                 *     * `5`: Remove the password of a file
+                 *     * `6`: Move the document to the trash
+                 *     * `7`: Read the text with a service
+                 *     * `8`: Apply suggestions of a language model
+                 * @enum {integer}
+                 */
+                type?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+                /** @description Without it, a stored value stays. */
+                webhook?: {
+                    as_json?: boolean;
+                    body?: string | null;
+                    /** @description An object with names and values. Ten asterisks in each place stand for the stored values, as long as the address is the same. */
+                    headers?: unknown;
+                    include_document?: boolean;
+                    /** @description An object with names and values */
+                    params?: unknown;
+                    url: string;
+                    use_params?: boolean;
+                } | null;
+            }[];
+            enabled?: boolean;
+            name: string;
+            order?: number;
+            /** @description The complete list. An entry with the ID of a trigger changes it, one without an ID adds one, and a trigger that is not in the list goes away. */
+            triggers: {
+                /** @description A query as JSON in a text, as in the list of documents */
+                filter_custom_field_query?: string | null;
+                filter_filename?: string | null;
+                filter_has_all_tags?: number[];
+                filter_has_any_correspondents?: number[];
+                filter_has_any_document_types?: number[];
+                filter_has_any_storage_paths?: number[];
+                filter_has_correspondent?: number | null;
+                filter_has_document_type?: number | null;
+                filter_has_not_correspondents?: number[];
+                filter_has_not_document_types?: number[];
+                filter_has_not_storage_paths?: number[];
+                filter_has_not_tags?: number[];
+                filter_has_storage_path?: number | null;
+                filter_has_tags?: number[];
+                filter_mailrule?: number | null;
+                filter_path?: string | null;
+                id?: number | null;
+                is_insensitive?: boolean;
+                match?: string;
+                /**
+                 * @description * `0`: None
+                 *     * `1`: One of the words
+                 *     * `2`: All words
+                 *     * `3`: The exact text
+                 *     * `4`: A regular expression
+                 *     * `5`: A similar text
+                 * @enum {integer}
+                 */
+                matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5;
+                schedule_date_custom_field?: number | null;
+                /** @enum {string} */
+                schedule_date_field?: "added" | "created" | "modified" | "custom_field";
+                schedule_is_recurring?: boolean;
+                schedule_offset_days?: number;
+                schedule_recurring_interval_days?: number;
+                /** @description An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3. */
+                sources?: (1 | 2 | 3 | 4)[];
+                /**
+                 * @description A new trigger needs it.
+                 * @enum {integer}
+                 */
+                type?: 1 | 2 | 3 | 4 | 5;
+            }[];
         };
         WorkflowTrigger: {
             /** @description A query as JSON in a text */
@@ -3901,6 +4339,54 @@ export interface components {
              *     hand
              */
             type: number;
+        };
+        WorkflowTriggerRequest: {
+            /** @description A query as JSON in a text, as in the list of documents */
+            filter_custom_field_query?: string | null;
+            filter_filename?: string | null;
+            filter_has_all_tags?: number[];
+            filter_has_any_correspondents?: number[];
+            filter_has_any_document_types?: number[];
+            filter_has_any_storage_paths?: number[];
+            filter_has_correspondent?: number | null;
+            filter_has_document_type?: number | null;
+            filter_has_not_correspondents?: number[];
+            filter_has_not_document_types?: number[];
+            filter_has_not_storage_paths?: number[];
+            filter_has_not_tags?: number[];
+            filter_has_storage_path?: number | null;
+            filter_has_tags?: number[];
+            filter_mailrule?: number | null;
+            filter_path?: string | null;
+            is_insensitive?: boolean;
+            match?: string;
+            /**
+             * @description * `0`: None
+             *     * `1`: One of the words
+             *     * `2`: All words
+             *     * `3`: The exact text
+             *     * `4`: A regular expression
+             *     * `5`: A similar text
+             * @enum {integer}
+             */
+            matching_algorithm?: 0 | 1 | 2 | 3 | 4 | 5;
+            schedule_date_custom_field?: number | null;
+            /** @enum {string} */
+            schedule_date_field?: "added" | "created" | "modified" | "custom_field";
+            schedule_is_recurring?: boolean;
+            schedule_offset_days?: number;
+            schedule_recurring_interval_days?: number;
+            /** @description An empty list stands for all of them. Without it, a new trigger gets 1, 2 and 3. */
+            sources?: (1 | 2 | 3 | 4)[];
+            /**
+             * @description * `1`: The import begins
+             *     * `2`: A document is new
+             *     * `3`: A document has changed
+             *     * `4`: At a time
+             *     * `5`: By hand
+             * @enum {integer}
+             */
+            type: 1 | 2 | 3 | 4 | 5;
         };
         WorkflowWebhook: {
             as_json: boolean;
@@ -9946,6 +10432,52 @@ export interface operations {
             };
         };
     };
+    workflow_actions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkflowActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WorkflowActionRequest"];
+                "multipart/form-data": components["schemas"]["WorkflowActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowAction"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     workflow_actions_retrieve: {
         parameters: {
             query?: never;
@@ -9964,6 +10496,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowAction"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflow_actions_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkflowActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WorkflowActionRequest"];
+                "multipart/form-data": components["schemas"]["WorkflowActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowAction"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflow_actions_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflow_actions_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedWorkflowActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedWorkflowActionRequest"];
+                "multipart/form-data": components["schemas"]["PatchedWorkflowActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowAction"] | {
+                        id: number;
+                    };
                 };
             };
             /** @description The request has no success */
@@ -10029,6 +10695,52 @@ export interface operations {
             };
         };
     };
+    workflow_triggers_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkflowTriggerRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WorkflowTriggerRequest"];
+                "multipart/form-data": components["schemas"]["WorkflowTriggerRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowTrigger"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     workflow_triggers_retrieve: {
         parameters: {
             query?: never;
@@ -10047,6 +10759,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowTrigger"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflow_triggers_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkflowTriggerRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WorkflowTriggerRequest"];
+                "multipart/form-data": components["schemas"]["WorkflowTriggerRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowTrigger"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflow_triggers_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflow_triggers_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedWorkflowTriggerRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedWorkflowTriggerRequest"];
+                "multipart/form-data": components["schemas"]["PatchedWorkflowTriggerRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowTrigger"] | {
+                        id: number;
+                    };
                 };
             };
             /** @description The request has no success */
@@ -10120,6 +10966,52 @@ export interface operations {
             };
         };
     };
+    workflows_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkflowRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WorkflowRequest"];
+                "multipart/form-data": components["schemas"]["WorkflowRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     workflows_retrieve: {
         parameters: {
             query?: never;
@@ -10138,6 +11030,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflows_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkflowRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WorkflowRequest"];
+                "multipart/form-data": components["schemas"]["WorkflowRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"] | {
+                        id: number;
+                    };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflows_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    workflows_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedWorkflowRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedWorkflowRequest"];
+                "multipart/form-data": components["schemas"]["PatchedWorkflowRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"] | {
+                        id: number;
+                    };
                 };
             };
             /** @description The request has no success */

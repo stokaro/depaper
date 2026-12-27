@@ -242,6 +242,8 @@ missing-page = This address does not exist, or you may not see what is there.
 title-failed = This page could not be loaded
 # A dialog comes from the server when somebody opens it for the first time.
 dialog-failed = This dialog could not be loaded. Check the connection and try again.
+# After a change of the language. The page still has the old one.
+language-failed = The new language could not be loaded. Load the page again to try once more.
 # In the place of a field, a calendar or a preview whose script did not load. The rest of the page still works.
 part-failed = This part of the page did not load. If trying again does not help, Depaper may have been updated: save your changes, and open the page again.
 failed-page = The connection may be down, or Depaper was updated in the meantime.
