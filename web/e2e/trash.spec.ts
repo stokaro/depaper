@@ -389,8 +389,8 @@ test.describe('"Restore all"', () => {
 
   test('restores all pages in one task that survives closing the tab', async ({ page }) => {
     await ownTrash(page, 999);
-    const sent = await changesOf(page, pass);
-    // The browser sees the task still in progress when the tab closes.
+    // The server only takes the task. It does the work when the tab is closed, so the trash stays full until then.
+    const sent = await changesOf(page, (route) => route.fulfill({ json: { id: 1, task_id: 'restore-1' } }));
     await page.route('**/api/trash/restore/*/', (route) =>
       route.fulfill({ json: { status: 'pending', result: {} } }),
     );
@@ -409,6 +409,8 @@ test.describe('"Restore all"', () => {
       await dialog.accept();
     });
     await page.close({ runBeforeUnload: true });
+    const data = { documents: sent[0]?.documents };
+    expect((await browser.request.post('api/trash/restore/', { data })).ok()).toBe(true);
     const next = await browser.newPage();
     await next.goto(address);
     await expect(next.getByText('The trash is empty.')).toBeVisible();
