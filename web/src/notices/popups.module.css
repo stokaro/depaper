@@ -90,6 +90,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lifetime {
+    animation: none;
     visibility: hidden;
   }
 }
