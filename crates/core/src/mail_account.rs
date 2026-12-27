@@ -7,6 +7,7 @@ use depaper_database::sea_query::{Alias, Expr, ExprTrait, LockType, Order as Dir
 use depaper_database::{Connection, FromRow, counted, escaped};
 use depaper_texts::Text;
 
+use crate::mails;
 use crate::object::{Change, repeated};
 use crate::secret::{Place, Seal, is_sealed, some_of};
 use crate::{
@@ -186,6 +187,15 @@ impl Editable for MailAccount {
         id: i64,
         old: Option<&Self>,
     ) -> Result<(), Error> {
+        let mailbox = |account: &Self| (account.imap_server.clone(), account.username.clone());
+        if old.is_some_and(|old| mailbox(old) != mailbox(self)) {
+            let rules = Query::select()
+                .column(Alias::new("id"))
+                .from(Alias::new(Kind::MailRule.place().table))
+                .and_where(Expr::col(Alias::new("account_id")).eq(id))
+                .take();
+            mails::forget_validity(change.connection, rules).await?;
+        }
         let Some(password) = &self.new_password else {
             return Ok(());
         };

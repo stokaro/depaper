@@ -40,6 +40,7 @@ If you go back to paperless-ngx:
 - It finds its files, with the titles and names of the moment of the takeover.
 - It does not know the new names. Its check of the files still ends with success, but its log can name them as files without a document. `depaper old-database report` lists the old and the new name of each file, so run it before you go back. You can delete the new names by hand. **Never delete a file from this list as long as Depaper is your archive.**
 - A file has two names, and it is still one file. If paperless-ngx changes its content, both names show the new one.
+- It takes the mails again that Depaper has imported and that are still in their folders, because its records of mails are the ones from before the takeover.
 
 On a disk that cannot give a file two names, such as exFAT and many network shares, Depaper moves no file from the takeover until the old data is gone. [file-names.md](file-names.md#beside-an-old-installation) has the details.
 

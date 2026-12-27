@@ -14,7 +14,7 @@ Depaper needs some secrets in clear text again: it signs in to a mail server wit
 | Who may read the passwords and the headers in the actions of a workflow? | Option C of the issue: whoever may change workflows gets the values. Everybody else gets ten asterisks for each of them. |
 | How are the secrets stored? | Option B: encrypted, with a key that comes from `PAPERLESS_SECRET_KEY`. |
 
-What is built: the first row for a change of an account, the second row for reading, and the third row ([#119](https://github.com/stokaro/depaper/issues/119), [#443](https://github.com/stokaro/depaper/issues/443)). Changing workflows follows with [#127](https://github.com/stokaro/depaper/issues/127), and the test of a connection with [#120](https://github.com/stokaro/depaper/issues/120).
+What is built: the first row, the second row for reading, and the third row ([#119](https://github.com/stokaro/depaper/issues/119), [#120](https://github.com/stokaro/depaper/issues/120), [#443](https://github.com/stokaro/depaper/issues/443)). Changing workflows follows with [#127](https://github.com/stokaro/depaper/issues/127).
 
 ### A password belongs to its server
 

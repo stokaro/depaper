@@ -2433,6 +2433,7 @@ dependencies = [
  "base64 0.22.1",
  "depaper-database",
  "depaper-file-names",
+ "depaper-mail",
  "depaper-matching",
  "depaper-processing",
  "depaper-search",
@@ -2547,6 +2548,8 @@ name = "depaper-mail"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "encoding_rs",
+ "jiff",
  "lettre",
  "mail-parser",
  "rcgen",

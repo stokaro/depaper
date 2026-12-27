@@ -349,6 +349,9 @@ tables:
       mime_type: { type: VARCHAR(256), not_null: true }
       checksum: { type: VARCHAR(64), not_null: true }
       page_count: { type: INTEGER }
+      # Which pages of a mail are in the archive file, if the mail rule said it. The
+      # numbers are those of the API. A new reading needs it.
+      mail_layout: { type: INTEGER }
       # The name at the upload.
       original_name: { type: VARCHAR(1024) }
       original_name_fold: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
@@ -777,7 +780,8 @@ tables:
       rule_id: { type: BIGINT, not_null: true, foreign: depaper_mail_rules(id), on_delete: CASCADE }
       folder: { type: VARCHAR(256), not_null: true }
       uid: { type: VARCHAR(256), not_null: true }
-      # Without a value, the record always counts.
+      # If the folder has another value now, or the record has none, the subject and
+      # the date say whether a mail is known.
       uid_validity: { type: VARCHAR(64) }
       subject: { type: VARCHAR(256), not_null: true }
       received_at: { type: BIGINT, not_null: true }
@@ -789,6 +793,40 @@ tables:
     indexes:
       depaper_processed_mails_mail: { fields: [rule_id, folder, uid] }
       depaper_processed_mails_owner: { fields: [owner_id] }
+
+  # Mails whose files wait for their import, or whose action is due. The row comes
+  # in the transaction that adds the imports, and goes in the one that writes the
+  # record into depaper_processed_mails. No client sees it.
+  depaper_mails_in_work:
+    platform: *table
+    columns:
+      id: { type: BIGSERIAL, primary: true, auto_increment: true }
+      rule_id: { type: BIGINT, not_null: true, foreign: depaper_mail_rules(id), on_delete: CASCADE }
+      folder: { type: VARCHAR(256), not_null: true }
+      uid: { type: BIGINT, not_null: true }
+      # 0 if the server does not have it. A negative one means that the rule reads
+      # another mailbox now.
+      uid_validity: { type: BIGINT, not_null: true }
+      # A sum of the message ID. Another mail can have the number later.
+      letter_key: { type: VARCHAR(64), not_null: true }
+      subject: { type: VARCHAR(256), not_null: true }
+      received_at: { type: BIGINT, not_null: true }
+      # All files together, in bytes.
+      size: { type: BIGINT, not_null: true }
+      # A JSON list with the numbers of the imports that have not ended.
+      imports_left: { type: TEXT, not_null: true, platform: { mariadb: { type: LONGTEXT } } }
+      # The names of files that the rule wants and that Depaper cannot import, as a
+      # JSON list. Such a mail must not be deleted.
+      lost_files: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      # The reason of the first import that failed.
+      error: { type: TEXT, platform: { mariadb: { type: LONGTEXT } } }
+      # When the last import ended with success. Then the action is due.
+      due_since: { type: BIGINT }
+      created_at: { type: BIGINT, not_null: true }
+    indexes:
+      # Two fetches at the same moment cannot both take a mail.
+      depaper_mails_in_work_mail: { fields: [rule_id, folder, uid, uid_validity], unique: true }
+      depaper_mails_in_work_due: { fields: [due_since] }
 
   # Actions that run for documents after an event.
   depaper_workflows:

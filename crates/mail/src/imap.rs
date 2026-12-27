@@ -7,13 +7,14 @@
 
 use std::collections::HashSet;
 use std::io::{self, ErrorKind};
+use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 
 /// The most bytes that a server may send for one short command.
-const SHORT: usize = 64 * 1024;
+pub(crate) const SHORT: usize = 64 * 1024;
 
 /// How often a server may ask again during a sign-in.
 const QUESTIONS: usize = 3;
@@ -34,6 +35,9 @@ pub(crate) enum ImapError {
     /// The same, but the server ends the connection.
     #[error("the server ended the connection: {0}")]
     Bye(String),
+
+    #[error("the server gave no answer within {0:?}")]
+    Silent(Duration),
 
     #[error("the server sent too much")]
     TooMuch,
@@ -57,11 +61,26 @@ pub(crate) struct Connection<S> {
 
 /// One answer. A long value can be behind its line, with its size at the end of
 /// the line. Then the answer goes on with another line behind the value.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Piece {
     /// Without the end of the line and without the size.
     Line(Vec<u8>),
     Value(Vec<u8>),
+}
+
+/// What a server has said about a command.
+#[derive(Debug, Default)]
+pub(crate) struct Heard {
+    pub data: Vec<Vec<Piece>>,
+    /// The texts for people. A code in brackets can be in front of one.
+    pub words: Vec<String>,
+}
+
+/// A part of a command.
+pub(crate) enum Part<'a> {
+    Text(&'a str),
+    /// Any bytes.
+    Value(&'a [u8]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,24 +134,46 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
 
     /// Sends a short command, and waits until the server has done it.
     pub async fn run(&mut self, command: &str) -> Result<()> {
-        self.ask(command).await.map(drop)
+        self.ask(command, SHORT).await.map(drop)
     }
 
-    /// The same, with the data that the server sends until then. It can also send
-    /// data that nobody has asked for.
-    async fn ask(&mut self, command: &str) -> Result<Vec<Vec<Piece>>> {
-        self.start(command).await?;
-        let mut data = Vec::new();
-        match self.next(&mut data).await? {
-            Next::Done => Ok(data),
+    /// The same, with what the server says until then. It can also say something
+    /// that nobody has asked for. `most` is the limit for all bytes of it.
+    pub async fn ask(&mut self, command: &str, most: usize) -> Result<Heard> {
+        self.ask_with(&[Part::Text(command)], most).await
+    }
+
+    /// Sends a command with values that cannot be in quotes. The server says for each
+    /// one that it waits for it.
+    pub async fn ask_with(&mut self, parts: &[Part<'_>], most: usize) -> Result<Heard> {
+        self.count += 1;
+        self.left = most;
+        let mut heard = Heard::default();
+        let mut line = format!("D{} ", self.count);
+        for part in parts {
+            match part {
+                Part::Text(text) => line.push_str(text),
+                Part::Value(value) => {
+                    self.send(&format!("{line}{{{}}}", value.len())).await?;
+                    line.clear();
+                    match self.next(&mut heard).await? {
+                        Next::Question => self.stream.write_all(value).await?,
+                        Next::Done => return Err(ImapError::Nonsense),
+                    }
+                }
+            }
+        }
+        self.send(&line).await?;
+        match self.next(&mut heard).await? {
+            Next::Done => Ok(heard),
             Next::Question => Err(ImapError::Nonsense),
         }
     }
 
     /// What the server can do. It can be more after the encryption.
     pub async fn abilities(&mut self) -> Result<Abilities> {
-        let data = self.ask("CAPABILITY").await?;
-        let lines = data.iter().filter_map(|answer| match answer.first() {
+        let heard = self.ask("CAPABILITY", SHORT).await?;
+        let lines = heard.data.iter().filter_map(|answer| match answer.first() {
             Some(Piece::Line(line)) => Some(String::from_utf8_lossy(line).to_uppercase()),
             _ => None,
         });
@@ -160,10 +201,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
             true => format!("AUTHENTICATE {method} {}", std::mem::take(&mut answer)),
             false => format!("AUTHENTICATE {method}"),
         };
-        self.start(&command).await?;
-        let mut data = Vec::new();
+        self.count += 1;
+        self.left = SHORT;
+        self.send(&format!("D{} {command}", self.count)).await?;
+        let mut heard = Heard::default();
         for _ in 0..QUESTIONS {
-            match self.next(&mut data).await? {
+            match self.next(&mut heard).await? {
                 Next::Done => return Ok(()),
                 // After a refusal, some servers ask once more and want an empty
                 // answer.
@@ -171,12 +214,6 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
             }
         }
         Err(ImapError::Nonsense)
-    }
-
-    async fn start(&mut self, command: &str) -> Result<()> {
-        self.count += 1;
-        self.left = SHORT;
-        self.send(&format!("D{} {command}", self.count)).await
     }
 
     async fn send(&mut self, line: &str) -> Result<()> {
@@ -189,7 +226,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
     }
 
     /// Reads until the end of the command, or until the server asks something.
-    async fn next(&mut self, data: &mut Vec<Vec<Piece>>) -> Result<Next> {
+    async fn next(&mut self, heard: &mut Heard) -> Result<Next> {
         let mut bye = None;
         loop {
             let answer = match (self.answer().await, bye) {
@@ -202,7 +239,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
                 Meaning::Question => return Ok(Next::Question),
                 Meaning::End(count, status, words) if count == self.count => {
                     return match status {
-                        Status::Ok => Ok(Next::Done),
+                        Status::Ok => {
+                            heard.words.push(words);
+                            Ok(Next::Done)
+                        }
                         Status::No => Err(ImapError::Refused(words)),
                         _ => Err(ImapError::Bad(words)),
                     };
@@ -210,9 +250,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Connection<S> {
                 Meaning::End(..) => return Err(ImapError::Nonsense),
                 // The answer to a logout has one before its end.
                 Meaning::Word(Status::Bye, words) => Some(words),
-                Meaning::Word(..) => None,
+                Meaning::Word(_, words) => {
+                    heard.words.push(words);
+                    None
+                }
                 Meaning::Data => {
-                    data.push(answer);
+                    heard.data.push(answer);
                     None
                 }
             };
@@ -385,8 +428,6 @@ pub(crate) fn fits_in_quotes(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use tokio::io::duplex;
 
     use super::*;
@@ -523,6 +564,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_value_waits_for_the_server() {
+        let (near, far) = duplex(1 << 10);
+        let mut connection = Connection::new(near);
+        let server = async {
+            let mut far = BufReader::new(far);
+            let mut line = String::new();
+            far.read_line(&mut line).await.unwrap();
+            assert_eq!(line, "D1 SEARCH TEXT {3}\r\n");
+            far.write_all(b"* 4 EXISTS\r\n+ go on\r\n").await.unwrap();
+            let mut rest = [0; 7];
+            far.read_exact(&mut rest).await.unwrap();
+            assert_eq!(&rest, b"\"\r\n X\r\n");
+            far.write_all(b"* OK [X 5] y\r\nD1 OK done\r\n")
+                .await
+                .unwrap();
+        };
+        let parts = [
+            Part::Text("SEARCH TEXT "),
+            Part::Value(b"\"\r\n"),
+            Part::Text(" X"),
+        ];
+        let (heard, ()) = tokio::join!(connection.ask_with(&parts, SHORT), server);
+        let heard = heard.unwrap();
+        assert_eq!(heard.data, [[line("* 4 EXISTS")]]);
+        assert_eq!(heard.words, ["[X 5] y", "done"]);
+    }
+
+    #[tokio::test]
     async fn a_server_says_what_it_can_do() {
         let bytes = b"* 1 EXISTS\r\n* capability IMAP4rev1 Sasl-IR auth=PLAIN\r\nD1 OK\r\n";
         let abilities = with(bytes).await.abilities().await.unwrap();
@@ -601,6 +670,12 @@ mod tests {
                 let mut connection = with(&bytes).await;
                 let _ = connection.greeting().await;
                 let _ = connection.run("NOOP").await;
+                let heard = connection.ask("NOOP", SHORT).await.unwrap_or_default();
+                for answer in heard.data {
+                    let _ = crate::fetched::listed(answer.clone());
+                    let _ = crate::fetched::found(answer.clone());
+                    let _ = crate::fetched::fetched(answer);
+                }
                 let abilities = connection.abilities().await.unwrap_or_default();
                 let _ = connection.authenticate("PLAIN", "x", &abilities).await;
             };

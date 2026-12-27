@@ -26,7 +26,7 @@ mod logo;
 mod loops;
 mod losses;
 mod lost_letters;
-mod mail;
+pub mod mail;
 mod metadata;
 mod named_fonts;
 mod office;
@@ -141,6 +141,17 @@ pub enum Task {
         #[serde(with = "jiff::fmt::serde::tz::required")]
         zone: TimeZone,
     },
+    /// Writes the files of a mail into the folder, see [`mail::part`].
+    MailFiles {
+        /// For a time without a zone.
+        #[serde(with = "jiff::fmt::serde::tz::required")]
+        zone: TimeZone,
+    },
+    /// Reads a list of headers without their mails.
+    MailHeaders {
+        #[serde(with = "jiff::fmt::serde::tz::required")]
+        zone: TimeZone,
+    },
     /// Checks a logo and writes it again.
     Logo {
         /// The most pixels.
@@ -159,6 +170,8 @@ pub enum Answer {
     Recognized(Option<depaper_office::Recognized>),
     /// The PDF of an office file or a mail is in the folder.
     Drawn(Contents),
+    MailFiles(depaper_office::Envelope),
+    MailHeaders(Vec<depaper_office::Envelope>),
     /// The logo is in the folder.
     Logo(LogoKind),
 }
@@ -175,6 +188,8 @@ impl Task {
             | Self::Recognize
             | Self::Office { .. }
             | Self::Mail { .. }
+            | Self::MailFiles { .. }
+            | Self::MailHeaders { .. }
             | Self::Logo { .. } => false,
         }
     }
@@ -382,6 +397,8 @@ fn work() -> Result<Answer> {
             let contents = mail::convert(&viewer()?, &context, input, &output, layout, &zone)?;
             Ok(Answer::Drawn(contents))
         }
+        Task::MailFiles { zone } => mail::files(&context, input, &zone).map(Answer::MailFiles),
+        Task::MailHeaders { zone } => mail::headers(input, &zone).map(Answer::MailHeaders),
         Task::Logo { pixels } => {
             let (kind, content) = logo::read(input, pixels, &request.programs.fonts)?;
             std::fs::write(LOGO, content)?;

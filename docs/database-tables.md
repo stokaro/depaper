@@ -55,6 +55,7 @@ The last column has the main issues that build on the table.
 | `depaper_mail_rules` | What to do with the mails of an account | #121 |
 | `depaper_mail_rule_tags` | Tags that a rule assigns | #121 |
 | `depaper_processed_mails` | Mails that a rule must not handle again | #122, #124 |
+| `depaper_mails_in_work` | Mails whose files wait for their import, or whose action is due | #122, #124 |
 | **Workflows** | | |
 | `depaper_workflows` | Workflows and their order, see [workflows.md](workflows.md) | #127 |
 | `depaper_workflow_triggers` | Events that start a workflow, with simple filters | #127, #128 |
@@ -94,6 +95,8 @@ The last column has the main issues that build on the table.
 - a watcher sees that the file is gone. For a file that it has not seen itself, the folder must have other entries, because an empty folder can be a share that is away.
 
 So the table has only files that wait, and those that failed or could not be deleted and are still in the folder. Rows of a folder that nobody watches any more stay. They are as many as the files that were left there.
+
+**A mail is in one of two tables, and never in none.** `depaper_mails_in_work` has a mail from the moment when its files are in the storage area for imports. The row comes in the transaction that adds the tasks of these imports. Each import takes itself off `imports_left` in the transaction that stores its document or its failure. When the action of the rule is done, or when an import has failed, one transaction writes the record into `depaper_processed_mails` and removes the row. A fetch skips a mail that is in one of the two, so no kill can lose a mail or import it twice. The unique index keeps two fetches at the same moment apart. `letter_key` is a sum of the message ID, because the number of a mail can belong to another one later.
 
 **Each path has a number for comparisons.** Some disks take `Rent.pdf` and `rent.pdf` for one file, so [the rule for names](decisions/file-names.md#names-that-are-almost-the-same) has to find paths without regard to case. `original_path_key` and `archive_path_key` have a number for the path in a common form, and an index. The number is 0 without a path. Several paths can have the same number, so compare the paths of the rows that you find. A row of an older version has no number until the next start. Such a row can have every path.
 

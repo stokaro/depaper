@@ -71,15 +71,20 @@ pub struct Mailboxes {
     patience: Duration,
 }
 
-trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
+pub(crate) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
 
 type AnyConnection = Connection<Box<dyn Stream>>;
 
 /// An open mailbox.
 pub struct Mailbox {
-    connection: AnyConnection,
-    patience: Duration,
+    pub(crate) connection: AnyConnection,
+    pub(crate) patience: Duration,
+    /// The next three are for messages.
+    pub(crate) server: String,
+    pub(crate) user: String,
+    pub(crate) password: Password,
+    pub(crate) is_open: bool,
 }
 
 impl Mailboxes {
@@ -108,6 +113,10 @@ impl Mailboxes {
         Ok(Mailbox {
             connection: connection.unwrap_or_else(|_| Err(attempt.silent("the sign-in", whole)))?,
             patience: self.patience,
+            server: attempt.server(),
+            user: login.user.clone(),
+            password: login.password.clone(),
+            is_open: true,
         })
     }
 }

@@ -23,6 +23,7 @@ mod label;
 mod live;
 mod mail_account;
 mod mail_rule;
+mod mails;
 mod matching;
 mod media;
 mod moves;
@@ -88,6 +89,7 @@ pub use live::{
 };
 pub use mail_account::{MailAccount, MailAccountInput, MailLogin};
 pub use mail_rule::{MailRule, MailRuleInput};
+pub use mails::{Fetch, Mailroom};
 pub use moves::{Moves, Renamed};
 pub use object::{
     Change, Column, Editable, Filter, Found, List, Object, Opened, Order, Page, Reading, Selection,

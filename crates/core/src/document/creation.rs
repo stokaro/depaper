@@ -44,6 +44,8 @@ pub(crate) struct NewFile {
     pub checksum: String,
     pub original_name: String,
     pub page_count: Option<i32>,
+    /// For a mail: which pages its rule wants, see [`mail_layout`](crate::import::mail_layout).
+    pub mail_layout: Option<i32>,
     pub archive: Option<ArchiveCopy>,
     /// After a way back, they show whether paperless-ngx has put other files
     /// there.
@@ -192,7 +194,7 @@ pub(super) async fn insert_file(
     added_at: i64,
 ) -> Result<(), Error> {
     let archive = file.archive.as_ref();
-    let row: [(&str, Expr); 12] = [
+    let row: [(&str, Expr); 13] = [
         ("id", id.into()),
         ("document_id", document.into()),
         ("version_number", number.into()),
@@ -201,6 +203,7 @@ pub(super) async fn insert_file(
         ("mime_type", file.mime_type.as_str().into()),
         ("checksum", file.checksum.as_str().into()),
         ("page_count", file.page_count.into()),
+        ("mail_layout", file.mail_layout.into()),
         ("original_name", file.original_name.as_str().into()),
         ("original_name_fold", folded(&file.original_name).into()),
         (

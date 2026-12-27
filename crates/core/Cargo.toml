@@ -14,6 +14,7 @@ base64 = "0.22.1"
 depaper-database = { path = "../database" }
 depaper-file-names = { path = "../file-names" }
 depaper-matching = { path = "../matching" }
+depaper-mail = { path = "../mail" }
 depaper-processing = { path = "../processing" }
 depaper-search = { path = "../search" }
 depaper-storage = { path = "../storage" }

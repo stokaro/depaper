@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use depaper_core::{
     Actor, Document, DocumentDetails, DocumentInput, FileCheck, FileNames, FilePlace, ImportValues,
-    Location, Moves, OldFiles, Renewals, SharingInput, StoragePath, StoragePathInput,
-    StoredVersion, Tag, TagInput, Trash, Unread, WhatAgain,
+    Location, MailRuleInput, Moves, OldFiles, Renewals, SharingInput, StoragePath,
+    StoragePathInput, StoredVersion, Tag, TagInput, Trash, Unread, WhatAgain,
 };
 use depaper_database::System;
 use depaper_database::sea_query::{Alias, Query};
@@ -24,6 +24,7 @@ use depaper_test_documents::office::{self, pack};
 use crate::common::{TestDatabase, named};
 use crate::files::OldDatabase;
 use crate::importer::{Importer, Working, upload};
+use crate::mailroom::World;
 use crate::page_edits::{pdf, run};
 use crate::program::{Server, program};
 use crate::{
@@ -393,6 +394,76 @@ async fn a_mail_gets_the_pages_of_the_present_layout() {
     assert!(original == order, "it has another original");
     let other = importer.document(&system, other.id).await;
     assert!(other.content.ends_with("Words"), "{:?}", other.content);
+    working.stop().await;
+}
+
+/// The mail is stored as the server has it, and its pages are the ones that the mail
+/// rule wants, also after a new reading.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_whole_mail_keeps_the_pages_of_its_rule() {
+    let database = TestDatabase::create(System::Sqlite).await;
+    let world = World::with(database, |importer| importer.programs = programs()).await;
+    let owner = world.test().user("anna", &[]).await.0;
+    let rule = MailRuleInput {
+        // The mail and its files, with the pages of the HTML only.
+        consumption_scope: Some(3),
+        pdf_layout: Some(3),
+        assign_title_from: Some(2),
+        assign_owner_from_rule: Some(false),
+        ..MailRuleInput::default()
+    };
+    world.rule_of(Some(owner), "All", rule).await;
+    let mut order = mail::order();
+    let subject = "Subject: {{ title }}: a/b?\r\nX-Old-Subject:";
+    let place = order
+        .windows(8)
+        .position(|part| part == b"Subject:")
+        .unwrap();
+    order.splice(place..place + 8, subject.bytes());
+    world.server.put("INBOX", &order);
+    // No text has these signs, but a mail server has said that it is a mail.
+    let empty = b"From: ada@example.test\r\nDate: Fri, 01 Mar 2024 09:00:00 +0000\r\n\r\n\
+        Words \x01\0\x02\r\n";
+    world.server.put("INBOX", empty);
+    world.fetch_all().await;
+
+    let importer = &world.importer;
+    let system = Actor::system();
+    let mut mails = Vec::new();
+    for id in importer.document_ids().await {
+        let document = importer.document(&system, id).await;
+        let name = document.versions[0].original_name.clone().unwrap();
+        if name.ends_with(".eml") {
+            mails.push((document.title, name, id));
+        }
+    }
+    mails.sort();
+    let names: Vec<_> = mails
+        .iter()
+        .map(|(title, name, _)| (&**title, &**name))
+        .collect();
+    let expected = [
+        ("mail", "mail.eml"),
+        ("{{ title }}: a/b?", "{{ title }} ab.eml"),
+    ];
+    assert_eq!(names, expected);
+    let id = mails[1].2;
+    let (_, original) = importer.original(id).await;
+    assert!(original == order, "the mail has changed");
+    let owners = world
+        .tasks()
+        .await
+        .into_iter()
+        .filter(|task| task.owner == Some(owner));
+    assert_eq!(owners.count(), 2);
+
+    let is_right = |page: &str| page.contains(mail::ONLY_HTML) && !page.contains(mail::ONLY_PLAIN);
+    let page = first_page(importer, id).await;
+    assert!(is_right(&page), "{page}");
+    let working = importer.start().await;
+    assert_eq!(read(&working, vec![id], WhatAgain::Everything).await, 1);
+    let page = first_page(importer, id).await;
+    assert!(is_right(&page), "{page}");
     working.stop().await;
 }
 
