@@ -547,6 +547,16 @@ pub(crate) async fn noted_places(
     Ok(places.collect())
 }
 
+/// The files in the note about one version, wherever they are at this moment.
+pub(crate) async fn places_of(
+    connection: &mut Connection,
+    version: i64,
+) -> Result<Vec<FilePlace>, Error> {
+    let note = read(connection, Some(&[version])).await?.pop();
+    let files = note.into_iter().flat_map(|note| note.files);
+    Ok(files.map(|file| file.place()).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

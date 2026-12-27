@@ -305,11 +305,11 @@ fn missing_folders_are_created() {
 
 #[test]
 fn a_command_that_is_missing_names_its_issue() {
-    let mut export = Command::new(env!("CARGO_BIN_EXE_depaper"));
-    export.args(["document_exporter", "--zip", "../export"]);
-    let (code, output, log) = run(&mut export);
+    let mut import = Command::new(env!("CARGO_BIN_EXE_depaper"));
+    import.args(["document_importer", "--data-only", "../export"]);
+    let (code, output, log) = run(&mut import);
     assert_eq!((code, output.as_str()), (Some(1), ""));
-    assert!(log.contains("depaper/issues/142"), "{log}");
+    assert!(log.contains("depaper/issues/144"), "{log}");
 
     let mut unknown = Command::new(env!("CARGO_BIN_EXE_depaper"));
     let (code, output, log) = run(unknown.arg("dbshell"));

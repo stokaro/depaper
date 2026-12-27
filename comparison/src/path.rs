@@ -150,7 +150,10 @@ impl Pattern {
                 }
                 ([step, steps @ ..], [part, parts @ ..]) => {
                     let one = match (step, part) {
-                        (Step::Key(wanted), Part::Key(found)) => wanted == found,
+                        (Step::Key(wanted), Part::Key(found)) => {
+                            let end = wanted.strip_prefix('*').unwrap_or_default();
+                            wanted == found || !end.is_empty() && found.ends_with(end)
+                        }
                         (Step::Index(wanted), Part::Index(found)) => wanted == found,
                         (Step::AnyKey, Part::Key(_)) | (Step::AnyIndex, Part::Index(_)) => true,
                         _ => false,
@@ -262,6 +265,14 @@ mod tests {
         assert!(pattern("body[\"results[].count\"][6]").matches(&count));
         assert!(!pattern("body.results[].count[6]").matches(&count));
         assert!(pattern("**.id").matches(&Path::default().key("id")));
+        for (name, fits) in [
+            ("a/b-end.json", true),
+            ("end.json", false),
+            ("b-end.jsonl", false),
+        ] {
+            let name = Path::default().key(name);
+            assert_eq!(pattern("[\"*-end.json\"]").matches(&name), fits);
+        }
     }
 
     #[test]

@@ -239,6 +239,19 @@ impl Stored {
         }
     }
 
+    fn in_clear(&self, seal: &Seal, column: Column<'_>) -> (Value, bool) {
+        let mut is_whole = true;
+        let mut read = |value: &Value, names: &[String]| {
+            let opened = open(seal, value, &column.place(names));
+            is_whole &= opened.is_ok();
+            Ok::<_, Infallible>(opened.unwrap_or_default())
+        };
+        let value = self.0.as_ref().unwrap_or(&Value::Null);
+        match each(value, &mut Vec::new(), &mut read) {
+            Ok(value) => (value, is_whole),
+        }
+    }
+
     fn is_readable(&self, seal: &Seal, column: Column<'_>) -> bool {
         let mut check = |value: &Value, names: &[String]| open(seal, value, &column.place(names));
         let value = self.0.as_ref();
@@ -268,6 +281,22 @@ impl Stored {
         let sealed = value.map(|value| each(value, &mut Vec::new(), &mut change));
         Ok(sealed.transpose()?.map(|value| value.to_string()))
     }
+}
+
+/// The passwords of an action in clear text, for an export. The second value says whether
+/// all of them could be opened. The others are `null`.
+pub(crate) fn passwords_in_clear(seal: &Seal, action: i64, stored: String) -> (Value, bool) {
+    Stored::from(Some(stored)).in_clear(seal, Column::Passwords { action })
+}
+
+/// The same for the headers of a webhook.
+pub(crate) fn headers_in_clear(
+    seal: &Seal,
+    webhook: i64,
+    url: &str,
+    stored: String,
+) -> (Value, bool) {
+    Stored::from(Some(stored)).in_clear(seal, Column::Headers { webhook, url })
 }
 
 /// The secrets of an action, with what they count for.

@@ -96,6 +96,16 @@ pub enum Error {
     )]
     MediaMissing { path: PathBuf },
 
+    /// A deletion in this folder would take files that are not from an export.
+    #[error(
+        "{} has other files, for example {}, and no export, so nothing was written or deleted \
+         there; if it is the right folder, run the command once without `--delete`; otherwise, \
+         use an empty folder",
+        target.display(),
+        other.display()
+    )]
+    NotAnExport { target: PathBuf, other: PathBuf },
+
     /// Nobody knows which files an old installation still needs.
     #[error("cannot ask the old database for its files: {0}")]
     OldFilesUnknown(String),

@@ -13,6 +13,7 @@ pub mod corpus;
 pub mod counts;
 pub mod depaper;
 mod documents;
+mod exported;
 mod leftovers;
 mod limit;
 mod names;

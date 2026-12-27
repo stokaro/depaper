@@ -23,7 +23,7 @@ use crate::document::parts::FILES;
 use crate::random::random_bytes;
 use crate::{Change, FilePlace, Kind};
 
-pub(super) const TABLE: &str = "depaper_unfinished_moves";
+pub(crate) const TABLE: &str = "depaper_unfinished_moves";
 
 /// A folder in the words of a note.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -70,6 +70,9 @@ pub struct Step {
     pub heard: Option<String>,
     /// The files below a folder of `media` or `export`, or in `consume`.
     pub files: Option<String>,
+    /// The form of the records in an export below this folder: their types, their fields and
+    /// the kinds of the values, and never a value.
+    pub records: Option<String>,
     /// Puts a file into the consumption folder, as a scanner does it: a text
     /// such as `@upload` or a description.
     pub put: Option<Value>,
@@ -130,6 +133,7 @@ impl Step {
             &step.listen,
             &step.heard,
             &step.files,
+            &step.records,
             &step.take,
             &step.run,
             &step.variables,
@@ -137,8 +141,8 @@ impl Step {
         let kinds = kinds.iter().filter(|kind| kind.is_some()).count();
         ensure!(
             kinds + usize::from(step.put.is_some()) == 1,
-            "a step has exactly one of request, sign_in, listen, heard, files, put, take, run and \
-             variables"
+            "a step has exactly one of request, sign_in, listen, heard, files, records, put, take, \
+             run and variables"
         );
         if let Some(request) = &step.request {
             ensure!(
@@ -150,6 +154,9 @@ impl Step {
             step.settings.is_empty() || step.run.is_some(),
             "only a command can have settings"
         );
+        if let Some(folder) = &step.records {
+            ensure!(folder.starts_with("export"), "only export has records");
+        }
         if let Some(folder) = &step.files {
             let start = folder.split('/').next().unwrap_or_default();
             ensure!(
@@ -169,6 +176,7 @@ impl Step {
             ("listen ", &self.listen),
             ("heard ", &self.heard),
             ("files ", &self.files),
+            ("records ", &self.records),
             ("put ", &self.put.as_ref().map(file_name)),
             ("take ", &self.take),
             ("run ", &self.run),
@@ -211,7 +219,11 @@ impl Step {
     fn only_reads(&self) -> bool {
         match &self.request {
             Some(request) => READING.iter().any(|start| request.starts_with(start)),
-            None => self.files.is_some() || self.variables.is_some(),
+            // An export changes nothing in the archive.
+            None => match &self.run {
+                Some(command) => command.starts_with("document_exporter"),
+                None => self.files.is_some() || self.records.is_some() || self.variables.is_some(),
+            },
         }
     }
 
