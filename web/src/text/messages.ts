@@ -1593,6 +1593,9 @@ export interface Messages {
   'fact-type': undefined;
   'fact-name': undefined;
   'fact-migration': undefined;
+  'pending-migrations': undefined;
+  'fact-broker': undefined;
+  'broker-not-needed': undefined;
   'fact-imports': undefined;
   'fact-oldest': undefined;
   'fact-tasks': { days: number };

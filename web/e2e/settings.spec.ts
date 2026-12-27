@@ -740,8 +740,7 @@ test.describe('the state of the server', () => {
       isFine(status);
       Object.assign(status.tasks, { celery_status: 'ERROR', celery_error: 'No background task starts.' });
     });
-    await page.reload();
-    await expect(state(page)).toHaveAccessibleName(/There is a problem\.$/);
+    await expect(state(page)).toHaveAccessibleName(/There is a problem\.$/, { timeout: 12_000 });
     await state(page).click();
     await expect(line(page, 'Queue')).toContainText('No background task starts.');
     await expect(line(page, 'Queue')).toContainText('Problem');
@@ -771,9 +770,55 @@ test.describe('the state of the server', () => {
     });
     await start.click();
     await expect(start).toHaveText('Is running');
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+    await state(page).click();
+    await expect(start).toBeDisabled();
+    await expect(start).toHaveText('Is running');
     step = 'success';
     await expect(line(page, 'Check of the files')).toContainText('Works');
     await expect(start).toHaveText('Start now');
+  });
+
+  test('shows the broker choice and outstanding migrations on demand', async ({ page }) => {
+    await answer(page, ({ database }) => {
+      database.migration_status.unapplied_migrations = ['0019_example', '0020_another'];
+    });
+    await open(page);
+    await state(page).click();
+    await expect(dialog(page)).toContainText('Message broker');
+    await expect(dialog(page)).toContainText('Not needed');
+    await expect(dialog(page).getByText('0019_example')).not.toBeVisible();
+    await dialog(page).getByText('Pending migrations').click();
+    for (const name of ['0019_example', '0020_another']) {
+      await expect(dialog(page).getByText(name)).toBeVisible();
+    }
+  });
+
+  test.describe('when a request fails', () => {
+    test.use({ expectedMessages: [/status of (?:403|500)/] });
+
+    test('a failed refresh takes precedence over an old good answer', async ({ page }) => {
+      await answer(page, isFine);
+      await open(page);
+      await expect(state(page)).toHaveAccessibleName(/Everything works\.$/);
+      await page.route('**/api/status/', (route) => route.fulfill({ status: 500, json: {} }));
+      await state(page).click();
+      await expect(dialog(page)).toContainText('The states below are from the last answer.');
+      await page.keyboard.press('Escape');
+      await expect(state(page)).toHaveAccessibleName(/There is a problem\.$/);
+    });
+
+    test('the monitoring right alone opens a read-only status', async ({ page }) => {
+      await asUser(page, { permissions: ['view_system_monitoring'] });
+      await page.route('**/api/ui_settings/', (route) => route.fulfill({ status: 403, json: {} }));
+      await page.goto('settings');
+      await expect(page.getByText(/view_uisettings/)).toBeVisible();
+      await state(page).click({ timeout: 7_000 });
+      await expect(line(page, 'Check of the files')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Start now/ })).toHaveCount(0);
+      await expect(menu(page)).toHaveCount(0);
+    });
   });
 
   test('goes into an error report as JSON', async ({ page }) => {

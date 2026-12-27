@@ -1,5 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { skipToken, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useId } from 'react';
+import { RequestError } from '../api/client.ts';
 import { notify } from '../notices/store.ts';
 import { ActionButton } from '../parts/button.tsx';
 import { copyText } from '../parts/copy.ts';
@@ -35,7 +36,9 @@ const isDatabase = (type: string): type is keyof typeof databases => Object.hasO
 /** Whether everything works, for an administrator. It asks again as long as it is open. */
 export function StatusDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { text } = useLanguage();
-  const { data, error, refetch } = useQuery({ ...systemStatusQuery(isOpen), enabled: isOpen });
+  const { data: last, error, refetch } = useQuery({ ...systemStatusQuery(isOpen), enabled: isOpen });
+  const denied = error instanceof RequestError && (error.kind === 'forbidden' || error.kind === 'signed-out');
+  const data = denied ? undefined : last;
   const isLive = useIsLive();
   const copy = async () => {
     if (!data) return;
@@ -78,6 +81,7 @@ function Groups({ status, isLive }: { status: SystemStatus; isLive: boolean }) {
   const groups = groupsOf(status, isLive);
   const { database, tasks, depaper } = status;
   const { summary } = tasks;
+  const pending = database.migration_status.unapplied_migrations;
   // The page has asked for it at its start, so it is the version of the page.
   const own = myself.settings.depaper_version;
   const isOld = typeof own === 'string' && own !== status.depaper_version;
@@ -97,6 +101,7 @@ function Groups({ status, isLive }: { status: SystemStatus; isLive: boolean }) {
       <Group title={text('server-tasks')} parts={groups.tasks}>
         <Facts
           facts={[
+            [text('fact-broker'), text('broker-not-needed')],
             [text('fact-imports'), number(depaper.imports.waiting)],
             ...(depaper.imports.waiting_since
               ? [[text('fact-oldest'), <When key="oldest" time={depaper.imports.waiting_since} />] as const]
@@ -116,6 +121,18 @@ function Groups({ status, isLive }: { status: SystemStatus; isLive: boolean }) {
             [text('fact-migration'), database.migration_status.latest_migration],
           ]}
         />
+        {pending.length > 0 && (
+          <details>
+            <summary>{text('pending-migrations')}</summary>
+            <ul>
+              {pending.map((migration) => (
+                <li key={migration}>
+                  <bdi>{migration}</bdi>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </Group>
       <Group title={text('server-installation')}>
         <Facts
@@ -195,28 +212,35 @@ function Line({ part: { name, state, reason, time, job, space } }: { part: Part 
 function StartButton({ job, name }: { job: Job; name: string }) {
   const { text } = useLanguage();
   const queries = useQueryClient();
-  const [task, setTask] = useState<string>();
-  const [isAsked, setAsked] = useState(false);
-  const { data: isRunning = true } = useQuery(runningQuery(task));
-  const isBusy = isAsked || (task !== undefined && isRunning);
+  // Both entry points can reopen the dialog while the request or the job is in progress.
+  const mutationKey = ['start-job', job];
+  const isAsked = useIsMutating({ mutationKey }) > 0;
+  const { data: task } = useQuery<string | null>({
+    queryKey: ['started-job', job],
+    queryFn: skipToken,
+    gcTime: Infinity,
+  });
+  const { data: isRunning = true } = useQuery(runningQuery(task ?? undefined));
+  const isBusy = isAsked || (!!task && isRunning);
   useEffect(() => {
-    if (task && !isRunning) void queries.invalidateQueries({ queryKey: ['system-status'], exact: true });
-  }, [task, isRunning, queries]);
-  const start = async () => {
-    setAsked(true);
-    try {
-      setTask(await startJob(job));
-    } catch {
-      notify({ kind: 'alarm', text: text('job-not-started', { name }) });
-    }
-    setAsked(false);
-  };
+    if (!task || isRunning) return;
+    queries.setQueryData(['started-job', job], null);
+    void queries.invalidateQueries({ queryKey: ['system-status'], exact: true });
+  }, [task, job, isRunning, queries]);
+  const { mutate: start } = useMutation({
+    mutationKey,
+    mutationFn: () => startJob(job),
+    onSuccess: (id) => {
+      queries.setQueryData(['started-job', job], id);
+    },
+    onError: () => notify({ kind: 'alarm', text: text('job-not-started', { name }) }),
+  });
   return (
     <>
       <ActionButton
         isDisabled={isBusy}
         aria-label={text(isBusy ? 'job-runs-of' : 'job-start', { name })}
-        onPress={start}
+        onPress={() => start()}
       >
         {text(isBusy ? 'job-runs' : 'job-start-now')}
       </ActionButton>

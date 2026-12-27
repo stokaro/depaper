@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ActionButton } from '../parts/button.tsx';
 import { AlarmIcon, CheckIcon, ServerIcon } from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
-import { useMyself } from '../start/app.tsx';
+import { useApp, useMyself } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import { loadStatusDialog, mayWatch } from './access.ts';
 import { worstOf } from './parts.ts';
@@ -22,13 +22,18 @@ const marks = {
 export function StatusButton() {
   const { text } = useLanguage();
   const myself = useMyself();
+  // Without UI settings the server can still grant read-only access to the status.
+  const limited = useApp().failure?.kind === 'forbidden';
   const isAllowed = mayWatch(myself);
-  const { data, isError } = useQuery({ ...systemStatusQuery(false), enabled: isAllowed });
-  const isLive = useIsLive();
   const [isOpen, setOpen] = useState(false);
-  if (!isAllowed) return null;
+  const { data, isError } = useQuery({
+    ...systemStatusQuery(isAllowed && !isOpen),
+    enabled: isAllowed || limited,
+  });
+  const isLive = useIsLive();
+  if (!isAllowed && !(limited && data && !isError)) return null;
   // Without an answer, nobody knows whether the server is fine.
-  const { name, icon, style } = marks[data ? worstOf(data, isLive) : isError ? 'ERROR' : 'loading'];
+  const { name, icon, style } = marks[isError ? 'ERROR' : data ? worstOf(data, isLive) : 'loading'];
   return (
     <>
       <ActionButton onPress={() => setOpen(true)}>
