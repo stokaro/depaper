@@ -1164,7 +1164,7 @@ mod tests {
                 ..LineInfo::default()
             },
         );
-        workbook.sheets.push(Arc::new(sheet));
+        workbook.sheets = vec![Arc::new(sheet)];
         let closed = [Closed {
             joined: (0, 0),
             used: (0, 1),
