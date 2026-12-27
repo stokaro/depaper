@@ -5,6 +5,7 @@
 //! or away, so a request must not wait for it when somebody else depends on
 //! the answer. Nothing here sends a mail again after a failure.
 
+mod acting;
 mod address;
 mod error;
 mod fetched;
@@ -16,6 +17,7 @@ mod mailer;
 mod names;
 mod settings;
 
+pub use acting::Deleted;
 pub use address::is_public;
 pub use error::{Error, MailboxError};
 pub use folder::{Folder, HeaderLines, PIECE, Search, is_keyword};

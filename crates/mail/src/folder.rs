@@ -65,7 +65,15 @@ impl Mailbox {
     /// Opens a folder for reading. The result is nothing if there is none with this
     /// name.
     pub async fn open_folder(&mut self, name: &str) -> Result<Option<Folder>, MailboxError> {
-        let command = format!("EXAMINE {}", quoted(&encoded(name)));
+        self.select("EXAMINE", name).await
+    }
+
+    pub(crate) async fn select(
+        &mut self,
+        command: &str,
+        name: &str,
+    ) -> Result<Option<Folder>, MailboxError> {
+        let command = format!("{command} {}", quoted(&encoded(name)));
         let heard = match self.ask(&[Part::Text(&command)], SHORT, 1).await {
             Ok(heard) => heard,
             Err(ImapError::Refused(_)) if !self.has_folder(name).await? => return Ok(None),
@@ -146,12 +154,15 @@ impl Mailbox {
             start += if is_there { words } else { "" };
         }
         if let Some(keyword) = &search.without_keyword {
-            // A person has written it, and it has no quotes in the command.
-            if !is_keyword(keyword) {
+            if self.has_labels().await? {
+                start += &format!(" NOT X-GM-LABELS {}", quoted(&encoded(keyword)));
+            } else if is_keyword(keyword) {
+                start += &format!(" UNKEYWORD {keyword}");
+            } else {
+                // A person has written it, and it has no quotes in the command.
                 let reason = format!("{keyword:?} cannot be a keyword");
                 return Err(self.other(step, &reason));
             }
-            start += &format!(" UNKEYWORD {keyword}");
         }
         if let Some(day) = search.since {
             start += &format!(" SINCE {}", day_of(day));
@@ -160,8 +171,16 @@ impl Mailbox {
             .into_iter()
             .chain(parts.iter().map(Owned::part))
             .collect();
-        let heard = self.ask(&command, NUMBERS, LONG).await;
-        let heard = heard.map_err(|error| self.failed(step, &error))?;
+        self.found_by(&command).await
+    }
+
+    /// The numbers that a search finds, sorted.
+    pub(crate) async fn found_by(
+        &mut self,
+        command: &[Part<'_>],
+    ) -> Result<Vec<u32>, MailboxError> {
+        let heard = self.ask(command, NUMBERS, LONG).await;
+        let heard = heard.map_err(|error| self.failed("the search", &error))?;
         let mut uids: Vec<_> = heard.data.into_iter().flat_map(found).collect();
         uids.sort_unstable();
         uids.dedup();
@@ -213,7 +232,7 @@ impl Mailbox {
     }
 
     /// Sends a command, and gives the server this many times the usual patience.
-    async fn ask(
+    pub(crate) async fn ask(
         &mut self,
         parts: &[Part<'_>],
         most: usize,
@@ -230,11 +249,11 @@ impl Mailbox {
         answer
     }
 
-    fn failed(&self, step: &str, error: &ImapError) -> MailboxError {
+    pub(crate) fn failed(&self, step: &str, error: &ImapError) -> MailboxError {
         self.other(step, &error.to_string())
     }
 
-    fn other(&self, step: &str, reason: &str) -> MailboxError {
+    pub(crate) fn other(&self, step: &str, reason: &str) -> MailboxError {
         MailboxError::Failed {
             server: self.server.clone(),
             step: step.into(),
