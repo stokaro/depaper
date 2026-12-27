@@ -136,8 +136,23 @@ fn choice(page: u32, turn: i32) -> PageChoice {
 fn when_added(system: System, row: (&str, &str, &str), statement: &str) -> String {
     let (table, column, value) = row;
     let name = format!("at_{column}_{value}");
+    before_insert(
+        system,
+        &name,
+        table,
+        &format!("NEW.{column} = '{value}'"),
+        statement,
+    )
+}
+
+fn before_insert(
+    system: System,
+    name: &str,
+    table: &str,
+    is_this: &str,
+    statement: &str,
+) -> String {
     let trigger = format!("CREATE TRIGGER {name} BEFORE INSERT ON {table} FOR EACH ROW");
-    let is_this = format!("NEW.{column} = '{value}'");
     match system {
         System::Sqlite => format!("{trigger} WHEN {is_this} BEGIN {statement}; END"),
         System::Postgres => format!(
@@ -345,13 +360,23 @@ on_every_system! {
         let set_current = |file| {
             format!("UPDATE depaper_documents SET current_file_id = {file} WHERE id = {id}")
         };
-        let begins = ("depaper_tasks", "kind", "consume_file");
         let system = world.test().database.system();
-        world.test().sql(&when_added(system, begins, &set_current(newest))).await;
+        // Change the current version after the import's initial check, when
+        // it writes the note about the files it is about to store.
+        let change = before_insert(
+            system,
+            "at_import_note",
+            "depaper_unfinished_imports",
+            r#"NEW.note NOT LIKE '%"unneeded"%'"#,
+            &set_current(newest),
+        );
+        world.test().sql(&change).await;
+        let media = world.importer.files("media");
         let choose = PageEdit::Choose {
             results: vec![vec![choice(2, 0)]],
             output: AS_VERSION,
         };
+        let mut kept = Vec::new();
         for edit in [PageEdit::Turn { degrees: 180 }, choose] {
             world.test().sql(&set_current(id)).await;
             let before = world.importer.records().await.len();
@@ -362,11 +387,20 @@ on_every_system! {
             let failed = world.importer.end_of(import).await;
             assert_eq!(failed.status, "failure", "{failed:?}");
             assert!(failed.message().contains("changed while its pages were being edited"));
+            kept.push(world.importer.kept_file(&failed));
             let document = world.document(id).await;
             assert_eq!(document.current_file_id, newest);
             assert_eq!(document.versions.len(), 2);
         }
-        world.stop().await;
+        world.working.stop().await;
+        assert!(world.importer.is_tidy().await);
+        let data = world.importer.path("data");
+        let files = world.importer.files("data");
+        let files: Vec<_> = files.iter().map(|name| data.join(name)).collect();
+        kept.sort();
+        assert_eq!(files, kept);
+        assert!(world.importer.files("scratch").is_empty());
+        assert_eq!(world.importer.files("media"), media);
     }
 
     async fn chosen_pages_become_a_version(database: TestDatabase) {
