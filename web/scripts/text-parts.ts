@@ -8,16 +8,21 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import type { Message } from '@fluent/syntax';
-import type { SourceFile } from 'typescript/ast';
+import type { Node, SourceFile } from 'typescript/ast';
 import {
+  isAsExpression,
+  isBinaryExpression,
   isCallExpression,
+  isConditionalExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
   isStringLiteralLikeNode,
   isTemplateExpression,
   isTypeNode,
 } from 'typescript/ast/is';
 import type { Texts } from '../src/text/catalog.ts';
 import { root, shownMessages, write } from './catalog.ts';
-import { importsIn, type LaterImport, laterImportsIn, nodesOf, parse } from './syntax.ts';
+import { importsIn, type LaterImport, laterImportsIn, nodesOf, parse, placeIn } from './syntax.ts';
 
 export interface TextParts {
   start: ReadonlySet<string>;
@@ -31,13 +36,24 @@ export interface NamedTexts {
   unclear: string[];
 }
 
+/** What an expression can be, without casts and parentheses. A cast hides a name from TypeScript, so it is told. */
+function valuesOf(node: Node, isCast = false): { value: Node; isCast: boolean }[] {
+  if (isAsExpression(node)) return valuesOf(node.expression, true);
+  if (isParenthesizedExpression(node)) return valuesOf(node.expression, isCast);
+  if (isConditionalExpression(node))
+    return [node.whenTrue, node.whenFalse].flatMap((one) => valuesOf(one, isCast));
+  if (isBinaryExpression(node) && /^(?:\?\?|\|\|)$/.test(node.operatorToken.getText()))
+    return [node.left, node.right].flatMap((one) => valuesOf(one, isCast));
+  return [{ value: node, isCast }];
+}
+
 /**
  * The texts that a file names, also with a name from parts such as `order-${direction}`. A word with another meaning
  * counts too if a text has the same name: a text too many costs some bytes, and a missing one would be a fault.
  */
 export function namesIn(file: SourceFile, catalog: ReadonlySet<string>): NamedTexts {
   const names = new Set<string>();
-  const unclear: string[] = [];
+  const unclear = new Set<Node>();
   const skipped = new Set(nodesOf(file).filter(isTypeNode).flatMap(nodesOf));
   /** What a template can become. One without own letters could be everything. */
   const matching = (parts: string[]) => {
@@ -45,19 +61,39 @@ export function namesIn(file: SourceFile, catalog: ReadonlySet<string>): NamedTe
     const form = new RegExp(`^${parts.map((part) => part.replace(/[^\w-]/g, '\\$&')).join('[a-z0-9-]+')}$`);
     return [...catalog].filter((name) => form.test(name));
   };
+  const namesOf = (node: Node): string[] | undefined => {
+    if (isStringLiteralLikeNode(node)) return catalog.has(node.text) ? [node.text] : [];
+    if (!isTemplateExpression(node)) return undefined;
+    return matching([node.head.text, ...node.templateSpans.map(({ literal }) => literal.text)]);
+  };
   for (const node of nodesOf(file)) {
     if (skipped.has(node)) continue;
-    if (isStringLiteralLikeNode(node) && catalog.has(node.text)) names.add(node.text);
-    if (!isTemplateExpression(node)) continue;
-    const found = matching([node.head.text, ...node.templateSpans.map(({ literal }) => literal.text)]);
-    for (const name of found) names.add(name);
-    const { parent } = node;
-    const isLookup = isCallExpression(parent) && /(?:^|\.)text$/.test(parent.expression.getText());
-    if (isLookup && !found.length)
-      unclear.push(`${file.text.slice(0, node.getStart()).split('\n').length}: ${node.getText()}`);
+    for (const name of namesOf(node) ?? []) names.add(name);
+    if (!isCallExpression(node) || !/(?:^|\.)text$/.test(node.expression.getText())) continue;
+    const {
+      arguments: [name],
+    } = node;
+    for (const { value, isCast } of name ? valuesOf(name) : []) {
+      // The type of a variable says which names it can have. A cast takes the type of a field away.
+      const isSum = isBinaryExpression(value) || (isCast && isPropertyAccessExpression(value));
+      if (isSum || namesOf(value)?.length === 0) unclear.add(value);
+    }
   }
-  return { names: [...names], unclear };
+  return { names: [...names], unclear: [...unclear].map((node) => placeIn(file, node)) };
 }
+
+/** Parts that load later without a fixed name. The build could not know which texts they need. */
+export const unclearImportsIn = (file: SourceFile): string[] =>
+  /import\s*[(.]/.test(file.text)
+    ? nodesOf(file).flatMap((node) => {
+        if (!isCallExpression(node)) return [];
+        const called = node.expression.getText();
+        const [path] = node.arguments;
+        const isFixed = called === 'import' && path && isStringLiteralLikeNode(path);
+        const isImport = called === 'import' || called.startsWith('import.meta.glob');
+        return isImport && !isFixed ? [placeIn(file, node)] : [];
+      })
+    : [];
 
 /** The place of a file below src/ without its ending, for example `documents/list-page`. */
 export const partOf = (file: string): string => file.replace(/\.tsx?$/, '');

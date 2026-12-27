@@ -15,7 +15,7 @@ import {
   translatedPercent,
 } from './catalog.ts';
 import { type Literal, literalsIn, parse } from './syntax.ts';
-import { namesIn } from './text-parts.ts';
+import { namesIn, unclearImportsIn } from './text-parts.ts';
 
 const placeholders = (text: CatalogText) => [...text.placeholders.keys()].sort().join(', ') || 'none';
 
@@ -83,10 +83,12 @@ export function check(): { problems: string[]; notes: string[] } {
       const names = new Set(english.keys());
       const used = new Set<string>();
       for (const { file, content } of code) {
-        const found = namesIn(parse(content, basename(file)), names);
+        const parsed = parse(content, basename(file));
+        const found = namesIn(parsed, names);
         for (const name of found.names) used.add(name);
         // The build could not know which part needs the text.
         for (const place of found.unclear) problems.push(`${file}:${place} is the name of no text`);
+        for (const place of unclearImportsIn(parsed)) problems.push(`${file}:${place} has no fixed name`);
       }
       for (const id of names) if (!used.has(id)) problems.push(`${catalog}, en.ftl: ${id} is not used`);
     }

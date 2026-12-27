@@ -32,6 +32,10 @@ export function nodesOf(node: Node): Node[] {
   return [...node.childrenIter()].flatMap((child) => [child, ...nodesOf(child)]);
 }
 
+/** The line of a node with its source, for a message. */
+export const placeIn = (file: SourceFile, node: Node): string =>
+  `${file.text.slice(0, node.getStart()).split('\n').length}: ${node.getText()}`;
+
 /** The value of a literal in quotes. */
 const quoted = (node: Node | undefined): string[] =>
   node && isStringLiteralLikeNode(node) ? [node.text] : [];

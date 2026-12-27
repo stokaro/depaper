@@ -54,7 +54,7 @@ const { day, time, number } = useFormats();
 
 **The texts of a page load with the page.** The build cuts each catalog into the texts of the start and those of each file that somebody loads with `import()`, for example a page or a dialog. It finds them by itself: a file needs the texts that it names, and those of the files that it imports (`scripts/text-parts.ts`). The `import()` then waits for the script and for its texts. So a page never appears without its texts, and texts that do not arrive are the same failure as a script that does not arrive. `LaterPart`, `LaterDialog` and the router have the message for both. While developing, all texts are in the start.
 
-- Write the name of a text in quotes. ``text(`order-${direction}`)`` works too, because the build finds all names of this form. A name that only the browser can know does not pass `pnpm check`.
+- Write the name of a text in quotes. ``text(`order-${direction}`)`` works too, because the build finds all names of this form. A name that only the browser can know does not pass `pnpm check`. The check does not see through a variable with a cast, such as `text(name as 'title-trash')`, so each value of this variable must stand in quotes in the code. An `import()` needs a fixed name for the same reason.
 - Never put a sentence together from parts. Another language has another order. Use one text with placeholders.
 - A text with a number gets the number itself, `{ count: 3 }`. Fluent then chooses the plural and writes the number in the way of the user.
 - A text from the server comes in the language of the user already, because the first answer of the server also sets the cookie with the language. Do not translate it again.

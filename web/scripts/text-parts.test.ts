@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { shownMessages } from './catalog.ts';
 import { parse } from './syntax.ts';
-import { cutTexts, findParts, namesIn, textsFor, waitForTexts } from './text-parts.ts';
+import { cutTexts, findParts, namesIn, textsFor, unclearImportsIn, waitForTexts } from './text-parts.ts';
 
 const names = (...all: string[]) => new Set(all);
 
@@ -67,9 +67,26 @@ describe('the names of texts in a file', () => {
     ['\nlanguage.text(`title-${way}`)', ['2: `title-${way}`']],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: this is code that the check reads
     ['const place = `${kind}-${way}`', []],
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: this is code that the check reads
+    ["text(`${title}` as 'save')", ['1: `${title}`']],
+    ["text(('sa' + 've') as 'save')", ["1: 'sa' + 've'"]],
+    ["text(document.title as 'save')", ['1: document.title']],
+    ["text(isNew ? 'other' as 'save' : name)", ["1: 'other'"]],
+    ["text(names[kind] as 'save', { count })", []],
+    ["text((known ?? name) as 'save')", []],
   ])('are unclear in %s', (code, unclear) => {
     expect(find(code)).toEqual({ names: [], unclear });
   });
+});
+
+it('an import without a fixed name is unclear, because nobody knows its texts', () => {
+  const find = (code: string) => unclearImportsIn(parse(code));
+  expect(find(`const load = () => import('./page.tsx'); type Page = typeof import('./page.tsx');`)).toEqual(
+    [],
+  );
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: this is code that the check reads
+  expect(find('\nconst load = () => import(`./${name}.tsx`);')).toEqual(['2: import(`./${name}.tsx`)']);
+  expect(find(`const all = import.meta.glob('./*.tsx');`)).toEqual([`1: import.meta.glob('./*.tsx')`]);
 });
 
 describe('the file of a part', () => {
