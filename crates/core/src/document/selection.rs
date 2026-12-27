@@ -2,6 +2,7 @@
 //! in common.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use depaper_database::Connection;
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, SelectStatement};
@@ -9,7 +10,7 @@ use depaper_texts::Text;
 
 use super::Document;
 use super::filter::Related;
-use crate::object::{Filter, are_slow, existing, filtered, ids, visible};
+use crate::object::{self, Filter, are_slow, existing, filtered, ids, visible};
 use crate::{Action, Actor, Archive, Error, Kind, Problems, Right};
 
 /// The documents for one operation. A document in the trash is never one of
@@ -47,7 +48,8 @@ impl DocumentSelection {
         }
     }
 
-    pub(crate) fn is_slow(&self) -> bool {
+    /// Whether a filter can take long in a large archive.
+    pub fn is_slow(&self) -> bool {
         are_slow(self.filters())
     }
 
@@ -117,6 +119,23 @@ async fn check(connection: &mut Connection, actor: &Actor, ids: &[i64]) -> Resul
 }
 
 impl Archive {
+    /// The number of selected documents. The database gives up after the limit,
+    /// and the error is `TooSlow`.
+    pub async fn count_documents(
+        &self,
+        actor: &Actor,
+        selection: &DocumentSelection,
+        limit: Duration,
+    ) -> Result<u64, Error> {
+        actor.require(Right::To(Action::View, Kind::Document))?;
+        let (actor, selection) = (actor.clone(), selection.clone());
+        self.read_within(limit, selection.is_slow(), |mut connection| async move {
+            let rows = selection.rows(&mut connection, &actor).await?;
+            object::count::<Document>(&mut connection, rows).await
+        })
+        .await
+    }
+
     /// Counts the documents of a selection for each tag, correspondent, type,
     /// storage path and custom field.
     pub async fn count_selection(

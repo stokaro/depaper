@@ -1585,6 +1585,41 @@
         ],
         "type": "object"
       },
+      "DocumentCounts": {
+        "description": "How many documents each list has, in the order of the request",
+        "properties": {
+          "counts": {
+            "description": "Null if the server did not count this list: a filter is wrong, the search\nis not ready, or the time was over. The answer comes after about 5 seconds\nat the latest.",
+            "items": {
+              "format": "uint64",
+              "minimum": 0,
+              "nullable": true,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "counts"
+        ],
+        "type": "object"
+      },
+      "DocumentCountsRequestRequest": {
+        "properties": {
+          "filters": {
+            "description": "Up to 50 lists of documents. Each one is an object with the parameters of the list, as `filters` of `selection_data/` has them. With a search, send the `ordering` of the list too.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "filters"
+        ],
+        "type": "object"
+      },
       "DocumentCustomField": {
         "properties": {
           "field": {
@@ -10885,6 +10920,77 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BulkEditStarted"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/documents/counts/": {
+      "post": {
+        "operationId": "documents_counts_counts",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentCountsRequestRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentCountsRequestRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentCountsRequestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentCounts"
                 }
               }
             },

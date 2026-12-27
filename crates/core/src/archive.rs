@@ -142,16 +142,30 @@ impl Archive {
         T: Send + 'static,
         F: Future<Output = Result<T, Error>> + Send,
     {
+        self.read_within(LONGEST_READ, is_slow, work).await
+    }
+
+    /// Like `read`, with another limit for each statement.
+    pub(crate) async fn read_within<T, F>(
+        &self,
+        limit: Duration,
+        is_slow: bool,
+        work: impl FnOnce(Connection) -> F + Send + 'static,
+    ) -> Result<T, Error>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, Error>> + Send,
+    {
         let place = match is_slow {
             true => {
                 let place = Arc::clone(&self.slow_reads).acquire_owned();
-                let place = timeout(LONGEST_WAIT, place).await;
+                let place = timeout(LONGEST_WAIT.min(limit), place).await;
                 Some(place.map_err(|_| Error::Crowded)?)
             }
             false => None,
         };
         // Until the first statement, the work ends with its client.
-        let connection = self.database.reader(LONGEST_READ).await?;
+        let connection = self.database.reader(limit).await?;
         let task = tokio::spawn(async move {
             let result = work(connection).await;
             drop(place);
@@ -159,9 +173,7 @@ impl Archive {
         });
         let result = task.await;
         match result.unwrap_or_else(|error| resume_unwind(error.into_panic())) {
-            Err(Error::Database(error)) if error.is_out_of_time() => {
-                Err(Error::TooSlow(LONGEST_READ))
-            }
+            Err(Error::Database(error)) if error.is_out_of_time() => Err(Error::TooSlow(limit)),
             result => result,
         }
     }
@@ -221,6 +233,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use depaper_database::DatabaseSettings;
+    use depaper_database::sea_query::{Expr, Query};
     use tokio::sync::Notify;
     use tokio::task::yield_now;
 
@@ -247,6 +260,31 @@ mod tests {
         let list = archive.read(true, async |_| Ok(()));
         timeout(Duration::from_millis(50), list).await.unwrap_err();
         assert_eq!(archive.slow_reads.available_permits(), places);
+    }
+
+    /// It counts for the statement and for the wait before it.
+    #[tokio::test]
+    async fn a_read_can_have_a_shorter_limit() {
+        let folder = tempfile::tempdir().unwrap();
+        let archive = archive(&folder).await;
+        let limit = Duration::from_millis(50);
+        let endless = "(WITH RECURSIVE numbers (number) AS (SELECT 1 UNION ALL \
+                       SELECT number + 1 FROM numbers) SELECT COUNT(*) FROM numbers)";
+        let endless = Query::select().expr(Expr::cust(endless)).take();
+        let work = |mut connection: Connection| async move {
+            Ok(connection.fetch_one::<(i64,)>(&endless).await?)
+        };
+        let result = archive.read_within(limit, false, work).await;
+        assert!(matches!(result, Err(Error::TooSlow(found)) if found == limit));
+
+        let places = archive.slow_reads.available_permits();
+        let places = u32::try_from(places).unwrap();
+        let _all = archive.slow_reads.acquire_many(places).await.unwrap();
+        tokio::time::pause();
+        let start = tokio::time::Instant::now();
+        let result = archive.read_within(limit, true, async |_| Ok(())).await;
+        assert!(matches!(result, Err(Error::Crowded)), "{result:?}");
+        assert!(start.elapsed() < LONGEST_WAIT);
     }
 
     #[tokio::test]

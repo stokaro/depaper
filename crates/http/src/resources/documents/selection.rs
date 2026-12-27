@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use depaper_core::{Action, Document, DocumentCounts, DocumentSelection, Kind, Right};
+use depaper_core::{Action, Document, DocumentCounts, DocumentSelection, Filter, Kind, Right};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -90,6 +90,25 @@ impl Input for SelectionRequest {
     }
 }
 
+/// The filters for the documents of a list with these parameters.
+pub(super) async fn matching(
+    call: &Call,
+    given: &Map<String, Value>,
+) -> Result<Vec<Filter<Document>>, Failure> {
+    let mut filters = read_strictly(given, &call.request, filters::read)?;
+    if let Some(text) = search::read(|name| filter_text(given.get(name)?))? {
+        let result = search::search(call, &text).await?;
+        // The client cannot see here that documents are missing.
+        if let Some(warning) = result.warning {
+            return Err(Failure::Refused(StatusCode::SERVICE_UNAVAILABLE, warning));
+        }
+        // The operation is for the documents of the list that the user saw.
+        let ordering = given.get("ordering").and_then(filter_text);
+        filters.push(result.filter(search::order(ordering.as_deref())));
+    }
+    Ok(filters)
+}
+
 impl SelectionRequest {
     pub async fn selection(self, call: &Call) -> Result<DocumentSelection, Failure> {
         let wrong = |problem| Err(Failure::invalid("non_field_errors", problem));
@@ -99,20 +118,8 @@ impl SelectionRequest {
             let Some(given) = self.filters else {
                 return Err(Failure::invalid("filters", Text::FiltersNeeded));
             };
-            let mut filters = read_strictly(&given, &call.request, filters::read)?;
-            if let Some(text) = search::read(|name| filter_text(given.get(name)?))? {
-                let result = search::search(call, &text).await?;
-                // The client cannot see here that documents are missing.
-                if let Some(warning) = result.warning {
-                    let status = StatusCode::SERVICE_UNAVAILABLE;
-                    return Err(Failure::Refused(status, warning));
-                }
-                // The operation is for the documents of the list that the user saw.
-                let ordering = given.get("ordering").and_then(filter_text);
-                filters.push(result.filter(search::order(ordering.as_deref())));
-            }
             return Ok(DocumentSelection::Matching {
-                filters,
+                filters: matching(call, &given).await?,
                 excluded: self.excluded,
                 expected_count: None,
             });

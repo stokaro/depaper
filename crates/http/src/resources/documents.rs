@@ -1,6 +1,7 @@
 //! Documents. `docs/documents.md` explains the rules behind a change.
 
 mod bulk;
+mod counts;
 pub(crate) mod files;
 mod filters;
 mod history;
@@ -175,7 +176,7 @@ struct RootJson {
     root_id: i64,
 }
 
-pub(super) fn endpoints() -> [Endpoint<Call>; 20] {
+pub(super) fn endpoints() -> [Endpoint<Call>; 21] {
     let permission = Permission::ByMethod(Kind::Document);
     let list = Endpoint::new(Document::PATHS[0], permission)
         .get("list", selection::list)
@@ -197,6 +198,7 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 20] {
     let root = Endpoint::new("documents/{id}/root/", permission).get("retrieve", root);
     let [download, preview, thumbnail] = files::endpoints();
     let counts = selection::endpoint();
+    let numbers = counts::endpoint();
     let next = Endpoint::new("documents/next_asn/", permission).get("next_asn_retrieve", next);
     let version = versions::endpoint();
     let metadata = metadata::endpoint();
@@ -205,8 +207,8 @@ pub(super) fn endpoints() -> [Endpoint<Call>; 20] {
     let [bulk, delete, reprocess] = bulk::endpoints();
     let [rotate, edit, unlock, merge, join] = pages::endpoints();
     [
-        list, one, next, root, download, preview, thumbnail, counts, version, metadata, notes,
-        history, bulk, delete, reprocess, rotate, edit, unlock, merge, join,
+        list, one, next, root, download, preview, thumbnail, counts, numbers, version, metadata,
+        notes, history, bulk, delete, reprocess, rotate, edit, unlock, merge, join,
     ]
 }
 

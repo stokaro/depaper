@@ -547,6 +547,14 @@ impl Field<'_, '_> {
         })
     }
 
+    /// A list of such objects.
+    pub fn any_objects(self) -> Option<Vec<Map<String, Value>>> {
+        self.list(Kind::AnyObject, |value| match value {
+            Value::Object(object) => Ok(object.clone()),
+            _ => problem(Text::NoObject),
+        })
+    }
+
     /// Like [`Self::any_object`], but the caller refuses everything else. An old
     /// installation can have another value, and a client may send it back.
     pub fn object_or_any(self) -> Option<Value> {

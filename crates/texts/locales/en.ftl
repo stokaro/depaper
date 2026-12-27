@@ -522,6 +522,7 @@ permissions-empty = `{ $name }` is empty. Leave it out, or name who may see or c
 more-than-expected = The deletion would take an object that is not in `expected_ids`, for example a tag that came below one of these in the meantime. Nothing was deleted.
 # `delete` is the name of an operation.
 expected-only-deleted = Only the operation `delete` can have this.
+too-many-lists = One request can count the documents of { $most } lists.
 excluded-without-all = `excluded_documents` works only together with `all`.
 # `expected_count` and `all` are names of fields.
 expected-without-all = `expected_count` works only together with `all`.
