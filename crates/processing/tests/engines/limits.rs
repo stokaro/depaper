@@ -1,7 +1,7 @@
 //! The limits for the child processes, and what remains of them.
 
 use std::path::Path;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
