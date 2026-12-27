@@ -526,7 +526,8 @@ fn name_of_key(key: &str, kind: &str, names: &Names) -> String {
     let (number, rest) = file.split_at(digits.unwrap_or(file.len()));
     // The reference puts `_v2` behind the number for a version.
     let ends_here = rest.is_empty() || rest.starts_with('.') || rest.starts_with("_v");
-    let is_number = !number.is_empty() && ends_here;
+    // The name of an address is never a number.
+    let is_number = !number.is_empty() && ends_here && kind != "slug";
     let (value, ending) = match is_number {
         true => (number, rest),
         false => file.split_at(file.find('.').unwrap_or(file.len())),

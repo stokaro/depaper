@@ -89,6 +89,7 @@ Quote a request in `{ }` if its address has a name in it.
 | `sign_in` | Signs a user in on the web page. Then `{cookie.<user>}` and `{csrf.<user>}` exist. |
 | `listen`, `heard` | `listen` opens the live connection of a user who signed in, or tries it as `nobody`, with other `headers` if the step has them. The status is 101, or the one of the refusal. `heard` compares the messages since then. `until` names the last one. |
 | `files` | Compares the names, sizes and checksums of the files below a folder of `media` or `export`, or in `consume`. |
+| `records` | Compares the form of the records in an [export](export.md): `export`. It has the types, their fields and the kinds of the values, and never a value, because an export has passwords. |
 | `put`, `take` | `put` puts a [file](#files-to-upload) into the consumption folder, and `take` removes one by its name. A file that cannot be imported stays there, so take it out at the end of the case. |
 | `run` | Runs a maintenance command such as `document_exporter ../export`, and compares its exit code. Nobody sees what it prints. |
 | `settings` | Settings such as `PAPERLESS_FILENAME_FORMAT` that only the command in `run` has. The server keeps its own. |

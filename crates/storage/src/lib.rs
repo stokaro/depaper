@@ -66,6 +66,12 @@
 //! documents, see [`TrashFolder`]. It is not a part of the media folder, but the
 //! same lock protects it, and an unfinished copy there has a temporary name too.
 //!
+//! # The folder of an export
+//!
+//! [`ExportFolder`] writes an export, so that the last one stays complete until the new one is.
+//! Until the export has ended, an [`ExportMark`] keeps the files in the media folder that the
+//! export can still need. Whoever deletes one asks [`MediaStore::is_exported`] first.
+//!
 //! # The folders of users
 //!
 //! [`SourceFolder`] opens the consumption folder and what is below it. A file there
@@ -75,6 +81,7 @@
 mod apart;
 mod checksum;
 mod error;
+mod export;
 mod identity;
 mod lock;
 mod marker;
@@ -88,14 +95,16 @@ mod second_name;
 mod source;
 mod space;
 mod survey;
+mod system_files;
 mod trash;
 mod write;
 
 pub use apart::{Apart, NotApart, OwnFolder, is_look_name, try_to_write};
 pub use checksum::StoredFile;
 pub use error::{Error, Refusal};
+pub use export::{Cleaned, EXPORT_WORK, ExportFile, ExportFolder, Seen, is_same_time};
 pub use identity::Identity;
-pub use lock::{LOCK as MEDIA_LOCK, LOCK_LIMIT, LOCK_RETRY, MediaLock};
+pub use lock::{ExportMark, LOCK as MEDIA_LOCK, LOCK_LIMIT, LOCK_RETRY, MediaLock};
 pub use marker::ARCHIVE_MARKER;
 pub use media::{Folder, LoadedFile, MediaStore};
 pub use mounts::{is_remote, mount_of};
@@ -105,5 +114,6 @@ pub use second_name::{Extra, NameRemoved, SecondName};
 pub use source::{Entry, SourceFolder, forget_pages, is_of_the_network};
 pub use space::free_space;
 pub use survey::{Found, FoundFile};
+pub use system_files::{COMPANION, SYSTEM_FILES, SYSTEM_FOLDERS, is_of_the_system};
 pub use trash::TrashFolder;
 pub use write::{Leftovers, PreparedFile, is_temporary_name};

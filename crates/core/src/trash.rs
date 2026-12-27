@@ -17,17 +17,19 @@ pub(crate) mod task;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use depaper_database::sea_query::{Alias, Expr, Query};
 use depaper_database::{Connection, counted};
 use depaper_storage::{Folder, MediaLock, MediaStore, TrashFolder};
 use tokio::sync::Mutex;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use crate::document::parts::FILES;
 use crate::document::version::choose_newest;
 use crate::document::{these, touch};
+use crate::import::blocking;
 use crate::live::Event;
 use crate::object::repeated;
 use crate::{Action, Actor, Archive, Error, Kind, Moves, Right, moves, now, reasons, search};
@@ -35,7 +37,7 @@ use entries::{Entry, hold};
 pub use entries::{TrashOrder, TrashSelection};
 use files::Run;
 pub(crate) use notes::{
-    NewFile, ReturnedName, begin_renewal, coming_thumbnail, give_new_files, noted_places,
+    NewFile, ReturnedName, begin_renewal, coming_thumbnail, give_new_files, noted_places, places_of,
 };
 use removal::Removed;
 pub(crate) use stuck::Stuck;
@@ -44,6 +46,9 @@ pub(crate) use stuck::Stuck;
 /// or another server can have the lock of the media folder. The work goes on
 /// without the request.
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
+
+/// How often the server looks whether an export has ended.
+const LOOK_AT_EXPORT: Duration = Duration::from_secs(60);
 
 /// How many entries one transaction removes.
 const AT_ONCE: usize = 200;
@@ -97,6 +102,8 @@ struct Inner {
     moves: Option<Moves>,
     /// Only one at a time works on the files.
     turn: Mutex<()>,
+    /// Whether somebody looks for the end of an export already.
+    waits: AtomicBool,
 }
 
 impl std::fmt::Debug for Trash {
@@ -126,6 +133,7 @@ impl Trash {
             only_renewals: false,
             moves: None,
             turn: Mutex::new(()),
+            waits: AtomicBool::new(false),
         }))
     }
 
@@ -145,6 +153,7 @@ impl Trash {
             only_renewals: true,
             moves: Some(moves),
             turn: Mutex::new(()),
+            waits: AtomicBool::new(false),
         }))
     }
 
@@ -161,6 +170,38 @@ impl Trash {
                 reasons(&error)
             );
         }
+        if run.is_exported {
+            self.wait_for_export();
+        }
+    }
+
+    /// Goes on with the files when no export needs them anymore. A program that ends before
+    /// that leaves the notes to the server.
+    fn wait_for_export(&self) {
+        if self.0.waits.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        tracing::info!(
+            "an export runs, so the files of removed documents and the old files of those that \
+             were read again stay until its end"
+        );
+        let trash = self.clone();
+        tokio::spawn(async move {
+            loop {
+                sleep(LOOK_AT_EXPORT).await;
+                let media = trash.0.media.clone();
+                match blocking(move || media.is_exported()).await {
+                    Ok(true) => {}
+                    // The next step has the same error, and says it.
+                    Ok(false) | Err(_) => break,
+                }
+            }
+            trash.0.waits.store(false, Ordering::Relaxed);
+            // Boxed, because the removal can wait again.
+            let removal: Pin<Box<dyn Future<Output = ()> + Send>> =
+                Box::pin(async move { trash.remove_files(None).await });
+            removal.await;
+        });
     }
 
     /// Ends what programs have left that were killed while they read documents again.

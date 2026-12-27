@@ -28,6 +28,7 @@ use depaper_core::Archive;
 use crate::administrator::{FromSettings, NewPassword, NewSuperuser};
 use crate::consumption::Consumer;
 use crate::conversion::ConvertUuids;
+use crate::export::Exporter;
 use crate::history::PruneHistory;
 use crate::imports::Engines;
 use crate::learning::LearnCommand;
@@ -49,7 +50,7 @@ const COMMANDS: [Entry; 19] = [
     here::<Archiver>(),
     here::<Consumer>(),
     here::<LearnCommand>(),
-    missing("document_exporter", 142),
+    here::<Exporter>(),
     missing("document_fuzzy_match", 214),
     missing("document_importer", 144),
     missing("document_llmindex", 211),
@@ -64,6 +65,10 @@ const COMMANDS: [Entry; 19] = [
 /// A command with its options. The first line of its documentation is the help.
 pub trait Maintenance: Args + 'static {
     const NAME: &'static str;
+
+    /// Options with one dash and more than one letter, each with the long name that `clap`
+    /// knows. For `clap`, `-cj` would be the two options `-c` and `-j`.
+    const SHORT: &'static [(&'static str, &'static str)] = &[];
 
     async fn run(self, work: Work<'_>) -> anyhow::Result<()>;
 }
@@ -105,6 +110,7 @@ enum Kind {
     Here {
         define: fn(clap::Command) -> clap::Command,
         read: fn(&ArgMatches) -> Result<Box<dyn Run>, clap::Error>,
+        short: &'static [(&'static str, &'static str)],
     },
     /// The number is the issue that brings the command.
     Missing(u16),
@@ -116,6 +122,7 @@ const fn here<T: Maintenance>() -> Entry {
         kind: Kind::Here {
             define: |command| T::augment_args(command),
             read: |matches| Ok(Box::new(T::from_arg_matches(matches)?)),
+            short: T::SHORT,
         },
     }
 }
@@ -175,7 +182,27 @@ pub fn words(all: impl IntoIterator<Item = OsString>) -> Result<Vec<OsString>, &
         words.push(name.into());
     }
     words.extend(all);
+    use_long_names(&mut words);
     Ok(words)
+}
+
+/// See [`Maintenance::SHORT`].
+fn use_long_names(words: &mut [OsString]) {
+    let Some(entry) = COMMANDS
+        .iter()
+        .find(|entry| words.get(1).is_some_and(|name| name == entry.name))
+    else {
+        return;
+    };
+    let Kind::Here { short, .. } = entry.kind else {
+        return;
+    };
+    // What follows two dashes is no option.
+    for word in words.iter_mut().skip(2).take_while(|word| *word != "--") {
+        if let Some((_, long)) = short.iter().find(|(short, _)| word == short) {
+            *word = long.into();
+        }
+    }
 }
 
 /// Adds the commands to those that `main.rs` defines.
@@ -245,6 +272,11 @@ mod tests {
             ),
             ("/usr/bin/python3 /a/manage.py check", "depaper check"),
             ("target/debug/depaper-new check", "depaper check"),
+            (
+                "document_exporter -c -cj -zn -- -na",
+                "depaper document_exporter -c --compare-json --zip-name -- -na",
+            ),
+            ("depaper document_index -cj", "depaper document_index -cj"),
         ] {
             assert_eq!(words(called).unwrap(), expected);
         }

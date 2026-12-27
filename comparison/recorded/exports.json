@@ -54,5 +54,1327 @@
         ]
       }
     ]
+  },
+  "exports/names and folders of the format": {
+    "checksum": "a08cc2ac95635807",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "manifest.json": "<file of an export>",
+              "metadata.json": "<file of an export>",
+              "originals/0000001.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "originals/0000002.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "originals/0000004.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "originals/0000006.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "originals/0000007.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "originals/0000008.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "originals/0000009.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "originals/0000010.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198",
+              "originals/0000011.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "originals/0000012.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "originals/archive/2018/Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "originals/private/Payslip January 2021 by Employer.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "share_link_bundles/{slug.editor-bundle}.zip": {
+                "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, compressed"
+              },
+              "share_link_bundles/{slug.open-bundle}.zip": {
+                "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, compressed",
+                "2019-03-17 Hollow Pine Energy Electricity March 2019.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc, compressed"
+              },
+              "thumbnails/0000001-thumbnail.webp": "<WebP picture>",
+              "thumbnails/0000002-thumbnail.webp": "<WebP picture>",
+              "thumbnails/0000004-thumbnail.webp": "<WebP picture>",
+              "thumbnails/0000006-thumbnail.webp": "<WebP picture>",
+              "thumbnails/0000007-thumbnail.webp": "<WebP picture>",
+              "thumbnails/0000008-thumbnail.webp": "<WebP picture>",
+              "thumbnails/0000009-thumbnail.webp": "<WebP picture>",
+              "thumbnails/0000010-thumbnail.webp": "<WebP picture>",
+              "thumbnails/0000011-thumbnail.webp": "<WebP picture>",
+              "thumbnails/0000012-thumbnail.webp": "<WebP picture>",
+              "thumbnails/archive/2018/Rental contract-thumbnail.webp": "<WebP picture>",
+              "thumbnails/private/Payslip January 2021 by Employer-thumbnail.webp": "<WebP picture>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "exports/one manifest for each document": {
+    "checksum": "e5ca744b54cb44c7",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "2014-01-01 Old offer-manifest.json": "<file of an export>",
+              "2014-01-01 Old offer.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "2015-10-03 Apple cake-manifest.json": "<file of an export>",
+              "2015-10-03 Apple cake.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "2016-11-02 washing machine-manifest.json": "<file of an export>",
+              "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "2017-07-07 Cake for the party-manifest.json": "<file of an export>",
+              "2017-07-07 Cake for the party.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "2018-01-20 garden club Annual report 2017-manifest.json": "<file of an export>",
+              "2018-01-20 garden club Annual report 2017.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "2018-06-01 Marlow & Finch Rental contract-manifest.json": "<file of an export>",
+              "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "2019-03-17 Hollow Pine Energy Electricity March 2019-manifest.json": "<file of an export>",
+              "2019-03-17 Hollow Pine Energy Electricity March 2019.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "2019-04-18 Hollow Pine Energy Electricity April 2019-manifest.json": "<file of an export>",
+              "2019-04-18 Hollow Pine Energy Electricity April 2019.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "2020-05-05 Stadtwerke Übersee Zählerstand-manifest.json": "<file of an export>",
+              "2020-05-05 Stadtwerke Übersee Zählerstand.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "2020-09-30 Tax notice 2019-manifest.json": "<file of an export>",
+              "2020-09-30 Tax notice 2019.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "2021-01-31 Employer Payslip January 2021-manifest.json": "<file of an export>",
+              "2021-01-31 Employer Payslip January 2021.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "2022-08-14 Train to Lake Harrow-manifest.json": "<file of an export>",
+              "2022-08-14 Train to Lake Harrow.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198",
+              "manifest.json": "<file of an export>",
+              "metadata.json": "<file of an export>",
+              "share_link_bundles/{slug.editor-bundle}.zip": {
+                "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, compressed"
+              },
+              "share_link_bundles/{slug.open-bundle}.zip": {
+                "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, compressed",
+                "2019-03-17 Hollow Pine Energy Electricity March 2019.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc, compressed"
+              }
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "2014-01-01 Old offer-manifest.json": "<file of an export>",
+              "2014-01-01 Old offer.txt": "text 54 bytes, 3835d45251f7cb652b07ccfd3abc1feba38db827c79d9bfb8070394e35a509ea",
+              "2015-10-03 Apple cake-manifest.json": "<file of an export>",
+              "2015-10-03 Apple cake.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "2016-11-02 washing machine-manifest.json": "<file of an export>",
+              "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64",
+              "2017-07-07 Cake for the party-manifest.json": "<file of an export>",
+              "2017-07-07 Cake for the party.txt": "text 732 bytes, 77e3534cbb6269052c76cba53cf3b3e16515219b457651d0daaf02fc962cc35c",
+              "2018-01-20 garden club Annual report 2017-manifest.json": "<file of an export>",
+              "2018-01-20 garden club Annual report 2017.pdf": "PDF 1321 bytes, 0e69bf33dc9ba90193e63065a28cf0c2ce9b636b54e6672de977290d212500fa",
+              "2018-06-01 Marlow & Finch Rental contract-manifest.json": "<file of an export>",
+              "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3",
+              "2019-03-17 Hollow Pine Energy Electricity March 2019-manifest.json": "<file of an export>",
+              "2019-03-17 Hollow Pine Energy Electricity March 2019.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc",
+              "2019-04-18 Hollow Pine Energy Electricity April 2019-manifest.json": "<file of an export>",
+              "2019-04-18 Hollow Pine Energy Electricity April 2019.pdf": "PDF 789 bytes, 698bd2bc4679fd664aca29c875720141bccd4647efe8e954a8f1193055985cd5",
+              "2020-05-05 Stadtwerke Übersee Zählerstand-manifest.json": "<file of an export>",
+              "2020-05-05 Stadtwerke Übersee Zählerstand.pdf": "PDF 715 bytes, 777b9dd77179b2ced6b98dadc8bee99eae6c0d58ffb25a3788c19f17d15356b3",
+              "2020-09-30 Tax notice 2019-manifest.json": "<file of an export>",
+              "2020-09-30 Tax notice 2019.pdf": "PDF 722 bytes, e2b052b3ceabbd75f2848d0dd945c45b80d0a9d17bc40b78381fc78de9030fc5",
+              "2021-01-31 Employer Payslip January 2021-manifest.json": "<file of an export>",
+              "2021-01-31 Employer Payslip January 2021.pdf": "PDF 683 bytes, 1011d1d43c00263c238bf52d86b7b61ec46023df8181fbf98d0201bd01e4f052",
+              "2022-08-14 Train to Lake Harrow-manifest.json": "<file of an export>",
+              "2022-08-14 Train to Lake Harrow.csv": "text 57 bytes, bf491c0579d8b567baf5e2dfeb758c289e5dd349c8cfb8fc900321da44377198",
+              "manifest.json": "<file of an export>",
+              "metadata.json": "<file of an export>",
+              "share_link_bundles/{slug.editor-bundle}.zip": {
+                "2018-06-01 Marlow & Finch Rental contract.pdf": "PDF 1133 bytes, 53878a3a4b4a80f30c430d42c2ec35e701a69f92cf289404ea3d7598b22ec7f3, compressed"
+              },
+              "share_link_bundles/{slug.open-bundle}.zip": {
+                "2016-11-02 washing machine.txt": "text 119 bytes, 42a05f8083c0b21f29df05e2e60c9685083bcd91ca9997597c3b1ca14919cf64, compressed",
+                "2019-03-17 Hollow Pine Energy Electricity March 2019.pdf": "PDF 789 bytes, d93435779cfa27d34820276857260c550cabd0926a31633ec603424a8ebf9ffc, compressed"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "exports/only the data": {
+    "checksum": "995ec3e08d23f63d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "manifest.json": "<file of an export>",
+              "metadata.json": "<file of an export>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "exports/records": {
+    "checksum": "2a9622b2d0914cb1",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "auditlog.logentry": {
+                "fields": {
+                  "action": "number",
+                  "actor": "null, number",
+                  "actor_email": "null, text",
+                  "additional_data": "null",
+                  "changes": "object",
+                  "changes_text": "text",
+                  "cid": "null",
+                  "content_type": "number",
+                  "object_id": "number",
+                  "object_pk": "text",
+                  "object_repr": "text",
+                  "remote_addr": "null, text",
+                  "remote_port": "null",
+                  "serialized_data": "null",
+                  "timestamp": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "auth.group": {
+                "fields": {
+                  "name": "text",
+                  "permissions": "list"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "auth.permission": {
+                "fields": {
+                  "codename": "text",
+                  "content_type": "number",
+                  "name": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "auth.user": {
+                "fields": {
+                  "date_joined": "text",
+                  "email": "text",
+                  "first_name": "text",
+                  "groups": "list",
+                  "is_active": "yes or no",
+                  "is_staff": "yes or no",
+                  "is_superuser": "yes or no",
+                  "last_login": "null",
+                  "last_name": "text",
+                  "password": "text",
+                  "user_permissions": "list",
+                  "username": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "contenttypes.contenttype": {
+                "fields": {
+                  "app_label": "text",
+                  "model": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.correspondent": {
+                "fields": {
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "name": "text",
+                  "owner": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.customfield": {
+                "fields": {
+                  "created": "text",
+                  "data_type": "text",
+                  "extra_data": "null, object",
+                  "name": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.customfieldinstance": {
+                "fields": {
+                  "created": "text",
+                  "deleted_at": "null",
+                  "document": "number",
+                  "field": "number",
+                  "restored_at": "null",
+                  "transaction_id": "null",
+                  "value_bool": "null, yes or no",
+                  "value_date": "null, text",
+                  "value_document_ids": "list, null",
+                  "value_float": "null, number",
+                  "value_int": "null, number",
+                  "value_long_text": "null, text",
+                  "value_monetary": "null, text",
+                  "value_monetary_amount": "null, text",
+                  "value_select": "null, text",
+                  "value_text": "null, text",
+                  "value_url": "null, text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.document": {
+                "fields": {
+                  "added": "text",
+                  "archive_checksum": "null",
+                  "archive_filename": "null",
+                  "archive_serial_number": "null, number",
+                  "checksum": "text",
+                  "content": "text",
+                  "correspondent": "null, number",
+                  "created": "text",
+                  "deleted_at": "null, text",
+                  "document_type": "null, number",
+                  "filename": "text",
+                  "mime_type": "text",
+                  "modified": "text",
+                  "original_filename": "text",
+                  "owner": "null, number",
+                  "page_count": "null, number",
+                  "restored_at": "null",
+                  "root_document": "null",
+                  "storage_path": "null, number",
+                  "tags": "list",
+                  "title": "text",
+                  "transaction_id": "null, text",
+                  "version_index": "null",
+                  "version_label": "null"
+                },
+                "record": {
+                  "__exported_file_name__": "text",
+                  "__exported_thumbnail_name__": "text",
+                  "pk": "number"
+                }
+              },
+              "documents.documenttype": {
+                "fields": {
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "name": "text",
+                  "owner": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.note": {
+                "fields": {
+                  "created": "text",
+                  "deleted_at": "null",
+                  "document": "number",
+                  "format": "text",
+                  "note": "text",
+                  "restored_at": "null",
+                  "transaction_id": "null",
+                  "user": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.ocrtemplate": {
+                "fields": {
+                  "combine_formats": "object",
+                  "created": "text",
+                  "enabled": "yes or no",
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "name": "text",
+                  "owner": "number",
+                  "sample_document": "number",
+                  "source_height": "number",
+                  "source_width": "number",
+                  "updated": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.ocrtemplatezone": {
+                "fields": {
+                  "custom_field": "number",
+                  "date_format": "text",
+                  "height": "number",
+                  "name": "text",
+                  "ocr_language": "text",
+                  "order": "number",
+                  "page": "number",
+                  "target": "text",
+                  "template": "number",
+                  "transform": "text",
+                  "validation_regex": "text",
+                  "width": "number",
+                  "x": "number",
+                  "y": "number",
+                  "zone_source_height": "null",
+                  "zone_source_width": "null"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.savedview": {
+                "fields": {
+                  "display_fields": "list, null",
+                  "display_mode": "null, text",
+                  "icon": "text",
+                  "name": "text",
+                  "owner": "number",
+                  "page_size": "null, number",
+                  "sort_field": "text",
+                  "sort_reverse": "yes or no"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.savedviewfilterrule": {
+                "fields": {
+                  "rule_type": "number",
+                  "saved_view": "number",
+                  "value": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.sharelink": {
+                "fields": {
+                  "created": "text",
+                  "deleted_at": "null",
+                  "document": "number",
+                  "expiration": "null, text",
+                  "file_version": "text",
+                  "owner": "number",
+                  "restored_at": "null",
+                  "slug": "text",
+                  "transaction_id": "null"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.sharelinkbundle": {
+                "fields": {
+                  "built_at": "text",
+                  "created": "text",
+                  "documents": "list",
+                  "expiration": "null, text",
+                  "file_path": "text",
+                  "file_version": "text",
+                  "last_error": "null",
+                  "owner": "number",
+                  "size_bytes": "number",
+                  "slug": "text",
+                  "status": "text"
+                },
+                "record": {
+                  "__exported_share_link_bundle_name__": "text",
+                  "pk": "number"
+                }
+              },
+              "documents.storagepath": {
+                "fields": {
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "name": "text",
+                  "owner": "number",
+                  "path": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.tag": {
+                "fields": {
+                  "color": "text",
+                  "is_inbox_tag": "yes or no",
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "name": "text",
+                  "owner": "number",
+                  "tn_parent": "null, number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.workflow": {
+                "fields": {
+                  "actions": "list",
+                  "enabled": "yes or no",
+                  "name": "text",
+                  "order": "number",
+                  "triggers": "list"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.workflowaction": {
+                "fields": {
+                  "ai_create_missing": "yes or no",
+                  "ai_overwrite_existing": "yes or no",
+                  "ai_suggestion_fields": "null",
+                  "assign_change_groups": "list",
+                  "assign_change_users": "list",
+                  "assign_correspondent": "null, number",
+                  "assign_custom_fields": "list",
+                  "assign_custom_fields_values": "object",
+                  "assign_document_type": "null",
+                  "assign_owner": "null",
+                  "assign_storage_path": "null",
+                  "assign_tags": "list",
+                  "assign_title": "null, text",
+                  "assign_view_groups": "list",
+                  "assign_view_users": "list",
+                  "email": "null",
+                  "order": "number",
+                  "passwords": "null",
+                  "remove_all_correspondents": "yes or no",
+                  "remove_all_custom_fields": "yes or no",
+                  "remove_all_document_types": "yes or no",
+                  "remove_all_owners": "yes or no",
+                  "remove_all_permissions": "yes or no",
+                  "remove_all_storage_paths": "yes or no",
+                  "remove_all_tags": "yes or no",
+                  "remove_change_groups": "list",
+                  "remove_change_users": "list",
+                  "remove_correspondents": "list",
+                  "remove_custom_fields": "list",
+                  "remove_document_types": "list",
+                  "remove_owners": "list",
+                  "remove_storage_paths": "list",
+                  "remove_tags": "list",
+                  "remove_view_groups": "list",
+                  "remove_view_users": "list",
+                  "type": "number",
+                  "webhook": "null"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.workflowtrigger": {
+                "fields": {
+                  "filter_custom_field_query": "null",
+                  "filter_filename": "null, text",
+                  "filter_has_all_tags": "list",
+                  "filter_has_any_correspondents": "list",
+                  "filter_has_any_document_types": "list",
+                  "filter_has_any_storage_paths": "list",
+                  "filter_has_correspondent": "null",
+                  "filter_has_document_type": "null",
+                  "filter_has_not_correspondents": "list",
+                  "filter_has_not_document_types": "list",
+                  "filter_has_not_storage_paths": "list",
+                  "filter_has_not_tags": "list",
+                  "filter_has_storage_path": "null",
+                  "filter_has_tags": "list",
+                  "filter_mailrule": "null",
+                  "filter_path": "null",
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "schedule_date_custom_field": "null",
+                  "schedule_date_field": "text",
+                  "schedule_is_recurring": "yes or no",
+                  "schedule_offset_days": "number",
+                  "schedule_recurring_interval_days": "number",
+                  "sources": "text",
+                  "type": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "guardian.groupobjectpermission": {
+                "fields": {
+                  "content_type": "number",
+                  "group": "number",
+                  "object_pk": "text",
+                  "permission": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "guardian.userobjectpermission": {
+                "fields": {
+                  "content_type": "number",
+                  "object_pk": "text",
+                  "permission": "number",
+                  "user": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "paperless.applicationconfiguration": {
+                "fields": {
+                  "ai_enabled": "null",
+                  "app_logo": "text",
+                  "app_title": "null",
+                  "archive_file_generation": "null",
+                  "barcode_asn_prefix": "null",
+                  "barcode_dpi": "null",
+                  "barcode_enable_asn": "null",
+                  "barcode_enable_tag": "null",
+                  "barcode_enable_tiff_support": "null",
+                  "barcode_max_pages": "null",
+                  "barcode_retain_split_pages": "null",
+                  "barcode_store_values": "null",
+                  "barcode_string": "null",
+                  "barcode_tag_mapping": "null",
+                  "barcode_tag_split": "null",
+                  "barcode_upscale": "null",
+                  "barcodes_enabled": "null",
+                  "color_conversion_strategy": "null",
+                  "deskew": "null",
+                  "image_dpi": "null",
+                  "language": "null",
+                  "llm_api_key": "null",
+                  "llm_backend": "null",
+                  "llm_context_size": "null",
+                  "llm_embedding_api_key": "null",
+                  "llm_embedding_backend": "null",
+                  "llm_embedding_chunk_size": "null",
+                  "llm_embedding_endpoint": "null",
+                  "llm_embedding_model": "null",
+                  "llm_endpoint": "null",
+                  "llm_model": "null",
+                  "llm_output_language": "null",
+                  "llm_request_timeout": "null",
+                  "max_image_pixels": "null",
+                  "mode": "null",
+                  "output_type": "null",
+                  "pages": "null",
+                  "remote_ocr_api_key": "null",
+                  "remote_ocr_endpoint": "null",
+                  "remote_ocr_engine": "null",
+                  "remote_ocr_mode": "null",
+                  "rotate_pages": "null",
+                  "rotate_pages_threshold": "null",
+                  "unpaper_clean": "null",
+                  "user_args": "null"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "paperless_mail.mailaccount": {
+                "fields": {
+                  "account_type": "number",
+                  "character_set": "text",
+                  "expiration": "null",
+                  "imap_port": "number",
+                  "imap_security": "number",
+                  "imap_server": "text",
+                  "is_token": "yes or no",
+                  "name": "text",
+                  "owner": "number",
+                  "password": "text",
+                  "refresh_token": "null",
+                  "username": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "paperless_mail.mailrule": {
+                "fields": {
+                  "account": "number",
+                  "action": "number",
+                  "action_parameter": "text",
+                  "assign_correspondent": "null",
+                  "assign_correspondent_from": "number",
+                  "assign_document_type": "null",
+                  "assign_owner_from_rule": "yes or no",
+                  "assign_tags": "list",
+                  "assign_title_from": "number",
+                  "attachment_type": "number",
+                  "consumption_scope": "number",
+                  "enabled": "yes or no",
+                  "filter_attachment_filename_exclude": "null",
+                  "filter_attachment_filename_include": "null",
+                  "filter_body": "null",
+                  "filter_from": "null",
+                  "filter_subject": "text",
+                  "filter_to": "null",
+                  "folder": "text",
+                  "maximum_age": "number",
+                  "name": "text",
+                  "order": "number",
+                  "owner": "number",
+                  "pdf_layout": "number",
+                  "stop_processing": "yes or no"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "exports/records of each document": {
+    "checksum": "a103c1f38b3279d2",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 0
+            }
+          },
+          {
+            "status": 200,
+            "headers": {
+              "content-type": "application/json"
+            },
+            "body": {
+              "auditlog.logentry": {
+                "fields": {
+                  "action": "number",
+                  "actor": "null, number",
+                  "actor_email": "null, text",
+                  "additional_data": "null",
+                  "changes": "object",
+                  "changes_text": "text",
+                  "cid": "null",
+                  "content_type": "number",
+                  "object_id": "number",
+                  "object_pk": "text",
+                  "object_repr": "text",
+                  "remote_addr": "null, text",
+                  "remote_port": "null",
+                  "serialized_data": "null",
+                  "timestamp": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "auth.group": {
+                "fields": {
+                  "name": "text",
+                  "permissions": "list"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "auth.permission": {
+                "fields": {
+                  "codename": "text",
+                  "content_type": "number",
+                  "name": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "auth.user": {
+                "fields": {
+                  "date_joined": "text",
+                  "email": "text",
+                  "first_name": "text",
+                  "groups": "list",
+                  "is_active": "yes or no",
+                  "is_staff": "yes or no",
+                  "is_superuser": "yes or no",
+                  "last_login": "null",
+                  "last_name": "text",
+                  "password": "text",
+                  "user_permissions": "list",
+                  "username": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "contenttypes.contenttype": {
+                "fields": {
+                  "app_label": "text",
+                  "model": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.correspondent": {
+                "fields": {
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "name": "text",
+                  "owner": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.customfield": {
+                "fields": {
+                  "created": "text",
+                  "data_type": "text",
+                  "extra_data": "null, object",
+                  "name": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.customfieldinstance": {
+                "fields": {
+                  "created": "text",
+                  "deleted_at": "null",
+                  "document": "number",
+                  "field": "number",
+                  "restored_at": "null",
+                  "transaction_id": "null",
+                  "value_bool": "null, yes or no",
+                  "value_date": "null, text",
+                  "value_document_ids": "list, null",
+                  "value_float": "null, number",
+                  "value_int": "null, number",
+                  "value_long_text": "null, text",
+                  "value_monetary": "null, text",
+                  "value_monetary_amount": "null, text",
+                  "value_select": "null, text",
+                  "value_text": "null, text",
+                  "value_url": "null, text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.document": {
+                "fields": {
+                  "added": "text",
+                  "archive_checksum": "null",
+                  "archive_filename": "null",
+                  "archive_serial_number": "null, number",
+                  "checksum": "text",
+                  "content": "text",
+                  "correspondent": "null, number",
+                  "created": "text",
+                  "deleted_at": "null, text",
+                  "document_type": "null, number",
+                  "filename": "text",
+                  "mime_type": "text",
+                  "modified": "text",
+                  "original_filename": "text",
+                  "owner": "null, number",
+                  "page_count": "null, number",
+                  "restored_at": "null",
+                  "root_document": "null",
+                  "storage_path": "null, number",
+                  "tags": "list",
+                  "title": "text",
+                  "transaction_id": "null, text",
+                  "version_index": "null",
+                  "version_label": "null"
+                },
+                "record": {
+                  "__exported_file_name__": "text",
+                  "__exported_thumbnail_name__": "text",
+                  "pk": "number"
+                }
+              },
+              "documents.documenttype": {
+                "fields": {
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "name": "text",
+                  "owner": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.note": {
+                "fields": {
+                  "created": "text",
+                  "deleted_at": "null",
+                  "document": "number",
+                  "format": "text",
+                  "note": "text",
+                  "restored_at": "null",
+                  "transaction_id": "null",
+                  "user": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.ocrtemplate": {
+                "fields": {
+                  "combine_formats": "object",
+                  "created": "text",
+                  "enabled": "yes or no",
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "name": "text",
+                  "owner": "number",
+                  "sample_document": "number",
+                  "source_height": "number",
+                  "source_width": "number",
+                  "updated": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.ocrtemplatezone": {
+                "fields": {
+                  "custom_field": "number",
+                  "date_format": "text",
+                  "height": "number",
+                  "name": "text",
+                  "ocr_language": "text",
+                  "order": "number",
+                  "page": "number",
+                  "target": "text",
+                  "template": "number",
+                  "transform": "text",
+                  "validation_regex": "text",
+                  "width": "number",
+                  "x": "number",
+                  "y": "number",
+                  "zone_source_height": "null",
+                  "zone_source_width": "null"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.savedview": {
+                "fields": {
+                  "display_fields": "list, null",
+                  "display_mode": "null, text",
+                  "icon": "text",
+                  "name": "text",
+                  "owner": "number",
+                  "page_size": "null, number",
+                  "sort_field": "text",
+                  "sort_reverse": "yes or no"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.savedviewfilterrule": {
+                "fields": {
+                  "rule_type": "number",
+                  "saved_view": "number",
+                  "value": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.sharelink": {
+                "fields": {
+                  "created": "text",
+                  "deleted_at": "null",
+                  "document": "number",
+                  "expiration": "null, text",
+                  "file_version": "text",
+                  "owner": "number",
+                  "restored_at": "null",
+                  "slug": "text",
+                  "transaction_id": "null"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.sharelinkbundle": {
+                "fields": {
+                  "built_at": "text",
+                  "created": "text",
+                  "documents": "list",
+                  "expiration": "null, text",
+                  "file_path": "text",
+                  "file_version": "text",
+                  "last_error": "null",
+                  "owner": "number",
+                  "size_bytes": "number",
+                  "slug": "text",
+                  "status": "text"
+                },
+                "record": {
+                  "__exported_share_link_bundle_name__": "text",
+                  "pk": "number"
+                }
+              },
+              "documents.storagepath": {
+                "fields": {
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "name": "text",
+                  "owner": "number",
+                  "path": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.tag": {
+                "fields": {
+                  "color": "text",
+                  "is_inbox_tag": "yes or no",
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "name": "text",
+                  "owner": "number",
+                  "tn_parent": "null, number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.workflow": {
+                "fields": {
+                  "actions": "list",
+                  "enabled": "yes or no",
+                  "name": "text",
+                  "order": "number",
+                  "triggers": "list"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.workflowaction": {
+                "fields": {
+                  "ai_create_missing": "yes or no",
+                  "ai_overwrite_existing": "yes or no",
+                  "ai_suggestion_fields": "null",
+                  "assign_change_groups": "list",
+                  "assign_change_users": "list",
+                  "assign_correspondent": "null, number",
+                  "assign_custom_fields": "list",
+                  "assign_custom_fields_values": "object",
+                  "assign_document_type": "null",
+                  "assign_owner": "null",
+                  "assign_storage_path": "null",
+                  "assign_tags": "list",
+                  "assign_title": "null, text",
+                  "assign_view_groups": "list",
+                  "assign_view_users": "list",
+                  "email": "null",
+                  "order": "number",
+                  "passwords": "null",
+                  "remove_all_correspondents": "yes or no",
+                  "remove_all_custom_fields": "yes or no",
+                  "remove_all_document_types": "yes or no",
+                  "remove_all_owners": "yes or no",
+                  "remove_all_permissions": "yes or no",
+                  "remove_all_storage_paths": "yes or no",
+                  "remove_all_tags": "yes or no",
+                  "remove_change_groups": "list",
+                  "remove_change_users": "list",
+                  "remove_correspondents": "list",
+                  "remove_custom_fields": "list",
+                  "remove_document_types": "list",
+                  "remove_owners": "list",
+                  "remove_storage_paths": "list",
+                  "remove_tags": "list",
+                  "remove_view_groups": "list",
+                  "remove_view_users": "list",
+                  "type": "number",
+                  "webhook": "null"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "documents.workflowtrigger": {
+                "fields": {
+                  "filter_custom_field_query": "null",
+                  "filter_filename": "null, text",
+                  "filter_has_all_tags": "list",
+                  "filter_has_any_correspondents": "list",
+                  "filter_has_any_document_types": "list",
+                  "filter_has_any_storage_paths": "list",
+                  "filter_has_correspondent": "null",
+                  "filter_has_document_type": "null",
+                  "filter_has_not_correspondents": "list",
+                  "filter_has_not_document_types": "list",
+                  "filter_has_not_storage_paths": "list",
+                  "filter_has_not_tags": "list",
+                  "filter_has_storage_path": "null",
+                  "filter_has_tags": "list",
+                  "filter_mailrule": "null",
+                  "filter_path": "null",
+                  "is_insensitive": "yes or no",
+                  "match": "text",
+                  "matching_algorithm": "number",
+                  "schedule_date_custom_field": "null",
+                  "schedule_date_field": "text",
+                  "schedule_is_recurring": "yes or no",
+                  "schedule_offset_days": "number",
+                  "schedule_recurring_interval_days": "number",
+                  "sources": "text",
+                  "type": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "guardian.groupobjectpermission": {
+                "fields": {
+                  "content_type": "number",
+                  "group": "number",
+                  "object_pk": "text",
+                  "permission": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "guardian.userobjectpermission": {
+                "fields": {
+                  "content_type": "number",
+                  "object_pk": "text",
+                  "permission": "number",
+                  "user": "number"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "paperless.applicationconfiguration": {
+                "fields": {
+                  "ai_enabled": "null",
+                  "app_logo": "text",
+                  "app_title": "null",
+                  "archive_file_generation": "null",
+                  "barcode_asn_prefix": "null",
+                  "barcode_dpi": "null",
+                  "barcode_enable_asn": "null",
+                  "barcode_enable_tag": "null",
+                  "barcode_enable_tiff_support": "null",
+                  "barcode_max_pages": "null",
+                  "barcode_retain_split_pages": "null",
+                  "barcode_store_values": "null",
+                  "barcode_string": "null",
+                  "barcode_tag_mapping": "null",
+                  "barcode_tag_split": "null",
+                  "barcode_upscale": "null",
+                  "barcodes_enabled": "null",
+                  "color_conversion_strategy": "null",
+                  "deskew": "null",
+                  "image_dpi": "null",
+                  "language": "null",
+                  "llm_api_key": "null",
+                  "llm_backend": "null",
+                  "llm_context_size": "null",
+                  "llm_embedding_api_key": "null",
+                  "llm_embedding_backend": "null",
+                  "llm_embedding_chunk_size": "null",
+                  "llm_embedding_endpoint": "null",
+                  "llm_embedding_model": "null",
+                  "llm_endpoint": "null",
+                  "llm_model": "null",
+                  "llm_output_language": "null",
+                  "llm_request_timeout": "null",
+                  "max_image_pixels": "null",
+                  "mode": "null",
+                  "output_type": "null",
+                  "pages": "null",
+                  "remote_ocr_api_key": "null",
+                  "remote_ocr_endpoint": "null",
+                  "remote_ocr_engine": "null",
+                  "remote_ocr_mode": "null",
+                  "rotate_pages": "null",
+                  "rotate_pages_threshold": "null",
+                  "unpaper_clean": "null",
+                  "user_args": "null"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "paperless_mail.mailaccount": {
+                "fields": {
+                  "account_type": "number",
+                  "character_set": "text",
+                  "expiration": "null",
+                  "imap_port": "number",
+                  "imap_security": "number",
+                  "imap_server": "text",
+                  "is_token": "yes or no",
+                  "name": "text",
+                  "owner": "number",
+                  "password": "text",
+                  "refresh_token": "null",
+                  "username": "text"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              },
+              "paperless_mail.mailrule": {
+                "fields": {
+                  "account": "number",
+                  "action": "number",
+                  "action_parameter": "text",
+                  "assign_correspondent": "null",
+                  "assign_correspondent_from": "number",
+                  "assign_document_type": "null",
+                  "assign_owner_from_rule": "yes or no",
+                  "assign_tags": "list",
+                  "assign_title_from": "number",
+                  "attachment_type": "number",
+                  "consumption_scope": "number",
+                  "enabled": "yes or no",
+                  "filter_attachment_filename_exclude": "null",
+                  "filter_attachment_filename_include": "null",
+                  "filter_body": "null",
+                  "filter_from": "null",
+                  "filter_subject": "text",
+                  "filter_to": "null",
+                  "folder": "text",
+                  "maximum_age": "number",
+                  "name": "text",
+                  "order": "number",
+                  "owner": "number",
+                  "pdf_layout": "number",
+                  "stop_processing": "yes or no"
+                },
+                "record": {
+                  "pk": "number"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "exports/wrong calls": {
+    "checksum": "580076b11a8bdea4",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "body": {
+              "exit code": 1
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "exit code": 1
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "exit code": 1
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "exit code": 2
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "exit code": 2
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "manifest.json": "<file of an export>",
+              "metadata.json": "<file of an export>"
+            }
+          }
+        ]
+      }
+    ]
   }
 }

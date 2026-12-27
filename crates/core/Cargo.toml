@@ -22,14 +22,15 @@ depaper-search = { path = "../search" }
 depaper-storage = { path = "../storage" }
 depaper-tasks = { path = "../tasks" }
 depaper-texts = { path = "../texts" }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 jiff = { version = "1.0.3", default-features = false, features = ["std"] }
 ring = "0.17.14"
 serde = { version = "1.0.228", features = ["derive"] }
-serde_json = { version = "1.0.145", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.145", features = ["float_roundtrip", "raw_value"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }
 tempfile = "3.23.0"
 thiserror = "2.0.21"
-time = "0.3.55"
+time = { version = "0.3.55", features = ["formatting", "macros"] }
 tokio = { version = "1.55.0", features = ["macros", "rt", "sync", "time"] }
 tracing = "0.1.45"
 unicode-normalization = "0.1.26"
@@ -38,7 +39,6 @@ uuid = { version = "1.29.3", features = ["v4"] }
 whatlang = "0.18.0"
 
 [dev-dependencies]
-futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["mysql", "postgres", "runtime-tokio", "sqlite-bundled"] }
 tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }

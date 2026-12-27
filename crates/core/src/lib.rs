@@ -17,6 +17,7 @@ mod custom_field;
 mod document;
 mod document_type;
 mod error;
+mod export;
 mod group;
 mod history;
 mod import;
@@ -82,6 +83,7 @@ pub use document::{
 };
 pub use document_type::DocumentType;
 pub use error::{Error, Problem, Problems};
+pub use export::{Export, ExportChoices, Exported, PreparedExport};
 pub use group::{Group, GroupInput};
 pub use history::{HistoryActor, HistoryEntry, Pruned};
 pub use import::{

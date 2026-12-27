@@ -19,7 +19,7 @@ use depaper_core::{
     SharingInput, Tag, TagInput, User, UserInput,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
-use depaper_database::{Database, FromRow, System};
+use depaper_database::{Database, DatabaseSettings, FromRow, System};
 use ring::pbkdf2;
 use tokio::time::sleep;
 
@@ -83,6 +83,11 @@ impl Test {
 
     pub async fn sql(&self, statement: &str) {
         self.raw.run_sql(statement).await;
+    }
+
+    /// For somebody who opens the database again.
+    pub fn settings(&self) -> &DatabaseSettings {
+        &self.raw.settings
     }
 
     /// From now on, the database refuses this change, for example `UPDATE`, for
