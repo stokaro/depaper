@@ -267,7 +267,9 @@ jobs:
           CARGO_HOME: /github/workspace/target/cargo
 
   web:
-    # The tests of all browsers take too long for one job.
+    # The tests of all browsers take too long for one job, and each new page adds some. The time of
+    # a job changes by a third from run to run. So if a part usually needs more than two thirds of
+    # its limit, divide it with `--shard`. Playwright then gives each job the same number of tests.
     name: web (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -277,8 +279,10 @@ jobs:
         include:
           - { part: chromium, browser: chromium, projects: --project=chromium }
           - { part: accessibility, browser: chromium, projects: --project=accessibility }
-          - { part: firefox, browser: firefox, projects: --project=firefox }
-          - { part: webkit, browser: webkit, projects: --project=webkit }
+          - { part: firefox-1, browser: firefox, projects: --project=firefox --shard=1/2 }
+          - { part: firefox-2, browser: firefox, projects: --project=firefox --shard=2/2 }
+          - { part: webkit-1, browser: webkit, projects: --project=webkit --shard=1/2 }
+          - { part: webkit-2, browser: webkit, projects: --project=webkit --shard=2/2 }
           # The phone of the tests has this browser too.
           - { part: phone, browser: webkit, projects: --project=phone }
     defaults:
@@ -320,7 +324,7 @@ jobs:
     # The tests share one account, so they cannot run at the same time in one job.
     name: sign-in behind nginx, Traefik and Caddy (${{ matrix.browser }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
