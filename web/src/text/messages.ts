@@ -645,6 +645,8 @@ export interface Messages {
   'saved': undefined;
   'save-next': undefined;
   'save-close': undefined;
+  'save-next-short': undefined;
+  'save-close-short': undefined;
   'discard': undefined;
   'saved-title': { title: string | number };
   'saved-no-access': undefined;

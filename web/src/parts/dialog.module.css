@@ -1,6 +1,8 @@
 .overlay {
   position: fixed;
-  inset: 0;
+  /* Above the keyboard of a phone, see visible-area.ts in src/frame. */
+  inset: var(--visible-top, 0) 0 auto;
+  height: var(--visible-height, 100%);
   z-index: 10;
   display: grid;
   /* A row of the height of the window, so that a long dialog scrolls and does not end below it. */

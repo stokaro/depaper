@@ -218,6 +218,7 @@ function Entries({
   const { text } = useLanguage();
   const { dayOf } = useFormats();
   const isPhone = useNarrow('phone');
+  const isSmall = useNarrow('small');
   const titleOf = (entry: TrashEntry) =>
     entry.title || text('untitled', { id: String(entry.root_document ?? entry.id) });
   const left = ({ deleted_at }: TrashEntry) => {
@@ -289,6 +290,7 @@ function Entries({
       nameOf={titleOf}
       selection={selection}
       isFixed={isFixed}
+      isStacked={isSmall}
     />
   );
 }

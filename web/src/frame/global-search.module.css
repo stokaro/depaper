@@ -51,7 +51,7 @@
   position: absolute;
   inset-block-start: calc(100% + var(--space-1));
   inset-inline: 0;
-  max-height: min(60dvh, 30rem);
+  max-height: min(var(--visible-height, 100dvh) * 0.6, 30rem);
   overflow: auto;
   border: 1px solid var(--edge);
   border-radius: var(--radius-control);

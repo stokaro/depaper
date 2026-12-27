@@ -1,8 +1,11 @@
 .frame {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-columns: auto minmax(0, 1fr);
-  height: 100dvh;
+  position: relative;
+  inset-block-start: var(--visible-top, 0);
+  /* See visible-area.ts. */
+  height: var(--visible-height, 100dvh);
 }
 
 .skip {
@@ -37,6 +40,13 @@
 
 .content:focus {
   outline: none;
+}
+
+/* See at-end.tsx in src/parts. */
+.end {
+  grid-column: -2 / -1;
+  grid-row: 4;
+  min-width: 0;
 }
 
 /* A thin line at the edge of the sheet while the next page loads. */

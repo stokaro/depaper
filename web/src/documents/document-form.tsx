@@ -9,8 +9,9 @@ import { ActionButton, IconButton, IconLink } from '../parts/button.tsx';
 import { type Choice, ChoiceField, isMissing, type Typed } from '../parts/choice-fields.tsx';
 import { DateField } from '../parts/date-field.tsx';
 import { LongTextField, TextInputField, WholeNumberField } from '../parts/fields.tsx';
-import { FilterIcon, NumberIcon, PlusIcon } from '../parts/icons.tsx';
+import { FilterIcon, NumberIcon, PlusIcon, RestoreIcon } from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
+import { useNarrow } from '../parts/media.ts';
 import { Failure, Message, useFailureText } from '../parts/message.tsx';
 import { tagPath, withTag } from '../parts/tag-tree.ts';
 import { TagsField } from '../parts/tags-field.tsx';
@@ -373,17 +374,29 @@ export function SaveButtons({
   const { text } = useLanguage();
   const { isChanged, canSave, isSaving, isSaved, save, discard } = form;
   const isIdle = !canSave || isSaving;
+  // On a phone, all of them need one line, so that the fields have more of the window.
+  const isPhone = useNarrow('phone');
+  const next = text(hasNext ? 'save-next' : 'save-close');
   return (
     <div className={styles.actions}>
       <ActionButton main type="submit" form={formId} isDisabled={isIdle}>
         {text(isSaving ? 'saving' : 'save')}
       </ActionButton>
-      <ActionButton isDisabled={isIdle || !isReady} onPress={() => save(onNext)}>
-        {text(hasNext ? 'save-next' : 'save-close')}
+      <ActionButton isDisabled={isIdle || !isReady} aria-label={next} onPress={() => save(onNext)}>
+        {isPhone ? text(hasNext ? 'save-next-short' : 'save-close-short') : next}
       </ActionButton>
-      <ActionButton isDisabled={!isChanged} onPress={discard}>
-        {text('discard')}
-      </ActionButton>
+      {isPhone ? (
+        <IconButton
+          label={text('discard')}
+          icon={<RestoreIcon />}
+          isDisabled={!isChanged}
+          onPress={discard}
+        />
+      ) : (
+        <ActionButton isDisabled={!isChanged} onPress={discard}>
+          {text('discard')}
+        </ActionButton>
+      )}
       {isSaved && <p className={styles.saved}>{text('saved')}</p>}
     </div>
   );

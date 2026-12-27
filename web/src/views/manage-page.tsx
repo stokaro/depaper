@@ -6,6 +6,7 @@ import { useFields } from '../documents/display.ts';
 import { pageFrom, withPage } from '../documents/list-address.ts';
 import { useCustomFields } from '../documents/use-custom-fields.ts';
 import { may } from '../pages/table.ts';
+import { AtEnd } from '../parts/at-end.tsx';
 import { ActionButton } from '../parts/button.tsx';
 import { useFocusStays } from '../parts/focus.ts';
 import { useIsLeaving } from '../parts/here.ts';
@@ -173,20 +174,28 @@ function SaveBar({
     return `${text('views-changed-count', { count })} ${hasNewPlaces(form.places) ? text('views-places-changed') : ''}`;
   };
   return (
-    <footer {...stays} className={styles.end}>
-      {first && !form.isSaving && (
-        <Message
-          kind="alarm"
-          actions={<ActionButton onPress={() => onSeek(first.id)}>{text('views-show-failed')}</ActionButton>}
-        >
-          {text('views-not-saved', { names: failed.map(({ name }) => name).join(', ') })}
-        </Message>
-      )}
-      {form.placesError !== undefined && !form.isSaving && (
-        <Failure error={form.placesError}>
-          <p>{text('views-places-not-saved')}</p>
-        </Failure>
-      )}
+    <AtEnd
+      stays={stays}
+      messages={
+        <>
+          {first && !form.isSaving && (
+            <Message
+              kind="alarm"
+              actions={
+                <ActionButton onPress={() => onSeek(first.id)}>{text('views-show-failed')}</ActionButton>
+              }
+            >
+              {text('views-not-saved', { names: failed.map(({ name }) => name).join(', ') })}
+            </Message>
+          )}
+          {form.placesError !== undefined && !form.isSaving && (
+            <Failure error={form.placesError}>
+              <p>{text('views-places-not-saved')}</p>
+            </Failure>
+          )}
+        </>
+      }
+    >
       <div className={styles.actions}>
         <ActionButton main type="submit" form={formId} isDisabled={isIdle}>
           {text(form.isSaving ? 'saving' : 'save')}
@@ -196,6 +205,6 @@ function SaveBar({
         </ActionButton>
         <p role="status">{state()}</p>
       </div>
-    </footer>
+    </AtEnd>
   );
 }

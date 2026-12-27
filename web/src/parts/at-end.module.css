@@ -1,0 +1,30 @@
+/*
+ * A long message scrolls, so that the buttons stay in sight and the fields have half of the window. It is no grid,
+ * because Safari does not make a row smaller for `max-height`.
+ */
+.end {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--visible-height, 100dvh) / 2);
+  padding: var(--space-2) var(--space-3);
+  border-block-start: 1px solid var(--line);
+  background: var(--sheet);
+}
+
+.messages {
+  position: relative;
+  display: grid;
+  flex: 0 1 auto;
+  gap: var(--space-2);
+  overflow: auto;
+  min-height: 0;
+  margin-block-end: var(--space-2);
+}
+
+.messages:empty {
+  display: none;
+}
+
+.end > :last-child {
+  flex: none;
+}
