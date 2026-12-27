@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
 
+use scan::Pause;
+
 pub use languages::{Languages, UnknownLanguage};
 pub use time::Date;
 
@@ -154,8 +156,17 @@ impl DateSearch {
             order: self.order,
             languages: &self.languages,
         };
-        let found = scan::Scan::new(text, reading, is_over);
-        found.filter(move |date| self.counts(*date, today))
+        let mut scan = scan::Scan::new(text, reading);
+        std::iter::from_fn(move || {
+            loop {
+                match scan.go_on() {
+                    Pause::Found(date) if self.counts(date, today) => return Some(date),
+                    Pause::Found(_) => {}
+                    Pause::Question if !is_over() => {}
+                    Pause::Question | Pause::End => return None,
+                }
+            }
+        })
     }
 
     fn counts(&self, date: Date, today: Date) -> bool {

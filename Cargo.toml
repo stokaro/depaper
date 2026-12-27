@@ -27,6 +27,11 @@ opt-level = 3
 [profile.dev.package.ring]
 opt-level = 3
 
+# Each import looks for a date in its text. Without optimization, this takes seconds for a
+# text of a megabyte, and the tests import hundreds of them.
+[profile.dev.package.depaper-dates]
+opt-level = 3
+
 # Reading pictures and fonts is slow without optimization. The tests with the
 # engines take much longer without the packages in the list.
 [profile.dev.package.depaper-processing]

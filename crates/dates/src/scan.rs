@@ -25,42 +25,42 @@ pub(crate) struct Reading<'a> {
     pub languages: &'a Languages,
 }
 
-pub(crate) struct Scan<'a, IsOver> {
+pub(crate) struct Scan<'a> {
     text: &'a str,
     at: usize,
     reading: Reading<'a>,
-    is_over: IsOver,
-    steps: u32,
 }
 
-impl<'a, IsOver> Scan<'a, IsOver> {
-    pub fn new(text: &'a str, reading: Reading<'a>, is_over: IsOver) -> Self {
+/// Why the search has stopped for a moment.
+pub(crate) enum Pause {
+    Found(Date),
+    /// Somebody can end the search here.
+    Question,
+    End,
+}
+
+impl<'a> Scan<'a> {
+    pub fn new(text: &'a str, reading: Reading<'a>) -> Self {
         Self {
             text,
             at: 0,
             reading,
-            is_over,
-            steps: 0,
         }
     }
-}
 
-impl<IsOver: Fn() -> bool> Iterator for Scan<'_, IsOver> {
-    type Item = Date;
-
-    fn next(&mut self) -> Option<Date> {
-        loop {
+    /// Goes on to the next date, or for some numbers and words. This is the slow part, so it
+    /// takes no function of the caller: with one, it would be compiled in the crate of the
+    /// caller, and without the optimization that this crate has in tests.
+    pub fn go_on(&mut self) -> Pause {
+        for _ in 0..BETWEEN_QUESTIONS {
             let rest = &self.text[self.at..];
-            let first = rest.chars().next()?;
-            self.steps += 1;
-            if self.steps.is_multiple_of(BETWEEN_QUESTIONS) && (self.is_over)() {
-                self.at = self.text.len();
-                return None;
-            }
+            let Some(first) = rest.chars().next() else {
+                return Pause::End;
+            };
             if let Some((date, end)) = self.reading.date_at(&self.text[..self.at], rest) {
                 self.at += rest.len() - end.0.len();
                 match date {
-                    Some(date) => return Some(date),
+                    Some(date) => return Pause::Found(date),
                     None => continue,
                 }
             }
@@ -73,6 +73,7 @@ impl<IsOver: Fn() -> bool> Iterator for Scan<'_, IsOver> {
             let length = rest.find(|sign| !is_same(sign)).unwrap_or(rest.len());
             self.at += length.max(first.len_utf8());
         }
+        Pause::Question
     }
 }
 
