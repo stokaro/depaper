@@ -220,6 +220,16 @@ impl Tokenizer for WordTokenizer {
     }
 }
 
+/// Gives the words of a text as the index has them: the base form of each one, and pairs of
+/// neighbors for Asian words.
+pub fn for_each_word(language: Option<Language>, text: &str, mut take: impl FnMut(&str)) {
+    let mut tokenizer = WordTokenizer(language);
+    let mut words = tokenizer.token_stream(text);
+    while words.advance() {
+        take(&words.token().text);
+    }
+}
+
 pub(crate) struct WordTokens<'a> {
     language: Option<Language>,
     words: Words<'a>,

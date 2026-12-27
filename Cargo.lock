@@ -2557,6 +2557,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "depaper-learning"
+version = "0.0.0"
+dependencies = [
+ "depaper-child",
+ "depaper-search",
+ "depaper-test-documents",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "depaper-mail"
 version = "0.0.0"
 dependencies = [
