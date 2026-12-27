@@ -5,6 +5,7 @@ import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
 import {
   belongsToField,
+  isBetweenFields,
   isCovered,
   isField,
   isSingle,
@@ -50,7 +51,7 @@ export function useKeysEverywhere(name: string, actions: readonly Given[]): void
   };
   const press = useEffectEvent((event: KeyboardEvent) => {
     if (event.isComposing || event.defaultPrevented) return;
-    if (text.takes(event, isField(event.target) || isLeaving())) return;
+    if (text.takes(event, isField(event.target) || isBetweenFields(event.target) || isLeaving())) return;
     const key = keyOf(event, { isMac, isMirrored: direction === 'rtl' });
     if (!key || (isSingle(key) && !hasSingles)) return;
     if (belongsToField(key, event.target) || isCovered(key)) return;

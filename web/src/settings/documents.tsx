@@ -109,7 +109,7 @@ function Suggestions() {
   const { text } = useLanguage();
   const hasAi = useMyself().settings.ai_enabled === true;
   return (
-    <Group title={text('settings-suggestions')} planned={[159]}>
+    <Group title={text('settings-suggestions')} planned={hasAi ? [210] : []}>
       <Switch name="document_editing.auto_suggest" label={text('suggestions-auto')} />
       {hasAi && (
         <Pick

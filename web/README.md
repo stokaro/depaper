@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, the users and groups, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, the users and groups, and the settings of a user.
 
 ## Work on it
 
@@ -194,6 +194,19 @@ Reading again has two ends. The task of the request only makes a task for each d
 - **Give a text field the focus by yourself only when `hasMouse()` from `src/parts/media.ts` is true.** On a phone, the focus opens a keyboard that covers half of the page. A dialog that only asks for a text is the exception.
 - **A dialog with entries has `isForm`.** A click beside it then does nothing, so nobody loses the entries. Escape and "Cancel" still close it. A question and a dialog that saves at once close with the click.
 - **`Dialog` gives the focus back.** Leave this to it: if something else has the focus before React Aria has given it back to a table, the table takes the first button of the cell. And `useFocusStays()` from `src/parts/focus.ts` does the same for a list whose entries can be removed. `LaterPart` gives it from "Try again" to the part.
+
+### Suggestions
+
+`src/documents/suggestions.tsx` shows what the server [suggests](../docs/documents.md#suggestions) for the fields of a document. The page asks by itself for a document from the inbox, and otherwise after a click.
+
+- **Nothing moves.** An answer can come while the user types or is about to click. So the offers lie in the line of the label, on the free place beside it, and never below the field. A form without suggestions looks the same as before, and the next offer is at the same place in each document.
+- **An offer is only an entry of the form.** One click takes it, and nothing is saved. "Discard changes" brings the old value and the offer back. `offersOf()` compares the answer with the entries, so what the form has already is no offer.
+- **The value that made room for an offer becomes an offer itself,** as the first one and with an arrow back. So one click undoes the other one, and all further entries stay. A tag takes nothing away, so it needs no such way back.
+- **A name is whole or in the menu, except for the first one.** What does not fit into the line is behind the button "3 more", which opens a menu with all of them. If already the first name is longer than the line, it ends with an ellipsis, because its beginning says more than a number. Its hint, its name for a screen reader and the menu have the whole one. `useFitting()` measures the line for that.
+- **The offers do not change below the pointer.** The page asks again only after a click, or when the document has another text. The next visit of the document asks again too.
+- **A typed name never takes an offer.** An offer can appear between two fields while the user goes from one to the next with Tab. `data-between-fields` keeps the letters from the keys of the page, and a space right after a letter presses nothing.
+- After an offer is taken with the keyboard, the next one gets the focus, or the field after the last one. After a click, the focus stays at the field without opening a keyboard on a phone. After a choice from the menu, the button of the menu has the focus, or the next offer if this button is gone (`findLostFocus()`).
+- The language model (#210) will need more: a choice of the source, a title, and names that do not exist yet.
 
 ### Fields for all kinds of values
 

@@ -145,6 +145,10 @@ const typing = [
 export const isField = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest(typing) !== null;
 
+/** Something that can come between two fields while the user types from one to the next. */
+export const isBetweenFields = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest('[data-between-fields]') !== null;
+
 /** Whether a key belongs to the field with the focus. */
 export const belongsToField = (key: Key, target: EventTarget | null): boolean =>
   isField(target) && (!key.startsWith('Mod+') || key === 'Mod+Forward' || key === 'Mod+Back');

@@ -1122,6 +1122,31 @@ delete-confirm = Move to the trash
 document-deleted = In the trash: { $title }
 open-trash = Open the trash
 
+## Suggestions for the fields of a document
+
+# A button beside the label of the title. The server then looks for labels and dates that fit the document.
+suggestions-ask = Look for suggestions
+# The same button while the server is at work.
+suggestions-asking = Looking for suggestions…
+# The same button after an answer. The number of suggestions stands in front of it.
+suggestions-again = Look again
+suggestions-count =
+    { $count ->
+        [0] No suggestions
+        [one] { $count } suggestion
+       *[other] { $count } suggestions
+    }
+# The user has taken all of them.
+suggestions-none-left = No more suggestions
+suggestions-failed = The suggestions did not load.
+# The name of a group of buttons, for screen readers. $field is for example "Correspondent".
+suggestions-for = Suggestions for { $field }
+# The name of a button for screen readers. It brings back the value that a suggestion has taken out of the field.
+suggestion-back = Back to { $name }
+# On a small button behind the suggestions that fit into the line. $count is the number of the others. The button
+# opens a menu with all of them.
+suggestions-more = { $count } more
+
 ## Deleting selected documents, and reading them again
 
 delete-not-owner = One of the selected documents belongs to somebody else. Only the owner can delete it.

@@ -694,6 +694,15 @@ export interface Messages {
   'delete-confirm': undefined;
   'document-deleted': { title: string | number };
   'open-trash': undefined;
+  'suggestions-ask': undefined;
+  'suggestions-asking': undefined;
+  'suggestions-again': undefined;
+  'suggestions-count': { count: number };
+  'suggestions-none-left': undefined;
+  'suggestions-failed': undefined;
+  'suggestions-for': { field: string | number };
+  'suggestion-back': { name: string | number };
+  'suggestions-more': { count: string | number };
   'delete-not-owner': undefined;
   'delete-may-not': undefined;
   'delete-question': { count: number };

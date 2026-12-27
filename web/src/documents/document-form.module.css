@@ -26,15 +26,23 @@
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
-.line > :first-child {
-  grid-column: 1;
-}
-
 .controls {
   display: flex;
+  grid-area: 1 / 2;
   align-items: start;
-  /* The label stands above the input. */
+  /* The label stands above the input. The suggestions beside it take the clicks there. */
   padding-block-start: calc(var(--text-small) * 1.4 + var(--space-1));
+  pointer-events: none;
+}
+
+.controls > * {
+  pointer-events: auto;
+}
+
+/* The suggestions lie over the free place in the same row. React Aria puts a template before some fields. */
+.line > :first-child:not(template),
+.line > template:first-child + * {
+  grid-area: 1 / 1;
 }
 
 .controls:empty {

@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 import { useHref } from 'react-router';
-import { api, body, type Document, type Name } from '../api/client.ts';
+import { api, body, type Document, type Name, type Tag } from '../api/client.ts';
 import { type LabelKind, newTitles } from '../attributes/kinds.ts';
 import { notify } from '../notices/store.ts';
 import { may, type Right } from '../pages/table.ts';
@@ -12,20 +12,26 @@ import { LongTextField, TextInputField, WholeNumberField } from '../parts/fields
 import { FilterIcon, NumberIcon, PlusIcon } from '../parts/icons.tsx';
 import { LaterDialog } from '../parts/later-dialog.tsx';
 import { Failure, Message, useFailureText } from '../parts/message.tsx';
+import { tagPath, withTag } from '../parts/tag-tree.ts';
 import { TagsField } from '../parts/tags-field.tsx';
+import { isUnclear } from '../parts/unclear.ts';
 import type { Preference, PreferenceValue } from '../preferences/table.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
 import type { MessageId } from '../text/catalog.ts';
 import { useLanguage } from '../text/language.tsx';
+import { useFormats } from '../text/use-formats.ts';
 import { customIdOf, isCustomKey } from './custom-fields.ts';
 import { CustomFieldsSection } from './custom-fields-section.tsx';
 import styles from './document-form.module.css';
 import { Line } from './line.tsx';
 import type { Names } from './names.ts';
 import { MoreTagsGo, TagsUnknown } from './newest-tags.ts';
+import { countOf, noOffers, offersOf, type SuggestedField } from './suggestions.ts';
+import { AskSuggestions, Offers } from './suggestions.tsx';
 import { tagNames, tagWords } from './tag-words.ts';
 import type { CustomFields, SeenFields } from './use-custom-fields.ts';
 import type { DocumentFormState, Fields, OwnFields } from './use-document-form.ts';
+import type { SuggestionsState } from './use-suggestions.ts';
 
 type Hidden = PreferenceValue<Extract<Preference, 'document_details.hidden_fields'>>[number];
 
@@ -75,6 +81,10 @@ interface FormProps {
   mayChange: boolean;
 }
 
+interface DetailsProps extends FormProps {
+  suggestions: SuggestionsState;
+}
+
 /** Fills in the number for the next paper original. The user can still change it, and saves it. */
 function NextNumber({ onNumber }: { onNumber: (next: number) => void }) {
   const { text } = useLanguage();
@@ -94,8 +104,17 @@ function NextNumber({ onNumber }: { onNumber: (next: number) => void }) {
   );
 }
 
-export function DetailsSection({ document, form, names, fields, seenFields, mayChange }: FormProps) {
+export function DetailsSection({
+  document,
+  form,
+  names,
+  fields,
+  seenFields,
+  mayChange,
+  suggestions,
+}: DetailsProps) {
   const { text } = useLanguage();
+  const { day } = useFormats();
   const myself = useMyself();
   const hidden = usePreference('document_details.hidden_fields');
   const [creates, setCreates] = useState<{ kind: LabelKind; name: string }>();
@@ -134,6 +153,26 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
   const shows = (name: Hidden, right?: Right) =>
     form.conflicts.includes(name) || (!hidden.includes(name) && (!right || may(myself, right)));
 
+  const { answer, replaced, keep } = suggestions;
+  const offers = answer && mayChange ? offersOf(answer, values, names, replaced) : noOffers;
+  const fromServer = {
+    correspondent: answer?.correspondents ?? [],
+    document_type: answer?.document_types ?? [],
+    storage_path: answer?.storage_paths ?? [],
+  };
+  const sees = {
+    created: true,
+    correspondent: shows('correspondent', 'view_correspondent'),
+    document_type: shows('document_type', 'view_documenttype'),
+    storage_path: shows('storage_path', 'view_storagepath'),
+    tags: shows('tags', 'view_tag'),
+  } satisfies Record<SuggestedField, boolean>;
+  const offersLeft = countOf(
+    // The way back to an old value is no suggestion.
+    answer ? offersOf(answer, values, names) : noOffers,
+    (Object.keys(sees) as SuggestedField[]).filter((name) => sees[name]),
+  );
+
   const choice = (name: 'correspondent' | 'document_type' | 'storage_path', newKind?: LabelKind) => {
     const value = values[name];
     const items = names[name];
@@ -158,6 +197,22 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
           </>
         }
         help={newKind && mayChange && missing(newKind, name, sorted(items))}
+        offers={
+          <Offers
+            label={text(labels[name])}
+            offers={offers[name].map((id) => ({
+              key: id,
+              name: items?.get(id)?.name ?? text('private'),
+              isBefore: id === replaced[name] && !fromServer[name].includes(id),
+              take: () => {
+                if (value !== null && !fromServer[name].includes(value)) keep({ [name]: value });
+                change(name, id);
+                // A part of a name that the user has typed would stay beside it, and stop the save.
+                type(name, undefined);
+              },
+            }))}
+          />
+        }
       >
         <ChoiceField {...field(name)} {...typing(name)} items={sorted(items)} hint={hint()} />
       </Line>
@@ -170,7 +225,14 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
   const privateTags = tags ? values.tags.filter((id) => !tags.has(id)).length : 0;
   return (
     <>
-      <Line {...line('title')}>
+      <Line
+        {...line('title')}
+        offers={
+          mayChange && (
+            <AskSuggestions label={text('field-title')} suggestions={suggestions} count={offersLeft} />
+          )
+        }
+      >
         <TextInputField {...field('title')} />
       </Line>
       {shows('archive_serial_number') && (
@@ -181,16 +243,33 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
           <WholeNumberField {...field('archive_serial_number')} hint={text('field-serial-hint')} />
         </Line>
       )}
-      <Line {...line('created')}>
+      <Line
+        {...line('created')}
+        offers={
+          <Offers
+            label={text('field-created')}
+            offers={offers.created.map((date) => ({
+              key: date,
+              name: day(date),
+              isBefore: date === replaced.created && !answer?.dates.includes(date),
+              take: () => {
+                if (!isUnclear(values.created) && !answer?.dates.includes(values.created))
+                  keep({ created: values.created });
+                change('created', date);
+              },
+            }))}
+          />
+        }
+      >
         <DateField {...field('created')} />
       </Line>
-      {shows('correspondent', 'view_correspondent') &&
+      {sees.correspondent &&
         choice('correspondent', may(myself, 'add_correspondent') ? 'correspondents' : undefined)}
-      {shows('document_type', 'view_documenttype') &&
+      {sees.document_type &&
         choice('document_type', may(myself, 'add_documenttype') ? 'document_types' : undefined)}
-      {shows('storage_path', 'view_storagepath') &&
+      {sees.storage_path &&
         choice('storage_path', may(myself, 'add_storagepath') ? 'storage_paths' : undefined)}
-      {shows('tags', 'view_tag') && (
+      {sees.tags && (
         <Line
           {...line('tags')}
           controls={
@@ -205,6 +284,19 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
             </>
           }
           help={mayCreateTag && missing('tags', 'tags', tagList)}
+          offers={
+            tags && (
+              <Offers
+                label={text('field-tags')}
+                offers={offers.tags.map((id) => ({
+                  key: id,
+                  name: tags.get(id)?.name ?? '',
+                  fullName: fullTagName(id, tags),
+                  take: () => change('tags', withTag(values.tags, id, tags)),
+                }))}
+              />
+            )
+          }
         >
           <TagsField {...field('tags')} {...typing('tags')} items={tagList} />
         </Line>
@@ -233,6 +325,15 @@ export function DetailsSection({ document, form, names, fields, seenFields, mayC
     </>
   );
 }
+
+const fullTagName = (id: number, tags: ReadonlyMap<number, Tag>): string => {
+  const tag = tags.get(id);
+  return tag
+    ? tagPath(tag, tags)
+        .map(({ name }) => name)
+        .join(' / ')
+    : '';
+};
 
 /** The names in the order of the server, or nothing while they load. */
 const sorted = <Item extends Name>(

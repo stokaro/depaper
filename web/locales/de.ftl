@@ -935,6 +935,23 @@ delete-confirm = In den Papierkorb
 document-deleted = Im Papierkorb: { $title }
 open-trash = Papierkorb öffnen
 
+## Suggestions for the fields of a document
+
+suggestions-ask = Vorschläge suchen
+suggestions-asking = Vorschläge werden gesucht …
+suggestions-again = Neu suchen
+suggestions-count =
+    { $count ->
+        [0] Keine Vorschläge
+        [one] { $count } Vorschlag
+       *[other] { $count } Vorschläge
+    }
+suggestions-none-left = Keine Vorschläge mehr
+suggestions-failed = Die Vorschläge wurden nicht geladen.
+suggestions-for = Vorschläge für { $field }
+suggestion-back = Zurück zu { $name }
+suggestions-more = { $count } weitere
+
 ## Deleting selected documents, and reading them again
 
 delete-not-owner = Eines der ausgewählten Dokumente gehört jemand anderem. Nur wem es gehört, kann es löschen.

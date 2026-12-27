@@ -322,6 +322,17 @@ const documentViews: View[] = [
     },
   },
   {
+    name: 'the suggestions for a document that do not fit beside their field',
+    prepare: async (page) => {
+      const none = { correspondents: [], document_types: [], storage_paths: [], dates: [] };
+      const json = { ...none, tags: [2, 3, 4, 5, 6, 7, 8] };
+      await page.route('**/api/documents/12/suggestions/', (route) => route.fulfill({ json }));
+      await page.goto('documents/12/details');
+      await page.locator('[data-field="tags"] button[aria-haspopup="true"]').first().click();
+      await expect(page.getByRole('menuitem').first()).toBeVisible();
+    },
+  },
+  {
     name: 'the duplicates of a document',
     prepare: async (page) => {
       const duplicate_documents = [
