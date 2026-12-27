@@ -46,6 +46,8 @@ wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "500d
 wordcraft-pdf = { git = "https://github.com/storytold/wordcraft", rev = "500d00048df5347924bb2d1c4c3221568e957bfc" }
 
 [dev-dependencies]
+craft-doc-binary = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+craft-docx = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
 depaper-test-documents = { path = "../test-documents" }
 
 [lints]

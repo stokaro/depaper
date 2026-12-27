@@ -33,6 +33,7 @@ use super::copies::Copies;
 use super::dates;
 use super::duplicate::{self, Match};
 use super::folder::{self, Known};
+use super::made::VERSION_BEFORE_EDIT;
 use super::notes::{self, Left, Note, OwnFile, StoredFiles};
 use super::place::{FolderFile, Place, in_folder};
 use super::shares::{At, NoAnswer, Visit};
@@ -50,7 +51,7 @@ use crate::document::{NumberProblem, problem_of_number};
 use crate::matching::LabelRules;
 use crate::pages::{self, Part, Settled};
 use crate::persistence::{GaveUp, Tries, concerns_all, persist};
-use crate::{Actor, Error, FilePlace, ImportStep, reasons};
+use crate::{Access, Actor, Error, FilePlace, ImportStep, reasons};
 
 /// After how many seconds the log says that an import waits for the lock of the
 /// media folder.
@@ -284,8 +285,14 @@ impl Imports {
         self.look_for_media(task, &name).await?;
         let file = Arc::new(self.open_source(task, &name, stop).await?);
         self.note_content(task, &name, &file).await?;
+        let is_page_edit = version_before_edit(task).is_some();
+        if is_page_edit {
+            self.check_target(task, &name, &target).await?;
+        }
         let lost = self.look_for_duplicates(task, &name, &file).await?;
-        self.check_target(task, &name, &target).await?;
+        if !is_page_edit {
+            self.check_target(task, &name, &target).await?;
+        }
         let identified = self.identify(&name, &file, stop).await?;
         self.tell(task, ImportStep::ParsingDocument).await;
         let processed = self.read(task, &name, &file, &identified, stop).await?;
@@ -826,13 +833,23 @@ impl Imports {
                     let mut connection = database.connection().await?;
                     let owner = progress::owner(&mut connection, task).await?;
                     let Some(actor) = sender_of(&mut connection, task, owner).await? else {
-                        return Ok(false);
+                        return Ok(Some(Refused::Version));
                     };
-                    is_possible(version::check_target(&mut connection, &actor, *document).await)
+                    let allowed = version::check_target(&mut connection, &actor, *document).await;
+                    if !is_possible(allowed)? {
+                        return Ok(Some(Refused::Version));
+                    }
+                    if let Some(expected) = version_before_edit(task)
+                        && !version::is_current(&mut connection, *document, expected).await?
+                    {
+                        return Ok(Some(Refused::EditedVersionChanged));
+                    }
+                    Ok(None)
                 });
                 return match is_possible.await? {
-                    true => Ok(()),
-                    false => Err(no_version(name)),
+                    None => Ok(()),
+                    Some(Refused::EditedVersionChanged) => Err(edited_version_changed(name)),
+                    Some(_) => Err(no_version(name)),
                 };
             }
         };
@@ -1312,6 +1329,7 @@ impl Imports {
             }
             Err(Refused::Number(number, problem)) => Err(number_refused(&name, number, problem)),
             Err(Refused::Version) => Err(no_version(&name)),
+            Err(Refused::EditedVersionChanged) => Err(edited_version_changed(&name)),
             Err(Refused::Database(_) | Refused::Duplicate(_)) => unreachable!("it was repeated"),
         }
     }
@@ -1342,6 +1360,19 @@ impl Imports {
             is_unclear.store(false, Ordering::Relaxed);
         }
         let owner = progress::owner(&mut transaction, task).await?;
+        if let (New::Version(new), Some(expected)) = (new, version_before_edit(task)) {
+            let actor = sender_of(&mut transaction, task, owner).await?;
+            let actor = actor.ok_or(Refused::Version)?;
+            // This is the same lock used by uploads, deletions and restores of
+            // versions. Hold it until the edited version is visible.
+            let held = version::hold(&mut transaction, &actor, Access::Change, new.document_id);
+            if !is_possible(held.await.map(|_| ()))? {
+                return Err(Refused::Version);
+            }
+            if !version::is_current(&mut transaction, new.document_id, expected).await? {
+                return Err(Refused::EditedVersionChanged);
+            }
+        }
         let reader = Actor::for_messages(&mut transaction, owner).await?;
         if self.0.settings.deletes_duplicates {
             let mut found = duplicate::find(&mut transaction, &file.checksum).await?;
@@ -1913,6 +1944,11 @@ fn is_possible(result: Result<(), Error>) -> Result<bool, Error> {
     }
 }
 
+fn version_before_edit(task: &Task) -> Option<i64> {
+    let input: serde_json::Value = serde_json::from_str(task.private_input.as_deref()?).ok()?;
+    input.get(VERSION_BEFORE_EDIT)?.as_i64()
+}
+
 /// Why the last transaction did not happen.
 enum Refused {
     /// Another server has the work, or its time is over.
@@ -1922,6 +1958,8 @@ enum Refused {
     Number(i64, NumberProblem),
     /// The document cannot get a version now.
     Version,
+    /// The pages came from a version that stopped being current.
+    EditedVersionChanged,
     /// The files need other names: another version has the number that is in
     /// them, or the archive serial number in them is not the right one now.
     OtherNames,
@@ -2097,6 +2135,12 @@ fn number_refused(name: &str, number: i64, problem: NumberProblem) -> End {
 fn no_version(name: &str) -> End {
     let message = "The document cannot get this version. It is in the trash or removed, or the \
                    user may not change it anymore.";
+    failed(name, ImportStep::Failed, message)
+}
+
+fn edited_version_changed(name: &str) -> End {
+    let message =
+        "The document changed while its pages were being edited. Start the page edit again.";
     failed(name, ImportStep::Failed, message)
 }
 

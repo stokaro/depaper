@@ -1,12 +1,13 @@
 //! Text documents.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
-use wordcraft_doc::{Document, InlineObject, StoryRef};
+use wordcraft_doc::props::VMerge;
+use wordcraft_doc::{Block, Document, InlineObject, StoryRef};
 use wordcraft_docbin::DocbinError;
 use wordcraft_docx::{AltChunk, ReadOptions};
-use wordcraft_layout::{LayoutCache, StrictOutput};
+use wordcraft_layout::{DocLayout, LayoutCache, Placed, StrictOutput};
 use wordcraft_pdf::PdfOptions;
 
 use super::inserted::Inserted;
@@ -18,13 +19,9 @@ pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
     let inserted = Inserted::default();
     let mut rich_text = (kind == Kind::Rtf).then(|| rich_text::read(content));
     let changed = rich_text.as_mut().map(|it| it.for_word_craft(content));
-    let document = read(changed.as_deref().unwrap_or(content), kind, &inserted)?;
+    let mut document = read(changed.as_deref().unwrap_or(content), kind, &inserted)?;
     let options = PdfOptions::default();
-    let layout = wordcraft_layout::layout(
-        &document,
-        &mut LayoutCache::new(),
-        &options.layout_options(),
-    );
+    let layout = paginated(&mut document, &options);
     let pdf = wordcraft_pdf::export_layout(&document, &layout, &options).map_err(unreadable)?;
     let shown = joined(&document, document.shown_stories());
     let comments = document.comments.values();
@@ -57,6 +54,69 @@ pub fn convert(file: &Path, content: &[u8], kind: Kind) -> Result<Converted> {
         missing,
         pdfs: vec![pdf],
     })
+}
+
+/// WordCraft can split a row, but it can leave the contents of a cell
+/// spanning several rows below the paper. Reflow only the merges that did.
+pub(super) fn paginated(document: &mut Document, options: &PdfOptions) -> DocLayout {
+    let layout_of = |document: &Document| {
+        wordcraft_layout::layout(document, &mut LayoutCache::new(), &options.layout_options())
+    };
+    let layout = layout_of(document);
+    let mut cut = BTreeSet::new();
+    for page in &layout.pages {
+        for item in &page.items {
+            let (story, path) = match item {
+                Placed::Lines { story, path, .. }
+                | Placed::Image { story, path, .. }
+                | Placed::Graphic { story, path, .. }
+                | Placed::Object { story, path, .. } => (*story, path),
+                _ => continue,
+            };
+            if item.vertical_span().1 <= page.h + 0.01 {
+                continue;
+            }
+            let mut cell = path.cell();
+            while let Some((table, row, column)) = cell {
+                cell = table.cell();
+                if let Some(Block::Table(contents)) = document.block(story, &table)
+                    && contents
+                        .rows
+                        .get(row)
+                        .and_then(|row| row.cells.get(column))
+                        .is_some_and(|cell| cell.props.vmerge == VMerge::Restart)
+                {
+                    cut.insert((story, table, row, column));
+                }
+            }
+        }
+    }
+    if cut.is_empty() {
+        return layout;
+    }
+    for (story, path, row, column) in cut {
+        let index = path.last();
+        if let Ok(blocks) = document.container_mut(story, &path)
+            && let Some(Block::Table(table)) = blocks.get_mut(index).map(std::sync::Arc::make_mut)
+        {
+            let grid = table.grid_col(row, column);
+            table.rows[row].cells[column].props.vmerge = VMerge::None;
+            for next in row + 1..table.rows.len() {
+                let Some(column) = table.cell_at_grid(next, grid) else {
+                    break;
+                };
+                if table.grid_col(next, column) != grid {
+                    break;
+                }
+                let cell = &mut table.rows[next].cells[column];
+                if cell.props.vmerge != VMerge::Continue {
+                    break;
+                }
+                cell.props.vmerge = VMerge::None;
+            }
+        }
+    }
+    layout_of(document)
 }
 
 /// The readers keep the result that a field has in the file. Only the engine
@@ -256,6 +316,86 @@ mod tests {
     use depaper_test_documents::rich_text::drawn;
 
     use super::*;
+
+    #[test]
+    fn only_a_merge_that_runs_below_the_paper_is_divided() {
+        use depaper_test_documents::office::{docx, pack};
+        use wordcraft_doc::Path;
+
+        let table = |prefix: &str, count: usize| {
+            let entries: String = (0..count)
+                .map(|number| format!("<w:p><w:r><w:t>{prefix}{number}</w:t></w:r></w:p>"))
+                .collect();
+            format!(
+                r#"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>
+                <w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>{entries}</w:tc></w:tr>
+                <w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#
+            )
+        };
+        let mut parts = docx().parts;
+        let xml = parts
+            .iter_mut()
+            .find(|(name, _)| name == "word/document.xml")
+            .unwrap();
+        let short = table("Short", 1);
+        let long = table("Entry", 90);
+        xml.1 = format!(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+            <w:body>{short}{long}</w:body></w:document>"#
+        )
+        .into_bytes();
+        let bytes = pack(&parts);
+        let options = PdfOptions::default();
+        let inserted = Inserted::default();
+        let model = read(&bytes, Kind::Docx, &inserted).unwrap();
+        let shared = craft_docx::read_with(&bytes, &Default::default()).unwrap();
+        let variants = [
+            (Kind::Doc, craft_doc_binary::write(&shared).unwrap()),
+            (
+                Kind::Odt,
+                wordcraft_formats::export("odt", &model).unwrap().unwrap(),
+            ),
+            (
+                Kind::Rtf,
+                wordcraft_formats::export("rtf", &model).unwrap().unwrap(),
+            ),
+            (Kind::Docx, bytes),
+        ];
+        for (kind, bytes) in variants {
+            let mut document = read(&bytes, kind, &inserted).unwrap();
+            let layout = paginated(&mut document, &options);
+            let mut on_paper = BTreeSet::new();
+            for page in &layout.pages {
+                for item in &page.items {
+                    if let Placed::Lines {
+                        story: StoryRef::Body,
+                        path,
+                        ..
+                    } = item
+                        && item.vertical_span().1 <= page.h
+                        && let Some(paragraph) = document.para(StoryRef::Body, path)
+                        && paragraph.text.starts_with("Entry")
+                    {
+                        on_paper.insert(paragraph.text.as_str());
+                    }
+                }
+            }
+            assert_eq!(on_paper.len(), 90, "{kind:?}");
+            let Some(Block::Table(short)) = document.block(StoryRef::Body, &Path::top(0)) else {
+                panic!("short table missing in {kind:?}");
+            };
+            assert_eq!(
+                short.rows[0].cells[0].props.vmerge,
+                VMerge::Restart,
+                "{kind:?}"
+            );
+            assert_eq!(
+                short.rows[1].cells[0].props.vmerge,
+                VMerge::Continue,
+                "{kind:?}"
+            );
+        }
+    }
 
     /// A drawing with a header, these records and an end.
     fn metafile(records: &[u32]) -> Vec<u8> {

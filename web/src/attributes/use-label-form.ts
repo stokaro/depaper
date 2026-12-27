@@ -191,19 +191,34 @@ export function useLabelForm({
     const now = await readLabel(kind, label).catch((error) => {
       throw stillUnanswered(error, lost);
     });
-    const latest = refreshAfter(entered, readFields(now), lost);
+    let latest = refreshAfter(entered, readFields(now), lost);
     follow(readFields(now), lost);
-    if (conflicts(latest).length > 0) throw new Stop();
-    if (!isChanged(latest)) return { id: label, fields: readFields(now), sent: {} };
-    try {
-      await changeLabel(kind, label, writeFields(kind, latest.edits));
-      return { id: label, fields: shown(latest), sent: latest.edits };
-    } catch (error) {
-      if (!(error instanceof RequestError && error.kind === 'away')) throw error;
-      // The server can have the changes, although no answer came.
-      const after = await readLabel(kind, label).catch(() => undefined);
-      if (!after || !hasArrived(latest, readFields(after))) throw new Unanswered(latest);
-      return { id: label, fields: readFields(after), sent: latest.edits };
+    for (let attempt = 0; ; attempt += 1) {
+      if (conflicts(latest).length > 0) throw new Stop();
+      if (!isChanged(latest)) return { id: label, fields: latest.stored, sent: {} };
+      const change = writeFields(kind, latest.edits);
+      const old: Partial<LabelFields> = {};
+      for (const field of Object.keys(latest.edits) as LabelField[]) {
+        Object.assign(old, { [field]: latest.stored[field] });
+      }
+      const expected = { ...writeFields(kind, old), ...(old.name !== undefined && { name: old.name }) };
+      try {
+        await changeLabel(kind, label, kind === 'storage_paths' ? change : { ...change, expected });
+        return { id: label, fields: shown(latest), sent: latest.edits };
+      } catch (error) {
+        if (error instanceof RequestError && error.status === 409) {
+          const after = readFields(await readLabel(kind, label));
+          latest = refresh(latest, after);
+          follow(after);
+          if (conflicts(latest).length > 0) throw new Stop();
+          if (attempt === 0) continue;
+        }
+        if (!(error instanceof RequestError && error.kind === 'away')) throw error;
+        // The server can have the changes, although no answer came.
+        const after = await readLabel(kind, label).catch(() => undefined);
+        if (!after || !hasArrived(latest, readFields(after))) throw new Unanswered(latest);
+        return { id: label, fields: readFields(after), sent: latest.edits };
+      }
     }
   };
 

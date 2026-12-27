@@ -2607,6 +2607,7 @@ dependencies = [
  "gridcraft-model",
  "gridcraft-pdf",
  "image",
+ "quick-xml 0.42.0",
 ]
 
 [[package]]
@@ -2616,6 +2617,8 @@ dependencies = [
  "arcforge-sdk",
  "base64 0.22.1",
  "craft-cfb 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
+ "craft-doc-binary",
+ "craft-docx",
  "craft-html 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "craft-metafile 0.1.0 (git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4)",
  "craft-rtf",
@@ -6580,8 +6583,6 @@ dependencies = [
 [[package]]
 name = "sqlx-core"
 version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c08f9787cc5aff062567dea2205f8ae37a617b04342633ab4f74944858ea6072"
 dependencies = [
  "base64 0.22.1",
  "bytes",

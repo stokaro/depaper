@@ -52,6 +52,7 @@ pub enum Empty {
     Damaged,
     /// The first table comes behind the limit.
     TooLarge,
+    UnsupportedEncoding,
 }
 
 /// The tables of a file.
@@ -78,12 +79,13 @@ pub fn read(files: &mut dyn Files) -> Result<Read, Empty> {
         reader = Reader::new(styles(), files).with_zeros();
         end = fill(&mut reader);
     }
-    let read = reader.finish(end == End::Whole);
-    let mut read = read.ok_or(match end {
+    let empty = match end {
         End::Whole => Empty::NoTables,
         End::Damaged => Empty::Damaged,
         End::TooLarge => Empty::TooLarge,
-    })?;
+        End::UnsupportedEncoding => return Err(Empty::UnsupportedEncoding),
+    };
+    let mut read = reader.finish(end == End::Whole).ok_or(empty)?;
     let workbook = &mut read.workbook;
     let is_visible = |sheet: &Arc<Sheet>| sheet.visibility == Visibility::Visible;
     if !workbook.sheets.iter().any(is_visible) {

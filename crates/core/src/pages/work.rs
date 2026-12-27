@@ -150,7 +150,10 @@ struct NewFile {
 
 #[derive(Clone, Copy)]
 enum Becomes {
-    VersionOf(i64),
+    VersionOf {
+        document: i64,
+        current: i64,
+    },
     /// A new document with the values of another one.
     Document {
         like: Option<i64>,
@@ -428,7 +431,10 @@ async fn make(
                 results.files.push(NewFile {
                     file: MadeFile::New(imports.take_in(file).await?),
                     name: format!("{}_rotated.pdf", chosen.document),
-                    becomes: Becomes::VersionOf(chosen.document),
+                    becomes: Becomes::VersionOf {
+                        document: chosen.document,
+                        current: chosen.newest,
+                    },
                     part: None,
                 });
             }
@@ -588,7 +594,10 @@ impl Results {
                 file,
                 name,
                 becomes: match output.is_version {
-                    true => Becomes::VersionOf(document),
+                    true => Becomes::VersionOf {
+                        document,
+                        current: source.newest,
+                    },
                     false => Becomes::Document {
                         like: output.has_metadata.then_some(document),
                         is_merged: false,
@@ -641,11 +650,14 @@ async fn hand_over(
     // of them was small enough at its request.
     check_waiting(&mut transaction, Some(assignment.user), new.len()).await?;
     for ((stored, name), becomes, part) in new {
-        let target = match becomes {
-            Becomes::VersionOf(document) => ImportTarget::Version {
-                document,
-                label: None,
-            },
+        let (target, version_before_edit) = match becomes {
+            Becomes::VersionOf { document, current } => (
+                ImportTarget::Version {
+                    document,
+                    label: None,
+                },
+                Some(current),
+            ),
             Becomes::Document { like, is_merged } => {
                 let mut values = match like {
                     Some(document) => values_like(&mut transaction, &actor, document).await?,
@@ -655,7 +667,7 @@ async fn hand_over(
                 if is_merged {
                     values.title = values.title.map(|title| merged_title(&title));
                 }
-                values.into()
+                (values.into(), None)
             }
         };
         let made = Made {
@@ -664,6 +676,7 @@ async fn hand_over(
             media_type: PDF,
             sender: assignment.user,
             trigger: task.trigger_source,
+            version_before_edit,
             part,
         };
         made.add(&mut transaction, &target).await?;

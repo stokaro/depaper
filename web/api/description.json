@@ -1062,6 +1062,11 @@
       },
       "CorrespondentRequest": {
         "properties": {
+          "expected": {
+            "additionalProperties": true,
+            "description": "Old values to compare with the current values before saving",
+            "type": "object"
+          },
           "is_insensitive": {
             "type": "boolean"
           },
@@ -1955,6 +1960,11 @@
       },
       "DocumentTypeRequest": {
         "properties": {
+          "expected": {
+            "additionalProperties": true,
+            "description": "Old values to compare with the current values before saving",
+            "type": "object"
+          },
           "is_insensitive": {
             "type": "boolean"
           },
@@ -4141,6 +4151,11 @@
       },
       "PatchedCorrespondentRequest": {
         "properties": {
+          "expected": {
+            "additionalProperties": true,
+            "description": "Old values to compare with the current values before saving",
+            "type": "object"
+          },
           "is_insensitive": {
             "type": "boolean"
           },
@@ -4371,6 +4386,11 @@
       },
       "PatchedDocumentTypeRequest": {
         "properties": {
+          "expected": {
+            "additionalProperties": true,
+            "description": "Old values to compare with the current values before saving",
+            "type": "object"
+          },
           "is_insensitive": {
             "type": "boolean"
           },
@@ -5074,6 +5094,11 @@
           "color": {
             "maxLength": 7,
             "type": "string"
+          },
+          "expected": {
+            "additionalProperties": true,
+            "description": "Old values to compare with the current values before saving",
+            "type": "object"
           },
           "is_inbox_tag": {
             "type": "boolean"
@@ -6315,6 +6340,11 @@
           "color": {
             "maxLength": 7,
             "type": "string"
+          },
+          "expected": {
+            "additionalProperties": true,
+            "description": "Old values to compare with the current values before saving",
+            "type": "object"
           },
           "is_inbox_tag": {
             "type": "boolean"

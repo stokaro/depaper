@@ -672,7 +672,6 @@ impl Processing {
     /// picture, and JPEG and PNG files have nothing but their pixels in it. A
     /// drawing in the format SVG becomes a PNG file.
     pub fn logo(&self, content: &[u8], pixels: Option<u64>, stop: &Stop) -> Result<Logo> {
-        let _place = enter(&self.short_gate, 1, stop)?;
         let folder = self.folder()?;
         let file = folder.path().join("sent");
         std::fs::write(&file, content)?;

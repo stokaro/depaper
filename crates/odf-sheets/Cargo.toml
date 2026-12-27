@@ -19,6 +19,7 @@ gridcraft-engine = { git = "https://github.com/storytold/gridcraft", rev = "75bd
 gridcraft-model = { git = "https://github.com/storytold/gridcraft", rev = "75bd528a468fd42a1ad2855fd82a1d691c35bcec" }
 gridcraft-pdf = { path = "../sheet-pdf" }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+quick-xml = "0.42.0"
 
 [lints]
 workspace = true

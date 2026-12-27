@@ -359,6 +359,7 @@ texts! {
     "empty-results" => EmptyResults { count: u64 },
     "missing-sheets" => MissingSheets { count: u64 },
     "missing-cells" => MissingCells { count: u64 },
+    "chart-cell-limit" => ChartCellLimit,
     "missing-controls" => MissingControls,
     "missing-header-pictures" => MissingHeaderPictures,
     "missing-charts" => MissingCharts { count: u64 },

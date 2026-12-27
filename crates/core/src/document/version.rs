@@ -110,7 +110,7 @@ pub(crate) async fn require_for_this(
 
 /// The document of this file. Nobody else can change it until the end of the
 /// transaction, and the actor has the right for it.
-pub(super) async fn hold(
+pub(crate) async fn hold(
     connection: &mut Connection,
     actor: &Actor,
     access: Access,
@@ -122,6 +122,21 @@ pub(super) async fn hold(
     let document = main_document(connection, file).await?;
     require(connection, actor, access, document).await?;
     Ok(document)
+}
+
+/// The version that counts now, for an import made from existing pages.
+pub(crate) async fn is_current(
+    connection: &mut Connection,
+    document: i64,
+    expected: i64,
+) -> Result<bool, Error> {
+    let query = Query::select()
+        .column(Alias::new("current_file_id"))
+        .from(Alias::new(DOCUMENTS))
+        .and_where(Expr::col(Alias::new("id")).eq(document))
+        .take();
+    let current: Option<(i64,)> = connection.fetch_optional(&query).await?;
+    Ok(current == Some((expected,)))
 }
 
 /// A version of this document that is not in the trash.

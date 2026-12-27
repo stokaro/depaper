@@ -9,7 +9,10 @@ type Sharing = Schemas['TagRequest']['set_permissions'];
 /** One type for all kinds. Only a tag has a color, and only a storage path has a template. */
 type Label = Schemas['Correspondent'] &
   Partial<Pick<Schemas['Tag'], 'color' | 'parent' | 'is_inbox_tag'> & Pick<Schemas['StoragePath'], 'path'>>;
-type Change = Partial<Omit<Label, 'permissions'>> & { set_permissions?: Sharing };
+type Change = Partial<Omit<Label, 'permissions'>> & {
+  set_permissions?: Sharing;
+  expected?: Record<string, unknown>;
+};
 
 interface Reader {
   id: number;
@@ -157,7 +160,10 @@ export async function answerLabels(
       return refused(`Tags can have at most ${mostLevels} levels.`, 'parent');
     return undefined;
   };
-  const changed = (label: Label, { set_permissions: shared, ...fields }: Change): Label => {
+  const changed = (
+    label: Label,
+    { set_permissions: shared, expected: _expected, ...fields }: Change,
+  ): Label => {
     const { view, change } = label.permissions ?? nobody;
     const next = { ...label, ...fields, id: label.id } as Label;
     const permissions = {
@@ -223,6 +229,13 @@ export async function answerLabels(
     const isShared = 'owner' in change || 'set_permissions' in change;
     if (!access(label).change || (isShared && !access(label).share))
       return forbidden('Your rights for this object do not allow this.');
+    if (change.expected) {
+      if (change.expected.set_permissions && !access(label).share)
+        return forbidden('Your rights for this object do not allow this.');
+      const current = { ...label, set_permissions: label.permissions ?? nobody };
+      if (!matches(current, change.expected))
+        return json({ detail: 'Somebody else has changed this entry.' }, 409);
+    }
     const next = changed(label, change);
     const problem = problemOf(next);
     if (problem) return problem;
@@ -230,6 +243,21 @@ export async function answerLabels(
     return json(shown(next));
   }
   return json(shown(label));
+}
+
+function matches(stored: unknown, expected: unknown): boolean {
+  if (
+    stored &&
+    expected &&
+    typeof stored === 'object' &&
+    typeof expected === 'object' &&
+    !Array.isArray(expected)
+  ) {
+    return Object.entries(expected).every(([name, value]) =>
+      matches((stored as Record<string, unknown>)[name], value),
+    );
+  }
+  return JSON.stringify(stored) === JSON.stringify(expected);
 }
 
 /** One change of many labels. It happens for all of them, or for none. */

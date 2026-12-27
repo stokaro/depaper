@@ -37,6 +37,50 @@ async fn move_tag(user: &User<'_>, tag: i64, parent: Option<i64>) {
 }
 
 on_every_system! {
+    async fn only_one_change_can_use_the_same_old_label_name(test: TestDatabase) {
+        let server = Server::new(test).await;
+        let anna = server.superuser("anna").await;
+        let bert = server.superuser("bert").await;
+        for resource in ["tags", "correspondents", "document_types"] {
+            let list = format!("/api/{resource}/");
+            let label = anna.create(&list, json!({"name": "Car"})).await;
+            let path = format!("{list}{}/", label["id"]);
+            let rename = |name| json!({"name": name, "expected": {"name": "Car"}});
+            let (one, two) = tokio::join!(
+                anna.send("PATCH", &path, rename("Vehicle")),
+                bert.send("PUT", &path, rename("Automobile")),
+            );
+            let (winner, other) = if one.status.as_u16() == 200 { (one, two) } else { (two, one) };
+            other.refused(409);
+            let name = &winner.ok()["name"];
+            assert_eq!(anna.get(&path).await.ok()["name"], *name);
+            anna.send("PATCH", &path, json!({"name": "Car", "expected": {"name": name}})).await.ok();
+        }
+
+        let tag = anna.create("/api/tags/", json!({"name": "Truck", "color": "#a6cee3"})).await;
+        let path = format!("/api/tags/{}/", tag["id"]);
+        let (name, color) = tokio::join!(
+            anna.send("PATCH", &path, json!({"name": "Lorry", "expected": {"name": "Truck"}})),
+            bert.send("PATCH", &path, json!({"color": "#4287f5", "expected": {"color": "#a6cee3"}})),
+        );
+        name.ok();
+        color.ok();
+        let given = common::grants(&[bert.id], &[]);
+        bert.send("PATCH", &path, json!({"owner": bert.id, "set_permissions": given})).await.ok();
+        anna.send("PATCH", &path, json!({"owner": null, "expected": {"owner": anna.id}}))
+            .await.refused(409);
+        anna.send("PATCH", &path, json!({
+            "set_permissions": {"view": {"users": []}},
+            "expected": {"set_permissions": {"view": {"users": []}}}
+        })).await.refused(409);
+        let tag = anna.get(&format!("{path}?full_perms=true")).await;
+        let tag = tag.ok();
+        assert_eq!(tag["name"], "Lorry");
+        assert_eq!(tag["color"], "#4287f5");
+        assert_eq!(tag["owner"], bert.id);
+        assert_eq!(tag["permissions"], given);
+    }
+
     async fn a_document_never_has_a_tag_without_the_one_above(test: TestDatabase) {
         let server = Server::new(test).await;
         let admin = server.superuser("admin").await;

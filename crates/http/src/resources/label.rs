@@ -4,6 +4,7 @@
 use depaper_core::{Label, LabelInput, MatchAlgorithm};
 use schemars::JsonSchema;
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use crate::api::Fields;
 
@@ -55,4 +56,13 @@ pub(super) fn input(fields: &mut Fields<'_>) -> LabelInput {
         match_algorithm: fields.field("matching_algorithm").choice(&ALGORITHMS),
         match_ignores_case: fields.field("is_insensitive").boolean(),
     }
+}
+
+pub(super) fn expected_fields(label: &Label) -> Map<String, Value> {
+    Map::from_iter([
+        ("name".into(), label.name.as_str().into()),
+        ("match".into(), label.match_text.as_str().into()),
+        ("matching_algorithm".into(), label.match_algorithm().into()),
+        ("is_insensitive".into(), label.match_ignores_case.into()),
+    ])
 }

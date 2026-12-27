@@ -259,6 +259,15 @@ mod tests {
         }
     }
 
+    #[test]
+    fn february_29_uses_the_year_of_the_start() {
+        for today in ["2026-05-20", "2028-05-20", "2029-01-01"] {
+            assert_eq!(days_of("2028-02 to feb 29", today), "2028-02-01 2028-02-29");
+            let wrong = days_of("2027-02 to feb 29", today);
+            assert!(wrong.contains("not a date"), "{wrong}");
+        }
+    }
+
     /// The rule fits about 4,900 answers of v3.6.3, with its clock on five days of
     /// 2026.
     #[test]

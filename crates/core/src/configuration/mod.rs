@@ -17,6 +17,7 @@ use depaper_processing::{Error as ProcessingError, FileError, Logo, Stop};
 use depaper_storage::{Identity, LOCK_LIMIT};
 use depaper_texts::Text;
 use serde_json::Value;
+use tokio::sync::OwnedSemaphorePermit;
 
 use crate::import::blocking;
 use crate::object::repeated;
@@ -147,15 +148,20 @@ impl Imports {
                 Err(problem) => problems.add(name, problem),
             }
         }
-        let new = match input.logo {
-            Some(sent) => match self.check_logo(sent).await? {
+        let (new, place) = if let Some(sent) = input.logo {
+            let place = self.logo_place().await;
+            let imports = self.clone();
+            let (checked, place) = blocking(move || (imports.check_logo(sent), place)).await;
+            let new = match checked? {
                 Ok(new) => Some(new),
                 Err(problem) => {
                     problems.add(LOGO, problem);
                     None
                 }
-            },
-            None => None,
+            };
+            (new, Some(place))
+        } else {
+            (None, None)
         };
         if !problems.is_empty() {
             return Err(problems.into());
@@ -165,7 +171,7 @@ impl Imports {
         if new.is_some() || changes.contains_key(LOGO) {
             names.retain(|name| *name != LOGO);
             names.push(LOGO);
-            self.finish_with_logo(changes, new).await?;
+            self.finish_with_logo(changes, new, place).await?;
         } else if !changes.is_empty() {
             self.archive().write_configuration(&changes).await?;
         }
@@ -180,7 +186,7 @@ impl Imports {
     pub async fn reset_configuration(&self, actor: &Actor) -> Result<(), Error> {
         actor.require(right(Action::Delete))?;
         let all = CONFIGURATION.map(|(name, _)| (name, None));
-        self.finish_with_logo(all.into(), None).await?;
+        self.finish_with_logo(all.into(), None, None).await?;
         tracing::info!(
             user = actor.user_id(),
             "removed all values of the configuration"
@@ -189,12 +195,10 @@ impl Imports {
     }
 
     /// The name for the file and its safe content, or the problem.
-    async fn check_logo(&self, sent: NewLogo) -> Result<Result<(String, Vec<u8>), Text>, Error> {
-        let imports = self.clone();
+    fn check_logo(&self, sent: NewLogo) -> Result<Result<(String, Vec<u8>), Text>, Error> {
         let NewLogo { name, content } = sent;
         let pixels = self.settings().thumbnails.pixels;
-        let work = move || imports.processing().logo(&content, pixels, &Stop::new());
-        match self.with_files(work).await {
+        match self.processing().logo(&content, pixels, &Stop::new()) {
             Ok(Logo { kind, content }) => {
                 Ok(logo::file_name(&name, kind).map(|name| (name, content)))
             }
@@ -214,9 +218,13 @@ impl Imports {
         &self,
         changes: Rows,
         new: Option<(String, Vec<u8>)>,
+        place: Option<OwnedSemaphorePermit>,
     ) -> Result<(), Error> {
         let imports = self.clone();
-        let work = async move { imports.change_with_logo(changes, new).await };
+        let work = async move {
+            let _place = place;
+            imports.change_with_logo(changes, new).await
+        };
         match tokio::spawn(work).await {
             Ok(result) => result,
             Err(error) => match error.try_into_panic() {

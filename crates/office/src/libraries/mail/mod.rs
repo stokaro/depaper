@@ -8,9 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use jiff::tz::TimeZone;
-use wordcraft_doc::props::VMerge;
 use wordcraft_doc::{Block, Document, SectionProps, Table};
-use wordcraft_layout::{DocLayout, LayoutCache, Page, Placed};
 use wordcraft_pdf::PdfOptions;
 
 use self::clean::Cleaned;
@@ -149,50 +147,10 @@ fn draw(html: &str, pictures: &[Picture]) -> Result<(Vec<u8>, Vec<Missing>)> {
         wordcraft_formats::html::import_on(&page, &own, &paper()).map_err(unreadable)?;
     fit(&mut document);
     let options = PdfOptions::default();
-    let layout_of = |document: &Document| {
-        let options = options.layout_options();
-        wordcraft_layout::layout(document, &mut LayoutCache::new(), &options)
-    };
-    let mut layout = layout_of(&document);
-    // The library does not divide a cell of several rows. What does not fit on the page
-    // stands below the paper.
-    if is_cut(&layout) && divide(document.body.iter_mut()) {
-        layout = layout_of(&document);
-    }
+    let layout = super::word::paginated(&mut document, &options);
     let pdf = wordcraft_pdf::export_layout(&document, &layout, &options).map_err(unreadable)?;
     let missing = super::word::missing(&document, &layout, &options);
     Ok((pdf, missing))
-}
-
-/// Whether something begins or ends below its page.
-fn is_cut(layout: &DocLayout) -> bool {
-    let is_below = |page: &Page, item: &Placed| match item {
-        Placed::Lines {
-            para, l0, l1, y, ..
-        } => {
-            let lines = para.lines.get(*l0..*l1).unwrap_or_default();
-            y + lines.iter().map(|line| line.height).sum::<f32>() > page.h
-        }
-        Placed::Image { rect, .. } => rect.y > page.h,
-        _ => false,
-    };
-    let mut pages = layout.pages.iter();
-    pages.any(|page| page.items.iter().any(|item| is_below(page, item)))
-}
-
-/// Gives all of a cell of several rows to its first row. The next rows get an empty cell.
-/// Says whether there was such a cell.
-fn divide<'a>(blocks: impl Iterator<Item = &'a mut Arc<Block>>) -> bool {
-    let mut found = false;
-    for block in blocks {
-        if let Block::Table(table) = Arc::make_mut(block) {
-            for cell in table.rows.iter_mut().flat_map(|row| &mut row.cells) {
-                found |= std::mem::take(&mut cell.props.vmerge) != VMerge::None;
-                found |= divide(cell.blocks.iter_mut());
-            }
-        }
-    }
-    found
 }
 
 /// A table without widths gets columns of equal width from the library, and each

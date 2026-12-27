@@ -337,6 +337,38 @@ on_every_system! {
         world.stop().await;
     }
 
+    async fn a_page_edit_cannot_replace_the_version_added_while_it_worked(database: TestDatabase) {
+        let world = World::new(database).await;
+        let id = world.upload("a.pdf", &["First", "Second"]).await;
+        let (_, new) = world.edit(&[id], PageEdit::Turn { degrees: 90 }).await;
+        let newest = new[0];
+        let set_current = |file| {
+            format!("UPDATE depaper_documents SET current_file_id = {file} WHERE id = {id}")
+        };
+        let begins = ("depaper_tasks", "kind", "consume_file");
+        let system = world.test().database.system();
+        world.test().sql(&when_added(system, begins, &set_current(newest))).await;
+        let choose = PageEdit::Choose {
+            results: vec![vec![choice(2, 0)]],
+            output: AS_VERSION,
+        };
+        for edit in [PageEdit::Turn { degrees: 180 }, choose] {
+            world.test().sql(&set_current(id)).await;
+            let before = world.importer.records().await.len();
+            let task = world.start(&world.actor, &[id], edit).await.unwrap();
+            world.importer.end_of(&task).await;
+            let records = world.importer.records().await;
+            let (import, _) = &records[before + 1];
+            let failed = world.importer.end_of(import).await;
+            assert_eq!(failed.status, "failure", "{failed:?}");
+            assert!(failed.message().contains("changed while its pages were being edited"));
+            let document = world.document(id).await;
+            assert_eq!(document.current_file_id, newest);
+            assert_eq!(document.versions.len(), 2);
+        }
+        world.stop().await;
+    }
+
     async fn chosen_pages_become_a_version(database: TestDatabase) {
         let world = World::new(database).await;
         let words = ["Boathouse", "Sandwiches", "Storeroom"];

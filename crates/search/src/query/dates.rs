@@ -102,7 +102,26 @@ pub(super) fn read_range<'a>(
         "" => Ok(None),
         text => read_in(year, text, now, true).map(Some).ok_or(text),
     };
-    let mut last = read(end, now.year())?;
+    let this_year = read(end, now.year());
+    // February 29 without a year depends on the year of an explicit start,
+    // even when it happens to be a valid day this year.
+    let is_leap_day = |period: &Period| {
+        period.lacks_year && period.start.month() == 2 && period.start.day() == 29
+    };
+    let ends_on_leap_day = match &this_year {
+        Ok(period) => period.as_ref().is_some_and(is_leap_day),
+        Err(_) => read_in(2000, end, now, true)
+            .as_ref()
+            .is_some_and(is_leap_day),
+    };
+    let mut last = if ends_on_leap_day
+        && let Ok(Some(first)) = read(start, now.year())
+        && !first.lacks_year
+    {
+        read(end, first.start.year())?
+    } else {
+        this_year?
+    };
     let year_of_start = match &last {
         Some(last) if !last.lacks_year => last.last_year(),
         _ => now.year(),

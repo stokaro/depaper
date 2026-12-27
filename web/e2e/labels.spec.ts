@@ -860,7 +860,7 @@ test('leaves an old name with a space at its end alone', async ({ page }) => {
   await page.keyboard.press('Space');
   const change = page.waitForRequest((request) => request.method() === 'PATCH');
   await dialog.getByRole('button', { name: 'Save' }).click();
-  expect((await change).postDataJSON()).toEqual({ is_inbox_tag: true });
+  expect((await change).postDataJSON()).toEqual({ is_inbox_tag: true, expected: { is_inbox_tag: false } });
   await expect(dialog).toHaveCount(0);
   expect(await stored(page, 'tags', id)).toMatchObject({ name: 'Old one ', is_inbox_tag: true });
 });
@@ -873,7 +873,7 @@ test('sends only what the user has changed', async ({ page }) => {
   await dialog.getByRole('checkbox', { name: 'Inbox tag' }).press('Space');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(notice(page, /Saved: \W*Car/)).toBeVisible();
-  expect(changes).toEqual([{ is_inbox_tag: true }]);
+  expect(changes).toEqual([{ is_inbox_tag: true, expected: { is_inbox_tag: false } }]);
 });
 
 test('offers no tag below as the parent, and shows the names above', async ({ page }) => {
@@ -936,6 +936,34 @@ test('shows what somebody else has saved meanwhile, and the user decides', async
   expect(await stored(page, 'tags', 5)).toMatchObject({ name: 'Vehicle', is_inbox_tag: true });
 });
 
+test.describe('a change between reading and saving', () => {
+  test.use({ expectedMessages: [/404|409/] });
+
+  test('keeps the typed name after a change between reading and saving', async ({ page }) => {
+    await page.goto('attributes/tags');
+    await button(page, /^Edit \W*Car/).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit the tag' });
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    await name.fill('Vehicle');
+    let needsChange = true;
+    await page.route('**/api/tags/5/', async (route) => {
+      if (needsChange && route.request().method() === 'PATCH') {
+        needsChange = false;
+        await change(page, 'tags', 5, { name: 'Automobile', is_inbox_tag: true });
+      }
+      await route.fallback();
+    });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByText(/^Somebody else has changed this entry/)).toBeVisible();
+    expect((await stored(page, 'tags', 5)).name).toBe('Automobile');
+    await expect(name).toHaveValue('Vehicle');
+    await expect(dialog.getByRole('checkbox', { name: 'Inbox tag' })).toBeChecked();
+    await dialog.getByRole('button', { name: 'Keep my entry' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(row(page, 'Vehicle')).toBeVisible();
+  });
+});
+
 test('changes the entry of somebody else without its owner and its access', async ({ page }) => {
   const id = await create(page, 'tags', { name: 'Shared', owner: 2 });
   const given = { view: { users: [4], groups: [1] }, change: { users: [3], groups: [] } };
@@ -949,7 +977,7 @@ test('changes the entry of somebody else without its owner and its access', asyn
   await expect(dialog.getByText('Owner and access')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(row(page, 'Shared work')).toBeVisible();
-  expect(changes).toEqual([{ name: 'Shared work' }]);
+  expect(changes).toEqual([{ name: 'Shared work', expected: { name: 'Shared' } }]);
   expect(await stored(page, 'tags', id)).toMatchObject({ owner: 2, permissions: given });
 });
 
@@ -964,7 +992,12 @@ test('gives an entry an owner and shares it', async ({ page }) => {
   await group.getByRole('combobox', { name: 'Groups' }).press('Enter');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(notice(page, /Saved: \W*Car/)).toBeVisible();
-  expect(changes).toEqual([{ set_permissions: { change: { groups: [2] } } }]);
+  expect(changes).toEqual([
+    {
+      set_permissions: { change: { groups: [2] } },
+      expected: { set_permissions: { change: { groups: [] } } },
+    },
+  ]);
 });
 
 test('gives a document a new tag without saving the document', async ({ page }) => {

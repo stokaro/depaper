@@ -1,6 +1,7 @@
 use depaper_core::{Order, Tag, TagInput};
 use schemars::JsonSchema;
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use super::label::{self, LabelJson, NAME_FILTERS};
 use crate::api::{Call, EditableResource, Failure, Fields, Filters, Resource, Shown};
@@ -61,6 +62,16 @@ impl Resource for Tag {
 }
 
 impl EditableResource for Tag {
+    const CHECKS_CHANGES: bool = true;
+
+    fn expected_fields(&self) -> Map<String, Value> {
+        let mut fields = label::expected_fields(&self.label);
+        fields.insert("color".into(), self.color.as_str().into());
+        fields.insert("is_inbox_tag".into(), self.is_inbox_tag.into());
+        fields.insert("parent".into(), self.parent_id.into());
+        fields
+    }
+
     fn input(fields: &mut Fields<'_>) -> TagInput {
         TagInput {
             label: label::input(fields),

@@ -301,9 +301,13 @@ fn packages(metadata: &Value, start: Start) -> Result<Vec<Package<'_>>> {
             }
         }
     }
+    let own: BTreeSet<_> = items(metadata, "workspace_members")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
     let packages = found
         .into_iter()
-        .filter(|id| start == Start::Root || !packages[id]["source"].is_null())
+        .filter(|id| start == Start::Root || !own.contains(id))
         .map(|id| packages[id])
         .map(|package| Package {
             name: text(package, "name"),

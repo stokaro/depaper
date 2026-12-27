@@ -9,9 +9,10 @@ use craft_odf::units;
 use craft_xml::El;
 use deckcraft_model::chart::Chart;
 use depaper_odf_pages::{Drawn, Files, Sheets, base64, chart, local, picture, transform, turned};
-use gridcraft_core::CellRef;
+use gridcraft_core::{CellRef, MAX_COLS, MAX_ROWS};
 use gridcraft_model::{
-    Anchor, Color, Image, Shape, ShapeFormat, ShapeKind, ShapeTextAlign, ShapeTextAnchor, Sheet,
+    Anchor, Color, Image, LineIndex, Shape, ShapeFormat, ShapeKind, ShapeTextAlign,
+    ShapeTextAnchor, Sheet,
 };
 use gridcraft_pdf::{Font, text_width};
 use image::{ImageFormat, RgbaImage};
@@ -82,6 +83,7 @@ pub struct Drawer<'a> {
     pub texts: &'a mut Vec<String>,
     /// Frames with a chart, which can need the cells of a later sheet.
     pub waiting: &'a mut Vec<(El, Option<CellRef>)>,
+    pub axes: &'a mut Option<(LineIndex, LineIndex)>,
 }
 
 /// A place in points, from the cell or from the sheet that the drawing belongs to.
@@ -181,13 +183,6 @@ impl Drawer<'_> {
 
     /// The picture in a frame.
     pub fn image(&mut self, frame: &El, cell: Option<CellRef>, sheet: &mut Sheet) {
-        let Some(place) = place(frame) else {
-            if let Some(image) = frame.child("draw:image") {
-                self.lose(image);
-            }
-            self.keep(frame);
-            return;
-        };
         let is_object = [
             "draw:object",
             "draw:object-ole",
@@ -196,19 +191,23 @@ impl Drawer<'_> {
         ]
         .iter()
         .any(|name| frame.child(*name).is_some());
+        let Some(place) = self.image_place(frame, cell, sheet) else {
+            self.lose_frame(frame, is_object);
+            return;
+        };
         let look = self.look(frame);
         let clip = look.get(GRAPHIC, "fo:clip").map(str::to_owned);
         let opacity = look
             .part("draw:image-opacity")
             .or(look.part("draw:opacity"));
         let opacity = opacity.unwrap_or(1.0);
-        let mut ready = |image: &El| {
+        let ready = |image: &El| {
             let prepare = |bytes| {
                 let (mime, data) = drawable(bytes, clip.as_deref(), place.turn, opacity)?;
                 Some((mime, Arc::new(data)))
             };
             let Some(name) = image.attr("xlink:href").filter(|name| !name.is_empty()) else {
-                return Some(prepare(self.picture(image)?));
+                return self.picture(image).and_then(prepare);
             };
             let cut = clip.clone().unwrap_or_default();
             let key = (
@@ -218,35 +217,20 @@ impl Drawer<'_> {
                 opacity.to_bits(),
             );
             if let Some(known) = self.known.get(&key) {
-                return Some(known.clone());
+                return known.clone();
             }
-            let ready = prepare(self.picture(image)?);
+            let ready = self.picture(image).and_then(prepare);
             self.known.insert(key, ready.clone());
-            Some(ready)
+            ready
         };
         // A program can write the same picture in several formats.
-        let mut images = frame.children("draw:image");
-        let picture = images.find_map(|image| Some((image, ready(image)?)));
-        let Some((image, ready)) = picture else {
-            if is_object {
-                self.lost.objects += 1;
-            } else if let Some(image) = frame.child("draw:image") {
-                self.lose(image);
-            }
-            self.keep(frame);
+        let Some((mime, data)) = frame.children("draw:image").find_map(ready) else {
+            self.lose_frame(frame, is_object);
             return;
         };
         for image in frame.children("draw:image") {
             self.keep(image);
         }
-        let Some((mime, data)) = ready else {
-            if is_object {
-                self.lost.objects += 1;
-            } else {
-                self.lose(image);
-            }
-            return;
-        };
         sheet.images.push(Image {
             id: sheet.images.len() as u32 + 1,
             anchor: anchor(place, cell, sheet),
@@ -264,14 +248,59 @@ impl Drawer<'_> {
         self.files.read(name)
     }
 
-    fn lose(&mut self, image: &El) {
-        let name = image.attr("xlink:href").unwrap_or_default();
-        // LibreOffice writes a frame for a picture that is not there yet.
-        if name.is_empty() && image.child("office:binary-data").is_none() {
-            return;
+    fn lose_frame(&mut self, frame: &El, is_object: bool) {
+        self.keep(frame);
+        if is_object {
+            self.lost.objects += 1;
         }
-        let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
-        self.lost.pictures.push(name.to_owned());
+        let mut names = frame.children("draw:image").filter_map(|image| {
+            let name = image.attr("xlink:href").unwrap_or_default();
+            if name.is_empty() && image.child("office:binary-data").is_none() {
+                return None;
+            }
+            Some(name.rsplit(['/', '\\']).next().unwrap_or_default())
+        });
+        if let Some(name) = names.next() {
+            self.lost.pictures.push(name.to_owned());
+        }
+    }
+
+    fn image_place(&mut self, frame: &El, cell: Option<CellRef>, sheet: &Sheet) -> Option<Place> {
+        let (mut width, mut height) = dimensions(frame);
+        if width == 0.0 || height == 0.0 {
+            let (name, end) = crate::address::range(frame.attr("table:end-cell-address")?)?;
+            if name.is_some_and(|name| name != sheet.name) || end.start != end.end {
+                return None;
+            }
+            let (columns, rows) = self.axes.get_or_insert_with(|| {
+                (
+                    LineIndex::new(&sheet.cols, sheet.default_col_width, MAX_COLS),
+                    LineIndex::new(&sheet.rows, sheet.default_row_height, MAX_ROWS),
+                )
+            });
+            let start = cell.unwrap_or_else(|| CellRef::new(0, 0));
+            let (start, end) = (start, end.end);
+            let length = |name| frame.attr(name).and_then(units::length_pt);
+            if width == 0.0 {
+                let x = columns.start(start.col) * PIXEL + length("svg:x").unwrap_or_default();
+                let right = columns.start(end.col) * PIXEL
+                    + length("table:end-x").unwrap_or(f64::from(sheet.col_width(end.col)) * PIXEL);
+                width = right - x;
+                if width <= 0.0 {
+                    return None;
+                }
+            }
+            if height == 0.0 {
+                let y = rows.start(start.row) * PIXEL + length("svg:y").unwrap_or_default();
+                let bottom = rows.start(end.row) * PIXEL
+                    + length("table:end-y").unwrap_or(f64::from(sheet.row_height(end.row)) * PIXEL);
+                height = bottom - y;
+                if height <= 0.0 {
+                    return None;
+                }
+            }
+        }
+        place_with_size(frame, width, height)
     }
 
     /// The chart in a frame, drawn by DeckCraft. Of another document, or of a chart
@@ -612,14 +641,23 @@ fn readable(color: Option<Color>, ground: Option<Color>) -> Option<Color> {
     }
 }
 
-fn place(element: &El) -> Option<Place> {
-    let length = |name: &str| element.attr(name).and_then(units::length_pt);
+fn dimensions(element: &El) -> (f64, f64) {
+    let length = |name| element.attr(name).and_then(units::length_pt);
     let width = length("svg:width").or_else(|| length("fo:min-width"));
     let height = length("svg:height").or_else(|| {
         let inner = element.child("draw:text-box")?;
         inner.attr("fo:min-height").and_then(units::length_pt)
     });
-    let (width, height) = (width.unwrap_or(0.0), height.unwrap_or(0.0));
+    (width.unwrap_or_default(), height.unwrap_or_default())
+}
+
+fn place(element: &El) -> Option<Place> {
+    let (width, height) = dimensions(element);
+    place_with_size(element, width, height)
+}
+
+fn place_with_size(element: &El, width: f64, height: f64) -> Option<Place> {
+    let length = |name| element.attr(name).and_then(units::length_pt);
     let (mut x, mut y) = (
         length("svg:x").unwrap_or(0.0),
         length("svg:y").unwrap_or(0.0),

@@ -1990,10 +1990,8 @@ fn a_long_list_of_missing_parts_says_how_many_there_are() {
     assert_eq!((pictures.count, pictures.names.len()), (300, 50));
 }
 
-/// The library that draws the pages does not divide a cell of several rows. PDFium reads what
-/// stands below the paper, and nobody can see it there.
 #[test]
-fn words_below_the_paper_are_not_on_the_pages() {
+fn a_merged_cell_continues_on_the_next_page() {
     let entries: String = (0..90)
         .map(|number| format!("<w:p><w:r><w:t>Entry{number}</w:t></w:r></w:p>"))
         .collect();
@@ -2012,18 +2010,26 @@ fn words_below_the_paper_are_not_on_the_pages() {
     let folder = folder("below-the-paper");
     let office = letter_with(&folder, "merged.docx", &table);
     assert!(office.text.contains("Entry89"));
-    let lost = names(&office.missing, |missing| match missing {
-        Missing::WordsOnlyInText(names) => Some(names),
-        _ => None,
-    });
+    assert!(
+        !office
+            .missing
+            .iter()
+            .any(|part| matches!(part, Missing::Words(_) | Missing::WordsOnlyInText(_))),
+        "{:?}",
+        office.missing
+    );
     let seen = see(&office.pdf);
     let seen: Vec<_> = seen
         .pages
         .iter()
         .flat_map(|page| texts(&page.words))
         .collect();
-    let drawn = (0..90).filter(|number| seen.contains(&&*format!("Entry{number}")));
-    assert_eq!(drawn.count() as u64 + lost.count, 90, "{lost:?}");
+    for number in 0..90 {
+        assert!(
+            seen.contains(&format!("Entry{number}").as_str()),
+            "Entry{number}"
+        );
+    }
 }
 
 /// The body of a letter with one more part at its end.
