@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  type KeyboardEvent,
   type MouseEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
   useEffect,
   useId,
@@ -96,11 +96,16 @@ export function GlobalSearch({ focusSearch }: { focusSearch: Ref<() => void> }) 
       lastGesture = performance.now();
     };
     const key = (event: KeyboardEvent) => {
-      if (
-        event.target === main &&
-        ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)
-      ) {
-        gesture();
+      if (event.target !== main) return;
+      switch (event.key) {
+        case 'ArrowDown':
+        case 'ArrowUp':
+        case 'PageDown':
+        case 'PageUp':
+        case 'Home':
+        case 'End':
+        case ' ':
+          gesture();
       }
     };
     const check = () => {
@@ -157,7 +162,7 @@ export function GlobalSearch({ focusSearch }: { focusSearch: Ref<() => void> }) 
   };
   const available = () =>
     Array.from(section.current?.querySelectorAll<HTMLAnchorElement>('a[data-result]') ?? []);
-  const keyboard = (event: KeyboardEvent<HTMLElement>) => {
+  const keyboard = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.nativeEvent.isComposing) return;
     const field = input.current;
     const atField = event.target === field;
