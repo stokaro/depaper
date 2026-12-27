@@ -852,6 +852,68 @@ fn a_logo_on_each_sheet_is_read_once() {
 }
 
 #[test]
+fn the_end_cell_gives_a_picture_its_size() {
+    struct WithPicture(String, Vec<u8>);
+    impl Files for WithPicture {
+        fn read(&mut self, name: &str) -> Option<Vec<u8>> {
+            match name {
+                "content.xml" => Some(self.0.as_bytes().to_vec()),
+                "Pictures/flower.png" => Some(self.1.clone()),
+                _ => None,
+            }
+        }
+    }
+    let png = image::RgbaImage::from_pixel(2, 1, image::Rgba([34, 67, 25, 255]));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    png.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    let frame = r#"<draw:frame table:end-cell-address="One.B2">
+        <draw:image xlink:href="Pictures/flower.png"/></draw:frame>"#;
+    let sheets = format!(
+        r#"<office:body><office:spreadsheet><table:table table:name="One">{}{}</table:table>
+           </office:spreadsheet></office:body>"#,
+        row(&cell("", "A")),
+        row(&cell("", "B"))
+    )
+    .replace("<text:p>A</text:p>", frame);
+    let mut file = WithPicture(part(&sheets), bytes.into_inner());
+    let opened = read(&mut file).unwrap();
+    let sheet = &opened.workbook.sheets[0];
+    let image = &sheet.images[0];
+    assert_eq!(image.anchor.cell, at("A1"));
+    assert_eq!(image.anchor.width, sheet.col_left(2) as f32);
+    assert_eq!(image.anchor.height, sheet.row_top(2) as f32);
+    assert!(opened.lost.pictures.is_empty());
+    file.0 = file.0.replace("One.B2", "Other.B2");
+    let opened = read(&mut file).unwrap();
+    assert!(opened.workbook.sheets[0].images.is_empty());
+    assert_eq!(opened.lost.pictures, ["flower.png"]);
+}
+
+#[test]
+fn a_picture_whose_data_cannot_be_read_has_its_name_in_the_report() {
+    let read = open(
+        "",
+        r#"<table:shapes>
+        <draw:frame svg:width="3cm" svg:height="2cm">
+        <draw:image xlink:href="Pictures/oversize.png"/></draw:frame>
+        </table:shapes>"#,
+    );
+    assert!(read.workbook.sheets[0].images.is_empty());
+    assert_eq!(read.lost.pictures, ["oversize.png"]);
+}
+
+#[test]
+fn an_unsupported_text_encoding_is_refused() {
+    let declared = r#"<?xml version="1.0" encoding="ISO-8859-1"?>"#;
+    let xml = part(
+        r#"<office:body><office:spreadsheet><table:table table:name="One"/>
+        </office:spreadsheet></office:body>"#,
+    );
+    let mut files = Parts([("content.xml", format!("{declared}{xml}"))].into());
+    assert!(matches!(read(&mut files), Err(Empty::UnsupportedEncoding)));
+}
+
+#[test]
 fn a_damaged_file_keeps_what_comes_before_the_damage() {
     let whole = part(&format!(
         r#"<office:body><office:spreadsheet><table:table table:name="One">{}</table:table></office:spreadsheet></office:body>"#,
@@ -911,6 +973,39 @@ fn picture_of(values: &[(&str, &str)]) -> Vec<u8> {
     let places = ["A", "B"].map(|column| format!("local-table.{column}1:.{column}{last}"));
     let read = with_chart(chart("", &places[0], &places[1], &own), "");
     read.workbook.sheets[0].images[0].data.to_vec()
+}
+
+#[test]
+fn the_grid_is_visible_on_the_default_plot_wall() {
+    let source = chart("", "'My data'.A1:.A2", "'My data'.B1:.B2", "");
+    let source = source.replace(
+        r#"<chart:axis chart:dimension="y"/>"#,
+        r#"<chart:axis chart:dimension="y"><chart:grid chart:class="major"/></chart:axis>"#,
+    );
+    let rows = [("May", "1.5"), ("June", "4")]
+        .map(|(name, value)| row(&[cell("", name), number(value, "", value)].concat()));
+    let read = with_chart(source, &rows.concat());
+    let image = &read.workbook.sheets[0].images[0];
+    let pixels = image::load_from_memory(&image.data).unwrap().to_rgba8();
+    for color in [0x78, 0xd9] {
+        let longest = pixels
+            .rows()
+            .map(|row| {
+                let (mut current, mut longest) = (0, 0);
+                for pixel in row {
+                    current = if pixel.0 == [color, color, color, 255] {
+                        current + 1
+                    } else {
+                        0
+                    };
+                    longest = longest.max(current);
+                }
+                longest
+            })
+            .max()
+            .unwrap_or_default();
+        assert!(longest > 30, "color {color:#x}: {longest} pixels");
+    }
 }
 
 #[test]
@@ -1082,6 +1177,7 @@ fn a_chart_that_reads_too_much_leaves_nothing_for_the_others() {
         r#"<table:table-row table:number-rows-repeated="150000""#,
         1,
     );
+    let rows = rows + &row(&[cell("", ""), number("2", "", "2")].concat());
     let columns = r#"<table:table-column table:number-columns-repeated="2"/>"#;
     let series = r#"<chart:series chart:values-cell-range-address="'My data'.A1:.B150000"/>"#;
     let chart = chart("", "'My data'.A1:.A2", "'My data'.A1:.A2", "");
@@ -1096,6 +1192,7 @@ fn a_chart_that_reads_too_much_leaves_nothing_for_the_others() {
         (read.workbook.sheets[0].images.len(), read.lost.objects),
         (0, 1)
     );
+    assert!(read.lost.chart_cell_limit);
     assert!(start.elapsed().as_secs() < 60, "{:?}", start.elapsed());
 }
 

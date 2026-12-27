@@ -223,9 +223,15 @@ impl Search {
     /// Reads the query language. The error has a text for each problem.
     pub fn of_query(text: &str, context: &Context) -> Result<Self, Vec<Text>> {
         let node = reader::read(text, context)?;
-        let (node, exact) = match context.is_tolerant {
-            true => (node.clone().tolerate_errors(), Some(node)),
-            false => (node, None),
+        let (node, exact) = if context.is_tolerant {
+            let tolerant = node.clone().tolerate_errors();
+            if tolerant == node {
+                (node, None)
+            } else {
+                (tolerant, Some(node))
+            }
+        } else {
+            (node, None)
         };
         Ok(Self {
             node,
@@ -267,5 +273,33 @@ impl Search {
             exact,
             language: other.language,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_query_changed_by_tolerance_keeps_an_exact_search() {
+        let mut context = Context {
+            language: None,
+            now: "2026-05-06T10:20:30[Europe/Berlin]".parse().unwrap(),
+            sees_notes: true,
+            is_tolerant: false,
+        };
+        for query in ["*a* *e*", "NOT greenhouse", "NOT (greenhouse OR letters)"] {
+            let plain = Search::of_query(query, &context).unwrap();
+            context.is_tolerant = true;
+            assert_eq!(Search::of_query(query, &context).unwrap(), plain, "{query}");
+            context.is_tolerant = false;
+        }
+        context.is_tolerant = true;
+        assert!(
+            Search::of_query("greenhouse", &context)
+                .unwrap()
+                .exact
+                .is_some()
+        );
     }
 }

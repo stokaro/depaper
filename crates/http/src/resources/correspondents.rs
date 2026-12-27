@@ -1,6 +1,7 @@
 use depaper_core::{Correspondent, LabelInput, Order};
 use schemars::JsonSchema;
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use super::label::{self, LabelJson, NAME_FILTERS};
 use crate::api::{Call, EditableResource, Failure, Fields, Filters, Parameter, Resource, Target};
@@ -63,6 +64,12 @@ impl Resource for Correspondent {
 }
 
 impl EditableResource for Correspondent {
+    const CHECKS_CHANGES: bool = true;
+
+    fn expected_fields(&self) -> Map<String, Value> {
+        label::expected_fields(&self.label)
+    }
+
     fn input(fields: &mut Fields<'_>) -> LabelInput {
         label::input(fields)
     }

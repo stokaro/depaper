@@ -15,6 +15,7 @@ pub enum End {
     Damaged,
     /// There is more behind a limit.
     TooLarge,
+    UnsupportedEncoding,
 }
 
 impl From<Error> for End {
@@ -58,6 +59,9 @@ pub fn read(content: &[u8], mut each: impl FnMut(Part)) -> End {
     let names = Canonical::new(NAMESPACES);
     let options = Options::canonical(&names);
     let text = to_utf8(content);
+    if !supported_encoding(&text) {
+        return End::UnsupportedEncoding;
+    }
     let mut events = options.events(&text);
     let mut has_root = false;
     let mut depth = 0_usize;
@@ -99,6 +103,24 @@ pub fn read(content: &[u8], mut each: impl FnMut(Part)) -> End {
             Err(error) => return error.into(),
         }
     }
+}
+
+/// The XML reader handles UTF-8 and converts UTF-16 before it reads the declaration.
+fn supported_encoding(text: &[u8]) -> bool {
+    if std::str::from_utf8(text).is_err() {
+        return false;
+    }
+    let mut reader = quick_xml::Reader::from_reader(text);
+    let Ok(quick_xml::events::Event::Decl(declaration)) = reader.read_event() else {
+        return true;
+    };
+    declaration.encoding().is_none_or(|encoding| {
+        encoding.is_ok_and(|encoding| {
+            let names = ["UTF-8", "UTF-16", "UTF-16BE", "UTF-16LE"];
+            names.iter().any(|name| encoding.eq_ignore_ascii_case(name))
+                || (encoding.eq_ignore_ascii_case("US-ASCII") && text.is_ascii())
+        })
+    })
 }
 
 /// The rest of an element.

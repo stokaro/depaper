@@ -39,6 +39,8 @@ const MOST_SERIES: usize = 500;
 const MOST_BLOCKS: usize = 20_000;
 /// The ground behind the values in LibreOffice, if the file does not name one.
 const WALL: Rgba = Rgba::rgb(0xd9, 0xd9, 0xd9);
+/// DeckCraft draws the grid in the same gray as the default wall.
+const WALL_WITH_GRID: Rgba = Rgba::rgb(0x78, 0x78, 0x78);
 /// Numbers of one series that are only in the text.
 const MOST_NUMBERS: usize = 10_000;
 
@@ -158,7 +160,6 @@ pub fn chart(
         }),
         gridlines: false,
         chart_fill: reader.fill(&own, Some(Rgba::WHITE)),
-        plot_fill: Some(reader.wall(area, kind)),
         vary_colors: matches!(class, "chart:circle" | "chart:ring"),
         text_size: element
             .child("chart:legend")
@@ -179,6 +180,8 @@ pub fn chart(
     for axis in area.children("chart:axis") {
         reader.axis(axis, are_across, &mut chart);
     }
+    let has_grid = chart.gridlines || chart.minor_gridlines;
+    chart.plot_fill = Some(reader.wall(area, kind, has_grid));
     let mut others = others(element, &chart);
     let size = {
         let side = |name: &str| element.attr(name).and_then(length).unwrap_or(0.0);
@@ -369,9 +372,9 @@ impl<'a> Reader<'a> {
         self.fill(&look, None)
     }
 
-    /// The ground behind the values. LibreOffice does not write its usual gray, and it
-    /// draws none behind a circle or a net.
-    fn wall(&self, area: &El, kind: ChartType) -> Fill {
+    /// Circles and nets have no wall. On spreadsheets, the default gray must
+    /// let the grid show through.
+    fn wall(&self, area: &El, kind: ChartType, has_grid: bool) -> Fill {
         let is_round = matches!(
             kind,
             ChartType::Pie | ChartType::Doughnut | ChartType::Radar | ChartType::FilledRadar
@@ -380,7 +383,12 @@ impl<'a> Reader<'a> {
             return Fill::None;
         }
         let look = area.child("chart:wall").map(|wall| self.look(wall));
-        let fill = self.fill(&look.unwrap_or_default(), Some(WALL));
+        let default = if self.sheets.is_some() && has_grid {
+            WALL_WITH_GRID
+        } else {
+            WALL
+        };
+        let fill = self.fill(&look.unwrap_or_default(), Some(default));
         fill.unwrap_or(Fill::None)
     }
 

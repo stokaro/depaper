@@ -642,6 +642,7 @@ missing-cells =
         [one] A cell of the table could not be read, and its value is missing.
        *[other] { $count } cells of the table could not be read, and their values are missing.
     }
+chart-cell-limit = Depaper stopped reading chart data at its cell limit.
 missing-controls = The form fields and the embedded objects of the table are left out.
 missing-header-pictures = The pictures in the headers and footers of the table are left out.
 missing-charts =

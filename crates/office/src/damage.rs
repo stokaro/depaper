@@ -14,6 +14,7 @@ pub enum Damage {
     TooLarge,
     OtherFormat,
     Encryption,
+    UnsupportedXmlEncoding,
     NoPages,
     /// The file has no header of a mail.
     NoMail,
@@ -76,6 +77,9 @@ impl fmt::Display for Damage {
             Self::TooLarge => "it has more or larger parts than the converter takes",
             Self::OtherFormat => "its content is of another type",
             Self::Encryption => "it is encrypted in a way that the converter does not know",
+            Self::UnsupportedXmlEncoding => {
+                "the converter does not support the text encoding of content.xml"
+            }
             Self::NoPages => "it has no pages",
             Self::NoMail => "it does not begin with the header of a mail",
             Self::Unknown => "the converter does not understand its content",

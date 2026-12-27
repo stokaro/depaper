@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["apps/depaper", "comparison", "crates/*", "xtask"]
+exclude = ["crates/sqlx-core"]
 
 [workspace.package]
 version = "0.0.0"
@@ -64,6 +65,8 @@ zune-jpeg = { opt-level = 2 }
 # The libraries for office files write PDF files with a changed krilla. A patch
 # works only in this file, so it stands here and not beside its users.
 [patch.crates-io]
+# SQLx 0.9.1 can report write readiness on a closed TLS connection (#346).
+sqlx-core = { path = "crates/sqlx-core" }
 # DeckCraft takes a font from it whose license Depaper does not accept.
 epaint_default_fonts = { path = "crates/last-font" }
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }

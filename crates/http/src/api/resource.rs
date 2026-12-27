@@ -12,7 +12,7 @@ use depaper_core::{
 };
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Serialize, Serializer};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::endpoint::{Created, Deleted, Endpoint, Permission};
 use super::fields::Fields;
@@ -83,6 +83,13 @@ pub(crate) trait EditableResource: Resource + Editable {
 
     /// Reads what a client can change, without `owner` and `set_permissions`.
     fn input(fields: &mut Fields<'_>) -> Self::Input;
+
+    const CHECKS_CHANGES: bool = false;
+
+    /// The fields that a client can compare before changing this object.
+    fn expected_fields(&self) -> Map<String, Value> {
+        Map::new()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,8 +208,42 @@ async fn update<T: EditableResource>(
         input.sharing.owner.get_or_insert(None);
     }
     let shown = sharing_details(&call.request.query);
-    let written = opened.save(input.input, input.sharing, shown).await?;
+    let written = match input.expected {
+        Some(expected) => {
+            let grants = expected.contains_key("set_permissions");
+            opened
+                .save_if(input.input, input.sharing, shown, grants, |old| {
+                    let mut current = old.object.expected_fields();
+                    if let Some(sharing) = &old.sharing {
+                        current.insert("owner".into(), sharing.owner.into());
+                        if let Some(grants) = &sharing.grants {
+                            current.insert("set_permissions".into(), grants_json(grants.clone()));
+                        }
+                    }
+                    matches_expected(&current, &expected)
+                })
+                .await?
+        }
+        None => opened.save(input.input, input.sharing, shown).await?,
+    };
     Changed::new(written, &call).map(Json)
+}
+
+fn matches_expected(
+    current: &Map<String, Value>,
+    expected: &Map<String, Value>,
+) -> Result<(), Error> {
+    for (name, value) in expected {
+        let Some(stored) = current.get(name) else {
+            return Err(depaper_core::Problems::one("expected", Text::FieldUnknown).into());
+        };
+        match (stored, value) {
+            (Value::Object(stored), Value::Object(expected)) => matches_expected(stored, expected)?,
+            (stored, expected) if stored == expected => {}
+            _ => return Err(Error::ChangedMeanwhile),
+        }
+    }
+    Ok(())
 }
 
 async fn destroy<T: EditableResource>(call: Call) -> Result<Deleted, Failure> {
@@ -575,6 +616,7 @@ fn object_schema(schema: Value) -> Schema {
 struct ResourceInput<T: EditableResource> {
     input: T::Input,
     sharing: SharingInput,
+    expected: Option<Map<String, Value>>,
 }
 
 impl<T: EditableResource> Input for ResourceInput<T> {
@@ -588,6 +630,14 @@ impl<T: EditableResource> Input for ResourceInput<T> {
             sharing: match T::KIND.has_owner() {
                 true => sharing(fields),
                 false => SharingInput::default(),
+            },
+            expected: if T::CHECKS_CHANGES {
+                fields
+                    .field("expected")
+                    .about("Old values to compare with the current values before saving")
+                    .any_object()
+            } else {
+                None
             },
         }
     }

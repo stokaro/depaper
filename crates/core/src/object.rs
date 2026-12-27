@@ -738,12 +738,24 @@ impl<T: Editable> Opened<'_, T> {
     /// all checks happen again.
     pub async fn save(
         self,
-        mut input: T::Input,
+        input: T::Input,
         sharing: SharingInput,
         shown: SharingDetails,
     ) -> Result<Written<T>, Error> {
+        self.save_if(input, sharing, shown, false, |_| Ok(())).await
+    }
+
+    /// Checks the current values before writing, while the object is locked.
+    pub async fn save_if(
+        self,
+        mut input: T::Input,
+        sharing: SharingInput,
+        shown: SharingDetails,
+        checks_grants: bool,
+        check: impl Fn(&Found<T>) -> Result<(), Error> + Sync,
+    ) -> Result<Written<T>, Error> {
         T::prepare(self.archive, self.actor, Some(&self.old.object), &mut input).await?;
-        repeated(|| self.try_to_save(input.clone(), &sharing, shown)).await
+        repeated(|| self.try_to_save(input.clone(), &sharing, shown, checks_grants, &check)).await
     }
 
     async fn try_to_save(
@@ -751,13 +763,26 @@ impl<T: Editable> Opened<'_, T> {
         input: T::Input,
         sharing: &SharingInput,
         shown: SharingDetails,
+        checks_grants: bool,
+        check: &(impl Fn(&Found<T>) -> Result<(), Error> + Sync),
     ) -> Result<Written<T>, Error> {
         let (actor, id) = (self.actor, self.old.object.id());
         let mut transaction = self.archive.database().begin().await?;
         let writes = Some((&self.old.object, &input));
         T::hold_documents(&mut transaction, id, writes).await?;
         lock::<T>(&mut transaction, id).await?;
-        let old = to_change::<T>(&mut transaction, actor, id).await?;
+        let mut old = to_change::<T>(&mut transaction, actor, id).await?;
+        if checks_grants {
+            require_access::<T>(&mut transaction, actor, Access::Share, id).await?;
+            if let Some(kind) = T::KIND.place().grants()
+                && let Some(sharing) = &mut old.sharing
+            {
+                sharing.grants = sharing::read(&mut transaction, kind, &[id])
+                    .await?
+                    .remove(&id);
+            }
+        }
+        check(&old)?;
         let new = checked::<T>(&mut transaction, Some(&old.object), input, sharing).await?;
 
         let mut values = new.values();

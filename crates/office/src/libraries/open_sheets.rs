@@ -15,6 +15,7 @@ pub fn convert(file: &Path) -> Result<Converted> {
             Empty::NoTables => Damage::OtherFormat,
             Empty::Damaged => Damage::Part,
             Empty::TooLarge => Damage::TooLarge,
+            Empty::UnsupportedEncoding => Damage::UnsupportedXmlEncoding,
         })
     })?;
     drop(parts);
@@ -33,6 +34,7 @@ fn lost(lost: Lost) -> Vec<Missing> {
     let Lost {
         pictures,
         charts,
+        chart_cell_limit,
         sparklines,
         shapes,
         objects,
@@ -66,6 +68,7 @@ fn lost(lost: Lost) -> Vec<Missing> {
         (has_rules, Missing::Rules),
         (has_header_pictures, Missing::HeaderPictures),
         (has_changes, Missing::DeletedText),
+        (chart_cell_limit, Missing::ChartCellLimit),
         (is_cut, Missing::Other),
     ] {
         if is_there {

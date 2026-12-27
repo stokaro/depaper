@@ -50,6 +50,8 @@ impl MadeFile {
     }
 }
 
+pub(super) const VERSION_BEFORE_EDIT: &str = "version_before_edit";
+
 /// An import of such a file.
 pub(crate) struct Made<'a> {
     /// The name in the storage area.
@@ -59,6 +61,8 @@ pub(crate) struct Made<'a> {
     pub media_type: &'a str,
     pub sender: i64,
     pub trigger: Trigger,
+    /// The current version when the edit selected its source.
+    pub version_before_edit: Option<i64>,
     /// The place among the imports of one operation, if something follows after
     /// all of them.
     pub part: Option<Part>,
@@ -79,6 +83,9 @@ impl Made<'_> {
             trigger: self.trigger,
         };
         let mut private = target.to_private_input(&file.place);
+        if let Some(version) = self.version_before_edit {
+            private[VERSION_BEFORE_EDIT] = version.into();
+        }
         if let Some(part) = &self.part {
             private[PART] = serde_json::to_value(part).expect("it is JSON");
         }

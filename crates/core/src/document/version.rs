@@ -124,6 +124,21 @@ pub(crate) async fn hold(
     Ok(document)
 }
 
+/// The version that counts now, for an import made from existing pages.
+pub(crate) async fn is_current(
+    connection: &mut Connection,
+    document: i64,
+    expected: i64,
+) -> Result<bool, Error> {
+    let query = Query::select()
+        .column(Alias::new("current_file_id"))
+        .from(Alias::new(DOCUMENTS))
+        .and_where(Expr::col(Alias::new("id")).eq(document))
+        .take();
+    let current: Option<(i64,)> = connection.fetch_optional(&query).await?;
+    Ok(current == Some((expected,)))
+}
+
 /// A version of this document that is not in the trash.
 async fn version_of(
     connection: &mut Connection,

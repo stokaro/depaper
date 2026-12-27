@@ -2010,6 +2010,7 @@ search/documents: GET /api/documents/?title_search=electricity&ordering=title (a
 search/documents: GET /api/documents/?title_search=electricity&ordering=title (stranger, v10)
 search/documents: GET /api/documents/?title_search=electricity&ordering=title (viewer, v10)
 search/hits (admin, v10)
+search/leap day in a range (admin, v10)
 sharing/create and delete (editor, v10)
 sharing/filter: GET /api/share_links/ (admin, v10)
 sharing/filter: GET /api/share_links/?created__date__gt=2020-01-01 (admin, v10)

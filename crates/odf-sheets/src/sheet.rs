@@ -833,7 +833,7 @@ impl<'f> Reader<'f> {
                 self.set_rows(&mut open.sheet, first, count, &info);
             }
         }
-        let mut waiting = Vec::new();
+        let (mut waiting, mut axes) = (Vec::new(), None);
         let mut drawer = Drawer {
             files: self.files,
             known: &mut self.pictures,
@@ -841,6 +841,7 @@ impl<'f> Reader<'f> {
             lost: &mut self.lost,
             texts: &mut open.texts,
             waiting: &mut waiting,
+            axes: &mut axes,
         };
         for (shape, cell) in &open.drawings {
             drawer.draw(shape, *cell, &mut open.sheet);
@@ -923,9 +924,13 @@ impl<'f> Reader<'f> {
     fn charts(&mut self) {
         let frames = self.closed.iter().flat_map(|sheet| &sheet.waiting);
         let mut sharp = Sharp::new(frames.map(|(frame, _)| frame));
-        let left = std::cell::Cell::new(MOST_READ);
+        let budget = ChartCells {
+            left: std::cell::Cell::new(MOST_READ),
+            reached_limit: std::cell::Cell::new(false),
+        };
         let mut known = Charts::new();
         for index in 0..self.closed.len() {
+            let mut axes = None;
             for (frame, cell) in std::mem::take(&mut self.closed[index].waiting) {
                 let (mut texts, mut none) = (Vec::new(), Vec::new());
                 let mut drawer = Drawer {
@@ -935,10 +940,11 @@ impl<'f> Reader<'f> {
                     lost: &mut self.lost,
                     texts: &mut texts,
                     waiting: &mut none,
+                    axes: &mut axes,
                 };
                 let (workbook, closed) = (&self.workbook, &self.closed);
                 let sheets = |address: &str, with_hidden: bool| {
-                    points(workbook, closed, address, with_hidden, &left)
+                    points(workbook, closed, address, with_hidden, &budget)
                 };
                 let sheet = &workbook.sheets[index];
                 let picture = drawer.chart(&frame, cell, sheet, &sheets, &mut sharp, &mut known);
@@ -952,6 +958,7 @@ impl<'f> Reader<'f> {
                     .extend(texts.into_iter().map(|text| (index, text)));
             }
         }
+        self.lost.chart_cell_limit = budget.reached_limit.get();
     }
 
     /// Nothing if the file has no table.
@@ -1002,20 +1009,33 @@ fn is_before_the_calendar(number: f64, code: &str) -> bool {
     number < 0.0 || number < 61.0 && has_day()
 }
 
-/// The rows of cells for a chart. Nothing if one of its ranges does not exist or is too
-/// long. That one costs time too, so each cell comes off `left`.
+struct ChartCells {
+    left: std::cell::Cell<usize>,
+    reached_limit: std::cell::Cell<bool>,
+}
+
+impl ChartCells {
+    fn take(&self, count: &mut usize) -> Option<()> {
+        let left = self.left.get();
+        if left == 0 || *count >= MOST_POINTS {
+            self.reached_limit.set(true);
+            return None;
+        }
+        self.left.set(left - 1);
+        *count += 1;
+        Some(())
+    }
+}
+
+/// The rows of cells for a chart. Scanning hidden columns uses the same
+/// budget as reading visible cells.
 fn points(
     workbook: &Workbook,
     closed: &[Closed],
     address: &str,
     with_hidden: bool,
-    left: &std::cell::Cell<usize>,
+    budget: &ChartCells,
 ) -> Option<Vec<Vec<Point>>> {
-    let take = || {
-        let rest = left.get().checked_sub(1)?;
-        left.set(rest);
-        Some(())
-    };
     let (mut points, mut count) = (Vec::new(), 0);
     for part in parts(address, char::is_whitespace) {
         let (name, range) = address::range(part)?;
@@ -1028,18 +1048,14 @@ fn points(
         let last_column = range.end.col.min(closed.used.1.max(range.start.col));
         for row in range.start.row..=last_row {
             if is_hidden(sheet.rows.get(&row)) {
-                take()?;
+                budget.take(&mut count)?;
                 continue;
             }
             let mut own = Vec::new();
             for column in range.start.col..=last_column {
+                budget.take(&mut count)?;
                 if is_hidden(sheet.cols.get(&column)) {
                     continue;
-                }
-                take()?;
-                count += 1;
-                if count > MOST_POINTS {
-                    return None;
                 }
                 let place = CellRef::new(row, column);
                 let number = closed.numbers.get(&place).copied();
@@ -1131,4 +1147,35 @@ fn has_content(cell: &El) -> bool {
         || cell.attr("office:value-type").is_some()
         || cell.attr("table:value-type").is_some()
         || cell.attr("table:formula").is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hidden_columns_use_the_chart_budget() {
+        let mut workbook = Workbook::default();
+        let mut sheet = Sheet::new("One");
+        sheet.cols.insert(
+            0,
+            LineInfo {
+                hidden: true,
+                ..LineInfo::default()
+            },
+        );
+        workbook.sheets = vec![Arc::new(sheet)];
+        let closed = [Closed {
+            joined: (0, 0),
+            used: (0, 1),
+            numbers: Default::default(),
+            waiting: Vec::new(),
+        }];
+        let budget = ChartCells {
+            left: std::cell::Cell::new(1),
+            reached_limit: std::cell::Cell::new(false),
+        };
+        assert!(points(&workbook, &closed, "One.A1:.B1", false, &budget).is_none());
+        assert!(budget.reached_limit.get());
+    }
 }

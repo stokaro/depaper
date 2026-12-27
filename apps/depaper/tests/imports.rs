@@ -36,6 +36,75 @@ const UPLOADER: [&str; 5] = [
     "view_correspondent",
 ];
 
+#[tokio::test]
+async fn logo_checks_have_their_own_place() {
+    let mut importer = Importer::new(TestDatabase::create(System::Sqlite).await).await;
+    let (held, started) = (importer.path("hold-logo"), importer.path("started-logos"));
+    fs::write(&held, "").unwrap();
+    importer.before_programs(&format!(
+        "if [ -f sent ]; then echo >> '{}'; while [ -e '{}' ]; do sleep 0.05; done; fi",
+        started.display(),
+        held.display(),
+    ));
+    let (admin, _) = importer
+        .test
+        .user("logo", &["change_applicationconfiguration"])
+        .await;
+    let admin = importer.test.actor(admin).await;
+    let (uploader, _) = importer.test.user("uploader", &UPLOADER).await;
+    let uploader = importer.test.actor(uploader).await;
+    let working = importer.start().await;
+    let mut logos = tokio::task::JoinSet::new();
+    for number in 0..16 {
+        let (imports, admin) = (working.imports.clone(), admin.clone());
+        logos.spawn(async move {
+            let input = depaper_core::ConfigurationInput {
+                logo: Some(depaper_core::NewLogo {
+                    name: format!("logo-{number}.svg"),
+                    content: br#"<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2"/></svg>"#.to_vec(),
+                }),
+                ..Default::default()
+            };
+            imports.change_configuration(&admin, input).await
+        });
+    }
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while !started.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let accepted = tokio::time::timeout(
+        Duration::from_secs(1),
+        working.upload(
+            &uploader,
+            "a.txt",
+            b"Ordinary document",
+            ImportValues::default(),
+        ),
+    )
+    .await;
+    let ready = if let Ok(Ok(task)) = &accepted {
+        tokio::time::timeout(Duration::from_secs(3), importer.end_of(task))
+            .await
+            .ok()
+    } else {
+        None
+    };
+    let starting = fs::read_to_string(&started).unwrap().lines().count();
+    fs::remove_file(held).unwrap();
+    assert_eq!(starting, 1);
+    assert!(
+        matches!(ready, Some(record) if record.status == "success"),
+        "{accepted:?}"
+    );
+    while let Some(answer) = logos.join_next().await {
+        answer.unwrap().unwrap();
+    }
+    working.stop().await;
+}
+
 fn day(year: i32, month: Month, day: u8) -> Date {
     Date::from_calendar_date(year, month, day).unwrap()
 }

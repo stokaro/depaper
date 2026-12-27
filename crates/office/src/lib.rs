@@ -118,6 +118,8 @@ pub enum Missing {
     Cells {
         count: u64,
     },
+    /// The chart reader stopped at its limit for cells.
+    ChartCellLimit,
     /// Buttons, fields and embedded objects of a table.
     Controls,
     /// Pictures in the headers and footers of a table.
@@ -282,6 +284,9 @@ impl fmt::Display for Missing {
             Self::Cells { count } => {
                 let count = counted(*count, "cell");
                 write!(out, "not readable in the file: {count}")
+            }
+            Self::ChartCellLimit => {
+                out.write_str("Depaper stopped reading chart data at its cell limit")
             }
             Self::Controls => {
                 out.write_str("the form fields and embedded objects of the table are left out")

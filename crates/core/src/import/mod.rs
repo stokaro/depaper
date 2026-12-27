@@ -140,6 +140,7 @@ struct Inner {
     processing: Processing,
     settings: ImportSettings,
     files: Semaphore,
+    logos: Arc<Semaphore>,
     properties: PlacesById,
     incoming: PlacesById,
     /// One place for each document that gets a new version, so that two versions
@@ -188,6 +189,7 @@ impl Imports {
             processing,
             settings,
             files: Semaphore::new(FILES_AT_ONCE),
+            logos: Arc::new(Semaphore::new(1)),
             properties: PlacesById::new(PROPERTIES_OF_USER),
             incoming: PlacesById::new(INCOMING_OF_USER),
             versions: PlacesById::new(1),
@@ -481,6 +483,15 @@ impl Imports {
         // Nobody closes it.
         let _place = self.0.files.acquire().await;
         blocking(work).await
+    }
+
+    pub(crate) async fn logo_place(&self) -> OwnedSemaphorePermit {
+        self.0
+            .logos
+            .clone()
+            .acquire_owned()
+            .await
+            .expect("the logo queue stays open")
     }
 
     /// Removes what servers were receiving when they ended.

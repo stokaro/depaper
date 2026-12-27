@@ -1392,6 +1392,10 @@ export interface components {
             user_can_change?: boolean;
         };
         CorrespondentRequest: {
+            /** @description Old values to compare with the current values before saving */
+            expected?: {
+                [key: string]: unknown;
+            };
             is_insensitive?: boolean;
             match?: string;
             /**
@@ -1683,6 +1687,10 @@ export interface components {
             user_can_change?: boolean;
         };
         DocumentTypeRequest: {
+            /** @description Old values to compare with the current values before saving */
+            expected?: {
+                [key: string]: unknown;
+            };
             is_insensitive?: boolean;
             match?: string;
             /**
@@ -2423,6 +2431,10 @@ export interface components {
             user_args?: string | null;
         };
         PatchedCorrespondentRequest: {
+            /** @description Old values to compare with the current values before saving */
+            expected?: {
+                [key: string]: unknown;
+            };
             is_insensitive?: boolean;
             match?: string;
             /**
@@ -2490,6 +2502,10 @@ export interface components {
             title?: string;
         };
         PatchedDocumentTypeRequest: {
+            /** @description Old values to compare with the current values before saving */
+            expected?: {
+                [key: string]: unknown;
+            };
             is_insensitive?: boolean;
             match?: string;
             /**
@@ -2756,6 +2772,10 @@ export interface components {
         };
         PatchedTagRequest: {
             color?: string;
+            /** @description Old values to compare with the current values before saving */
+            expected?: {
+                [key: string]: unknown;
+            };
             is_inbox_tag?: boolean;
             is_insensitive?: boolean;
             match?: string;
@@ -3240,6 +3260,10 @@ export interface components {
         };
         TagRequest: {
             color?: string;
+            /** @description Old values to compare with the current values before saving */
+            expected?: {
+                [key: string]: unknown;
+            };
             is_inbox_tag?: boolean;
             is_insensitive?: boolean;
             match?: string;
