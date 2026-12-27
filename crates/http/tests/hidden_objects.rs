@@ -45,7 +45,7 @@ struct Exception {
     is: fn(&Request) -> bool,
 }
 
-const EXCEPTIONS: [Exception; 5] = [
+const EXCEPTIONS: [Exception; 6] = [
     Exception {
         tells: "another user has an object with this name",
         because: "Somebody can create an object for another user, or give one away. One owner \
@@ -96,6 +96,13 @@ const EXCEPTIONS: [Exception; 5] = [
             let mut names = files.iter().chain(&parts);
             names.any(|name| request.path.contains(name))
         },
+    },
+    Exception {
+        tells: "a record of a mail with this ID exists",
+        because: "The task asks for 403 if one of the records belongs to somebody else, and for \
+                  success with an ID that does not exist (#124), like v3.6.3. The answer tells \
+                  nothing else about the record.",
+        is: |request| request.path == "/api/processed_mail/bulk_delete/",
     },
 ];
 
@@ -203,7 +210,8 @@ async fn check_worlds(accounts: &Accounts<'_>, list: &str) {
     let visible = format!("{list}{}/", VISIBLE[0]);
     let answer = accounts.reader.get(&visible).await;
     assert!(answer.status.is_success(), "{list} {}", answer.text);
-    let mut has_clerk = false;
+    // Nobody can share these, so only the owner sees them.
+    let mut has_clerk = list == "/api/processed_mail/";
     for clerk in &accounts.clerks {
         has_clerk |= clerk.get(&visible).await.status.is_success();
     }

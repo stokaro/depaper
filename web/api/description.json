@@ -1307,6 +1307,17 @@
         },
         "type": "object"
       },
+      "DeleteProcessedMailsRequest": {
+        "properties": {
+          "mail_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "DeletedDocumentVersion": {
         "properties": {
           "current_version_id": {
@@ -1321,6 +1332,27 @@
         "required": [
           "result",
           "current_version_id"
+        ],
+        "type": "object"
+      },
+      "DeletedProcessedMails": {
+        "properties": {
+          "deleted_mail_ids": {
+            "description": "The numbers of the request",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "result": {
+            "description": "Always `OK`",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result",
+          "deleted_mail_ids"
         ],
         "type": "object"
       },
@@ -3605,6 +3637,43 @@
         ],
         "type": "object"
       },
+      "PaginatedProcessedMailList": {
+        "properties": {
+          "all": {
+            "description": "The IDs of all pages, in version 9 only",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ProcessedMail"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ],
+        "type": "object"
+      },
       "PaginatedSavedViewList": {
         "properties": {
           "all": {
@@ -5301,6 +5370,66 @@
       "Problem": {
         "additionalProperties": true,
         "description": "`detail` has the reason as a text. A wrong request has one key for each wrong field, with a list of texts.",
+        "type": "object"
+      },
+      "ProcessedMail": {
+        "properties": {
+          "error": {
+            "description": "Why it failed. A mail with another status can also have a note here, for\nexample about a file that Depaper cannot import",
+            "nullable": true,
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "owner": {
+            "description": "The owner of the mail rule at that time",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "processed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "received": {
+            "description": "The time in the mail. It is in the year 1900 for a mail without one",
+            "format": "date-time",
+            "type": "string"
+          },
+          "rule": {
+            "description": "The ID of the mail rule",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "`SUCCESS`, `FAILED` or `PROCESSED_WO_CONSUMPTION`",
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "uid": {
+            "description": "The number of the mail on the mail server",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "rule",
+          "folder",
+          "uid",
+          "subject",
+          "received",
+          "processed",
+          "status",
+          "error"
+        ],
         "type": "object"
       },
       "RemovePdfPasswordRequest": {
@@ -14541,6 +14670,231 @@
         ],
         "tags": [
           "mail_rules"
+        ]
+      }
+    },
+    "/api/processed_mail/": {
+      "get": {
+        "operationId": "processed_mail_list",
+        "parameters": [
+          {
+            "description": "A number from 1, or `last`",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Objects on one page, 25 without it",
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One or more of processed, received, status, with commas. A minus in front reverses the order.",
+            "in": "query",
+            "name": "ordering",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ID of a mail rule",
+            "in": "query",
+            "name": "rule",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One of `SUCCESS`, `FAILED`, `PROCESSED_WO_CONSUMPTION`",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedProcessedMailList"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "processed_mail"
+        ]
+      }
+    },
+    "/api/processed_mail/bulk_delete/": {
+      "post": {
+        "operationId": "processed_mail_bulk_delete_bulk_delete",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteProcessedMailsRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteProcessedMailsRequest"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteProcessedMailsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedProcessedMails"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "processed_mail"
+        ]
+      }
+    },
+    "/api/processed_mail/{id}/": {
+      "get": {
+        "operationId": "processed_mail_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessedMail"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "processed_mail"
         ]
       }
     },

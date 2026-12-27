@@ -493,6 +493,7 @@ fn is_known(path: &str) -> bool {
         "groups",
         "mail_accounts",
         "mail_rules",
+        "processed_mail",
         "saved_views",
         "share_links",
         "storage_paths",
@@ -762,7 +763,7 @@ async fn everybody_signs_in_and_gets_the_same_answers() {
         let wrong = basic(name, &random_password());
         assert_eq!(answer(&address, "/api/document_types/", &wrong).0, 401);
     }
-    assert!(compared >= 156, "{compared}");
+    assert!(compared >= 159, "{compared}");
 }
 
 /// Letters and mails have the addresses of these links.

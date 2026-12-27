@@ -30,6 +30,9 @@ const LOOK: Duration = Duration::from_secs(1);
 /// So many headers come with one command.
 const HEADERS_AT_ONCE: usize = 500;
 
+/// In the place of a name, for the files behind the end of what the server has sent.
+const NO_END: &str = "the end of the mail, which the mail server did not send";
+
 /// How often a connection may break in a row without any progress.
 const ATTEMPTS: u32 = 3;
 
@@ -45,6 +48,8 @@ pub(super) struct Run<'a> {
     pub mailbox: Option<Mailbox>,
     pub taken: Taken,
     pub fetch: Fetch,
+    /// The mails with fewer bytes than the server has said.
+    pub shorter: u64,
 }
 
 impl Run<'_> {
@@ -239,9 +244,11 @@ impl Run<'_> {
                 .end(rule.id, &place, &letter, MailEnd::Failed, Some(&words))
                 .await;
         }
-        let Some(mail) = self.download(uid, size).await? else {
+        let Some((mail, length)) = self.download(uid, size).await? else {
             return Ok(());
         };
+        let is_shorter = length < size;
+        self.shorter += u64::from(is_shorter);
         let path = mail.path().to_owned();
         let imports = room.imports.clone();
         let parts = blocking(move || {
@@ -272,7 +279,7 @@ impl Run<'_> {
             let end = self.end(rule.id, place, letter, MailEnd::Failed, Some(&words));
             return end.await;
         }
-        let (mut chosen, lost) = match room.choose(&letters).await {
+        let (mut chosen, mut lost) = match room.choose(&letters).await {
             Err(Error::Processing(error)) if self.is_for_good(rule.id, &letters.place, &error) => {
                 let words = format!("Depaper cannot read a file of this mail: {error}");
                 let Letters { place, letter, .. } = &letters;
@@ -281,6 +288,10 @@ impl Run<'_> {
             }
             chosen => chosen?,
         };
+        // Some servers only estimate the size, so a smaller mail is usual there.
+        if is_shorter && letters.parts.envelope.lacks_end {
+            lost.push(NO_END.into());
+        }
         if rule.consumption_scope != MailRule::ONLY_FILES {
             chosen.push(room.whole_mail(&letters, mail).await?);
         }
@@ -334,11 +345,13 @@ impl Run<'_> {
         }
     }
 
-    /// The bytes of the mail as the server has them, or nothing if it is gone.
-    async fn download(&mut self, uid: u32, size: u64) -> Tried<Option<Box<Incoming>>> {
+    /// The bytes of the mail as the server has them, and their number, or nothing if it is
+    /// gone.
+    async fn download(&mut self, uid: u32, size: u64) -> Tried<Option<(Box<Incoming>, u64)>> {
         let imports = self.room.imports.clone();
         let mut file = imports.new_file().await?;
         let mut start = 0;
+        let mut has_nothing_more = false;
         loop {
             let piece = self.mailbox().piece(uid, start).await?;
             let length = piece.as_ref().map_or(0, Vec::len) as u64;
@@ -355,14 +368,13 @@ impl Run<'_> {
                     let words = "the server says that it is there, and sends nothing of it";
                     return Err(Trouble::Rule(words.into()));
                 }
-                if start < size {
-                    tracing::warn!(
-                        "a mail server says that the mail {uid} has {size} bytes, and sends only \
-                         {start}"
-                    );
+                // Before the size that the server has said, it has to say it twice.
+                if start < size && !std::mem::replace(&mut has_nothing_more, true) {
+                    continue;
                 }
-                return Ok(Some(file));
+                return Ok(Some((file, start)));
             };
+            has_nothing_more = false;
             start += length;
             // The size that a server says is not always right.
             if start > Ord::max(size, PIECE).saturating_mul(2) {
@@ -373,7 +385,7 @@ impl Run<'_> {
             // A server can send less than somebody asks for, and only the size says
             // whether this is the end.
             if length < PIECE && start >= size {
-                return Ok(Some(file));
+                return Ok(Some((file, start)));
             }
         }
     }

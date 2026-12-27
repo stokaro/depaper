@@ -55,6 +55,8 @@ fn parts_of(
     }
     let limits = PartFlags::HEADER_LIMIT | PartFlags::LIMIT_REACHED | PartFlags::NESTING_LIMIT;
     envelope.is_cut = message.parts().any(|part| part.flags().intersects(limits));
+    let root = message.root_part().flags();
+    envelope.lacks_end = root.contains(PartFlags::UNTERMINATED);
     for part in message.root().parts() {
         let Some(file) = file(&part, envelope.files.len()) else {
             continue;
@@ -204,6 +206,24 @@ inside
         ] {
             assert_eq!(read(&mail).0.is_cut, is_cut);
         }
+    }
+
+    #[test]
+    fn a_mail_with_parts_shows_whether_it_has_its_end() {
+        let whole = "From: a@example.org\nContent-Type: multipart/mixed; boundary=m\n\n\
+                     --m\n\nText\n--m\nContent-Type: multipart/mixed; boundary=n\n\n\
+                     --n\n\nInside\n--n--\n--m--\n";
+        for (length, lacks_end) in [
+            (whole.len(), false),
+            // Behind the last line, nothing matters.
+            (whole.len() - 1, false),
+            (whole.len() - 3, true),
+            (whole.len() - 7, true),
+            (100, true),
+        ] {
+            assert_eq!(read(&whole[..length]).0.lacks_end, lacks_end, "{length}");
+        }
+        assert!(!read("From: a@example.org\n\nHel").0.lacks_end);
     }
 
     #[test]

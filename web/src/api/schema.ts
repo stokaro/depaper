@@ -625,6 +625,54 @@ export interface paths {
         patch: operations["mail_rules_partial_update"];
         trace?: never;
     };
+    "/api/processed_mail/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["processed_mail_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processed_mail/bulk_delete/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["processed_mail_bulk_delete_bulk_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/processed_mail/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["processed_mail_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile/totp/": {
         parameters: {
             query?: never;
@@ -1472,12 +1520,21 @@ export interface components {
             /** @description Whether a user has started this in the web interface. The record of the task shows it. */
             from_webui?: boolean;
         };
+        DeleteProcessedMailsRequest: {
+            mail_ids?: number[];
+        };
         DeletedDocumentVersion: {
             /**
              * Format: int64
              * @description The version that everybody gets now
              */
             current_version_id: number;
+            result: string;
+        };
+        DeletedProcessedMails: {
+            /** @description The numbers of the request */
+            deleted_mail_ids: number[];
+            /** @description Always `OK` */
             result: string;
         };
         Document: {
@@ -2273,6 +2330,16 @@ export interface components {
             previous: string | null;
             results: components["schemas"]["MailRule"][];
         };
+        PaginatedProcessedMailList: {
+            /** @description The IDs of all pages, in version 9 only */
+            all?: number[];
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["ProcessedMail"][];
+        };
         PaginatedSavedViewList: {
             /** @description The IDs of all pages, in version 9 only */
             all?: number[];
@@ -2816,6 +2883,38 @@ export interface components {
         /** @description `detail` has the reason as a text. A wrong request has one key for each wrong field, with a list of texts. */
         Problem: {
             [key: string]: unknown;
+        };
+        ProcessedMail: {
+            /**
+             * @description Why it failed. A mail with another status can also have a note here, for
+             *     example about a file that Depaper cannot import
+             */
+            error: string | null;
+            folder: string;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The owner of the mail rule at that time
+             */
+            owner: number | null;
+            /** Format: date-time */
+            processed: string;
+            /**
+             * Format: date-time
+             * @description The time in the mail. It is in the year 1900 for a mail without one
+             */
+            received: string;
+            /**
+             * Format: int64
+             * @description The ID of the mail rule
+             */
+            rule: number;
+            /** @description `SUCCESS`, `FAILED` or `PROCESSED_WO_CONSUMPTION` */
+            status: string;
+            subject: string;
+            /** @description The number of the mail on the mail server */
+            uid: string;
         };
         RemovePdfPasswordRequest: {
             /** @description Whether the old document goes to the trash after all new ones are there. A single new document gets its archive serial number. It has no meaning with `update_document`. */
@@ -7220,6 +7319,139 @@ export interface operations {
                     "application/json": components["schemas"]["MailRule"] | {
                         id: number;
                     };
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    processed_mail_list: {
+        parameters: {
+            query?: {
+                /** @description A number from 1, or `last` */
+                page?: string;
+                /** @description Objects on one page, 25 without it */
+                page_size?: number;
+                /** @description One or more of processed, received, status, with commas. A minus in front reverses the order. */
+                ordering?: string;
+                /** @description The ID of a mail rule */
+                rule?: number;
+                /** @description One of `SUCCESS`, `FAILED`, `PROCESSED_WO_CONSUMPTION` */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedProcessedMailList"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    processed_mail_bulk_delete_bulk_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeleteProcessedMailsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DeleteProcessedMailsRequest"];
+                "multipart/form-data": components["schemas"]["DeleteProcessedMailsRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedProcessedMails"];
+                };
+            };
+            /** @description The request has no success */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The request has no success */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    processed_mail_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessedMail"];
                 };
             };
             /** @description The request has no success */

@@ -16,7 +16,23 @@ const TAGS: &str = "depaper_mail_rule_tags";
 
 /// A keyword with this beginning stands for a color of Apple Mail.
 pub(crate) const APPLE: &str = "apple:";
-const APPLE_COLORS: [&str; 7] = ["red", "orange", "yellow", "blue", "green", "violet", "grey"];
+/// The colors with their keywords. A mail with a color also has the usual flag.
+const APPLE_COLORS: [(&str, &[&str]); 7] = [
+    ("red", &[]),
+    ("orange", &["$MailFlagBit0"]),
+    ("yellow", &["$MailFlagBit1"]),
+    ("blue", &["$MailFlagBit2"]),
+    ("green", &["$MailFlagBit0", "$MailFlagBit1"]),
+    ("violet", &["$MailFlagBit0", "$MailFlagBit2"]),
+    ("grey", &["$MailFlagBit1", "$MailFlagBit2"]),
+];
+
+/// The keywords of a color, if Apple Mail has it.
+pub(crate) fn keywords_of(color: &str) -> Option<&'static [&'static str]> {
+    let mut colors = APPLE_COLORS.iter();
+    let known = colors.find(|(name, _)| name.eq_ignore_ascii_case(color));
+    known.map(|(_, keywords)| *keywords)
+}
 
 /// Which mails of an account become documents, and how.
 ///
@@ -145,12 +161,7 @@ impl MailRule {
     fn has_unknown_color(&self) -> bool {
         let parameter = self.action_parameter.as_deref().unwrap_or_default();
         let color = parameter.strip_prefix(APPLE);
-        let is_known = |color: &str| {
-            APPLE_COLORS
-                .iter()
-                .any(|known| known.eq_ignore_ascii_case(color))
-        };
-        self.action == Self::TAG && color.is_some_and(|color| !is_known(color))
+        self.action == Self::TAG && color.is_some_and(|color| keywords_of(color).is_none())
     }
 
     fn action(&self) -> (i32, Option<&str>) {
@@ -271,7 +282,7 @@ impl Editable for MailRule {
         // An old installation can have such a rule. It must not get in the way of
         // a change of the name.
         if rule.has_unknown_color() && old.map(Self::action) != Some(rule.action()) {
-            let colors = APPLE_COLORS.join(", ");
+            let colors = APPLE_COLORS.map(|(name, _)| name).join(", ");
             problems.add("action_parameter", Text::UnknownMailColor { colors });
         }
         problems.into_result(rule)

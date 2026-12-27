@@ -17,7 +17,8 @@ use depaper_tasks::Task;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Error, Kind, now};
+use crate::object::repeated;
+use crate::{Archive, Error, Kind, now};
 
 pub(super) const WORK: &str = "depaper_mails_in_work";
 pub(super) const RECORDS: &str = "depaper_processed_mails";
@@ -51,17 +52,19 @@ pub(super) struct Letter {
     pub sent_at: i64,
 }
 
-/// What became of a mail that no action waits for. The names are a part of the API.
+/// What became of a mail. The names are a part of the API.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MailEnd {
+    Success,
     Failed,
     /// It has no file that the rule takes.
     Nothing,
 }
 
 impl MailEnd {
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
+            Self::Success => "SUCCESS",
             Self::Failed => "FAILED",
             Self::Nothing => "PROCESSED_WO_CONSUMPTION",
         }
@@ -224,35 +227,84 @@ async fn has_record(
     Ok(record.is_some())
 }
 
+/// The row of a mail. Nobody else changes it until the end of the transaction. The
+/// rule can be gone, and the row with it.
+async fn hold(connection: &mut Connection, id: i64) -> Result<Option<Row>, DatabaseError> {
+    let columns = [
+        "rule_id",
+        "folder",
+        "uid",
+        "uid_validity",
+        "subject",
+        "received_at",
+        "imports_left",
+        "lost_files",
+        "error",
+    ];
+    let row = Query::select()
+        .columns(columns.map(Alias::new))
+        .from(Alias::new(WORK))
+        .and_where(Expr::col(Alias::new("id")).eq(id))
+        .lock(LockType::Update)
+        .take();
+    connection.fetch_optional(&row).await
+}
+
+/// Writes the record of a mail in place of its row.
+async fn close(
+    connection: &mut Connection,
+    id: i64,
+    row: Row,
+    end: MailEnd,
+    error: Option<&str>,
+) -> Result<(), DatabaseError> {
+    let place = Place {
+        folder: row.folder,
+        uid: u32::try_from(row.uid).unwrap_or_default(),
+        validity: match u32::try_from(row.uid_validity) {
+            Ok(0) => None,
+            Ok(value) => Some(value),
+            // The rule reads another mailbox now, see `forget_validity`. Without a value,
+            // the record would look like one of an old installation.
+            Err(_) => Some(0),
+        },
+    };
+    let letter = Letter {
+        subject: row.subject,
+        key: String::new(),
+        sent_at: row.received_at,
+    };
+    record(connection, row.rule_id, &place, &letter, end, error).await?;
+    remove(connection, id).await
+}
+
+/// The same after the action of the rule.
+pub(super) async fn finish(
+    archive: &Archive,
+    id: i64,
+    end: MailEnd,
+    error: Option<&str>,
+) -> Result<(), Error> {
+    repeated(async || {
+        let mut transaction = archive.database().begin().await?;
+        // Another server can have done the same.
+        if let Some(row) = hold(&mut transaction, id).await? {
+            close(&mut transaction, id, row, end, error).await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    })
+    .await
+}
+
 /// Notes the end of an import, in the transaction that decides it.
 pub(crate) async fn settle(
     connection: &mut Connection,
     part: MailPart,
     end: FileEnd<'_>,
 ) -> Result<(), DatabaseError> {
-    let column = |name| Expr::col(Alias::new(name));
-    let row = Query::select()
-        .columns(
-            [
-                "rule_id",
-                "folder",
-                "uid",
-                "uid_validity",
-                "subject",
-                "received_at",
-                "imports_left",
-                "lost_files",
-                "error",
-            ]
-            .map(Alias::new),
-        )
-        .from(Alias::new(WORK))
-        .and_where(column("id").eq(part.mail))
-        // Two imports of one mail wait for each other here.
-        .lock(LockType::Update)
-        .take();
-    // The rule can be gone, and the row with it. The mail stays as it is then.
-    let Some(row) = connection.fetch_optional::<Row>(&row).await? else {
+    // Two imports of one mail wait for each other here.
+    let Some(row) = hold(connection, part.mail).await? else {
         return Ok(());
     };
     let mut left: BTreeSet<usize> = serde_json::from_str(&row.imports_left).unwrap_or_default();
@@ -271,34 +323,13 @@ pub(crate) async fn settle(
             Some(lost) => format!("{error} {lost}"),
             None => error.clone(),
         };
-        let place = Place {
-            folder: row.folder,
-            uid: u32::try_from(row.uid).unwrap_or_default(),
-            validity: u32::try_from(row.uid_validity)
-                .ok()
-                .filter(|value| *value > 0),
-        };
-        let letter = Letter {
-            subject: row.subject,
-            key: String::new(),
-            sent_at: row.received_at,
-        };
-        record(
-            connection,
-            row.rule_id,
-            &place,
-            &letter,
-            MailEnd::Failed,
-            Some(&error),
-        )
-        .await?;
-        return remove(connection, part.mail).await;
+        return close(connection, part.mail, row, MailEnd::Failed, Some(&error)).await;
     }
     let mut update = Query::update()
         .table(Alias::new(WORK))
         .value(Alias::new("imports_left"), json(&left))
         .value(Alias::new("error"), error)
-        .and_where(column("id").eq(part.mail))
+        .and_where(Expr::col(Alias::new("id")).eq(part.mail))
         .take();
     if left.is_empty() {
         update.value(Alias::new("due_since"), now());

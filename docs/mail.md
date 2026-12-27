@@ -2,7 +2,7 @@
 
 A mail account has the login data of a mailbox. A mail rule says which mails of an account become documents, which data they get, and what happens to the mail afterward.
 
-The API has both: `/api/mail_accounts/` ([#119](https://github.com/stokaro/depaper/issues/119)) and `/api/mail_rules/` ([#121](https://github.com/stokaro/depaper/issues/121)). Depaper can sign in to a mailbox to test an account ([#120](https://github.com/stokaro/depaper/issues/120)). **It does not read a mailbox by itself yet.** The import of mails is built ([#122](https://github.com/stokaro/depaper/issues/122), [#123](https://github.com/stokaro/depaper/issues/123)), but nothing starts it: the action after the import comes with [#124](https://github.com/stokaro/depaper/issues/124), the schedule, the command and the request with [#125](https://github.com/stokaro/depaper/issues/125), and the pages with [#169](https://github.com/stokaro/depaper/issues/169). The mails that Depaper sends have their own [settings](settings.md#mail).
+The API has both: `/api/mail_accounts/` ([#119](https://github.com/stokaro/depaper/issues/119)) and `/api/mail_rules/` ([#121](https://github.com/stokaro/depaper/issues/121)). Depaper can sign in to a mailbox to test an account ([#120](https://github.com/stokaro/depaper/issues/120)). **It does not read a mailbox by itself yet.** The import of mails ([#122](https://github.com/stokaro/depaper/issues/122), [#123](https://github.com/stokaro/depaper/issues/123)) and the action after it ([#124](https://github.com/stokaro/depaper/issues/124)) are built, but nothing starts them: the schedule, the command and the request come with [#125](https://github.com/stokaro/depaper/issues/125), and the pages with [#169](https://github.com/stokaro/depaper/issues/169). The mails that Depaper sends have their own [settings](settings.md#mail).
 
 Both follow the [common rules](api-resources.md) for lists, owners, access and versions. The fields are in the description of the API at `/api/schema/view/`. This page has what the description does not say.
 
@@ -88,14 +88,30 @@ This is what the server will do at each run, from [#125](https://github.com/stok
 - What the mail rule gives stays. The [rules of tags, correspondents, types and paths](matching.md) then fill what is still open, and can add tags.
 - The document belongs to the owner of the rule, or to nobody with `assign_owner_from_rule` off. The mail itself always belongs to the owner of the rule.
 
+### What happens to the mail
+
+The action of the rule comes after the import of all files, and the record comes after the action. A file that the archive has already counts as imported. If the import of one file fails, nothing happens to the mail.
+
+- **"Delete" needs every file.** If the rule wants a file that Depaper cannot read, the mail stays on the server, and the record is `FAILED` with the name of the file. The other actions run, and the record names the file too.
+- **A mail without its end stays on the server.** Some servers only estimate the size of a mail. Exchange does this [unless its administrator sets `EnableExactRFC822Size`](https://learn.microsoft.com/en-us/powershell/module/exchange/set-imapsettings), which costs it time. So Depaper takes a mail that is shorter than the server has said, and the log has the number of these mails. But if the last line of a mail with attachments is missing too, "delete" does not run, and the record is `FAILED` and says so.
+- **The mail must be the same one.** Before each action, Depaper compares the number of the folder and the header of the mail. If somebody has moved or deleted the mail, or another mail has its number, nothing happens to it. The record is `SUCCESS` and says so.
+- The rule as it is now decides. If somebody has switched it off since the import, nothing happens to the mail, and the record says so.
+- If the mail server is away, Depaper tries again for one day. If the server refuses the action for good, for example because the target folder is gone, the record is `FAILED` at once. In both cases, the documents are in the archive, and the record says that only the action is missing.
+- "Move" into the folder of the rule itself does nothing. The mail would get a new number there, and would come in again at each run.
+- An old mail server cannot delete one mail alone (it lacks `UIDPLUS`). If other mails of the folder are marked as deleted, Depaper only marks this one too, and the record says so.
+- On servers of Gmail, "add a keyword" adds a label. A color of Apple Mail sets the flag and up to three keywords.
+
 ### What the record says
 
-`depaper_processed_mails` has one record for each mail and rule. The API for it comes with [#124](https://github.com/stokaro/depaper/issues/124).
+Each mail has one record for each rule that has taken it. `/api/processed_mail/` shows them, the newest first, with the filters `rule` and `status`. A record belongs to the owner that the rule had at that time. Only they and superusers see it, or everybody with the global right if the rule had no owner.
+
+**To handle a mail again, delete its record** with `POST /api/processed_mail/bulk_delete/`. The next run takes the mail if the rule still finds it. One record that you may not delete refuses the whole request.
 
 - **Every record names the files that the rule wants and that Depaper cannot read**, also if the others are in the archive.
 - `PROCESSED_WO_CONSUMPTION`: the mail has no file that the rule takes and that Depaper can read. If the mail has too many or too long lines, Depaper does not find all files, and the record says so.
-- `FAILED`: a file could not be imported. The others are in the archive, and nothing happens to the mail. The rule does not take it again.
-- A file that the archive has already counts as imported. But if only a document in the trash has it, the mail has failed, because the trash gets empty one day.
+- `SUCCESS`: all files are in the archive, and the action has run. If the record has a text, it says what a user should know in spite of the success.
+- `FAILED`: a file could not be imported, or the action failed. The text says which of the two. The rule does not take the mail again.
+- If only a document in the trash has the file already, the mail has failed, because the trash gets empty one day.
 
 ## Test with real mail servers
 

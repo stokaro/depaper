@@ -38,6 +38,7 @@ The global permission says who may view tags at all. The rule says which tags. `
 | `Owner` | the owner, everybody with a grant, and all users if it has no owner |
 | `Document` | whoever may see its document, and to change or delete it, whoever may change the document |
 | `OwnerAndStaff` | the owner, staff and superusers, and all users if it has no owner. Nobody can share it. Tasks have this rule. |
+| `OnlyOwner` | the owner and superusers, and all users if it has no owner. Nobody can share it. The records of mails have this rule. |
 | `Everybody` | all users with the global permission |
 | `Unwritten` | nobody |
 

@@ -1,5 +1,5 @@
 //! Mails that become documents, with a mail server of the test: the checks of #122
-//! and #123. What happens to a mail after its import comes with #124.
+//! and #123. `mail_actions.rs` has what happens to a mail afterward.
 
 #[path = "../../../crates/core/tests/common/mod.rs"]
 mod common;
@@ -40,7 +40,7 @@ on_every_system! {
         world.import().await;
         assert_eq!(world.titles().await, ["One", "Three", "Two"]);
         assert_eq!(world.fetch().await, NOTHING);
-        // The action of the rule comes later, and nobody has read the mails here.
+        // The action of the rule comes later. Until then the mails are unread.
         assert!(world.server.letters("INBOX").iter().all(|(_, flags)| flags.is_empty()));
         assert!(world.waiting().await.iter().all(|row| row.2 == "[]"));
 

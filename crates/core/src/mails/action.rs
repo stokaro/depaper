@@ -1,0 +1,327 @@
+//! What happens to a mail on the server after all its files are in the archive.
+//!
+//! The order is: the documents, then the action, then the record. So a mail goes only
+//! when its files are stored, and a server that ends between two steps does the
+//! action once more. Deleting, moving and marking twice does no harm.
+
+use std::time::Duration;
+
+use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
+use depaper_database::{FromRow, escaped};
+use depaper_mail::{Deleted, Mailbox, MailboxError, is_keyword};
+
+use super::known::letter_of;
+use super::row::{MailEnd, WORK, about_lost, finish};
+use super::{Mailroom, NO_LOGIN, Tried, Trouble};
+use crate::mail_rule::{APPLE, keywords_of};
+use crate::{Actor, Error, Kind, MailAccountInput, MailLogin, MailRule, now};
+
+/// How long an action waits for a server that is away. The documents are safe, so
+/// nobody has to hurry.
+const PATIENCE: Duration = Duration::from_hours(24);
+
+/// What the actions for an account have done.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Actions {
+    /// The mails with a record now.
+    pub done: u64,
+    /// The mails that wait for the server.
+    pub later: u64,
+    /// For the log.
+    pub problems: Vec<String>,
+}
+
+/// A mail whose files are all in the archive.
+#[derive(Debug, FromRow)]
+pub(super) struct Due {
+    pub id: i64,
+    pub rule_id: i64,
+    pub folder: String,
+    pub uid: i64,
+    pub uid_validity: i64,
+    pub letter_key: String,
+    pub lost_files: Option<String>,
+    pub due_since: i64,
+}
+
+/// Why nothing happens to a mail, although its rule has an action. This is no
+/// failure.
+type Untouched = &'static str;
+
+/// How the work with one mail has ended.
+enum End {
+    Success(Option<Untouched>),
+    Failed(String),
+}
+
+/// The connection of a run, and the folder that is open in it.
+struct Session {
+    mailbox: Mailbox,
+    /// The name and the UIDVALIDITY, which is nothing for a missing folder.
+    folder: Option<(String, Option<i64>)>,
+}
+
+impl Session {
+    /// Opens the folder, and says how its numbers are to be understood. The result is
+    /// nothing if there is no such folder.
+    async fn validity(&mut self, name: &str) -> Result<Option<i64>, MailboxError> {
+        if let Some((open, validity)) = &self.folder
+            && open == name
+        {
+            return Ok(*validity);
+        }
+        self.folder = None;
+        let folder = self.mailbox.open_for_change(name).await?;
+        let validity = folder.map(|folder| folder.validity.unwrap_or_default().into());
+        self.folder = Some((name.into(), validity));
+        Ok(validity)
+    }
+}
+
+impl Mailroom {
+    /// Does the action of the rules for all mails of an account whose files are in the
+    /// archive.
+    ///
+    /// # Errors
+    ///
+    /// The database does not answer.
+    pub async fn act(&self, account: i64) -> Result<Actions, Error> {
+        let mut actions = Actions::default();
+        let mut session = None;
+        // The next mails would wait as long for a server that is away.
+        let mut is_away: Option<String> = None;
+        for mail in self.due(account).await? {
+            // The row goes with the rule.
+            let Some(rule) = self.rule(mail.rule_id).await? else {
+                continue;
+            };
+            let end = match &is_away {
+                Some(reason) => Err(reason.clone()),
+                None => match self.act_on(account, &rule, &mail, &mut session).await {
+                    Ok(end) => Ok(end),
+                    // With another one, only this mail has to wait.
+                    Err(Trouble::Core(error)) if error.trouble().is_some() => return Err(error),
+                    Err(trouble) => {
+                        let (name, reason) = (escaped(&rule.name), trouble.to_string());
+                        actions.problems.push(format!("rule {name}: {reason}"));
+                        if !is_open(session.as_ref()) {
+                            is_away = Some(reason.clone());
+                        }
+                        Err(reason)
+                    }
+                },
+            };
+            let end = match end {
+                Ok(end) => end,
+                Err(reason) if is_over(mail.due_since) => End::Failed(only_missing(&reason)),
+                Err(_) => {
+                    actions.later += 1;
+                    continue;
+                }
+            };
+            self.finish(&mail, end).await?;
+            actions.done += 1;
+        }
+        if let Some(session) = session {
+            session.mailbox.close().await;
+        }
+        Ok(actions)
+    }
+
+    async fn due(&self, account: i64) -> Result<Vec<Due>, Error> {
+        let columns = [
+            "id",
+            "rule_id",
+            "folder",
+            "uid",
+            "uid_validity",
+            "letter_key",
+            "lost_files",
+            "due_since",
+        ];
+        let rules = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new(Kind::MailRule.place().table))
+            .and_where(Expr::col(Alias::new("account_id")).eq(account))
+            .take();
+        let due = Query::select()
+            .columns(columns.map(Alias::new))
+            .from(Alias::new(WORK))
+            .and_where(Expr::col(Alias::new("rule_id")).in_subquery(rules))
+            .and_where(Expr::col(Alias::new("due_since")).is_not_null())
+            .order_by(Alias::new("folder"), Order::Asc)
+            .order_by(Alias::new("id"), Order::Asc)
+            .take();
+        let mut connection = self.archive().database().connection().await?;
+        Ok(connection.fetch_all(&due).await?)
+    }
+
+    /// The rule as it is now. Somebody can have changed it since the mail came.
+    async fn rule(&self, id: i64) -> Result<Option<MailRule>, Error> {
+        match self.archive().open::<MailRule>(&Actor::system(), id).await {
+            Ok(rule) => Ok(Some(rule.current().object.clone())),
+            Err(Error::NotFound) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn act_on(
+        &self,
+        account: i64,
+        rule: &MailRule,
+        mail: &Due,
+        session: &mut Option<Session>,
+    ) -> Tried<End> {
+        if !rule.is_enabled {
+            let words = "The rule was switched off meanwhile, so nothing happened to the mail.";
+            return Ok(End::Success(Some(words)));
+        }
+        if !is_open(session.as_ref()) {
+            *session = Some(Session {
+                mailbox: self.sign_in(account).await?,
+                folder: None,
+            });
+        }
+        let session = session.as_mut().expect("it is open");
+        let uid = u32::try_from(mail.uid).unwrap_or_default();
+        let is_there = session.validity(&mail.folder).await? == Some(mail.uid_validity)
+            && self.is_same(&mut session.mailbox, mail, uid).await?;
+        if !is_there {
+            let words = "The mail is not at its place any more, so nothing happened to it.";
+            return Ok(End::Success(Some(words)));
+        }
+        self.change(&mut session.mailbox, rule, mail, uid).await
+    }
+
+    async fn sign_in(&self, account: i64) -> Tried<Mailbox> {
+        let (system, input) = (Actor::system(), MailAccountInput::default());
+        let login = self.archive().mail_login(&system, Some(account), input);
+        match login.await.and_then(MailLogin::for_server) {
+            Ok(login) => Ok(self.mailboxes.open(&login).await?),
+            Err(Error::Invalid(_)) => Err(Trouble::Rule(NO_LOGIN.into())),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Whether the mail with this number is the one that Depaper has read.
+    async fn is_same(&self, mailbox: &mut Mailbox, mail: &Due, uid: u32) -> Tried<bool> {
+        let lines = mailbox.header_lines(&[uid]).await?;
+        let headers = lines.into_iter().map(|lines| lines.content).collect();
+        let zone = &self.imports.settings().time_zone;
+        let envelope = self.envelopes(headers).await?.into_iter().next();
+        Ok(envelope.is_some_and(|envelope| letter_of(&envelope, zone).key == mail.letter_key))
+    }
+
+    /// The action itself.
+    async fn change(
+        &self,
+        mailbox: &mut Mailbox,
+        rule: &MailRule,
+        mail: &Due,
+        uid: u32,
+    ) -> Tried<End> {
+        let parameter = rule.action_parameter.as_deref().unwrap_or_default();
+        let marked = "The mail server cannot remove one mail alone, so the mail is only marked as \
+                      deleted.";
+        let done = match rule.action {
+            1 if mail.lost_files.is_some() => {
+                let words = "The mail stays on the server, because it has a file that is not in \
+                             the archive.";
+                return Ok(End::Failed(words.into()));
+            }
+            1 => mailbox.delete(uid).await,
+            MailRule::MOVE if parameter.is_empty() => {
+                let words = only_missing("the rule has no folder for its mails");
+                return Ok(End::Failed(words));
+            }
+            // There it would get another number, and the next fetch would take it again.
+            MailRule::MOVE if is_same_folder(parameter, &mail.folder) => Ok(Deleted::Gone),
+            MailRule::MOVE => mailbox.move_to(uid, parameter).await,
+            3 => mailbox.mark(uid, &["\\Seen"]).await.map(|()| Deleted::Gone),
+            4 => mailbox
+                .mark(uid, &["\\Flagged"])
+                .await
+                .map(|()| Deleted::Gone),
+            _ => match self.tag(mailbox, uid, parameter).await {
+                Ok(Some(reason)) => return Ok(End::Failed(only_missing(&reason))),
+                Ok(None) => Ok(Deleted::Gone),
+                Err(error) => Err(error),
+            },
+        };
+        match done {
+            Ok(Deleted::Gone) => Ok(End::Success(None)),
+            Ok(Deleted::OnlyMarked) => Ok(End::Success(Some(marked))),
+            // The same answer would come tomorrow.
+            Err(MailboxError::Refused { reason, .. }) if !is_for_now(&reason) => {
+                let reason = format!("the mail server refused it: {reason}");
+                Ok(End::Failed(only_missing(&reason)))
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Adds a keyword, a label or a color. The result is the reason if there can be no
+    /// such keyword or color.
+    async fn tag(
+        &self,
+        mailbox: &mut Mailbox,
+        uid: u32,
+        keyword: &str,
+    ) -> Result<Option<String>, MailboxError> {
+        if let Some(color) = keyword.strip_prefix(APPLE) {
+            // An old installation can have another one.
+            let Some(keywords) = keywords_of(color) else {
+                return Ok(Some(format!("Apple Mail has no color {color:?}")));
+            };
+            let flags = [&["\\Flagged"], keywords].concat();
+            mailbox.mark(uid, &flags).await?;
+        } else if mailbox.has_labels().await? {
+            mailbox.add_label(uid, keyword).await?;
+        } else if is_keyword(keyword) {
+            mailbox.mark(uid, &[keyword]).await?;
+        } else {
+            return Ok(Some(format!("{keyword:?} cannot be a keyword")));
+        }
+        Ok(None)
+    }
+
+    /// Writes the record, and removes the row.
+    async fn finish(&self, mail: &Due, end: End) -> Result<(), Error> {
+        let lost = mail.lost_files.as_deref().unwrap_or("[]");
+        let lost: Vec<String> = serde_json::from_str(lost).unwrap_or_default();
+        let (status, words) = match end {
+            End::Success(words) => (MailEnd::Success, words.map(ToOwned::to_owned)),
+            End::Failed(words) => (MailEnd::Failed, Some(words)),
+        };
+        let words = [words, about_lost(&lost)].into_iter().flatten();
+        let words = words.collect::<Vec<_>>().join(" ");
+        let words = (!words.is_empty()).then_some(words);
+        finish(self.archive(), mail.id, status, words.as_deref()).await
+    }
+}
+
+fn is_open(session: Option<&Session>) -> bool {
+    session.is_some_and(|session| session.mailbox.is_open())
+}
+
+/// The record of a mail whose documents are complete.
+fn only_missing(reason: &str) -> String {
+    format!("The documents of this mail are in the archive. Only the action is missing: {reason}.")
+}
+
+/// Whether the server says with a code of RFC 5530 that it can do it later.
+fn is_for_now(reason: &str) -> bool {
+    let codes = ["[UNAVAILABLE]", "[INUSE]"];
+    codes.iter().any(|code| reason.contains(code))
+}
+
+/// Only the name of the inbox has no upper and lower case.
+fn is_same_folder(one: &str, other: &str) -> bool {
+    let is_inbox = |name: &str| name.eq_ignore_ascii_case("INBOX");
+    one == other || is_inbox(one) && is_inbox(other)
+}
+
+fn is_over(since: i64) -> bool {
+    let patience = i64::try_from(PATIENCE.as_micros()).unwrap_or(i64::MAX);
+    now().saturating_sub(since) > patience
+}

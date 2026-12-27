@@ -10,6 +10,7 @@ mod groups;
 mod label;
 pub(crate) mod mail_accounts;
 mod mail_rules;
+mod processed_mails;
 mod saved_views;
 mod second_factor;
 mod share_links;
@@ -43,6 +44,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .chain(readable::<WorkflowAction>())
         .chain(second_factor::endpoints())
         .chain(configuration::endpoints())
+        .chain(processed_mails::endpoints())
         .chain(upload::endpoints())
         .chain(share_links::endpoints())
         .fold(Api::new(state), Api::endpoint)
