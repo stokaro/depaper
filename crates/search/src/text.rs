@@ -13,6 +13,9 @@ use crate::Language;
 /// of text recognition.
 const LONGEST_WORD: usize = 128;
 
+/// The longest Asian word that the server completes, in characters.
+const LONGEST_ASIAN_WORD: usize = 16;
+
 /// The index has a text without spaces in pieces of this length. Each one
 /// begins in the middle of the piece before it.
 const LONGEST_CHUNK: usize = 100;
@@ -271,6 +274,54 @@ impl TokenStream for WordTokens<'_> {
     }
 }
 
+/// Makes the tokens to complete a word that somebody types: each word as it is, folded. A
+/// long Asian word is a whole sentence without spaces, and nobody wants to complete that.
+#[derive(Clone, Debug)]
+pub(crate) struct WholeWordTokenizer;
+
+impl Tokenizer for WholeWordTokenizer {
+    type TokenStream<'a> = WholeWords<'a>;
+
+    fn token_stream<'a>(&'a mut self, text: &'a str) -> WholeWords<'a> {
+        WholeWords {
+            words: words(text),
+            // The index does not keep the places of these.
+            token: Token {
+                position: 0,
+                ..Token::default()
+            },
+        }
+    }
+}
+
+pub(crate) struct WholeWords<'a> {
+    words: Words<'a>,
+    token: Token,
+}
+
+impl TokenStream for WholeWords<'_> {
+    fn advance(&mut self) -> bool {
+        for word in self.words.by_ref() {
+            let text = &mut self.token.text;
+            text.clear();
+            fold(word.text, text);
+            let is_sentence = word.is_asian && text.chars().count() > LONGEST_ASIAN_WORD;
+            if !text.is_empty() && !is_too_long(text) && !is_sentence {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn token(&self) -> &Token {
+        &self.token
+    }
+
+    fn token_mut(&mut self) -> &mut Token {
+        &mut self.token
+    }
+}
+
 /// Whether the index leaves out this folded word.
 pub(crate) fn is_too_long(folded: &str) -> bool {
     folded.len() > LONGEST_WORD && folded.chars().count() > LONGEST_WORD
@@ -460,6 +511,33 @@ mod tests {
     fn very_long_words_are_left_out() {
         let text = format!("{} {} b", "ä".repeat(128), "a".repeat(129));
         assert_eq!(texts(WordTokenizer(None), &text).len(), 2);
+    }
+
+    #[test]
+    fn whole_words_are_not_in_their_base_form() {
+        assert_eq!(
+            texts(
+                WholeWordTokenizer,
+                "Invoices for the Café, A-13 (naïve) 請求書2025"
+            ),
+            [
+                "invoices",
+                "for",
+                "the",
+                "cafe",
+                "a",
+                "13",
+                "naive",
+                "請求書",
+                "2025"
+            ]
+        );
+        let sentence = "東".repeat(LONGEST_ASIAN_WORD + 1);
+        let long = "a".repeat(LONGEST_WORD + 1);
+        assert_eq!(
+            texts(WholeWordTokenizer, &format!("{sentence} {long} b")),
+            ["b"]
+        );
     }
 
     #[test]

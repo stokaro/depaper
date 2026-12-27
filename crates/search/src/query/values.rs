@@ -80,6 +80,7 @@ impl TextField {
             self,
             Self::Note
                 | Self::CustomValue
+                | Self::ChoiceLabel
                 | Self::BarcodeValue
                 | Self::BarcodeFormat
                 | Self::NameOf(Named::NoteAuthor | Named::CustomField)

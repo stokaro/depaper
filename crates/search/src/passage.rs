@@ -409,6 +409,7 @@ mod tests {
             language: Some(Language::English),
             now: "2026-05-06T10:20:30+02:00[Europe/Berlin]".parse().unwrap(),
             sees_notes: true,
+            sees_custom_fields: true,
             is_tolerant: false,
         };
         Search::of_query(text, &context).unwrap()

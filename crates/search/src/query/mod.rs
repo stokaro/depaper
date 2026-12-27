@@ -23,6 +23,7 @@ pub(crate) enum TextField {
     OriginalName,
     Note,
     CustomValue,
+    ChoiceLabel,
     BarcodeValue,
     BarcodeFormat,
     /// The name of something that has an ID of its own.
@@ -114,6 +115,8 @@ impl Node {
 pub(crate) enum Places {
     /// The fields for a word without the name of a field.
     Usual,
+    /// The values of custom fields, with the labels of choices.
+    CustomValues,
     One(TextField),
 }
 
@@ -164,11 +167,16 @@ impl Places {
             (TextField::NameOf(Named::DocumentType), OTHERS),
             (TextField::NameOf(Named::Tag), OTHERS),
         ];
-        let (one, usual): (_, &[_]) = match self {
+        const CUSTOM: [(TextField, f32); 2] = [
+            (TextField::CustomValue, OTHERS),
+            (TextField::ChoiceLabel, OTHERS),
+        ];
+        let (one, several): (_, &[_]) = match self {
             Self::Usual => (None, &USUAL),
+            Self::CustomValues => (None, &CUSTOM),
             Self::One(field) => (Some((field, OTHERS)), &[]),
         };
-        one.into_iter().chain(usual.iter().copied())
+        one.into_iter().chain(several.iter().copied())
     }
 
     pub fn includes(self, field: TextField) -> bool {
@@ -189,6 +197,8 @@ pub struct Context {
     pub now: ZonedDateTime,
     /// Without it, notes do not match anything.
     pub sees_notes: bool,
+    /// Without it, the labels of choices do not match anything.
+    pub sees_custom_fields: bool,
     /// Whether a word also finds others with a small typing error.
     pub is_tolerant: bool,
 }
@@ -286,9 +296,16 @@ mod tests {
             language: None,
             now: "2026-05-06T10:20:30[Europe/Berlin]".parse().unwrap(),
             sees_notes: true,
+            sees_custom_fields: true,
             is_tolerant: false,
         };
-        for query in ["*a* *e*", "NOT greenhouse", "NOT (greenhouse OR letters)"] {
+        for query in [
+            "*a* *e*",
+            "NOT greenhouse",
+            "NOT (greenhouse OR letters)",
+            // Only a word without the name of a field finds others with a typing error.
+            "custom_fields:greenhouse",
+        ] {
             let plain = Search::of_query(query, &context).unwrap();
             context.is_tolerant = true;
             assert_eq!(Search::of_query(query, &context).unwrap(), plain, "{query}");

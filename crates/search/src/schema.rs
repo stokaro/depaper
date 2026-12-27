@@ -9,9 +9,9 @@ use tantivy::tokenizer::{RawTokenizer, TokenizerManager};
 
 use crate::Language;
 use crate::query::{Named, NumberField, TextField};
-use crate::text::{ChunkTokenizer, WordTokenizer};
+use crate::text::{ChunkTokenizer, WholeWordTokenizer, WordTokenizer};
 
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 
 /// What the index knows about one document.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -37,9 +37,18 @@ pub struct Entry {
     /// The text and the author of each note.
     pub notes: Vec<(String, Option<i64>)>,
     /// The ID and the value of each custom field that has a value.
-    pub custom_fields: Vec<(i64, String)>,
+    pub custom_fields: Vec<(i64, CustomText)>,
     /// The value and the format.
     pub barcodes: Vec<(String, String)>,
+}
+
+/// The value of a custom field as text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CustomText {
+    Value(String),
+    /// The label of a choice. The documents have only its ID, and the label is for users who
+    /// may see custom fields.
+    Label(String),
 }
 
 /// The two ways in which a text can be in the index.
@@ -57,7 +66,10 @@ pub(crate) struct Fields {
     pub id: Field,
     pub stamp: Field,
     pub checksum: Field,
-    texts: [Forms; 7],
+    texts: [Forms; 8],
+    /// The words of the title and the text as they are and not in their base form, to
+    /// complete a word.
+    whole_words: Field,
     named: [Field; 6],
     numbers: [Field; 6],
 }
@@ -65,12 +77,13 @@ pub(crate) struct Fields {
 pub(crate) const ID: &str = "id";
 pub(crate) const STAMP: &str = "stamp";
 
-const TEXTS: [(TextField, &str); 7] = [
+const TEXTS: [(TextField, &str); 8] = [
     (TextField::Title, "title"),
     (TextField::Content, "content"),
     (TextField::OriginalName, "original_name"),
     (TextField::Note, "note"),
     (TextField::CustomValue, "custom_value"),
+    (TextField::ChoiceLabel, "choice_label"),
     (TextField::BarcodeValue, "barcode_value"),
     (TextField::BarcodeFormat, "barcode_format"),
 ];
@@ -121,6 +134,7 @@ const NUMBERS: [NumberField; 6] = [
 
 const WORDS: &str = "words";
 const CHUNKS: &str = "chunks";
+const WHOLE_WORDS: &str = "whole_words";
 /// The engine wants one with this name, also for fields without words.
 const WHOLE: &str = "default";
 
@@ -128,6 +142,7 @@ pub(crate) fn tokenizers(language: Option<Language>) -> TokenizerManager {
     let tokenizers = TokenizerManager::new();
     tokenizers.register(WORDS, WordTokenizer(language));
     tokenizers.register(CHUNKS, ChunkTokenizer);
+    tokenizers.register(WHOLE_WORDS, WholeWordTokenizer);
     tokenizers.register(WHOLE, RawTokenizer::default());
     tokenizers
 }
@@ -154,6 +169,8 @@ impl Fields {
                 .allows_patterns()
                 .then(|| schema.add_text_field(&format!("{name}_chunks"), chunks.clone())),
         });
+        let whole_words = text(WHOLE_WORDS, IndexRecordOption::Basic);
+        let whole_words = schema.add_text_field(WHOLE_WORDS, whole_words);
         let number = NumericOptions::from(FAST);
         let named = NAMED.map(|named| schema.add_i64_field(named.field(), number.clone()));
         let numbers = NUMBERS.map(|field| schema.add_i64_field(field.name(), number.clone()));
@@ -163,6 +180,7 @@ impl Fields {
             stamp,
             checksum,
             texts,
+            whole_words,
             named,
             numbers,
         }
@@ -178,6 +196,8 @@ impl Fields {
         document.add_i64(self.id, entry.id);
         document.add_i64(self.stamp, entry.stamp);
         document.add_text(self.checksum, entry.checksum.to_lowercase());
+        document.add_text(self.whole_words, &entry.title);
+        document.add_text(self.whole_words, &entry.content);
         let mut add = |field, text: &str| {
             let forms = self.text(field);
             document.add_text(forms.words, text);
@@ -194,7 +214,10 @@ impl Fields {
             add(TextField::Note, note);
         }
         for (_, value) in &entry.custom_fields {
-            add(TextField::CustomValue, value);
+            match value {
+                CustomText::Value(value) => add(TextField::CustomValue, value),
+                CustomText::Label(label) => add(TextField::ChoiceLabel, label),
+            }
         }
         for (value, format) in &entry.barcodes {
             add(TextField::BarcodeValue, value);

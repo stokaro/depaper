@@ -36,6 +36,64 @@
     - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2028-02-29"}, only: [created_date]}
     - {request: "GET /api/documents/?query=created:[2028-02 to feb 29]", only: [count, "results[].title"]}
     - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2015-10-03"}, only: [created_date]}
+# The parts of a document that a word without a name never finds (#135). Each type of a custom
+# field has its own form of text.
+- case: notes and custom fields
+  as: [admin, viewer]
+  version: 10
+  only: [count, "results[].title"]
+  each:
+    - 'GET /api/documents/?ordering=title&query=transfer'
+    - 'GET /api/documents/?ordering=title&query=notes:transfer'
+    - 'GET /api/documents/?ordering=title&query=notes:transfers'
+    - 'GET /api/documents/?ordering=title&query=notes.note:"bank transfer"'
+    - 'GET /api/documents/?ordering=title&query=notes.note:"transfer bank"'
+    - 'GET /api/documents/?ordering=title&query=notes:longer'
+    - 'GET /api/documents/?ordering=title&query=notes.user:admin'
+    - 'GET /api/documents/?ordering=title&query=notes.user:editor'
+    - 'GET /api/documents/?ordering=title&query=num_notes:1'
+    - 'GET /api/documents/?ordering=title&query=notes:paid notes.user:editor'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:0317'
+    - 'GET /api/documents/?ordering=title&query=custom_fields.value:2019-0317'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:EUR98.40'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:98.40'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:true'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:false'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:2019-04-16'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:2019'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:160.5'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:2'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:open'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:done'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:example.org'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:"lines of"'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:47/113/0815'
+    - 'GET /api/documents/?ordering=title&query=custom_fields:{document.manual}'
+    - 'GET /api/documents/?ordering=title&query=custom_fields.name:amount'
+    - 'GET /api/documents/?ordering=title&query=custom_fields.name:"related documents"'
+    - 'GET /api/documents/?ordering=title&query=custom_fields.name:remark'
+    - 'GET /api/documents/?ordering=title&query=custom_fields.name:state custom_fields.value:0317'
+    - 'GET /api/documents/?ordering=title&query=-custom_fields.name:amount custom_fields.name:reference'
+    - 'GET /api/documents/?ordering=title&query=NOT custom_fields:open custom_fields.name:state'
+    - 'GET /api/documents/?ordering=title&query=note:transfer'
+    - 'GET /api/documents/?ordering=title&query=custom_field:0317'
+- case: patterns and ranges in notes and custom fields
+  version: 10
+  each:
+    - "GET /api/documents/?query=notes:trans*"
+    - "GET /api/documents/?query=notes:*"
+    - "GET /api/documents/?query=notes.user:*"
+    - "GET /api/documents/?query=custom_fields:*"
+    - "GET /api/documents/?query=custom_fields.value:[1 to 5]"
+    - "GET /api/documents/?query=custom_fields.name:am*"
+    - "GET /api/documents/?query=barcodes:*"
+    - "GET /api/documents/?query=barcodes.format:qr*"
+- case: the passage of a note
+  version: 10
+  only: ["results[].__search_hit__.note_highlights"]
+  each:
+    - GET /api/documents/?query=notes:transfer
+    - GET /api/documents/?query=notes:longer
 - case: complete a word
   as: [admin, stranger]
   version: 10

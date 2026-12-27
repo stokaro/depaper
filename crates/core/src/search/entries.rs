@@ -6,7 +6,7 @@ use depaper_database::sea_query::{
     Alias, Cond, Expr, ExprTrait, Func, Order, Query, SelectStatement, UnionType,
 };
 use depaper_database::{Connection, FromRow};
-use depaper_search::{Entry, Index, Stamp};
+use depaper_search::{CustomText, Entry, Index, Stamp};
 
 use super::{STAMPS, blocking};
 use crate::access::column;
@@ -322,7 +322,7 @@ async fn notes(
 async fn custom_fields(
     connection: &mut Connection,
     documents: &[i64],
-) -> Result<BTreeMap<i64, Vec<(i64, String)>>, Error> {
+) -> Result<BTreeMap<i64, Vec<(i64, CustomText)>>, Error> {
     let fields = parts::custom_fields(connection, documents).await?;
     let has_values = fields.values().flatten().any(|field| field.value.is_some());
     let choices = match has_values {
@@ -331,11 +331,13 @@ async fn custom_fields(
     };
     let texts = fields.into_iter().map(|(document, values)| {
         let texts = values.into_iter().filter_map(|field| {
-            let text = match field.value? {
-                CustomValue::Text(text) => match choices.get(&field.field_id) {
-                    Some(choices) => choices.get(&text)?.clone(),
-                    None => text,
-                },
+            let value = field.value?;
+            if let (Some(choices), CustomValue::Text(id)) = (choices.get(&field.field_id), &value) {
+                let label = choices.get(id)?.clone();
+                return Some((field.field_id, CustomText::Label(label)));
+            }
+            let text = match value {
+                CustomValue::Text(text) => text,
                 CustomValue::Date(date) => date.to_string(),
                 CustomValue::Boolean(value) => value.to_string(),
                 CustomValue::Integer(number) => number.to_string(),
@@ -345,7 +347,7 @@ async fn custom_fields(
                     ids.join(" ")
                 }
             };
-            Some((field.field_id, text))
+            Some((field.field_id, CustomText::Value(text)))
         });
         (document, texts.collect())
     });
