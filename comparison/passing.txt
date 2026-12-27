@@ -2000,6 +2000,7 @@ search/documents: GET /api/documents/?title_search=electricity&ordering=title (a
 search/documents: GET /api/documents/?title_search=electricity&ordering=title (stranger, v10)
 search/documents: GET /api/documents/?title_search=electricity&ordering=title (viewer, v10)
 search/hits (admin, v10)
+search/leap day in a range (admin, v10)
 storage_paths/broken path: POST /api/storage_paths/ {"name":"new","path":""} (admin, v10)
 storage_paths/broken path: POST /api/storage_paths/ {"name":"new","path":"{old_style}/{title}"} (admin, v10)
 storage_paths/broken path: POST /api/storage_paths/ {"name":"new","path":"{{ title"} (admin, v10)

@@ -32,9 +32,10 @@
     - "GET /api/documents/?query=title:[a to b] asn:abc"
 - case: leap day in a range
   version: 10
-  only: [count]
   steps:
-    - "GET /api/documents/?query=created:[2028-02 to feb 29]"
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2028-02-29"}, only: [created_date]}
+    - {request: "GET /api/documents/?query=created:[2028-02 to feb 29]", only: [count, "results[].title"]}
+    - {request: "PATCH /api/documents/{document.recipe}/", json: {created: "2015-10-03"}, only: [created_date]}
 - case: complete a word
   as: [admin, stranger]
   version: 10
