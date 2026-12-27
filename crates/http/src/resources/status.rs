@@ -36,7 +36,7 @@ enum State {
     Disabled,
 }
 
-/// The state of the server and its parts. Each state other than `OK` and `DISABLED` has a
+/// The state of the server and its parts. Each state other than `OK` has a
 /// sentence with the reason
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "SystemStatus")]
@@ -66,7 +66,7 @@ struct StorageJson {
 struct DatabaseJson {
     /// `postgresql`, `mysql` or `sqlite`
     r#type: &'static str,
-    /// The name of the database, or the path of its file
+    /// The name of the database or the SQLite file, without its directory
     url: String,
     status: State,
     error: Option<String>,
@@ -258,7 +258,7 @@ fn tasks(status: &SystemStatus, call: &Call) -> TasksJson {
         sanity_check_error,
         llmindex_status: State::Disabled,
         llmindex_last_modified: None,
-        llmindex_error: None,
+        llmindex_error: Some(call.language().plain_text(&Text::StatusNoAi)),
         summary: SummaryJson {
             days: DAYS_OF_TASKS,
             total_count: numbers.total,
@@ -271,7 +271,8 @@ fn tasks(status: &SystemStatus, call: &Call) -> TasksJson {
 
 fn index(status: &SystemStatus, call: &Call) -> (State, Option<String>, Option<String>) {
     let Some(search) = &status.search else {
-        return (State::Disabled, None, None);
+        let error = call.language().plain_text(&Text::StatusNoIndex);
+        return (State::Disabled, None, Some(error));
     };
     let message = search.message.as_ref();
     let state = match search.status {
@@ -313,7 +314,14 @@ fn own(status: &SystemStatus, call: &Call) -> OwnJson {
             waiting_since: status.imports.since.map(|moment| call.local_time(moment)),
         },
         folders: status.folders.iter().map(|one| folder(one, call)).collect(),
-        programs: status.missing_programs.iter().map(program).collect(),
+        programs: match &status.missing_programs {
+            Some(missing) => missing.iter().map(program).collect(),
+            None => vec![ProgramJson {
+                name: "",
+                status: State::Warning,
+                error: Some(call.language().plain_text(&Text::StatusProgramsSilent)),
+            }],
+        },
     }
 }
 
@@ -336,7 +344,7 @@ fn folder(folder: &FolderHealth, call: &Call) -> FolderJson {
 fn words(health: &Health, call: &Call) -> (State, Option<String>) {
     let (state, text) = match health {
         Health::Good => return (State::Ok, None),
-        Health::Off => return (State::Disabled, None),
+        Health::Off(reason) => (State::Disabled, reason),
         Health::Warning(text) => (State::Warning, text),
         Health::Broken(text) => (State::Error, text),
     };

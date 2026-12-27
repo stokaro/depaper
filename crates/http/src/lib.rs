@@ -113,7 +113,7 @@ pub struct Installation {
     pub install_type: InstallType,
     /// `postgresql`, `mysql` or `sqlite`.
     database_type: &'static str,
-    /// The name of the database or the path of its file, without the user and the address.
+    /// Only the database name or file name, without the directory, user or address.
     database: String,
     latest_migration: &'static str,
     folders: Vec<(FolderName, PathBuf)>,
@@ -135,7 +135,13 @@ impl Installation {
             folders.push((FolderName::Consumption, directories.consumption.clone()));
         }
         let (database_type, database) = match &settings.database {
-            DatabaseSettings::Sqlite { file, .. } => ("sqlite", file.display().to_string()),
+            DatabaseSettings::Sqlite { file, .. } => (
+                "sqlite",
+                file.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
             DatabaseSettings::Postgres(server) => ("postgresql", server.name.clone()),
             DatabaseSettings::MariaDb(server) => ("mysql", server.name.clone()),
         };

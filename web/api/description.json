@@ -7946,7 +7946,7 @@
             "type": "string"
           },
           "url": {
-            "description": "The name of the database, or the path of its file",
+            "description": "The name of the database or the SQLite file, without its directory",
             "type": "string"
           }
         },
@@ -8136,7 +8136,7 @@
         "type": "string"
       },
       "SystemStatus": {
-        "description": "The state of the server and its parts. Each state other than `OK` and `DISABLED` has a\nsentence with the reason",
+        "description": "The state of the server and its parts. Each state other than `OK` has a\nsentence with the reason",
         "properties": {
           "database": {
             "$ref": "#/components/schemas/SystemDatabase"

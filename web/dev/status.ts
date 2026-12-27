@@ -38,7 +38,7 @@ export function systemStatus(): Schemas['SystemStatus'] {
       sanity_check_error: 'The files have not been checked yet.',
       llmindex_status: 'DISABLED',
       llmindex_last_modified: null,
-      llmindex_error: null,
+      llmindex_error: 'This server has no AI index.',
       summary: { days: 30, total_count: 1240, pending_count: 3, success_count: 1229, failure_count: 8 },
     },
     depaper: {

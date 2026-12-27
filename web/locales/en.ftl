@@ -2798,7 +2798,7 @@ part-data = Data
 part-media = Documents
 part-scratch = Temporary files
 part-consumption = Consumption folder
-part-program = Missing program
+part-program = Document programs
 # Both are sizes, such as "12 GB".
 space-free = { $free } of { $total } free
 job-start-now = Start now

@@ -4076,7 +4076,7 @@ export interface components {
             status: components["schemas"]["SystemState"];
             /** @description `postgresql`, `mysql` or `sqlite` */
             type: string;
-            /** @description The name of the database, or the path of its file */
+            /** @description The name of the database or the SQLite file, without its directory */
             url: string;
         };
         SystemFolder: {
@@ -4137,7 +4137,7 @@ export interface components {
          */
         SystemState: "OK" | "WARNING" | "ERROR" | "DISABLED";
         /**
-         * @description The state of the server and its parts. Each state other than `OK` and `DISABLED` has a
+         * @description The state of the server and its parts. Each state other than `OK` has a
          *     sentence with the reason
          */
         SystemStatus: {

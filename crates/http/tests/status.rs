@@ -5,6 +5,7 @@ mod common;
 
 use common::{Answer, Server, TestDatabase, User};
 use depaper_core::TaskKind;
+use depaper_database::System;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -26,7 +27,24 @@ async fn server_with(database: TestDatabase, fetches_mails: bool) -> (Server, Te
         let name = format!("PAPERLESS_{name}");
         (name, path.to_str().unwrap().to_owned())
     });
-    let variables = variables.each_ref().map(|(name, path)| (&**name, &**path));
+    let mut variables = variables
+        .each_ref()
+        .map(|(name, path)| (&**name, &**path))
+        .to_vec();
+    let system = database.settings.system();
+    if system != System::Sqlite {
+        let engine = if system == System::Postgres {
+            "postgresql"
+        } else {
+            "mariadb"
+        };
+        variables.extend([
+            ("PAPERLESS_DBENGINE", engine),
+            ("PAPERLESS_DBHOST", "private-db.example.org"),
+            ("PAPERLESS_DBNAME", "archive"),
+            ("PAPERLESS_DBUSER", "private-reader"),
+        ]);
+    }
     let server = Server::with_settings(database, &variables, |settings| {
         settings.installation.fetches_mails = fetches_mails;
         settings.jobs = vec![TaskKind::TrainClassifier, TaskKind::SanityCheck];
@@ -81,8 +99,8 @@ fn check_reasons(status: &Value) {
     let others = others.map(|part| ("", part["status"].clone(), part["error"].clone()));
     for (part, state, error) in of_tasks.into_iter().chain(others) {
         let needs_reason = match state.as_str() {
-            Some("OK" | "DISABLED") => false,
-            Some("WARNING" | "ERROR") => true,
+            Some("OK") => false,
+            Some("WARNING" | "ERROR" | "DISABLED") => true,
             other => panic!("{part} has the state {other:?}"),
         };
         assert_eq!(error.is_string(), needs_reason, "{part} {state} {error}");
@@ -100,8 +118,18 @@ on_every_system! {
         assert_eq!(status["depaper_version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(status["install_type"], "bare-metal");
         let os = status["server_os"].as_str().unwrap();
-        assert!(os.contains(std::env::consts::ARCH), "{os}");
+        let machine = rustix::system::uname();
+        assert!(os.ends_with(machine.machine().to_string_lossy().as_ref()), "{os}");
+        assert!(os.contains(machine.release().to_string_lossy().as_ref()), "{os}");
         assert_eq!(status["database"]["status"], "OK");
+        let (engine, name) = match system {
+            System::Sqlite => ("sqlite", "depaper.sqlite3"),
+            System::Postgres => ("postgresql", "archive"),
+            System::MariaDb => ("mysql", "archive"),
+        };
+        assert_eq!(status["database"]["type"], engine);
+        assert_eq!(status["database"]["url"], name);
+        assert!(!status.to_string().contains("private-"));
         let expected = json!({
             "latest_migration": depaper_core::latest_migration(system),
             "unapplied_migrations": [],
@@ -123,8 +151,9 @@ on_every_system! {
         });
         assert_eq!(tasks["summary"], summary);
 
-        let mail = json!({ "status": "DISABLED", "error": null, "last_run": null });
-        assert_eq!(status["depaper"]["mail"], mail);
+        let mail = &status["depaper"]["mail"];
+        assert_eq!(mail["status"], "DISABLED");
+        assert_eq!(mail["last_run"], Value::Null);
         let imports = json!({ "status": "OK", "error": null, "waiting": 0, "waiting_since": null });
         assert_eq!(status["depaper"]["imports"], imports);
         let names = ["data", "media", "scratch", "consumption"];
@@ -136,7 +165,20 @@ on_every_system! {
         assert_eq!(status["storage"]["total"], folders[1]["total"]);
         // The place of the folders is no business of a watcher.
         let place = folder.path().to_str().unwrap();
-        assert!(!status["depaper"].to_string().contains(place), "{status}");
+        assert!(!status.to_string().contains(place), "{status}");
+    }
+
+    async fn job_status_uses_the_last_finish_even_when_jobs_overlap(database: TestDatabase) {
+        let (server, _folder) = server(database).await;
+        let admin = server.superuser("admin").await;
+        task(&server, 1, "sanity_check", "success", 60).await;
+        task(&server, 2, "sanity_check", "failure", 30).await;
+        task(&server, 3, "sanity_check", "failure", 10).await;
+        server.test.sql("UPDATE depaper_tasks SET finished_at = finished_at + 3300000000 WHERE id = 1").await;
+        server.test.sql("UPDATE depaper_tasks SET finished_at = NULL WHERE id = 3").await;
+        let status = status(&admin).await;
+        assert_eq!(status["tasks"]["sanity_check_status"], "OK");
+        assert!(status["tasks"]["sanity_check_last_run"].is_string());
     }
 
     async fn the_last_tasks_decide_and_their_records_stay_closed(database: TestDatabase) {

@@ -2,9 +2,11 @@
 
 `GET /api/status/` says whether the parts of the server work. Administrators look at it, and programs that watch the server ask for it. The names of the fields are the ones of paperless-ngx, so existing programs can read them.
 
-In the web interface, **State of the server** shows the same: in the user menu, and as a button on the settings page, where a mark says already whether something is wrong. The dialog asks again every five seconds while it is open. A superuser can start the learning and the check of the files there. **Copy for an error report** puts the whole answer into the clipboard, with the state of the live connection of this browser. It has no names of users or documents.
+Open **State of the server** from the user menu or the settings page. The button on the settings page and the open dialog check the status every five seconds. A superuser can start training or check the files. If you close the dialog and open it again in the same tab, the button still shows whether the job is running. If the server does not confirm the start, check the task list before trying again.
 
-Superusers, staff and users with `view_system_monitoring` may read it. All others get 403.
+**Copy for an error report** copies the JSON response and the state of this browser's live connection. The report leaves out user and document names.
+
+Superusers, staff and users with `view_system_monitoring` may read it. All others get 403. A monitor without access to UI settings can open the report on the page that explains the missing permission. That page has no controls to start a job.
 
 ## What the states mean
 
@@ -15,7 +17,7 @@ Superusers, staff and users with `view_system_monitoring` may read it. All other
 | `ERROR` | It does not work, or its last run has failed. |
 | `DISABLED` | This server does not have it, or nobody uses it. |
 
-Each `WARNING` and each `ERROR` has a sentence with the reason in the field that ends with `error`.
+For `WARNING`, `ERROR` and `DISABLED`, the field ending in `error` explains the state. For `OK` it is null.
 
 ## The parts
 
@@ -31,16 +33,16 @@ Each `WARNING` and each `ERROR` has a sentence with the reason in the field that
 | `depaper.mail` | the regular [fetch of mails](mail.md) | It has never run, the last one has failed, or no mail account could be read. If only some accounts have a problem, it is a `WARNING` with their number. Without a schedule or an account with a rule, it is `DISABLED`. A fetch that somebody starts by hand does not count, and neither does one that has found another at work. |
 | `depaper.imports` | the files that wait for their import | No import is running, and a file has waited for more than an hour. Or the consumption folder is missing or does not answer. |
 | `depaper.folders` | the folders of the server: `data`, `media`, `scratch` and `consumption` | See below. |
-| `depaper.programs` | programs that read documents and are missing. The list is empty if all of them are there. | Always. The sentence says what cannot be imported without the program. The server looks for programs only when it starts, so restart it after the installation. |
+| `depaper.programs` | programs that read documents and are missing. The list is empty if all of them are there. | Always. The sentence says what cannot be imported without the program. The server checks the program paths it found at startup. If the check times out, a warning with an empty program name says the result is unknown. Restart the server to find programs installed in new locations. |
 
 - **Free space:** less than 2 GB is a `WARNING`, and less than 512 MB is an `ERROR`. In the folder `data`, the server refuses new files at this border, because the database is often on the same disk. A folder is also an `ERROR` if it is missing, if the server cannot write into it, or if it does not answer, for example on a network share that is away. Depaper only takes files from `consumption`, so its space does not count. If the server cannot delete files there, it is a `WARNING`, because each file stays after its import.
-- **An old training is no problem.** The server only learns if something is new. So `classifier_last_trained` can be weeks old while the state is `OK`.
+- The last completed job is the one that finished most recently. **An old training is no problem.** The server only learns if something is new. So `classifier_last_trained` can be weeks old while the state is `OK`.
 - `tasks.summary` has the tasks of all users in the last 30 days. Counting many of them can need longer than the three seconds. Then the numbers of the last look stay, or 0 after a start, and all other parts have their state.
 - Everything under `depaper` and the field `depaper_version` are additions of Depaper.
 
 ## What it does not tell
 
-Everybody with the right to watch the system reads the same answer, also if this person may not see any task or document. So it never names an account, a document or a file, and never quotes a task. It gives the long number of the task (`task_id`), and whoever may see tasks finds the reason with it: the page of the tasks searches for this number. The path of the database file can be in it. All other reasons that name a folder, a server or a user are only in the log.
+Everybody with the right to watch the system reads the same answer, also if this person may not see any task or document. So it never names an account, a document or a file, and never quotes a task. It gives the long number of the task (`task_id`), and whoever may see tasks finds the reason with it: the page of the tasks searches for this number. The report includes the database name or the SQLite file name. It omits the directory. All other reasons that name a folder, a server or a user are only in the log.
 
 ## How often to ask
 

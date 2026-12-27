@@ -29,7 +29,7 @@ use tokio::time::{Instant, timeout, timeout_at};
 use crate::import::RESERVE;
 use crate::mails::count_mailboxes;
 use crate::{
-    Error, Imports, SearchIndex, SearchState, TaskKind, TaskStatus, Trigger, now, reasons,
+    Error, Imports, SearchState, SearchStatus, TaskKind, TaskStatus, Trigger, now, reasons,
 };
 
 /// Each part has so much time, and all of them have it at once. One that hangs says so, and
@@ -62,7 +62,7 @@ pub enum Health {
     /// It does not work.
     Broken(Text),
     /// Nobody uses it on this server.
-    Off,
+    Off(Text),
 }
 
 /// A kind of task that runs again and again.
@@ -124,8 +124,8 @@ pub struct SystemStatus {
     pub mails: LastRun,
     pub imports: WaitingImports,
     pub folders: Vec<FolderHealth>,
-    /// The names of the programs that are missing.
-    pub missing_programs: Vec<&'static str>,
+    /// Missing programs, or no answer before the deadline.
+    pub missing_programs: Option<Vec<&'static str>>,
     /// The last ones that the database had in time.
     pub tasks: TaskNumbers,
 }
@@ -142,6 +142,8 @@ struct Inner {
     jobs: Vec<TaskKind>,
     fetches_mails: bool,
     folders: Vec<Folder>,
+    asking_index: Arc<AtomicBool>,
+    asking_programs: Arc<AtomicBool>,
     numbers: std::sync::Mutex<TaskNumbers>,
     last: Arc<Mutex<Option<Look>>>,
 }
@@ -176,6 +178,8 @@ impl SystemWatch {
             jobs,
             fetches_mails,
             folders: folders.collect(),
+            asking_index: Arc::default(),
+            asking_programs: Arc::default(),
             numbers: std::sync::Mutex::default(),
             last: Arc::default(),
         }))
@@ -210,9 +214,22 @@ impl SystemWatch {
 
 impl Inner {
     async fn look(&self) -> SystemStatus {
-        let (answers, folders) = tokio::join!(self.answers(), self.folders());
-        let archive = self.imports.archive();
-        let missing = self.imports.processing().missing_programs();
+        let end = Instant::now() + LONGEST;
+        let imports = self.imports.clone();
+        let programs = ask(&self.asking_programs, "program-status", move || {
+            imports
+                .processing()
+                .missing_programs()
+                .iter()
+                .map(|program| program.name)
+                .collect()
+        });
+        let (answers, folders, search, missing_programs) = tokio::join!(
+            self.answers(),
+            self.folders(end),
+            self.search(end),
+            until(end, programs),
+        );
         let unknown = || Health::Warning(Text::StatusNotKnown);
         let run = |run: Option<&Runs>, judge: fn(Option<&Ended>) -> Health| LastRun {
             health: run.map_or_else(unknown, |run| judge(run.last.as_ref())),
@@ -222,20 +239,21 @@ impl Inner {
         let records = answers.records.get();
         let training = records.map(|records| &records.training);
         let file_check = records.map(|records| &records.file_check);
-        let off = || LastRun {
-            health: Health::Off,
+        let off = |reason| LastRun {
+            health: Health::Off(reason),
             succeeded_at: None,
             ended_at: None,
         };
-        let mails = match records {
-            // Without an account, the schedule has nothing to do.
-            Some(records) if !self.fetches_mails || records.mailboxes == 0 => off(),
-            _ => run(records.map(|records| &records.mails), of_mails),
+        let mails = if !self.fetches_mails || records.is_some_and(|records| records.mailboxes == 0)
+        {
+            off(Text::StatusNoSchedule)
+        } else {
+            run(records.map(|records| &records.mails), of_mails)
         };
         // Nobody can end a warning about work that this server cannot do.
         let run_of = |kind, last, judge| match self.jobs.contains(&kind) {
             true => run(last, judge),
-            false => off(),
+            false => off(Text::StatusJobOff),
         };
         let consumption = folders
             .iter()
@@ -243,28 +261,41 @@ impl Inner {
         let is_away = consumption.is_some_and(|folder| folder.space.is_none());
         SystemStatus {
             queue: self.queue(),
-            search: archive.search_index().map(SearchIndex::state),
+            search,
             training: run_of(TaskKind::TrainClassifier, training, of_training),
             file_check: run_of(TaskKind::SanityCheck, file_check, of_file_check),
             mails,
             imports: match records {
                 None => WaitingImports {
-                    health: unknown(),
+                    health: if is_away {
+                        Health::Broken(Text::StatusConsumptionAway)
+                    } else {
+                        unknown()
+                    },
                     number: 0,
                     since: None,
                 },
                 Some(records) => records.imports(is_away, now()),
             },
             tasks: self.numbers(answers.numbers.get()),
-            missing_programs: missing.iter().map(|program| program.name).collect(),
+            missing_programs,
             database: answers.database,
             folders,
         }
     }
 
+    async fn search(&self, end: Instant) -> Option<SearchState> {
+        let index = self.imports.archive().search_index()?.clone();
+        let answer = ask(&self.asking_index, "index-status", move || index.state());
+        Some(until(end, answer).await.unwrap_or(SearchState {
+            status: SearchStatus::Failed,
+            message: Some(Text::StatusIndexSilent),
+            last_change: None,
+        }))
+    }
+
     /// All of them are asked at once.
-    async fn folders(&self) -> Vec<FolderHealth> {
-        let end = Instant::now() + LONGEST;
+    async fn folders(&self, end: Instant) -> Vec<FolderHealth> {
         let asked: Vec<_> = self.folders.iter().map(|one| (one, one.ask())).collect();
         let mut folders = Vec::new();
         for (folder, answer) in asked {
@@ -299,7 +330,7 @@ impl Inner {
         );
         let work = |mut connection: Connection| async move {
             let (is_there, records, numbers) = places;
-            let one = Query::select().expr(Expr::val(1)).take();
+            let one = Query::select().expr(Expr::val(1_i64)).take();
             let _: (i64,) = connection.fetch_one(&one).await?;
             let _ = is_there.set(());
             let _ = records.set(Records::read(&mut connection).await?);
@@ -338,6 +369,40 @@ impl Inner {
     }
 }
 
+/// Each check can have one thread waiting on the file system, even across
+/// timeouts. Detached threads cannot hold up the shutdown of the runtime.
+fn ask<T: Send + 'static>(
+    busy: &Arc<AtomicBool>,
+    name: &'static str,
+    read: impl FnOnce() -> T + Send + 'static,
+) -> Option<oneshot::Receiver<T>> {
+    if busy.swap(true, Ordering::AcqRel) {
+        return None;
+    }
+    // Clear the flag even if the system cannot start another thread.
+    struct Running(Arc<AtomicBool>);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Release);
+        }
+    }
+    let guard = Running(Arc::clone(busy));
+    let (answer, receiver) = oneshot::channel();
+    thread::Builder::new()
+        .name(name.into())
+        .spawn(move || {
+            let value = read();
+            drop(guard);
+            let _ = answer.send(value);
+        })
+        .ok()?;
+    Some(receiver)
+}
+
+async fn until<T>(end: Instant, answer: Option<oneshot::Receiver<T>>) -> Option<T> {
+    timeout_at(end, answer?).await.ok()?.ok()
+}
+
 struct Folder {
     name: FolderName,
     path: PathBuf,
@@ -351,36 +416,18 @@ type FolderAnswer = Option<oneshot::Receiver<Result<Space, depaper_storage::Erro
 
 impl Folder {
     fn ask(&self) -> FolderAnswer {
-        if self.is_asked.swap(true, Ordering::AcqRel) {
-            return None;
-        }
-        let (answer, answered) = oneshot::channel();
-        let (path, is_asked) = (self.path.clone(), Arc::clone(&self.is_asked));
-        // The end of the server waits for the threads of the runtime, and not for this one.
-        let thread = thread::Builder::new().name("folder-status".into());
-        let thread = thread.spawn(move || {
-            let space = space(&path);
-            is_asked.store(false, Ordering::Release);
-            let _ = answer.send(space);
-        });
-        if thread.is_err() {
-            self.is_asked.store(false, Ordering::Release);
-        }
-        Some(answered)
+        let path = self.path.clone();
+        ask(&self.is_asked, "folder-status", move || space(&path))
     }
 
     async fn look(&self, answer: FolderAnswer, end: Instant) -> FolderHealth {
-        let silent = Health::Broken(Text::StatusFolderSilent);
-        let (health, space) = match answer {
-            None => (silent, None),
-            Some(answer) => match timeout_at(end, answer).await {
-                Ok(Ok(Ok(space))) => (self.judge(space), Some(space)),
-                Ok(Ok(Err(error))) => {
-                    tracing::debug!("the status of the system: {}", reasons(&error));
-                    (Health::Broken(Text::StatusFolderGone), None)
-                }
-                Ok(Err(_)) | Err(_) => (silent, None),
-            },
+        let (health, space) = match until(end, answer).await {
+            Some(Ok(space)) => (self.judge(space), Some(space)),
+            Some(Err(error)) => {
+                tracing::debug!("the status of the system: {}", reasons(&error));
+                (Health::Broken(Text::StatusFolderGone), None)
+            }
+            None => (Health::Broken(Text::StatusFolderSilent), None),
         };
         FolderHealth {
             name: self.name,
@@ -517,7 +564,9 @@ impl Runs {
                 .and_where(column("kind").eq(kind.name()))
                 .and_where(column("status").is_in(states.iter().map(|state| state.name())))
                 .cond_where(counts.clone())
-                .order_by(Alias::new("created_at"), Order::Desc)
+                .and_where(column("finished_at").is_not_null())
+                .order_by(Alias::new("finished_at"), Order::Desc)
+                .order_by(Alias::new("id"), Order::Desc)
                 .limit(1)
                 .take()
         };
@@ -670,6 +719,24 @@ mod tests {
         let keeps = Health::Warning(Text::StatusFolderKeepsFiles);
         assert_eq!(consumption.judge(closed), keeps);
         assert_eq!(consumption.judge(space(0)), Health::Good);
+    }
+
+    #[tokio::test]
+    async fn a_check_that_times_out_cannot_start_another_thread() {
+        let busy = Arc::default();
+        let (release, wait) = std::sync::mpsc::channel();
+        let answer = ask(&busy, "waiting-check", move || wait.recv().unwrap());
+        assert!(until(Instant::now(), answer).await.is_none());
+        assert!(ask(&busy, "second-check", || 2).is_none());
+        release.send(1).unwrap();
+        let ready = async {
+            while busy.load(Ordering::Acquire) {
+                tokio::task::yield_now().await;
+            }
+        };
+        timeout(LONGEST, ready).await.unwrap();
+        let answer = ask(&busy, "next-check", || 3);
+        assert_eq!(until(Instant::now() + LONGEST, answer).await, Some(3));
     }
 
     #[tokio::test]
