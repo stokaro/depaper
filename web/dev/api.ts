@@ -223,7 +223,15 @@ function createOne(archive: Archive): Api {
     }
     if (!id) {
       const { searchParams: query } = url;
-      const found = sorted(archive, filtered(visible(), query), query.get('ordering') || '-created');
+      const seen = visible();
+      // Explicit lookups find the imported documents too. Ordinary lists use a fixed fixture.
+      const ids = new Set((query.get('id__in')?.split(',') ?? []).map(Number));
+      const imported = [...ids].flatMap((id) => {
+        const document = imports.document(id);
+        return document && accessOf(document, reader, rights).view ? [document] : [];
+      });
+      const source = imported.length ? { ...seen, documents: [...seen.documents, ...imported] } : seen;
+      const found = sorted(archive, filtered(source, query), query.get('ordering') || '-created');
       // The start of the text is enough for a card.
       const cut = found.map((document) =>
         withHit(
