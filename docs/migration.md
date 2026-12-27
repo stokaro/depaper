@@ -13,7 +13,7 @@ Depaper can take over SQLite, PostgreSQL 14 or later, and MariaDB 10.11 or later
 
 ## Versions
 
-Depaper takes over databases of paperless-ngx **v3.6.0 to v3.6.3**. With another version it changes nothing and says what it found. [This record](decisions/reference-versions.md) has the reasons.
+Depaper supports databases of paperless-ngx **v3.6.0 to v3.6.3**. It checks the database changes, so it can also accept a newer release that has exactly the same schema and migration history. An unknown database change stops the takeover before Depaper writes anything. Check the [supported versions](decisions/reference-versions.md) before upgrading.
 
 ### Older: version 3 before v3.6.0
 
