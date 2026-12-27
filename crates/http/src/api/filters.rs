@@ -442,7 +442,7 @@ impl<'a, T: Object> Filters<'a, T> {
 
     /// One of these words, or several if the parameter is there more than once.
     /// A word can stand for several values. Any other word is an error, or with
-    /// `ignores_others` as good as nothing.
+    /// `ignores_others` as good as nothing. An operation never ignores it.
     pub fn choices<V: Copy>(
         &mut self,
         name: &'static str,
@@ -465,7 +465,7 @@ impl<'a, T: Object> Filters<'a, T> {
             let before = found.len();
             let of_word = choices.iter().filter(|(known, _)| *known == word);
             found.extend(of_word.map(|(_, value)| *value));
-            if found.len() == before && !ignores_others {
+            if found.len() == before && (self.is_strict || !ignores_others) {
                 self.refuse(name, Text::NoChoice);
             }
         }
@@ -504,7 +504,7 @@ impl<'a, T: Object> Filters<'a, T> {
 /// values of parameters.
 pub(crate) fn read_strictly<T: Object>(
     values: &Map<String, Value>,
-    zone: &TimeZone,
+    request: &ApiRequest,
     read: impl FnOnce(&mut Filters<'_, T>),
 ) -> Result<Vec<Filter<T>>, Failure> {
     let mut query = Query::default();
@@ -526,10 +526,12 @@ pub(crate) fn read_strictly<T: Object>(
             }
         }
     }
+    let zone = &request.state.settings.time_zone;
     let mut filters = Filters {
         is_strict: true,
         problems,
-        ..Filters::new(&query, zone, None)
+        // An old name is unknown in a newer version.
+        ..Filters::new(&query, zone, Some(request.version))
     };
     read(&mut filters);
     for (name, value) in &query.0 {

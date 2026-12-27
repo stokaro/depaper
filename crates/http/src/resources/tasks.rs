@@ -377,8 +377,8 @@ async fn acknowledge(call: Call, body: Body<Seen>) -> Result<Json<AcknowledgedJs
         }
         (Some(tasks), false) => SeenTasks::These(tasks),
         (None, true) => {
-            let zone = &call.request.state.settings.time_zone;
-            let filters = read_strictly(&filters.unwrap_or_default(), zone, TaskRecord::filters)?;
+            let filters = filters.unwrap_or_default();
+            let filters = read_strictly(&filters, &call.request, TaskRecord::filters)?;
             SeenTasks::Matching(filters)
         }
         _ => return Err(Failure::invalid("non_field_errors", Text::TasksOrAll)),

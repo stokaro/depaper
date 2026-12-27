@@ -386,8 +386,19 @@ on_every_system! {
             (matching(json!({ "status": ["failure", "gone"] })), "status"),
             (matching(json!({ "status": ["failure", 1] })), "status"),
             (matching(json!({ "name": ["a", "b"] })), "name"),
+            // Version 9 has these names and words.
+            (matching(json!({ "type": "auto_task" })), "type"),
+            (matching(json!({ "task_name": "consume_file" })), "task_name"),
+            (matching(json!({ "status": "FAILURE" })), "status"),
         ] {
             ada.send("POST", path, json).await.wrong(&[field]);
+        }
+        assert_eq!(ids(&ada, "?acknowledged=true").await, [0; 0]);
+
+        // A list ignores an unknown word there. Here, it would mean every task.
+        for filters in [json!({ "type": "mail_fetch" }), json!({ "type": ["auto_task", "x"] })] {
+            let request = ada.request("POST", path).header("accept", OLD).json(&matching(filters));
+            request.send().await.wrong(&["type"]);
         }
         assert_eq!(ids(&ada, "?acknowledged=true").await, [0; 0]);
 

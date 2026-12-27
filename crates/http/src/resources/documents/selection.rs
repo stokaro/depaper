@@ -99,8 +99,7 @@ impl SelectionRequest {
             let Some(given) = self.filters else {
                 return Err(Failure::invalid("filters", Text::FiltersNeeded));
             };
-            let zone = &call.request.state.settings.time_zone;
-            let mut filters = read_strictly(&given, zone, filters::read)?;
+            let mut filters = read_strictly(&given, &call.request, filters::read)?;
             if let Some(text) = search::read(|name| filter_text(given.get(name)?))? {
                 let result = search::search(call, &text).await?;
                 // The client cannot see here that documents are missing.
