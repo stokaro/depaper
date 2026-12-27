@@ -249,6 +249,22 @@
     justify-content: space-between;
   }
 
+  .find {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .find .search {
+    flex: 1 1 5rem;
+    min-width: 0;
+  }
+
+  .find > [role="status"] {
+    overflow-wrap: anywhere;
+  }
+
   .sizes > .tool:not(.zoom) {
     display: none;
   }

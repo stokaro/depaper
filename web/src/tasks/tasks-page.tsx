@@ -198,6 +198,7 @@ export function TasksPage() {
   // On a phone, the tasks come first, and what narrows and changes the list is behind two buttons.
   const isPhone = useNarrow('phone');
   const [showsFilters, setShowsFilters] = useState(false);
+  const folded = isPhone && !showsFilters;
   const orders =
     mayDismiss && ended > 0
       ? [
@@ -262,13 +263,14 @@ export function TasksPage() {
           )}
         </div>
       )}
-      {(!isPhone || showsFilters) && (
+      <div hidden={folded}>
         <TaskFilterFields
           filters={filters}
+          folded={folded}
           pause={again.refetchInterval}
           onChange={(changes) => setAddress((before) => withFilters(before, changes), { replace: true })}
         />
-      )}
+      </div>
       {!isPhone && (
         <div className={styles.tools}>
           {orders.map(({ id, name, isPossible, run }) => (

@@ -200,6 +200,32 @@ test('the checks find a text that is not in the catalog, and one that is cut', a
   expect(cut).toEqual(['[Ţĥé ŵĩðţĥ ĩš ţöö šmåļļ]', 'ĥéĩĝĥţ]']);
 });
 
+test('Tab and Shift+Tab keep the focus clear of the bar in a narrow list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('documents');
+  const cards = page.locator('[data-document]');
+  await cards.nth(15).focus();
+  for (let step = 0; step < 6; ++step) {
+    // The arrows move between cards. Tab visits the controls of the current card.
+    for (const key of ['ArrowUp', 'Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      const focus = page.locator('[data-document]:focus, [data-document] :focus');
+      await expect(focus).toHaveCount(1);
+      await expect
+        .poll(
+          () =>
+            focus.evaluate((item) => {
+              const { left, top, width } = item.getBoundingClientRect();
+              const at = document.elementFromPoint(left + width / 2, top + 2);
+              return item.contains(at) || at?.contains(item) || false;
+            }),
+          { message: `${key} ${step}` },
+        )
+        .toBe(true);
+    }
+  }
+});
+
 test('Tab closes the open choices and never stays behind them', async ({ page }) => {
   await page.goto('documents/12/details');
   await page.getByRole('combobox', { name: 'Document type' }).press('ArrowDown');

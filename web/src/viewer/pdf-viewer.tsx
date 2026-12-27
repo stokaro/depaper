@@ -13,7 +13,7 @@ import {
   SelectValue,
   Toolbar,
 } from 'react-aria-components';
-import { DownIcon, MinusIcon, PlusIcon, SearchIcon, UpIcon } from '../parts/icons.tsx';
+import { CrossIcon, DownIcon, MinusIcon, PlusIcon, SearchIcon, UpIcon } from '../parts/icons.tsx';
 import { useNarrow } from '../parts/media.ts';
 import { usePreference } from '../start/app.tsx';
 import { useLanguage } from '../text/language.tsx';
@@ -170,7 +170,12 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
   );
   const isEmpty = !state.pages;
   // On a phone, the page of the document needs the place more than the field for the search.
-  const showsFind = !isPhone || isFinding || !!typed || words.length > 0;
+  const showsFind = !isPhone || isFinding || !!(typed ?? words.join(' '));
+  const closeFind = () => {
+    setTyped('');
+    pdf.current?.find('', 'first');
+    setFinding(false);
+  };
   return (
     <>
       {!isSmall && (
@@ -209,13 +214,18 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
             </Button>
           </Group>
           {!showsFind && (
-            <Button className={styles.tool} aria-label={text('find')} onPress={() => setFinding(true)}>
+            <Button
+              autoFocus={typed === ''}
+              className={styles.tool}
+              aria-label={text('find')}
+              onPress={() => setFinding(true)}
+            >
               <SearchIcon />
             </Button>
           )}
           {showsFind && (
             <SearchField
-              className={styles.group}
+              className={`${styles.group} ${styles.find}`}
               aria-label={text('find')}
               // Only the button above opens it on a phone, so the keyboard is wanted.
               autoFocus={isFinding}
@@ -226,7 +236,16 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
               }}
               onSubmit={() => pdf.current?.find(query, 'next')}
             >
-              <Input className={styles.search} placeholder={text('find')} />
+              <Input
+                className={styles.search}
+                placeholder={text('find')}
+                onKeyDownCapture={(event) => {
+                  if (!isPhone || event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  closeFind();
+                }}
+              />
               {state.matches && (
                 <>
                   <span role="status">{text('find-result', state.matches)}</span>
@@ -247,6 +266,11 @@ export default function PdfViewer({ file, content, words, isSmall, place }: Prop
                     <DownIcon />
                   </Button>
                 </>
+              )}
+              {isPhone && (
+                <Button slot={null} className={styles.tool} aria-label={text('close')} onPress={closeFind}>
+                  <CrossIcon />
+                </Button>
               )}
             </SearchField>
           )}

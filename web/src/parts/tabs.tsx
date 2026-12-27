@@ -22,13 +22,16 @@ function showOpen(element: HTMLElement) {
 export function Tabs({ label, children }: { label: string; children: ReactNode }) {
   const line = useRef<HTMLElement>(null);
   const shown = useRef<string | null>(undefined);
+  const position = useRef(0);
   useLayoutEffect(() => {
     const element = line.current;
     const open = element?.querySelector<HTMLElement>('[aria-current="page"]');
     // Somebody can scroll to the others while the page draws itself again, for example with a new number.
-    if (!element || !open || shown.current === open.getAttribute('href')) return;
+    if (!element || !open) return;
+    if (shown.current === open.getAttribute('href') && position.current !== element.scrollLeft) return;
     shown.current = open.getAttribute('href');
     showOpen(element);
+    position.current = element.scrollLeft;
   });
   useLayoutEffect(() => {
     const element = line.current;
@@ -38,6 +41,7 @@ export function Tabs({ label, children }: { label: string; children: ReactNode }
       if (width === element.clientWidth) return;
       width = element.clientWidth;
       showOpen(element);
+      position.current = element.scrollLeft;
     });
     watch.observe(element);
     return () => watch.disconnect();

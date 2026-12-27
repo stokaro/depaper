@@ -859,6 +859,64 @@ test.describe('the content begins high', () => {
     await staysInWidth(page);
   });
 
+  test('the filter still applies after a quick tap to fold it', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('tasks');
+    const filters = page.getByRole('button', { name: /^Filters/ });
+    await filters.tap();
+    await page.clock.pauseAt(Date.now() + 1000);
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Rent');
+    await filters.tap();
+    await page.clock.resume();
+    await expect(page).toHaveURL(/text=Rent/);
+    await expect(page.locator('[data-task]')).toHaveCount(1);
+  });
+
+  test('the last section stays visible when its counts arrive', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 780 });
+    let release = () => {};
+    const wait = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route('**/api/tasks/status_counts/**', async (route) => {
+      await wait;
+      await route.continue();
+    });
+    await page.goto('tasks?show=completed');
+    const line = page.getByRole('navigation', { name: 'Tasks', exact: true });
+    const open = line.locator('[aria-current=page]');
+    await expect(open).toBeInViewport({ ratio: 1 }).finally(release);
+    await expect(open).toHaveText(/\d/);
+    await expect(open).toBeInViewport({ ratio: 1 });
+  });
+
+  test('the search of a PDF fits in German and can close again', async ({ browser }) => {
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 780 },
+      locale: 'de-DE',
+      hasTouch: true,
+    });
+    try {
+      await page.goto('documents/12/preview');
+      await expect(page.locator('.page canvas').first()).toBeVisible();
+      const tools = page.getByRole('toolbar');
+      const open = tools.getByRole('button', { name: 'Im Dokument suchen' });
+      await open.tap();
+      const search = tools.getByRole('searchbox');
+      await search.fill('page');
+      await expect(tools.getByRole('button', { name: 'Nächster Treffer' })).toBeInViewport({ ratio: 1 });
+      expect(await tools.evaluate((bar) => bar.scrollWidth <= bar.clientWidth)).toBe(true);
+      await search.press('Escape');
+      await expect(open).toBeFocused();
+      await open.tap();
+      await tools.getByRole('button', { name: 'Schließen' }).tap();
+      await expect(open).toBeVisible();
+      await staysInWidth(page);
+    } finally {
+      await page.close();
+    }
+  });
+
   test('a new number in a section does not move the line back', async ({ page }) => {
     let all = 100;
     await page.clock.install();
