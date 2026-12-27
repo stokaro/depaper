@@ -1288,6 +1288,8 @@ export const dialogs: Record<string, DialogView> = {
     open: async (page, opener) => {
       await opener.press('Enter');
       await expect(page.getByRole('grid', { name: 'Order of the saved views' })).toBeVisible();
+      // On a phone, the menu fades out behind the dialog.
+      await expect(page.getByRole('dialog', { name: 'Main navigation' })).toHaveCount(0);
     },
   },
   'new-correspondent': newLabel('New correspondent'),
