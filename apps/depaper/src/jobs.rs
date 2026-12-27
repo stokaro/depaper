@@ -2,14 +2,14 @@
 //! the setting for its schedule.
 
 use depaper_config::Settings;
-use depaper_core::{Archive, TaskKind, Trash, reasons};
+use depaper_core::{Archive, Sanity, TaskKind, Trash, reasons};
 use depaper_database::counted;
 use depaper_tasks::{Failure, Jobs, Outcome, Schedule};
 use jiff::Timestamp;
 
-use crate::learning;
+use crate::{learning, sanity};
 
-pub fn jobs(settings: &Settings, archive: &Archive, trash: &Trash) -> Jobs {
+pub fn jobs(settings: &Settings, archive: &Archive, trash: &Trash, sanity: Sanity) -> Jobs {
     let sessions = archive.clone();
     let (planner, learner) = (archive.clone(), archive.clone());
     let (trash, days) = (trash.clone(), settings.trash_delay);
@@ -29,6 +29,11 @@ pub fn jobs(settings: &Settings, archive: &Archive, trash: &Trash) -> Jobs {
         .with(TaskKind::TrainClassifier, Schedule::Disabled, move |task| {
             learning::learn(learner.clone(), task)
         })
+        .with(
+            TaskKind::SanityCheck,
+            settings.sanity_schedule,
+            move |task| sanity::run_as_task(sanity.clone(), task),
+        )
 }
 
 /// Says how many documents the next run removes for good. After an update, or

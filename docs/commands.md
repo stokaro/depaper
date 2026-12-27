@@ -47,6 +47,7 @@ Messages go to the standard error output, line by line and without control chara
 | `document_exporter <folder>` | Writes all documents and all data into a folder, as a [backup](export.md). |
 | `document_index reindex` | Builds the [search index](search.md) again. |
 | `document_renamer` | Gives the files of all documents the names that they should have, see [file-names.md](file-names.md#all-documents-at-once). |
+| `document_sanity_checker` | Compares the files of all documents with the database, and prints a table with what is missing, damaged or belongs to nothing, see [the check of the files](file-check.md). It changes nothing. The exit code is 0 also if there are problems. With `--fail-on-errors`, it is 1 if a document has an error. |
 | `document_index optimize` | Does nothing and ends with 0, because the index needs no such care. It exists for old cron jobs. |
 | `mail_fetcher` | [Fetches the mails](mail.md#when-the-mails-come) of all accounts, and ends when their files wait for the import. With `PAPERLESS_EMAIL_TASK_CRON=disable`, it first does the [actions](mail.md#what-happens-to-the-mail) that are still open from earlier. A running server does the imports, and the actions for the new mails. If another fetch is running, it does nothing. The exit code is 0 also when an account has a problem, as in v3.6.3. The last line names these accounts. |
 | `prune_audit_logs` | Deletes the entries of the [history](documents.md#history) whose object does not exist anymore, all or none of them, and prints the kind and the number of each object. The entries of documents in the trash stay. The server can run meanwhile. With SQLite, other changes wait until the deletion ends, about a second for a million entries. |
@@ -71,7 +72,6 @@ Each of them prints the issue that brings it, does nothing else, and ends with t
 | `document_importer` | [#144](https://github.com/stokaro/depaper/issues/144) |
 | `document_llmindex` | [#211](https://github.com/stokaro/depaper/issues/211) |
 | `document_retagger` | [#192](https://github.com/stokaro/depaper/issues/192) |
-| `document_sanity_checker` | [#146](https://github.com/stokaro/depaper/issues/146) |
 | `invalidate_cachalot` | [#222](https://github.com/stokaro/depaper/issues/222) |
 
 Commands that belong to the framework of paperless-ngx, such as `shell` or `dbshell`, do not exist in Depaper. They end with the exit code 2.

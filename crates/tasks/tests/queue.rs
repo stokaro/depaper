@@ -52,7 +52,12 @@ impl Script {
 
 impl Work for Script {
     fn kinds(&self) -> &[Kind] {
-        &[Kind::ReprocessDocument, Kind::ConsumeFile, Kind::BulkUpdate]
+        &[
+            Kind::ReprocessDocument,
+            Kind::ConsumeFile,
+            Kind::BulkUpdate,
+            Kind::SanityCheck,
+        ]
     }
 
     async fn run(&self, task: Running) -> Result<Outcome, Unfinished> {
@@ -406,6 +411,33 @@ on_every_system! {
         let expected = ["change", "upload 2", "upload", "again 1", "again 2"];
         assert_eq!(starts, expected.map(|name| format!("start {name} 1")).each_ref());
         server.stop().await;
+    }
+
+    /// It reads all files, perhaps for hours. An upload does not wait for that, and it has no
+    /// limit for its time. But two of them would only be in the way of each other.
+    async fn a_check_of_the_files_holds_up_no_other(raw: TestDatabase) {
+        let test = Test::new(raw).await;
+        for name in ["check 1", "check 2"] {
+            test.add_kind(Kind::SanityCheck, name, json!({"do": "obey"})).await;
+        }
+        test.add("long", json!({"do": "obey"})).await;
+        let script = Script::default();
+        let short = Limits { time: Duration::from_secs(1), ..ONE };
+        let server = test.serve(&script, short).await;
+        test.wait_for(&["started", "pending", "failure"]).await;
+        test.add("upload", json!({})).await;
+        server.bell.ring();
+        test.wait_for(&["started", "pending", "failure", "success"]).await;
+
+        // Another server does not start the second one either.
+        let other = test.serve(&script, ONE).await;
+        test.add("upload 2", json!({})).await;
+        other.bell.ring();
+        test.wait_for(&["started", "pending", "failure", "success", "success"]).await;
+        server.stop().await;
+        other.bell.ring();
+        test.wait_for(&["failure", "started", "failure", "success", "success"]).await;
+        other.stop().await;
     }
 
     async fn a_task_that_waits_is_not_interrupted(raw: TestDatabase) {

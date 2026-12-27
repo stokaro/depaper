@@ -751,9 +751,10 @@ on_every_system! {
         let record = importer.end_of(&working.consume(&path).await).await;
         assert_eq!(record.status, "success", "{record:?}");
         assert!(importer.is_tidy().await);
+        // Removing the source briefly puts a marker beside the original.
+        assert!(is_gone(&path).await);
         let files = importer.files("media");
         assert_eq!(files.len(), 2, "{files:?}");
-        assert!(is_gone(&path).await);
         working.stop().await;
         // The next start does not touch the file either.
         let working = importer.start().await;

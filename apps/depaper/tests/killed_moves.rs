@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 use common::{NewDocument, NewFile, Test, TestDatabase, named};
 use depaper_core::{
     Actor, Archive, BulkAction, BulkEdit, BulkInput, Correspondent, Document, DocumentDetails,
-    DocumentInput, DocumentSelection, Error, FileNames, ImportTarget, Imports, Moves, SharingInput,
-    Trash, Trigger,
+    DocumentInput, DocumentSelection, Error, FileNames, ImportTarget, Imports, Moves, OtherProblem,
+    Sanity, SharingInput, Trash, Trigger,
 };
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Query};
 use depaper_database::{Database, System};
@@ -480,7 +480,31 @@ impl World {
                 );
             }
         }
+        self.check_like_an_administrator().await;
         moves.len()
+    }
+
+    /// The check of the program knows where each file is, also while it moves. Returns how many
+    /// documents it has read.
+    async fn check_like_an_administrator(&self) -> usize {
+        let media = self.files.media.clone();
+        let sanity = Sanity::new(self.test.archive.clone(), media, None);
+        let report = sanity.check(|_, _| ()).await.unwrap();
+        for document in &report.documents {
+            for (level, text) in document.lines() {
+                // The texts of these documents are not in the database.
+                assert_eq!(level.name(), "information", "{}: {text}", document.id);
+            }
+        }
+        for other in &report.others {
+            let OtherProblem::Stray(path) = other else {
+                panic!("{other}");
+            };
+            let path = path.strip_prefix(self.files.documents()).unwrap();
+            let path = path.to_str().unwrap().split_once('/').unwrap().1;
+            assert!(self.is_left_by_import(path), "{other}: {}", self.log(path));
+        }
+        report.checked
     }
 
     fn start(&self, database: &Value, template: &str, work: &str) -> Server {
@@ -602,6 +626,26 @@ on_every_system! {
         let empty = kill_servers(&world, &settings, kills, NO_IMPORTS).await;
         assert!(empty.is_empty(), "{empty:?}");
         kill_servers(&world, &settings, kills, EVERYTHING).await;
+    }
+
+    /// Documents come, go, and get other names and files, all at the same time.
+    async fn a_check_beside_a_server_sees_no_problem(database: TestDatabase) {
+        let settings = write_database(&database.settings);
+        let world = World::new(database).await;
+        world.fill().await;
+        let mut server = world.start(&settings, TEMPLATES[0], EVERYTHING);
+        world.wait_for_a_move().await;
+        let (start, mut rounds, mut checked) = (Instant::now(), 0, 0);
+        while start.elapsed() < Duration::from_secs(20) || rounds < 10 {
+            assert!(start.elapsed() < LONGEST, "too slow");
+            checked += world.check_like_an_administrator().await;
+            rounds += 1;
+            world.fill().await;
+        }
+        assert!(!server.is_done());
+        server.kill();
+        println!("{rounds} checks of {checked} documents");
+        assert!(checked > 100);
     }
 
     async fn a_command_that_is_killed_can_run_again(database: TestDatabase) {

@@ -1,8 +1,10 @@
 //! Office files: what must not be lost on the way to text and PDF, and files
 //! that somebody made to hurt the server.
 
+#[cfg(target_os = "linux")]
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
 use std::process::Command;
 use std::time::Duration;
 
@@ -17,7 +19,6 @@ use depaper_test_documents::old_sheet::{self, Shape, record};
 use depaper_test_documents::{contract, open, rich_text};
 use jiff::tz::TimeZone;
 
-#[cfg(target_os = "linux")]
 use crate::access::stand_in;
 use crate::common::*;
 use crate::hostile::{Random, is_expected};

@@ -37,6 +37,11 @@ fn installation(database: &TestDatabase) -> (Installation, PathBuf) {
         "PAPERLESS_CONSUMER_STABILITY_DELAY",
         DELAY.as_secs_f64().to_string(),
     );
+    // Without notifications the default 45-second pause outlasts the wait for a log line.
+    #[cfg(not(target_os = "linux"))]
+    installation
+        .command
+        .env("PAPERLESS_CONSUMER_POLLING_INTERVAL", "0.1");
     (installation, folder)
 }
 
@@ -414,7 +419,7 @@ async fn a_command_can_do_the_work_of_the_server() {
 
     // Without the option, it goes on until somebody stops it.
     let mut watcher = Server::run(&mut command(&[&other]));
-    watcher.wait_for("watching");
+    watcher.wait_for("for new documents");
     let last = put(&other, "d.txt", "four");
     ended(&ada, 5);
     assert!(is_gone(&last));

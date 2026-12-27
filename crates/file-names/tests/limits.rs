@@ -281,9 +281,15 @@ fn one_call_pays_for_all_that_it_gets() {
 fn a_process_that_needs_too_much_ends_only_its_template() {
     let (mut runner, mut document) = (runner(), common::document());
     document.title = "Letter".into();
-    let large = "{% set x = 'a' * 10**6 %}{% set y = 'b' * 10**6 %}{{ x|replace('a', y) }}";
     let slow = "{{ range(10**5)|unique }}";
-    for template in [large, slow, large] {
+    // Only the Linux child has a memory limit. Elsewhere exercise the time limit alone.
+    #[cfg(target_os = "linux")]
+    let large = "{% set x = 'a' * 10**6 %}{% set y = 'b' * 10**6 %}{{ x|replace('a', y) }}";
+    #[cfg(target_os = "linux")]
+    let templates = [large, slow, large];
+    #[cfg(not(target_os = "linux"))]
+    let templates = [slow];
+    for template in templates {
         assert_eq!(
             runner.name("{{ title }}", &document, false).unwrap(),
             "Letter"
@@ -291,13 +297,18 @@ fn a_process_that_needs_too_much_ends_only_its_template() {
         let start = Instant::now();
         let result = runner.name(template, &document, false);
         println!("{result:?} after {:?}", start.elapsed());
+        #[cfg(not(target_os = "linux"))]
+        assert!(result.unwrap_err().to_string().contains(TOO_MUCH));
         assert!(start.elapsed() < SOON);
     }
-    let error = runner
-        .name(large, &document, false)
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("its limit of 256 MB of memory"), "{error}");
+    #[cfg(target_os = "linux")]
+    {
+        let error = runner
+            .name(large, &document, false)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("its limit of 256 MB of memory"), "{error}");
+    }
     assert_eq!(
         runner.name("{{ title }}", &document, false).unwrap(),
         "Letter"

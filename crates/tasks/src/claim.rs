@@ -40,7 +40,7 @@ pub(crate) async fn next(
 ) -> Result<Option<Task>, Error> {
     // This happens every two seconds, so it takes no lock.
     let mut connection = database.connection().await?;
-    if oldest(&mut connection, kinds, waiting).await?.is_none() {
+    if first_free(&mut connection, kinds, waiting).await?.is_none() {
         return Ok(None);
     }
     drop(connection);
@@ -54,7 +54,7 @@ pub(crate) async fn next(
         .and_where(column("kind").is_in(files.map(Kind::name)))
         .take();
     let running: Vec<(i32,)> = transaction.fetch_all(&running).await?;
-    let mut next = oldest(&mut transaction, kinds, waiting).await?;
+    let mut next = first_free(&mut transaction, kinds, waiting).await?;
     let must_wait = |task: &Task| {
         let is_alone = task.attempt > 1 && !running.is_empty();
         let is_locked_out = running.iter().any(|(attempt,)| *attempt > 1);
@@ -63,7 +63,7 @@ pub(crate) async fn next(
     if next.as_ref().is_some_and(must_wait) {
         let others = kinds.iter().copied().filter(|kind| !kind.reads_file());
         let others: Vec<_> = others.collect();
-        next = oldest(&mut transaction, &others, waiting).await?;
+        next = first_free(&mut transaction, &others, waiting).await?;
     }
     let Some(mut task) = next else {
         return Ok(None);
@@ -116,7 +116,39 @@ fn pending(kinds: &[Kind], waiting: &Waiting) -> SelectStatement {
         .take()
 }
 
-/// The task that starts next.
+/// The task that starts next. One that [reads all files](Kind::reads_all_files) waits for
+/// the end of the one before it, also on another server.
+async fn first_free(
+    connection: &mut Connection,
+    kinds: &[Kind],
+    waiting: &Waiting,
+) -> Result<Option<Task>, Error> {
+    let mut kinds = kinds.to_vec();
+    loop {
+        let next = oldest(connection, &kinds, waiting).await?;
+        let Some(kind) = next.as_ref().map(|task| task.kind) else {
+            return Ok(None);
+        };
+        if !kind.reads_all_files() || !is_running_now(connection, kind).await? {
+            return Ok(next);
+        }
+        kinds.retain(|other| *other != kind);
+    }
+}
+
+async fn is_running_now(connection: &mut Connection, kind: Kind) -> Result<bool, Error> {
+    let running = Query::select()
+        .column(Alias::new("id"))
+        .from(Alias::new(TABLE))
+        .and_where(column("status").eq(Status::Started.name()))
+        .and_where(column("kind").eq(kind.name()))
+        .limit(1)
+        .take();
+    let running: Option<(i64,)> = connection.fetch_optional(&running).await?;
+    Ok(running.is_some())
+}
+
+/// The oldest task, apart from those that come last.
 async fn oldest(
     connection: &mut Connection,
     kinds: &[Kind],
