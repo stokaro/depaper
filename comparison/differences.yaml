@@ -1908,6 +1908,24 @@
   depaper: "private, no-store"
   issue: 85
   reason: Only an answer with the details may stay in the cache of a browser.
+- case: "document-files/suggestions: GET /api/documents/{document.payslip}/suggestions/"
+  field: body
+  reference: <page>
+  depaper: {detail: <text>}
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "document-files/suggestions: GET /api/documents/{document.payslip}/suggestions/"
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 25
+  reason: An error of the API is always JSON.
+- case: "document-files/suggestions: GET /api/documents/{document.payslip}/suggestions/"
+  field: headers.cache-control
+  reference: no-cache
+  depaper: private, no-store
+  issue: 105
+  reason: Only an answer with the suggestions may stay in the cache of a browser.
 - case: document-versions/numbers of versions
   field: status
   reference: 200

@@ -1,5 +1,6 @@
 //! The day of a document, from what is printed on it and from the times that its file has.
 
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant, SystemTime};
 
 use depaper_dates::{DateOrder, DateSearch, Languages, Rules};
@@ -25,6 +26,8 @@ pub struct PrintedDates {
     pub in_text: DateSearch,
     /// Without it, the name of the file is not searched.
     pub in_file_name: Option<DateSearch>,
+    /// How many dates a user gets as suggestions for a document at most.
+    pub suggested: usize,
 }
 
 impl Default for PrintedDates {
@@ -33,6 +36,7 @@ impl Default for PrintedDates {
         Self {
             in_text: DateSearch::new(DateOrder::DMY, english, Rules::default()),
             in_file_name: None,
+            suggested: 3,
         }
     }
 }
@@ -54,6 +58,18 @@ impl PrintedDates {
         let searches = self.in_file_name.iter();
         let first = searches.flat_map(move |search| search.find(file_name, today, is_over));
         first.chain(self.in_text.find(text, today, is_over))
+    }
+
+    /// The first dates in the order of the calendar, each one once.
+    pub(crate) fn suggested(
+        &self,
+        file_name: &str,
+        text: &str,
+        today: Date,
+        stop: &Stop,
+    ) -> BTreeSet<Date> {
+        let all = self.all(file_name, text, today, stop);
+        all.take(self.suggested).collect()
     }
 
     pub(super) fn first(
@@ -101,6 +117,29 @@ fn day(time: DateTime) -> Date {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_suggestion_has_the_first_dates() {
+        let today = Date::from_calendar_date(2024, Month::March, 31).unwrap();
+        let text = "13.02.2024, 13.02.2024 and 14.02.2024, 01.04.2024, 5 May 2023, 7 June 2022";
+        let dates = |printed: &PrintedDates, name| {
+            let found = printed.suggested(name, text, today, &Stop::new());
+            let found: Vec<_> = found.iter().map(ToString::to_string).collect();
+            found.join(" ")
+        };
+        let mut printed = PrintedDates::default();
+        // The second one is the same day, and counts too.
+        assert_eq!(dates(&printed, "2021-04-03.pdf"), "2024-02-13 2024-02-14");
+        printed.in_file_name = Some(printed.in_text.with_order("YMD".parse().unwrap()));
+        assert_eq!(dates(&printed, "2021-04-03.pdf"), "2021-04-03 2024-02-13");
+        printed.suggested = 10;
+        assert_eq!(
+            dates(&printed, ""),
+            "2022-06-07 2023-05-05 2024-02-13 2024-02-14"
+        );
+        printed.suggested = 0;
+        assert_eq!(dates(&printed, "2021-04-03.pdf"), "");
+    }
 
     #[test]
     fn the_time_zone_decides_about_the_day() {

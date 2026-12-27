@@ -924,6 +924,18 @@ fn a_value_that_cannot_be_used_is_only_a_warning_if_the_reference_starts_with_it
 }
 
 #[test]
+fn the_number_of_suggested_dates_can_be_zero() {
+    let suggested = |value| {
+        let variables = [("PAPERLESS_NUMBER_OF_SUGGESTED_DATES", value)];
+        settings(&variables).dates.suggested
+    };
+    assert_eq!(settings(&[]).dates.suggested, 3);
+    for (value, expected) in [("0", 0), ("-1", 0), ("7", 7)] {
+        assert_eq!(suggested(value), expected);
+    }
+}
+
+#[test]
 fn a_wrong_order_of_a_date_is_only_a_warning() {
     for name in ["PAPERLESS_DATE_ORDER", "PAPERLESS_FILENAME_DATE_ORDER"] {
         let loaded = load_text(&[(name, "DMM")]);

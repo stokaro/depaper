@@ -54,6 +54,7 @@ pub use area::FOLDER as IMPORT_AREA;
 pub(crate) use area::Incoming;
 use area::{Area, Sum};
 pub use dates::PrintedDates;
+pub(crate) use dates::day_of;
 pub use folder::{FolderFiles, Known, Leftover, Offered};
 pub(crate) use made::{MAIL, Made, MadeFile, OfMail, values_like};
 pub(crate) use notes::{noted_places, write_unneeded};
@@ -81,6 +82,13 @@ const FILES_AT_ONCE: usize = 8;
 /// How many files of one user are searched for properties at the same time. The
 /// server has only a few places for all, see [`Processing::properties`].
 const PROPERTIES_OF_USER: usize = 1;
+
+/// How many documents are searched for suggestions at the same time. A slow rule can take ten
+/// seconds, and needs a process of its own.
+const SEARCHES_AT_ONCE: usize = 4;
+
+/// How long such a search waits for its place.
+const LONGEST_WAIT: Duration = Duration::from_secs(20);
 
 /// How much of an incoming file is kept in memory before it goes to the disk.
 const BLOCK: usize = 1 << 20;
@@ -142,6 +150,9 @@ struct Inner {
     files: Semaphore,
     logos: Arc<Semaphore>,
     properties: PlacesById,
+    /// For the search in the text of a document, for each user and for all together.
+    searches_of_user: PlacesById,
+    searches: Semaphore,
     incoming: PlacesById,
     /// One place for each document that gets a new version, so that two versions
     /// do not plan the same number. The server imports one document at a time
@@ -191,6 +202,8 @@ impl Imports {
             files: Semaphore::new(FILES_AT_ONCE),
             logos: Arc::new(Semaphore::new(1)),
             properties: PlacesById::new(PROPERTIES_OF_USER),
+            searches_of_user: PlacesById::new(1),
+            searches: Semaphore::new(SEARCHES_AT_ONCE),
             incoming: PlacesById::new(INCOMING_OF_USER),
             versions: PlacesById::new(1),
             tidying: Mutex::new(()),
@@ -460,6 +473,17 @@ impl Imports {
 
     pub(crate) async fn place_for_properties(&self, actor: &Actor) -> Option<OwnedSemaphorePermit> {
         self.0.properties.enter_as(actor).await
+    }
+
+    /// A place for the search in the text of one document. A user has one at a time.
+    pub(crate) async fn place_for_search(&self, actor: &Actor) -> Result<impl Sized + '_, Error> {
+        let places = async {
+            let own = self.0.searches_of_user.enter_as(actor).await;
+            // Nobody closes it.
+            (own, self.0.searches.acquire().await.ok())
+        };
+        let places = tokio::time::timeout(LONGEST_WAIT, places);
+        places.await.map_err(|_| Error::Crowded)
     }
 
     /// How the next document is read, with the saved configuration.

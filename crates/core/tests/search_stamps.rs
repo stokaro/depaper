@@ -235,6 +235,7 @@ const OTHER_FUNCTIONS: &[&str] = &[
     "Imports::reset_configuration",
     "Imports::start_job",
     "Imports::start_page_edit",
+    "Imports::suggestions",
     "Imports::try_file_name",
     "Journal::open",
     "Journal::read",

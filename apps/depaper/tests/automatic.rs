@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::documents::{NewDocument, NewFile};
 use common::{Test, TestDatabase, named, owned_by};
@@ -282,6 +282,14 @@ on_every_system! {
         let other = "Zebra quilt waltz: a violin sonata by moonlight";
         let document = learner.import(&working, other, None).await;
         assert_eq!(labels(&document), NOTHING);
+        // A suggestion asks the same model, also for a document that is there already.
+        let old = learner.insert(NewDocument::default(), text(1, 40)).await;
+        let found = working.imports.suggestions(&Actor::system(), old).await.unwrap();
+        let [correspondent, kind, path, tag] = topics[1];
+        assert_eq!(found.correspondents, [correspondent]);
+        assert_eq!(found.document_types, [kind]);
+        assert_eq!(found.storage_paths, [path]);
+        assert_eq!(found.tags, [tag]);
         // What the sender has chosen stays.
         let values = ImportValues { correspondent_id: Some(topics[1][0]), ..Default::default() };
         let system = Actor::system();
@@ -470,6 +478,13 @@ on_every_system! {
         // Ben knows nothing like this letter.
         look(ben, 2, 33, None).await;
         look(closed, 0, 34, None).await;
+        // Everybody can see this document, and each one gets the own suggestion.
+        let shared = learner.insert(NewDocument::default(), text(0, 36)).await;
+        for (user, expected) in [(ada, powers[0]), (ben, powers[1])] {
+            let user = test.actor(user).await;
+            let found = working.imports.suggestions(&user, shared).await.unwrap();
+            assert_eq!(found.correspondents, [expected]);
+        }
         // The server knows nothing yet about what a superuser sees, and what everybody does.
         let system = learner.import(&working, &text(0, 35), None).await;
         assert_eq!(labels(&system), NOTHING);
@@ -804,6 +819,41 @@ async fn users_without_work_keep_nobody_out() {
     let plan = || test.archive.plan_training(Trigger::Scheduled);
     assert!(!plan().await.unwrap());
     assert!(plan().await.unwrap());
+}
+
+/// Each user can have own rules, and one of these requests must not keep the others waiting.
+#[tokio::test]
+async fn suggestions_do_not_wait_for_slow_rules() {
+    let database = TestDatabase::create(depaper_database::System::Sqlite).await;
+    let learner = Learner::new(database).await;
+    let topics = learner.topics().await;
+    learner.learn().await;
+    let test = learner.test();
+    for number in 0..150 {
+        let rule = LabelInput {
+            match_text: Some(r"((a+)+)\2$".into()),
+            match_algorithm: Some(MatchAlgorithm::RegularExpression),
+            ..named(&format!("Slow {number}"))
+        };
+        let tag = TagInput {
+            label: rule,
+            ..Default::default()
+        };
+        test.create::<Tag>(tag).await;
+    }
+    let text = format!("{} on 13.02.2024. {}!", text(0, 7), "a".repeat(60));
+    let document = learner.insert(NewDocument::default(), text).await;
+    let working = learner.importer.start().await;
+    let start = Instant::now();
+    let system = Actor::system();
+    let found = working.imports.suggestions(&system, document).await;
+    let found = found.unwrap();
+    let time = start.elapsed();
+    working.stop().await;
+    assert!(time < Duration::from_secs(15), "{time:?}");
+    assert_eq!(found.correspondents, [topics[0][0]]);
+    assert_eq!(found.tags, [topics[0][3]]);
+    assert_eq!(found.dates.len(), 1);
 }
 
 #[tokio::test]

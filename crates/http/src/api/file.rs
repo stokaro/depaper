@@ -222,6 +222,8 @@ fn written(metadata: &Metadata) -> SystemTime {
 pub(crate) struct Validators {
     tag: String,
     modified: SystemTime,
+    /// Whether the time alone says that a copy is current.
+    counts_by_time: bool,
 }
 
 impl Validators {
@@ -234,6 +236,7 @@ impl Validators {
             tag: format!("\"{mark}\""),
             // A clock can be wrong, and a time in the future is not allowed.
             modified: modified.min(SystemTime::now()).max(UNIX_EPOCH),
+            counts_by_time: true,
         }
     }
 
@@ -256,6 +259,16 @@ impl Validators {
         Self {
             tag: format!("\"{:x}\"", hasher.finish()),
             modified: modified.min(SystemTime::now()).max(UNIX_EPOCH),
+            counts_by_time: true,
+        }
+    }
+
+    /// For an answer that can change when its document does not. Then only the tag says
+    /// whether a copy is current.
+    pub fn without_time(self) -> Self {
+        Self {
+            counts_by_time: false,
+            ..self
         }
     }
 
@@ -287,6 +300,9 @@ impl Validators {
                 .flat_map(|tags| tags.split(','))
                 .map(str::trim)
                 .any(|tag| tag == "*" || tag.strip_prefix("W/").unwrap_or(tag) == self.tag);
+        }
+        if !self.counts_by_time {
+            return false;
         }
         let since = text(headers, &IF_MODIFIED_SINCE);
         let since = since.and_then(|since| httpdate::parse_http_date(since).ok());

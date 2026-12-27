@@ -150,6 +150,7 @@ fn printed_dates(settings: &depaper_config::Dates) -> PrintedDates {
     PrintedDates {
         in_file_name: order.map(|order| in_text.with_order(order)),
         in_text,
+        suggested: settings.suggested,
     }
 }
 
