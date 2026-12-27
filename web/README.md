@@ -152,6 +152,17 @@ Reading again has two ends. The task of the request only makes a task for each d
 - **`ColumnsField` has a selection that is always empty.** Only the action of an entry moves it to the other group. With an action and without a selection, React Aria 1.23 begins to drag the field after a click that comes from the keyboard or hits its middle.
 - **`OrderList`** from `src/parts/order-list.tsx` is the list for every order that a user makes: by dragging, and with two buttons for each entry. The dialogs for joining documents and for the navigation have it too.
 
+### The dashboard
+
+`src/dashboard/` is the first page after the sign-in. It shows the saved views that the user has put there, each one in a block with its first documents.
+
+- **A block that waits moves nothing.** `places.ts` keeps the last height of each block in the browser, and the block has this height until its documents are there. In the first visit, it is a guess from the number of documents.
+- **A block shows its documents only with the names of their tags,** because a row can get higher with them. After one second it shows them without. Blocks that appear in the same moment have the height of their documents. One that appears after one below it, or without the names, keeps the height that it had while it was waiting, and scrolls inside if that is too small. `showing()` in `places.ts` decides this.
+- **The blocks load seldom.** After a message about a change, all of them load once, and then not before ten times the time that this took. A tab in the background asks nothing. The rule is the one of the numbers in the navigation.
+- **A block that fails says so itself.** Its question and the ones for the names have the mark `unnoticed`, so that no message above the page moves the others. The message about missing names stands below all blocks.
+- A document that opens from a block remembers the list of the view as it is saved. The usual form and columns of a block are no change of the view.
+- The blocks move with a mouse at their handle (`use-drag.ts`), and with two buttons for the keyboard and for a finger.
+
 ### A new page
 
 `src/pages/table.ts` has all addresses, with the rights that they need and the task of a planned page. The navigation, the guards and the redirects of older addresses come from this table, and so do the entries that a user can hide (`hideable()`).
@@ -358,7 +369,7 @@ The password of a protected file stays in `passwords.ts`, in the memory of the p
 `useApp().live.listen()` gives a part of the interface all messages of the [live connection](../docs/live-connection.md), and tells when the connection begins and ends. There is one connection for the page.
 
 - `src/api/live.ts` keeps it and opens it again with growing pauses. It counts as open after its first message, and as dead after 75 seconds without one. A page never needs it, and its end does not mean that the server is away.
-- `src/start/refresh.ts` loads the lists and the open document again after a message about a change. A list loads again 5 seconds after its last answer at the earliest, because another user can import a thousand files. A request that is already running comes to its end, or a slow server would never show a list during an import. After the end of an own change of many documents, it loads at once.
+- `src/start/refresh.ts` loads the lists and the open document again after a message about a change. A list loads again 5 seconds after its last answer at the earliest, because another user can import a thousand files. A request that is already running comes to its end, or a slow server would never show a list during an import. After the end of an own change of many documents, it loads at once. The blocks of the dashboard have a longer pause.
 
 ### Uploads
 

@@ -28,11 +28,10 @@ test('the texts of a page come with the page, in one language', async ({ page })
   const asked = askedTexts(page);
   await page.goto('dashboard');
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  // The script of the start has them.
-  expect(asked).toEqual([]);
+  expect(asked).toEqual(['en/dashboard/dashboard-page']);
   await entry(page, 'Settings').click();
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
-  expect(asked).toEqual(['en/settings/settings-page']);
+  expect(asked).toEqual(['en/dashboard/dashboard-page', 'en/settings/settings-page']);
 });
 
 test('a page waits for its texts', async ({ page }) => {
@@ -63,7 +62,7 @@ test.describe('in German', () => {
     await page.goto('dashboard');
     await entry(page, 'Einstellungen').click();
     await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
-    expect(asked).toEqual(['de/start', 'de/settings/settings-page']);
+    expect(asked).toEqual(['de/start', 'de/dashboard/dashboard-page', 'de/settings/settings-page']);
   });
 });
 

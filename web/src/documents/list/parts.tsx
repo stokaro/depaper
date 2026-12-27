@@ -230,6 +230,18 @@ export const Preview = ({ document }: { document: Document }) => (
   <PreviewControl document={document} words={useList().words} />
 );
 
+export function Download({ document }: { document: Document }) {
+  const { text } = useLanguage();
+  return (
+    <IconLink
+      label={text('download-document', { title: useTitle(document) })}
+      icon={<DownloadIcon />}
+      href={downloadAddress(document)}
+      download
+    />
+  );
+}
+
 /** What can be done with a document without opening it. */
 export function CardActions({ document }: { document: Document }) {
   const { text } = useLanguage();
@@ -242,12 +254,7 @@ export function CardActions({ document }: { document: Document }) {
         {text('open')}
       </RowLink>
       <Preview document={document} />
-      <IconLink
-        label={text('download-document', { title })}
-        icon={<DownloadIcon />}
-        href={downloadAddress(document)}
-        download
-      />
+      <Download document={document} />
     </div>
   );
 }

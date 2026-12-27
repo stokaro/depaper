@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { type QueryMeta, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { CustomField, Document } from '../api/client.ts';
 import { customFieldsQuery } from '../api/queries.ts';
@@ -19,9 +19,10 @@ export function useCustomFields(
   isNeeded: boolean,
   documents: readonly Pick<Document, 'custom_fields'>[] | undefined,
   loadedAt = 0,
+  meta?: QueryMeta,
 ) {
   const isAllowed = may(useMyself(), 'view_customfield');
-  const fields = useQuery({ ...customFieldsQuery, enabled: isAllowed && isNeeded });
+  const fields = useQuery({ ...customFieldsQuery, ...(meta && { meta }), enabled: isAllowed && isNeeded });
   const { data, dataUpdatedAt, errorUpdatedAt, isFetching, refetch } = fields;
   // A failure counts too, so this asks once for each load of the documents.
   const isOld = !!data && !isFetching && Math.max(dataUpdatedAt, errorUpdatedAt) < loadedAt;
@@ -40,5 +41,6 @@ export function useCustomFields(
     fields: (isAllowed ? data : null) as CustomFields,
     seen,
     failed: fields.isError ? [fields] : [],
+    isLoading: fields.isLoading,
   };
 }

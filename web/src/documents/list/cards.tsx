@@ -115,16 +115,16 @@ function LargeCard({ document }: { document: Document }) {
   );
 }
 
-function Item({
+export function Item({
   document,
   isLarge,
   opened,
   refOf,
-}: Pick<FormProps, 'opened' | 'refOf'> & { document: Document; isLarge: boolean }) {
+}: Partial<Pick<FormProps, 'opened' | 'refOf'>> & { document: Document; isLarge: boolean }) {
   const Card = isLarge ? LargeCard : SmallCard;
   return (
     <GridListItem
-      ref={refOf(document.id)}
+      ref={refOf?.(document.id)}
       id={document.id}
       textValue={useTitle(document)}
       className={`${styles.card} ${isLarge ? styles.large : styles.small}`}

@@ -6,7 +6,6 @@ import { Frame } from '../frame/frame.tsx';
 import { notify } from '../notices/store.ts';
 import { Loading } from '../parts/loading.tsx';
 import type { App } from '../start/app.tsx';
-import { DashboardPage } from './dashboard-page.tsx';
 import { findDocument, findSerialNumber, findView, type Gone, leadToView } from './documents.ts';
 import { FailurePage } from './failure-page.tsx';
 import { MissingPage } from './missing-page.tsx';
@@ -40,7 +39,9 @@ const labels = (kind: LabelKind): RouteObject => ({
 
 /** The pages that exist, by their whole address, for example `attributes/tags`. All others are planned. */
 const ready: Record<string, RouteObject> = {
-  dashboard: { element: <DashboardPage /> },
+  dashboard: {
+    lazy: async () => ({ Component: (await import('../dashboard/dashboard-page.tsx')).DashboardPage }),
+  },
   documents: {
     lazy: async () => ({ Component: (await import('../documents/list-page.tsx')).PlainListPage }),
     shouldRevalidate: withoutFilters,

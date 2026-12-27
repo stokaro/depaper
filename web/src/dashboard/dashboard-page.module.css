@@ -1,0 +1,114 @@
+.hello {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.views,
+.side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.block {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+.block[data-dragged] {
+  opacity: 0.5;
+}
+
+/* Where the block goes when the button of the mouse is let go. */
+.block[data-target]::before {
+  position: absolute;
+  z-index: 2;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--press);
+  content: "";
+  inset-inline: 0;
+}
+
+.block[data-target="before"]::before {
+  inset-block-start: calc(var(--space-2) * -1 - 2px);
+}
+
+.block[data-target="after"]::before {
+  inset-block-end: calc(var(--space-2) * -1 - 2px);
+}
+
+.grip {
+  display: grid;
+  width: var(--control);
+  height: var(--control);
+  color: var(--ink-soft);
+  cursor: grab;
+  place-items: center;
+}
+
+/* A finger scrolls the page. It has the two buttons. */
+@media not (pointer: fine) {
+  .grip {
+    display: none;
+  }
+}
+
+.add,
+.welcome {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+}
+
+.add h2,
+.welcome h2 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.add p,
+.welcome ul {
+  margin: 0;
+}
+
+.add p {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.welcome ul {
+  display: grid;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-4);
+}
+
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+@media (width < 72rem) {
+  .parts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}

@@ -1,11 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { Document } from '../api/client.ts';
 import type { LiveMessage } from '../api/live.ts';
-import { documentQuery, tasks, trash } from '../api/queries.ts';
+import { dashboard, documentQuery, tasks, trash } from '../api/queries.ts';
 import { progressFrom } from '../uploads/progress.ts';
 import { numbersChanged, untilNumbers, viewNumbers } from '../views/use-numbers.ts';
 import type { Live } from './live.ts';
-import { loader } from './loader.ts';
+import { loader, seldom } from './loader.ts';
 
 /** The document in this message, if it is about a change. */
 function changedDocument({ type, data }: LiveMessage): { id: number; modified: number } | undefined {
@@ -17,6 +17,8 @@ function changedDocument({ type, data }: LiveMessage): { id: number; modified: n
 /** Keeps the lists and an open document up to date. The result loads the lists for another reason. */
 export function startRefresh(queries: QueryClient, live: Live): { lists: () => void } {
   const lists = loader(queries, 'documents');
+  // Eight lists at once, on a page that stays open all day. So they come as seldom as the numbers.
+  const blocks = loader(queries, dashboard, undefined, seldom);
   const trashed = loader(queries, trash);
   const numbers = loader(queries, viewNumbers, untilNumbers);
   const taskCounts = loader(queries, tasks);
@@ -31,6 +33,7 @@ export function startRefresh(queries: QueryClient, live: Live): { lists: () => v
       if (type === 'bulk_operation_status') {
         // The user waits for the new values.
         lists.now();
+        blocks.soon();
         queries.invalidateQueries({ queryKey: ['document'] });
       }
       const step = progressFrom(message);
@@ -39,6 +42,7 @@ export function startRefresh(queries: QueryClient, live: Live): { lists: () => v
       if (step?.hasDocument) countAgain();
       if (type !== 'documents_deleted' && type !== 'document_updated') return;
       lists.soon();
+      blocks.soon();
       trashed.soon();
       countAgain();
       const changed = changedDocument(message);
@@ -51,6 +55,7 @@ export function startRefresh(queries: QueryClient, live: Live): { lists: () => v
     onChange: (isOpen) => {
       if (isOpen && wasOpen) {
         lists.soon();
+        blocks.soon();
         trashed.soon();
         countAgain();
         taskCounts.soon();
@@ -59,5 +64,10 @@ export function startRefresh(queries: QueryClient, live: Live): { lists: () => v
       wasOpen ||= isOpen;
     },
   });
-  return { lists: lists.soon };
+  return {
+    lists: () => {
+      lists.soon();
+      blocks.soon();
+    },
+  };
 }

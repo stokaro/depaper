@@ -3,6 +3,7 @@ import { Cell, Column, Row, Table, TableBody, TableHeader } from 'react-aria-com
 import type { CustomField, Document } from '../../api/client.ts';
 import { RowCheck } from '../../parts/check-field.tsx';
 import styles from '../../parts/choice-table.module.css';
+import { insideRow } from '../../parts/row-link.tsx';
 import { UserText } from '../../parts/user-text.tsx';
 import { useLanguage } from '../../text/language.tsx';
 import { useFormats } from '../../text/use-formats.ts';
@@ -11,11 +12,11 @@ import { type FieldId, fields } from '../display.ts';
 import type { Order, OrderField } from '../list-address.ts';
 import { useList } from './context.tsx';
 import { CustomCell } from './custom.tsx';
-import { Attribute, Notes, Preview, Serial, Shared, Tags, TitleLink, useTitle } from './parts.tsx';
+import { Attribute, Download, Notes, Preview, Serial, Shared, Tags, TitleLink, useTitle } from './parts.tsx';
 import type { FormProps } from './types.ts';
 
-const isNumber = (id: FieldId) => id === 'pagecount';
-const isAmount = ({ data_type }: CustomField) => ['integer', 'float', 'monetary'].includes(data_type);
+export const isNumber = (id: FieldId) => id === 'pagecount';
+export const isAmount = ({ data_type }: CustomField) => ['integer', 'float', 'monetary'].includes(data_type);
 
 const customWidths: Record<CustomField['data_type'], string> = {
   string: 'minmax(8rem, 1fr)',
@@ -60,27 +61,35 @@ function Value({ id, document }: { id: FieldId; document: Document }) {
   }
 }
 
-function DocumentRow({
+export function DocumentRow({
   document,
   opened,
   refOf,
-}: Pick<FormProps, 'opened' | 'refOf'> & { document: Document }) {
+  isPlain = false,
+}: Partial<Pick<FormProps, 'opened' | 'refOf'>> & { document: Document; isPlain?: boolean }) {
   const { visible, columns } = useList();
   const title = useTitle(document);
   return (
     <Row
-      ref={refOf(document.id)}
+      ref={refOf?.(document.id)}
       id={document.id}
       className={styles.row ?? ''}
       textValue={title}
       data-document={document.id}
       data-opened={document.id === opened || undefined}
     >
-      <Cell className={`${styles.cell} ${styles.check}`}>
-        <RowCheck />
-      </Cell>
+      {!isPlain && (
+        <Cell className={`${styles.cell} ${styles.check}`}>
+          <RowCheck />
+        </Cell>
+      )}
       <Cell className={`${styles.cell} ${styles.preview}`}>
         <Preview document={document} />
+        {isPlain && (
+          <span {...insideRow}>
+            <Download document={document} />
+          </span>
+        )}
       </Cell>
       {visible.map((id) => (
         <Cell key={id} className={`${styles.cell} ${isNumber(id) ? styles.number : ''}`}>
@@ -96,6 +105,29 @@ function DocumentRow({
   );
 }
 
+/**
+ * The columns of the list, the first one or two for the controls of a row. With `isTight`, all of them have to fit into
+ * the window, so a long text gets shorter.
+ */
+export function useWidths(controls: number, isTight = false): CSSProperties {
+  const { visible, columns } = useList();
+  const own = [
+    ...visible.map((id) => fields[id].width),
+    ...columns.map(({ data_type }) => customWidths[data_type]),
+  ];
+  const widths = [
+    ...Array.from({ length: controls }, () => 'max-content'),
+    ...own.map((width) => (isTight && width !== 'max-content' ? 'minmax(0, 1fr)' : width)),
+  ];
+  return { '--columns': widths.join(' ') } as CSSProperties;
+}
+
+/** A row needs a name for screen readers: its title, or the first column of a view without it. */
+export function useRowHeader(): FieldId | number | undefined {
+  const { visible, columns } = useList();
+  return visible.includes('title') ? 'title' : (visible[0] ?? columns[0]?.id);
+}
+
 /** One line for each document. A narrow window scrolls it sideways inside of its own area. */
 export function DocumentTable({
   documents,
@@ -109,17 +141,12 @@ export function DocumentTable({
   const { text } = useLanguage();
   const list = useList();
   const { visible, columns } = list;
-  const widths = [
-    'max-content',
-    'max-content',
-    ...visible.map((id) => fields[id].width),
-    ...columns.map(({ data_type }) => customWidths[data_type]),
-  ];
+  const header = useRowHeader();
   return (
     <Table
       aria-label={text('title-documents')}
       className={styles.table ?? ''}
-      style={{ '--columns': widths.join(' ') } as CSSProperties}
+      style={useWidths(2)}
       selectionMode="multiple"
       // The page decides what Escape does (#150).
       escapeKeyBehavior="none"
@@ -142,7 +169,7 @@ export function DocumentTable({
             <Column
               key={id}
               id={sort ?? id}
-              isRowHeader={id === 'title'}
+              isRowHeader={id === header}
               allowsSorting={!!sort}
               className={`${styles.column} ${isNumber(id) ? styles.number : ''}`}
             >
@@ -154,6 +181,7 @@ export function DocumentTable({
           <Column
             key={field.id}
             id={customKey(field.id)}
+            isRowHeader={field.id === header}
             allowsSorting
             className={`${styles.column} ${isAmount(field) ? styles.number : ''}`}
           >

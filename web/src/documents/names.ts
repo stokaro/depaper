@@ -1,4 +1,4 @@
-import { type UseQueryResult, useQuery } from '@tanstack/react-query';
+import { type QueryMeta, type UseQueryResult, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 import type { Document, Name, Tag } from '../api/client.ts';
 import {
@@ -28,9 +28,18 @@ export interface Names {
 /**
  * Loads the names. An ID without a name can belong to something that is newer
  * than the names. So for the shown documents, this asks for the names once
- * more before the page calls an ID private.
+ * more before the page calls an ID private. A page that says itself what is missing gives `unnoticed` as `meta`.
  */
-export function useNames(documents?: Document[], loadedAt = 0): { names: Names; failed: UseQueryResult[] } {
+export function useNames(
+  documents?: Document[],
+  loadedAt = 0,
+  meta?: QueryMeta,
+): {
+  names: Names;
+  failed: UseQueryResult[];
+  /** Some names are on their way for the first time. */
+  isLoading: boolean;
+} {
   const myself = useMyself();
   const [seesCorrespondents, seesTypes, seesPaths, seesTags, seesOwners] = [
     may(myself, 'view_correspondent'),
@@ -39,11 +48,12 @@ export function useNames(documents?: Document[], loadedAt = 0): { names: Names; 
     may(myself, 'view_tag'),
     may(myself, 'view_user'),
   ];
-  const correspondents = useQuery({ ...correspondentsQuery, enabled: seesCorrespondents });
-  const documentTypes = useQuery({ ...documentTypesQuery, enabled: seesTypes });
-  const storagePaths = useQuery({ ...storagePathsQuery, enabled: seesPaths });
-  const tags = useQuery({ ...tagsQuery, enabled: seesTags });
-  const owners = useQuery({ ...ownersQuery, enabled: seesOwners });
+  const more = meta && { meta };
+  const correspondents = useQuery({ ...correspondentsQuery, ...more, enabled: seesCorrespondents });
+  const documentTypes = useQuery({ ...documentTypesQuery, ...more, enabled: seesTypes });
+  const storagePaths = useQuery({ ...storagePathsQuery, ...more, enabled: seesPaths });
+  const tags = useQuery({ ...tagsQuery, ...more, enabled: seesTags });
+  const owners = useQuery({ ...ownersQuery, ...more, enabled: seesOwners });
 
   useEffect(() => {
     const refresh = (
@@ -86,8 +96,10 @@ export function useNames(documents?: Document[], loadedAt = 0): { names: Names; 
       user,
     ],
   );
+  const all = [correspondents, documentTypes, storagePaths, tags, owners];
   return {
     names,
-    failed: [correspondents, documentTypes, storagePaths, tags, owners].filter((query) => query.isError),
+    failed: all.filter((query) => query.isError),
+    isLoading: all.some((query) => query.isLoading),
   };
 }
