@@ -22,6 +22,7 @@ import { EmptyState, Failure, Message, useFailureText } from '../parts/message.t
 import { Page } from '../parts/page.tsx';
 import { RemovalQuestion } from '../parts/removal-question.tsx';
 import { insideRow, RowButton, RowLink } from '../parts/row-link.tsx';
+import { SearchFilter } from '../parts/search-filter.tsx';
 import { SelectField } from '../parts/select-field.tsx';
 import { useSaveOnTheSide } from '../preferences/save.ts';
 import { useMyself, usePreference } from '../start/app.tsx';
@@ -38,7 +39,6 @@ import {
 } from './address.ts';
 import { kinds, type LabelKind, labelsQuery, newTitles, rightTo } from './kinds.ts';
 import styles from './labels-page.module.css';
-import { NameFilter } from './name-filter.tsx';
 import { alsoGone, type LabelRow, rowsOf } from './rows.ts';
 import { useDeletion } from './use-deletion.ts';
 import { useLabelSelection } from './use-label-selection.ts';
@@ -163,7 +163,9 @@ export function LabelsPage({ kind }: { kind: LabelKind }) {
     >
       <AttributeTabs />
       <div className={styles.tools}>
-        <NameFilter
+        <SearchFilter
+          label={text('labels-filter')}
+          className={styles.filter}
           value={name}
           onChange={(next) => setAddress((current) => withName(current, next), { replace: true })}
         />

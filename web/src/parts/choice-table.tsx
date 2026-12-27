@@ -46,7 +46,7 @@ export function ChoiceTable<Item extends { id: number }>({
   items: readonly Item[];
   columns: readonly ChoiceColumn<Item>[];
   nameOf: (item: Item) => string;
-  selection: RowSelection;
+  selection: Omit<RowSelection, 'choose'>;
   /** The user can do nothing with this row, so nobody can choose it. */
   isFixed?: (item: Item) => boolean;
   /** For a table with columns that can be sorted. */
