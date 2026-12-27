@@ -196,6 +196,9 @@ on_every_old_system! {
             JOIN depaper_document_texts AS text ON file_id = file.id ORDER BY file.id").await;
         let same = "id, checksum, archive_checksum, page_count, filename, content";
         assert_eq!(new, old.old_rows(same, "documents_document ORDER BY id").await);
+        // The server does not have to count the texts later.
+        let uncounted = "depaper_document_files WHERE character_count IS NULL";
+        assert_eq!(old.rows("COUNT(*)", uncounted).await, ["0"]);
         // The old database also has tags for later versions, and shows them
         // nowhere.
         let same = "documents_document_tags WHERE document_id NOT IN (8, 9, 10) ORDER BY id";

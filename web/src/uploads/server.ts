@@ -1,7 +1,7 @@
 import { apiAddress } from '../address.ts';
 import { api, body, changeHeaders, RequestError } from '../api/client.ts';
 import type { components } from '../api/schema.ts';
-import { answerLimit, report } from '../api/server-state.ts';
+import { answerLimit, fileArrived, fileLost, report } from '../api/server-state.ts';
 import type { UploadServer } from './store.ts';
 import { taskFrom } from './task.ts';
 
@@ -26,6 +26,7 @@ const send: UploadServer['send'] = (file, key, onSent) =>
     request.upload.onload = () => onSent(1);
     const fail = (error: RequestError) => {
       report(error.kind, false, error.wait);
+      if (error.kind === 'away') fileLost();
       refuse(error);
     };
     request.onerror = () => fail(new RequestError(undefined));
@@ -43,6 +44,7 @@ const send: UploadServer['send'] = (file, key, onSent) =>
         );
       }
       report();
+      fileArrived();
       accept(String(answer));
     };
     // The form has its own copy of the file. This line keeps the copy until the end. Without it, WebKit can

@@ -54,6 +54,8 @@ Each user decides which views are on the own dashboard and in the own sidebar. T
 
 `sidebar_views_show_count` switches the numbers of documents on and off. The server does not know which filters a view stands for. So a client turns the rules of its views into parameters of the list, and asks for [all numbers with one request](documents.md#the-numbers-of-many-lists).
 
+The dashboard also has the numbers of `GET /api/statistics/`, such as the documents in the inbox and the types of files. They count what the user may see, and with the right `view_global_statistics` the whole archive. They come after the documents of the views, so nothing waits for them.
+
 The dashboard asks for each view with one `GET /api/documents/`, for the first page with the `page_size` of the view. A view without a form is a table there, and one without columns has the date, the title, the tags and the correspondent.
 
 - In version 9 of the API, a view has the fields `show_on_dashboard` and `show_in_sidebar` instead. They come from the lists of the user who asks, and change only them. Version 10 ignores the two fields.

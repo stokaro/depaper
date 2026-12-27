@@ -45,7 +45,7 @@ import {
   type Task,
   tasksQuery,
 } from './requests.ts';
-import { canGo, hasFailed, newDocumentOf } from './task.ts';
+import { canGo, hasFailed, newDocumentOf, numbersOf } from './task.ts';
 import { TaskFilterFields } from './task-filters.tsx';
 import styles from './tasks-page.module.css';
 
@@ -239,6 +239,7 @@ export function TasksPage() {
           const { data, isPlaceholderData = false } = lists[index] ?? {};
           if (!data?.count) return null;
           const title = text(titles[group]);
+          const numbers = numbersOf(data.entries);
           return (
             <section key={group} aria-label={title} aria-busy={isPlaceholderData} className={styles.group}>
               {!shown && <h2>{title}</h2>}
@@ -250,6 +251,7 @@ export function TasksPage() {
                     isChosen={chosen.includes(task.id)}
                     isOpen={open.includes(task.id)}
                     olderCopy={olderCopies?.get(task.related_document_ids[0] ?? 0)}
+                    number={numbers.get(task.id)}
                     {...actions}
                     onDismiss={mayDismiss ? actions.onDismiss : undefined}
                   />

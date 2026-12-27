@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from './requests.ts';
-import { canGo, factsOf, formatted, hasFailed } from './task.ts';
+import { canGo, factsOf, formatted, hasFailed, numbersOf } from './task.ts';
 
 const task = (rest: Partial<Task>): Task => ({
   id: 1,
@@ -93,6 +93,26 @@ describe('a task', () => {
     expect(canGo({ status: 'success', acknowledged: true })).toBe(false);
     expect([hasFailed({ status: 'revoked' }), hasFailed({ status: 'started' })]).toEqual([true, false]);
   });
+});
+
+it('entries with the same name in the same minute have a number, and the older one the first', () => {
+  const file = (id: number, filename: string, second: string) =>
+    task({ id, date_created: `2026-01-01T00:0${second}Z`, input_data: { filename } });
+  const entries = [
+    file(9, 'a.pdf', '1:59'),
+    file(8, 'b.pdf', '1:58'),
+    file(7, 'a.pdf', '1:00'),
+    file(6, 'a.pdf', '0:59'),
+    task({ id: 5, date_created: '2026-01-01T00:01:30Z', task_type: 'empty_trash' }),
+    task({ id: 4, date_created: '2026-01-01T00:01:20Z', task_type: 'empty_trash' }),
+    task({ id: 3, date_created: '2026-01-01T00:01:10Z', task_type: 'train_classifier' }),
+  ];
+  expect([...numbersOf(entries)]).toEqual([
+    [7, 1],
+    [9, 2],
+    [4, 1],
+    [5, 2],
+  ]);
 });
 
 it('data without content has no text', () => {

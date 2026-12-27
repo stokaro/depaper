@@ -167,6 +167,7 @@ impl NewFile {
             ("page_count", self.page_count.into()),
             ("original_name", original_name.into()),
             ("original_name_fold", original_name.map(folded).into()),
+            ("character_count", (self.text.chars().count() as i64).into()),
         ];
         let paths = [
             PathColumn::Original.values(None),

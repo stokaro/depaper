@@ -67,6 +67,26 @@ export function newDocumentOf(task: Task): number | undefined {
   return document?.isNew ? document.id : undefined;
 }
 
+/**
+ * A number for each entry that has the name of another one and was added in the same minute, for example because
+ * somebody has uploaded a file twice. Without it, a screen reader could not tell them apart. The oldest one is the
+ * first, so a new entry changes no other number.
+ */
+export function numbersOf(tasks: readonly Task[]): ReadonlyMap<number, number> {
+  const same = new Map<string, number[]>();
+  for (const task of tasks) {
+    const { file, operation } = factsOf(task);
+    const key = [task.date_created.slice(0, 16), task.task_type, operation, file].join('\n');
+    same.set(key, [...(same.get(key) ?? []), task.id]);
+  }
+  const groups = [...same.values()].filter((ids) => ids.length > 1);
+  return new Map(
+    groups.flatMap((ids) =>
+      ids.toSorted((one, other) => one - other).map((id, index): [number, number] => [id, index + 1]),
+    ),
+  );
+}
+
 /** The input or the result as a text with lines. Nothing for an empty one. */
 export const formatted = (data: object | null): string | undefined =>
   data && Object.keys(data).length > 0 ? JSON.stringify(data, null, 2) : undefined;

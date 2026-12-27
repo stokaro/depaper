@@ -23,14 +23,14 @@ use depaper_database::{Database, FromRow, System};
 use ring::pbkdf2;
 use tokio::time::sleep;
 
-#[allow(unused_imports, reason = "only the tests of imports need it")]
-pub use database::check_path_keys;
 #[allow(
     unused_imports,
     reason = "only a test that starts the program needs it"
 )]
 pub use database::ptah_program;
 pub use database::{TestDatabase, ptah, random_password};
+#[allow(unused_imports, reason = "only the tests of imports need them")]
+pub use database::{check_lengths, check_path_keys};
 #[allow(unused_imports, reason = "not every test file needs both")]
 pub use documents::{NewDocument, NewFile};
 

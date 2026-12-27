@@ -1528,49 +1528,6 @@
             }
           }
         ]
-      },
-      {
-        "for": [
-          "stranger v9",
-          "stranger v10"
-        ],
-        "answers": [
-          {
-            "status": 200,
-            "headers": {
-              "allow": "GET, HEAD, OPTIONS",
-              "content-type": "application/json",
-              "x-api-version": "10",
-              "x-version": "3.6.3"
-            },
-            "body": {
-              "character_count": 1351,
-              "correspondent_count": 1,
-              "current_asn": 102,
-              "document_file_type_counts": [
-                {
-                  "mime_type": "application/pdf",
-                  "mime_type_count": 4
-                },
-                {
-                  "mime_type": "text/plain",
-                  "mime_type_count": 2
-                },
-                {
-                  "mime_type": "text/csv",
-                  "mime_type_count": 1
-                }
-              ],
-              "document_type_count": 0,
-              "documents_inbox": null,
-              "documents_total": 7,
-              "inbox_tag": null,
-              "inbox_tags": null,
-              "storage_path_count": 0,
-              "tag_count": 0
-            }
-          }
-        ]
       }
     ]
   },

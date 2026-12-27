@@ -15,6 +15,7 @@ mod processed_mails;
 mod saved_views;
 mod second_factor;
 mod share_links;
+mod statistics;
 mod storage_paths;
 mod tags;
 mod tasks;
@@ -50,6 +51,7 @@ pub(crate) fn router(state: Arc<State>) -> Router {
         .fold(Api::new(state), Api::endpoint)
         .endpoint(bulk_objects::endpoint())
         .endpoint(mail_accounts::endpoint())
+        .endpoint(statistics::endpoint())
         .endpoint(storage_paths::endpoint())
         .endpoint(token::endpoint())
         .endpoint(trash::endpoint())

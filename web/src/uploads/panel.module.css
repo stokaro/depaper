@@ -66,6 +66,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A finger needs 24 pixels, and a line of text has fewer. */
+.state > a {
+  padding-block: 0.2rem;
+}
+
 .step,
 .failed {
   display: flex;

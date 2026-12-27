@@ -366,7 +366,7 @@ impl Input for Job {
     }
 }
 
-async fn cancel(call: Call, body: Body<Cancel>) -> Result<Json<CancelledJson>, Failure> {
+async fn cancel(call: Call, body: Body<Cancel>) -> Result<Json<CanceledJson>, Failure> {
     let Cancel {
         tasks,
         all,
@@ -376,17 +376,17 @@ async fn cancel(call: Call, body: Body<Cancel>) -> Result<Json<CancelledJson>, F
         return Err(Failure::invalid("non_field_errors", Text::TasksOrAll));
     }
     let archive = &call.request.state.archive;
-    let cancelled = archive
+    let canceled = archive
         .cancel_tasks(&call.actor, tasks.as_deref(), everyone == Some(true))
         .await?;
-    Ok(Json(CancelledJson { cancelled }))
+    Ok(Json(CanceledJson { canceled }))
 }
 
 #[derive(Serialize, JsonSchema)]
-#[schemars(rename = "CancelledTasks")]
-struct CancelledJson {
+#[schemars(rename = "CanceledTasks")]
+struct CanceledJson {
     /// The number that were still waiting and are now revoked.
-    cancelled: u64,
+    canceled: u64,
 }
 
 struct Cancel {

@@ -167,6 +167,13 @@ export interface Messages {
   'dashboard-no-views': undefined;
   'dashboard-no-views-help': undefined;
   'dashboard-choose-views': undefined;
+  'statistics': undefined;
+  'statistics-failed': undefined;
+  'statistics-serial': undefined;
+  'statistics-characters': undefined;
+  'statistics-types': undefined;
+  'statistics-other': undefined;
+  'statistics-whole': undefined;
   'dashboard-welcome': undefined;
   'dashboard-first-document': undefined;
   'dashboard-first-view': undefined;
@@ -713,7 +720,7 @@ export interface Messages {
   'read-waiting': undefined;
   'read-progress': { count: number; done: string | number };
   'read-done': { count: number };
-  'read-cancelled': { count: number };
+  'read-canceled': { count: number };
   'read-partly': { count: number; all: string | number };
   'read-more-failed': { count: number };
   'read-failed': { count: number };
@@ -839,6 +846,7 @@ export interface Messages {
   'tasks-dismiss-failed': undefined;
   'tasks-dismiss-open': undefined;
   'task-entry': { name: string | number; time: string | number };
+  'task-entry-number': { name: string | number; time: string | number; number: string | number };
   'task-type': { type: 'consume_file' | 'mail_fetch' | 'bulk_update' | 'bulk_delete' | 'bulk_restore' | 'reprocess_document' | 'apply_ai_suggestions' | 'build_share_link' | 'check_workflows' | 'empty_trash' | 'sanity_check' | 'train_classifier' | 'llm_index' | 'other'; name: string | number };
   'task-source': { source: 'web_ui' | 'api_upload' | 'folder_consume' | 'email_consume' | 'scheduled' | 'manual' | 'system' | 'other'; name: string | number };
   'task-operation': { operation: 'set_correspondent' | 'set_document_type' | 'set_storage_path' | 'add_tag' | 'remove_tag' | 'modify_tags' | 'modify_custom_fields' | 'set_permissions' | 'run_workflow' | 'delete' | 'reprocess' | 'rotate' | 'merge' | 'edit_pdf' | 'remove_password' | 'other'; name: string | number };

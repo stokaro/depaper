@@ -93,7 +93,8 @@ pub struct World {
 
 /// Each account has the same ID in both worlds.
 pub struct Accounts<'a> {
-    /// The owner of the visible objects, with all global permissions.
+    /// The owner of the visible objects, with all global permissions that do not show
+    /// anything about hidden ones.
     pub reader: User<'a>,
     /// The owner of the hidden objects.
     pub other: User<'a>,
@@ -197,7 +198,9 @@ impl World {
         let rights = Kind::ALL.iter();
         let rights = rights.flat_map(|kind| Action::ALL.map(|action| Right::To(action, *kind)));
         let codes: Vec<_> = rights
-            .chain([Right::ViewGlobalStatistics, Right::ViewSystemMonitoring])
+            // `ViewGlobalStatistics` shows the numbers of the whole archive on purpose, so
+            // the reader does not have it.
+            .chain([Right::ViewSystemMonitoring])
             .map(Right::code)
             .collect();
         let codes: Vec<_> = codes.iter().map(String::as_str).collect();

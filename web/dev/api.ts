@@ -17,6 +17,7 @@ import { filtered, selectionData, sorted, withHit } from './list.ts';
 import type { Listen } from './live.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
+import { statisticsOf } from './statistics.ts';
 import { createTasks } from './tasks.ts';
 import { createTrash, serverSettings } from './trash.ts';
 import { answerViews } from './views.ts';
@@ -200,6 +201,11 @@ function createOne(archive: Archive): Api {
       if (request.method !== 'POST')
         return listAnswer(trash.list(reader.id, reader.rights, url.searchParams), url);
       return trash.change(reader.id, reader.rights, (await request.json()) as object);
+    }
+    if (resource === 'statistics') {
+      const { id: reader, rights } = rightsOf(request);
+      const documents = archive.documents.filter((one) => accessOf(one, reader, rights).view);
+      return json(statisticsOf({ ...archive, documents }));
     }
     if (resource !== 'documents') return missing();
     if (id === 'post_document') {

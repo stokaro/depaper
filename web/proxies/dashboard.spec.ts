@@ -6,6 +6,12 @@ import { Archive } from './archive.ts';
 const base = 'http://localhost:9480';
 const more = ['view_savedview', 'add_savedview', 'change_savedview'];
 const block = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
+/** The number behind a name in the last part of the page. */
+const numberOf = (page: Page, name: string) =>
+  block(page, 'The archive in numbers')
+    .locator('dl > div')
+    .filter({ has: page.locator('dt', { hasText: name }) })
+    .locator('dd');
 const rows = (page: Page, name: string) => block(page, name).locator('[data-document]');
 
 test('the views of the user show their documents, and a new one appears without a reload', async ({
@@ -44,8 +50,15 @@ test('the views of the user show their documents, and a new one appears without 
   );
   expect(shown).toEqual(documents);
 
+  // The numbers are those of this user, although the archive has more.
+  await expect(numberOf(page, 'Documents')).toHaveText('3');
+  await expect(numberOf(page, 'Tags')).toHaveText('1');
+  const texts = await Promise.all(documents.map(async (id) => (await archive.read(id)).content));
+  await expect(numberOf(page, 'Letters in all texts')).toHaveText(String([...texts.join('')].length));
+
   const late = await archive.import(`d-${own}.txt`, `d ${own}\n`);
   await expect(rows(page, `All ${own}`)).toHaveCount(4, { timeout: 15_000 });
+  await expect(numberOf(page, 'Documents')).toHaveText('4', { timeout: 15_000 });
   await archive.change(late, { tags: [tag] });
   await expect(block(page, `Bills ${own}`)).toContainText(/4\W* documents/, { timeout: 15_000 });
 

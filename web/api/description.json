@@ -956,9 +956,9 @@
         },
         "type": "object"
       },
-      "CancelledTasks": {
+      "CanceledTasks": {
         "properties": {
-          "cancelled": {
+          "canceled": {
             "description": "The number that were still waiting and are now revoked.",
             "format": "uint64",
             "minimum": 0,
@@ -966,7 +966,7 @@
           }
         },
         "required": [
-          "cancelled"
+          "canceled"
         ],
         "type": "object"
       },
@@ -2344,6 +2344,23 @@
           "prefix",
           "key",
           "value"
+        ],
+        "type": "object"
+      },
+      "FileTypeCount": {
+        "properties": {
+          "mime_type": {
+            "type": "string"
+          },
+          "mime_type_count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mime_type",
+          "mime_type_count"
         ],
         "type": "object"
       },
@@ -7171,6 +7188,95 @@
         },
         "required": [
           "task_id"
+        ],
+        "type": "object"
+      },
+      "Statistics": {
+        "description": "How much the archive has. Everything counts only what the user can see. A\nsuperuser and a user with `view_global_statistics` get the numbers of the\nwhole archive. Documents in the trash and older versions do not count.",
+        "properties": {
+          "character_count": {
+            "description": "The characters in the texts of all documents",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "character_count_is_complete": {
+            "description": "Only Depaper has this. False for some time after an update of the server,\nwhile it still counts the texts of an older version",
+            "type": "boolean"
+          },
+          "correspondent_count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "current_asn": {
+            "description": "The highest archive serial number, or 0 if no document has one",
+            "format": "int64",
+            "type": "integer"
+          },
+          "document_file_type_counts": {
+            "description": "The types of the original files, the largest number first",
+            "items": {
+              "$ref": "#/components/schemas/FileTypeCount"
+            },
+            "type": "array"
+          },
+          "document_type_count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "documents_inbox": {
+            "description": "The documents with an inbox tag. Null if there is no such tag.",
+            "format": "uint64",
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "documents_total": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "inbox_tag": {
+            "description": "The first inbox tag, or null",
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "inbox_tags": {
+            "description": "All inbox tags, or null",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "storage_path_count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tag_count": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "documents_total",
+          "documents_inbox",
+          "inbox_tag",
+          "inbox_tags",
+          "document_file_type_counts",
+          "character_count",
+          "character_count_is_complete",
+          "tag_count",
+          "correspondent_count",
+          "document_type_count",
+          "storage_path_count",
+          "current_asn"
         ],
         "type": "object"
       },
@@ -18127,6 +18233,58 @@
         ]
       }
     },
+    "/api/statistics/": {
+      "get": {
+        "operationId": "statistics_retrieve",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Statistics"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has no success"
+          }
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "tokenAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "tags": [
+          "statistics"
+        ]
+      }
+    },
     "/api/storage_paths/": {
       "get": {
         "operationId": "storage_paths_list",
@@ -19760,7 +19918,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CancelledTasks"
+                  "$ref": "#/components/schemas/CanceledTasks"
                 }
               }
             },

@@ -47,7 +47,7 @@ it('counts the readings of the time in which the request ran, until the last one
   expect(heard).toEqual([1]);
   readings = [{ status: 'success' }, { status: 'failure', id: 7, reason: 'Damaged.' }, { status: 'revoked' }];
   await vi.advanceTimersByTimeAsync(1000);
-  expect(await end).toEqual({ count: 1, cancelled: 1, failed: [{ id: 7, reason: 'Damaged.' }] });
+  expect(await end).toEqual({ count: 1, canceled: 1, failed: [{ id: 7, reason: 'Damaged.' }] });
   for (const query of asked) {
     expect(query.get('task_type')).toBe('reprocess_document');
     expect(query.get('date_created_after')).toBe(period.date_started);
