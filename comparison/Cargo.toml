@@ -11,7 +11,7 @@ repository.workspace = true
 [dependencies]
 anyhow = "1.0.100"
 # The project of the same owner for archives. It is not on crates.io.
-arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "e01829937bf9bb2c94f13518cdce9ce50e14b307" }
+arcforge-sdk = { git = "https://github.com/stokaro/arcforge", rev = "1ce1ebfcf152b6d5ea3fdba9d32c599dd278c5b9" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.22.1"
 clap = { version = "4.6.10", features = ["derive"] }

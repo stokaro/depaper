@@ -36,7 +36,7 @@ The import takes `docx`, `doc`, `odt`, `rtf`, `xlsx`, `xls`, `ods`, `pptx`, `pps
 
 ### The boundary
 
-The child process calls [depaper-office](../../crates/office). It supplies the file, the ArcForge directory for packaged documents and the log messages. It removes an unambiguous ZIP trailer from a temporary copy only. Each part and the total of distinct parts have a 256 MiB budget. Individual readers can ask for less. The [Uturis reader](https://github.com/stokaro/uturis/tree/main/crates/office) returns text, properties, PDF pages and a typed list of losses. Depaper keeps the worker limits, text comparison, text layer and PDF/A conversion. See [the record about engines](document-engines.md).
+The child process calls [depaper-office](../../crates/office). It supplies the file, the ArcForge directory for packaged documents and the log messages. It removes an unambiguous ZIP trailer from a temporary copy only. Each reader has a limit for the part that it asks for, and the child process has one for all of them together, so the adapter adds none. A damaged part does not refuse a file: Uturis goes on with the others and names what is missing. The [Uturis reader](https://github.com/stokaro/uturis/tree/main/crates/office) returns text, properties, PDF pages and a typed list of losses. Depaper keeps the worker limits, text comparison, text layer and PDF/A conversion. See [the record about engines](document-engines.md).
 
 The libraries are always a part of the program. Until #116 they were behind a feature, and a job of CI of its own built them.
 
@@ -533,7 +533,7 @@ The public set for [Uturis #8](https://github.com/stokaro/uturis/issues/8) is th
 
 Keep the files outside the repository. Use a fresh process for each file and a separate empty output folder per run. Give the same bytes and lowercase extension to the `convert` example of depaper-office at 5ce43e0 and to the one here. Use the same fonts, time zone and wall clock (2026-01-20 12:00:00 UTC). Leave monotonic time running. WordCraft can record the current time. Compare the exit status and SHA-256 of every output file, including extra PDF pages of mail, without rewriting the outputs. Record timeouts separately.
 
-For `testWORD_null_style.docx`, WordCraft can draw the file but ArcForge cannot supply all the XML for a second reading. Keep the PDF and report `NotCompared`. Limits, checksum errors and password requests still stop the read.
+For `testWORD_null_style.docx`, WordCraft can draw the file but ArcForge cannot supply all the XML for a second reading. Keep the PDF and report `NotCompared`. The same holds for a part with a wrong checksum. A password request still stops the read.
 
 ## Files made to break the converter
 

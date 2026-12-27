@@ -7705,7 +7705,8 @@ export interface operations {
             };
             header?: never;
             path: {
-                id: number;
+                /** @description The name of a log, for example `paperless` */
+                id: string;
             };
             cookie?: never;
         };

@@ -165,7 +165,6 @@ export const pages: MainPage[] = [
     icon: LogIcon,
     group: 'administer',
     rights: ['staff'],
-    planned: 174,
   },
 ];
 
