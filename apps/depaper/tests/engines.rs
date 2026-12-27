@@ -9,6 +9,7 @@ mod files;
 mod importer;
 #[allow(dead_code)]
 mod killed;
+mod mailroom;
 mod page_edits;
 #[allow(dead_code)]
 mod program;

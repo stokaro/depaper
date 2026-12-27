@@ -5,13 +5,15 @@ use std::io::ErrorKind;
 
 use depaper_database::Connection;
 use depaper_processing::{ArchiveFile, Stop};
-use depaper_tasks::{Kind as TaskKind, NewTask, Trigger, add};
+use depaper_tasks::{Kind as TaskKind, NewTask, Task, Trigger, add};
+use serde_json::Value;
 
 use super::area::Incoming;
 use super::place::Place;
 use super::target::ImportTarget;
 use super::values::ImportValues;
 use super::{Described, Imports, blocking};
+use crate::mails::{self, MailPart};
 use crate::object::{one, plain, visible};
 use crate::pages::{PART, Part};
 use crate::{Access, Actor, CustomValue, Document, Error, Kind, sharing};
@@ -92,7 +94,106 @@ impl Made<'_> {
     }
 }
 
+/// An import of a file of a mail, or of the mail itself.
+pub(crate) struct OfMail<'a> {
+    /// The name in the storage area.
+    pub stored: &'a str,
+    /// The name for the document.
+    pub name: &'a str,
+    pub media_type: &'a str,
+    pub rule: i64,
+    pub part: MailPart,
+    /// Which pages the mail gets, see [`MailRule::LAYOUTS`](crate::MailRule::LAYOUTS).
+    pub layout: Option<i32>,
+    /// It is the mail itself, as the mail server has sent it.
+    pub is_whole: bool,
+}
+
+pub(crate) const MAIL: &str = "message/rfc822";
+
+/// The names in the part of the record that no client sees.
+const LAYOUT: &str = "mail_layout";
+const WHOLE: &str = "is_whole_mail";
+
+impl OfMail<'_> {
+    /// Adds the import to the queue, in the transaction of the caller. The task and the
+    /// document belong to the owner in the values.
+    pub async fn add(
+        &self,
+        connection: &mut Connection,
+        values: &ImportValues,
+    ) -> Result<(), Error> {
+        let file = Described {
+            place: Place::Area(self.stored.into()),
+            name: self.name.into(),
+            media_type: self.media_type.into(),
+            trigger: Trigger::EmailConsume,
+        };
+        let target = ImportTarget::from(values.clone());
+        let mut private = target.to_private_input(&file.place);
+        private[mails::PART] = serde_json::to_value(self.part).expect("it is JSON");
+        if let Some(layout) = self.layout {
+            private[LAYOUT] = layout.into();
+        }
+        if self.is_whole {
+            private[WHOLE] = true.into();
+        }
+        let mut input = target.to_input(None, &file);
+        input.insert("mailrule_id".into(), self.rule.into());
+        let task = NewTask {
+            kind: TaskKind::ConsumeFile,
+            trigger: Trigger::EmailConsume,
+            owner: values.owner_id,
+            input,
+            private_input: Some(private.to_string()),
+        };
+        add(connection, &task).await?;
+        Ok(())
+    }
+}
+
+/// The layout that the rule of a mail wants.
+pub(super) fn layout_of(task: &Task) -> Option<i32> {
+    i32::try_from(private(task, LAYOUT)?.as_i64()?).ok()
+}
+
+/// Whether the file came from a mail server as a mail. It stays one, also if a part of
+/// it has bytes that no text has.
+pub(super) fn is_whole_mail(task: &Task) -> bool {
+    private(task, WHOLE) == Some(Value::Bool(true))
+}
+
+fn private(task: &Task, name: &str) -> Option<Value> {
+    let input: Value = serde_json::from_str(task.private_input.as_deref()?).ok()?;
+    input.get(name).cloned()
+}
+
 impl Imports {
+    /// An empty file in the storage area for imports. It disappears with the value.
+    pub(crate) async fn new_file(&self) -> Result<Box<Incoming>, Error> {
+        let area = self.0.area.clone();
+        let created = self.with_files(move || area.create()).await;
+        Ok(Box::new(
+            created.map_err(|error| self.0.area.failure(error))?,
+        ))
+    }
+
+    /// Writes more bytes into such a file.
+    pub(crate) async fn write_to(
+        &self,
+        mut file: Box<Incoming>,
+        data: Vec<u8>,
+    ) -> Result<Box<Incoming>, Error> {
+        let written = self.with_files(move || file.write(&data).map(|()| file));
+        written.await.map_err(|error| self.0.area.failure(error))
+    }
+
+    /// Makes such a file survive the end of the server, once a task names it.
+    pub(crate) async fn finish_file(&self, file: Box<Incoming>) -> Result<Box<Incoming>, Error> {
+        let finished = self.with_files(move || file.finish().map(|()| file));
+        finished.await.map_err(|error| self.0.area.failure(error))
+    }
+
     /// Puts a new file into the storage area for imports. It survives the end of
     /// the server, but the next start removes it if there is no task for it.
     pub(crate) async fn take_in(&self, made: ArchiveFile) -> Result<Box<Incoming>, Error> {

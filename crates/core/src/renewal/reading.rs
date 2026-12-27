@@ -294,8 +294,11 @@ impl Renewals {
         let (imports, stop) = (self.imports.clone(), caller.stop().clone());
         let (path, media_type) = (copy.file.path().to_owned(), version.mime_type.clone());
         let settings = effect.settings;
-        let processed =
-            blocking(move || read_file(&imports, &path, &media_type, processor, &settings, &stop));
+        let layout = version.mail_layout;
+        let processed = blocking(move || {
+            let kind = (&*media_type, processor, layout);
+            read_file(&imports, &path, kind, &settings, &stop)
+        });
         let processed =
             processed
                 .await

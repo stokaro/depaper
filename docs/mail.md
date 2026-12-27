@@ -2,7 +2,7 @@
 
 A mail account has the login data of a mailbox. A mail rule says which mails of an account become documents, which data they get, and what happens to the mail afterward.
 
-The API has both: `/api/mail_accounts/` ([#119](https://github.com/stokaro/depaper/issues/119)) and `/api/mail_rules/` ([#121](https://github.com/stokaro/depaper/issues/121)). Depaper can sign in to a mailbox to test an account ([#120](https://github.com/stokaro/depaper/issues/120)). **It does not read a mailbox yet.** The import comes with [#122](https://github.com/stokaro/depaper/issues/122) to [#125](https://github.com/stokaro/depaper/issues/125), and the pages with [#169](https://github.com/stokaro/depaper/issues/169). The mails that Depaper sends have their own [settings](settings.md#mail).
+The API has both: `/api/mail_accounts/` ([#119](https://github.com/stokaro/depaper/issues/119)) and `/api/mail_rules/` ([#121](https://github.com/stokaro/depaper/issues/121)). Depaper can sign in to a mailbox to test an account ([#120](https://github.com/stokaro/depaper/issues/120)). **It does not read a mailbox by itself yet.** The import of mails is built ([#122](https://github.com/stokaro/depaper/issues/122), [#123](https://github.com/stokaro/depaper/issues/123)), but nothing starts it: the action after the import comes with [#124](https://github.com/stokaro/depaper/issues/124), the schedule, the command and the request with [#125](https://github.com/stokaro/depaper/issues/125), and the pages with [#169](https://github.com/stokaro/depaper/issues/169). The mails that Depaper sends have their own [settings](settings.md#mail).
 
 Both follow the [common rules](api-resources.md) for lists, owners, access and versions. The fields are in the description of the API at `/api/schema/view/`. This page has what the description does not say.
 
@@ -52,6 +52,50 @@ Both follow the [common rules](api-resources.md) for lists, owners, access and v
 - A `PUT` without `action_parameter` keeps it. In v3.6.3 it is empty then, and the action has no folder.
 - `maximum_age` is at most 32767 days, and `order` is a number from -32768 to 32767. A rule of an old installation can have others. They stay until somebody changes them.
 - The list follows `order`, and rules with the same one follow their ID.
+
+## How a mail comes in
+
+This is what the server will do at each run, from [#125](https://github.com/stokaro/depaper/issues/125) on.
+
+### Which mails
+
+- The rules of an account run in their order. A mail that one rule takes is not for the later rules of the same run. If a rule wants no file of a mail, the next rule can take it. With `stop_processing`, no later rule runs if this run has a file for the archive already.
+- A rule reads one folder, without the folders below it. If the folder is missing, the log names the ones that the account has, and the next rule runs. For the action "move", the target must be there too, or the rule imports nothing.
+- The mail server searches, so it decides what a text in a filter means. Many servers find only whole words, and some find a sender only by the whole address. `maximum_age` counts from the day when the mail came to the server, and not from the date in the mail. A text with letters outside ASCII uses the `character_set` of the account.
+- A rule that marks mails takes only the ones without this mark: unread ones, ones without a flag, or ones without the keyword.
+- Depaper opens the folder only for reading. A mail that it reads stays unread.
+
+### Each mail once
+
+- Depaper remembers each mail with its rule, its folder and its number on the server. A mail comes only once, also if somebody kills the server at any moment, and also if two runs work at the same time.
+- **In a later run, a second rule can take a mail that another rule had.** If you have a last rule for all other mails, give the first rule an action that its mails do not have afterward, for example another folder. paperless-ngx does the same.
+- **A folder can get new numbers**, for example when somebody creates it again. The old numbers also mean nothing any more when an account gets another server or another user name, and when a rule gets another account. Then Depaper compares the subject and the date with its records. It takes only the mails that it does not know, and the log says how many it knew. The records of an old installation are compared in the same way at the first run. A mail without a date that Depaper can read counts as new.
+- If the mail server cannot give one mail, the others still come in, and the next run tries this one again. If the process that reads a mail has no memory or no time left, Depaper tries this mail again after ten minutes, an hour, six hours and a day. Then the mail gets a record with the reason.
+- 100 mails or 1 GiB of files wait for their import at most. Then the run waits, so a mailbox with thousands of mails does not fill the disk, and an upload does not wait behind all of them.
+
+### Which files
+
+- With `attachment_type` 1, only the files count that the sender attached. With 2, the files in the text count too, for example pictures. Signatures and other parts for mail programs do not count.
+- The patterns for names have commas between them. `*` stands for any letters, `?` for one, and `[a-c]` for one of some. Upper and lower case are the same, and a pattern must fit the whole name. **Spaces around a comma do not count**, unlike in paperless-ngx.
+- Depaper finds the type of a file from its content, and not from its name or from what the mail says.
+- With `consumption_scope` 2 or 3, the mail itself is a document. The original is the mail as the server has it, byte for byte. `pdf_layout` says which pages it gets, also when it is [read again](documents.md#reading-a-document-again) later.
+- A mail can have 256 MiB, or less with `DEPAPER_MAX_UPLOAD_SIZE`. A larger one, and one with more than 500 files, gets a record with this reason.
+
+### What the document gets
+
+- The title is the subject or the name of the file. **A mail without a subject gives the name of the file**, and `mail` for the mail itself. A subject is only a text, also if it looks like a template.
+- A correspondent from the sender is the one with exactly this name that belongs to nobody or to the owner of the rule. If there is none, Depaper creates one without an owner.
+- What the mail rule gives stays. The [rules of tags, correspondents, types and paths](matching.md) then fill what is still open, and can add tags.
+- The document belongs to the owner of the rule, or to nobody with `assign_owner_from_rule` off. The mail itself always belongs to the owner of the rule.
+
+### What the record says
+
+`depaper_processed_mails` has one record for each mail and rule. The API for it comes with [#124](https://github.com/stokaro/depaper/issues/124).
+
+- **Every record names the files that the rule wants and that Depaper cannot read**, also if the others are in the archive.
+- `PROCESSED_WO_CONSUMPTION`: the mail has no file that the rule takes and that Depaper can read. If the mail has too many or too long lines, Depaper does not find all files, and the record says so.
+- `FAILED`: a file could not be imported. The others are in the archive, and nothing happens to the mail. The rule does not take it again.
+- A file that the archive has already counts as imported. But if only a document in the trash has it, the mail has failed, because the trash gets empty one day.
 
 ## Test with real mail servers
 
