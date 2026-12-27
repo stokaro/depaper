@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { systemStatus } from '../dev/status.ts';
 import { serverSettings } from '../dev/trash.ts';
 import { asUser, expect, ownDocument, ownUser, test } from './test.ts';
 
@@ -706,5 +707,102 @@ test('a change in another tab appears, and is not undone by a save', async ({ co
   expect(settings).toEqual({
     ...serverSettings,
     notifications: { consumer_success: false, consumer_failed: false },
+  });
+});
+
+test.describe('the state of the server', () => {
+  const state = (page: Page) => page.getByRole('button', { name: /^State of the server/ });
+  const dialog = (page: Page) => page.getByRole('dialog', { name: 'State of the server' });
+  const line = (page: Page, name: string) => dialog(page).getByRole('listitem').filter({ hasText: name });
+  /** The answer of the server, with some changes. */
+  const answer = (page: Page, change: (status: ReturnType<typeof systemStatus>) => void) =>
+    page.route('**/api/status/', (route) => {
+      const status = systemStatus();
+      change(status);
+      return route.fulfill({ json: status });
+    });
+  const isFine = ({ tasks, depaper }: ReturnType<typeof systemStatus>) => {
+    Object.assign(tasks, { classifier_status: 'OK', classifier_error: null });
+    Object.assign(tasks, { sanity_check_status: 'OK', sanity_check_error: null });
+    depaper.folders = depaper.folders.map((folder) => ({ ...folder, status: 'OK', error: null }));
+  };
+
+  test('is a mark on the button, and the dialog names the problem', async ({ page }) => {
+    await answer(page, isFine);
+    await open(page);
+    await expect(state(page)).toHaveAccessibleName(/Everything works\.$/);
+    await answer(page, (status) => {
+      isFine(status);
+      Object.assign(status.tasks, { celery_status: 'ERROR', celery_error: 'No background task starts.' });
+    });
+    await page.reload();
+    await expect(state(page)).toHaveAccessibleName(/There is a problem\.$/);
+    await state(page).click();
+    await expect(line(page, 'Queue')).toContainText('No background task starts.');
+    await expect(line(page, 'Queue')).toContainText('Problem');
+    await expect(line(page, 'Search index')).toContainText('Works');
+  });
+
+  test('follows a check that a superuser has started, without a reload', async ({ page }) => {
+    let step: 'new' | 'started' | 'success' = 'new';
+    await answer(page, ({ tasks }) => {
+      if (step !== 'success') return;
+      const sanity_check_last_run = new Date().toISOString();
+      Object.assign(tasks, { sanity_check_status: 'OK', sanity_check_error: null, sanity_check_last_run });
+    });
+    await page.route('**/api/tasks/run/', (route) => {
+      expect(route.request().postDataJSON()).toEqual({ task_type: 'sanity_check' });
+      step = 'started';
+      return route.fulfill({ json: { task_id: 'check-1' } });
+    });
+    await page.route(/\/api\/tasks\/\?.*task_id=check-1/, (route) =>
+      route.fulfill({ json: { count: 1, next: null, previous: null, results: [{ status: step }] } }),
+    );
+    await open(page);
+    await state(page).click();
+    await expect(line(page, 'Check of the files')).toContainText('The files have not been checked yet.');
+    const start = line(page, 'Check of the files').getByRole('button', {
+      name: /^(?:Start now|Is running): /,
+    });
+    await start.click();
+    await expect(start).toHaveText('Is running');
+    step = 'success';
+    await expect(line(page, 'Check of the files')).toContainText('Works');
+    await expect(start).toHaveText('Start now');
+  });
+
+  test('goes into an error report as JSON', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async (text: string) => void Object.assign(window, { copied: text }) },
+      });
+    });
+    await open(page);
+    await state(page).click();
+    await button(page, 'Copy for an error report').click();
+    const copied = await page.evaluate(() => (window as unknown as { copied: string }).copied);
+    const report = JSON.parse(copied);
+    expect(report.depaper_version).toBe('0.1.0');
+    expect(report.live_connection).toMatch(/^(?:OK|WARNING)$/);
+  });
+
+  test('is for people who watch the system, and only a superuser starts something', async ({ page }) => {
+    await asUser(page, { permissions: ['view_uisettings', 'change_uisettings'] });
+    await open(page);
+    await expect(state(page)).toHaveCount(0);
+    // Without the right for the settings, there is no such page. The user menu leads there too.
+    await asUser(page, { permissions: ['view_uisettings', 'view_system_monitoring'] });
+    await page.goto('dashboard');
+    await page.getByRole('button', { name: /your account/ }).click();
+    await page.getByRole('menuitem', { name: 'State of the server' }).click();
+    await expect(line(page, 'Check of the files')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Start now/ })).toHaveCount(0);
+  });
+
+  test('says that the page is older than the server', async ({ page }) => {
+    await answer(page, (status) => Object.assign(status, { depaper_version: '0.2.0' }));
+    await open(page);
+    await state(page).click();
+    await expect(dialog(page)).toContainText(/version \W*0\.2\.0\W* now, and this page is from \W*0\.1\.0/);
   });
 });

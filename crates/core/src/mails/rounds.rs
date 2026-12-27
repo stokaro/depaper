@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use depaper_database::sea_query::{Alias, Expr, ExprTrait, Order, Query};
-use depaper_database::{Presence, Purpose, escaped};
+use depaper_database::{Connection, Presence, Purpose, escaped};
 use depaper_tasks::{Kind as TaskKind, NewTask, Schedule, Trigger, add, is_new_job};
 use depaper_texts::Text;
 use serde_json::json;
@@ -36,6 +36,8 @@ const PAUSE: Duration = Duration::from_mins(10);
 /// What a fetch of several accounts has done.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Round {
+    /// How many accounts had their turn.
+    pub accounts: usize,
     /// The mails whose files wait for their import now.
     pub mails: u64,
     pub files: u64,
@@ -106,6 +108,7 @@ impl Mailroom {
         for (account, name) in self.accounts(only).await? {
             let step = step_of(account);
             if Presence::is_in_work(self.archive().database(), step).await? {
+                round.accounts += 1;
                 round.open.push(name);
                 continue;
             }
@@ -115,6 +118,7 @@ impl Mailroom {
                 Err(Error::NotFound) => continue,
                 Err(error) => return Err(error),
             };
+            round.accounts += 1;
             round.mails += fetch.mails;
             round.files += fetch.files;
             if !fetch.problems.is_empty() {
@@ -322,6 +326,18 @@ fn say(account: &str, fetch: &Fetch) {
     }
 }
 
+/// The accounts with a rule that is switched on.
+pub(crate) async fn count_mailboxes(connection: &mut Connection) -> Result<u64, Error> {
+    let column = |name| Expr::col(Alias::new(name));
+    let count = Query::select()
+        .expr(column("account_id").count_distinct())
+        .from(Alias::new(Kind::MailRule.place().table))
+        .and_where(column("is_enabled").eq(true))
+        .take();
+    let (count,): (i64,) = connection.fetch_one(&count).await?;
+    Ok(count.unsigned_abs())
+}
+
 impl Archive {
     /// Every ten minutes, in minutes that belong to this installation.
     pub async fn usual_mail_schedule(&self) -> Result<Schedule, Error> {
@@ -337,15 +353,7 @@ impl Archive {
 
     /// How many mail accounts have a rule that is switched on.
     pub async fn count_mailboxes(&self) -> Result<u64, Error> {
-        let column = |name| Expr::col(Alias::new(name));
-        let count = Query::select()
-            .expr(column("account_id").count_distinct())
-            .from(Alias::new(Kind::MailRule.place().table))
-            .and_where(column("is_enabled").eq(true))
-            .take();
-        let mut connection = self.database().connection().await?;
-        let (count,): (i64,) = connection.fetch_one(&count).await?;
-        Ok(count.unsigned_abs())
+        count_mailboxes(&mut self.database().connection().await?).await
     }
 
     /// Lets the server fetch the mails of one account soon. The result is in the list of

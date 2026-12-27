@@ -52,8 +52,8 @@ use crate::{
     Access, Action, Actor, Archive, CustomValue, Error, FileNames, Kind, OldFiles, Problems, Right,
 };
 pub use area::FOLDER as IMPORT_AREA;
-pub(crate) use area::Incoming;
 use area::{Area, Sum};
+pub(crate) use area::{Incoming, RESERVE};
 pub use dates::PrintedDates;
 pub(crate) use dates::day_of;
 pub use folder::{FolderFiles, Known, Leftover, Offered};

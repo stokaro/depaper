@@ -2705,3 +2705,70 @@ mail-records-deleted =
         [one] { $count } record is deleted.
        *[other] { $count } records are deleted.
     }
+
+## The state of the server, a dialog of the settings (#174)
+
+server-state = State of the server
+# For screen readers, after the name of the button.
+server-state-good = Everything works.
+server-state-warning = Something needs attention.
+server-state-problem = There is a problem.
+server-state-loading = Loading
+# An error stands above. The parts below are from the last answer.
+server-state-old = The states below are from the last answer.
+server-newer = The server has the version { $server } now, and this page is from { $page }. Load it again.
+page-load-again = Load the page again
+server-report-copy = Copy for an error report
+server-report-copied = The report is in the clipboard. It has no names of users or documents.
+server-report-not-copied = The browser did not copy the report.
+state-good = Works
+state-warning = Needs attention
+state-problem = Problem
+state-off = Off
+server-installation = Installation
+server-database = Database
+server-tasks = Background tasks
+server-health = Health
+server-folders = Folders
+fact-version = Version of Depaper
+# The version of paperless-ngx whose API Depaper follows
+fact-contract = Follows paperless-ngx
+fact-installation = Kind of installation
+fact-system = Operating system
+install-system = On the system itself
+install-docker = Docker
+install-kubernetes = Kubernetes
+fact-type = Type
+fact-name = Name or file
+fact-migration = Newest change of the tables
+fact-imports = Files that wait for their import
+fact-oldest = The oldest one came
+fact-tasks =
+    { $days ->
+        [one] Tasks of the last day
+       *[other] Tasks of the last { $days } days
+    }
+fact-succeeded = Succeeded
+fact-failed = Failed
+fact-waiting = Waiting
+part-database = Connection
+part-queue = Queue
+part-imports = Imports
+part-index = Search index
+part-training = Learning from documents
+part-file-check = Check of the files
+part-mail = Fetch of mails
+part-live = Live connection of this page
+part-data = Data
+part-media = Documents
+part-scratch = Temporary files
+part-consumption = Consumption folder
+part-program = Missing program
+# Both are sizes, such as "12 GB".
+space-free = { $free } of { $total } free
+job-start-now = Start now
+# For screen readers. $name is a part above, such as "Check of the files".
+job-start = Start now: { $name }
+job-runs = Is running
+job-runs-of = Is running: { $name }
+job-not-started = This did not start: { $name }

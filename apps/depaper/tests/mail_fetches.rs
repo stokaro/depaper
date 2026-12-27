@@ -154,7 +154,7 @@ async fn the_schedule_brings_a_mail_into_the_archive() {
     assert_eq!(first["trigger_source"], "scheduled");
     assert_eq!(
         first["result_data"],
-        json!({ "mail_count": 1, "file_count": 1 })
+        json!({ "account_count": 1, "mail_count": 1, "file_count": 1 })
     );
 }
 
@@ -219,7 +219,9 @@ async fn the_command_goes_on_after_an_account_with_a_problem() {
         until("the end of the task", SOON, || {
             fetches(&ada).iter().any(|task| task["status"] == "success")
         });
-        let result = json!({ "mail_count": 0, "file_count": 0, "failed_accounts": 1 });
+        let result = json!({
+            "account_count": 1, "mail_count": 0, "file_count": 0, "failed_accounts": 1,
+        });
         assert_eq!(fetches(&ada)[0]["result_data"], result);
     }
     world.office.put("INBOX", &letter("Rent"));

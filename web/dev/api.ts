@@ -20,6 +20,7 @@ import { answerMail, isMailResource } from './mail.ts';
 import { createNotes } from './notes.ts';
 import { addVersion } from './pages.ts';
 import { statisticsOf } from './statistics.ts';
+import { systemStatus } from './status.ts';
 import { suggestionsFor } from './suggestions.ts';
 import { createTasks } from './tasks.ts';
 import { createTrash, serverSettings } from './trash.ts';
@@ -212,6 +213,10 @@ function createOne(archive: Archive): Api {
       if (request.method !== 'POST')
         return listAnswer(trash.list(reader.id, reader.rights, url.searchParams), url);
       return trash.change(reader.id, reader.rights, (await request.json()) as object);
+    }
+    if (resource === 'status') {
+      const { rights } = rightsOf(request);
+      return rights?.includes('view_system_monitoring') === false ? forbidden() : json(systemStatus());
     }
     if (resource === 'statistics') {
       const { id: reader, rights } = rightsOf(request);
