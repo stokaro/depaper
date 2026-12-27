@@ -1,0 +1,512 @@
+//! The export of an archive: all records as JSON, and all files. Administrators make it each
+//! night, and it is their backup.
+//!
+//! `docs/export.md` has the format. This is the order of the steps:
+//!
+//! 1. A mark in the media folder: from now on, no file of a stored document goes.
+//! 2. A look at the database that stays the same until its end. The lock of the media folder is
+//!    there for this moment, so that no file is on its way to another name.
+//! 3. The records go into a file, and the files to copy into a list. Nobody reads a stored file
+//!    for this, so the look at the database does not last long.
+//! 4. The files are copied. This can need hours, and everybody goes on with their work.
+//! 5. Only when all of it is complete, the new files replace the old ones, the manifest last.
+
+mod accounts;
+mod documents;
+mod files;
+mod labels;
+mod list;
+mod mail;
+mod names;
+mod record;
+mod records;
+mod workflows;
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{self, BufWriter};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use depaper_database::{DatabaseSettings, Record as FromDatabase, Snapshot};
+use depaper_storage::{
+    Cleaned, EXPORT_WORK, ExportFile, ExportFolder, Folder, LOCK_LIMIT, MediaStore,
+};
+use futures_util::TryStreamExt;
+use serde_json::{Value, json};
+
+use crate::import::blocking;
+use crate::secret::{Place, Seal};
+use crate::{Archive, Error};
+use accounts::Numbers;
+use files::{Copier, Damaged};
+use list::{List, Reader};
+use names::{MAIN_MANIFEST, METADATA, Names};
+use record::{Manifest, Record, fields, write_json};
+
+/// The version of the format. A change that an old reader cannot understand needs a new one.
+const FORMAT: i64 = 1;
+
+/// What the user of the command has chosen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "they are the options of the command"
+)]
+pub struct ExportChoices {
+    /// Compare the content of originals and archive files in the target with the checksums of
+    /// the database, and not only the size and the time.
+    pub compare_checksums: bool,
+    /// Leave a JSON file as it is if its content is the same.
+    pub compare_json: bool,
+    /// Delete everything in the target that is not a part of the export.
+    pub delete: bool,
+    /// Use the paths of the media folder.
+    pub use_filename_format: bool,
+    pub no_archive: bool,
+    pub no_thumbnail: bool,
+    /// Use a folder for each kind of file.
+    pub use_folder_prefix: bool,
+    /// Write one manifest for each document.
+    pub split_manifest: bool,
+    /// Write only the records.
+    pub data_only: bool,
+    /// How many documents are in the memory at once.
+    pub batch_size: u32,
+}
+
+impl Default for ExportChoices {
+    fn default() -> Self {
+        Self {
+            compare_checksums: false,
+            compare_json: false,
+            delete: false,
+            use_filename_format: false,
+            no_archive: false,
+            no_thumbnail: false,
+            use_folder_prefix: false,
+            split_manifest: false,
+            data_only: false,
+            batch_size: 500,
+        }
+    }
+}
+
+use ExportChoices as Choices;
+
+/// An export that somebody wants.
+#[derive(Debug)]
+pub struct Export {
+    pub database: DatabaseSettings,
+    pub media: MediaStore,
+    /// An existing folder.
+    pub target: PathBuf,
+    pub choices: ExportChoices,
+    /// The version of this program.
+    pub version: &'static str,
+}
+
+/// What an export did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Exported {
+    pub documents: u64,
+    pub copied: u64,
+    /// Files that were in the target already.
+    pub unchanged: u64,
+    pub deleted: u64,
+    /// Originals and archive files that are nowhere. With one of them, the target still has the
+    /// last export, and not this one.
+    pub missing: u64,
+    /// How often the log names something that somebody has to look at, also a missing file.
+    pub problems: u64,
+}
+
+/// A file that belongs to the export.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct FileToCopy {
+    /// The number of the document or of the version.
+    document: Option<i64>,
+    #[serde(with = "list::folder")]
+    folder: Folder,
+    /// Where it was at the time of the look. Nothing means that Depaper has lost the file.
+    path: Option<String>,
+    /// Its place in the export.
+    name: String,
+    /// SHA-256 of its content, if the database knows it.
+    checksum: Option<String>,
+}
+
+/// Reads the tables and writes the records.
+struct Records<'a> {
+    snapshot: Snapshot,
+    out: Out<'a>,
+}
+
+/// Where the records go, and what is known while they are written.
+struct Out<'a> {
+    folder: &'a ExportFolder,
+    media: &'a MediaStore,
+    manifest: Manifest<BufWriter<File>>,
+    list: List,
+    choices: Choices,
+    version: &'static str,
+    names: Names,
+    numbers: Numbers,
+    seal: &'a Seal,
+    /// The types of the custom fields.
+    data_types: HashMap<i64, String>,
+    documents: u64,
+    /// Whether the export has a secret that somebody can read.
+    has_secrets: bool,
+    problems: u64,
+}
+
+impl Records<'_> {
+    /// Gives each row of a query to a function.
+    async fn each<T: FromDatabase + 'static>(
+        &mut self,
+        sql: &str,
+        mut take: impl FnMut(&mut Out<'_>, T) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let mut rows = self.snapshot.rows::<T>(sql.into());
+        while let Some(row) = rows.try_next().await? {
+            take(&mut self.out, row)?;
+        }
+        Ok(())
+    }
+
+    /// The second value of each row by the first one. The lists keep the order of the query.
+    async fn lists<T: 'static>(&mut self, sql: &str) -> Result<HashMap<i64, Vec<T>>, Error>
+    where
+        (i64, T): FromDatabase,
+    {
+        let mut lists: HashMap<_, Vec<_>> = HashMap::new();
+        for (id, value) in self.snapshot.all::<(i64, T)>(sql.into()).await? {
+            lists.entry(id).or_default().push(value);
+        }
+        Ok(lists)
+    }
+
+    /// All records, in the order of the contract.
+    async fn write(&mut self, keeps_history: bool) -> Result<(), Error> {
+        let sql = "SELECT id, data_type FROM depaper_custom_fields";
+        let types: Vec<(i64, String)> = self.snapshot.all(sql.into()).await?;
+        self.out.data_types = types.into_iter().collect();
+
+        self.installation().await?;
+        self.labels().await?;
+        self.mail().await?;
+        self.saved_views().await?;
+        self.groups().await?;
+        self.users().await?;
+        self.preferences().await?;
+        self.permissions().await?;
+        self.grants().await?;
+        self.workflows().await?;
+        self.custom_fields().await?;
+        let is_split = self.out.choices.split_manifest;
+        if !is_split {
+            self.field_values().await?;
+        }
+        self.ocr_templates().await?;
+        if !is_split {
+            self.barcodes().await?;
+        }
+        self.configuration().await?;
+        if !is_split {
+            self.notes().await?;
+        }
+        self.share_links().await?;
+        self.social_accounts().await?;
+        self.second_factors().await?;
+        if keeps_history {
+            self.history().await?;
+        }
+        self.documents().await?;
+        self.bundles().await
+    }
+}
+
+/// An error of the disk of the target, for example because it is full.
+fn at_target(folder: &ExportFolder, error: io::Error) -> Error {
+    folder.failed(error).into()
+}
+
+impl Out<'_> {
+    fn add(&mut self, record: &Record) -> Result<(), Error> {
+        let added = self.manifest.add(record);
+        added.map_err(|error| at_target(self.folder, error))
+    }
+
+    fn copy(&mut self, file: FileToCopy) -> Result<(), Error> {
+        self.names.keep(&file.name);
+        let added = self.list.add(&file);
+        added.map_err(|error| at_target(self.folder, error))
+    }
+
+    /// Writes the manifest of one document, and names it in the main one.
+    fn add_apart(&mut self, name: &str, record: &Record, others: &[Record]) -> Result<(), Error> {
+        let mut text = Vec::new();
+        let written = (|| {
+            let mut manifest = Manifest::new(&mut text)?;
+            for record in [record].into_iter().chain(others) {
+                manifest.add(record)?;
+            }
+            manifest.finish().map(drop)
+        })();
+        written.map_err(|error| at_target(self.folder, error))?;
+        let (new, stored) = self.folder.write(&text)?;
+        if !(self.choices.compare_json && self.folder.has_same(name, &new)?) {
+            self.folder.place(new, name, false)?;
+        }
+        self.names.keep(name);
+        let fields = fields! { "file": name, "sha256": stored.sha256 };
+        self.add(&Record::new("depaper.documentmanifest", record.id, fields))
+    }
+
+    /// A secret in clear text. If nobody can read it, the export goes on without it.
+    fn secret(&mut self, stored: &str, place: &Place, what: &str) -> Option<String> {
+        let opened = self.seal.open(stored, place).ok();
+        self.opened(opened.is_some(), what);
+        opened.map(|secret| secret.expose().to_owned())
+    }
+
+    fn opened(&mut self, is_whole: bool, what: &str) {
+        self.has_secrets = true;
+        if !is_whole {
+            self.problems += 1;
+            tracing::error!(
+                "{what} is not in the export, because it was encrypted with another \
+                 PAPERLESS_SECRET_KEY; set the right key, or enter it again"
+            );
+        }
+    }
+
+    fn has_file(&self, folder: Folder, path: &str) -> bool {
+        self.media.identity(folder, path).is_some()
+    }
+
+    /// Something that can be missing without a loss of documents.
+    fn tell_missing(&self, what: &str, folder: Folder, path: &str) {
+        let path = self.media.folder(folder).join(path);
+        tracing::warn!(
+            "{what} is not in the export, because {} is missing",
+            crate::escaped(path.display())
+        );
+    }
+}
+
+impl Archive {
+    /// Writes everything of an export that does not replace a part of the last one. The log
+    /// names each problem. It is safe to drop this at any time: the last export is still there
+    /// as it was. `show` hears how many files are done, and how many there are.
+    pub async fn export(
+        &self,
+        export: Export,
+        show: &dyn Fn(u64, u64),
+    ) -> Result<PreparedExport, Error> {
+        let Export {
+            database,
+            media,
+            target,
+            choices,
+            version,
+        } = export;
+        let deletes = choices.delete;
+        let folder = Arc::new(blocking(move || prepare(&target, deletes)).await?);
+        self.check_media(&media).await?;
+        let mark = {
+            let media = media.clone();
+            blocking(move || media.begin_export()).await?
+        };
+        let snapshot = {
+            let media = media.clone();
+            let lock = blocking(move || media.lock(LOCK_LIMIT)).await?;
+            let snapshot = Snapshot::open(&database).await?;
+            drop(lock);
+            snapshot
+        };
+        tracing::info!("the export has the state of this moment, and later changes are not in it");
+
+        let (path, file) = folder.create()?;
+        let (_, list) = folder.create()?;
+        let started = Manifest::new(BufWriter::new(file));
+        let mut records = Records {
+            snapshot,
+            out: Out {
+                folder: &folder,
+                media: &media,
+                manifest: started.map_err(|error| at_target(&folder, error))?,
+                list: List::new(list),
+                version,
+                names: Names::new(folder.tells_apart()),
+                numbers: Numbers::new(),
+                seal: self.seal()?,
+                data_types: HashMap::new(),
+                documents: 0,
+                has_secrets: false,
+                problems: 0,
+                choices: choices.clone(),
+            },
+        };
+        records.write(self.keeps_history()).await?;
+        // A long transaction would stand in the way of others.
+        let Records { snapshot, out } = records;
+        drop(snapshot);
+        if out.has_secrets {
+            tracing::warn!(
+                "the export has passwords and other secrets that everybody can read who gets its \
+                 files; keep it in a safe place"
+            );
+        }
+        let written = out.manifest.finish();
+        let written = written.and_then(|file| Ok(file.into_inner()?));
+        let file = written.map_err(|error| at_target(&folder, error))?;
+        let list = out.list.read();
+        let list = list.map_err(|error| at_target(&folder, error))?;
+        let (documents, names, problems) = (out.documents, out.names, out.problems);
+        let manifest = {
+            let folder = Arc::clone(&folder);
+            blocking(move || folder.seal(path, &file)).await?
+        };
+
+        let last = read_metadata(&folder);
+        let mut copier = Copier::new(self, &media, Arc::clone(&folder), &choices, &last);
+        copier.copy(list, show).await?;
+        let (done, damaged) = (copier.done, copier.damaged);
+        drop(mark);
+        Ok(PreparedExport {
+            folder,
+            choices,
+            version,
+            manifest,
+            names,
+            damaged,
+            exported: Exported {
+                documents,
+                copied: done.copied,
+                unchanged: done.unchanged,
+                deleted: 0,
+                missing: done.missing,
+                problems: problems + done.problems,
+            },
+        })
+    }
+}
+
+/// An export with all of its files. The last one is still in the target.
+pub struct PreparedExport {
+    folder: Arc<ExportFolder>,
+    choices: Choices,
+    version: &'static str,
+    manifest: ExportFile,
+    names: Names,
+    damaged: Vec<Damaged>,
+    exported: Exported,
+}
+
+impl PreparedExport {
+    /// Replaces the last export, if this one is complete. Do not stop the program during this:
+    /// it needs only a moment, and the target would have files of both.
+    pub async fn publish(self) -> Result<Exported, Error> {
+        let Self {
+            folder,
+            choices,
+            version,
+            manifest,
+            names,
+            damaged,
+            mut exported,
+        } = self;
+        if exported.missing > 0 {
+            let what = match exported.missing {
+                1 => "1 file is missing".into(),
+                count => format!("{count} files are missing"),
+            };
+            let last = match folder.is_export() {
+                true => "keeps the last complete export, which can still have the file",
+                false => "has no complete export",
+            };
+            tracing::error!(
+                "the export is not complete, because {what}; for each one, bring the file back from \
+                 an older backup, or delete the document; until then, {} {last}",
+                crate::escaped(folder.path().display())
+            );
+            return Ok(exported);
+        }
+        let metadata = json!({
+            "version": version,
+            "depaper": {
+                "format": FORMAT,
+                "split_manifest": choices.split_manifest,
+                "damaged": damaged,
+            },
+        });
+        let mut text = Vec::new();
+        let written = write_json(&mut text, &metadata);
+        written.map_err(|error| at_target(&folder, error))?;
+        text.push(b'\n');
+        let cleaned = blocking(move || {
+            let (metadata, _) = folder.write(&text)?;
+            let mut last = Vec::new();
+            for (new, name) in [(metadata, METADATA), (manifest, MAIN_MANIFEST)] {
+                if !(choices.compare_json && folder.has_same(name, &new)?) {
+                    last.push((new, name));
+                }
+            }
+            folder.publish(last)?;
+            match choices.delete {
+                true => folder.delete_others(&|name| names.has(name)),
+                false => Ok(Cleaned::default()),
+            }
+        });
+        let cleaned = cleaned.await?;
+        exported.deleted = cleaned.files;
+        for disk in cleaned.other_disks {
+            tracing::warn!(
+                "{} is another disk, so nothing was deleted there",
+                crate::escaped(disk.display())
+            );
+        }
+        for problem in cleaned.problems {
+            exported.problems += 1;
+            tracing::error!("cannot delete an old file: {}", crate::reasons(&problem));
+        }
+        Ok(exported)
+    }
+}
+
+/// Opens the target, and refuses a deletion in a folder that is not for exports.
+fn prepare(target: &Path, deletes: bool) -> Result<ExportFolder, Error> {
+    let has_export = |folder: &Path| {
+        let has = |name: &str| folder.join(name).is_file();
+        // An old release has another name for the metadata.
+        has(MAIN_MANIFEST) && (has(METADATA) || has("version.json"))
+    };
+    // This folder stays there after an export that was not complete.
+    let had_work = target.join(EXPORT_WORK).is_dir();
+    let folder = ExportFolder::open(target)?;
+    if has_export(folder.path()) {
+        folder.mark_as_export();
+    } else if deletes && !had_work {
+        let is_export = |name: &str| name.starts_with("export-") && name.ends_with(".zip");
+        if let Some(other) = folder.others(is_export)? {
+            // Nothing of this one may look like an export.
+            folder.mark_as_export();
+            return Err(Error::NotAnExport {
+                target: folder.path().into(),
+                other,
+            });
+        }
+    }
+    if deletes {
+        folder.refuse_archive()?;
+    }
+    Ok(folder)
+}
+
+/// What the last export has said about itself. Without a readable file, it is nothing.
+fn read_metadata(folder: &ExportFolder) -> Value {
+    let text = std::fs::read(folder.path().join(METADATA)).unwrap_or_default();
+    serde_json::from_slice(&text).unwrap_or_default()
+}
