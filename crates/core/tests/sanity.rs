@@ -246,6 +246,50 @@ on_every_system! {
         let found = archive.problems().await;
         assert_eq!(found, ["error #2 b: the original is missing: originals/b.pdf"]);
     }
+
+    /// The old database still names the file, so its old name stays. The server opens only the new
+    /// one.
+    async fn a_good_copy_under_an_old_name_hides_no_damage(database: TestDatabase) {
+        let archive = Archive::on(database).await;
+        let files = &archive.files;
+        for (document, title) in [(1, "a"), (2, "b"), (3, "c")] {
+            archive.document(title).await;
+            files.write(Folder::Originals, &format!("old/{title}.pdf"), &format!("Originals of {document}"));
+            let old = json!([{ "version": document, "part": "original", "path": format!("old/{title}.pdf") }]);
+            archive.test.sql(&format!(
+                "INSERT INTO depaper_unfinished_moves (document_id, waits, old_names) \
+                 VALUES ({document}, FALSE, '{old}')"
+            )).await;
+        }
+        assert_eq!(archive.problems().await, [""; 0]);
+        fs::remove_file(files.path(Folder::Originals, "a.pdf")).unwrap();
+        files.write(Folder::Originals, "b.pdf", "other");
+        let found = archive.problems().await;
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found[0], "error #1 a: the original is missing: originals/a.pdf");
+        assert!(found[1].starts_with("error #2 b: the original is damaged or was changed: "), "{found:?}");
+    }
+}
+
+/// Without the disk, each file would be missing.
+#[tokio::test]
+async fn a_disk_that_goes_away_is_one_problem() {
+    let archive = Archive::new().await;
+    for number in 0..60 {
+        archive.document(&format!("Letter {number}")).await;
+    }
+    let (documents, away) = (archive.files.documents(), archive.files.root().join("away"));
+    let take_away = |done, _| {
+        if done == 50 {
+            fs::rename(&documents, &away).unwrap();
+            fs::create_dir(&documents).unwrap();
+        }
+    };
+    let error = archive.sanity().check(take_away).await.unwrap_err();
+    assert!(error.to_string().contains("media"), "{error}");
+    fs::remove_dir(&documents).unwrap();
+    fs::rename(&away, &documents).unwrap();
+    assert_eq!(archive.problems().await, [""; 0]);
 }
 
 #[tokio::test]

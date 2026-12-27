@@ -97,8 +97,8 @@ impl Sanity {
     ///
     /// # Errors
     ///
-    /// Only if the check itself is not possible: the media folder is not there, or the
-    /// database does not answer.
+    /// Only if the check itself is not possible: the media folder is not there, or goes away
+    /// before the end, or the database does not answer.
     pub async fn check(&self, progress: impl Fn(usize, usize)) -> Result<SanityReport, Error> {
         self.archive.check_media(&self.media).await?;
         let interest = Interest::new();
@@ -127,6 +127,7 @@ impl Sanity {
         report.checked = checked.len();
 
         let strays = self.walk(names, &interest).await?;
+        self.archive.check_media(&self.media).await?;
         let mut documents = BTreeMap::new();
         for doubt in doubts {
             let Some((row, problems)) = self.look_again(doubt, &interest).await? else {
@@ -146,6 +147,8 @@ impl Sanity {
         }
         report.documents = documents.into_values().collect();
         report.others = self.still_stray(strays).await?;
+        // A disk that has gone away meanwhile is one problem, and not one for each file.
+        self.archive.check_media(&self.media).await?;
         report.sort();
         Ok(report)
     }

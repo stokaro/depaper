@@ -72,7 +72,6 @@ Each of them prints the issue that brings it, does nothing else, and ends with t
 | `document_importer` | [#144](https://github.com/stokaro/depaper/issues/144) |
 | `document_llmindex` | [#211](https://github.com/stokaro/depaper/issues/211) |
 | `document_retagger` | [#192](https://github.com/stokaro/depaper/issues/192) |
-
 | `invalidate_cachalot` | [#222](https://github.com/stokaro/depaper/issues/222) |
 
 Commands that belong to the framework of paperless-ngx, such as `shell` or `dbshell`, do not exist in Depaper. They end with the exit code 2.

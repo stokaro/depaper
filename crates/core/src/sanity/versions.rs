@@ -276,7 +276,7 @@ impl Sanity {
             };
             // While a file gets another name, it can have the old one, the new one or both.
             let mut connection = self.archive.database().connection().await?;
-            let others = moves::names_beside(&mut connection, row.document_id, row.id).await?;
+            let others = moves::names_on_the_way(&mut connection, row.document_id, row.id).await?;
             drop(connection);
             let is_moving = !others.is_empty();
             let look = {
