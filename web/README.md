@@ -2,7 +2,7 @@
 
 The interface is TypeScript with React. It is one application that is loaded once and talks to the HTTP API. [The decision record](../docs/decisions/web-stack.md) explains the choice of the libraries.
 
-It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, the users and groups, the log files, and the settings of a user.
+It has the frame around all pages: navigation, user menu, notifications, preferences and messages. Every address of paperless-ngx has a page, but most of them only say that their function is planned, and link to its task. Built are the document list with its filters, the page of a document with its fields, the [suggestions](#suggestions) for them, its custom fields, its shared access, its text, its file, its notes and its history, the lists of the labels and the custom fields, the trash, the background tasks, the users and groups, the mail accounts with their rules, the log files, and the settings of a user.
 
 ## Work on it
 
@@ -317,6 +317,20 @@ What the list looks like (`src/documents/display.ts`) is no part of the address:
 - **The table is one stop for the Tab key**, and the arrow keys go from box to box. The name of each box has its row and its column. On a phone, there are no columns, and each box has its word beside it.
 - **A new password ends all sessions of the account.** For the own account, the page leads to the sign-in. After a lost answer, nobody can read whether the server has the password, so the dialog sends it again.
 - The code of an app after the password goes away at once, and not with "Save".
+
+### Mail accounts and mail rules
+
+`src/mail/` has the page. `account.ts` and `rule.ts` have what the forms know without a page, and what goes to the server.
+
+- **No password comes from the server.** Its answers have asterisks. The form begins with an empty field, and its dots are only a placeholder. An empty field means that the stored password stays. This holds for every `SecretField` with `isStored`.
+- **A new server, port or encryption needs the password again.** The API wants this too, so that nobody with the right to change an account can send its password to another server.
+- **The test of the connection takes the values of the form** and stores nothing. The words for a failure come from the server. The page adds where a user finds the right values, and takes the result away when a value changes.
+- **Nobody turns on a rule that empties its folder without reading it.** "Delete" says below the choice what goes and what stays. If a rule without a condition deletes or moves mails, a note stands beside "Save", and the switch in the list asks with the same words (`emptyingWords()`). If only the change of somebody else makes it such a rule, the save stops once (`needsLook`). The list shows the action of each rule.
+- **`Deeds` and `useSwitch()` from `src/parts/` are for each list like these:** the buttons of an entry, which are a menu on a phone, and a box that turns an entry on and off at once. The last press counts, also while the server still works on the one before. The box shows the answer of the server until the list is newer, and says when no answer came.
+- **A field that has no effect is not there**, for example the names of files when the rule takes only the mail itself. Its value goes to the server as it was.
+- "Fetch mails now" gets its answer before the mails come. The result is on the page for tasks.
+- **The processed mails ask inside of their dialog** before records go away, in the bar with the buttons. "Delete" then stands where the button was that has opened the question, so `ignoreSecondClick()` drops the second click of a double click.
+- The buttons for Gmail and Outlook come with [#205](https://github.com/stokaro/depaper/issues/205).
 
 ### Log files
 

@@ -990,7 +990,8 @@ test.describe('a double click', () => {
     });
   }
 
-  for (const pause of [1, 90, 450])
+  // The browser can still count a double click after a slow redraw.
+  for (const pause of [1, 90, 450, 700])
     test(`with ${pause} milliseconds loses neither the choice nor the selection`, async ({ page }) => {
       const sent = await open(page, sixty);
       await action(page, 'Tags').click();

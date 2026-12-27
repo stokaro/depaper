@@ -118,7 +118,6 @@ export const pages: MainPage[] = [
     icon: MailIcon,
     group: 'manage',
     rights: ['view_mailaccount'],
-    planned: 169,
     hides: 'mail',
   },
   {

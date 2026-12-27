@@ -2,7 +2,7 @@
 
 A mail account has the login data of a mailbox. A mail rule says which mails of an account become documents, which data they get, and what happens to the mail afterward.
 
-The API has both: `/api/mail_accounts/` ([#119](https://github.com/stokaro/depaper/issues/119)) and `/api/mail_rules/` ([#121](https://github.com/stokaro/depaper/issues/121)). Depaper can sign in to a mailbox to test an account ([#120](https://github.com/stokaro/depaper/issues/120)). The pages of the web interface come with [#169](https://github.com/stokaro/depaper/issues/169). The mails that Depaper sends have their own [settings](settings.md#mail).
+The API has both: `/api/mail_accounts/` ([#119](https://github.com/stokaro/depaper/issues/119)) and `/api/mail_rules/` ([#121](https://github.com/stokaro/depaper/issues/121)). Depaper can sign in to a mailbox to test an account ([#120](https://github.com/stokaro/depaper/issues/120)). In the web interface, the page "Mail" has the accounts, the rules and the processed mails. The mails that Depaper sends have their own [settings](settings.md#mail).
 
 Both follow the [common rules](api-resources.md) for lists, owners, access and versions. The fields are in the description of the API at `/api/schema/view/`. This page has what the description does not say.
 

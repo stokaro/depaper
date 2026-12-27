@@ -1,0 +1,169 @@
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.section + .section {
+  margin-block-start: var(--space-6);
+}
+
+.area {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.heading h2 {
+  margin: 0;
+  font-size: var(--text-body);
+}
+
+.heading h2:focus-visible {
+  outline: var(--focus);
+}
+
+.name {
+  display: grid;
+  justify-items: start;
+  max-width: 100%;
+  padding-block: var(--space-1);
+}
+
+/* A long name or address. The table must not become wider than the page. */
+.name,
+.long,
+.subject {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.open {
+  /* The smallest height that a finger or an unsteady hand can hit. */
+  min-height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 550;
+  text-align: start;
+  cursor: pointer;
+}
+
+.open:hover {
+  color: var(--press);
+  text-decoration: underline;
+}
+
+.dimmed,
+.soft {
+  color: var(--ink-soft);
+}
+
+.more {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+/* The box begins below its title. The room around it is for a finger. */
+.check {
+  display: inline-flex;
+  margin-inline-start: calc((1.125rem - var(--control)) / 2);
+}
+
+.names {
+  margin: 0;
+  padding-inline-start: var(--space-6);
+  overflow-wrap: anywhere;
+}
+
+/* The fields that belong together. */
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--line);
+}
+
+.reason p,
+.part h3,
+.part > p {
+  margin: 0;
+}
+
+.part h3 {
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.part h3 + p {
+  margin-block-start: calc(-1 * var(--space-3));
+}
+
+.test {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.test > div {
+  width: 100%;
+}
+
+.test > div:empty {
+  display: none;
+}
+
+.waiting {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.subject {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+}
+
+/* A cell of the table keeps its text in one line otherwise. */
+.time {
+  white-space: normal;
+}
+
+.result {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.good {
+  color: var(--good);
+}
+
+.alarm {
+  color: var(--alarm);
+}
+
+.reason {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.reason summary {
+  cursor: pointer;
+}
+
+/* The whole text takes the place of its beginning. */
+.reason[open] summary {
+  font-size: 0;
+}

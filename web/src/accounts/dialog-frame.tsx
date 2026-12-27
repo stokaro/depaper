@@ -86,6 +86,7 @@ export function AccountDialogFrame({
   isIncomplete = false,
   refusal,
   note,
+  isNoteAlarm = false,
   conflicts,
   onSubmit,
   onClose,
@@ -102,6 +103,7 @@ export function AccountDialogFrame({
     loading: { error: Error | null; again: () => void };
     error: Error | null | undefined;
     isUnanswered: boolean;
+    needsLook: boolean;
     failure: Error | null;
     settle: (keepsOwn: boolean) => void;
   };
@@ -115,6 +117,8 @@ export function AccountDialogFrame({
   refusal?: object | undefined;
   /** What the save would do. The form is long, so it stands beside the button. */
   note?: string | undefined;
+  /** Something can get lost. */
+  isNoteAlarm?: boolean;
   conflicts: readonly { field: string; value: string }[];
   onSubmit: () => void;
   onClose: () => void;
@@ -140,7 +144,7 @@ export function AccountDialogFrame({
         <>
           {note && (
             <div className={styles.note}>
-              <Message kind="info">{note}</Message>
+              <Message kind={isNoteAlarm ? 'alarm' : 'info'}>{note}</Message>
             </div>
           )}
           <ActionButton main type="submit" form={formId} isDisabled={isEmpty || isSaving}>
@@ -171,6 +175,7 @@ export function AccountDialogFrame({
       <div ref={place.messages} tabIndex={-1} className={styles.messages}>
         {refusal && isIncomplete && <Message kind="alarm">{text('label-incomplete')}</Message>}
         {isAtField(Object.keys(form.reasons)) && <Message kind="alarm">{text('account-refused')}</Message>}
+        {form.needsLook && <Message kind="alarm">{text('label-look-again')}</Message>}
         {form.isUnanswered && <Message kind="alarm">{text('save-unanswered')}</Message>}
         {conflicts.length > 0 && (
           <Message
