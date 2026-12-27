@@ -361,6 +361,10 @@ MariaDB takes no change that is larger than its setting `max_allowed_packet`, wh
 
 PostgreSQL ends an import when one statement needs more than 60 seconds to arrive, for example with 15 MB of text and a connection that carries 400 kB/s. Depaper keeps the file.
 
+### The folder for temporary files
+
+`PAPERLESS_SCRATCH_DIR` is the place for the parts of a document during its import, by default `paperless` in the temporary folder of the system. Each import has its own folder there, and only the user of Depaper can look into it. Choose a folder on a local disk: Depaper starts all programs for documents one after the other, so a network share that does not answer holds up every import.
+
 ### Ubuntu without a container
 
 Ubuntu 26.04 lets qpdf open files only below the home folders, `/tmp`, `/var/tmp`, `/mnt` and `/media`. With `PAPERLESS_SCRATCH_DIR` in another place, the import of a PDF fails, and the reason names the security profile. The file is kept. The [decision about the engines](decisions/document-engines.md) has the details. This line in `/etc/apparmor.d/local/qpdf` allows the scratch folder `/srv/depaper/scratch`:

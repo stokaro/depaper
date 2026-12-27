@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use tempfile::TempDir;
@@ -52,9 +53,23 @@ fn files(system: System) -> Files {
 fn unpack(system: System) -> std::io::Result<TempDir> {
     let directory = tempfile::Builder::new()
         .prefix("depaper-migrations-")
+        .permissions(Permissions::from_mode(0o700))
         .tempdir()?;
     for (name, content) in files(system) {
         fs::write(Path::new(directory.path()).join(name), content)?;
     }
     Ok(directory)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever can write there could change what Ptah does with the database.
+    #[test]
+    fn nobody_else_can_look_into_the_folder_of_the_migrations() {
+        let folder = unpack(System::Sqlite).unwrap();
+        let mode = folder.path().metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, 0o700);
+    }
 }

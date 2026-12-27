@@ -12,9 +12,9 @@
 //! the database could be an older backup.
 
 use std::collections::HashSet;
-use std::fs::{self, DirBuilder, File};
+use std::fs::{self, DirBuilder, File, Permissions};
 use std::io::{self, ErrorKind, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use depaper_storage::free_space;
@@ -46,7 +46,12 @@ impl Area {
             .mode(0o700)
             .create(&folder)
         {
-            Ok(()) => Ok(Self(folder)),
+            Ok(()) => {
+                // One that was there already can be open to others. Some shares know no
+                // modes, and that is no reason to import nothing.
+                let _ = fs::set_permissions(&folder, Permissions::from_mode(0o700));
+                Ok(Self(folder))
+            }
             Err(source) => Err(Error::Files { folder, source }),
         }
     }
@@ -339,6 +344,20 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    #[test]
+    fn nobody_else_can_look_into_the_folder() {
+        let data = tempfile::tempdir().unwrap();
+        let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o7777;
+        let area = Area::open(data.path()).unwrap();
+        assert_eq!(mode(area.folder()), 0o700);
+        // Somebody has changed it, or an older version has made it.
+        fs::set_permissions(area.folder(), Permissions::from_mode(0o755)).unwrap();
+        let area = Area::open(data.path()).unwrap();
+        assert_eq!(mode(area.folder()), 0o700);
+        let file = area.create().unwrap();
+        assert_eq!(mode(&file.path), 0o600);
     }
 
     #[test]

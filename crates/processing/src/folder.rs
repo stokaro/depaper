@@ -5,10 +5,10 @@
 //! needs the folder, because several of them can share the place for temporary
 //! files. The system removes the lock at the end of the process.
 
-use std::fs::{File, TryLockError};
+use std::fs::{File, Permissions, TryLockError};
 use std::io;
 use std::ops::Deref;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
@@ -29,7 +29,12 @@ impl PrivateFolder {
     pub fn create(place: &Path) -> io::Result<Self> {
         std::fs::create_dir_all(place)?;
         loop {
-            let folder = tempfile::Builder::new().prefix(NAME).tempdir_in(place)?;
+            // Its files have parts of a document, and the place is often open to everybody.
+            let only_owner = Permissions::from_mode(0o700);
+            let folder = tempfile::Builder::new()
+                .prefix(NAME)
+                .permissions(only_owner)
+                .tempdir_in(place)?;
             let lock = File::open(&folder)?;
             match lock.try_lock() {
                 // Without locks, nobody can lock the folder to remove it.
@@ -197,6 +202,14 @@ mod tests {
             assert_eq!(lines, [""; 0]);
         }
         panic!("each folder was removed");
+    }
+
+    #[test]
+    fn nobody_else_can_look_into_the_folder() {
+        let place = tempfile::tempdir().unwrap();
+        let folder = PrivateFolder::create(place.path()).unwrap();
+        let mode = folder.path().metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, 0o700);
     }
 
     #[test]
