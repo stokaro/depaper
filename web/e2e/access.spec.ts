@@ -341,6 +341,17 @@ test.describe('the owner and the access of a document', () => {
     await expect(dialog(page).getByRole('alert')).toHaveCount(0);
   });
 
+  test('the owner list can open again after leaving an unknown name', async ({ page }) => {
+    await open(page, 12);
+    await owner(page).fill('Nobody');
+    await page.keyboard.press('Tab');
+    await expect(owner(page)).not.toBeFocused();
+    await expect(owner(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(owner(page)).toHaveAttribute('aria-expanded', 'false');
+    await dialog(page).getByRole('button', { name: 'Show choices Owner' }).click();
+    await expect(page.getByRole('option', { name: 'bert', exact: true })).toBeVisible();
+  });
+
   test('warn a user who gives the own document away, before anything is saved', async ({ page, request }) => {
     const id = ownDocument(232);
     await change(request, id, { owner: 1 });

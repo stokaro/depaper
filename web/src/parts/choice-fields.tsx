@@ -192,6 +192,10 @@ export function ChoiceInput({
   const state = useContext(ComboBoxStateContext);
   const box = useRef<HTMLDivElement>(null);
   const isOpen = !!state?.isOpen;
+  // The pending list can open after Tab has already moved focus to the next field.
+  useLayoutEffect(() => {
+    if (typed?.isLeft && state?.isOpen && !state.isFocused) state.close();
+  }, [state, typed?.isLeft]);
   // Some browsers scroll to the field only later, and that would close the list.
   useLayoutEffect(() => {
     if (isOpen) box.current?.scrollIntoView({ block: 'nearest' });
