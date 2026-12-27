@@ -4,7 +4,7 @@ These names are recognized by Depaper. A configured value can still be checked o
 
 | Setting | Reason |
 | --- | --- |
-| `GRANIAN_WORKERS` | Depaper has no use for this setting. |
+| `GRANIAN_WORKERS` | Depaper serves requests in one process with a thread for each processor. |
 | `PAPERLESS_AI_ENABLED` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
 | `PAPERLESS_AI_LLM_API_KEY` | Planned in [#209](https://github.com/stokaro/depaper/issues/209). |
@@ -40,9 +40,9 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_CONSUMER_STORE_BARCODE_VALUES` | Planned in [#196](https://github.com/stokaro/depaper/issues/196). |
 | `PAPERLESS_CONSUMER_TAG_BARCODE_MAPPING` | Planned in [#195](https://github.com/stokaro/depaper/issues/195). |
 | `PAPERLESS_CONSUMER_TAG_BARCODE_SPLIT` | Planned in [#195](https://github.com/stokaro/depaper/issues/195). |
-| `PAPERLESS_CONVERT_BINARY` | Depaper has no use for this setting. |
-| `PAPERLESS_CONVERT_MEMORY_LIMIT` | Depaper has no use for this setting. |
-| `PAPERLESS_CONVERT_TMPDIR` | Depaper has no use for this setting. |
+| `PAPERLESS_CONVERT_BINARY` | Depaper reads pictures with its own image libraries. |
+| `PAPERLESS_CONVERT_MEMORY_LIMIT` | The document worker has its own memory limit. |
+| `PAPERLESS_CONVERT_TMPDIR` | The document worker creates a private directory for each job. |
 | `PAPERLESS_DB_READ_CACHE_ENABLED` | Planned in [#222](https://github.com/stokaro/depaper/issues/222). |
 | `PAPERLESS_EMAIL_GNUPG_HOME` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_ENABLE_COMPRESSION` | Planned in [#182](https://github.com/stokaro/depaper/issues/182). |
@@ -50,14 +50,14 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_ENABLE_GPG_DECRYPTOR` | Planned in [#224](https://github.com/stokaro/depaper/issues/224). |
 | `PAPERLESS_ENABLE_HTTP_REMOTE_USER` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
 | `PAPERLESS_ENABLE_HTTP_REMOTE_USER_API` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
-| `PAPERLESS_FILENAME_PARSE_TRANSFORMS` | Depaper has no use for this setting. |
+| `PAPERLESS_FILENAME_PARSE_TRANSFORMS` | Depaper reads the input file name without applying these transformations. |
 | `PAPERLESS_GMAIL_OAUTH_CLIENT_ID` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
 | `PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
-| `PAPERLESS_GS_BINARY` | Depaper has no use for this setting. |
+| `PAPERLESS_GS_BINARY` | Depaper processes PDF files with PDFium and qpdf. |
 | `PAPERLESS_HTTP_REMOTE_USER_HEADER_NAME` | Planned in [#185](https://github.com/stokaro/depaper/issues/185). |
-| `PAPERLESS_INDEX_TASK_CRON` | Depaper has no use for this setting. |
+| `PAPERLESS_INDEX_TASK_CRON` | Depaper updates its search index as documents change. |
 | `PAPERLESS_LLM_INDEX_TASK_CRON` | Planned in [#211](https://github.com/stokaro/depaper/issues/211). |
-| `PAPERLESS_NLTK_DIR` | Depaper has no use for this setting. |
+| `PAPERLESS_NLTK_DIR` | Depaper processes text without NLTK data files. |
 | `PAPERLESS_OAUTH_CALLBACK_BASE_URL` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
 | `PAPERLESS_OCR_SKIP_ARCHIVE_FILE` | `PAPERLESS_ARCHIVE_FILE_GENERATION` replaces it. |
 | `PAPERLESS_OUTLOOK_OAUTH_CLIENT_ID` | Planned in [#205](https://github.com/stokaro/depaper/issues/205). |
@@ -85,15 +85,15 @@ These names are recognized by Depaper. A configured value can still be checked o
 | `PAPERLESS_SOCIAL_ACCOUNT_SYNC_STAFF_GROUP` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
 | `PAPERLESS_SOCIAL_AUTO_SIGNUP` | Planned in [#77](https://github.com/stokaro/depaper/issues/77). |
-| `PAPERLESS_SRC_DIR` | Depaper has no use for this setting. |
-| `PAPERLESS_START_TIME_S` | Depaper has no use for this setting. |
-| `PAPERLESS_STATICDIR` | Depaper has no use for this setting. |
-| `PAPERLESS_SUPERVISORD_WORKING_DIR` | Depaper has no use for this setting. |
+| `PAPERLESS_SRC_DIR` | The compiled server runs without a directory of source files. |
+| `PAPERLESS_START_TIME_S` | Depaper starts without a timestamp from the launcher. |
+| `PAPERLESS_STATICDIR` | Use `DEPAPER_WEB_DIR` for the built web interface. |
+| `PAPERLESS_SUPERVISORD_WORKING_DIR` | The image starts Depaper without Supervisord. |
 | `PAPERLESS_TASK_WORKERS` | Planned in [#182](https://github.com/stokaro/depaper/issues/182). |
 | `PAPERLESS_TIKA_ENDPOINT` | Depaper reads office files itself. |
 | `PAPERLESS_TIKA_GOTENBERG_ENDPOINT` | Depaper reads office files itself. |
 | `PAPERLESS_WEBHOOKS_ALLOWED_PORTS` | Planned in [#131](https://github.com/stokaro/depaper/issues/131). |
 | `PAPERLESS_WEBHOOKS_ALLOWED_SCHEMES` | Planned in [#131](https://github.com/stokaro/depaper/issues/131). |
 | `PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS` | Planned in [#131](https://github.com/stokaro/depaper/issues/131). |
-| `PAPERLESS_WEBSERVER_WORKERS` | Depaper has no use for this setting. |
+| `PAPERLESS_WEBSERVER_WORKERS` | Depaper serves requests in one process with a thread for each processor. |
 | `PAPERLESS_WORKFLOW_SCHEDULED_TASK_CRON` | Planned in [#206](https://github.com/stokaro/depaper/issues/206). |
