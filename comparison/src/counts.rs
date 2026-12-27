@@ -9,6 +9,10 @@ use serde_json::Value;
 use crate::Suite;
 use crate::run::Server;
 
+/// Only mails of a real mailbox fill these lists, and the suite has none. The test
+/// data in `crates/takeover` has such objects.
+const EMPTY: [&str; 1] = ["/api/processed_mail/"];
+
 /// How many objects a list has before and after the takeover.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Count {
@@ -20,7 +24,8 @@ pub struct Count {
 impl Count {
     /// Nothing can get lost in an empty list, so it proves nothing.
     pub fn is_good(&self) -> bool {
-        self.reference > 0 && self.depaper == Some(self.reference)
+        let can_prove = self.reference > 0 || EMPTY.contains(&self.list.as_str());
+        can_prove && self.depaper == Some(self.reference)
     }
 }
 
@@ -108,6 +113,15 @@ mod tests {
         assert!(count(3, Some(3)).is_good());
         for (reference, depaper) in [(3, Some(2)), (3, Some(4)), (3, None), (0, Some(0))] {
             assert!(!count(reference, depaper).is_good());
+        }
+        for (depaper, is_good) in [(Some(0), true), (Some(1), false), (None, false)] {
+            let list = EMPTY[0].into();
+            let count = Count {
+                list,
+                reference: 0,
+                depaper,
+            };
+            assert_eq!(count.is_good(), is_good);
         }
         assert_eq!(
             count(3, Some(2)).to_string(),

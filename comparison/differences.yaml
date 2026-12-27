@@ -1434,6 +1434,30 @@
   depaper: [<text>]
   issue: 119
   reason: A port is a number from 1 to 65535. The reference accepts others, and then each connection fails.
+- case: 'mail/wrong requests about processed mails: POST /api/processed_mail/bulk_delete/ {"mail_ids":["x"]}'
+  field: body
+  reference: "<page>"
+  depaper: {mail_ids: {"0": [<text>]}}
+  issue: 124
+  reason: An error of the API is always JSON, and names the field.
+- case: 'mail/wrong requests about processed mails: POST /api/processed_mail/bulk_delete/ {"mail_ids":"1"}'
+  field: body
+  reference: "<page>"
+  depaper: {mail_ids: [<text>]}
+  issue: 124
+  reason: An error of the API is always JSON, and names the field.
+- case: 'mail/wrong requests about processed mails: POST /api/processed_mail/bulk_delete/ {"mail_ids":null}'
+  field: body
+  reference: "<page>"
+  depaper: {mail_ids: [<text>]}
+  issue: 124
+  reason: An error of the API is always JSON, and names the field.
+- case: 'mail/wrong requests about processed mails: POST /api/processed_mail/bulk_delete/ *'
+  field: headers.content-type
+  reference: text/html; charset=utf-8
+  depaper: application/json
+  issue: 124
+  reason: An error of the API is always JSON, and names the field.
 - case: mail/rule
   field: body.action_parameter
   reference: ""

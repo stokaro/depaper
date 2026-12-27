@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 
 use depaper_mail::{
-    MailLogin, Mailbox, MailboxError, Mailboxes, PIECE, Password, Search, Security,
+    Deleted, MailLogin, Mailbox, MailboxError, Mailboxes, PIECE, Password, Search, Security,
 };
 use password::{random_password, reveals};
 
@@ -261,7 +261,69 @@ async fn every_server_gives_the_mails_of_a_folder() {
             println!("{what}: {found:?}");
             assert_eq!(found, expected, "{what}");
         }
+        change(&mut mailbox, &mut writer, (&sent, &folder), &all).await;
         mailbox.close().await;
-        writer.ask(&format!("DELETE \"{sent}\""), b"");
+        for name in [&sent, &format!("{sent} done")] {
+            writer.ask(&format!("DELETE \"{name}\""), b"");
+        }
     }
+}
+
+/// Marks, moves and deletes the three mails, and looks at the result as a new search.
+async fn change(
+    mailbox: &mut Mailbox,
+    writer: &mut Writer,
+    (sent, folder): (&str, &str),
+    all: &[u32],
+) {
+    let done = format!("{folder} done");
+    assert!(writer.ask(&format!("CREATE \"{sent} done\""), b""));
+    mailbox.open_for_change(folder).await.unwrap().unwrap();
+    mailbox.mark(all[0], &["\\Seen"]).await.unwrap();
+    mailbox.mark(all[1], &["\\Flagged"]).await.unwrap();
+    let unread = Search {
+        is_unread: true,
+        ..Search::default()
+    };
+    let unflagged = Search {
+        is_unflagged: true,
+        ..Search::default()
+    };
+    let mut found = async |search: &Search| {
+        let mut found = mailbox.search(search, "UTF-8").await.unwrap();
+        found.sort_unstable();
+        found
+    };
+    assert_eq!(found(&unread).await, all[1..]);
+    assert_eq!(found(&unflagged).await, [all[0], all[2]]);
+    // Not every server takes new keywords.
+    match mailbox.mark(all[2], &["$MailFlagBit0", "archived"]).await {
+        Ok(()) => {
+            let without = Search {
+                without_keyword: Some("archived".into()),
+                ..Search::default()
+            };
+            let found = mailbox.search(&without, "UTF-8").await.unwrap();
+            println!("without the keyword: {found:?}");
+            assert_eq!(found.len(), 2);
+        }
+        Err(error) => println!("{error}"),
+    }
+
+    let refusal = mailbox
+        .move_to(all[0], "Depaper nowhere")
+        .await
+        .unwrap_err();
+    println!("{refusal}");
+    assert!(matches!(refusal, MailboxError::Refused { .. }), "{refusal}");
+    assert_eq!(mailbox.move_to(all[0], &done).await.unwrap(), Deleted::Gone);
+    assert_eq!(mailbox.delete(all[1]).await.unwrap(), Deleted::Gone);
+    // Both can come twice.
+    mailbox.move_to(all[0], &done).await.unwrap();
+    assert_eq!(mailbox.delete(all[1]).await.unwrap(), Deleted::Gone);
+    let left = mailbox.search(&Search::default(), "UTF-8").await.unwrap();
+    assert_eq!(left, [all[2]]);
+    mailbox.open_folder(&done).await.unwrap().unwrap();
+    let moved = mailbox.search(&Search::default(), "UTF-8").await.unwrap();
+    assert_eq!(moved.len(), 1);
 }

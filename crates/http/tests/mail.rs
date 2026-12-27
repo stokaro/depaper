@@ -1,5 +1,5 @@
-//! Mail accounts and mail rules as a client sees them: the checks of #119 and
-//! #121. The stored passwords have their tests in `crates/core/tests`.
+//! Mail accounts, mail rules and the records of mails as a client sees them: the
+//! checks of #119, #121 and #124. The stored passwords have their tests in `crates/core/tests`.
 
 mod common;
 
@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 const ACCOUNTS: &str = "/api/mail_accounts/";
 const RULES: &str = "/api/mail_rules/";
+const RECORDS: &str = "/api/processed_mail/";
+const FORGET: &str = "/api/processed_mail/bulk_delete/";
 const MASK: &str = "**********";
 const CLERK: [&str; 8] = [
     "view_mailaccount",
@@ -437,4 +439,135 @@ async fn a_rule_keeps_what_its_owner_cannot_choose_anymore() {
     // But no other rule can use it.
     let input = json!({ "name": "New", "account": own["id"] });
     anna.send("POST", RULES, input).await.wrong(&["account"]);
+}
+
+/// Writes the record of a mail that this rule has taken, and gives its ID.
+async fn record(server: &Server, rule: &Value, number: i64, status: &str) -> i64 {
+    let (id, owner) = (&rule["id"], &rule["owner"]);
+    let minute = 60_000_000 * number;
+    let error = match status {
+        "FAILED" => "'letter.pdf is broken'",
+        _ => "NULL",
+    };
+    let insert = format!(
+        "INSERT INTO depaper_processed_mails (rule_id, folder, uid, uid_validity, subject, \
+         received_at, processed_at, status, error, owner_id) VALUES ({id}, 'INBOX', '{number}', \
+         '7', 'Invoice {number}', 1764579600000000, {minute}, '{status}', {error}, {owner})"
+    );
+    server.test.sql(&insert).await;
+    number
+}
+
+#[tokio::test]
+async fn a_record_says_what_happened_to_a_mail() {
+    let server = server().await;
+    let anna = server.user("anna", &CLERK).await;
+    let reader = [&CLERK[..], &["view_processedmail"]].concat();
+    let bert = server.user("bert", &reader).await;
+    let own = bert.create(ACCOUNTS, account("Box")).await;
+    let first = rule(&bert, &own, json!({})).await;
+    let second = rule(&bert, &own, json!({ "name": "Second" })).await;
+    record(&server, &first, 1, "SUCCESS").await;
+    record(&server, &second, 2, "FAILED").await;
+    record(&server, &second, 3, "PROCESSED_WO_CONSUMPTION").await;
+
+    // The newest comes first.
+    let list = bert.get(RECORDS).await;
+    assert_eq!(list.ids(), [3, 2, 1]);
+    let failed = json!({
+        "id": 2,
+        "owner": bert.id,
+        "rule": second["id"],
+        "folder": "INBOX",
+        "uid": "2",
+        "subject": "Invoice 2",
+        "received": "2025-12-01T09:00:00Z",
+        "processed": "1970-01-01T00:02:00Z",
+        "status": "FAILED",
+        "error": "letter.pdf is broken",
+    });
+    assert_eq!(list.results()[1], failed);
+    assert_eq!(bert.get("/api/processed_mail/2/").await.ok(), &failed);
+    assert_eq!(
+        bert.get("/api/processed_mail/1/").await.ok()["error"],
+        json!(null)
+    );
+    let of_second = format!("?rule={}", second["id"]);
+    for (query, ids) in [
+        (of_second.as_str(), &[3, 2][..]),
+        (&format!("{of_second}&status=FAILED"), &[2]),
+        ("?status=SUCCESS", &[1]),
+        ("?ordering=processed", &[1, 2, 3]),
+        ("?ordering=-status", &[1, 3, 2]),
+    ] {
+        let answer = bert.get(&format!("{RECORDS}{query}")).await;
+        assert_eq!(answer.ids(), ids, "{query}");
+    }
+    let wrong = |name: &str| format!("{RECORDS}?{name}=4711");
+    bert.get(&wrong("rule")).await.wrong(&["rule"]);
+    assert_eq!(bert.get(&wrong("status")).await.ids(), [0; 0]);
+
+    // Only the server writes records.
+    let admin = server.superuser("admin").await;
+    for (method, path) in [
+        ("POST", RECORDS),
+        ("PUT", "/api/processed_mail/1/"),
+        ("PATCH", "/api/processed_mail/1/"),
+        ("DELETE", "/api/processed_mail/1/"),
+        ("GET", FORGET),
+    ] {
+        let answer = admin.send(method, path, json!({})).await;
+        assert_eq!(answer.status.as_u16(), 405, "{method} {path}");
+    }
+    anna.get(RECORDS).await.refused(403);
+}
+
+/// The subject of a mail is as private as the mail.
+#[tokio::test]
+async fn a_record_is_only_for_the_owner_of_its_rule() {
+    let server = server().await;
+    let clerk = [&CLERK[..], &["view_processedmail", "delete_processedmail"]].concat();
+    let anna = server.user("anna", &clerk).await;
+    let bert = server.user("bert", &clerk).await;
+    let reader = server.user("reader", &["view_processedmail"]).await;
+    let of_anna = anna.create(ACCOUNTS, account("Anna")).await;
+    let of_bert = bert.create(ACCOUNTS, account("Bert")).await;
+    let of_anna = rule(&anna, &of_anna, json!({})).await;
+    let of_bert = rule(&bert, &of_bert, json!({})).await;
+    record(&server, &of_anna, 1, "SUCCESS").await;
+    record(&server, &of_bert, 2, "SUCCESS").await;
+    record(&server, &of_bert, 3, "SUCCESS").await;
+    let of_nobody = json!({ "id": of_bert["id"], "owner": null });
+    record(&server, &of_nobody, 4, "SUCCESS").await;
+
+    assert_eq!(anna.get(RECORDS).await.ids(), [4, 1]);
+    assert_eq!(bert.get(RECORDS).await.ids(), [4, 3, 2]);
+    assert_eq!(reader.get(RECORDS).await.ids(), [4]);
+    anna.get("/api/processed_mail/2/").await.refused(404);
+    // The rule of a visible record is no secret, and any other one looks missing.
+    let of_rule = |rule: &Value| format!("{RECORDS}?rule={}", rule["id"]);
+    assert_eq!(reader.get(&of_rule(&of_bert)).await.ids(), [4]);
+    reader.get(&of_rule(&of_anna)).await.wrong(&["rule"]);
+    bert.get(&of_rule(&of_anna)).await.wrong(&["rule"]);
+
+    for ids in ["\"1\"", "1", "[\"a\"]", "[[1]]", "null"] {
+        let ids: Value = serde_json::from_str(ids).unwrap();
+        let answer = bert.send("POST", FORGET, json!({ "mail_ids": ids }));
+        answer.await.wrong(&["mail_ids"]);
+    }
+    let input = json!({ "mail_ids": [4] });
+    reader.send("POST", FORGET, input).await.refused(403);
+    // One foreign record refuses all of them.
+    let input = json!({ "mail_ids": [2, 1] });
+    bert.send("POST", FORGET, input).await.refused(403);
+    assert_eq!(bert.get(RECORDS).await.ids(), [4, 3, 2]);
+    let input = json!({ "mail_ids": [2, 4711, 4] });
+    let answer = bert.send("POST", FORGET, input).await;
+    let expected = json!({ "result": "OK", "deleted_mail_ids": [2, 4711, 4] });
+    assert_eq!(answer.ok(), &expected);
+    assert_eq!(bert.get(RECORDS).await.ids(), [3]);
+    let admin = server.superuser("admin").await;
+    let answer = admin.send("POST", FORGET, json!({})).await;
+    assert_eq!(answer.ok()["deleted_mail_ids"], json!([]));
+    assert_eq!(admin.get(RECORDS).await.ids(), [3, 1]);
 }

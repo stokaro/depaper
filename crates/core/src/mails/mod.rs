@@ -5,12 +5,14 @@
 //! others. `docs/mail.md` has the rules for users, and [`row`] says why no mail is
 //! lost or imported twice.
 //!
-//! Nothing starts this yet: the schedule comes with #125, and what happens to the
-//! mail after its import with #124.
+//! After its import, a mail is deleted, moved or marked as its rule says, see
+//! [`action`]. Nothing starts all this yet: the schedule comes with #125.
 
+mod action;
 mod choice;
 mod files;
 mod known;
+mod processed;
 mod row;
 mod run;
 
@@ -25,6 +27,8 @@ use depaper_processing::{Envelope, Stop};
 
 pub(crate) use row::{FileEnd, MailPart, PART, forget_validity, part_of, settle};
 
+pub use self::action::Actions;
+pub use self::processed::ProcessedMail;
 use self::row::{Letter, MailEnd, Origin, Place, hold_origin, record, waiting};
 use self::run::Run;
 use crate::import::{Imports, blocking};
@@ -38,6 +42,9 @@ use crate::{
 /// does not wait behind thousands of mails.
 const MOST_WAITING: u64 = 100;
 const MOST_BYTES: u64 = 1 << 30;
+
+const NO_LOGIN: &str = "the account has no password that Depaper can read, or no port that a server \
+                        can have; enter them again";
 
 /// Fetches mails. Clones share one state.
 #[derive(Clone)]
@@ -151,9 +158,7 @@ impl Mailroom {
         let (login, for_server) = match login {
             Ok(login) => login,
             Err(Error::Invalid(_)) => {
-                let words = "the account has no password that Depaper can read, or no port that a \
-                             server can have; enter them again";
-                fetch.problems.push(words.into());
+                fetch.problems.push(NO_LOGIN.into());
                 return Ok(fetch);
             }
             Err(error) => return Err(error),
@@ -170,6 +175,7 @@ impl Mailroom {
             mailbox: None,
             taken: Taken::new(),
             fetch,
+            shorter: 0,
         };
         for rule in &rules {
             match run.rule(rule).await {
@@ -190,6 +196,14 @@ impl Mailroom {
         }
         if let Some(mailbox) = run.mailbox.take() {
             mailbox.close().await;
+        }
+        if run.shorter > 0 {
+            tracing::info!(
+                account,
+                "{} of the mails had fewer bytes than their server said; some servers only \
+                 estimate the size",
+                run.shorter
+            );
         }
         Ok(run.fetch)
     }

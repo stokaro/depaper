@@ -1156,6 +1156,31 @@
       }
     ]
   },
+  "mail/deletion of processed mails without the permission: POST /api/processed_mail/bulk_delete/ {\"mail_ids\":[4711]}": {
+    "checksum": "eb19f1adb55058e8",
+    "results": [
+      {
+        "for": [
+          "editor v10",
+          "viewer v10"
+        ],
+        "answers": [
+          {
+            "status": 403,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "mail/description of the accounts": {
     "checksum": "d618869d807bce80",
     "results": [
@@ -5172,6 +5197,277 @@
                 "<text>"
               ]
             }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: DELETE /api/processed_mail/4711/": {
+    "checksum": "538a83d068ed3d05",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: GET /api/processed_mail/?ordering=other": {
+    "checksum": "9ba668dfc85b933e",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: GET /api/processed_mail/?rule=4711": {
+    "checksum": "b2ef2d33b487d7a8",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "rule": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: GET /api/processed_mail/?rule=x": {
+    "checksum": "40ef6ee752a55cbd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "rule": [
+                "<text>"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: GET /api/processed_mail/?status=OTHER": {
+    "checksum": "03c1ecf63adbc458",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: GET /api/processed_mail/?status=success": {
+    "checksum": "7e4ac93bd9581b0d",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 200,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "count": 0,
+              "next": null,
+              "previous": null,
+              "results": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: PATCH /api/processed_mail/4711/ {}": {
+    "checksum": "f7722a9a00739ddd",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: POST /api/processed_mail/ {}": {
+    "checksum": "d1ac036e92ce37a9",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 405,
+            "headers": {
+              "allow": "GET, HEAD, OPTIONS",
+              "content-type": "application/json",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": {
+              "detail": "<text>"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: POST /api/processed_mail/bulk_delete/ {\"mail_ids\":\"1\"}": {
+    "checksum": "d1ff81a6c8a3a491",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: POST /api/processed_mail/bulk_delete/ {\"mail_ids\":[\"x\"]}": {
+    "checksum": "458cd72bde41bb96",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
+          }
+        ]
+      }
+    ]
+  },
+  "mail/wrong requests about processed mails: POST /api/processed_mail/bulk_delete/ {\"mail_ids\":null}": {
+    "checksum": "e9802ff51c0f1878",
+    "results": [
+      {
+        "for": [
+          "admin v10"
+        ],
+        "answers": [
+          {
+            "status": 400,
+            "headers": {
+              "allow": "POST, OPTIONS",
+              "content-type": "text/html; charset=utf-8",
+              "x-api-version": "10",
+              "x-version": "3.6.3"
+            },
+            "body": "<page>"
           }
         ]
       }

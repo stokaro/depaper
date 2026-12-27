@@ -1461,7 +1461,8 @@ impl Imports {
             }
         }
         if let Some(part) = mails::part_of(task) {
-            mails::settle(&mut transaction, part, FileEnd::Stored).await?;
+            let end = FileEnd::Stored(&file.checksum);
+            mails::settle(&mut transaction, part, end).await?;
         }
         task.succeed(&mut transaction, &outcome).await?;
         progress::end(&mut transaction, task, ImportStep::Finished, Some(id)).await?;
@@ -1526,16 +1527,24 @@ impl Imports {
                 pages::forget(&mut transaction, part).await?;
             }
             if let Some(part) = mails::part_of(task) {
-                // The archive has the content, and the mail can go. But the trash gets
-                // empty one day, and then the mail would be the only copy.
+                let owner = progress::owner(&mut transaction, task).await?;
                 let end = match &source {
-                    Some((_, _, checksum, found))
-                        if found.is_in_trash
-                            && !self.is_outside_of_trash(&mut transaction, checksum).await? =>
-                    {
-                        FileEnd::Failed("The archive has this file only in the trash.")
+                    // The archive has the content, and the mail can go. But the trash gets
+                    // empty one day, and a document that the owner of the mail cannot see
+                    // is of no use. Then the mail would be the only copy.
+                    Some((_, _, checksum, found)) => {
+                        let is_stored = self.is_stored_for(&mut transaction, owner, checksum);
+                        let is_stored = is_stored.await?;
+                        let reader = Actor::for_messages(&mut transaction, owner).await?;
+                        match found.step(&mut transaction, &reader).await? {
+                            _ if is_stored => FileEnd::Stored(checksum),
+                            ImportStep::DocumentAlreadyExistsInTrash => {
+                                FileEnd::Failed("The archive has this file only in the trash.")
+                            }
+                            // It does not say who has the file.
+                            _ => FileEnd::Failed(failure.message()),
+                        }
                     }
-                    Some(_) => FileEnd::Stored,
                     None => FileEnd::Failed(failure.message()),
                 };
                 mails::settle(&mut transaction, part, end).await?;
@@ -1556,14 +1565,21 @@ impl Imports {
         Err(end.await?)
     }
 
-    /// Whether a document outside of the trash has a file with this content.
-    async fn is_outside_of_trash(
+    /// Whether a document outside of the trash has a file with this content, and the
+    /// owner can see it. Without an owner, every document counts.
+    pub(crate) async fn is_stored_for(
         &self,
         connection: &mut Connection,
+        owner: Option<i64>,
         checksum: &str,
     ) -> Result<bool, Error> {
+        let reader = match owner {
+            Some(_) => Actor::for_messages(connection, owner).await?,
+            None => Actor::system(),
+        };
         let mut found = duplicate::find(connection, checksum).await?;
-        found.retain(|found| !found.is_in_trash);
+        let seen = duplicate::seen(connection, &reader, &found).await?;
+        found.retain(|found| !found.is_in_trash && seen.contains(&found.id));
         let has_file = |found: &Match, media: &MediaStore| found.has_file(media);
         Ok(self.first_with(found, has_file).await.0.is_some())
     }

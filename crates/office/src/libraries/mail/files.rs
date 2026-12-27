@@ -55,6 +55,11 @@ fn parts_of(
     }
     let limits = PartFlags::HEADER_LIMIT | PartFlags::LIMIT_REACHED | PartFlags::NESTING_LIMIT;
     envelope.is_cut = message.parts().any(|part| part.flags().intersects(limits));
+    let root = message.root_part();
+    envelope.lacks_end = match root.kind() {
+        PartKind::Multipart => root.flags().contains(PartFlags::UNTERMINATED),
+        _ => true,
+    };
     for part in message.root().parts() {
         let Some(file) = file(&part, envelope.files.len()) else {
             continue;
@@ -207,9 +212,35 @@ inside
     }
 
     #[test]
+    fn only_a_mail_with_parts_shows_that_it_has_its_end() {
+        let whole = "From: a@example.org\nContent-Type: multipart/mixed; boundary=m\n\n\
+                     --m\n\nText\n--m\nContent-Type: multipart/mixed; boundary=n\n\n\
+                     --n\n\nInside\n--n--\n--m--\n";
+        for (length, lacks_end) in [
+            (whole.len(), false),
+            // Behind the last line, nothing matters.
+            (whole.len() - 1, false),
+            (whole.len() - 3, true),
+            (whole.len() - 7, true),
+            (100, true),
+        ] {
+            assert_eq!(read(&whole[..length]).0.lacks_end, lacks_end, "{length}");
+        }
+        // Without parts, there is no such line. A scanner can send a file as the mail.
+        for kind in ["text/plain", "application/pdf; name=a.pdf"] {
+            let mail = format!("From: a@example.org\nContent-Type: {kind}\n\nHello\n");
+            assert!(read(&mail).0.lacks_end, "{kind}");
+        }
+    }
+
+    #[test]
     fn a_mail_can_lack_everything() {
         let (envelope, files) = read("From:\nDate: yesterday\n\nHello\n");
-        assert_eq!(envelope, Envelope::default());
+        let nothing = Envelope {
+            lacks_end: true,
+            ..Envelope::default()
+        };
+        assert_eq!(envelope, nothing);
         assert!(files.is_empty());
         // The time of a server at +01:00.
         let (envelope, _) = read("From: a@example.org\nDate: Fri, 1 Mar 2024 10:00:00\n\nHello\n");

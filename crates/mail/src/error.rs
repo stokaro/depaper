@@ -77,7 +77,8 @@ pub enum MailboxError {
     #[error("the mail server {server} accepts no login now: {reason}")]
     Unwilling { server: String, reason: String },
 
-    #[error("the mail server {server} refused the login: {reason}")]
+    /// The login, or a change of a mail.
+    #[error("the mail server {server} refused it: {reason}")]
     Refused { server: String, reason: String },
 
     #[error("the mail server {server} gave no answer to {step} within {patience:?}")]

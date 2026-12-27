@@ -1,4 +1,4 @@
-//! Folders, searches and the content of mails.
+//! Folders, searches, the content of mails, and changes of mails.
 
 #[path = "../../database/tests/common/password.rs"]
 mod password;
@@ -8,7 +8,9 @@ mod post_office;
 
 use std::time::Duration;
 
-use depaper_mail::{MailLogin, Mailbox, Mailboxes, PIECE, Password, Search, Security};
+use depaper_mail::{
+    Deleted, MailLogin, Mailbox, MailboxError, Mailboxes, PIECE, Password, Search, Security,
+};
 use password::random_password;
 use post_office::{Fault, Letter, PostOffice};
 
@@ -238,4 +240,82 @@ async fn a_broken_connection_is_known() {
         }
         assert_eq!(mailbox.is_open(), is_open, "{fault:?}");
     }
+}
+
+#[tokio::test]
+async fn a_mail_goes_alone() {
+    let (server, mut mailbox) = start().await;
+    server.create("Done", 2);
+    let put = |subject: &str| server.put("INBOX", &mail(subject, "x"));
+    let numbers = |folder: &str| -> Vec<_> {
+        let letters = server.letters(folder).into_iter();
+        letters.map(|(uid, _)| uid).collect()
+    };
+    let (first, second, third) = (put("One"), put("Two"), put("Three"));
+    mailbox.open_for_change("INBOX").await.unwrap().unwrap();
+    // Somebody else has marked another one.
+    mailbox.mark(third, &["\\Deleted"]).await.unwrap();
+    assert_eq!(mailbox.delete(first).await.unwrap(), Deleted::Gone);
+    assert_eq!(numbers("INBOX"), [second, third]);
+    assert_eq!(mailbox.delete(first).await.unwrap(), Deleted::Gone);
+    assert_eq!(
+        mailbox.move_to(second, "Done").await.unwrap(),
+        Deleted::Gone
+    );
+    assert_eq!(numbers("INBOX"), [third]);
+    assert_eq!(numbers("Done").len(), 1);
+}
+
+/// Such a server removes all marked mails at once, also one that somebody else has
+/// marked in this moment.
+#[tokio::test]
+async fn an_old_server_only_gets_a_mark() {
+    let password = random_password();
+    let server = PostOffice::start(&format!("ada {password}")).await;
+    server.office().capabilities = "IMAP4rev1".into();
+    server.create("Done", 2);
+    let mut mailbox = open(&server, &password).await;
+    let put = |subject: &str| server.put("INBOX", &mail(subject, "x"));
+    let (first, second) = (put("One"), put("Two"));
+    mailbox.open_for_change("INBOX").await.unwrap().unwrap();
+    assert_eq!(mailbox.delete(first).await.unwrap(), Deleted::OnlyMarked);
+    assert_eq!(
+        mailbox.move_to(second, "Done").await.unwrap(),
+        Deleted::OnlyMarked
+    );
+    let deleted = || vec!["\\Deleted".to_owned()];
+    assert_eq!(
+        server.letters("INBOX"),
+        [(first, deleted()), (second, deleted())]
+    );
+    assert_eq!(server.letters("Done").len(), 1);
+    assert_eq!(server.heard("EXPUNGE"), [""; 0]);
+}
+
+#[tokio::test]
+async fn a_mail_gets_flags_keywords_and_labels() {
+    let (server, mut mailbox) = start().await;
+    let uid = server.put("INBOX", &mail("One", "x"));
+    mailbox.open_for_change("INBOX").await.unwrap().unwrap();
+    mailbox
+        .mark(uid, &["\\Flagged", "$MailFlagBit0"])
+        .await
+        .unwrap();
+    mailbox.add_label(uid, "M\u{e4}rz \"24\"").await.unwrap();
+    let flags = &server.letters("INBOX")[0].1;
+    assert_eq!(
+        flags,
+        &["$MailFlagBit0", "\\Flagged", "label M&AOQ-rz \"24\""]
+    );
+
+    // A keyword cannot bring a command of its own.
+    for wrong in ["two words", "a)", "\\Seen\r\nD9 LOGOUT", "", "f\u{fc}nf"] {
+        assert!(mailbox.mark(uid, &[wrong]).await.is_err());
+    }
+    let refusal = mailbox.move_to(uid, "Nowhere").await.unwrap_err();
+    let MailboxError::Refused { reason, .. } = refusal else {
+        panic!("{refusal:?}");
+    };
+    assert!(reason.contains("no such folder"), "{reason}");
+    assert_eq!(server.letters("INBOX")[0].1.len(), 3);
 }

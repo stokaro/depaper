@@ -16,7 +16,20 @@ const TAGS: &str = "depaper_mail_rule_tags";
 
 /// A keyword with this beginning stands for a color of Apple Mail.
 pub(crate) const APPLE: &str = "apple:";
-const APPLE_COLORS: [&str; 7] = ["red", "orange", "yellow", "blue", "green", "violet", "grey"];
+/// The colors. Apple Mail gives them the numbers from 0 to 6 in this order.
+const APPLE_COLORS: [&str; 7] = ["red", "orange", "yellow", "green", "blue", "violet", "grey"];
+/// Each keyword is one bit of the number, and the first one is the lowest.
+const APPLE_BITS: [&str; 3] = ["$MailFlagBit0", "$MailFlagBit1", "$MailFlagBit2"];
+
+/// The keywords of a color, if Apple Mail has it. A mail with a color also has the
+/// usual flag.
+pub(crate) fn keywords_of(color: &str) -> Option<Vec<&'static str>> {
+    let mut colors = APPLE_COLORS.iter();
+    let number = colors.position(|name| name.eq_ignore_ascii_case(color))?;
+    let bits = APPLE_BITS.iter().enumerate();
+    let set = bits.filter(|(bit, _)| number >> bit & 1 == 1);
+    Some(set.map(|(_, keyword)| *keyword).collect())
+}
 
 /// Which mails of an account become documents, and how.
 ///
@@ -102,12 +115,13 @@ impl MailRule {
     /// What happens to the mail, with the numbers of the API. The same holds for
     /// the lists below.
     pub const ACTIONS: [(i32, &'static str); 5] = [
-        (1, "Delete"),
+        (Self::DELETE, "Delete"),
         (Self::MOVE, "Move to a folder"),
         (3, "Mark as read"),
         (4, "Flag"),
         (Self::TAG, "Add a keyword"),
     ];
+    pub(crate) const DELETE: i32 = 1;
     pub(crate) const MOVE: i32 = 2;
     pub(crate) const TAG: i32 = 5;
 
@@ -145,12 +159,7 @@ impl MailRule {
     fn has_unknown_color(&self) -> bool {
         let parameter = self.action_parameter.as_deref().unwrap_or_default();
         let color = parameter.strip_prefix(APPLE);
-        let is_known = |color: &str| {
-            APPLE_COLORS
-                .iter()
-                .any(|known| known.eq_ignore_ascii_case(color))
-        };
-        self.action == Self::TAG && color.is_some_and(|color| !is_known(color))
+        self.action == Self::TAG && color.is_some_and(|color| keywords_of(color).is_none())
     }
 
     fn action(&self) -> (i32, Option<&str>) {

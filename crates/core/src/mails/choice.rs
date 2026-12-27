@@ -2,6 +2,7 @@
 
 use depaper_processing::MailFile;
 
+use super::known::sum;
 use crate::MailRule;
 use crate::import::clean_name;
 
@@ -140,6 +141,17 @@ fn fits(pattern: &[Sign], name: &[char]) -> bool {
         (sign, letter) = (place + 1, taken + 1);
     }
     pattern[sign..].iter().all(|sign| *sign == Sign::Any)
+}
+
+/// What the rule says about the files. With another sum, it can want other ones.
+pub(super) fn sum_of_choice(rule: &MailRule) -> String {
+    let parts = (
+        rule.consumption_scope,
+        rule.attachment_type,
+        &rule.filter_attachment_filename_include,
+        &rule.filter_attachment_filename_exclude,
+    );
+    sum(&format!("{parts:?}"))
 }
 
 #[cfg(test)]

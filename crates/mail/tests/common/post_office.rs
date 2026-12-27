@@ -32,6 +32,8 @@ pub enum Fault {
     Close,
     Silence,
     Refusal,
+    /// The server says that it can do it later.
+    Busy,
 }
 
 type Trick = Box<dyn FnMut(&str) -> Option<Fault> + Send>;
@@ -183,6 +185,14 @@ impl Talk {
                     say(&mut writer, format!("{tag} NO not now\r\n").as_bytes()).await?;
                     continue;
                 }
+                Some(Fault::Busy) => {
+                    say(
+                        &mut writer,
+                        format!("{tag} NO [INUSE] the folder is locked\r\n").as_bytes(),
+                    )
+                    .await?;
+                    continue;
+                }
                 None => {}
             }
             let is_end = words[0] == "LOGOUT";
@@ -271,6 +281,21 @@ impl Talk {
                 let drawer = self.drawer(&mut office)?;
                 if let Some(letter) = drawer.letters.get_mut(&uid.parse().unwrap()) {
                     letter.flags.extend(flags.iter().map(ToString::to_string));
+                }
+            }
+            [
+                "UID",
+                "STORE",
+                uid,
+                "+X-GM-LABELS.SILENT",
+                "(",
+                ref labels @ ..,
+                ")",
+            ] => {
+                let drawer = self.drawer(&mut office)?;
+                if let Some(letter) = drawer.letters.get_mut(&uid.parse().unwrap()) {
+                    let labels = labels.iter().map(|label| format!("label {label}"));
+                    letter.flags.extend(labels);
                 }
             }
             ["UID", command @ ("MOVE" | "COPY"), uid, target] => {
@@ -372,6 +397,12 @@ fn fits(letter: &Letter, criteria: &[&str]) -> bool {
                     .flags
                     .iter()
                     .any(|flag| flag.to_lowercase() == keyword)
+            }
+            "NOT" => {
+                assert_eq!(value(), "x-gm-labels");
+                let label = format!("label {}", value());
+                let mut flags = letter.flags.iter();
+                !flags.any(|flag| flag.to_lowercase() == label)
             }
             "FROM" => line("from:").contains(&value()),
             "TO" => line("to:").contains(&value()),

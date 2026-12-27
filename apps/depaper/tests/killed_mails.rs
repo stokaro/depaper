@@ -1,5 +1,6 @@
 //! A server that is killed again and again while it fetches mails and imports their
-//! files. Afterward, every file of every mail is one document.
+//! files. Afterward, every file of every mail is one document, and every mail has moved
+//! to the other folder once.
 
 #[path = "../../../crates/core/tests/common/mod.rs"]
 mod common;
@@ -19,7 +20,7 @@ use depaper_mail::Mailboxes;
 use depaper_tasks::{Jobs, Limits, Patience};
 use importer::{open, programs, settings};
 use killed::{Server, read_database, server_settings, write_database};
-use mailroom::{World, mail};
+use mailroom::{World, mail, with_action};
 use serde_json::json;
 
 const LIMITS: Limits = Limits {
@@ -54,6 +55,8 @@ async fn server_process() {
         loop {
             let fetch = room.fetch(account).await.unwrap();
             assert_eq!(fetch.problems, [""; 0]);
+            let actions = room.act(account).await.unwrap();
+            assert_eq!(actions.problems, [""; 0]);
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     });
@@ -70,7 +73,12 @@ on_every_system! {
         });
         let database_settings = write_database(&database.settings);
         let world = World::new(database).await;
-        world.rule("All", MailRuleInput::default()).await;
+        let rule = MailRuleInput {
+            action_parameter: Some(Some("Done".into())),
+            ..with_action(2)
+        };
+        world.server.create("Done", 1);
+        world.rule("All", rule).await;
         let server = || Server::start(&json!({
             "folder": world.importer.folder.path(),
             "database": database_settings,
@@ -120,7 +128,7 @@ on_every_system! {
         loop {
             let waiting = world.waiting().await;
             let records = world.records().await.len();
-            if waiting.len() + records == mails && waiting.iter().all(|row| row.2 == "[]") {
+            if waiting.is_empty() && records == mails {
                 break;
             }
             assert!(start.elapsed() < Duration::from_mins(4), "{waiting:?}");
@@ -134,7 +142,8 @@ on_every_system! {
             *contents.entry(document.content.trim().to_owned()).or_insert(0) += 1;
         }
         // The same file can be in the way of three kills, and then its mail has failed.
-        let failed = world.records().await;
+        let mut failed = world.records().await;
+        failed.retain(|record| record.2 != "SUCCESS");
         for record in &failed {
             assert_eq!(record.2, "FAILED");
             assert!(record.3.as_ref().unwrap().contains("ended 3 times"), "{record:?}");
@@ -147,7 +156,26 @@ on_every_system! {
             }
         }
         assert_eq!(contents, BTreeMap::new());
-        assert_eq!(world.server.letters("INBOX").len(), mails);
+        // Each mail is in the other folder once, but only if all its files are stored.
+        let subjects = |folder: &str| {
+            let office = world.server.office();
+            let letters = office.folders[folder].letters.values();
+            let subjects = letters.map(|letter| {
+                let text = String::from_utf8_lossy(&letter.content);
+                let subject = text.split("\r\n").find_map(|line| line.strip_prefix("Subject: "));
+                subject.unwrap().to_owned()
+            });
+            let mut subjects: Vec<_> = subjects.collect();
+            subjects.sort();
+            subjects
+        };
+        let mut stay: Vec<_> = failed.iter().map(|record| record.1.clone()).collect();
+        stay.sort();
+        assert_eq!(subjects("INBOX"), stay);
+        let mut done: Vec<_> = (1..=mails).map(|number| format!("Mail {number}")).collect();
+        done.retain(|subject| !stay.contains(subject));
+        done.sort();
+        assert_eq!(subjects("Done"), done);
         println!("{interrupted} of {round} kills, {mails} mails, {} failed", failed.len());
     }
 }

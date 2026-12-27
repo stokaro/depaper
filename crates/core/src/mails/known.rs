@@ -231,19 +231,21 @@ pub(super) fn no_date(zone: &TimeZone) -> i64 {
     time.map_or(0, |time| time.as_microsecond())
 }
 
+/// A short text for a column that only compares.
+pub(super) fn sum(text: &str) -> String {
+    let sum = digest(&SHA256, text.as_bytes());
+    let bytes = sum.as_ref().iter();
+    bytes.map(|byte| format!("{byte:02x}")).collect()
+}
+
 pub(super) fn letter_of(envelope: &Envelope, zone: &TimeZone) -> Letter {
     let key = match envelope.message_id.is_empty() {
         false => format!("id {}", envelope.message_id),
         true => format!("other {:?} {}", envelope.sent_at, envelope.subject),
     };
-    let sum = digest(&SHA256, key.as_bytes());
     Letter {
         subject: envelope.subject.clone(),
-        key: sum
-            .as_ref()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect(),
+        key: sum(&key),
         sent_at: envelope.sent_at.unwrap_or_else(|| no_date(zone)),
     }
 }

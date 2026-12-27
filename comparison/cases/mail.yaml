@@ -282,6 +282,24 @@
     - GET /api/processed_mail/?rule={mail_rule.invoices}&status=SUCCESS&ordering=-processed
     - {request: POST /api/processed_mail/bulk_delete/, json: {mail_ids: [4711]}}
     - {request: POST /api/processed_mail/bulk_delete/, json: {}}
+- case: wrong requests about processed mails
+  version: 10
+  each:
+    - GET /api/processed_mail/?rule=4711
+    - GET /api/processed_mail/?rule=x
+    - GET /api/processed_mail/?status=OTHER
+    - GET /api/processed_mail/?status=success
+    - GET /api/processed_mail/?ordering=other
+    - {request: POST /api/processed_mail/, json: {}}
+    - {request: DELETE /api/processed_mail/4711/}
+    - {request: PATCH /api/processed_mail/4711/, json: {}}
+    - {request: POST /api/processed_mail/bulk_delete/, json: {mail_ids: "1"}}
+    - {request: POST /api/processed_mail/bulk_delete/, json: {mail_ids: [x]}}
+    - {request: POST /api/processed_mail/bulk_delete/, json: {mail_ids: null}}
+- case: deletion of processed mails without the permission
+  version: 10
+  as: [editor, viewer]
+  each: [{request: POST /api/processed_mail/bulk_delete/, json: {mail_ids: [4711]}}]
 - case: sign-in at a mail provider
   version: 10
   each: [GET /api/oauth/callback/, GET /api/oauth/callback/?code=x&state=y&scope=z]

@@ -430,6 +430,9 @@ pub struct Envelope {
     /// The mail has more or longer lines than Depaper reads, so some files can be
     /// missing here.
     pub is_cut: bool,
+    /// Nothing in the mail shows that it is here as a whole. The line that ends the last
+    /// of several parts is missing, or the mail has no parts, and then no such line.
+    pub lacks_end: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
